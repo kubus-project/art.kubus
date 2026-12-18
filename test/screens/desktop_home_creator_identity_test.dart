@@ -2,6 +2,19 @@ import 'package:art_kubus/screens/desktop/desktop_home_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test(
+      'top artists use the profile account and ignore generated avatar proxies',
+      () {
+    final identity = desktopArtistIdentity({
+      'id': 'legacy-wallet',
+      'userId': 'artist-account',
+      'avatar': '/api/avatar/legacy-wallet',
+      'avatarSource': 'generated',
+    }, fallbackLabel: 'Artist');
+    expect(identity.userId, 'artist-account');
+    expect(identity.avatarUrl, isNull);
+  });
+
   test('directory profiles are unique by id and keep the supplied ranking', () {
     final rows = selectDesktopTopArtists([
       {

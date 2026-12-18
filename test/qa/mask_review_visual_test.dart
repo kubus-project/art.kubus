@@ -191,9 +191,6 @@ Map<String, dynamic> _reviewSet() => {
           {
             ...image,
             'thumbUrl': '$_base/images/thumb/${image['name']}?set=$_digest',
-            if ((image['regions'] as List).isNotEmpty)
-              'originalUrl':
-                  '$_base/images/original/${image['name']}?set=$_digest',
           },
       ],
     };
@@ -439,60 +436,6 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  // The Original view: the small original drawn up in the same frame as the
-  // covered view, with the one line that says why the original looks soft.
-  testWidgets('one image in its original view at phone width', (tester) async {
-    await mount(
-      tester,
-      'review-original-phone-en',
-      const ArtworkSpatialMaskReviewScreen(
-          reconstructionId: 'attempt-1', accountKey: 'mask-review-qa-owner'),
-      _phone,
-    );
-    await openTile(tester, 'photo_00000');
-    // The detail route is still in its transition: finders skip it until the
-    // frames have run, so the view is settled before the toggle is tapped.
-    await settle(tester);
-    await tester.tap(find.text('Original'));
-    await settle(tester);
-    await shot(tester, 'review-original-phone-en');
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
-
-  testWidgets('one image in its original view at web width', (tester) async {
-    await mount(
-      tester,
-      'review-original-web-en',
-      const ArtworkSpatialMaskReviewScreen(
-          reconstructionId: 'attempt-1', accountKey: 'mask-review-qa-owner'),
-      _web,
-    );
-    await openTile(tester, 'photo_00000');
-    await settle(tester);
-    await tester.tap(find.text('Original'));
-    await settle(tester);
-    await shot(tester, 'review-original-web-en');
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
-
-  testWidgets('one image in its original view in Slovenian at phone width',
-      (tester) async {
-    await mount(
-      tester,
-      'review-original-phone-sl',
-      const ArtworkSpatialMaskReviewScreen(
-          reconstructionId: 'attempt-1', accountKey: 'mask-review-qa-owner'),
-      _phone,
-      locale: 'sl',
-    );
-    await openTile(tester, 'photo_00000');
-    await settle(tester);
-    await tester.tap(find.text('Izvirnik'));
-    await settle(tester);
-    await shot(tester, 'review-original-phone-sl');
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
-
   testWidgets('the send summary after the decisions at phone width',
       (tester) async {
     await mount(
@@ -507,7 +450,7 @@ void main() {
     await settle(tester);
     await openTile(tester, 'photo_00002');
     await settle(tester);
-    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.tap(find.text('Cover this area'));
     await settle(tester);
     await tester.pageBack();
     await settle(tester);

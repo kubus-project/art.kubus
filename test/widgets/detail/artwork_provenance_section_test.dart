@@ -1,11 +1,60 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/artwork.dart';
+import 'package:art_kubus/widgets/artwork_gallery_view.dart';
 import 'package:art_kubus/widgets/detail/artwork_provenance_section.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 
 void main() {
+  testWidgets('a promoted gallery image never inherits stale cover metadata',
+      (tester) async {
+    const url = 'https://example.test/side.jpg';
+    final artwork = _artwork(metadata: const {
+      'imageAuthor': 'Old photographer',
+      'imageLicense': 'Old licence',
+      'imageAttribution': 'Old credit',
+      'imageSourceUrl': 'https://source.test/old',
+    }).copyWith(
+      galleryUrls: const [url],
+      galleryMeta: const [
+        {'url': url, 'author': 'Side photographer'}
+      ],
+    );
+    await tester.pumpWidget(_app(ArtworkProvenanceSection(artwork: artwork)));
+    expect(find.text('Side photographer'), findsOneWidget);
+    expect(find.textContaining('Old'), findsNothing);
+    expect(find.text('https://source.test/old'), findsNothing);
+  });
+
+  testWidgets(
+      'swiping matches photo credits by full URL and never borrows the cover credit',
+      (tester) async {
+    const first = 'https://example.test/photo.jpg?v=1';
+    const second = 'https://example.test/photo.jpg?v=2';
+    final artwork =
+        _artwork(metadata: const {'imageAuthor': 'Cover only'}).copyWith(
+      galleryMeta: const [
+        {'url': second, 'author': 'Second'},
+        {'url': first, 'author': 'First'},
+      ],
+    );
+    await tester.pumpWidget(_app(ArtworkGalleryView(
+      imageUrls: const [first, second, 'https://example.test/upload.jpg'],
+      creditArtwork: artwork,
+    )));
+    expect(find.text('First'), findsOneWidget);
+    for (final expected in ['Second', null]) {
+      await tester.drag(find.byType(PageView), const Offset(-650, 0));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Cover only'), findsNothing);
+      expect(find.text('First'), findsNothing);
+      expect(find.text('Second'),
+          expected == null ? findsNothing : findsOneWidget);
+    }
+  });
+
   testWidgets('keeps image authorship and source separate from artwork artist',
       (tester) async {
     final artwork = _artwork(metadata: const {
@@ -13,7 +62,7 @@ void main() {
       'imageLicense': 'CC BY-SA 4.0',
       'imageAttribution': 'Wikimedia Commons credit line',
       'imageSourceUrl': 'https://commons.wikimedia.org/wiki/File:Example.jpg',
-    });
+    }).copyWith(imageUrl: 'https://example.test/cover.jpg');
     await tester.pumpWidget(_app(ArtworkProvenanceSection(artwork: artwork)));
 
     expect(find.text('Commons photographer'), findsOneWidget);

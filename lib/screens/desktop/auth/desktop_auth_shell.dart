@@ -45,123 +45,120 @@ class DesktopAuthShell extends StatelessWidget {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 1200),
               child: SingleChildScrollView(
-                child: IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: roles.surfaceRaised,
-                            borderRadius:
-                                BorderRadius.circular(KubusRadius.sheet),
-                            border: Border.all(
-                              color: roles.rule,
-                              width: KubusSizes.hairline,
-                            ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: roles.surfaceRaised,
+                          borderRadius:
+                              BorderRadius.circular(KubusRadius.sheet),
+                          border: Border.all(
+                            color: roles.rule,
+                            width: KubusSizes.hairline,
                           ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(KubusSpacing.lg),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Row(
-                                  children: [
-                                    if (icon != null) icon!,
-                                  ],
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(KubusSpacing.lg),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Row(
+                                children: [
+                                  if (icon != null) icon!,
+                                ],
+                              ),
+                              const SizedBox(height: KubusSpacing.lg),
+                              KubusHeaderText(
+                                title: title,
+                                subtitle: subtitle,
+                                kind: KubusHeaderKind.screen,
+                                titleStyle:
+                                    KubusTextStyles.screenTitle.copyWith(
+                                  fontWeight: FontWeight.w800,
                                 ),
-                                const SizedBox(height: KubusSpacing.lg),
-                                KubusHeaderText(
-                                  title: title,
-                                  subtitle: subtitle,
-                                  kind: KubusHeaderKind.screen,
-                                  titleStyle:
-                                      KubusTextStyles.screenTitle.copyWith(
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                  titleColor:
-                                      Theme.of(context).colorScheme.onSurface,
-                                  subtitleColor: Theme.of(context)
-                                      .colorScheme
-                                      .onSurface
-                                      .withValues(alpha: 0.7),
-                                  maxTitleLines: 3,
-                                ),
-                                const SizedBox(height: KubusSpacing.lg),
-                                if (highlights.isNotEmpty)
-                                  Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: highlights
-                                        .map(
-                                          (item) => Padding(
-                                            padding: const EdgeInsets.only(
-                                              bottom: KubusSpacing.sm +
-                                                  KubusSpacing.xs,
-                                            ),
-                                            child: Row(
-                                              children: [
-                                                Icon(
-                                                  Icons.check,
-                                                  color: roles.success,
-                                                  size: 18,
-                                                ),
-                                                const SizedBox(width: 12),
-                                                Expanded(
-                                                  child: Text(
-                                                    item,
-                                                    style: KubusTextStyles
-                                                        .navLabel
-                                                        .copyWith(
-                                                      color: Theme.of(context)
-                                                          .colorScheme
-                                                          .onSurface,
-                                                    ),
+                                titleColor:
+                                    Theme.of(context).colorScheme.onSurface,
+                                subtitleColor: Theme.of(context)
+                                    .colorScheme
+                                    .onSurface
+                                    .withValues(alpha: 0.7),
+                                maxTitleLines: 3,
+                              ),
+                              const SizedBox(height: KubusSpacing.lg),
+                              if (highlights.isNotEmpty)
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: highlights
+                                      .map(
+                                        (item) => Padding(
+                                          padding: const EdgeInsets.only(
+                                            bottom: KubusSpacing.sm +
+                                                KubusSpacing.xs,
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              Icon(
+                                                Icons.check,
+                                                color: roles.success,
+                                                size: 18,
+                                              ),
+                                              const SizedBox(width: 12),
+                                              Expanded(
+                                                child: Text(
+                                                  item,
+                                                  style: KubusTextStyles
+                                                      .navLabel
+                                                      .copyWith(
+                                                    color: Theme.of(context)
+                                                        .colorScheme
+                                                        .onSurface,
                                                   ),
                                                 ),
-                                              ],
-                                            ),
+                                              ),
+                                            ],
                                           ),
-                                        )
-                                        .toList(),
-                                  ),
-                              ],
-                            ),
+                                        ),
+                                      )
+                                      .toList(),
+                                ),
+                            ],
                           ),
                         ),
                       ),
-                      const SizedBox(width: KubusSpacing.lg),
-                      Expanded(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: roles.surfaceRaised,
-                            borderRadius:
-                                BorderRadius.circular(KubusRadius.sheet),
-                            border: Border.all(
-                              color: roles.rule,
-                              width: KubusSizes.hairline,
-                            ),
+                    ),
+                    const SizedBox(width: KubusSpacing.lg),
+                    Expanded(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: roles.surfaceRaised,
+                          borderRadius:
+                              BorderRadius.circular(KubusRadius.sheet),
+                          border: Border.all(
+                            color: roles.rule,
+                            width: KubusSizes.hairline,
                           ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(KubusSpacing.lg),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                form,
-                                if (footer != null) ...[
-                                  const SizedBox(height: KubusSpacing.md),
-                                  footer!,
-                                ],
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(KubusSpacing.lg),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              form,
+                              if (footer != null) ...[
+                                const SizedBox(height: KubusSpacing.md),
+                                footer!,
                               ],
-                            ),
+                            ],
                           ),
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ),

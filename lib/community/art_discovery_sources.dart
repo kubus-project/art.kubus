@@ -19,10 +19,6 @@ import 'art_discovery.dart';
 const String _savedLatKey = 'art_discovery_last_lat';
 const String _savedLngKey = 'art_discovery_last_lng';
 
-/// A map camera zoomed out further than this is the opening world, not an
-/// area the visitor chose.
-const double _minMeaningfulMapZoom = 5;
-
 /// Wires [CommunityArtDiscoveryProvider] to the live app: the public
 /// community and artwork APIs, the visitor's own follows and saves, the map's
 /// current area and (only when already allowed, or when asked for) the device.
@@ -100,7 +96,7 @@ ArtDiscoverySources buildLiveArtDiscoverySources(BuildContext context) {
     selectedArea: () => null,
     mapCenter: () {
       final camera = mapMemory?.camera;
-      if (camera == null || camera.zoom < _minMeaningfulMapZoom) return null;
+      if (camera == null || camera.zoom < minimumMeaningfulMapZoom) return null;
       return ArtDiscoveryLocation(
         latitude: camera.center.latitude,
         longitude: camera.center.longitude,

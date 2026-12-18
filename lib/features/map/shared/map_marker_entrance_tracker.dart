@@ -20,6 +20,8 @@ class KubusMarkerEntranceTracker {
   int get knownCount => _knownIds.length;
   int get pendingTrueEntranceCount => _pendingTrueEntranceIds.length;
 
+  bool awaitsFirstReveal(String id) => _pendingTrueEntranceIds.contains(id);
+
   void observeIncoming(
     Iterable<String> incomingIds, {
     required bool viewportInitialized,

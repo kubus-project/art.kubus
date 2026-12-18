@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 
 import '../../../features/analytics/analytics_presets.dart';
 import '../../../features/analytics/unified_analytics_screen.dart';
 
-class DAOAnalytics extends StatelessWidget {
+class DAOAnalytics extends StatelessWidget with DesktopPageHead {
   const DAOAnalytics({super.key, this.embedded = false});
 
   final bool embedded;
@@ -12,7 +13,7 @@ class DAOAnalytics extends StatelessWidget {
   Widget build(BuildContext context) {
     return UnifiedAnalyticsScreen(
       presetKind: AnalyticsPresetKind.dao,
-      embedded: embedded,
+      embedded: embedded || DesktopPagePresentation.maybeOf(context) != null,
     );
   }
 }

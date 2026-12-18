@@ -1,5 +1,6 @@
 import 'package:art_kubus/features/map/shared/map_overlay_sizing.dart';
 import 'package:art_kubus/features/map/shared/map_screen_shared_helpers.dart';
+import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -45,12 +46,14 @@ void main() {
     test('formats meters and kilometers consistently', () {
       const distance = Distance();
       final user = const LatLng(46.0569, 14.5058);
+      final l10n = lookupAppLocalizations(const Locale('en'));
 
       expect(
         KubusMarkerOverlayHelpers.resolveDistanceText(
           userLocation: user,
           marker: _markerAt(46.0578, 14.5058),
           distance: distance,
+          l10n: l10n,
         ),
         endsWith('m'),
       );
@@ -59,6 +62,7 @@ void main() {
           userLocation: user,
           marker: _markerAt(46.0700, 14.5058),
           distance: distance,
+          l10n: l10n,
         ),
         endsWith('km'),
       );
@@ -67,6 +71,7 @@ void main() {
           userLocation: null,
           marker: _markerAt(46.0700, 14.5058),
           distance: distance,
+          l10n: l10n,
         ),
         isNull,
       );

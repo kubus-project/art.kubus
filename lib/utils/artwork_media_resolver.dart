@@ -13,6 +13,27 @@ import 'media_url_resolver.dart';
 /// Metadata keys are the only place legacy spellings are read: they sit at the
 /// metadata boundary, and typed fields always take precedence over them.
 class ArtworkMediaResolver {
+  static String? detailCover(Artwork artwork) => resolveCover(
+        artwork: artwork,
+        additionalUrls: artwork.galleryUrls,
+      );
+
+  // Match the reader's URL normalization without stripping variant queries.
+  static String? photoKey(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return null;
+    final url = MediaUrlResolver.resolveDisplayUrl(raw.trim());
+    if (url == null || url.isEmpty) return null;
+    return Uri.tryParse(url)?.normalizePath().toString();
+  }
+
+  static List<String> detailGallery(Artwork artwork) {
+    final seen = {photoKey(detailCover(artwork))};
+    return [
+      for (final raw in artwork.galleryUrls)
+        if (photoKey(raw) case final url? when seen.add(url)) url,
+    ];
+  }
+
   /// Metadata keys that can carry a cover, in preference order.
   static const List<String> coverMetadataKeys = <String>[
     'coverImageUrl',

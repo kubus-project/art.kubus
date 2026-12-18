@@ -95,7 +95,7 @@ void main() {
     expect(find.text('Plačilo promocije'), findsNWidgets(2));
     expect(
       find.text(
-        'Vrnite se v aplikacijo in preverite trenutno stanje zahteve za promocijo.',
+        'Vrni se v aplikacijo in preveri trenutno stanje zahteve za promocijo.',
       ),
       findsOneWidget,
     );

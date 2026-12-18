@@ -21,6 +21,7 @@ class _Harness {
       <WalkingLocationAccessStatus>[];
   final List<bool> locating = <bool>[];
   final List<bool> followWrites = <bool>[];
+  final List<String> centerEvents = <String>[];
   bool following = true;
 
   late final MapRecenterController controller = MapRecenterController(
@@ -35,7 +36,11 @@ class _Harness {
       following = value;
       followWrites.add(value);
     },
-    moveCamera: moves.add,
+    moveCamera: (position) {
+      moves.add(position);
+      centerEvents.add('move');
+    },
+    beforeCenter: () => centerEvents.add('clear'),
     cameraDuration: () => const Duration(milliseconds: 320),
     reportUnavailable: unavailable.add,
     onLocatingChanged: locating.add,
@@ -69,6 +74,20 @@ class _Harness {
           position: position,
           accuracyMeters: 8,
           timestamp: now,
+        ),
+      );
+
+  WalkingLocationAccessResult fix({
+    required LatLng position,
+    required double accuracyMeters,
+    Duration age = Duration.zero,
+  }) =>
+      WalkingLocationAccessResult(
+        WalkingLocationAccessStatus.available,
+        fix: WalkingLocationFix(
+          position: position,
+          accuracyMeters: accuracyMeters,
+          timestamp: now.subtract(age),
         ),
       );
 }
@@ -184,8 +203,98 @@ void main() {
       expect(harness.acquireCalls, <bool>[false],
           reason: 'only the non-prompting background refresh starts');
       expect(await settlement, MapRecenterSettlement.centeredOnKnownFix);
+      expect(harness.centerEvents, <String>['clear', 'move']);
       expect(harness.followWrites, isEmpty,
           reason: 'already following: nothing to switch on');
+    });
+
+    test('a displaced fresh fix corrects the cached center', () async {
+      final harness = _Harness();
+
+      expect(await harness.tapWithKnownFix(),
+          MapRecenterSettlement.centeredOnKnownFix);
+      expect(harness.moves, <LatLng>[_here]);
+      harness.inFlight.single.complete(harness.liveFix(_elsewhere));
+      await _settle();
+
+      expect(harness.moves, <LatLng>[_here, _elsewhere]);
+      expect(harness.centerEvents, <String>['clear', 'move', 'move']);
+    });
+
+    test('a fresh fix inside the accuracy envelope does not jitter camera',
+        () async {
+      final harness = _Harness();
+
+      await harness.tapWithKnownFix();
+      harness.inFlight.single.complete(
+        harness.liveFix(const LatLng(46.05695, 14.50572)),
+      );
+      await _settle();
+
+      expect(harness.moves, <LatLng>[_here]);
+    });
+
+    test('a displacement inside combined accuracy does not recenter', () async {
+      final harness = _Harness();
+      await harness.tapWithKnownFix(accuracyMeters: 40);
+      harness.inFlight.single.complete(harness.fix(
+        position: const LatLng(46.0574, 14.5057), // about 56 m
+        accuracyMeters: 40,
+      ));
+      await _settle();
+
+      expect(harness.moves, <LatLng>[_here]);
+    });
+
+    test('an older live timestamp cannot correct the cached center', () async {
+      final harness = _Harness();
+      await harness.tapWithKnownFix();
+      harness.inFlight.single.complete(harness.fix(
+        position: _elsewhere,
+        accuracyMeters: 8,
+        age: const Duration(seconds: 20),
+      ));
+      await _settle();
+
+      expect(harness.moves, <LatLng>[_here]);
+    });
+
+    test('a severely degraded live accuracy cannot replace a good cache',
+        () async {
+      final harness = _Harness();
+      await harness.tapWithKnownFix(accuracyMeters: 8);
+      harness.inFlight.single.complete(harness.fix(
+        position: _elsewhere,
+        accuracyMeters: 700,
+      ));
+      await _settle();
+
+      expect(harness.moves, <LatLng>[_here]);
+    });
+
+    test('a precise fix can correct a poor cache within its uncertainty',
+        () async {
+      final harness = _Harness();
+      await harness.tapWithKnownFix(accuracyMeters: 1200);
+      const improved = LatLng(46.0605, 14.5057); // about 400 m
+      harness.inFlight.single.complete(harness.fix(
+        position: improved,
+        accuracyMeters: 10,
+      ));
+      await _settle();
+
+      expect(harness.moves, <LatLng>[_here, improved]);
+    });
+
+    test('a newer intent prevents late cached-fix correction', () async {
+      final harness = _Harness();
+
+      await harness.tapWithKnownFix();
+      harness.controller.supersede();
+      harness.inFlight.single.complete(harness.liveFix(_elsewhere));
+      await _settle();
+
+      expect(harness.moves, <LatLng>[_here]);
     });
 
     test('the background refresh never moves the camera or reports failure',

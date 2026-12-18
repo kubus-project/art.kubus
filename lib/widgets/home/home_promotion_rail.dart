@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/shell_routes.dart';
 import '../../models/profile_identity_data.dart';
 import '../../models/promotion.dart';
 import '../../services/user_service.dart';
@@ -8,9 +9,11 @@ import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_entity_semantics.dart';
 import '../../utils/media_url_resolver.dart';
 import '../identity/kubus_identity_avatar.dart';
+import '../common/kubus_icon.dart';
 import '../../widgets/common/kubus_entity_card.dart';
 import '../../widgets/staggered_fade_slide.dart';
-import 'home_institution_actions.dart';
+import '../institution/institution_follow_button.dart';
+import '../institution/institution_save_button.dart';
 
 typedef HomePromotionSubtitleBuilder = Widget? Function(
   BuildContext context,
@@ -96,9 +99,11 @@ class HomePromotionRailList extends StatelessWidget {
                 placeholderIcon: placeholderIconBuilder.call(item.entityType),
                 profileFallbackLabel: profileFallbackLabel,
               );
+              final trailingInset =
+                  index == items.length - 1 ? 0.0 : cardSpacing;
               final card = Padding(
                 padding: EdgeInsets.only(
-                  right: index == items.length - 1 ? 0 : cardSpacing,
+                  right: trailingInset,
                 ),
                 child: institutions
                     ? SizedBox(
@@ -109,9 +114,23 @@ class HomePromotionRailList extends StatelessWidget {
                             SizedBox(height: height, child: tile),
                             SizedBox(
                               height: actionsHeight,
-                              child: HomeInstitutionActions(
-                                key: ValueKey(item.id),
-                                item: item,
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: InstitutionFollowButton(
+                                      key: ValueKey('follow:${item.id}'),
+                                      institutionId: item.id,
+                                      returnRoute: ShellRoutes.main,
+                                    ),
+                                  ),
+                                  InstitutionSaveButton(
+                                    institutionId: item.id,
+                                    title: item.title,
+                                    subtitle: item.subtitle,
+                                    returnRoute: ShellRoutes.main,
+                                    sourceScreen: 'home',
+                                  ),
+                                ],
                               ),
                             ),
                           ],
@@ -179,7 +198,6 @@ class _HomePromotionRailCard extends StatelessWidget {
         cachedRoles: _cachedRailRoles(item),
       );
       final isPerson = item.entityType == PromotionEntityType.profile;
-      final hasMark = (data.avatarUrl ?? '').trim().isNotEmpty;
       return KubusEntityCard(
         variant: KubusEntityCardVariant.identity,
         kind: kind,
@@ -190,12 +208,9 @@ class _HomePromotionRailCard extends StatelessWidget {
         // uses, so it overrides the kind's default.
         fallbackGlyph: placeholderIcon,
         imageUrl: resolveHomeRailIdentityCover(item),
-        // An institution without a logo gets no mark at all rather than a
-        // fabricated person-shaped one: the role field already says what it
-        // is. A person always gets one, fabricated from their wallet if the
-        // account has not set a picture.
-        leading: isPerson || hasMark
+        leading: isPerson
             ? KubusIdentityAvatar(
+                subjectId: data.userId,
                 wallet: data.walletSeed,
                 displayName: data.label,
                 avatarUrl: data.avatarUrl,
@@ -203,12 +218,14 @@ class _HomePromotionRailCard extends StatelessWidget {
                 isInstitution: data.isInstitution,
                 isVerified: data.isVerified,
                 radius: profileAvatarRadius,
-                borderWidth: 0,
-                allowFabricatedFallback: isPerson,
                 enableProfileNavigation: false,
                 showStatusIndicator: false,
               )
-            : null,
+            : KubusIdentityAvatar.forInstitution(
+                data,
+                institutionId: item.id,
+                radius: profileAvatarRadius,
+              ),
         badge: item.promotion.isPromoted ? const _PromotedMark() : null,
         onTap: onTap,
         width: width,
@@ -240,8 +257,8 @@ class _PromotedMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ExcludeSemantics(
-      child: Icon(
-        Icons.star,
+      child: KubusIcon(
+        KubusGlyph.star,
         color: KubusColorRoles.of(context).achievementGold,
         size: KubusSizes.trailingChevron + 2,
       ),
@@ -257,18 +274,7 @@ ProfileIdentityRoles? _cachedRailRoles(HomeRailItem item) {
   return UserService.getCachedUser(id)?.roleStatements;
 }
 
-/// The cover an identity rail card paints behind its avatar or logo.
-///
-/// The backend home-rail query already carries `avatar_url` and
-/// `cover_image_url` for profiles, under several historical spellings. Nothing
-/// here invents a field — it reads the ones the payload actually uses.
-///
-/// A logo is deliberately **not** a cover fallback: an institution's logo is
-/// already the card's leading mark (see
-/// [ProfileIdentityData.fromHomeRailItem]), so using it behind itself would
-/// print the same image twice. With no real cover the card falls through to
-/// the authored role field instead, which is a designed surface rather than an
-/// anonymous gradient.
+/// Only explicit cover fields belong behind the portrait.
 String? resolveHomeRailIdentityCover(HomeRailItem item) {
   for (final key in const <String>[
     'coverImage',

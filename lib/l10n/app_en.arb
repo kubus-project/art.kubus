@@ -1,5 +1,118 @@
 {
   "@@locale": "en",
+  "homeBoardPeople": "People",
+  "homeBoardStudio": "Studio",
+  "homeBoardDistance": "{meters} m",
+  "@homeBoardDistance": {"placeholders":{"meters":{"type":"int"}}},
+  "homeBoardLately": "Lately",
+  "homeBoardNumbers": "Your numbers",
+  "homeBoardNear": "Near",
+  "homeNearLocating": "Finding your location…",
+  "homeNearLoading": "Looking for art within 5 km…",
+  "homeNearChooseArea": "Use your location or zoom in on the map to see art nearby.",
+  "homeNearFailed": "Nearby art couldn’t load.",
+  "homeNearEmpty": "No public artworks found within 5 km. The map also shows venues and events.",
+  "homeFollowGuest": "Sign in to see posts and events from people and venues you follow.",
+  "homeFollowEmpty": "No new posts or events from the people and venues you follow.",
+  "homeExploreCommunity": "Explore the community",
+  "homeBoardFollow": "Follow",
+  "homeBoardOnMap": "On the map",
+  "homeBoardFind": "Find more",
+  "homeBoardFollowing": "New from what you follow",
+  "institutionFollowVenue": "Follow venue",
+  "institutionUnfollowVenue": "Unfollow venue",
+  "homeFollowedVenueEventsError": "Followed venue events are unavailable.",
+  "homeFollowedVenueEventsPartial": "Only part of your followed programme is shown.",
+  "homeFollowsPartialNotice": "People you follow may be missing here until they post.",
+  "homeBoardArrange": "Arrange home",
+  "homeBoardWeek": "This week",
+  "homeBoardToday": "Today",
+  "homeBoardPast": "Past",
+  "homeBoardClosing": "Closing",
+  "homeBoardNow": "On now",
+  "homeBoardLastDay": "Last day",
+  "homeBoardAllWeek": "{count, plural, one{All {count} event this week} other{All {count} events this week}}",
+  "@homeBoardAllWeek": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homeBoardNoEvents": "No events in this group.",
+  "homeBoardLabs": "Labs, on devnet",
+  "homeBoardLabsShort": "Labs, devnet",
+  "homeBoardCollect": "Archive and collect",
+  "homeBoardProposals": "Proposals",
+  "homeBoardTrending": "Trending art",
+  "homeBoardTop": "Top artists",
+  "homeBoardPlatform": "On kubus",
+  "homeBoardHardware": "Your hardware on the network",
+  "homeBoardSearch": "Search art, artists and places",
+  "homeBoardUpdates": "Updates",
+  "homeBoardNotify": "What to notify",
+  "homeBoardEarlier": "Earlier",
+  "homeBoardUnread": "{count, plural, one{{count} unread update} other{{count} unread updates}}",
+  "@homeBoardUnread": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homeBoardWorks": "{count, plural, one{{count} work} other{{count} works}}",
+  "@homeBoardWorks": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homeBoardViews": "views",
+  "homeBoardLikes": "likes",
+  "homeBoardFound": "found",
+  "homeBoardInAr": "in AR",
+  "homeBoardArtworks": "artworks",
+  "homeBoardReady": "ready for AR",
+  "homeBoardPosts": "posts",
+  "homeBoardGroups": "active groups",
+  "homeBoardYesterday": "yesterday",
+  "homeBoardHours": "{count} h",
+  "@homeBoardHours": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homeBoardSaved": "events saved",
+  "homeBoardDiscovered": "works found",
+  "homeBoardArFound": "found in AR",
+  "homeBoardWorkViews": "views of your work",
+  "homeBoardGreeting": "{greeting}, {name}",
+  "@homeBoardGreeting": {
+    "placeholders": {
+      "greeting": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "homeBoardWallet": "{address} · {network}",
+  "@homeBoardWallet": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      },
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "homeBoardAllRead": "All updates read.",
+  "homeBoardActionFailed": "This update is unavailable.",
   "appTagline": "kubus - your art companion.",
   "appTaglineSupport": "Discover public art, artists, institutions and community stories on an open cultural map.",
   "exploreOnlyAppTitle": "art.kubus - Explore",
@@ -80,6 +193,8 @@
   "communityViewAchievementsAction": "View achievements",
   "markerBadgePromoted": "Promoted",
   "markerBadgeAttendanceRecord": "Attendance record",
+  "markerWorkPainting": "Painting",
+  "markerWorkMural": "Mural",
   "markerDescriptionSemanticLabel": "marker description",
   "markerInfoDetailKicker": "Marker information",
   "markerInfoDetailNoDescription": "This marker has no description yet.",
@@ -122,6 +237,179 @@
     }
   },
   "recentActivityFallbackArtworkTitle": "an artwork",
+  "recentActivityArEventTitle": "In AR",
+  "recentActivitySavedTitle": "Saved {title}",
+  "@recentActivitySavedTitle": {
+    "placeholders": {
+      "title": {}
+    }
+  },
+  "recentActivityFallbackItemTitle": "something",
+  "recentActivityAchievementUnlockedTitle": "Achievement unlocked",
+  "recentActivitySystemTitle": "Notice",
+  "recentActivityLikeCommentDescription": "{name} liked your comment",
+  "@recentActivityLikeCommentDescription": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "recentActivityLikeArtworkDescription": "{name} liked your artwork",
+  "@recentActivityLikeArtworkDescription": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "recentActivityLikeOtherDescription": "{name} liked something of yours",
+  "@recentActivityLikeOtherDescription": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "recentActivityArtworkDiscoveredFallbackDescription": "A new artwork was discovered",
+  "recentActivityArchiveObjectFallbackDescription": "Digital edition update for {title}",
+  "@recentActivityArchiveObjectFallbackDescription": {
+    "placeholders": {
+      "title": {}
+    }
+  },
+  "recentActivityArFallbackDescription": "News about an AR experience",
+  "recentActivitySavedDescription": "{name} saved {title}",
+  "@recentActivitySavedDescription": {
+    "placeholders": {
+      "name": {},
+      "title": {}
+    }
+  },
+  "recentActivityAchievementUnlockedDescription": "You unlocked a new achievement",
+  "recentActivitySystemFallbackDescription": "No details here",
+  "recentActivityArchiveObjectStartedDescription": "A digital edition is being prepared for {title}",
+  "@recentActivityArchiveObjectStartedDescription": {
+    "placeholders": { "title": {} }
+  },
+  "recentActivityArchiveObjectSucceededDescription": "A digital edition is ready for {title}",
+  "@recentActivityArchiveObjectSucceededDescription": {
+    "placeholders": { "title": {} }
+  },
+  "recentActivityArchiveObjectFailedDescription": "Couldn\u0027t create a digital edition for {title}",
+  "@recentActivityArchiveObjectFailedDescription": {
+    "placeholders": { "title": {} }
+  },
+  "recentActivityArEventDescription": "AR update: {title}",
+  "@recentActivityArEventDescription": {
+    "placeholders": { "title": {} }
+  },
+  "recentActivityAchievementUnlockedWithTitleDescription": "New achievement: {title}",
+  "@recentActivityAchievementUnlockedWithTitleDescription": {
+    "placeholders": { "title": {} }
+  },
+  "recentActivityAuctionUpdateTitle": "Auction update",
+  "recentActivityAuctionStartedDescription": "Auction started for “{title}”",
+  "@recentActivityAuctionStartedDescription": {
+    "placeholders": { "title": {} }
+  },
+  "recentActivityAuctionBidPlacedDescription": "{name} placed a bid of {amount} for “{title}”",
+  "@recentActivityAuctionBidPlacedDescription": {
+    "placeholders": { "name": {}, "amount": {}, "title": {} }
+  },
+  "recentActivityAuctionOutbidDescription": "You were outbid for “{title}”",
+  "@recentActivityAuctionOutbidDescription": {
+    "placeholders": { "title": {} }
+  },
+  "recentActivityAuctionWonDescription": "You won the auction for “{title}”",
+  "@recentActivityAuctionWonDescription": {
+    "placeholders": { "title": {} }
+  },
+  "recentActivityAuctionEndedDescription": "Auction ended for “{title}”",
+  "@recentActivityAuctionEndedDescription": {
+    "placeholders": { "title": {} }
+  },
+  "recentActivityCollaborationUpdateTitle": "Collaboration update",
+  "recentActivityCollaborationInvitedDescription": "{name} invited you to collaborate on “{title}”",
+  "@recentActivityCollaborationInvitedDescription": {
+    "placeholders": { "name": {}, "title": {} }
+  },
+  "recentActivityCollaborationContributionDescription": "{name} contributed to “{title}”",
+  "@recentActivityCollaborationContributionDescription": {
+    "placeholders": { "name": {}, "title": {} }
+  },
+  "recentActivityCollaborationCompletedDescription": "The project “{title}” is complete",
+  "@recentActivityCollaborationCompletedDescription": {
+    "placeholders": { "title": {} }
+  },
+  "recentActivityCollaborationInviteTitle": "New invite",
+  "recentActivityCollaborationInviteDescription": "{name} invited you to help manage “{title}”",
+  "@recentActivityCollaborationInviteDescription": {
+    "placeholders": { "name": {}, "title": {} }
+  },
+  "recentActivityChallengeTitle": "Challenge",
+  "recentActivityChallengeAvailableDescription": "New challenge available: {title}",
+  "@recentActivityChallengeAvailableDescription": {
+    "placeholders": { "title": {} }
+  },
+  "recentActivityChallengeProgressDescription": "Progress on the challenge “{title}”: {progress}/{total}",
+  "@recentActivityChallengeProgressDescription": {
+    "placeholders": { "title": {}, "progress": {}, "total": {} }
+  },
+  "recentActivityChallengeCompletedDescription": "Challenge completed: {title}",
+  "@recentActivityChallengeCompletedDescription": {
+    "placeholders": { "title": {} }
+  },
+  "recentActivityStakingUpdateTitle": "Staking update",
+  "recentActivityStakingRewardDescription": "You earned {amount} from staking in {pool}",
+  "@recentActivityStakingRewardDescription": {
+    "placeholders": { "amount": {}, "pool": {} }
+  },
+  "recentActivityStakingUnstakeReadyDescription": "You can now withdraw your staked tokens from {pool}",
+  "@recentActivityStakingUnstakeReadyDescription": {
+    "placeholders": { "pool": {} }
+  },
+  "recentActivityStakingPoolUpdateDescription": "Staking pool update: {pool}",
+  "@recentActivityStakingPoolUpdateDescription": {
+    "placeholders": { "pool": {} }
+  },
+  "recentActivityAuctionStartedWithoutTitleDescription": "An auction has started.",
+  "recentActivityAuctionBidPlacedWithoutTitleDescription": "{name} placed a bid of {amount}.",
+  "@recentActivityAuctionBidPlacedWithoutTitleDescription": {
+    "placeholders": { "name": {}, "amount": {} }
+  },
+  "recentActivityAuctionBidPlacedWithoutAmountDescription": "{name} placed a new bid for \u201c{title}\u201d.",
+  "@recentActivityAuctionBidPlacedWithoutAmountDescription": {
+    "placeholders": { "name": {}, "title": {} }
+  },
+  "recentActivityAuctionBidPlacedWithoutDetailsDescription": "{name} placed a new bid.",
+  "@recentActivityAuctionBidPlacedWithoutDetailsDescription": {
+    "placeholders": { "name": {} }
+  },
+  "recentActivityAuctionOutbidWithoutTitleDescription": "You were outbid.",
+  "recentActivityAuctionWonWithoutTitleDescription": "You won the auction.",
+  "recentActivityAuctionEndedWithoutTitleDescription": "The auction has ended.",
+  "recentActivityCollaborationInvitedWithoutTitleDescription": "{name} invited you to collaborate.",
+  "@recentActivityCollaborationInvitedWithoutTitleDescription": {
+    "placeholders": { "name": {} }
+  },
+  "recentActivityCollaborationContributionWithoutTitleDescription": "{name} contributed to a project.",
+  "@recentActivityCollaborationContributionWithoutTitleDescription": {
+    "placeholders": { "name": {} }
+  },
+  "recentActivityCollaborationCompletedWithoutTitleDescription": "The project is complete.",
+  "recentActivityChallengeAvailableWithoutTitleDescription": "A new challenge is available.",
+  "recentActivityChallengeProgressWithoutTitleDescription": "Challenge progress: {progress}/{total}.",
+  "@recentActivityChallengeProgressWithoutTitleDescription": {
+    "placeholders": { "progress": {}, "total": {} }
+  },
+  "recentActivityChallengeProgressWithoutCountsDescription": "There’s an update on your challenge progress.",
+  "recentActivityChallengeCompletedWithoutTitleDescription": "Challenge complete.",
+  "recentActivityStakingRewardWithoutPoolDescription": "You earned {amount} from staking.",
+  "@recentActivityStakingRewardWithoutPoolDescription": {
+    "placeholders": { "amount": {} }
+  },
+  "recentActivityStakingRewardWithoutAmountDescription": "You earned a staking reward in \u201c{pool}\u201d.",
+  "@recentActivityStakingRewardWithoutAmountDescription": {
+    "placeholders": { "pool": {} }
+  },
+  "recentActivityStakingRewardWithoutDetailsDescription": "You earned a staking reward.",
+  "recentActivityStakingUnstakeReadyWithoutPoolDescription": "You can now withdraw your staked tokens.",
+  "recentActivityStakingPoolUpdateWithoutNameDescription": "There’s an update about a staking pool.",
   "notificationSomeoneFallback": "Someone",
   "notificationAchievementFallback": "Achievement",
   "notificationCommunityLikeTitle": "New like",
@@ -144,6 +432,22 @@
       "name": {},
       "comment": {}
     }
+  },
+  "notificationCommunityLikeWithPostTextBody": "{name} liked your post: {excerpt}",
+  "@notificationCommunityLikeWithPostTextBody": {
+    "placeholders": { "name": {}, "excerpt": {} }
+  },
+  "notificationCommunityShareWithPostTextBody": "{name} shared your post: {excerpt}",
+  "@notificationCommunityShareWithPostTextBody": {
+    "placeholders": { "name": {}, "excerpt": {} }
+  },
+  "notificationCommunityRepostWithPostTextBody": "{name} reposted your post: {excerpt}",
+  "@notificationCommunityRepostWithPostTextBody": {
+    "placeholders": { "name": {}, "excerpt": {} }
+  },
+  "notificationCommunityMentionWithPostTextBody": "{name} mentioned you in a post: {excerpt}",
+  "@notificationCommunityMentionWithPostTextBody": {
+    "placeholders": { "name": {}, "excerpt": {} }
   },
   "notificationCommunityShareTitle": "Post shared",
   "notificationCommunityShareBody": "{name} shared your post",
@@ -268,6 +572,7 @@
   "activationGateLikeArtworkTitle": "Like this artwork",
   "activationGateLikePostTitle": "Like this post",
   "activationGateFollowTitle": "Follow this artist",
+  "activationGateFollowVenueTitle": "See this venue’s events in Following",
   "activationGateCommentTitle": "Join this discussion",
   "activationGateContributeTitle": "Contribute to the public art map",
   "activationGateGenericTitle": "Create a free account to {action}",
@@ -380,6 +685,67 @@
   },
   "shareMessageFailedToast": "Failed to send message.",
   "commonFeed": "Feed",
+  "communityFeedComposerEntry": "Share what you found",
+  "@communityFeedComposerEntry": {
+    "description": "The composer entry under the Feed title."
+  },
+  "communityForYouTab": "For you",
+  "@communityForYouTab": {
+    "description": "The Feed section of posts picked for the reader."
+  },
+  "communityPostPinnedNote": "Pinned",
+  "@communityPostPinnedNote": {
+    "description": "Note on a pinned post in the Feed."
+  },
+  "communityPostPinnedOnSurface": "Pinned: {surface}",
+  "@communityPostPinnedOnSurface": {
+    "description": "Note on a post pinned to one section of the Feed. {surface} is that section's name as the reader sees it (For you, Following, Art; on desktop Discover, Following, Art). Keep the colon form so the name needs no case.",
+    "placeholders": {
+      "surface": {}
+    }
+  },
+  "communityPostPromotedNote": "Promoted",
+  "@communityPostPromotedNote": {
+    "description": "Note on a promoted post in the Feed."
+  },
+  "communityOpenEventAction": "Open event",
+  "@communityOpenEventAction": {
+    "description": "The link under an event post in the Feed that opens the event."
+  },
+  "communityPostContextPlace": "at {place}",
+  "@communityPostContextPlace": {
+    "description": "The context line under a post's author when the post has a place (the place name as the person wrote it).",
+    "placeholders": {
+      "place": {}
+    }
+  },
+  "communityPostContextPlaceLabel": "Place: {place}",
+  "@communityPostContextPlaceLabel": {
+    "description": "Spoken label of the place in a post's context line.",
+    "placeholders": {
+      "place": {}
+    }
+  },
+  "communityPostCategoryArtDrop": "Art",
+  "@communityPostCategoryArtDrop": {
+    "description": "The kind of a post that shares an artwork, an exhibition or a collection (category art_drop), shown above the post. The app sets this kind from three places: the composer's category picker ('Share artwork', communityComposerCategoryArtDropLabel), an artwork's share action, and the Art section's add button. It is named like the Art section where these posts show (communityArtTab), so one word covers all three. Plain words, no 'drop' jargon."
+  },
+  "communityPostCategoryArDrop": "AR artwork",
+  "@communityPostCategoryArDrop": {
+    "description": "The kind of a post that places an artwork in AR (category ar_drop), shown above the post. A noun, like the other kinds. Keep 'AR' as is; no 'drop' jargon."
+  },
+  "communityPostCategoryAnnouncement": "Announcement",
+  "@communityPostCategoryAnnouncement": {
+    "description": "The kind of a post that announces something (category announcement), shown above the post."
+  },
+  "communityPostCategorySuggestion": "Suggestion",
+  "@communityPostCategorySuggestion": {
+    "description": "The kind of a post that suggests something (category suggestion), shown above the post."
+  },
+  "communityPostCategoryPoll": "Poll",
+  "@communityPostCategoryPoll": {
+    "description": "The kind of a post that asks people to vote (category poll), shown above the post."
+  },
   "commonGroup": "Group",
   "commonImage": "Image",
   "commonCoverImage": "Cover image",
@@ -530,7 +896,14 @@
   "authHighlightSignInMethods": "Email, Google, or wallet sign-in",
   "authHighlightNoFees": "No fee is required to sign in",
   "authHighlightControl": "Explore art and community without a wallet",
-  "authHighlightOnboardingOptions": "Choose email, Google, or wallet sign-in",
+  "authStoreMethods": "Sign in with email or Google",
+  "authStoreRegistration": "Create an account with email or Google",
+  "authRegistrationFree": "Creating an account is free",
+  "authStoreDiscovery": "Discover local art, artists and institutions.",
+  "authStoreCommunity": "Take part in the community",
+  "settingsStoreSecurityNote": "Critical account security emails are always enabled.",
+  "settingsStoreEssentialNote": "These emails protect your account and confirm your actions. You cannot turn them off.",
+  "authHighlightOnboardingOptions": "Choose email, Google, or a wallet",
   "authHighlightKeysLocal": "Private keys stay with you",
   "authHighlightOptionalWeb3": "Wallet, editions, and governance when needed",
   "authSignedInProfileRefreshSoon": "Signed in. Your profile will refresh shortly.",
@@ -685,7 +1058,6 @@
   "commonEnable": "Enable",
   "commonFollow": "Follow",
   "commonFollowing": "Following",
-  "homeInstitutionUnfollow": "Unfollow",
   "onboardingFlowTitle": "Your quick setup",
   "onboardingFlowWelcomeTitle": "art.kubus is an open art platform.",
   "onboardingFlowWelcomeBody": "Start with art, places, and community. Account setup and wallet tools can wait.",
@@ -2554,7 +2926,7 @@
       "name": {}
     }
   },
-  "userProfileBlockDialogDescription": "They won't be able to see your profile or posts.",
+  "userProfileBlockDialogDescription": "Their posts will be hidden from your feed on this device.",
   "userProfileUnableToBlockToast": "Unable to block user.",
   "userProfileBlockFailedToast": "Failed to block user. Please try again.",
   "userProfileBlockedToast": "Blocked {name}",
@@ -4124,6 +4496,7 @@
   "daoSelfDelegationEnabledToast": "Self-delegation enabled",
   "commonPost": "Post",
   "commonComments": "Comments",
+  "postDetailRepliesTitle": "Replies",
   "commonLikes": "Likes",
   "commonReply": "Reply",
   "commonSend": "Send",
@@ -4204,6 +4577,7 @@
   "postDetailRetryLikeFailedToast": "Retry failed.",
   "postDetailCommentAddedToast": "Comment added",
   "postDetailAddCommentFailedToast": "Failed to add comment.",
+  "postDetailCommentSendUnconfirmed": "We could not confirm that your comment was sent. Check the comments before you send it again.",
   "postDetailUpdateCommentLikeFailedToast": "Failed to update like.",
   "postDetailLoadLikesFailedMessage": "Failed to load likes.",
   "postDetailNoLikesTitle": "No likes yet",
@@ -4242,6 +4616,9 @@
   "postDetailLinkedArtworkLabel": "Linked artwork",
   "postDetailOriginalUnavailableMessage": "Original post is no longer available",
   "communityGroupsRefreshFailedToast": "Could not refresh groups.",
+  "communityGroupsLoadFailed": "Could not load groups.",
+  "communityCommentsLoadFailed": "Could not load comments.",
+  "communityCommentsRefreshFailed": "Could not refresh comments.",
   "communityGroupMembershipUpdateFailedToast": "Could not update group membership.",
   "communityGroupNoDescription": "No description provided.",
   "communityGroupLatestPostLabel": "Latest post",
@@ -4254,10 +4631,9 @@
   "communityArtFeedLoadFailedError": "Unable to load the art feed.",
   "communityArtFeedLoadFailedToast": "Unable to load the art feed right now.",
   "communityFollowingFeedUnavailableToast": "Following feed is unavailable. Please try again later.",
-  "communityDiscoverFeedUnavailableToast": "Discover feed is unavailable. Please try again later.",
+  "communityDiscoverFeedUnavailableToast": "Your feed is unavailable. Please try again later.",
   "communityScreenTitle": "Community",
   "communityFollowingTab": "Following",
-  "communityDiscoverTab": "Discover",
   "communityGroupsTab": "Groups",
   "communityArtTab": "Art",
   "communityFeedEmptyTitle": "No posts yet",
@@ -4290,6 +4666,12 @@
   "communityFabGroupPost": "Group post",
   "communityFabArtDrop": "Share artwork",
   "communityFabPostReview": "Write a review",
+  "communityGroupIntro": "Start a group for people who make or follow art together.",
+  "communityGroupNext": "What happens next",
+  "communityGroupOwnership": "You own the group",
+  "communityGroupOwnerHint": "You can write the first post.",
+  "communityGroupPublicHeading": "Public groups",
+  "communityGroupPrivateHeading": "Private groups",
   "communityCreateGroupTitle": "Create Group",
   "communityCreateGroupNameLabel": "Group Name",
   "communityCreateGroupNameHint": "e.g. Ljubljana creators",
@@ -4297,7 +4679,7 @@
   "communityCreateGroupDescriptionHint": "What is this group about?",
   "communityCreateGroupPublicLabel": "Public Group",
   "communityCreateGroupPublicHint": "Anyone can join and see posts.",
-  "communityCreateGroupPrivateHint": "Members join by invitation.",
+  "communityCreateGroupPrivateHint": "Only the owner and members can see the group and its posts.",
   "communityCreateGroupButton": "Create group",
   "communityCreateGroupFailedToast": "Unable to create group right now.",
   "communityGroupCreatedToast": "Group \"{name}\" created.",
@@ -4388,7 +4770,10 @@
   "communityComposerCategoryPostLabel": "Post",
   "communityComposerCategoryPostDescription": "Share an update with the art community",
   "communityComposerCategoryArtDropLabel": "Share artwork",
-  "communityComposerCategoryArtDropDescription": "Share a new artwork, exhibition, or collection",
+  "communityComposerCategoryArtDropDescription": "Share an artwork, exhibition or collection",
+  "@communityComposerCategoryArtDropDescription": {
+    "description": "Description of the composer's 'Share artwork' category (art_drop). It names everything the kind covers: an artwork, an exhibition or a collection. The post then shows the kind communityPostCategoryArtDrop, named like the Art section (communityArtTab). Sharing an exhibition that exists belongs here; announcing a dated visit is the Event category. No 'drop' jargon."
+  },
   "communityComposerCategoryArtReviewLabel": "Art review",
   "communityComposerCategoryArtReviewDescription": "Share a review, context, or critique",
   "communityComposerCategoryEventLabel": "Event",
@@ -4500,14 +4885,14 @@
       }
     }
   },
-  "communityComposerValidationRejected": "The server did not accept this post: {detail}. Your draft is kept.",
-  "@communityComposerValidationRejected": {
+  "communityComposerValidationRejected": "The server did not accept this post. You still have your draft.",
+  "communityComposerContentRange": "Use 1 to {maximum} characters for your post. You still have your draft.",
+  "@communityComposerContentRange": {
     "placeholders": {
-      "detail": {
-        "type": "String"
-      }
+      "maximum": { "type": "String" }
     }
   },
+  "communityComposerFileTooLarge": "Choose a smaller file. You still have your draft.",
   "communityComposerMediaCount": "{count} of {max} selected",
   "@communityComposerMediaCount": {
     "placeholders": {
@@ -4729,13 +5114,9 @@
   "downloadAppContinueBrowsingButton": "Continue browsing",
   "homeDefaultDisplayName": "there",
   "activityUnreadSemanticLabel": "Unread",
-  "homeIntroNotion": "Discover",
-  "homeIntroTitle": "Public art, places and culture around you",
-  "homeIntroLede": "Find artworks on the map, follow artists and institutions, and see what the community is adding to the archive.",
-  "homeIntroExploreMapAction": "Explore the map",
-  "homeIntroCommunityAction": "See community",
   "homeGuestHeaderTitle": "Welcome",
   "homeWelcomeSubtitle": "Open art platform for discovery, artists, institutions, and community.",
+  "homeIntroExploreMapAction": "Explore the map",
   "homeExploreWeb3Button": "Wallet and Web3 access",
   "homeQuickActionsTitle": "Start Here",
   "homeRecentlyUsedLabel": "Recently Used",
@@ -4789,6 +5170,7 @@
   "homeActivityTitle": "Community Activity",
   "homeMarkAllReadButton": "Mark all read",
   "homeUnableToLoadNotificationsTitle": "Unable to load notifications",
+  "homeNotificationsMayBeOutOfDate": "You might not see the latest notifications here yet.",
   "homeNoNotificationsTitle": "No notifications",
   "homeAllCaughtUpDescription": "You're all caught up.",
   "homeMockNotificationNewArtworkTitle": "New artwork added",
@@ -5676,6 +6058,16 @@
   "desktopCommunityFilterArOnly": "AR only",
   "desktopCommunitySortPopularity": "Popularity",
   "desktopCommunitySortRecent": "Recent",
+  "desktopCommunitySortHybrid": "Hybrid",
+  "desktopCommunityShow": "Show",
+  "desktopCommunityYourGroups": "Your groups",
+  "desktopCommunityNewGroup": "New group",
+  "desktopCommunityComingUp": "Coming up",
+  "desktopCommunityNoAr": "There are no AR posts here yet.",
+  "desktopCommunityNoTags": "There are no trending tags yet.",
+  "desktopCommunityNoSuggestions": "There are no suggestions right now.",
+  "desktopCommunityTagCount": "{count, plural, =1{1 post} other{{count} posts}}",
+  "@desktopCommunityTagCount": { "placeholders": { "count": { "type": "int" } } },
   "desktopCommunitySortTitle": "Sort",
   "desktopCommunitySortTop": "Top",
   "desktopCommunityFollowButton": "Follow",
@@ -7615,6 +8007,26 @@
   },
   "studioNotionPractice": "Practice",
   "institutionNotionProgramme": "Programme",
+  "venueProgrammeExhibitionsCount": "{count, plural, =1{1 exhibition} other{{count} exhibitions}}",
+  "@venueProgrammeExhibitionsCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "venueProgrammeEventsCount": "{count, plural, =1{1 event} other{{count} events}}",
+  "@venueProgrammeEventsCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "venueProgrammeOnNow": "On now: {summary}",
+  "@venueProgrammeOnNow": {
+    "placeholders": {
+      "summary": {
+        "type": "String"
+      }
+    }
+  },
   "dashboardNotionNumbers": "Numbers",
   "dashboardNotionInfrastructure": "Infrastructure",
   "dashboardNumbersCaption": "Counts from art.kubus activity on your public profile.",
@@ -8005,15 +8417,15 @@
   "institutionDetailCreditsTitle": "Image credits",
   "institutionDetailPhotoCreditsAction": "Photo credits",
   "institutionDetailCoverPhotoLabel": "Cover photo",
-  "institutionDetailProfilePhotoLabel": "Profile photo",
+  "institutionDetailLogoLabel": "Logo",
   "institutionDetailCoverPhotoCredit": "Cover photo: {author}",
   "@institutionDetailCoverPhotoCredit": {
     "placeholders": {
       "author": {}
     }
   },
-  "institutionDetailProfilePhotoCredit": "Profile photo: {author}",
-  "@institutionDetailProfilePhotoCredit": {
+  "institutionDetailLogoCredit": "Logo: {author}",
+  "@institutionDetailLogoCredit": {
     "placeholders": {
       "author": {}
     }
@@ -8179,6 +8591,9 @@
   "moderationRestorationUnderReview": "The content has not been restored yet; restoring it is under review.",
   "verificationArtistCardTitle": "Artist verification",
   "verificationArtistCardSubtitle": "Editors review every artist before they can publish original work. You do not need a wallet to apply.",
+  "storeArtistReview": "Editors review every artist before they can publish original work.",
+  "storeArtistApply": "Send your portfolio, medium and a short statement.",
+  "storeStudioGallery": "Upload, organise and describe your artworks.",
   "verificationStatusNotApplied": "NOT APPLIED",
   "verificationStatusPending": "PENDING REVIEW",
   "verificationStatusApproved": "VERIFIED",
@@ -8347,7 +8762,7 @@
   "spatialReviewPlacementInvalid": "Enter a valid placement matrix.",
   "spatialSourceTitle": "Create from photos or video",
   "spatialSourceFormats": "Upload JPEG or PNG photos, MP4 or MOV clips, or a mix. The total limit is 2 GiB.",
-  "spatialSourceProviderDisclosure": "I understand that a selected kubus Node provider can read the source files while processing them.",
+  "spatialSourceProviderDisclosure": "The requesting kubus Node can read your original files. The GPU provider can decrypt only the prepared, masked set and can access its results.",
   "spatialSourceProcessingPaused": "Remote reconstruction is paused. You can upload and verify your files now.",
   "spatialSourceTooLarge": "Select up to 256 files totalling 2 GiB.",
   "spatialSourceChoose": "Choose files or resume upload",
@@ -8393,8 +8808,8 @@
   "spatialMaskReviewTooLarge": "There are too many photos with covered areas to check in one go. Use fewer photos, then try again.",
   "spatialFaceMaskingFailed": "Covering the faces did not finish on this capture, so processing stopped. Your verified files are kept, so you can retry.",
   "spatialMaskReviewTitle": "Check covered areas",
-  "spatialMaskReviewIntro": "Open each photo with covered areas and decide what happens to each area.",
-  "spatialMaskReviewNotice": "A face stays covered unless the person shown gives permission to uncover it.",
+  "spatialMaskReviewIntro": "Open each photo with covered areas and choose to keep it or leave it out.",
+  "spatialMaskReviewNotice": "Covered areas stay covered during processing.",
   "spatialMaskReviewNoticeAccept": "I have read the notice, and my decisions follow it.",
   "spatialMaskReviewUnfinished": "To send, decide every area that needs a decision and tick the notice.",
   "spatialMaskReviewKeepOne": "Keep at least one photo or video frame in, so the decisions can be sent.",
@@ -8417,22 +8832,6 @@
       }
     }
   },
-  "spatialMaskReviewSummaryNotAFace": "Shown, not a face: {count}",
-  "@spatialMaskReviewSummaryNotAFace": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "spatialMaskReviewSummaryPermission": "Shown with permission: {count}",
-  "@spatialMaskReviewSummaryPermission": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "spatialMaskReviewTileLeftOut": "Left out",
   "spatialMaskReviewTileNeedsDecision": "Needs a decision",
   "spatialMaskReviewTileBlurred": "{count, plural, one {{count} covered area} other {{count} covered areas}}",
@@ -8444,9 +8843,6 @@
     }
   },
   "spatialMaskReviewTileNone": "No covered areas",
-  "spatialMaskReviewViewBlurred": "Covered",
-  "spatialMaskReviewViewOriginal": "Original",
-  "spatialMaskReviewOriginalLowResolution": "The original is shown at low resolution on purpose.",
   "spatialMaskReviewLeaveOut": "Leave this photo out",
   "spatialMaskReviewLeaveOutFrame": "Leave this video frame out",
   "spatialMaskReviewFrameAt": "Video frame at {seconds} s",
@@ -8479,14 +8875,10 @@
   },
   "spatialMaskReviewChoiceBlur": "Keep covered",
   "spatialMaskReviewChoiceBlurFlagged": "Cover this area",
-  "spatialMaskReviewChoiceNotAFace": "Not a face: part of the artwork",
-  "spatialMaskReviewChoicePermission": "This person gave permission",
-  "spatialMaskReviewAttest": "I confirm that the person whose face it is gave permission.",
-  "spatialMaskReviewNote": "Note (optional)",
-  "spatialMaskReviewChooseOne": "Choose what happens to this area.",
+  "spatialMaskReviewChooseOne": "Cover this area to continue.",
   "spatialMaskReviewLoadFailed": "The review could not be loaded. Try again.",
   "spatialMaskReviewClosed": "This review is no longer open for decisions.",
-  "spatialMaskReviewNoticeChanged": "This review uses a notice that this version of the app does not show. Update the app to decide.",
+  "spatialMaskReviewNoticeChanged": "This review uses a notice this app cannot follow. Update the app to decide.",
   "spatialMaskReviewSubmitFailed": "The decisions could not be sent. Try sending them again.",
   "spatialMaskReviewChoicesCleared": "Photos were prepared again, so your decisions were cleared. Check the covered areas again.",
   "spatialMaskReviewImageFailed": "This image could not be loaded.",
@@ -8511,7 +8903,7 @@
     }
   },
   "spatialSourceLocked": "Files are locked while a reconstruction runs.",
-  "spatialSourceRetention": "After a failed or expired attempt, unmasked source photos may remain on the kubus requester for up to seven days. You can delete them sooner when it is idle.",
+  "spatialSourceRetention": "After a failed or expired attempt, unmasked source photos may remain on the requesting kubus Node for up to seven days. You can delete them sooner when it is idle.",
   "spatialReviewTitle": "Preview and submit",
   "spatialReviewPreview": "Open private preview",
   "spatialReviewClosePreview": "Close preview",
@@ -8531,6 +8923,9 @@
   "spatialReviewDocument": "Private permission record reference",
   "spatialReviewRequiredField": "Enter this information",
   "spatialReviewConfirm": "I confirm the artwork, marker, capture date and credit. I have permission to capture and reproduce the work, create the model, and make it available worldwide for display, download and IPFS distribution after approval.",
+  "spatialReviewProcessingConsentTitle": "I separately approve managed processing for this reconstruction.",
+  "spatialReviewProcessingConsent": "This covers the underlying work, source media and spatial representation. The requesting kubus Node can access original files. The GPU provider can decrypt only the prepared, masked set and can access its results.",
+  "spatialReviewPublicConsequences": "After approval, the model can be displayed publicly, downloaded and distributed through IPFS worldwide. Copies outside kubus may remain available after withdrawal.",
   "spatialReviewSubmit": "Submit for review",
   "spatialReviewVariantFull": "Full quality ({size})",
   "@spatialReviewVariantFull": {
@@ -8581,27 +8976,592 @@
   "spatialDraftUploadResume": "Choose the same file",
   "spatialDraftUploadRemoveTitle": "Remove private draft",
   "spatialDraftUploadRemoveBody": "Remove this model and any uploaded parts from the private draft?",
-  "homeFollowingPostsSectionTitle": "New from people you follow",
-  "homeFollowingTitle": "Follow",
-  "homeFollowingEventsSectionTitle": "Events from institutions you follow",
-  "homeFollowingGuestDescription": "Sign in to see posts and events from people and institutions you follow.",
-  "homeFollowingPostsEmptyTitle": "No posts from followed creators",
-  "homeFollowingPostsEmptyDescription": "Follow artists and creators to see their updates here.",
-  "homeFollowingEventsEmptyTitle": "No events in this period",
-  "homeFollowingEventsEmptyDescription": "Events from institutions you follow will appear here when available.",
-  "homeFollowingPeriodAll": "All events",
-  "homeFollowingPeriodThisWeek": "This week",
-  "homeFollowingPeriodOpening": "Opening",
-  "homeFollowingPeriodClosing": "Closing",
-  "homeFollowingPeriodOnNow": "On now",
-  "homeFollowingPeriodToday": "Today",
-  "homeFollowingPeriodUpcoming": "Later",
-  "homeFollowingPeriodPast": "Past",
-  "homeFollowingUnavailableTitle": "Following could not load",
-  "homeFollowingUnavailableDescription": "Check your connection and try again.",
-  "homeFollowingHiddenEventsDescription": "Institution events are not available right now.",
   "artistStudioNewWorkLabel": "New work",
   "@artistStudioNewWorkLabel": {
     "description": "New work action shown as the first tile in the studio gallery."
+  },
+  "islandGroupPlaces": "Places",
+  "@islandGroupPlaces": {
+    "description": "Heading in the open island: the five main places of the app."
+  },
+  "islandGroupYours": "Yours",
+  "@islandGroupYours": {
+    "description": "Heading in the open island: the person's own work, saved things, notifications and settings."
+  },
+  "islandGroupLabs": "Labs, devnet",
+  "@islandGroupLabs": {
+    "description": "Heading in the open island: web3 features that run on the devnet test network only."
+  },
+  "islandStudio": "Artist studio",
+  "@islandStudio": {
+    "description": "Place in the open island."
+  },
+  "islandInstitution": "Institution hub",
+  "@islandInstitution": {
+    "description": "Place in the open island."
+  },
+  "islandGovernance": "Governance",
+  "@islandGovernance": {
+    "description": "Place in the open island."
+  },
+  "islandSaved": "Saved",
+  "@islandSaved": {
+    "description": "Place in the island: everything the person saved."
+  },
+  "islandEverything": "All places",
+  "@islandEverything": {
+    "description": "Spoken name of the open island and of holding it."
+  },
+  "islandNotificationsUnread": "{count} unread",
+  "@islandNotificationsUnread": {
+    "description": "Spoken after the word Notifications.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "islandInvitesWaiting": "{count} waiting",
+  "@islandInvitesWaiting": {
+    "description": "Spoken after the word Invites.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "familyTitle": "The kubus family",
+  "@familyTitle": {
+    "description": "Spoken name of the family header and of what opens it."
+  },
+  "familyOverviewLine": "the whole family",
+  "@familyOverviewLine": {
+    "description": "Under the word kubus in the family header."
+  },
+  "familyArtLine": "art on the map",
+  "@familyArtLine": {
+    "description": "Under the word art in the family header."
+  },
+  "familyNodeLine": "run your own node",
+  "@familyNodeLine": {
+    "description": "Under the word node in the family header."
+  },
+  "familyAppLine": "you are here",
+  "@familyAppLine": {
+    "description": "Under the word app in the family header, the current product."
+  },
+  "familySentinelLine": "the family in numbers",
+  "@familySentinelLine": {
+    "description": "Under the eyes of sentinel in the family header."
+  },
+  "pushArArtworkNearbyTitle": "AR artwork nearby",
+  "pushArArtworkNearbyBody": "“{artworkTitle}” is {distanceMeters} m away.",
+  "@pushArArtworkNearbyBody": {
+    "placeholders": { "artworkTitle": {}, "distanceMeters": {} }
+  },
+  "pushCommunityNewPostTitle": "New post from {authorName}",
+  "@pushCommunityNewPostTitle": {
+    "placeholders": { "authorName": {} }
+  },
+  "pushCommunityNewPostBody": "{postPreview}",
+  "@pushCommunityNewPostBody": {
+    "placeholders": { "postPreview": {} }
+  },
+  "pushTradeOfferReceivedTitle": "New offer",
+  "pushTradeOfferReceivedBody": "{buyerName} offered {amount} SOL for “{artworkTitle}”.",
+  "@pushTradeOfferReceivedBody": {
+    "placeholders": { "buyerName": {}, "amount": {}, "artworkTitle": {} }
+  },
+  "pushAchievementUnlockedTitle": "Achievement unlocked",
+  "pushAchievementUnlockedBody": "{title}: {description} (+{rewardTokens} KUB8)",
+  "@pushAchievementUnlockedBody": {
+    "placeholders": { "title": {}, "description": {}, "rewardTokens": {} }
+  },
+  "pushCollectionAddedTitle": "Added to a collection",
+  "pushCollectionAddedBody": "{collectorName} added “{artworkTitle}” to their collection.",
+  "@pushCollectionAddedBody": {
+    "placeholders": { "collectorName": {}, "artworkTitle": {} }
+  },
+  "pushCollectionMilestoneTitle": "Collection milestone",
+  "pushCollectionMilestoneBody": "Artworks in your collection: {collectionCount}.",
+  "@pushCollectionMilestoneBody": {
+    "placeholders": { "collectionCount": {} }
+  },
+  "pushCollectionMilestoneWithoutCountBody": "Your collection reached a new milestone.",
+  "pushAuctionUpdateTitle": "Auction update",
+  "pushAuctionStartedBody": "The auction for “{artworkTitle}” has started.",
+  "@pushAuctionStartedBody": {
+    "placeholders": { "artworkTitle": {} }
+  },
+  "pushAuctionBidPlacedBody": "{bidderName} placed a bid of {currentBid}.",
+  "@pushAuctionBidPlacedBody": {
+    "placeholders": { "bidderName": {}, "currentBid": {} }
+  },
+  "pushAuctionBidPlacedWithoutAmountBody": "{bidderName} placed a new bid.",
+  "@pushAuctionBidPlacedWithoutAmountBody": {
+    "placeholders": { "bidderName": {} }
+  },
+  "pushAuctionOutbidBody": "You were outbid for “{artworkTitle}”.",
+  "@pushAuctionOutbidBody": {
+    "placeholders": { "artworkTitle": {} }
+  },
+  "pushAuctionEndedBody": "The auction for “{artworkTitle}” has ended.",
+  "@pushAuctionEndedBody": {
+    "placeholders": { "artworkTitle": {} }
+  },
+  "pushCollaborationTitle": "Collaboration",
+  "pushCollaborationInvitedBody": "{collaboratorName} invited you to work on “{projectTitle}”.",
+  "@pushCollaborationInvitedBody": {
+    "placeholders": { "collaboratorName": {}, "projectTitle": {} }
+  },
+  "pushCollaborationContributionBody": "{collaboratorName} contributed to “{projectTitle}”.",
+  "@pushCollaborationContributionBody": {
+    "placeholders": { "collaboratorName": {}, "projectTitle": {} }
+  },
+  "pushCollaborationCompletedBody": "Your project “{projectTitle}” is complete.",
+  "@pushCollaborationCompletedBody": {
+    "placeholders": { "projectTitle": {} }
+  },
+  "pushCollabInviteTitle": "New invitation",
+  "pushCollabInviteNamedEventBody": "{inviterName} invited you to help manage “{entityTitle}” (event).",
+  "@pushCollabInviteNamedEventBody": {
+    "placeholders": { "inviterName": {}, "entityTitle": {} }
+  },
+  "pushCollabInviteNamedExhibitionBody": "{inviterName} invited you to help manage “{entityTitle}” (exhibition).",
+  "@pushCollabInviteNamedExhibitionBody": {
+    "placeholders": { "inviterName": {}, "entityTitle": {} }
+  },
+  "pushCollabInviteNamedItemBody": "{inviterName} invited you to help manage “{entityTitle}” (item).",
+  "@pushCollabInviteNamedItemBody": {
+    "placeholders": { "inviterName": {}, "entityTitle": {} }
+  },
+  "pushCollabInviteEventBody": "{inviterName} invited you to help manage an event.",
+  "@pushCollabInviteEventBody": {
+    "placeholders": { "inviterName": {} }
+  },
+  "pushCollabInviteExhibitionBody": "{inviterName} invited you to help manage an exhibition.",
+  "@pushCollabInviteExhibitionBody": {
+    "placeholders": { "inviterName": {} }
+  },
+  "pushCollabInviteItemBody": "{inviterName} invited you to help manage an item.",
+  "@pushCollabInviteItemBody": {
+    "placeholders": { "inviterName": {} }
+  },
+  "pushArEventTitle": "AR event",
+  "pushArEventStartingSoonBody": "Starting soon: {eventTitle}",
+  "@pushArEventStartingSoonBody": {
+    "placeholders": { "eventTitle": {} }
+  },
+  "pushArEventLiveBody": "Now underway: {eventTitle}",
+  "@pushArEventLiveBody": {
+    "placeholders": { "eventTitle": {} }
+  },
+  "pushArEventReminderBody": "Reminder: {eventTitle}",
+  "@pushArEventReminderBody": {
+    "placeholders": { "eventTitle": {} }
+  },
+  "pushArEventEndedBody": "Event ended: {eventTitle}",
+  "@pushArEventEndedBody": {
+    "placeholders": { "eventTitle": {} }
+  },
+  "pushChallengeTitle": "Challenge",
+  "pushChallengeAvailableBody": "New challenge: {challengeTitle}",
+  "@pushChallengeAvailableBody": {
+    "placeholders": { "challengeTitle": {} }
+  },
+  "pushChallengeProgressBody": "Progress: {progress} of {total}.",
+  "@pushChallengeProgressBody": {
+    "placeholders": { "progress": {}, "total": {} }
+  },
+  "pushChallengeProgressWithoutCountsBody": "See your latest challenge progress.",
+  "pushChallengeCompletedBody": "Challenge complete: {challengeTitle}",
+  "@pushChallengeCompletedBody": {
+    "placeholders": { "challengeTitle": {} }
+  },
+  "pushStakingUpdateTitle": "Staking update",
+  "pushStakingRewardBody": "You earned {rewardAmount} from staking in “{poolName}”.",
+  "@pushStakingRewardBody": {
+    "placeholders": { "rewardAmount": {}, "poolName": {} }
+  },
+  "pushStakingRewardWithoutPoolBody": "You earned {rewardAmount} from staking.",
+  "@pushStakingRewardWithoutPoolBody": {
+    "placeholders": { "rewardAmount": {} }
+  },
+  "pushStakingRewardWithoutAmountBody": "You earned a staking reward in “{poolName}”.",
+  "@pushStakingRewardWithoutAmountBody": {
+    "placeholders": { "poolName": {} }
+  },
+  "pushStakingRewardWithoutDetailsBody": "You earned a staking reward.",
+  "pushStakingPoolUpdatedBody": "Pool update: {poolName}.",
+  "@pushStakingPoolUpdatedBody": {
+    "placeholders": { "poolName": {} }
+  },
+  "pushStakingPoolUpdatedWithoutNameBody": "A staking pool has an update.",
+  "pushCommunityNewPostWithoutPreviewBody": "A new post is available.",
+  "pushTradeSaleCompletedWithoutAmountBody": "The sale is complete.",
+  "recentActivitySavedWithoutTitleTitle": "Saved item",
+  "recentActivitySavedWithoutTitleDescription": "An item was saved.",
+  "pushTradeOfferReceivedWithoutAmountBody": "A new offer was made for “{artworkTitle}”.",
+  "@pushTradeOfferReceivedWithoutAmountBody": {
+    "placeholders": { "artworkTitle": {} }
+  },
+  "pushAchievementUnlockedKnownBody": "Achievement: {title} (+{rewardTokens} KUB8)",
+  "@pushAchievementUnlockedKnownBody": {
+    "placeholders": { "title": {}, "rewardTokens": {} }
+  },
+  "pushAchievementUnlockedUnknownBody": "New achievement (+{rewardTokens} KUB8)",
+  "@pushAchievementUnlockedUnknownBody": {
+    "placeholders": { "rewardTokens": {} }
+  },
+  "pushAchievementUnlockedKnownWithoutRewardBody": "Achievement: {title}",
+  "@pushAchievementUnlockedKnownWithoutRewardBody": {
+    "placeholders": { "title": {} }
+  },
+  "pushAchievementUnlockedUnknownWithoutRewardBody": "A new achievement was unlocked.",
+  "pushRecognitionRewardWithReasonBody": "+{amount} KUB8: {reason}",
+  "@pushRecognitionRewardWithReasonBody": {
+    "placeholders": { "amount": {}, "reason": {} }
+  },
+  "pushRecognitionRewardWithoutReasonBody": "+{amount} KUB8",
+  "@pushRecognitionRewardWithoutReasonBody": {
+    "placeholders": { "amount": {} }
+  },
+  "pushAchievementFirstDiscoveryTitle": "First discovery",
+  "pushAchievementArtExplorerTitle": "Art explorer",
+  "pushAchievementArtMasterTitle": "Art master",
+  "pushAchievementArtLegendTitle": "Art legend",
+  "pushAchievementFirstArViewTitle": "First AR view",
+  "pushAchievementArEnthusiastTitle": "AR enthusiast",
+  "pushAchievementArProTitle": "AR pro",
+  "pushAchievementFirstNftMintTitle": "First digital edition",
+  "pushAchievementNftCollectorTitle": "Archive collector",
+  "pushAchievementNftTraderTitle": "Archive supporter",
+  "pushAchievementFirstPostTitle": "First post",
+  "pushAchievementInfluencerTitle": "Influencer",
+  "pushAchievementCommunityBuilderTitle": "Community builder",
+  "pushAchievementFirstLikeTitle": "First like",
+  "pushAchievementPopularCreatorTitle": "Popular creator",
+  "pushAchievementFirstCommentTitle": "First comment",
+  "pushAchievementCommentatorTitle": "Commentator",
+  "pushAchievementFirstTradeTitle": "First archive exchange",
+  "pushAchievementSmartTraderTitle": "Smart trader",
+  "pushAchievementMarketMasterTitle": "Market master",
+  "pushAchievementEarlyAdopterTitle": "Early adopter",
+  "pushAchievementBetaTesterTitle": "Beta tester",
+  "pushAchievementArtSupporterTitle": "Art supporter",
+  "pushAchievementEventAttendeeTitle": "Event attendee",
+  "pushAchievementGalleryVisitorTitle": "Gallery visitor",
+  "pushAchievementWorkshopParticipantTitle": "Workshop participant",
+  "pushAchievementStreetArtSpotterTitle": "Street art spotter",
+  "pushAchievementStreetArtScoutTitle": "Street art scout",
+  "pushAchievementStreetArtCuratorTitle": "Street art curator",
+  "pushAchievementStreetArtPatronTitle": "Street art patron",
+  "mapSearchFieldHint": "Search art and artists",
+  "@mapSearchFieldHint": {
+    "description": "Map search field on the map."
+  },
+  "mapSearchFieldLabel": "Search art, artists, places and events",
+  "@mapSearchFieldLabel": {
+    "description": "Map search accessibility label on the map."
+  },
+  "mapCredits": "Map credits",
+  "@mapCredits": {
+    "description": "Phone and desktop credits on the map."
+  },
+  "mapViewPlace": "View place",
+  "@mapViewPlace": {
+    "description": "Institution card on the map."
+  },
+  "mapCardNearbyCount": "{count, plural, one{{count} nearby} other{{count} nearby}}",
+  "@mapCardNearbyCount": {
+    "description": "Card nearby link on the map.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mapSearchPeople": "People",
+  "@mapSearchPeople": {
+    "description": "Search results on the map."
+  },
+  "mapSearchArtworks": "Artworks",
+  "@mapSearchArtworks": {
+    "description": "Desktop results heading on the map."
+  },
+  "mapSearchResultSummary": "{count, plural, one{{count} result} other{{count} results}} · type at least 2 characters",
+  "@mapSearchResultSummary": {
+    "description": "Desktop result count and typing hint on the map.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mapSearchLoadFailed": "We couldn’t load search results.",
+  "@mapSearchLoadFailed": {
+    "description": "Search retry on the map."
+  },
+  "mapFilterLoadFailed": "We couldn’t load places for these filters.",
+  "@mapFilterLoadFailed": {
+    "description": "Filter retry on the map."
+  },
+  "mapFilterOnMapCount": "{count} on the map",
+  "@mapFilterOnMapCount": {
+    "description": "Filter header on the map.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mapFilterShowPlaces": "{count, plural, one{Show {count} place} other{Show {count} places}}",
+  "@mapFilterShowPlaces": {
+    "description": "Filter action with result count on the map.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mapFilterWhere": "Where",
+  "@mapFilterWhere": {
+    "description": "Filter scope heading on the map."
+  },
+  "mapFilterAreaChoice": "Map area",
+  "@mapFilterAreaChoice": {
+    "description": "Filter scope option on the map."
+  },
+  "mapFilterFoundByYou": "Found by you",
+  "@mapFilterFoundByYou": {
+    "description": "Discovery heading on the map."
+  },
+  "mapFilterNotYet": "Not yet",
+  "@mapFilterNotYet": {
+    "description": "Discovery choice on the map."
+  },
+  "mapFilterFound": "Found",
+  "@mapFilterFound": {
+    "description": "Discovery choice on the map."
+  },
+  "mapFilterWhatToShow": "What to show",
+  "@mapFilterWhatToShow": {
+    "description": "Layer heading on the map."
+  },
+  "mapFilterAlso": "Also",
+  "@mapFilterAlso": {
+    "description": "Additional filters on the map."
+  },
+  "mapFilterReadyForAr": "Ready for AR",
+  "@mapFilterReadyForAr": {
+    "description": "AR filter on the map."
+  },
+  "mapFilterSavedByMe": "Saved by me",
+  "@mapFilterSavedByMe": {
+    "description": "Saved filter on the map."
+  },
+  "mapFilterHiddenKinds": "{count, plural, one{{count} kind hidden} other{{count} kinds hidden}}",
+  "@mapFilterHiddenKinds": {
+    "description": "Active constraints on the map.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mapFilterInstitution": "Institution",
+  "@mapFilterInstitution": {
+    "description": "Institution layer on the map."
+  },
+  "mapFilterDrop": "Drop",
+  "@mapFilterDrop": {
+    "description": "Drop layer on the map."
+  },
+  "mapFilterArExperience": "AR experience",
+  "@mapFilterArExperience": {
+    "description": "AR layer on the map."
+  },
+  "mapNearTitle": "Near",
+  "@mapNearTitle": {
+    "description": "Nearby sheet title on the map."
+  },
+  "mapNearArea": "Map area",
+  "@mapNearArea": {
+    "description": "Nearby scope button on the map."
+  },
+  "mapNearAreaCount": "{count} on the map",
+  "@mapNearAreaCount": {
+    "description": "Nearby viewport summary on the map.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mapNearRadiusCount": "{count} within {distance}",
+  "@mapNearRadiusCount": {
+    "description": "Nearby radius summary on the map.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "distance": {
+        "type": "String"
+      }
+    }
+  },
+  "mapNearProgress": "{summary} · {percent}% found",
+  "@mapNearProgress": {
+    "description": "Nearby summary with discovery progress on the map.",
+    "placeholders": {
+      "summary": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "mapViewModeFlat": "2D",
+  "@mapViewModeFlat": {
+    "description": "Map view control on the map."
+  },
+  "mapViewModeTilted": "3D",
+  "@mapViewModeTilted": {
+    "description": "Map view control on the map."
+  },
+  "mapRouteFrom": "From where you are to",
+  "@mapRouteFrom": {
+    "description": "Route header on the map."
+  },
+  "mapRouteWalk": "Walk",
+  "@mapRouteWalk": {
+    "description": "Walking mode on the map."
+  },
+  "mapRouteBike": "Bike",
+  "@mapRouteBike": {
+    "description": "Bicycle mode on the map."
+  },
+  "mapRouteCar": "Car",
+  "@mapRouteCar": {
+    "description": "Car mode on the map."
+  },
+  "mapRouteStart": "Start",
+  "@mapRouteStart": {
+    "description": "Start walking on the map."
+  },
+  "mapRouteArrival": "{distance} · arrive {time}",
+  "@mapRouteArrival": {
+    "description": "Walking estimate on the map.",
+    "placeholders": {
+      "distance": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "mapRouteOnTheWay": "On the way",
+  "@mapRouteOnTheWay": {
+    "description": "Desktop directions on the map."
+  },
+  "mapRouteExternalModes": "Bike and car · Google Maps",
+  "@mapRouteExternalModes": {
+    "description": "External mode disclosure on the map."
+  },
+  "mapRouteExternalNotice": "This route opens in Google Maps.",
+  "@mapRouteExternalNotice": {
+    "description": "Bike and car selection on the map."
+  },
+  "mapRouteOpenGoogleMaps": "Open in Google Maps",
+  "@mapRouteOpenGoogleMaps": {
+    "description": "Bike and car action on the map."
+  },
+  "mapMarkerHere": "What is here",
+  "@mapMarkerHere": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerPinned": "Pinned where you stand · you can move it",
+  "@mapMarkerPinned": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerPinPosition": "Pinned here · you can move it",
+  "@mapMarkerPinPosition": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerGroupOther": "Group or other",
+  "@mapMarkerGroupOther": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerLinkExisting": "Link an existing work, place or AR scene",
+  "@mapMarkerLinkExisting": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerCoverNeeded": "Cover photo, needed for street art",
+  "@mapMarkerCoverNeeded": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerLayer": "Layer",
+  "@mapMarkerLayer": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerDrag": "{coordinates} · drag the map to move it",
+  "@mapMarkerDrag": {
+    "description": "Map marker editor.",
+    "placeholders": {
+      "coordinates": {
+        "type": "String"
+      }
+    }
+  },
+  "mapMarkerRange": "Shows up within",
+  "@mapMarkerRange": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerPublishedHint": "Visible on the map now",
+  "@mapMarkerPublishedHint": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerPublicHint": "Anyone can find it",
+  "@mapMarkerPublicHint": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerCommunityAdd": "Community can add to it",
+  "@mapMarkerCommunityAdd": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerNeedsYou": "Needs you nearby",
+  "@mapMarkerNeedsYou": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerRadiusHint": "Opens only within the radius",
+  "@mapMarkerRadiusHint": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerAdd": "Add marker",
+  "@mapMarkerAdd": {
+    "description": "Map marker editor."
+  },
+  "mapGlobeReducedMotion": "Under reduced motion the zoom jumps without the camera flight.",
+  "@mapGlobeReducedMotion": {
+    "description": "World zoom on the map."
+  },
+  "mapGlobeRecords": "{count, plural, one{{count} record} other{{count} records}}",
+  "@mapGlobeRecords": {
+    "description": "World zoom on the map.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mapGlobeOpen": "Zoom in to open them.",
+  "@mapGlobeOpen": {
+    "description": "World zoom on the map."
+  },
+  "mapMarkerPlace": "Place",
+  "@mapMarkerPlace": {
+    "description": "Map marker editor."
   }
 }

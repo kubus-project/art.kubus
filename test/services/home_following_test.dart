@@ -3,7 +3,9 @@ import 'dart:convert';
 
 import 'package:art_kubus/providers/app_refresh_provider.dart';
 import 'package:art_kubus/providers/home_following_provider.dart';
+import 'package:art_kubus/providers/institution_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/profile_package_mutation_tracker.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -206,7 +208,6 @@ void main() {
         ('closing', 'closing') =>
           _page('events', [_event('closing'), _event('closing-next')]),
         ('past', null) => _page('events', []),
-        (null, null) => _page('events', [_event('legacy')]),
         _ => throw StateError('Unexpected period or cursor'),
       };
     }));
@@ -236,16 +237,40 @@ void main() {
     expect(provider.events.nextCursor, isNull);
     expect(provider.posts.items.single.id, 'post-a');
     expect(postReads, 1);
-    expect((await api.getHomeFollowedInstitutionEvents()).items.single.id,
-        'legacy');
     expect(eventReads, [
       ('thisWeek', null),
       ('thisWeek', 'week'),
       ('closing', null),
       ('closing', 'closing'),
       ('past', null),
-      (null, null),
     ]);
+  });
+
+  test('a previously seen cursor fails closed in the shared page provider',
+      () async {
+    final cursors = <String?>[];
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path != _postsPath) return _page('events', []);
+      final cursor = request.url.queryParameters['cursor'];
+      cursors.add(cursor);
+      final next = switch (cursor) {
+        null => 'first',
+        'first' => 'second',
+        'second' => 'first',
+        _ => null,
+      };
+      return _page('data', [_post('post-${cursors.length}')], next: next);
+    }));
+
+    api.setAuthTokenForTesting(_walletlessJwt(_accountA));
+    await _when(
+        provider, () => provider.posts.status == HomeFollowingStatus.ready);
+    await provider.loadMorePosts();
+    await provider.loadMorePosts();
+
+    expect(cursors, [null, 'first', 'second']);
+    expect(provider.posts.status, HomeFollowingStatus.failure);
+    expect(provider.posts.items.map((post) => post.id), ['post-1', 'post-2']);
   });
 
   test('clears loaded pages at switch and logout and discards both late pages',
@@ -488,6 +513,8 @@ void main() {
   test('institution Follow uses the private edge and refreshes both streams',
       () async {
     final methods = <String>[];
+    final institutionProvider = InstitutionProvider();
+    addTearDown(institutionProvider.dispose);
     var followed = false;
     var contradictWrite = false;
     final token = _walletlessJwt(_accountA);
@@ -511,8 +538,9 @@ void main() {
       return _page('events', [if (followed) _event('venue-event')]);
     }));
 
-    await expectLater(api.readInstitutionFollowing(_venue),
-        throwsA(isA<BackendApiRequestException>()));
+    await institutionProvider.refreshVenueFollow(_accountA, _venue,
+        following: true);
+    expect(institutionProvider.venueFollowState(_accountA, _venue), isNull);
     expect(methods, isEmpty);
     api.setAuthTokenForTesting(token);
     await _when(
@@ -520,18 +548,25 @@ void main() {
         () =>
             provider.posts.status == HomeFollowingStatus.empty &&
             provider.events.status == HomeFollowingStatus.empty);
-    expect(await api.readInstitutionFollowing(_venue), isFalse);
-    final changes = <String>[];
-    final subscription = api.homeFollowChanges.listen(changes.add);
-    addTearDown(subscription.cancel);
+    await institutionProvider.refreshVenueFollow(_accountA, _venue);
+    expect(institutionProvider.venueFollowState(_accountA, _venue),
+        VenueFollowState.notFollowed);
+    final initialRevision =
+        ProfilePackageMutationTracker.followingRevision.value;
     contradictWrite = true;
-    await expectLater(
-        api.setInstitutionFollowing(_venue, true), throwsFormatException);
-    expect(changes, isEmpty);
+    await institutionProvider.refreshVenueFollow(_accountA, _venue,
+        following: true);
+    expect(institutionProvider.venueFollowState(_accountA, _venue),
+        VenueFollowState.failed);
+    expect(
+        ProfilePackageMutationTracker.followingRevision.value, initialRevision);
     expect(provider.posts.status, HomeFollowingStatus.empty);
     expect(provider.events.status, HomeFollowingStatus.empty);
     contradictWrite = false;
-    expect(await api.setInstitutionFollowing(_venue, true), isTrue);
+    await institutionProvider.refreshVenueFollow(_accountA, _venue,
+        following: true);
+    expect(institutionProvider.venueFollowState(_accountA, _venue),
+        VenueFollowState.followed);
     await _when(
         provider,
         () =>
@@ -539,7 +574,10 @@ void main() {
             provider.events.items.isNotEmpty);
     expect(provider.posts.items.single.id, 'venue-author');
     expect(provider.events.items.single.id, 'venue-event');
-    expect(await api.setInstitutionFollowing(_venue, false), isFalse);
+    await institutionProvider.refreshVenueFollow(_accountA, _venue,
+        following: false);
+    expect(institutionProvider.venueFollowState(_accountA, _venue),
+        VenueFollowState.notFollowed);
     await _when(
         provider,
         () =>

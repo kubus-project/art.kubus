@@ -51,6 +51,9 @@ typedef KubusMarkerPersister = Future<ArtMarker?> Function({
   required bool isPublic,
   required double scale,
   required String? modelCID,
+  required bool isActive,
+  required bool requiresProximity,
+  required double activationRadius,
   required String? modelURL,
 });
 
@@ -232,6 +235,9 @@ class KubusMapMarkerCreationCoordinator {
         modelURL: linkedArtwork?.model3DURL,
         tags: const <String>[],
         isPublic: form.isPublic,
+        isActive: form.isActive,
+        requiresProximity: form.requiresProximity,
+        activationRadius: form.activationRadius,
         scale: 1.0,
         metadata: <String, dynamic>{
           'snapZoom': currentZoom,

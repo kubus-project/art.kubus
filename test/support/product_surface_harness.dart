@@ -63,6 +63,7 @@ Future<List<String>> pumpProductSurface(
   ProfileProvider? profileProvider,
   List<SingleChildWidget> extraProviders = const <SingleChildWidget>[],
   List<NavigatorObserver> navigatorObservers = const <NavigatorObserver>[],
+  Map<String, WidgetBuilder> routes = const {},
   Duration settle = const Duration(seconds: 2),
 }) async {
   final errors = <String>[];
@@ -131,8 +132,12 @@ Future<List<String>> pumpProductSurface(
             create: (_) => CommunityHubProvider()),
         ChangeNotifierProvider<CommunitySubjectProvider>(
             create: (_) => CommunitySubjectProvider()),
-        ChangeNotifierProvider<CommunityCommentsProvider>(
-            create: (_) => CommunityCommentsProvider()),
+        ChangeNotifierProxyProvider<ProfileProvider, CommunityCommentsProvider>(
+          create: (_) => CommunityCommentsProvider(),
+          update: (_, profile, comments) =>
+              (comments ?? CommunityCommentsProvider())
+                ..bindProfileProvider(profile),
+        ),
         ChangeNotifierProvider<RecentActivityProvider>(
             create: (_) => RecentActivityProvider()),
         ChangeNotifierProvider<AppRefreshProvider>(
@@ -163,6 +168,7 @@ Future<List<String>> pumpProductSurface(
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
         navigatorObservers: navigatorObservers,
+        routes: routes,
         locale: locale,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,

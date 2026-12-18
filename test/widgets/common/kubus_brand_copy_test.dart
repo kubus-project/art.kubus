@@ -21,6 +21,8 @@ void main() {
     'spatialReconstructionWaiting': (l) => l.spatialReconstructionWaiting,
     'spatialReconstructionProcessing': (l) => l.spatialReconstructionProcessing,
     'spatialSourceProviderDisclosure': (l) => l.spatialSourceProviderDisclosure,
+    'spatialReviewProcessingConsent': (l) => l.spatialReviewProcessingConsent,
+    'spatialReviewPublicConsequences': (l) => l.spatialReviewPublicConsequences,
     'spatialProgressRemoteBody': (l) => l.spatialProgressRemoteBody,
     'spatialProcessNetworkTitle': (l) => l.spatialProcessNetworkTitle,
     'spatialRemotePrivacyTitle': (l) => l.spatialRemotePrivacyTitle,
@@ -163,6 +165,7 @@ void main() {
       r'spatialReconstructionCancelling|'
       r'spatialReconstructionWaiting|spatialReconstructionProcessing|'
       r'spatialSourceProviderDisclosure|spatialProgressRemoteBody|'
+      r'spatialReviewProcessingConsent|spatialReviewPublicConsequences|'
       r'spatialProcessNetworkTitle|spatialRemotePrivacyTitle|'
       r'spatialResultReviewBody|spatialFailedLocalBody|'
       r'spatialProcessOwnNodeSubtitle|availabilityNodeTitle)\b',

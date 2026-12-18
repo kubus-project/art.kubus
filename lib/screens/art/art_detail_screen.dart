@@ -39,6 +39,7 @@ import '../../models/collectible.dart';
 import '../../utils/artwork_media_resolver.dart';
 import '../../utils/artwork_editorial_hold_message.dart';
 import '../../features/map/shared/map_screen_shared_helpers.dart';
+import '../../features/map/detail/work_category_label.dart';
 import '../../utils/artwork_location_actions.dart';
 import '../../utils/artwork_edit_navigation.dart';
 import '../../utils/wallet_action_guard.dart';
@@ -59,8 +60,11 @@ import '../../widgets/spatial/artwork_spatial_archive_section.dart';
 import '../../widgets/public_entity_takeover_ready.dart';
 import '../../providers/activation_prompt_provider.dart';
 import '../../services/meta/meta_conversion_adapter.dart';
+import '../desktop/desktop_shell_scope.dart';
+import '../../widgets/navigation/kubus_phone_detail_frame.dart';
+import '../../widgets/navigation/kubus_place.dart';
 
-class ArtDetailScreen extends StatefulWidget {
+class ArtDetailScreen extends StatefulWidget with DesktopPageHead {
   final String artworkId;
   final String? attendanceMarkerId;
   final ShareEntityType publicEntityType;
@@ -261,8 +265,26 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
     );
   }
 
+  Widget _withPhoneIsland(BuildContext context, Widget child) {
+    final entityType = widget.publicEntityType == ShareEntityType.nft
+        ? 'collectible'
+        : 'artwork';
+    return KubusPhoneDetailFrame(
+      place: KubusPlace.map,
+      showIsland: !isCanonicalPublicEntityEntry(
+        context,
+        type: entityType,
+        id: widget.publicEntryId,
+      ),
+      child: child,
+    );
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      _withPhoneIsland(context, _buildPage(context));
+
+  Widget _buildPage(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return Consumer3<ArtworkProvider, ProfileProvider, SavedItemsProvider>(
       builder: (
@@ -279,21 +301,24 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
             profileProvider.isCurrentAccount(artwork?.walletAddress);
         final canManage = isOwner;
 
+        final hosted = DesktopPagePresentation.maybeOf(context) != null;
         if (_artworkLoading) {
           return _holdEntryUrl(
             AnimatedGradientBackground(
               child: Scaffold(
                 backgroundColor: Theme.of(context).colorScheme.surface,
-                appBar: AppBar(
-                  title: Text(
-                    l10n.artDetailLoadingTitle,
-                    style: KubusTypography.inter(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  backgroundColor: Theme.of(context).colorScheme.surface,
-                  elevation: 0,
-                ),
+                appBar: hosted
+                    ? null
+                    : AppBar(
+                        title: Text(
+                          l10n.artDetailLoadingTitle,
+                          style: KubusTypography.inter(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        backgroundColor: Theme.of(context).colorScheme.surface,
+                        elevation: 0,
+                      ),
                 body: const Center(child: InlineLoading()),
               ),
             ),
@@ -304,14 +329,17 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
           return _holdEntryUrl(
             Scaffold(
               backgroundColor: Theme.of(context).colorScheme.surface,
-              appBar: AppBar(
-                title: Text(
-                  l10n.artDetailTitle,
-                  style: KubusTypography.inter(fontWeight: FontWeight.w600),
-                ),
-                backgroundColor: Theme.of(context).colorScheme.surface,
-                elevation: 0,
-              ),
+              appBar: hosted
+                  ? null
+                  : AppBar(
+                      title: Text(
+                        l10n.artDetailTitle,
+                        style:
+                            KubusTypography.inter(fontWeight: FontWeight.w600),
+                      ),
+                      backgroundColor: Theme.of(context).colorScheme.surface,
+                      elevation: 0,
+                    ),
               body: Center(
                 child: Padding(
                   padding: const EdgeInsets.all(DetailSpacing.xl),
@@ -361,14 +389,17 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
           return _holdEntryUrl(
             Scaffold(
               backgroundColor: Theme.of(context).colorScheme.surface,
-              appBar: AppBar(
-                title: Text(
-                  l10n.artworkNotFound,
-                  style: KubusTypography.inter(fontWeight: FontWeight.w600),
-                ),
-                backgroundColor: Theme.of(context).colorScheme.surface,
-                elevation: 0,
-              ),
+              appBar: hosted
+                  ? null
+                  : AppBar(
+                      title: Text(
+                        l10n.artworkNotFound,
+                        style:
+                            KubusTypography.inter(fontWeight: FontWeight.w600),
+                      ),
+                      backgroundColor: Theme.of(context).colorScheme.surface,
+                      elevation: 0,
+                    ),
               body: Center(
                 child: Padding(
                   padding: const EdgeInsets.all(DetailSpacing.xl),
@@ -414,7 +445,7 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
                 body: CustomScrollView(
                   controller: _scrollController,
                   slivers: [
-                    _buildAppBar(artwork),
+                    if (!hosted) _buildAppBar(artwork),
                     SliverToBoxAdapter(
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(
@@ -429,9 +460,7 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
                           aspectRatio: 0.77,
                           child: _buildPreviewCoverImage(
                             artwork,
-                            ArtworkMediaResolver.resolveCover(
-                              artwork: artwork,
-                            ),
+                            ArtworkMediaResolver.detailCover(artwork),
                             semanticLabel: artwork.title.trim().isEmpty
                                 ? 'Artwork image'
                                 : '${artwork.title} image',
@@ -618,13 +647,13 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
   }
 
   bool _hasGalleryMedia(Artwork artwork) => artwork.canUsePublicMedia
-      ? artwork.galleryUrls.isNotEmpty
+      ? ArtworkMediaResolver.detailGallery(artwork).isNotEmpty
       : artwork.mediaPreview?.gallery.isNotEmpty == true;
 
   Widget _buildPreviewCoverImage(
     Artwork artwork,
     String? imageUrl, {
-    String? semanticLabel,
+    required String semanticLabel,
   }) {
     final scheme = Theme.of(context).colorScheme;
     final resolved = (imageUrl ?? '').trim();
@@ -639,13 +668,30 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
       ),
     );
 
-    final fallback = resolved.isEmpty
+    void openCover() => ArtworkGalleryView.openLightbox(
+          context,
+          urls: [resolved],
+          semanticLabel: semanticLabel,
+        );
+    final fallback = resolved.isEmpty ||
+            !artwork.canUsePublicMedia ||
+            artwork.mediaPreview != null
         ? placeholder
-        : KubusCachedImage(
-            imageUrl: resolved,
-            fit: BoxFit.cover,
-            semanticLabel: semanticLabel,
-            errorBuilder: (_, __, ___) => placeholder,
+        : Semantics(
+            button: true,
+            image: true,
+            label: 'Open $semanticLabel',
+            onTap: openCover,
+            excludeSemantics: true,
+            child: InkWell(
+              onTap: openCover,
+              child: KubusCachedImage(
+                imageUrl: resolved,
+                fit: BoxFit.cover,
+                semanticLabel: semanticLabel,
+                errorBuilder: (_, __, ___) => placeholder,
+              ),
+            ),
           );
     return ArtworkPrivatePreviewImage(
       artworkId: artwork.id,
@@ -659,9 +705,15 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
   }
 
   Widget _buildArtInfo(Artwork artwork) {
-    final category = artwork.category.trim();
+    final workCategory = resolveWorkCategory(
+      l10n: AppLocalizations.of(context)!,
+      artwork: artwork,
+    );
+    final category = workCategory.label;
+    final tags = artworkDetailTags(artwork.tags, workCategory);
     final publicPlaceLabel = _publicEntryPlaceLabel(artwork.id);
-    final showKicker = category.isNotEmpty && category != 'General';
+    final showKicker =
+        category != null && category.isNotEmpty && category != 'General';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -723,11 +775,11 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
           ],
         ),
         const SizedBox(height: DetailSpacing.lg),
-        if (artwork.tags.isNotEmpty)
+        if (tags.isNotEmpty)
           Wrap(
             spacing: DetailSpacing.sm,
             runSpacing: DetailSpacing.sm,
-            children: artwork.tags.map((tag) => _buildTag(tag)).toList(),
+            children: tags.map((tag) => _buildTag(tag)).toList(),
           ),
       ],
     );
@@ -856,9 +908,6 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
   Widget _buildGallerySection(Artwork artwork) {
     final hasPrivatePreview = artwork.mediaPreview != null;
     final canUsePublicMedia = artwork.canUsePublicMedia && !hasPrivatePreview;
-    if (canUsePublicMedia && artwork.galleryUrls.isEmpty) {
-      return const SizedBox.shrink();
-    }
     if (!canUsePublicMedia && !hasPrivatePreview) {
       return const SizedBox.shrink();
     }
@@ -880,21 +929,13 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
       );
     }
 
-    final coverUrl = ArtworkMediaResolver.resolveCover(artwork: artwork);
-    final urls = <String>[
-      if (coverUrl != null && coverUrl.trim().isNotEmpty) coverUrl.trim(),
-      ...artwork.galleryUrls.map((u) => u.trim()).where((u) => u.isNotEmpty),
-    ];
-
-    final seen = <String>{};
-    final unique = <String>[];
-    for (final url in urls) {
-      if (seen.add(url)) unique.add(url);
-    }
+    final unique = ArtworkMediaResolver.detailGallery(artwork);
+    if (unique.isEmpty) return const SizedBox.shrink();
 
     final title = artwork.title.trim();
     return ArtworkGalleryView(
       imageUrls: unique,
+      creditArtwork: artwork,
       semanticLabel: title.isEmpty ? null : '$title image',
     );
   }

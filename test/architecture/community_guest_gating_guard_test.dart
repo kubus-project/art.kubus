@@ -35,7 +35,7 @@ void main() {
   const desktopFeedP2 = '${desktopFeedParts}desktop_community_screen_p2.dart';
   const desktopFeedP3 = '${desktopFeedParts}desktop_community_screen_p3.dart';
   const desktopFeedP4 = '${desktopFeedParts}desktop_community_screen_p4.dart';
-  const desktopFeedP5 = '${desktopFeedParts}desktop_community_screen_p5.dart';
+  const desktopBoard = '${desktopFeedParts}desktop_feed.dart';
   const messages = 'lib/screens/community/messages_screen.dart';
 
   group('post likes carry their intent', () {
@@ -96,34 +96,50 @@ void main() {
   });
 
   group('desktop composer opens only through the compose gate', () {
+    final parts = Directory(desktopFeedParts)
+        .listSync()
+        .whereType<File>()
+        .where((file) => file.path.endsWith('.dart'))
+        .map((file) => read(file.path))
+        .join('\n');
+
     test('the composer dialog is opened from one gated helper only', () {
       final p2 = read(desktopFeedP2);
       // One declaration of the flag setter, inside the helper that opens it.
-      expect(RegExp(r'_showComposeDialog = true').allMatches(p2).length, 1);
+      expect(RegExp(r'_showComposeDialog\s*=\s*true').allMatches(parts),
+          hasLength(1));
       final opener = memberBody(p2, 'void _openComposeDialog()');
       expect(opener, contains('_showComposeDialog = true'));
-      expect(
-        memberBody(p2, 'Future<void> _requestComposer('),
-        contains('open();'),
-      );
+      final gate = memberBody(p2, 'Future<void> _requestComposer(');
+      expect(gate, contains('ensureCommunityComposeAccess('));
+      expect(gate,
+          contains('if (!allowed || !mounted || !fence.isCurrent) return;'));
+      expect(gate.indexOf('ensureCommunityComposeAccess('),
+          lessThan(gate.indexOf('open();')));
+      expect(gate.indexOf('if (!allowed'), lessThan(gate.indexOf('open();')));
     });
 
     test('every desktop compose option goes through the gate', () {
-      final p2 = read(desktopFeedP2);
-      final fabBody =
-          memberBody(p2, 'List<CommunityFabOption> _getFabOptions(');
-      expect(
-        RegExp(r'_requestComposer\(').allMatches(fabBody).length,
-        greaterThanOrEqualTo(4),
-        reason: 'post, group post, art drop and review each gate',
-      );
-      expect(fabBody, isNot(contains('_showComposeDialog = true')));
+      final controls = memberBody(read(desktopBoard), 'Widget _controls(')
+          .replaceAll(RegExp(r'\s+'), '');
+      for (final intent in ['post', 'groupPost', 'artDrop', 'review']) {
+        final opener =
+            intent == 'artDrop' ? '_openArtDropComposer' : '_openComposeDialog';
+        expect(
+            controls,
+            contains(
+                '_requestComposer(intent:CommunityComposeIntent.$intent,open:$opener'));
+      }
+      expect(controls, contains('_requestCreateGroup('));
+      expect(controls, isNot(contains('_showComposeDialog=true')));
+      expect(controls, isNot(contains('_openComposeDialog()')));
+      expect(controls, isNot(contains('_openArtDropComposer()')));
     });
 
     test('the inline composer expands only through the gate', () {
       final p4 = read(desktopFeedP4);
-      final prompt = memberBody(p4, 'Widget _buildCreatePostPrompt(');
-      expect(prompt, contains('_toggleComposerExpansion()'));
+      final prompt = memberBody(read(desktopBoard), 'Widget _composer(');
+      expect(prompt, contains('onComposer: _toggleComposerExpansion'));
       expect(
         prompt,
         isNot(contains('_isComposerExpanded = !_isComposerExpanded')),
@@ -132,19 +148,28 @@ void main() {
         memberBody(p4, 'Future<void> _toggleComposerExpansion()'),
         contains('_requestComposerExpansion('),
       );
-      expect(
-        memberBody(p4, 'Future<void> _requestComposerExpansion('),
-        contains('ensureCommunityComposeAccess('),
-      );
+      final gate = memberBody(p4, 'Future<void> _requestComposerExpansion(');
+      expect(gate, contains('ensureCommunityComposeAccess('));
+      expect(gate,
+          contains('if (!allowed || !mounted || !fence.isCurrent) return;'));
+      expect(gate.indexOf('if (!allowed'),
+          lessThan(gate.indexOf('beforeOpen?.call()')));
+      expect(gate.indexOf('beforeOpen?.call()'),
+          lessThan(gate.indexOf('_isComposerExpanded = true')));
+      expect(RegExp(r'_isComposerExpanded\s*=\s*true').allMatches(parts),
+          hasLength(1));
     });
 
     test('the sidebar and share-launched composer open through the gate', () {
-      final p3 = read(desktopFeedP3);
-      final p5 = read(desktopFeedP5);
-      expect(p3, contains('_requestComposerExpansion('));
-      expect(p5, contains('_requestComposerExpansion('));
-      expect(p3, isNot(contains('_isComposerExpanded = true')));
-      expect(p5, isNot(contains('_isComposerExpanded = true')));
+      final share = memberBody(
+          read(desktopFeedP3), 'void _maybeHandleComposerOpenRequest(');
+      final tag = memberBody(read(desktopBoard), 'Widget _tagRow(');
+      for (final entry in [share, tag]) {
+        expect(entry, contains('_requestComposerExpansion(beforeOpen:'));
+        expect(entry, isNot(contains('_isComposerExpanded = true')));
+      }
+      expect(tag.indexOf('_requestComposerExpansion('),
+          lessThan(tag.indexOf('hub.addTag(tag)')));
     });
 
     test('resuming a composer request reopens the same surface', () {

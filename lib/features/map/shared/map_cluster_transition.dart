@@ -153,8 +153,7 @@ class KubusClusterTopologyTransition {
       {required bool reduceMotion}) {
     final targets = features.map(_node).toList();
     final signature = kubusClusterTopologySignature(targets);
-    if (reduceMotion ||
-        _last.isEmpty ||
+    if (_last.isEmpty ||
         (_targetSignature == null && signature == _stableSignature)) {
       _last = features.map(_copy).toList();
       _stableSignature = signature;
@@ -189,8 +188,11 @@ class KubusClusterTopologyTransition {
         (targetsByMember[member] ??= []).add(node);
       }
     }
-    final raw = ((_nowMs() - _startedAt) / durationMs).clamp(0.0, 1.0);
-    final progress = Curves.easeOutCubic.transform(raw.toDouble());
+    final raw = ((_nowMs() - _startedAt) / (reduceMotion ? 100 : durationMs))
+        .clamp(0.0, 1.0);
+    final progress = reduceMotion
+        ? raw.toDouble()
+        : Curves.easeOutCubic.transform(raw.toDouble());
     final targetIds = targets.map((node) => node.id).toSet();
     var spatialContinuity = false;
     for (var index = 0; index < targets.length; index++) {
@@ -213,7 +215,7 @@ class KubusClusterTopologyTransition {
       // children travel; moving the parent too creates two conflicting centres.
       _setPosition(
           features[index],
-          merging
+          reduceMotion || merging
               ? destination
               : interpolateKubusClusterPosition(origin, destination, progress));
       final displayed = originById[target.id];
@@ -231,7 +233,9 @@ class KubusClusterTopologyTransition {
         final properties = features[index]['properties'] as Map;
         properties['entryOpacity'] =
             ((properties['entryOpacity'] as num?)?.toDouble() ?? 1) *
-                ((progress - 0.35) / 0.65).clamp(0.0, 1.0);
+                (reduceMotion
+                    ? progress
+                    : ((progress - 0.35) / 0.65).clamp(0.0, 1.0));
       } else if (changed) {
         final properties = features[index]['properties'] as Map;
         properties['entryOpacity'] =
@@ -260,7 +264,7 @@ class KubusClusterTopologyTransition {
         // converges each child on the frozen geographic parent destination.
         _setPosition(
             retiring,
-            parent == null
+            reduceMotion || parent == null
                 ? child.position
                 : interpolateKubusClusterPosition(
                     child.position, _destinations[parent.id]!, progress));

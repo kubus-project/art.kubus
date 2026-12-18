@@ -14,19 +14,6 @@ library;
 /// against any other version, so a changed notice is shown again first.
 const String spatialMaskReviewNoticeVersion = 'mask-review-notice/1';
 
-/// The longest note the backend accepts, counted in code points.
-const int spatialMaskReviewNoteMaxLength = 200;
-
-/// Removes control characters, trims, and keeps at most
-/// [spatialMaskReviewNoteMaxLength] code points, as the backend counts them.
-String cleanSpatialMaskNote(String raw) {
-  final stripped = raw.replaceAll(RegExp(r'[\x00-\x1f\x7f]'), '').trim();
-  final runes = stripped.runes;
-  if (runes.length <= spatialMaskReviewNoteMaxLength) return stripped;
-  return String.fromCharCodes(runes.take(spatialMaskReviewNoteMaxLength))
-      .trim();
-}
-
 int? _intOrNull(Object? value) => value is int ? value : null;
 
 /// A set digest as the backend writes it: a SHA-256, 64 lowercase hex digits.
@@ -43,14 +30,12 @@ String? _setDigestOrNull(Object? value) =>
 /// The review's numbers. The attempt view and the review itself describe
 /// different things with the same shape, so every field is optional: the set
 /// counts (images, regions, flagged) and the artist's decision counts
-/// (shownNotAFace, shownConsent, addedMasks, excludedImages) arrive separately.
+/// (addedMasks, excludedImages) arrive separately.
 class SpatialMaskCounts {
   const SpatialMaskCounts({
     this.images,
     this.regions,
     this.flagged,
-    this.shownNotAFace,
-    this.shownConsent,
     this.addedMasks,
     this.excludedImages,
   });
@@ -60,8 +45,6 @@ class SpatialMaskCounts {
         images: _intOrNull(value['images']),
         regions: _intOrNull(value['regions']),
         flagged: _intOrNull(value['flagged']),
-        shownNotAFace: _intOrNull(value['shownNotAFace']),
-        shownConsent: _intOrNull(value['shownConsent']),
         addedMasks: _intOrNull(value['addedMasks']),
         excludedImages: _intOrNull(value['excludedImages']),
       );
@@ -69,8 +52,6 @@ class SpatialMaskCounts {
   final int? images;
   final int? regions;
   final int? flagged;
-  final int? shownNotAFace;
-  final int? shownConsent;
   final int? addedMasks;
   final int? excludedImages;
 }
@@ -153,8 +134,7 @@ class SpatialMaskReviewImage {
           for (final region in value['regions'] as List? ?? const [])
             SpatialMaskRegion.fromJson(region as Map<String, dynamic>),
         ],
-        thumbUrl = value['thumbUrl'] as String?,
-        originalUrl = value['originalUrl'] as String?;
+        thumbUrl = value['thumbUrl'] as String?;
 
   final String name;
   final bool isVideoFrame;
@@ -168,9 +148,6 @@ class SpatialMaskReviewImage {
   /// the set in its `set` query parameter, so the picture is fetched from this
   /// address and from no other. Null only when the backend gave none.
   final String? thumbUrl;
-
-  /// The address of the unmasked original, given for an image with areas only.
-  final String? originalUrl;
 
   bool get hasRegions => regions.isNotEmpty;
   bool get hasFlagged => regions.any((region) => region.flagged);
@@ -227,36 +204,15 @@ class SpatialMaskReviewSet {
 
 /// What the artist does with one area.
 enum SpatialMaskAction {
-  /// Keep the area blurred. The default for a masked region.
-  blur,
-
-  /// Show the area: it is part of the artwork, not a face.
-  notAFace,
-
-  /// Show the area: the person whose face it is gave permission.
-  permission,
+  /// Keep the area covered. The default for a masked region.
+  mask,
 }
 
-/// The artist's choice for one area. A permission choice carries the artist's
-/// attestation and an optional note. Neither leaves the app except as the
-/// request body.
+/// The artist's choice for one area.
 class SpatialMaskRegionChoice {
-  const SpatialMaskRegionChoice(
-    this.action, {
-    this.attested = false,
-    this.note = '',
-  });
+  const SpatialMaskRegionChoice(this.action);
 
   final SpatialMaskAction action;
-
-  /// The artist attests the permission. Only meaningful for [permission].
-  final bool attested;
-  final String note;
-
-  bool get shown => action != SpatialMaskAction.blur;
-
-  /// A permission choice is complete only once it is attested.
-  bool get complete => action != SpatialMaskAction.permission || attested;
 }
 
 /// How many areas each decision produces, shown before the decisions are sent.
@@ -264,14 +220,10 @@ class SpatialMaskDecisionSummary {
   const SpatialMaskDecisionSummary({
     required this.leftOut,
     required this.blurred,
-    required this.notAFace,
-    required this.permission,
   });
 
   final int leftOut;
   final int blurred;
-  final int notAFace;
-  final int permission;
 }
 
 /// The artist's decisions for one review, and the request body they become.
@@ -305,40 +257,32 @@ class SpatialMaskDecisions {
     }
   }
 
-  /// The artist's choice for [region], or the default when none is made: blur
-  /// for a masked area, and null (undecided) for a flagged one.
+  /// The artist's choice for [region], or the default when none is made: mask
+  /// for a covered area, and null (undecided) for a flagged one.
   SpatialMaskRegionChoice? choiceFor(
       SpatialMaskReviewImage image, SpatialMaskRegion region) {
     final stored = _choices[image.name]?[region.index];
     if (stored != null) return stored;
     return region.flagged
         ? null
-        : const SpatialMaskRegionChoice(SpatialMaskAction.blur);
+        : const SpatialMaskRegionChoice(SpatialMaskAction.mask);
   }
 
-  /// Records a choice. A choice other than permission drops any attestation and
-  /// note, so a permission given earlier never carries over to another choice.
+  /// Records the mask decision for one area.
   void choose(
     SpatialMaskReviewImage image,
     SpatialMaskRegion region,
-    SpatialMaskAction action, {
-    bool attested = false,
-    String note = '',
-  }) {
-    final keepPermission = action == SpatialMaskAction.permission;
-    final choice = SpatialMaskRegionChoice(
-      action,
-      attested: keepPermission && attested,
-      note: keepPermission ? note : '',
-    );
-    _choices.putIfAbsent(image.name, () => {})[region.index] = choice;
+    SpatialMaskAction action,
+  ) {
+    _choices.putIfAbsent(image.name, () => {})[region.index] =
+        SpatialMaskRegionChoice(action);
   }
 
   bool _imageComplete(SpatialMaskReviewImage image) {
     if (isLeftOut(image.name)) return true;
     return image.regions.every((region) {
       final choice = choiceFor(image, region);
-      return choice != null && choice.complete;
+      return choice != null;
     });
   }
 
@@ -380,38 +324,19 @@ class SpatialMaskDecisions {
   }
 
   Map<String, dynamic> _regionBody(SpatialMaskRegionChoice choice) {
-    switch (choice.action) {
-      case SpatialMaskAction.blur:
-        return {'action': 'mask'};
-      case SpatialMaskAction.notAFace:
-        return {'action': 'show', 'reason': 'not_a_face'};
-      case SpatialMaskAction.permission:
-        final note = cleanSpatialMaskNote(choice.note);
-        return {
-          'action': 'show',
-          'reason': 'consent',
-          'consentAttested': true,
-          if (note.isNotEmpty) 'note': note,
-        };
-    }
+    return {'action': 'mask'};
   }
 
   /// What the decisions will do, counted as the backend counts them.
   SpatialMaskDecisionSummary summary() {
-    var blurred = 0;
-    var notAFace = 0;
-    var permission = 0;
+    var covered = 0;
     for (final image in images) {
       if (isLeftOut(image.name)) continue;
       for (final region in image.regions) {
         final choice = choiceFor(image, region);
         switch (choice?.action) {
-          case SpatialMaskAction.blur:
-            blurred += 1;
-          case SpatialMaskAction.notAFace:
-            notAFace += 1;
-          case SpatialMaskAction.permission:
-            permission += 1;
+          case SpatialMaskAction.mask:
+            covered += 1;
           case null:
             break;
         }
@@ -419,9 +344,7 @@ class SpatialMaskDecisions {
     }
     return SpatialMaskDecisionSummary(
       leftOut: images.where((image) => isLeftOut(image.name)).length,
-      blurred: blurred,
-      notAFace: notAFace,
-      permission: permission,
+      blurred: covered,
     );
   }
 }

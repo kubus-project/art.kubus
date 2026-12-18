@@ -1,6 +1,7 @@
 import 'package:art_kubus/models/promotion.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/home/home_promotion_rail.dart';
+import 'package:art_kubus/widgets/identity/default_portrait.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -40,8 +41,8 @@ Widget _harness(Widget child, {double width = 900}) {
   );
 }
 
-// The four media entity types render without provider dependencies; the
-// profile card path (ProfileIdentitySummary) is exercised elsewhere.
+// The rail also works in a standalone MaterialApp without the product's
+// localization delegate. The institution still has a named role badge.
 const _mediaTypes = <PromotionEntityType>[
   PromotionEntityType.artwork,
   PromotionEntityType.institution,
@@ -70,6 +71,13 @@ void main() {
       // Entity type stays identifiable without colour via the placeholder icon.
       expect(find.byIcon(_iconFor(t)), findsOneWidget);
     }
+    final portrait =
+        tester.widget<DefaultPortrait>(find.byType(DefaultPortrait));
+    expect(portrait.subjectId, PromotionEntityType.institution.apiValue);
+    expect(portrait.isInstitution, isTrue);
+    expect(find.byKey(const ValueKey('profile-avatar-role-badge')),
+        findsOneWidget);
+    expect(find.bySemanticsLabel('Institution'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

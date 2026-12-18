@@ -17,7 +17,7 @@ void main() {
     expect(filterStepSource, isNot(contains('_tutorialSearchPanelKey')));
     expect(
       source,
-      contains('key: _tutorialFiltersButtonKey'),
+      contains('filterKey: _tutorialFiltersButtonKey'),
       reason: 'The tutorial key should remain attached to the visible filter '
           'button wrapper.',
     );

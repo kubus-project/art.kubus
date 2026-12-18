@@ -70,7 +70,7 @@ test('the Slovenian shell carries no English copy of the root document, JSON-LD 
 
 test('icons, approved social image and manifest are declared on the root and inherited by the shells', () => {
   for (const html of [root, localeShell(root, 'sl')]) {
-    assert.match(html, /<link rel="icon" href="\/favicon\.ico" sizes="any">/);
+    assert.match(html, /<link rel="icon" href="\/favicon\.ico" sizes="16x16 32x32 48x48">/);
     assert.match(html, /<link rel="apple-touch-icon" href="\/apple-touch-icon\.png">/);
     assert.equal(get(html, /<meta property="og:image" content="([^"]+)">/), 'https://app.kubus.site/images/social-preview.png');
     assert.equal(get(html, /<meta property="og:image:type" content="([^"]+)">/), 'image/png');

@@ -1,70 +1,49 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
-import '../../utils/app_color_utils.dart';
+import '../../utils/family_picture_variant.dart';
 import '../../utils/kubus_color_roles.dart';
 
 enum ProgrammeCoverKind { event, exhibition }
 
-/// Quiet Kubus geometry for public programme records that have no eligible
-/// media. It is intentionally not an illustration or a substitute artwork.
+/// Decorative, local drawings only. Never saved as programme media.
 class ProgrammeCoverFallback extends StatelessWidget {
   const ProgrammeCoverFallback({
     super.key,
     required this.kind,
+    this.recordId,
     this.wide = false,
   });
 
   final ProgrammeCoverKind kind;
+  final String? recordId;
   final bool wide;
+
+  String drawingFor(Size size, Brightness brightness) {
+    final theme = brightness == Brightness.dark ? 'dark' : 'light';
+    final variant = familyPictureVariant(recordId);
+    final cut = size.shortestSide <= 64
+        ? 'small'
+        : size.aspectRatio > 1.4
+            ? '$variant-cover'
+            : wide || size.aspectRatio < .9
+                ? '$variant-gallery'
+                : '$variant-avatar';
+    return 'assets/programme_covers/${kind.name}-$cut-$theme.svg';
+  }
 
   @override
   Widget build(BuildContext context) {
-    final roles = KubusColorRoles.of(context);
-    final accent =
-        kind == ProgrammeCoverKind.event ? roles.active : roles.secondary;
-    final mark = kind == ProgrammeCoverKind.event
-        ? Icons.event_available_outlined
-        : AppColorUtils.exhibitionIcon;
-    final size = wide ? 76.0 : 48.0;
+    final brightness = Theme.of(context).brightness;
     return ColoredBox(
-      color: roles.surfaceRaised,
-      child: Center(
-        child: SizedBox(
-          width: size,
-          height: size,
-          child: Stack(
-            children: [
-              Positioned(
-                left: 0,
-                top: 0,
-                child: _tile(accent.withValues(alpha: .82), wide ? 30 : 19),
-              ),
-              Positioned(
-                right: 0,
-                top: wide ? 18 : 12,
-                child: _tile(roles.ruleStrong, wide ? 30 : 19),
-              ),
-              Positioned(
-                left: wide ? 18 : 12,
-                bottom: 0,
-                child: _tile(accent.withValues(alpha: .42), wide ? 30 : 19),
-              ),
-              Center(
-                child: Icon(
-                  mark,
-                  size: wide ? 34 : 24,
-                  color: roles.foreground,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+      color: KubusColorRoles.of(context).surface,
+      child: LayoutBuilder(builder: (context, constraints) {
+        final asset = drawingFor(constraints.biggest, brightness);
+        return SvgPicture.asset(asset,
+            key: ValueKey(asset),
+            excludeFromSemantics: true,
+            fit: BoxFit.contain);
+      }),
     );
   }
-
-  Widget _tile(Color color, double size) => SizedBox.square(
-        dimension: size,
-        child: ColoredBox(color: color),
-      );
 }

@@ -5,8 +5,10 @@ import 'package:provider/provider.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../models/event.dart';
 import '../../../providers/events_provider.dart';
-import '../../../utils/design_tokens.dart';
+import '../../../utils/kubus_family_tokens.dart';
+import '../../../widgets/common/kubus_icon.dart';
 import '../../../widgets/inline_loading.dart';
+import '../../desktop/desktop_shell_scope.dart';
 import '../../events/event_detail_screen.dart';
 
 class InstitutionProgramme extends StatefulWidget {
@@ -59,43 +61,51 @@ class _InstitutionProgrammeState extends State<InstitutionProgramme> {
       return const SizedBox.shrink();
     }
     final events = programme?.events ?? const <KubusEvent>[];
+    if (programme?.state == ProgrammeLoadState.ready &&
+        events.isEmpty &&
+        programme?.nextOffset == null) {
+      return const SizedBox.shrink();
+    }
     void requestNext() => provider.loadInstitutionProgramme(institutionId,
         offset: programme?.nextOffset ?? 0);
     final l10n = AppLocalizations.of(context)!;
     final localeName = Localizations.localeOf(context).toString();
     final weekday = DateFormat.E(localeName);
     final monthDay = DateFormat.MMMd(localeName);
-    final scheme = Theme.of(context).colorScheme;
+    final type = KubusFamilyType.of(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: KubusSpacing.lg),
+      padding: const EdgeInsets.only(bottom: KubusSpace.s21),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             l10n.profileUpcomingEventsTitle,
-            style: Theme.of(context).textTheme.titleLarge,
+            style: type.heading,
           ),
-          const SizedBox(height: KubusSpacing.sm),
+          const SizedBox(height: KubusSpace.s8),
           for (final event in events)
             Padding(
-              padding: const EdgeInsets.only(bottom: KubusSpacing.xs),
+              padding: const EdgeInsets.only(bottom: KubusSpace.s8),
               child: Semantics(
                 button: true,
                 label: event.title,
                 child: InkWell(
                   key: ValueKey('institution-programme-event-${event.id}'),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => EventDetailScreen(
-                        eventId: event.id,
-                        initialEvent: event,
-                        programmePresentation: true,
-                      ),
-                    ),
-                  ),
+                  onTap: () {
+                    final detail = EventDetailScreen(
+                      eventId: event.id,
+                      initialEvent: event,
+                      programmePresentation: true,
+                    );
+                    if (!openInDesktopShell(context,
+                        title: l10n.commonEvent, child: detail)) {
+                      Navigator.of(context).push(
+                          MaterialPageRoute<void>(builder: (_) => detail));
+                    }
+                  },
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
-                      vertical: KubusSpacing.sm,
+                      vertical: KubusSpace.s8,
                     ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.center,
@@ -109,50 +119,36 @@ class _InstitutionProgrammeState extends State<InstitutionProgramme> {
                                 children: [
                                   Text(
                                     weekday.format(date),
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelMedium
-                                        ?.copyWith(
-                                          color: scheme.onSurfaceVariant,
-                                        ),
+                                    style: type.small,
                                   ),
                                   Text(
                                     monthDay.format(date),
-                                    style:
-                                        Theme.of(context).textTheme.labelLarge,
+                                    style: type.smallStrong,
                                   ),
                                 ],
                               ),
-                            null => Icon(
-                                Icons.event_outlined,
-                                color: scheme.onSurfaceVariant,
-                              ),
+                            null => const KubusIcon(KubusGlyph.event),
                           },
                         ),
-                        const SizedBox(width: KubusSpacing.md),
+                        const SizedBox(width: KubusSpace.s13),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
                                 event.title,
-                                style: Theme.of(context).textTheme.titleMedium,
+                                style: type.rowTitle,
                               ),
                               if ((event.venue?.name ??
                                       event.locationName?.trim())
                                   case final location? when location.isNotEmpty)
                                 Padding(
                                   padding: const EdgeInsets.only(
-                                    top: KubusSpacing.xs,
+                                    top: KubusSpace.s8,
                                   ),
                                   child: Text(
                                     location,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodySmall
-                                        ?.copyWith(
-                                          color: scheme.onSurfaceVariant,
-                                        ),
+                                    style: type.small,
                                   ),
                                 ),
                               if (l10n.eventScheduleStatus(
@@ -160,22 +156,17 @@ class _InstitutionProgrammeState extends State<InstitutionProgramme> {
                                   case final label when label.isNotEmpty)
                                 Padding(
                                   padding: const EdgeInsets.only(
-                                    top: KubusSpacing.xs,
+                                    top: KubusSpace.s8,
                                   ),
                                   child: Text(
                                     label,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelMedium
-                                        ?.copyWith(
-                                          color: scheme.onSurfaceVariant,
-                                        ),
+                                    style: type.small,
                                   ),
                                 ),
                             ],
                           ),
                         ),
-                        const Icon(Icons.arrow_forward),
+                        const KubusIcon.arrow(AxisDirection.right, size: 20),
                       ],
                     ),
                   ),
@@ -192,8 +183,6 @@ class _InstitutionProgrammeState extends State<InstitutionProgramme> {
               onPressed: requestNext,
               child: Text(l10n.savedItemsLoadMoreButton),
             )
-          else if (events.isEmpty)
-            Text(l10n.desktopInstitutionNoUpcomingEventsLabel),
         ],
       ),
     );

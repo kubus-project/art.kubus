@@ -2,6 +2,18 @@ import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../features/map/controller/map_target_coordinator.dart';
+import '../features/map/navigation/walking_navigation_models.dart';
+
+/// An explicit in-app choice supersedes any earlier undelivered choice.
+/// Canonical links below keep their separate acknowledgement queue.
+@immutable
+class MapShellRequest {
+  const MapShellRequest(this.target, {this.walking, this.autoFollow = false});
+
+  final MapTargetIntent target;
+  final WalkingNavigationIntent? walking;
+  final bool autoFollow;
+}
 
 typedef MapDeepLinkIntent = MapTargetIntent;
 
@@ -19,6 +31,19 @@ class MapDeepLinkClaim {
 /// Queues map targets for an already-mounted map and retains each target until
 /// the map explicitly acknowledges a terminal result.
 class MapDeepLinkProvider extends ChangeNotifier {
+  MapShellRequest? _shellRequest;
+
+  void showOnMap(MapShellRequest request) {
+    _shellRequest = request;
+    notifyListeners();
+  }
+
+  MapShellRequest? takeShellRequest() {
+    final request = _shellRequest;
+    _shellRequest = null;
+    return request;
+  }
+
   final List<MapDeepLinkIntent> _pendingQueue = <MapDeepLinkIntent>[];
   MapDeepLinkClaim? _activeClaim;
   int _nextToken = 0;
@@ -123,7 +148,12 @@ class MapDeepLinkProvider extends ChangeNotifier {
   }
 
   void clear() {
-    if (_pendingQueue.isEmpty && _activeClaim == null) return;
+    if (_pendingQueue.isEmpty &&
+        _activeClaim == null &&
+        _shellRequest == null) {
+      return;
+    }
+    _shellRequest = null;
     _pendingQueue.clear();
     _activeClaim = null;
     notifyListeners();

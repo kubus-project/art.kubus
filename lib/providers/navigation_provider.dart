@@ -107,14 +107,16 @@ class NavigationProvider with ChangeNotifier {
         labelKey: NavigationScreenLabelKey.community, icon: Icons.people),
     'profile': ScreenDefinition(
         labelKey: NavigationScreenLabelKey.profile, icon: Icons.person),
-    'marketplace': ScreenDefinition(
-      labelKey: NavigationScreenLabelKey.marketplace,
-      icon: KubusLabsFeature.marketplace.screenIcon,
-      labsFeature: KubusLabsFeature.marketplace,
-    ),
-    'wallet': ScreenDefinition(
-        labelKey: NavigationScreenLabelKey.wallet,
-        icon: Icons.account_balance_wallet),
+    if (HomeQuickActionRegistry.contains('marketplace'))
+      'marketplace': ScreenDefinition(
+        labelKey: NavigationScreenLabelKey.marketplace,
+        icon: KubusLabsFeature.marketplace.screenIcon,
+        labsFeature: KubusLabsFeature.marketplace,
+      ),
+    if (HomeQuickActionRegistry.contains('wallet'))
+      'wallet': ScreenDefinition(
+          labelKey: NavigationScreenLabelKey.wallet,
+          icon: Icons.account_balance_wallet),
     'analytics': ScreenDefinition(
         labelKey: NavigationScreenLabelKey.analytics, icon: Icons.analytics),
     'settings': ScreenDefinition(
@@ -124,11 +126,12 @@ class NavigationProvider with ChangeNotifier {
     'achievements': ScreenDefinition(
         labelKey: NavigationScreenLabelKey.achievements,
         icon: Icons.emoji_events),
-    'dao_hub': ScreenDefinition(
-      labelKey: NavigationScreenLabelKey.daoHub,
-      icon: KubusLabsFeature.dao.screenIcon,
-      labsFeature: KubusLabsFeature.dao,
-    ),
+    if (HomeQuickActionRegistry.contains('dao_hub'))
+      'dao_hub': ScreenDefinition(
+        labelKey: NavigationScreenLabelKey.daoHub,
+        icon: KubusLabsFeature.dao.screenIcon,
+        labsFeature: KubusLabsFeature.dao,
+      ),
     'studio': ScreenDefinition(
         labelKey: NavigationScreenLabelKey.artistStudio, icon: Icons.palette),
     'institution_hub': ScreenDefinition(
@@ -148,6 +151,7 @@ class NavigationProvider with ChangeNotifier {
     final keysToDecay = <String>[];
 
     for (final entry in _lastVisitTimes.entries) {
+      if (!HomeQuickActionRegistry.contains(entry.key)) continue;
       final timeSinceVisit = now.difference(entry.value);
       if (timeSinceVisit > _visitDecayDuration) {
         keysToDecay.add(entry.key);
@@ -250,7 +254,8 @@ class NavigationProvider with ChangeNotifier {
   }
 
   void trackScreenVisit(String screenKey) {
-    if (screenDefinitions.containsKey(screenKey)) {
+    if (screenDefinitions.containsKey(screenKey) &&
+        HomeQuickActionRegistry.contains(screenKey)) {
       _visitCounts[screenKey] = (_visitCounts[screenKey] ?? 0) + 1;
       _lastVisitTimes[screenKey] = DateTime.now();
       _updateFrequentScreens();
@@ -265,9 +270,9 @@ class NavigationProvider with ChangeNotifier {
       ..sort((a, b) => b.value.compareTo(a.value)); // Most recent first
 
     _frequentScreens = sortedEntries
-        .take(4)
         .map((entry) => entry.key)
-        .where((key) => screenDefinitions.containsKey(key))
+        .where(HomeQuickActionRegistry.contains)
+        .take(4)
         .toList();
 
     // If we don't have enough recent screens, fill with defaults
@@ -303,7 +308,7 @@ class NavigationProvider with ChangeNotifier {
   List<QuickActionScreen> getQuickActionScreens({int maxItems = 12}) {
     // Only include screens that have been visited (have visit count > 0)
     final visitedScreens = _visitCounts.entries
-        .where((e) => e.value > 0 && screenDefinitions.containsKey(e.key))
+        .where((e) => e.value > 0 && HomeQuickActionRegistry.contains(e.key))
         .map((e) => e.key)
         .toList();
 

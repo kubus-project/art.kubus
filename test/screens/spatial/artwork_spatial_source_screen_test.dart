@@ -155,6 +155,21 @@ void main() {
     await settle(tester);
   }
 
+  testWidgets('the source permission checkbox remains before managed upload',
+      (tester) async {
+    await mount(tester);
+
+    expect(
+        find.textContaining(
+            'The requesting kubus Node can read your original files.'),
+        findsOneWidget);
+    final checkbox =
+        tester.widget<CheckboxListTile>(find.byType(CheckboxListTile));
+    expect(checkbox.value, isFalse,
+        reason: 'the artist must opt in before choosing source files');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   // The poll follows an active attempt while the session is the screen's own.
   // Another account's sign-in ends that session and cancels the poll; a same-
   // account commit that supersedes the switch restores the session, and the

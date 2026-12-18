@@ -6,6 +6,7 @@ import '../community/community_interactions.dart';
 import '../config/config.dart';
 import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
+import '../services/profile_package_mutation_tracker.dart';
 import 'app_refresh_provider.dart';
 
 enum HomeFollowingStatus { guest, loading, ready, empty, hidden, failure }
@@ -43,6 +44,7 @@ class HomeFollowingProvider extends ChangeNotifier {
   bool _wasForeground = true;
   bool _refreshQueued = false;
   StreamSubscription<String>? _followChanges;
+  int _followingRevision = 0;
 
   HomeFollowingState<CommunityPost> get posts => _posts.state;
   HomeFollowingState<FollowedInstitutionEventDto> get events => _events.state;
@@ -93,7 +95,19 @@ class HomeFollowingProvider extends ChangeNotifier {
         unawaited(refresh());
       }
     });
+    _followingRevision = ProfilePackageMutationTracker.followingRevision.value;
+    ProfilePackageMutationTracker.followingRevision
+        .addListener(_onFollowingRevisionChanged);
     _syncAccount();
+  }
+
+  void _onFollowingRevisionChanged() {
+    final revision = ProfilePackageMutationTracker.followingRevision.value;
+    if (revision == _followingRevision) return;
+    _followingRevision = revision;
+    if (_account.isNotEmpty && _api.isSessionOfAccount(_account)) {
+      unawaited(refresh());
+    }
   }
 
   void _syncAccount() {
@@ -130,6 +144,20 @@ class HomeFollowingProvider extends ChangeNotifier {
 
   /// Continues the event cursor or retries its last failed request.
   Future<void> loadMoreEvents() => _loadEvents();
+
+  /// Refreshes the Community Following event panel without issuing a second
+  /// post-feed read owned by CommunityTimeline.
+  Future<void> refreshEvents() async {
+    if (_account.isEmpty) return;
+    if (!_eventsEnabled) {
+      _events.reset(HomeFollowingStatus.hidden);
+      notifyListeners();
+      return;
+    }
+    _events.reset(HomeFollowingStatus.loading);
+    notifyListeners();
+    await _loadEvents(firstPage: true);
+  }
 
   /// The server owns calendar membership and each period's seek cursor.
   Future<void> selectEventPeriod(HomeFollowingEventPeriod period) async {
@@ -205,6 +233,10 @@ class HomeFollowingProvider extends ChangeNotifier {
       if (!isCurrent()) return;
       final page = await fetch(cursor);
       if (!isCurrent()) return;
+      if (page.nextCursor != null &&
+          !collection.seenCursors.add(page.nextCursor!)) {
+        throw const FormatException('Following cursor repeated');
+      }
       final itemsById = <String, T>{
         for (final item in previous.items) idOf(item): item,
       };
@@ -263,6 +295,8 @@ class HomeFollowingProvider extends ChangeNotifier {
     _accountGeneration++;
     AccountIdentity.removeListener(_syncAccount);
     AccountIdentity.removeSessionStartListener(_syncAccount);
+    ProfilePackageMutationTracker.followingRevision
+        .removeListener(_onFollowingRevisionChanged);
     unawaited(_followChanges?.cancel());
     _posts.reset(HomeFollowingStatus.guest);
     _events.reset(HomeFollowingStatus.guest);
@@ -273,12 +307,14 @@ class HomeFollowingProvider extends ChangeNotifier {
 class _FollowingCollection<T> {
   HomeFollowingState<T> state =
       const HomeFollowingState<Never>(HomeFollowingStatus.guest);
+  final Set<String> seenCursors = <String>{};
   int generation = 0;
   bool pending = false;
 
   void reset(HomeFollowingStatus status, {int? statusCode}) {
     generation++;
     pending = false;
+    seenCursors.clear();
     state = HomeFollowingState(status, statusCode: statusCode);
   }
 }

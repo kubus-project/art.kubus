@@ -10,6 +10,7 @@ import '../../utils/grid_utils.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/map_marker_icon_ids.dart';
 import '../art_marker_cube.dart';
+import 'marker_model.dart';
 
 /// A grouped set of markers for pseudo-clustering.
 ///
@@ -43,11 +44,8 @@ class KubusClusterCategory {
   final int count;
 }
 
-/// Maximum number of distinct categories rendered into a combined cluster badge.
-///
-/// Keeps the badge legible: beyond this the remaining (least common) categories
-/// are folded into the dominant ones visually.
-const int kKubusClusterMaxBadgeCategories = 5;
+/// At most three coloured squares. Remaining levels are neutral.
+const int kKubusClusterMaxBadgeCategories = 3;
 
 /// Computes the marker-category composition of [markers], dominant categories
 /// first (ties broken by enum order for stable icon ids).
@@ -56,7 +54,7 @@ List<KubusClusterCategory> kubusClusterCategoryBreakdown(
 ) {
   final counts = <ArtMarkerType, int>{};
   for (final marker in markers) {
-    counts.update(marker.type, (value) => value + 1, ifAbsent: () => 1);
+    counts.update(marker.displayType, (value) => value + 1, ifAbsent: () => 1);
   }
   final entries = counts.entries.toList()
     ..sort((a, b) {
@@ -113,8 +111,10 @@ String kubusClusterCategorySignature(
   final baseColor = badges.isNotEmpty
       ? badges.first.color
       : AppColorUtils.markerSubjectColor(
-          markerType: markers.first.type.name,
-          metadata: markers.first.metadata,
+          markerType: markers.first.displayType.name,
+          metadata: markers.first.type == markers.first.displayType
+              ? markers.first.metadata
+              : null,
           scheme: scheme,
           roles: roles,
         );
@@ -275,19 +275,21 @@ Future<void> kubusPreregisterMarkerIcons({
     for (final cluster in clusters) {
       if (cluster.markers.length == 1) {
         final marker = cluster.markers.first;
-        final typeName = marker.type.name;
+        final typeName = MarkerModel.forMarker(marker).key;
         final tier = marker.signalTier;
         final baseIconId = MapMarkerIconIds.markerBase(
           typeName: typeName,
           tierName: tier.name,
           isDark: isDark,
           promoted: marker.isPromoted,
+          flagKey: marker.programmeFlags.key,
         );
         final selectedIconId = MapMarkerIconIds.markerSelected(
           typeName: typeName,
           tierName: tier.name,
           isDark: isDark,
           promoted: marker.isPromoted,
+          flagKey: marker.programmeFlags.key,
         );
 
         if (!registeredMapImages.contains(baseIconId)) {
@@ -316,8 +318,7 @@ Future<void> kubusPreregisterMarkerIcons({
         final signature = kubusClusterCategorySignature(
           kubusClusterCategoryBreakdown(cluster.markers),
         );
-        final label =
-            cluster.markers.length > 99 ? '99+' : '${cluster.markers.length}';
+        final label = '${cluster.markers.length}';
         final iconId = MapMarkerIconIds.cluster(
           categorySignature: signature,
           label: label,
@@ -345,19 +346,21 @@ Future<void> kubusPreregisterMarkerIcons({
     for (final group in groups) {
       if (group.length == 1) {
         final marker = group.first;
-        final typeName = marker.type.name;
+        final typeName = MarkerModel.forMarker(marker).key;
         final tier = marker.signalTier;
         final baseIconId = MapMarkerIconIds.markerBase(
           typeName: typeName,
           tierName: tier.name,
           isDark: isDark,
           promoted: marker.isPromoted,
+          flagKey: marker.programmeFlags.key,
         );
         final selectedIconId = MapMarkerIconIds.markerSelected(
           typeName: typeName,
           tierName: tier.name,
           isDark: isDark,
           promoted: marker.isPromoted,
+          flagKey: marker.programmeFlags.key,
         );
 
         if (!registeredMapImages.contains(baseIconId)) {
@@ -387,7 +390,7 @@ Future<void> kubusPreregisterMarkerIcons({
         final signature = kubusClusterCategorySignature(
           kubusClusterCategoryBreakdown(group),
         );
-        final label = group.length > 99 ? '99+' : '${group.length}';
+        final label = '${group.length}';
         final iconId = MapMarkerIconIds.cluster(
           categorySignature: signature,
           label: label,
@@ -452,17 +455,13 @@ Future<void> kubusPreregisterMarkerIcons({
             );
           } else if (task.marker != null) {
             final marker = task.marker!;
-            final baseColor = resolveMarkerBaseColor(marker);
-            bytes = await ArtMarkerCubeIconRenderer.renderMarkerPng(
-              baseColor: baseColor,
-              icon: resolveMarkerIcon(marker.type),
-              tier: marker.signalTier,
-              shape: ArtMapMarkerShape.forType(marker.type),
+            bytes = await ArtMarkerCubeIconRenderer.renderModelPng(
+              modelKey:
+                  MarkerModel.forMarker(marker).image(selected: task.selected),
+              marker: marker,
               scheme: scheme,
               roles: roles,
               isDark: isDark,
-              forceGlow: task.selected,
-              showPromotionStar: marker.isPromoted,
               pixelRatio: pixelRatio,
             );
           } else {

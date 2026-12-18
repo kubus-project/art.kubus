@@ -16,6 +16,7 @@ class DeepLinkStartupDecision {
     required this.browserRoutePath,
     required this.preferredShellRoute,
     required this.accessPolicy,
+    required this.deferOptionalFeaturePreloads,
     this.requiresSignIn = false,
     this.signInArguments,
   });
@@ -24,6 +25,10 @@ class DeepLinkStartupDecision {
   final String browserRoutePath;
   final String preferredShellRoute;
   final DeepLinkAccessPolicy accessPolicy;
+
+  /// Public detail routes already load their own first screen. Unrelated list
+  /// preloads can wait for the seeded entry to settle.
+  final bool deferOptionalFeaturePreloads;
   final bool requiresSignIn;
   final Map<String, Object?>? signInArguments;
 }
@@ -73,6 +78,7 @@ class DeepLinkStartupRouting {
         browserRoutePath: browserRoutePath,
         preferredShellRoute: preferredShellRoute,
         accessPolicy: accessPolicy,
+        deferOptionalFeaturePreloads: false,
         requiresSignIn: true,
         signInArguments: {
           'redirectRoute': internalRoutePath,
@@ -85,6 +91,9 @@ class DeepLinkStartupRouting {
       browserRoutePath: browserRoutePath,
       preferredShellRoute: preferredShellRoute,
       accessPolicy: accessPolicy,
+      deferOptionalFeaturePreloads:
+          accessPolicy == DeepLinkAccessPolicy.publicRead &&
+              pending.type != ShareEntityType.marker,
     );
   }
 

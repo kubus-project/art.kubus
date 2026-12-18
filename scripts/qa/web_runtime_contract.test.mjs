@@ -17,6 +17,100 @@ import { resolveBuildMetadata } from '../../scripts/resolve_ci_build_metadata.mj
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
+test('only city names use the square face on the bundled styles, with reload and fallback', async () => {
+  const { installGlobeAtmosphere } = await import('../../web/kubus_globe_atmosphere.mjs');
+  const { EventEmitter } = await import('node:events');
+  const events = [];
+  const pen = {
+    measureText: () => ({ width: 90 }),
+    scale() {},
+    transform: (...args) => events.push(['transform', ...args]),
+    strokeText() {},
+    fillText: name => events.push(['label', name, pen.font, pen.fillStyle]),
+    getImageData: (x, y, width, height) => ({ width, height }),
+  };
+  const runtime = {
+    Map: class extends EventEmitter {
+      images = new Map();
+      getStyle() { return this.style; }
+      setLayoutProperty(id, key, value) {
+        this.style.layers.find(layer => layer.id === id).layout[key] = value;
+      }
+      hasImage(id) { return this.images.has(id); }
+      getSource(id) { return this.style.sources[id]; }
+      isMoving() { return false; }
+      querySourceFeatures() { return [{ properties: { name: 'Wien', name_en: 'Vienna' } }]; }
+      removeImage(id) { this.images.delete(id); }
+      addImage(id, image, options) { this.images.set(id, { image, options }); }
+    },
+  };
+  const readStyle = theme => JSON.parse(readFileSync(resolve(repoRoot, 'assets/map_styles/kubus_' + theme + '.json')));
+  const platform = {
+    loadFace: async () => true,
+    createCanvas: () => ({ getContext: () => pen }),
+  };
+  installGlobeAtmosphere(runtime, platform);
+  const map = new runtime.Map();
+  for (const theme of ['dark', 'light']) {
+    const original = readStyle(theme);
+    map.style = readStyle(theme);
+    map.images.clear();
+    map.emit('style.load');
+    await new Promise(resolve => setImmediate(resolve));
+    for (const [index, layer] of map.style.layers.entries()) {
+      const base = original.layers[index];
+      if (!/^place_(city|city_major|capital)$/.test(layer.id)) {
+        assert.deepEqual(layer, base);
+        continue;
+      }
+      assert.deepEqual({ ...layer, layout: base.layout }, base);
+      assert.ok(JSON.stringify(layer.layout['icon-image']).includes(JSON.stringify(base.layout['text-field'])));
+      assert.equal(layer.layout['icon-padding'], 5);
+      assert.equal(layer.layout['icon-anchor'], 'left');
+      assert.equal(layer.layout['icon-allow-overlap'], undefined);
+      assert.deepEqual(layer.layout['symbol-sort-key'], base.layout['symbol-sort-key']);
+    }
+    const id = 'kubus-place:' + theme + ':Črna na Koroškem';
+    for (const key of [id, id, 'artwork', 'kubus-place:' + theme + ':' + 'X'.repeat(85)]) {
+      map.emit('styleimagemissing', { id: key });
+    }
+    assert.equal(map.images.size, 1);
+    assert.equal(map.images.get(id).options.pixelRatio, 2);
+    assert.equal(events.at(-2)[2], Math.tan(Math.PI / 6));
+    assert.equal(events.at(-1)[1], 'Črna na Koroškem');
+    assert.match(events.at(-1)[2], /kubus squares/);
+    assert.equal(events.at(-1)[3], theme === 'dark' ? '#d4dddc' : '#38484b');
+    const active = 'kubus-place:' + theme + ':Vienna';
+    map.emit('styleimagemissing', { id: active });
+    for (let i = 0; i < 80; i++) {
+      map.emit('styleimagemissing', { id: id + i });
+    }
+    map.emit('idle');
+    assert.equal(map.images.size, 82);
+    map.emit('moveend');
+    if (theme === 'dark') map.emit('idle');
+    else map.emit('sourcedata', { sourceId: 'openmaptiles', isSourceLoaded: true });
+    assert.deepEqual([...map.images.keys()], [active]);
+  }
+  map.emit('remove');
+  assert.equal(map.listenerCount('styleimagemissing'), 0);
+  let release;
+  platform.loadFace = () => new Promise(resolve => { release = resolve; });
+  const removed = new runtime.Map();
+  removed.style = readStyle('light');
+  removed.emit('style.load');
+  removed.emit('remove');
+  release();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(removed.style, readStyle('light'));
+  platform.loadFace = async () => { throw new Error('font offline'); };
+  const offline = new runtime.Map();
+  offline.style = readStyle('dark');
+  offline.emit('style.load');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(offline.style, readStyle('dark'));
+});
+
 test('SSR family assets are byte-pinned and served with usable MIME, CSP, and revalidation rules', () => {
   const hashes = {
     // Files from the canonical @kubus/family-motion 1.0.2 distribution.

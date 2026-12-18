@@ -3,6 +3,106 @@ import 'package:art_kubus/utils/profile_showcase_normalizer.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('a repeated detail URL keeps its own credit and one gallery position',
+      () {
+    final artwork = parseArtworkFromBackendJson(<String, dynamic>{
+      'id': 'gallery',
+      'title': 'Gallery',
+      'images': [
+        {'url': 'https://example.test/one.jpg', 'author': 'Photographer'},
+        {'url': 'https://EXAMPLE.test:443/one.jpg', 'author': null},
+        {'url': 'https://example.test/two.jpg', 'author': ''},
+        {'url': 'javascript:alert(1)'},
+        {'url': ''},
+      ],
+      'galleryUrls': ['https://example.test/one.jpg'],
+      'galleryMeta': [
+        {
+          'url': 'https://example.test/two.jpg',
+          'author': 'Second photographer'
+        },
+      ],
+    });
+    expect(artwork.galleryUrls, [
+      'https://example.test/one.jpg',
+      'https://example.test/two.jpg',
+    ]);
+    expect(artwork.galleryMeta.map((photo) => photo['author']),
+        ['Photographer', 'Second photographer']);
+  });
+
+  test('detail images and identity metadata survive parsing independently', () {
+    final artwork = parseArtworkFromBackendJson(<String, dynamic>{
+      'id': 'canonical-artwork',
+      'canonicalId': 'canonical-artwork',
+      'title': 'Mural at Zentralkino-Center, Wiener Neustadt',
+      'pageHeading': 'Mural at Zentralkino-Center, Lange Gasse 26',
+      'artistName': null,
+      'attributionNote': 'UNVERIFIED: signed Ruin 25.',
+      'imageURL': 'https://example.test/cover.jpg',
+      'galleryUrls': <String>['https://example.test/uploaded.jpg'],
+      'galleryMeta': <Map<String, dynamic>>[
+        <String, dynamic>{
+          'url': 'https://example.test/uploaded.jpg',
+          'creditText': 'Uploaded gallery credit',
+        },
+        <String, dynamic>{
+          'url': 'HTTPS://EXAMPLE.TEST:443/02.jpg',
+          'author': 'Legacy photo author',
+          'license': 'CC BY-SA 4.0',
+          'sourceUrl': 'https://commons.example/02',
+        },
+      ],
+      'imageAuthor': 'Wolfgang Glock',
+      'imageAttribution': 'Photograph: Wolfgang Glock. CC BY-SA 4.0.',
+      'location': <String, dynamic>{
+        'lat': 47.81242,
+        'lng': 16.240292,
+        'isApproximate': true,
+      },
+      'images': <Map<String, dynamic>>[
+        <String, dynamic>{
+          'url': 'https://example.test/02.jpg',
+          'creatorRole': 'photographer',
+          'creditText': 'Photograph: Wolfgang Glock. CC BY-SA 4.0.',
+          'sourceId': 'File:02.jpg@oldid=123',
+        },
+        <String, dynamic>{
+          'url': 'https://example.test/01.jpg',
+          'author': 'Wolfgang Glock',
+          'creatorRole': 'photographer',
+        },
+        <String, dynamic>{'url': '  '},
+        <String, dynamic>{'url': 'javascript:alert(1)'},
+      ],
+      'created_at': '2025-01-01T00:00:00.000Z',
+      'latitude': 47.81242,
+      'longitude': 16.240292,
+      'rewards': 1,
+    });
+
+    expect(artwork.id, 'canonical-artwork');
+    expect(artwork.artist, isEmpty);
+    expect(artwork.imageAuthor, 'Wolfgang Glock');
+    expect(artwork.galleryUrls, [
+      'https://example.test/02.jpg',
+      'https://example.test/01.jpg',
+      'https://example.test/uploaded.jpg',
+    ]);
+    expect(artwork.galleryMeta.first['creatorRole'], 'photographer');
+    expect(artwork.galleryMeta.first['sourceId'], 'File:02.jpg@oldid=123');
+    expect(artwork.galleryMeta.first['author'], 'Legacy photo author');
+    expect(artwork.galleryMeta.first['license'], 'CC BY-SA 4.0');
+    expect(
+        artwork.galleryMeta.first['sourceUrl'], 'https://commons.example/02');
+    expect(artwork.galleryMeta[1].containsKey('sourceUrl'), isFalse);
+    expect(artwork.galleryMeta.last['creditText'], 'Uploaded gallery credit');
+    expect(artwork.metadata?['pageHeading'],
+        'Mural at Zentralkino-Center, Lange Gasse 26');
+    expect(artwork.metadata?['attributionNote'], contains('UNVERIFIED'));
+    expect(artwork.metadata?['locationIsApproximate'], isTrue);
+  });
+
   test('parseArtworkFromBackendJson preserves nft identity and market fields',
       () {
     final artwork = parseArtworkFromBackendJson(<String, dynamic>{

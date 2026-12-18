@@ -13,6 +13,7 @@ import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 import 'package:provider/provider.dart';
 
 import '../../../config/config.dart';
+import '../../../features/map/map_view_mode_prefs.dart';
 import '../../../models/artwork.dart';
 import '../../../providers/app_refresh_provider.dart';
 import '../../../providers/artwork_drafts_provider.dart';
@@ -333,6 +334,10 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
         ml.CameraPosition(
           target: ml.LatLng(target.latitude, target.longitude),
           zoom: 15,
+          tilt:
+              controller.cameraPosition?.tilt ?? MapViewModePrefs.initialPitch,
+          bearing: controller.cameraPosition?.bearing ??
+              MapViewModePrefs.initialBearing,
         ),
       ),
       duration: const Duration(milliseconds: 240),
@@ -1147,25 +1152,27 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
         const CreatorFieldSpacing(),
 
         // --- Digital edition toggle ---
-        CreatorSwitchTile(
-          title: l10n.artworkCreatorCreateDigitalEdition,
-          subtitle: (AppConfig.isFeatureEnabled('web3') &&
-                  AppConfig.isFeatureEnabled('nftMinting'))
-              ? l10n.artworkCreatorDigitalEditionWalletRequired
-              : l10n.artworkCreatorDigitalEditionUnavailable,
-          value: draft.mintNftAfterPublish,
-          onChanged: (AppConfig.isFeatureEnabled('web3') &&
-                  AppConfig.isFeatureEnabled('nftMinting') &&
-                  !draft.isSubmitting)
-              ? (v) => drafts.updateOptionalFeatures(
-                    draftId: widget.draftId,
-                    mintNftAfterPublish: v,
-                  )
-              : null,
-          activeColor: accent,
-        ),
+        if (AppConfig.allowsDestination('editions'))
+          CreatorSwitchTile(
+            title: l10n.artworkCreatorCreateDigitalEdition,
+            subtitle: (AppConfig.isFeatureEnabled('web3') &&
+                    AppConfig.isFeatureEnabled('nftMinting'))
+                ? l10n.artworkCreatorDigitalEditionWalletRequired
+                : l10n.artworkCreatorDigitalEditionUnavailable,
+            value: draft.mintNftAfterPublish,
+            onChanged: (AppConfig.isFeatureEnabled('web3') &&
+                    AppConfig.isFeatureEnabled('nftMinting') &&
+                    !draft.isSubmitting)
+                ? (v) => drafts.updateOptionalFeatures(
+                      draftId: widget.draftId,
+                      mintNftAfterPublish: v,
+                    )
+                : null,
+            activeColor: accent,
+          ),
 
-        if (draft.mintNftAfterPublish) ...[
+        if (AppConfig.allowsDestination('editions') &&
+            draft.mintNftAfterPublish) ...[
           const CreatorFieldSpacing(),
           CreatorTextField(
             controller: _nftSeriesNameController,

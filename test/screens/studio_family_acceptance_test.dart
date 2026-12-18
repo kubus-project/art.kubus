@@ -4,7 +4,6 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:art_kubus/screens/desktop/web3/desktop_artist_studio_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell.dart';
-import 'package:art_kubus/screens/desktop/components/desktop_navigation.dart';
 import 'package:art_kubus/providers/desktop_dashboard_state_provider.dart';
 import 'package:art_kubus/providers/stats_provider.dart';
 import 'package:art_kubus/providers/analytics_filters_provider.dart';
@@ -17,6 +16,7 @@ import 'package:art_kubus/providers/public_entity_takeover_provider.dart';
 import 'package:art_kubus/providers/recent_activity_provider.dart';
 import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
 import 'package:art_kubus/widgets/common/kubus_entity_card.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import '../support/profile_image_http_fixture.dart';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -340,10 +340,6 @@ void main() {
 
         final studio = find.byType(ArtistStudio);
         final l10n = AppLocalizations.of(tester.element(studio))!;
-        if (outerShell && size.width < 1200) {
-          await tester.tap(find.byTooltip(l10n.desktopNavigationExpandTooltip));
-          await tester.pumpAndSettle();
-        }
         expect(find.byType(ArtistPortfolioScreen), findsOneWidget);
         final gallery = tester.widget<SliverGrid>(find.byType(SliverGrid));
         final columns =
@@ -358,17 +354,12 @@ void main() {
         final tile = tester.getRect(newWork.first);
         final studioBounds = tester.getRect(studio);
         if (outerShell) {
-          final navigation = tester.getRect(find.byType(DesktopNavigation));
-          expect(
-            navigation.width,
-            closeTo(
-                size.width >= 1200
-                    ? DesktopNavigation.expandedWidthLarge
-                    : DesktopNavigation.expandedWidthMedium,
-                1),
-          );
-          expect(
-              studioBounds.left - navigation.right, greaterThanOrEqualTo(240));
+          // The islands stand at the left edge; the studio keeps clear of them.
+          expect(find.byType(KubusIsland), findsWidgets);
+          for (final island in find.byType(KubusIsland).evaluate()) {
+            final rect = tester.getRect(find.byWidget(island.widget));
+            expect(studioBounds.left - rect.right, greaterThanOrEqualTo(13));
+          }
         }
         final images = find.descendant(
             of: find.byType(KubusCachedImage), matching: find.byType(Image));

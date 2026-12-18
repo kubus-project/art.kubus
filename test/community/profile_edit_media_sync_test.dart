@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:art_kubus/widgets/identity/default_portrait.dart';
+
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
@@ -331,6 +333,10 @@ void main() {
 
     expect(state.debugAvatarUrl, isNull);
     expect(state.debugCoverImageUrl, isNull);
+    final portrait =
+        tester.widget<DefaultPortrait>(find.byType(DefaultPortrait));
+    expect(portrait.isInstitution, isFalse);
+    expect(portrait.subjectId, isNot('anonymous'));
   });
 
   testWidgets('desktop edit profile listener clears provider-cleared media',
@@ -371,6 +377,10 @@ void main() {
 
     expect(state.debugAvatarUrl, isNull);
     expect(state.debugCoverImageUrl, isNull);
+    final portrait =
+        tester.widget<DefaultPortrait>(find.byType(DefaultPortrait));
+    expect(portrait.isInstitution, isFalse);
+    expect(portrait.subjectId, isNot('anonymous'));
   });
 
   testWidgets(
