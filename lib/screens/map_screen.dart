@@ -238,6 +238,7 @@ class _MapScreenState extends State<MapScreen>
   double? _currentPositionAccuracyMeters;
   int? _currentPositionTimestampMs;
   bool _hasLiveLocationFix = false;
+  late final Future<void> _legacyLocationPreferencesCleanup;
   @visibleForTesting
   LatLng? get debugCurrentPositionForTest => _currentPosition;
   @visibleForTesting
@@ -783,6 +784,7 @@ class _MapScreenState extends State<MapScreen>
   @override
   void initState() {
     super.initState();
+    _legacyLocationPreferencesCleanup = _clearLegacyLocationPreferences();
     _walkingIntent = widget.walkingNavigationIntent;
     _programmeFlagsTracker = ProgrammeFlagsTracker(
       includeEvents: () => AppConfig.isFeatureEnabled('events'),
@@ -3822,6 +3824,16 @@ class _MapScreenState extends State<MapScreen>
   bool _ownsLocationRequest(WalkingNavigationSessionLease? lease) =>
       mounted && identical(lease, _walkingNavigationLease);
 
+  Future<void> _clearLegacyLocationPreferences() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('last_known_lat');
+      await prefs.remove('last_known_lng');
+    } catch (_) {
+      // Old installations may not have either key. Cleanup is best effort.
+    }
+  }
+
   Future<WalkingLocationAccessResult?> _getLocation({
     bool fromTimer = false,
     bool promptForPermission = true,
@@ -3836,6 +3848,8 @@ class _MapScreenState extends State<MapScreen>
         moveCamera && (promptForPermission || _recenter.allowsPassiveCamera);
     final navigation = _walkingNavigationProvider;
     final lease = _walkingNavigationLease;
+    await _legacyLocationPreferencesCleanup;
+    if (!_ownsLocationRequest(lease)) return null;
     if (promptForPermission && navigation?.isVisible == true) {
       _hasLiveLocationFix = false;
       navigation!.beginLocationRequest(lease: lease);
@@ -3852,14 +3866,6 @@ class _MapScreenState extends State<MapScreen>
           result.status,
           lease: lease,
         );
-      }
-      if (!promptForPermission) {
-        final prefs = await SharedPreferences.getInstance();
-        if (!_ownsLocationRequest(lease)) return null;
-        try {
-          await prefs.remove('last_known_lat');
-          await prefs.remove('last_known_lng');
-        } catch (_) {}
       }
       if (promptForPermission &&
           _filterState.scope == KubusMapScope.nearMe &&
