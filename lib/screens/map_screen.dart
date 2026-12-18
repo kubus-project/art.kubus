@@ -238,6 +238,13 @@ class _MapScreenState extends State<MapScreen>
   double? _currentPositionAccuracyMeters;
   int? _currentPositionTimestampMs;
   bool _hasLiveLocationFix = false;
+  @visibleForTesting
+  LatLng? get debugCurrentPositionForTest => _currentPosition;
+  @visibleForTesting
+  Future<WalkingLocationAccessResult?> debugGetLocationForTest({
+    bool promptForPermission = false,
+  }) =>
+      _getLocation(promptForPermission: promptForPermission);
   late final WalkingLocationApi _walkingLocationApi;
   Timer? _timer;
   ml.MapLibreMapController? _mapController;
@@ -3849,14 +3856,10 @@ class _MapScreenState extends State<MapScreen>
       if (!promptForPermission) {
         final prefs = await SharedPreferences.getInstance();
         if (!_ownsLocationRequest(lease)) return null;
-        final fallback = _loadFallbackPosition(prefs);
-        if (fallback != null && mounted) {
-          _updateCurrentPosition(
-            fallback,
-            isLiveFix: false,
-            allowCamera: cameraAllowed(),
-          );
-        }
+        try {
+          await prefs.remove('last_known_lat');
+          await prefs.remove('last_known_lng');
+        } catch (_) {}
       }
       if (promptForPermission &&
           _filterState.scope == KubusMapScope.nearMe &&
@@ -3871,12 +3874,6 @@ class _MapScreenState extends State<MapScreen>
       return result;
     }
 
-    final prefs = await SharedPreferences.getInstance();
-    if (!_ownsLocationRequest(lease)) return null;
-    try {
-      await prefs.setDouble('last_known_lat', fix.position.latitude);
-      await prefs.setDouble('last_known_lng', fix.position.longitude);
-    } catch (_) {}
     if (!_ownsLocationRequest(lease)) return null;
     _updateCurrentPosition(
       fix.position,
@@ -4364,17 +4361,6 @@ class _MapScreenState extends State<MapScreen>
       final double? rotation = _autoFollow ? _direction : null;
       unawaited(_animateMapTo(position, zoom: targetZoom, rotation: rotation));
     }
-  }
-
-  LatLng? _loadFallbackPosition(SharedPreferences prefs) {
-    try {
-      final lat = prefs.getDouble('last_known_lat');
-      final lng = prefs.getDouble('last_known_lng');
-      if (lat != null && lng != null) {
-        return LatLng(lat, lng);
-      }
-    } catch (_) {}
-    return null;
   }
 
   void _updateDirection(double? heading) {
