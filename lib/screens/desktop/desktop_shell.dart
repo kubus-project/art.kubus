@@ -159,34 +159,46 @@ class DesktopShell extends StatefulWidget {
   State<DesktopShell> createState() => _DesktopShellState();
 }
 
-/// Unlike the map and AR camera, the Home board has no active platform view.
-/// Preserve just this tab, with no keyboard, animation or pointer activity
-/// while covered. A direct link into another page never mounts it.
+/// Lazily keep the Home board and the web map. Other pages, including the
+/// AR camera, are released on departure. The map observes TickerMode to
+/// suspend its subscriptions and recover the platform view when revealed.
 class DesktopHomeSlot extends StatefulWidget {
-  const DesktopHomeSlot({super.key, required this.home, required this.current});
+  const DesktopHomeSlot({
+    super.key,
+    required this.home,
+    required this.current,
+    this.showingMap = false,
+  }) : assert(!showingMap || current != null);
   final Widget home;
   final Widget? current;
+  final bool showingMap;
   @override
   State<DesktopHomeSlot> createState() => _DesktopHomeSlotState();
 }
 
 class _DesktopHomeSlotState extends State<DesktopHomeSlot> {
   bool _visited = false;
+  Widget? _map;
+
+  Widget _slot(String key, bool visible, Widget child) => Offstage(
+        key: ValueKey(key),
+        offstage: !visible,
+        child: ExcludeFocus(
+          excluding: !visible,
+          child: TickerMode(enabled: visible, child: child),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final visible = widget.current == null;
     if (visible) _visited = true;
+    if (widget.showingMap) _map = widget.current;
     return Stack(fit: StackFit.expand, children: [
-      if (_visited)
-        Offstage(
-          key: const ValueKey('desktop-home-board'),
-          offstage: !visible,
-          child: ExcludeFocus(
-            excluding: !visible,
-            child: TickerMode(enabled: visible, child: widget.home),
-          ),
-        ),
-      if (widget.current case final current?) current,
+      if (_visited) _slot('desktop-home-board', visible, widget.home),
+      if (_map case final map?)
+        _slot('desktop-main-map', widget.showingMap, map),
+      if (!widget.showingMap && widget.current != null) widget.current!,
     ]);
   }
 }
@@ -869,6 +881,9 @@ class _DesktopShellState extends State<DesktopShell> {
                                                   ),
                                                 )
                                               : DesktopHomeSlot(
+                                                  showingMap: kIsWeb &&
+                                                      mainScreen
+                                                          is DesktopMapScreen,
                                                   home: _clearOfIsland(context,
                                                       const DesktopHomeScreen()),
                                                   current: showingHome

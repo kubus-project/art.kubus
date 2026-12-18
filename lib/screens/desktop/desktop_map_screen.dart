@@ -426,6 +426,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   late final WalkingNavigationLocationCoordinator _walkingLocationCoordinator;
   bool _isAppForeground = true;
   bool _isRouteVisible = true;
+  bool _shellVisible = true;
   Object? _publicMarkerUrlClaim;
   String? _publicMarkerUrlClaimId;
   String? _publicMarkerUrlLanguage;
@@ -1165,6 +1166,9 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     );
     _renderCoordinator.updateAmbientTicker();
 
+    // Shell pages share a Navigator route. A covered map also has to
+    // pause polling, location, programme work and its URL claim.
+    _shellVisible = TickerMode.valuesOf(context).enabled;
     final route = ModalRoute.of(context);
     if (route is PageRoute<dynamic>) {
       if (_subscribedRoute != route) {
@@ -2278,6 +2282,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   }
 
   void _setRouteVisible(bool isVisible) {
+    isVisible = isVisible && _shellVisible;
     if (_isRouteVisible == isVisible) return;
     if (!isVisible) {
       _deactivateRootTutorialOwner(reason: 'desktop-map-route-hidden');
@@ -3138,9 +3143,12 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                 _handleMapContextBack,
           },
           child: PopScope(
-            canPop: uiState.contextSurface == MapContextSurface.none,
+            // A retained marker card must not consume Back on the venue
+            // page that currently owns the shell's local history entry.
+            canPop: !_shellVisible ||
+                uiState.contextSurface == MapContextSurface.none,
             onPopInvokedWithResult: (didPop, _) {
-              if (!didPop) _handleMapContextBack();
+              if (!didPop && _shellVisible) _handleMapContextBack();
             },
             child: Scaffold(
               backgroundColor: Colors.transparent,

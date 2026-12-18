@@ -66,6 +66,8 @@ import '../../services/content_report_service.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../widgets/profile/profile_achievements_preview_section.dart';
 import '../../widgets/public_entity_takeover_ready.dart';
+import '../../widgets/navigation/kubus_phone_detail_frame.dart';
+import '../../widgets/navigation/kubus_place.dart';
 
 class UserProfileScreen extends StatefulWidget {
   final String userId;
@@ -477,7 +479,23 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         builder: _buildProfileWithGallery,
       );
 
-  Widget _buildProfileWithGallery(BuildContext context) {
+  Widget _buildProfileWithGallery(BuildContext context) =>
+      _withPhoneIsland(context, _buildProfilePage(context));
+
+  Widget _withPhoneIsland(BuildContext context, Widget child) {
+    final canonical = isCanonicalPublicEntityEntry(
+      context,
+      type: 'profile',
+      id: widget.userId,
+    );
+    return KubusPhoneDetailFrame(
+      place: KubusPlace.profile,
+      showIsland: !canonical,
+      child: child,
+    );
+  }
+
+  Widget _buildProfilePage(BuildContext context) {
     final themeProvider = Provider.of<ThemeProvider>(context);
     final l10n = AppLocalizations.of(context)!;
 
