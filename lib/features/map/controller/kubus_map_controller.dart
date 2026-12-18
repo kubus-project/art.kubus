@@ -14,7 +14,7 @@ import '../../../utils/map_tap_gating.dart';
 import '../../../widgets/map_marker_style_config.dart';
 import 'camera_arrival_tracker.dart';
 import '../shared/map_marker_collision_config.dart';
-import '../shared/map_marker_lod.dart';
+import '../shared/map_screen_constants.dart';
 import '../shared/map_marker_overlay_acknowledgement.dart';
 import '../shared/map_marker_collision_utils.dart';
 import '../shared/map_marker_entrance_tracker.dart';
@@ -1648,17 +1648,18 @@ class KubusMapController {
     return List<ArtMarker>.unmodifiable(stacked);
   }
 
+  bool _isRenderedMarkerCandidate(ArtMarker marker) =>
+      marker.hasValidPosition &&
+      ((_markerTypeVisibility[marker.displayType] ?? true) ||
+          marker.id == _selectedMarkerId);
+
   List<KubusRenderedMarker> buildRenderedMarkers() {
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     // The selected marker is always rendered: hiding its content layer while
     // it is selected must not make the selection invisible on the map (the
     // filter pipeline pins it for the same reason).
-    final visibleMarkers = _markers
-        .where((m) =>
-            m.hasValidPosition &&
-            ((_markerTypeVisibility[m.displayType] ?? true) ||
-                m.id == _selectedMarkerId))
-        .toList(growable: false);
+    final visibleMarkers =
+        _markers.where(_isRenderedMarkerCandidate).toList(growable: false);
 
     final rendered = <KubusRenderedMarker>[];
     for (final marker in visibleMarkers) {
@@ -2454,9 +2455,6 @@ class KubusMapController {
   List<String> _markerHitboxQueryLayerIds() {
     final layerIds = <String>[ids.layers.markerHitboxLayerId];
     final manager = _layersManager;
-    if (manager?.hasLayer(ids.layers.markerHitboxBottomLayerId) == true) {
-      layerIds.add(ids.layers.markerHitboxBottomLayerId);
-    }
     if (manager?.hasLayer(ids.layers.markerHitboxClusterLayerId) == true) {
       layerIds.add(ids.layers.markerHitboxClusterLayerId);
     }
@@ -2476,13 +2474,11 @@ class KubusMapController {
     final fallbackRadius = kIsWeb
         ? MapMarkerCollisionConfig.webFallbackPickRadiusForZoom(_camera.zoom)
         : 22.0 * (_camera.zoom / 15.0).clamp(0.7, 1.4);
-    final anchor = KubusMarkerLod.hitboxAnchorForZoom(_camera.zoom);
-    final isIsometricView = _camera.pitch > 0;
+    final isIsometricView = AppConfig.isFeatureEnabled('mapIsometricView') &&
+        _camera.pitch > MapScreenConstants.cubePitchThreshold;
     final tapPoint = Offset(point.x, point.y);
 
-    final visibleMarkers = _markers.where(
-      (m) => _markerTypeVisibility[m.displayType] ?? true,
-    );
+    final visibleMarkers = _markers.where(_isRenderedMarkerCandidate);
 
     var visibleOrder = 0;
     for (final marker in visibleMarkers) {
@@ -2500,7 +2496,6 @@ class KubusMapController {
         final hitbox = MapMarkerCollisionConfig.hitboxRectForProjectedPoint(
           markerPoint,
           _camera.zoom,
-          anchor,
           web: kIsWeb,
         );
         final dx = screen.x.toDouble() - point.x;
@@ -2512,11 +2507,15 @@ class KubusMapController {
         final selectedWinsTie = isSelected && !bestIsSelected;
         final laterWinsTie = isSelected == bestIsSelected &&
             markerVisibleOrder > bestVisibleOrder;
+        // GL JS 5.24.0 sorts auto-z symbols by viewport Y, then reverse
+        // feature index. The later draw is on top: larger screen Y wins and
+        // an earlier source feature wins equal-Y ties. Native same-Y order is
+        // not verified: https://github.com/maplibre/maplibre-gl-js/blob/v5.24.0/src/data/bucket/symbol_bucket.ts#L3574-L3609
         final winsEqualDistance = distance == bestDistance &&
             (isIsometricView
                 ? markerPoint.y > bestScreenY ||
                     (markerPoint.y == bestScreenY &&
-                        (selectedWinsTie || laterWinsTie))
+                        markerVisibleOrder < bestVisibleOrder)
                 : selectedWinsTie || laterWinsTie);
         if (distance < bestDistance || winsEqualDistance) {
           bestDistance = distance;

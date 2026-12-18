@@ -4,7 +4,9 @@ import 'package:art_kubus/features/map/controller/kubus_map_controller.dart';
 import 'package:art_kubus/features/map/map_layers_manager.dart';
 import 'package:art_kubus/features/map/shared/map_marker_collision_config.dart';
 import 'package:art_kubus/features/map/shared/map_marker_lod.dart';
+import 'package:art_kubus/features/map/shared/map_screen_constants.dart';
 import 'package:art_kubus/models/art_marker.dart';
+import 'package:art_kubus/widgets/map_marker_style_config.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
@@ -59,6 +61,7 @@ void main() {
   late KubusMapController controller;
   late List<KubusMarkerSelectionState> selectionChanges;
   late int styleUpdates;
+  late int markerInteractions;
 
   ArtMarker marker(
     String id,
@@ -97,12 +100,14 @@ void main() {
         distance: const Distance(),
         dismissSelectionOnUserGesture: false,
         onSelectionChanged: (state) => selectionChanges.add(state),
+        onUserMarkerInteraction: () => markerInteractions += 1,
         onRequestMarkerLayerStyleUpdate: () => styleUpdates += 1,
       );
 
   setUp(() {
     selectionChanges = <KubusMarkerSelectionState>[];
     styleUpdates = 0;
+    markerInteractions = 0;
     controller = build();
   });
 
@@ -200,13 +205,13 @@ void main() {
     expect(controller.selectedMarkerId, 'b');
   });
 
-  test('native isometric fallback picks the front marker before selection',
-      () async {
+  test('native fallback follows the renderer pitch threshold', () async {
+    final threshold = MapScreenConstants.cubePitchThreshold;
     final a = marker('a', 46.05);
     final b = marker('b', 46.06);
     final map = _ZoomMap(
       zoom: 18,
-      tilt: 54.736,
+      tilt: threshold - 1,
       projectedPointsByLatitude: <double, math.Point<double>>{
         46.05: const math.Point<double>(100, 99),
         46.06: const math.Point<double>(100, 101),
@@ -220,41 +225,131 @@ void main() {
       const math.Point<double>(100, 100),
       isWeb: false,
     );
+    expect(controller.selectedMarkerId, 'a');
+
+    controller.handleCameraMove(
+      ml.CameraPosition(
+        target: const ml.LatLng(53, 14),
+        zoom: 18,
+        tilt: threshold + 1,
+      ),
+    );
+    await controller.handleMapClick(
+      const math.Point<double>(100, 100),
+      isWeb: false,
+    );
 
     expect(controller.selectedMarkerId, 'b');
   });
 
-  test('native fallback uses continuous size and integer anchor at z17.9', () {
+  test('native isometric equal-Y ties favor earlier source order', () async {
+    final a = marker('a', 46.05);
+    final b = marker('b', 46.06);
+    final map = _ZoomMap(
+      zoom: 18,
+      tilt: MapScreenConstants.cubePitchThreshold + 1,
+      projectedPointsByLatitude: <double, math.Point<double>>{
+        46.05: const math.Point<double>(101, 100),
+        46.06: const math.Point<double>(99, 100),
+      },
+    );
+    controller.attachMapController(map);
+    controller.setMarkers(<ArtMarker>[b, a]);
+    controller.selectMarker(a);
+
+    await controller.handleMapClick(
+      const math.Point<double>(100, 100),
+      isWeb: false,
+    );
+
+    expect(controller.selectedMarkerId, 'b');
+  });
+
+  test('native fallback keeps selected hidden types and skips unselected ones',
+      () async {
+    final map = _ZoomMap(zoom: 18);
+    final hidden = marker('hidden-event', 46.05, type: ArtMarkerType.event);
+    controller.attachMapController(map);
+    controller.setMarkers(<ArtMarker>[hidden]);
+    controller.setMarkerTypeVisibility(
+      const <ArtMarkerType, bool>{ArtMarkerType.event: false},
+    );
+    controller.selectMarker(hidden);
+
+    expect(
+      controller.buildRenderedMarkers().map((entry) => entry.marker.id),
+      contains('hidden-event'),
+    );
+
+    await controller.handleMapClick(
+      const math.Point<double>(100, 100),
+      isWeb: false,
+    );
+
+    expect(markerInteractions, 1);
+    controller.dismissSelection();
+    markerInteractions = 0;
+    expect(controller.buildRenderedMarkers(), isEmpty);
+
+    await controller.handleMapClick(
+      const math.Point<double>(100, 100),
+      isWeb: false,
+    );
+
+    expect(markerInteractions, 0);
+    expect(controller.selectedMarkerId, isNull);
+  });
+
+  test('native fallback size interpolates continuously at z17.9', () {
     const point = math.Point<double>(100, 100);
     const zoom = 17.9;
-    final anchor = KubusMarkerLod.hitboxAnchorForZoom(zoom);
-    expect(anchor, KubusMarkerHitboxAnchor.bottom);
-    expect(anchor, KubusMarkerLod.hitboxAnchorForZoom(17));
-
     final fractionalRect = MapMarkerCollisionConfig.hitboxRectForProjectedPoint(
       point,
       zoom,
-      anchor,
       web: false,
     );
     expect(fractionalRect.height, closeTo(81.4464, 0.0001));
     expect(fractionalRect.top, closeTo(point.y - 81.4464, 0.0001));
   });
 
-  test('native fallback anchor follows integer layout zoom at the blend step',
-      () {
-    expect(
-      KubusMarkerLod.hitboxAnchorForZoom(5.5),
-      KubusMarkerHitboxAnchor.center,
-    );
-    expect(
-      KubusMarkerLod.hitboxAnchorForZoom(5.99),
-      KubusMarkerHitboxAnchor.center,
-    );
-    expect(
-      KubusMarkerLod.hitboxAnchorForZoom(6.0),
-      KubusMarkerHitboxAnchor.bottom,
-    );
+  test('individual hit rectangle follows painted badge bounds at all LODs', () {
+    const point = math.Point<double>(100, 100);
+    for (final web in <bool>[false, true]) {
+      for (final zoom in <double>[3, 5.75, 6, 12]) {
+        final rect = MapMarkerCollisionConfig.hitboxRectForProjectedPoint(
+          point,
+          zoom,
+          web: web,
+        );
+        final scale = MapMarkerStyleConfig.symbolScale(zoom);
+        final far = zoom < KubusMarkerLod.blendStartZoom;
+        final flatTop = point.y -
+            (far ? MapMarkerStyleConfig.symbolBaseSizePx - (137 / 3) : 44.0) *
+                scale;
+        final flatBottom = point.y -
+            (far ? MapMarkerStyleConfig.symbolBaseSizePx - (163 / 3) : 0.0) *
+                scale;
+        final cubeTop = point.y -
+            (far ? MapMarkerStyleConfig.symbolBaseSizePx - (137 / 3) : 44.0) *
+                scale *
+                MapMarkerStyleConfig.pitchedSymbolScale;
+        final cubeBottom = point.y -
+            (far ? MapMarkerStyleConfig.symbolBaseSizePx - (163 / 3) : 0.0) *
+                scale *
+                MapMarkerStyleConfig.pitchedSymbolScale;
+
+        expect(rect.top, lessThanOrEqualTo(flatTop),
+            reason: 'flat top at z$zoom, web=$web');
+        expect(rect.bottom, greaterThanOrEqualTo(flatBottom),
+            reason: 'flat bottom at z$zoom, web=$web');
+        expect(rect.top, lessThanOrEqualTo(cubeTop),
+            reason: 'cube top at z$zoom, web=$web');
+        expect(rect.bottom, greaterThanOrEqualTo(cubeBottom),
+            reason: 'cube bottom at z$zoom, web=$web');
+        expect(rect.bottom, closeTo(point.y, 0.001),
+            reason: 'no hit area below the painted anchor at z$zoom, web=$web');
+      }
+    }
   });
 
   test('a marker refresh that still contains the selection keeps it', () {

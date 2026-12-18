@@ -299,7 +299,13 @@ void main() {
       final cleanupMessages = capture.messages
           .where((message) => message.contains('legacy location'));
       expect(cleanupMessages, isNotEmpty);
-      expect(cleanupMessages.join('\n'), isNot(contains('48.2082')));
+      expect(
+        capture.messages.every(
+          (message) =>
+              !message.contains('48.2082') && !message.contains('16.3738'),
+        ),
+        isTrue,
+      );
       await tester.pumpWidget(const SizedBox.shrink());
     } finally {
       capture.restore();
@@ -335,7 +341,13 @@ void main() {
       final cleanupMessages = capture.messages
           .where((message) => message.contains('legacy location'));
       expect(cleanupMessages, isNotEmpty);
-      expect(cleanupMessages.join('\n'), isNot(contains('48.2082')));
+      expect(
+        capture.messages.every(
+          (message) =>
+              !message.contains('48.2082') && !message.contains('16.3738'),
+        ),
+        isTrue,
+      );
       await tester.pumpWidget(const SizedBox.shrink());
 
       await _mount(tester, location);

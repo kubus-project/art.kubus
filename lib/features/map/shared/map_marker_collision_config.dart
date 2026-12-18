@@ -156,23 +156,18 @@ abstract final class MapMarkerCollisionConfig {
   static Object hitboxRadiusExpression({required bool web}) =>
       _hitboxCameraExpression(web: web, divisor: 2);
 
-  /// Screen-space target rectangle matching the symbol layer's size and anchor.
+  /// Screen-space target rectangle matching the bottom-anchored marker symbol.
   static ui.Rect hitboxRectForProjectedPoint(
-    math.Point<double> point,
-    double zoom,
-    KubusMarkerHitboxAnchor anchor, {
-    required bool web,
-  }) {
+      math.Point<double> point, double zoom,
+      {required bool web}) {
     // MapLibre symbol sizes interpolate continuously at the real zoom between
     // covering tile-zoom stops; see evaluateSizeForZoom in symbol_size.ts
     // (v5.24.0):
     // https://github.com/maplibre/maplibre-gl-js/blob/v5.24.0/src/symbol/symbol_size.ts
-    // The icon-anchor step still uses integer layout zoom (style spec):
-    // https://maplibre.org/maplibre-style-spec/expressions/.
+    // The shared icon anchor is constant at the bottom, matching the marker
+    // and cube symbols at every zoom.
     final size = hitboxSizeForZoom(zoom, web: web);
-    final top = anchor == KubusMarkerHitboxAnchor.bottom
-        ? point.y - size
-        : point.y - (size / 2);
+    final top = point.y - size;
     return ui.Rect.fromLTWH(point.x - (size / 2), top, size, size);
   }
 

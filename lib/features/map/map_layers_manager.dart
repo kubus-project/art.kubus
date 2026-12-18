@@ -541,7 +541,7 @@ class KubusMarkerLayerStyler {
             iconIgnorePlacement: true,
             // The badge body meets the geographic point and stays upright in
             // screen space while the map is pitched or rotated.
-            iconAnchor: 'bottom',
+            iconAnchor: KubusMarkerLod.hitboxAnchor,
             iconPitchAlignment: 'viewport',
             iconRotationAlignment: 'viewport',
             // Ambient movement is paint, not layout. Updating iconOffset each
@@ -610,7 +610,7 @@ class KubusMarkerLayerStyler {
             iconOpacity: iconOpacity,
             iconAllowOverlap: true,
             iconIgnorePlacement: true,
-            iconAnchor: 'bottom',
+            iconAnchor: KubusMarkerLod.hitboxAnchor,
             iconPitchAlignment: 'viewport',
             iconRotationAlignment: 'viewport',
             iconOffset: MapMarkerStyleConfig.badgeBobOffset(0),
@@ -650,7 +650,7 @@ class KubusMarkerLayerStyler {
             ),
             iconAllowOverlap: true,
             iconIgnorePlacement: true,
-            iconAnchor: 'bottom',
+            iconAnchor: KubusMarkerLod.hitboxAnchor,
             iconPitchAlignment: 'viewport',
             iconRotationAlignment: 'viewport',
             iconOffset: cubeIconVisible
@@ -754,7 +754,6 @@ class MapLayersIds {
   final String markerLayerId;
   String get markerCoverLayerId => '${markerLayerId}_cover';
   final String markerHitboxLayerId;
-  String get markerHitboxBottomLayerId => '${markerHitboxLayerId}_bottom';
   String get markerHitboxClusterLayerId => '${markerHitboxLayerId}_cluster';
   final String markerHitboxImageId;
 
@@ -1680,7 +1679,7 @@ class MapLayersManager {
         iconOpacity: _lodMarkerOpacity(),
         iconAllowOverlap: true,
         iconIgnorePlacement: true,
-        iconAnchor: 'bottom',
+        iconAnchor: KubusMarkerLod.hitboxAnchor,
         iconPitchAlignment: 'viewport',
         iconRotationAlignment: 'viewport',
         visibility: 'none',
@@ -1707,8 +1706,8 @@ class MapLayersManager {
     _addLayerCalls += 1;
     _layerIds.add(_ids.markerPulseLayerId);
 
-    // Precise coordinate dot at every marker/cluster point. Fades in with the
-    // shared entry/regroup animation so the dot never appears before its badge.
+    // Keep the stable coordinate-dot layer id, but do not paint a second face:
+    // each marker image already meets the geographic point.
     await _controller.addCircleLayer(
       _ids.markerSourceId,
       _ids.markerDotLayerId,
@@ -1747,10 +1746,9 @@ class MapLayersManager {
         iconOpacity: _lodMarkerOpacity(),
         iconAllowOverlap: true,
         iconIgnorePlacement: true,
-        // Floating badge: anchored at the icon bottom (float gap baked into
-        // the PNG) and kept upright in screen space so it stays readable under
-        // pitch + bearing rotation.
-        iconAnchor: 'bottom',
+        // Every icon tier shares the bottom anchor and stays upright in screen
+        // space so it remains readable under pitch + bearing rotation.
+        iconAnchor: KubusMarkerLod.hitboxAnchor,
         iconPitchAlignment: 'viewport',
         iconRotationAlignment: 'viewport',
       ),
@@ -1775,7 +1773,7 @@ class MapLayersManager {
         iconOpacity: _lodMarkerOpacity(),
         iconAllowOverlap: true,
         iconIgnorePlacement: true,
-        iconAnchor: 'bottom',
+        iconAnchor: KubusMarkerLod.hitboxAnchor,
         iconPitchAlignment: 'viewport',
         iconRotationAlignment: 'viewport',
         iconOffset: MapMarkerStyleConfig.isometricBadgeOffset(0),
@@ -1822,7 +1820,7 @@ class MapLayersManager {
         ),
         iconAllowOverlap: true,
         iconIgnorePlacement: true,
-        iconAnchor: 'bottom',
+        iconAnchor: KubusMarkerLod.hitboxAnchor,
         iconPitchAlignment: 'viewport',
         iconRotationAlignment: 'viewport',
       ),
@@ -1845,11 +1843,7 @@ class MapLayersManager {
           iconOpacity: 0.0,
           iconAllowOverlap: true,
           iconIgnorePlacement: true,
-          // Far: the dot is the target. From the blend band on, match the
-          // floating badge anchor so the tap target covers the badge (which
-          // hovers above the coordinate point), keeping hitboxes generous and
-          // reliable.
-          iconAnchor: KubusMarkerLod.hitboxAnchorExpression(),
+          iconAnchor: KubusMarkerLod.hitboxAnchor,
           iconPitchAlignment: 'viewport',
           iconRotationAlignment: 'viewport',
         ),
@@ -1867,12 +1861,14 @@ class MapLayersManager {
           circleStrokeOpacity: 0.0,
           circleStrokeWidth: 0.0,
           circleRadius: hitboxRadius,
-          circleTranslate: const <double>[0, 0],
+          circleTranslate:
+              MapMarkerCollisionConfig.hitboxCircleTranslateExpression(
+            web: isWeb,
+          ),
           circleTranslateAnchor: 'viewport',
           circlePitchScale: 'viewport',
           circlePitchAlignment: 'viewport',
         ),
-        maxzoom: KubusMarkerLod.hitboxAnchorSwitchZoom,
         filter: const <Object>[
           '!=',
           <Object>['get', 'kind'],
@@ -1881,33 +1877,6 @@ class MapLayersManager {
       );
       _addLayerCalls += 1;
       _layerIds.add(_ids.markerHitboxLayerId);
-
-      await _controller.addCircleLayer(
-        _ids.markerSourceId,
-        _ids.markerHitboxBottomLayerId,
-        ml.CircleLayerProperties(
-          circleColor: '#000000',
-          circleOpacity: 0.0,
-          circleStrokeOpacity: 0.0,
-          circleStrokeWidth: 0.0,
-          circleRadius: hitboxRadius,
-          circleTranslateAnchor: 'viewport',
-          circlePitchScale: 'viewport',
-          circlePitchAlignment: 'viewport',
-          circleTranslate:
-              MapMarkerCollisionConfig.hitboxCircleTranslateExpression(
-            web: isWeb,
-          ),
-        ),
-        minzoom: KubusMarkerLod.hitboxAnchorSwitchZoom,
-        filter: const <Object>[
-          '!=',
-          <Object>['get', 'kind'],
-          'cluster',
-        ],
-      );
-      _addLayerCalls += 1;
-      _layerIds.add(_ids.markerHitboxBottomLayerId);
 
       await _controller.addCircleLayer(
         _ids.markerSourceId,
