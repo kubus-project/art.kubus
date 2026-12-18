@@ -204,12 +204,6 @@ class DesktopShellScope extends InheritedWidget {
   void setBackHandlerFor(Object identity, bool Function()? handler) =>
       onBackHandlerChanged?.call(identity, handler);
 
-  /// Registers a handler for whichever shell entry currently hosts this page.
-  void setCurrentScreenBackHandler(bool Function()? handler) {
-    final identity = currentScreenIdentity;
-    if (identity != null) onBackHandlerChanged?.call(identity, handler);
-  }
-
   static DesktopShellScope? of(BuildContext context) {
     return context.dependOnInheritedWidgetOfExactType<DesktopShellScope>();
   }
