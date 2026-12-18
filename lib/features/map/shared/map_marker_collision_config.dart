@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import '../../../widgets/map_marker_style_config.dart';
 import 'map_marker_lod.dart';
@@ -126,45 +127,127 @@ abstract final class MapMarkerCollisionConfig {
     required bool web,
     bool cluster = false,
   }) {
-    final floors = _hitboxFloors(web: web, cluster: cluster);
-    final floorSizePx = _interpolateStops(zoom, _floorZoomStops, floors);
+    final floorSizePx = _interpolateStops(
+      zoom,
+      _floorZoomStops,
+      _hitboxFloors(web: web, cluster: cluster),
+    );
     if (cluster) return floorSizePx;
-    final scale = MapMarkerStyleConfig.symbolScale(zoom)
-        .clamp(0.0, MapMarkerStyleConfig.maxSymbolScale)
-        .toDouble();
-    return math.max(floorSizePx, _markerHitboxBaseSizePx * scale);
+    final scaledSizePx = _markerHitboxBaseSizePx *
+        MapMarkerStyleConfig.symbolScale(zoom)
+            .clamp(0.0, MapMarkerStyleConfig.maxSymbolScale)
+            .toDouble();
+    return math.max(floorSizePx, scaledSizePx);
   }
 
   /// MapLibre icon-size expression for the shared transparent hitbox sprite.
-  static Object hitboxIconSizeExpression({required bool web}) {
-    final floor = _hitboxFloorExpression(web: web);
-    final markerFloor = _markerFloorExpression(web: web);
+  static Object hitboxIconSizeExpression({required bool web}) =>
+      _hitboxCameraExpression(web: web, divisor: 1);
+
+  /// Circle fallback uses the same diameter as the symbol hitbox.
+  static Object hitboxRadiusExpression({required bool web}) =>
+      _hitboxCameraExpression(web: web, divisor: 2);
+
+  /// Screen-space target rectangle matching the symbol layer's size and anchor.
+  static ui.Rect hitboxRectForProjectedPoint(
+    math.Point<double> point,
+    double zoom,
+    KubusMarkerHitboxAnchor anchor, {
+    required bool web,
+  }) {
+    final size = hitboxSizeForZoom(zoom, web: web);
+    final top = anchor == KubusMarkerHitboxAnchor.bottom
+        ? point.y - size
+        : point.y - (size / 2);
+    return ui.Rect.fromLTWH(point.x - (size / 2), top, size, size);
+  }
+
+  /// Camera expression for a circle's vertical offset. The caller selects the
+  /// individual-marker or cluster expression with a MapLibre layer filter.
+  static Object hitboxCircleTranslateExpression({
+    required bool web,
+    bool cluster = false,
+  }) {
+    final stops = _hitboxZoomStops(web: web);
     return <Object>[
-      'case',
-      KubusMarkerLod.isCluster,
-      floor,
-      <Object>[
-        'min',
-        _markerHitboxBaseSizePx * MapMarkerStyleConfig.maxSymbolScale,
+      'interpolate',
+      <Object>['linear'],
+      <Object>['zoom'],
+      for (final zoom in stops) ...[
+        zoom,
         <Object>[
-          'max',
-          markerFloor,
-          <Object>[
-            '*',
-            _markerHitboxBaseSizePx,
-            MapMarkerStyleConfig.symbolScaleExpression(),
+          'literal',
+          <double>[
+            0,
+            -hitboxSizeForZoom(zoom, web: web, cluster: cluster) / 2,
           ],
         ],
       ],
     ];
   }
 
-  /// Circle fallback uses the same diameter as the symbol hitbox.
-  static Object hitboxRadiusExpression({required bool web}) => <Object>[
-        '/',
-        hitboxIconSizeExpression(web: web),
-        2,
-      ];
+  static Object _hitboxCameraExpression({
+    required bool web,
+    required double divisor,
+  }) {
+    final stops = _hitboxZoomStops(web: web);
+    return <Object>[
+      'interpolate',
+      <Object>['linear'],
+      <Object>['zoom'],
+      for (final zoom in stops) ...[
+        zoom,
+        <Object>[
+          'case',
+          KubusMarkerLod.isCluster,
+          hitboxSizeForZoom(zoom, web: web, cluster: true) / divisor,
+          hitboxSizeForZoom(zoom, web: web) / divisor,
+        ],
+      ],
+    ];
+  }
+
+  static List<double> _hitboxZoomStops({required bool web}) {
+    final stops = <double>{
+      ..._floorZoomStops,
+      ...MapMarkerStyleConfig.symbolScaleStops.map((stop) => stop.$1),
+    }.toList()
+      ..sort();
+
+    final crossings = <double>[];
+    for (var index = 1; index < stops.length; index++) {
+      final fromZoom = stops[index - 1];
+      final toZoom = stops[index];
+      final fromDifference = _scaledMarkerSize(fromZoom) -
+          _interpolateStops(
+            fromZoom,
+            _floorZoomStops,
+            _hitboxFloors(web: web, cluster: false),
+          );
+      final toDifference = _scaledMarkerSize(toZoom) -
+          _interpolateStops(
+            toZoom,
+            _floorZoomStops,
+            _hitboxFloors(web: web, cluster: false),
+          );
+      if ((fromDifference < 0 && toDifference > 0) ||
+          (fromDifference > 0 && toDifference < 0)) {
+        crossings.add(
+          fromZoom +
+              ((-fromDifference) *
+                  (toZoom - fromZoom) /
+                  (toDifference - fromDifference)),
+        );
+      }
+    }
+    return <double>[...stops, ...crossings]..sort();
+  }
+
+  static double _scaledMarkerSize(double zoom) =>
+      _markerHitboxBaseSizePx *
+      MapMarkerStyleConfig.symbolScale(zoom)
+          .clamp(0.0, MapMarkerStyleConfig.maxSymbolScale)
+          .toDouble();
 
   static List<double> _hitboxFloors({
     required bool web,
@@ -175,31 +258,6 @@ abstract final class MapMarkerCollisionConfig {
     }
     return cluster ? _nativeClusterHitboxFloors : _nativeMarkerHitboxFloors;
   }
-
-  static Object _hitboxFloorExpression({required bool web}) => <Object>[
-        'interpolate',
-        <Object>['linear'],
-        <Object>['zoom'],
-        for (var index = 0; index < _floorZoomStops.length; index++) ...[
-          _floorZoomStops[index],
-          <Object>[
-            'case',
-            KubusMarkerLod.isCluster,
-            _hitboxFloors(web: web, cluster: true)[index],
-            _hitboxFloors(web: web, cluster: false)[index],
-          ],
-        ],
-      ];
-
-  static Object _markerFloorExpression({required bool web}) => <Object>[
-        'interpolate',
-        <Object>['linear'],
-        <Object>['zoom'],
-        for (var index = 0; index < _floorZoomStops.length; index++) ...[
-          _floorZoomStops[index],
-          _hitboxFloors(web: web, cluster: false)[index],
-        ],
-      ];
 
   static double _interpolateStops(
     double zoom,
