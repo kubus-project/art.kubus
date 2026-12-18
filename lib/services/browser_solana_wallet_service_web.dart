@@ -11,6 +11,7 @@ import 'package:solana/encoder.dart';
 import 'package:web/web.dart' as web;
 
 import 'browser_solana_wallet_service.dart';
+import 'external_wallet_chain_state.dart';
 
 BrowserSolanaWalletService createBrowserSolanaWalletService() =>
     _BrowserSolanaWalletServiceWeb();
@@ -20,6 +21,11 @@ class _BrowserSolanaWalletServiceWeb implements BrowserSolanaWalletService {
       <String, _BrowserWalletAdapter>{};
 
   _BrowserWalletAdapter? _activeWallet;
+
+  @override
+  ExternalWalletTransactionChainState get transactionChainState =>
+      _activeWallet?.transactionChainState ??
+      ExternalWalletTransactionChainState.otherChain;
 
   @override
   Future<List<BrowserSolanaWalletDefinition>>
@@ -278,6 +284,7 @@ abstract class _BrowserWalletAdapter {
   BrowserSolanaWalletDefinition get definition;
   String get dedupeKey;
   int get sortPriority;
+  ExternalWalletTransactionChainState get transactionChainState;
 
   Future<BrowserSolanaWalletConnectionResult> connect({
     required String chainId,
@@ -317,6 +324,10 @@ class _InjectedPhantomWalletAdapter implements _BrowserWalletAdapter {
 
   @override
   int get sortPriority => 0;
+
+  @override
+  ExternalWalletTransactionChainState get transactionChainState =>
+      ExternalWalletTransactionChainState.notReported;
 
   @override
   Future<BrowserSolanaWalletConnectionResult> connect({
@@ -485,6 +496,13 @@ class _WalletStandardBrowserWalletAdapter implements _BrowserWalletAdapter {
     if (normalized == 'solflare') return 2;
     if (normalized == 'backpack') return 3;
     return 50;
+  }
+
+  @override
+  ExternalWalletTransactionChainState get transactionChainState {
+    final account = _connectedAccount;
+    if (account == null) return ExternalWalletTransactionChainState.otherChain;
+    return walletStandardSolanaChainState(_readStringList(account, 'chains'));
   }
 
   @override
@@ -710,18 +728,13 @@ JSObject? _pickSolanaAccount(
   List<JSObject> accounts, {
   required String chainId,
 }) {
-  JSObject? fallback;
   for (final account in accounts) {
     final chains = _readStringList(account, 'chains');
     if (chains.contains(chainId)) {
       return account;
     }
-    if (fallback == null &&
-        chains.any((candidate) => candidate.startsWith('solana:'))) {
-      fallback = account;
-    }
   }
-  return fallback;
+  return null;
 }
 
 String? _readProviderAddress(JSObject provider) {

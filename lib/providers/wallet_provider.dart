@@ -4457,17 +4457,6 @@ class WalletProvider extends ChangeNotifier {
     await refreshData();
   }
 
-  void switchSolanaNetwork(String network) {
-    _solanaWalletService.switchNetwork(network);
-
-    // Refresh data with new network
-    if (_currentWalletAddress != null) {
-      unawaited(_loadData());
-    }
-    _clearLastError();
-    notifyListeners();
-  }
-
   String get currentSolanaNetwork => _solanaWalletService.currentNetwork;
 
   String _resolveMintAddress(Token token) {

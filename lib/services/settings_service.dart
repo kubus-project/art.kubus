@@ -18,6 +18,38 @@ import 'telemetry/telemetry_service.dart';
 
 /// Centralized storage and side-effect helpers for settings.
 class SettingsService {
+  static const int defaultAutoLockSeconds = 300;
+
+  /// Stored labels and durations shared by Settings UI and legacy migration.
+  static const Map<String, int> autoLockSecondsByLabel = <String, int>{
+    'Immediately': -1,
+    '10 seconds': 10,
+    '30 seconds': 30,
+    '1 minute': 60,
+    '5 minutes': 300,
+    '15 minutes': 900,
+    '30 minutes': 1800,
+    '1 hour': 3600,
+    '3 hours': 10800,
+    '6 hours': 21600,
+    '12 hours': 43200,
+    '1 day': 86400,
+    'Never': 0,
+  };
+
+  static int? autoLockSecondsForLabel(String label) {
+    final normalized = label.trim().toLowerCase();
+    int? seconds;
+    for (final entry in autoLockSecondsByLabel.entries) {
+      if (entry.key.toLowerCase() == normalized) {
+        seconds = entry.value;
+        break;
+      }
+    }
+    assert(seconds != null, 'Unknown auto-lock label: $label');
+    return seconds;
+  }
+
   static const List<String> _retiredPreferenceKeys = [
     'accountType',
     'twoFactorAuth',
@@ -352,7 +384,7 @@ class SettingsState {
       personalizedAds: true,
       locationTracking: true,
       autoLockTime: '5 minutes',
-      autoLockSeconds: _autoLockSecondsForLabel('5 minutes'),
+      autoLockSeconds: SettingsService.autoLockSecondsByLabel['5 minutes']!,
       requirePin: false,
       biometricAuth: false,
       biometricsDeclined: false,
@@ -374,7 +406,8 @@ class SettingsState {
     final storedAutoLockLabel =
         prefs.getString('autoLockTime') ?? defaults.autoLockTime;
     final storedAutoLockSeconds = prefs.getInt('autoLockSeconds') ??
-        _autoLockSecondsForLabel(storedAutoLockLabel);
+        SettingsService.autoLockSecondsForLabel(storedAutoLockLabel) ??
+        SettingsService.defaultAutoLockSeconds;
 
     return SettingsState(
       pushNotifications:
@@ -456,38 +489,5 @@ class SettingsState {
       allowMessages: allowMessages ?? this.allowMessages,
       publicProfile: publicProfile ?? this.publicProfile,
     );
-  }
-}
-
-int _autoLockSecondsForLabel(String label) {
-  switch (label.toLowerCase()) {
-    case 'immediately':
-      return -1;
-    case '10 seconds':
-      return 10;
-    case '30 seconds':
-      return 30;
-    case '1 minute':
-      return 60;
-    case '5 minutes':
-      return 5 * 60;
-    case '15 minutes':
-      return 15 * 60;
-    case '30 minutes':
-      return 30 * 60;
-    case '1 hour':
-      return 60 * 60;
-    case '3 hours':
-      return 3 * 60 * 60;
-    case '6 hours':
-      return 6 * 60 * 60;
-    case '12 hours':
-      return 12 * 60 * 60;
-    case '1 day':
-      return 24 * 60 * 60;
-    case 'never':
-      return 0;
-    default:
-      return 5 * 60;
   }
 }

@@ -333,7 +333,7 @@ void main() {
     expect(web3Provider.isConnected, isTrue);
     expect(web3Provider.canTransact, isTrue);
 
-    walletProvider.switchSolanaNetwork('Devnet');
+    providers.solanaWalletService.switchNetwork('mainnet');
     expect(walletProvider.currentSolanaNetwork.toLowerCase(), 'devnet');
     expect(web3Provider.currentNetwork.toLowerCase(), 'devnet');
   });

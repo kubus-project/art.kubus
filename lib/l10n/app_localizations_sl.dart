@@ -3268,11 +3268,6 @@ class AppLocalizationsSl extends AppLocalizations {
   String get settingsSecuritySettingsTileTitle => 'Varnostne nastavitve';
 
   @override
-  String settingsSecuritySummary(Object autoLockTime) {
-    return 'Samodejno zaklepanje: $autoLockTime';
-  }
-
-  @override
   String get settingsEditProfileTileTitle => 'Uredi profil';
 
   @override
@@ -3364,7 +3359,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsNetworkDevnetSubtitle =>
-      'Devnet. Web3 v kubusu teče samo na testnem omrežju.';
+      'Devnet. kubus web3 teče samo na testnem omrežju.';
 
   @override
   String get settingsTransactionHistoryTileTitle => 'Zgodovina transakcij';

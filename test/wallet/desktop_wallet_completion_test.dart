@@ -9,6 +9,7 @@ import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/desktop/web3/desktop_wallet_screen.dart';
 import 'package:art_kubus/widgets/wallet_custody_status_panel.dart';
+import 'package:art_kubus/widgets/common/kubus_family_brand.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -156,6 +157,23 @@ void main() {
         find.text(l10n.settingsNetworkDevnetSubtitle, findRichText: true),
         findsOneWidget,
       );
+      final brandSubtitle = find.byWidgetPredicate(
+        (widget) =>
+            widget is KubusFamilyBrandText &&
+            widget.data == l10n.settingsNetworkDevnetSubtitle,
+      );
+      expect(brandSubtitle, findsOneWidget);
+      final spans = <TextSpan>[];
+      KubusFamilyBrandText.span(l10n.settingsNetworkDevnetSubtitle)
+          .visitChildren((span) {
+        if (span is TextSpan && span.text?.toLowerCase() == 'kubus') {
+          spans.add(span);
+        }
+        return true;
+      });
+      expect(spans, hasLength(1));
+      expect(spans.single.style?.fontWeight, FontWeight.w800);
+      expect(spans.single.style?.fontStyle, FontStyle.italic);
 
       await tester.drag(
         find.byType(CustomScrollView),

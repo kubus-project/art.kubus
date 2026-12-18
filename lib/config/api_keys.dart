@@ -16,18 +16,9 @@ class ApiKeys {
   );
 
   // ================= Solana / Web3 =================
-  static const String solanaMainnetRpc = String.fromEnvironment(
-    'KUBUS_SOLANA_MAINNET_RPC',
-    defaultValue: 'https://api.mainnet-beta.solana.com',
-  );
-  static const String solanaDevnetRpc = String.fromEnvironment(
-    'KUBUS_SOLANA_DEVNET_RPC',
-    defaultValue: 'https://api.devnet.solana.com',
-  );
-  static const String solanaTestnetRpc = String.fromEnvironment(
-    'KUBUS_SOLANA_TESTNET_RPC',
-    defaultValue: 'https://api.testnet.solana.com',
-  );
+  static const String solanaDevnetRpc = 'https://api.devnet.solana.com';
+  static const String solanaDevnetChainId =
+      'solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1';
   static const String defaultSolanaNetwork = 'devnet';
   static const String retiredSolanaNetworkPreferenceKey = 'selected_network';
   static const String splTokenProgramId = String.fromEnvironment(

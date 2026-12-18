@@ -24,7 +24,8 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
       personalizedAds: _personalizedAds,
       locationTracking: _locationTracking,
       autoLockTime: _autoLockTime,
-      autoLockSeconds: _autoLockSecondsFromLabel(_autoLockTime),
+      autoLockSeconds: SettingsService.autoLockSecondsForLabel(_autoLockTime) ??
+          SettingsService.defaultAutoLockSeconds,
       requirePin: _requirePin,
       biometricAuth: _biometricAuth,
       biometricsDeclined: _biometricsDeclined,
@@ -38,39 +39,6 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
       allowMessages: _allowMessages,
       publicProfile: _publicProfile,
     );
-  }
-
-  int _autoLockSecondsFromLabel(String label) {
-    switch (label.toLowerCase()) {
-      case 'immediately':
-        return -1;
-      case '10 seconds':
-        return 10;
-      case '30 seconds':
-        return 30;
-      case '1 minute':
-        return 60;
-      case '5 minutes':
-        return 5 * 60;
-      case '15 minutes':
-        return 15 * 60;
-      case '30 minutes':
-        return 30 * 60;
-      case '1 hour':
-        return 60 * 60;
-      case '3 hours':
-        return 3 * 60 * 60;
-      case '6 hours':
-        return 6 * 60 * 60;
-      case '12 hours':
-        return 12 * 60 * 60;
-      case '1 day':
-        return 24 * 60 * 60;
-      case 'never':
-        return 0;
-      default:
-        return 5 * 60;
-    }
   }
 
   Future<void> _togglePushNotifications(bool value) async {

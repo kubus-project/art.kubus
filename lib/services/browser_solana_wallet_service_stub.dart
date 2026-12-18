@@ -1,9 +1,14 @@
 import 'browser_solana_wallet_service.dart';
+import 'external_wallet_chain_state.dart';
 
 BrowserSolanaWalletService createBrowserSolanaWalletService() =>
     _BrowserSolanaWalletServiceStub();
 
 class _BrowserSolanaWalletServiceStub implements BrowserSolanaWalletService {
+  @override
+  ExternalWalletTransactionChainState get transactionChainState =>
+      ExternalWalletTransactionChainState.otherChain;
+
   @override
   Future<List<BrowserSolanaWalletDefinition>>
       discoverCompatibleWallets() async {

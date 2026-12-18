@@ -5,6 +5,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/web3/wallet/connectwallet_screen.dart';
 import 'package:art_kubus/services/browser_solana_wallet_service.dart';
+import 'package:art_kubus/services/external_wallet_chain_state.dart';
 import 'package:art_kubus/services/external_wallet_signer_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +15,10 @@ class _FakeBrowserSolanaWalletService implements BrowserSolanaWalletService {
   _FakeBrowserSolanaWalletService(this.wallets);
 
   final List<BrowserSolanaWalletDefinition> wallets;
+
+  @override
+  ExternalWalletTransactionChainState get transactionChainState =>
+      ExternalWalletTransactionChainState.otherChain;
 
   @override
   Future<List<BrowserSolanaWalletDefinition>>

@@ -724,7 +724,7 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
         ),
         _buildSettingsTile(
           l10n.settingsSecuritySettingsTileTitle,
-          l10n.settingsSecuritySummary(_autoLockTime),
+          l10n.settingsChangePasswordTileSubtitle,
           Icons.security,
           onTap: () {
             _showSecuritySettingsDialog();

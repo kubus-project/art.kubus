@@ -14,6 +14,7 @@ import 'package:reown_appkit/reown_appkit.dart';
 
 import '../config/api_keys.dart';
 import '../config/config.dart';
+import 'external_wallet_chain_state.dart';
 import 'external_wallet_modal_connector.dart';
 
 ExternalWalletModalConnector createReownConnector() => _ReownModalConnector();
@@ -158,6 +159,11 @@ class _ReownModalConnector implements ExternalWalletModalConnector {
     if (sessionChain.contains(':')) return sessionChain;
     if (sessionChain.isNotEmpty) return '$_solanaNamespace:$sessionChain';
     return null;
+  }
+
+  @override
+  ExternalWalletTransactionChainState transactionChainState() {
+    return externalWalletChainStateFromReportedChainId(solanaChainId());
   }
 
   @override
