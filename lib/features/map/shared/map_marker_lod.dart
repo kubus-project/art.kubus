@@ -12,15 +12,16 @@ import '../../../models/art_marker.dart';
 ///   geometry, for every eligible individual marker in view.
 enum KubusMarkerLodTier { far, mid, close }
 
-enum KubusMarkerHitboxAnchor { center, bottom }
-
 abstract final class KubusMarkerLod {
   /// Family diamonds become full models across `[farMaxZoom - blendHalfWidth,
   /// farMaxZoom + blendHalfWidth]`. The tiny far symbol remains visible below
   /// this band. Entry opacity is shared across both tiers.
   static const double farMaxZoom = 6.0;
   static const double blendHalfWidth = 0.5;
-  static const double hitboxAnchorSwitchZoom = farMaxZoom;
+
+  /// Individual badges, cluster badges and their hit areas meet the map point
+  /// at the bottom of their icon geometry at every zoom.
+  static const String hitboxAnchor = 'bottom';
 
   /// The selected marker is pinned out of clustering, so its cover may show
   /// from here: well before nearby covers, at city scale.
@@ -41,19 +42,6 @@ abstract final class KubusMarkerLod {
 
   static double get blendStartZoom => farMaxZoom - blendHalfWidth;
   static double get blendEndZoom => farMaxZoom + blendHalfWidth;
-
-  static KubusMarkerHitboxAnchor hitboxAnchorForZoom(
-    double zoom, {
-    bool cluster = false,
-  }) {
-    // icon-anchor is a layout property. Its step expression follows MapLibre's
-    // integer layout-zoom evaluation; see the expression specification at
-    // https://maplibre.org/maplibre-style-spec/expressions/.
-    final layoutZoom = zoom.isFinite ? zoom.floorToDouble() : zoom;
-    return cluster || layoutZoom >= hitboxAnchorSwitchZoom
-        ? KubusMarkerHitboxAnchor.bottom
-        : KubusMarkerHitboxAnchor.center;
-  }
 
   static KubusMarkerLodTier tierForZoom(double zoom) {
     if (!zoom.isFinite || zoom < farMaxZoom) return KubusMarkerLodTier.far;
@@ -318,15 +306,6 @@ abstract final class KubusMarkerLod {
     'cluster'
   ];
 
-  /// Stacks are bottom anchored from world zoom onwards. Individual markers
-  /// keep their original dot-to-badge handoff.
-  static Object hitboxAnchorExpression() => <Object>[
-        'step',
-        <Object>['zoom'],
-        <Object>['case', isCluster, 'bottom', 'center'],
-        hitboxAnchorSwitchZoom,
-        'bottom'
-      ];
   static Object dotRadiusExpression({required double dotRadius}) =>
       <Object>['case', isCluster, 0.0, dotRadius];
 }

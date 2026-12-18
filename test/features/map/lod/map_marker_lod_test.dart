@@ -372,19 +372,8 @@ void main() {
       expect(hidden[3], 1.0);
     });
 
-    test('stack hitboxes follow the bottom anchor at every zoom', () {
-      final anchor = KubusMarkerLod.hitboxAnchorExpression() as List;
-      expect(anchor[2], [
-        'case',
-        [
-          '==',
-          ['get', 'kind'],
-          'cluster'
-        ],
-        'bottom',
-        'center'
-      ]);
-      expect(anchor.last, 'bottom');
+    test('marker and hitbox geometry use the shared bottom anchor', () {
+      expect(KubusMarkerLod.hitboxAnchor, 'bottom');
     });
     test('coordinates keep a dot only for individual markers', () {
       expect(KubusMarkerLod.dotRadiusExpression(dotRadius: 4.5), [

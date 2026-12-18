@@ -150,6 +150,24 @@ Future<_CapturedLayersController> _captureLayers({
 }
 
 void main() {
+  test('flat, cube and hitbox symbols share the painted bottom anchor',
+      () async {
+    for (final web in <bool>[true, false]) {
+      final layers = await _captureLayers(web: web);
+      for (final id in <String>[
+        _ids.markerLayerId,
+        _ids.cubeIconLayerId,
+        _ids.markerHitboxLayerId,
+      ]) {
+        expect(
+          layers.symbolLayers[id]!['icon-anchor'],
+          'bottom',
+          reason: '${web ? 'web' : 'native'} $id anchor',
+        );
+      }
+    }
+  });
+
   test('the validator rejects zoom hidden under a property operator', () {
     expect(
       () => _validateCameraZoomRule(<Object>[
@@ -258,8 +276,7 @@ void main() {
       web: false,
       rejectHitboxSymbol: true,
     );
-    final properties = layers.circleLayers[_ids.markerHitboxBottomLayerId] ??
-        layers.circleLayers[_ids.markerHitboxLayerId]!;
+    final properties = layers.circleLayers[_ids.markerHitboxLayerId]!;
     final radiusExpression = properties['circle-radius'] as Object;
     final translateExpression = properties['circle-translate'] as Object;
 
@@ -270,24 +287,27 @@ void main() {
     }
   });
 
-  test('circle fallback anchor switches at the integer layout zoom', () async {
-    final layers = await _captureLayers(
-      web: false,
-      rejectHitboxSymbol: true,
-    );
-    final centerId = _ids.markerHitboxLayerId;
-    final bottomId = _ids.markerHitboxBottomLayerId;
-    bool visibleAt(String layerId, double zoom) {
-      final minzoom = layers.circleMinZooms[layerId];
-      final maxzoom = layers.circleMaxZooms[layerId];
-      return (minzoom == null || zoom >= minzoom) &&
-          (maxzoom == null || zoom < maxzoom);
-    }
+  test('circle fallback stays bottom-aligned across far and mid zooms',
+      () async {
+    for (final web in <bool>[true, false]) {
+      final layers = await _captureLayers(
+        web: web,
+        rejectHitboxSymbol: true,
+      );
+      final markerLayer = layers.circleLayers[_ids.markerHitboxLayerId]!;
+      final radiusExpression = markerLayer['circle-radius'] as Object;
+      final translateExpression = markerLayer['circle-translate'] as Object;
 
-    expect(visibleAt(centerId, 5.75), isTrue);
-    expect(visibleAt(bottomId, 5.75), isFalse);
-    expect(visibleAt(centerId, 6.0), isFalse);
-    expect(visibleAt(bottomId, 6.0), isTrue);
+      expect(layers.circleMinZooms[_ids.markerHitboxLayerId], isNull);
+      expect(layers.circleMaxZooms[_ids.markerHitboxLayerId], isNull);
+      expect(layers.circleLayers.keys, isNot(contains('marker-hitbox_bottom')));
+      for (final zoom in <double>[3, 5.75, 6, 12]) {
+        final radius = _evaluateExpression(radiusExpression, zoom);
+        final translate = _evaluateVectorExpression(translateExpression, zoom);
+        expect(translate[1], closeTo(-radius, 0.001),
+            reason: '${web ? 'web' : 'native'} center at z$zoom');
+      }
+    }
   });
 
   test('prints web and native hitbox expressions as JSON', () async {
@@ -312,11 +332,17 @@ Map<String, Object> _platformHitboxExpressions(
   _CapturedLayersController layers,
 ) =>
     <String, Object>{
+      'icon-anchor': symbolLayers
+          .symbolLayers[_ids.markerHitboxLayerId]!['icon-anchor'] as Object,
       'icon-size': symbolLayers
           .symbolLayers[_ids.markerHitboxLayerId]!['icon-size'] as Object,
-      'circle-radius':
-          layers.circleLayers[_ids.markerHitboxBottomLayerId]!['circle-radius']
+      'circle-radius': layers
+          .circleLayers[_ids.markerHitboxLayerId]!['circle-radius'] as Object,
+      'circle-translate':
+          layers.circleLayers[_ids.markerHitboxLayerId]!['circle-translate']
               as Object,
+      'cluster-circle-translate': layers.circleLayers[
+          _ids.markerHitboxClusterLayerId]!['circle-translate'] as Object,
     };
 
 void _validateCameraZoomRule(
