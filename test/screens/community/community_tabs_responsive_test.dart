@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'dart:convert';
 import 'dart:ui' show Tristate;
 
@@ -4498,7 +4497,9 @@ void main() {
               final origin = (width - frameWidth) / 2;
               final line = origin + 40 + (frameWidth - 80 + 21) / 3;
               final island = tester.getRect(find.byType(KubusUprightIslands));
-              expect(island.left, KubusIslandMetrics.uprightRailLeft(width));
+              // Ruling R1: literal window margins (40 from 1024 px, 21 below),
+              // not the shared helper.
+              expect(island.left, width >= 1024 ? 40 : 21);
               expect(tester.getSize(find.byType(DesktopCommunityScreen)).width,
                   frameWidth);
               expect(
