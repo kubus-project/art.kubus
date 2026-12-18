@@ -55,6 +55,50 @@ void main() {
     }
   });
 
+  test('hitbox sizing follows the public icon scale between zoom stops', () {
+    for (final zoom in <double>[11, 14, 15, 16, 17, 18, 19, 20, 21]) {
+      for (final web in <bool>[true, false]) {
+        final floor = _markerFloorAt(zoom, web: web);
+        final expected = math.max(
+          floor,
+          math.min(
+            baseHitSizePx * MapMarkerStyleConfig.maxSymbolScale,
+            baseHitSizePx * MapMarkerStyleConfig.symbolScale(zoom),
+          ),
+        );
+        expect(
+          MapMarkerCollisionConfig.hitboxSizeForZoom(zoom, web: web),
+          closeTo(expected, 0.001),
+          reason: '${web ? 'web' : 'native'} hit size at z$zoom',
+        );
+        final expressionSize = _evaluateMapExpression(
+          MapMarkerCollisionConfig.hitboxIconSizeExpression(web: web),
+          zoom,
+          'artwork',
+        );
+        expect(
+          expressionSize,
+          closeTo(expected, 0.001),
+          reason: '${web ? 'web' : 'native'} expression at z$zoom',
+        );
+        expect(
+          expressionSize,
+          greaterThanOrEqualTo(floor - 0.001),
+          reason: '${web ? 'web' : 'native'} floor at z$zoom',
+        );
+        expect(
+          _evaluateMapExpression(
+            MapMarkerCollisionConfig.hitboxRadiusExpression(web: web),
+            zoom,
+            'artwork',
+          ),
+          closeTo(expected / 2, 0.001),
+          reason: '${web ? 'web' : 'native'} circle radius at z$zoom',
+        );
+      }
+    }
+  });
+
   test('cluster hit size keeps its current floor', () {
     for (final (zoom, webFloorPx, nativeFloorPx) in cases) {
       for (final (web, floorPx) in <(bool, double)>[
@@ -81,6 +125,22 @@ void main() {
       }
     }
   });
+}
+
+double _markerFloorAt(double zoom, {required bool web}) {
+  const stops = <double>[3, 12, 15, 24];
+  final values =
+      web ? const <double>[28, 34, 40, 56] : const <double>[36, 44, 56, 76];
+  final clamped = zoom.clamp(stops.first, stops.last).toDouble();
+  for (var index = 1; index < stops.length; index++) {
+    if (clamped <= stops[index]) {
+      final fraction =
+          (clamped - stops[index - 1]) / (stops[index] - stops[index - 1]);
+      return values[index - 1] +
+          ((values[index] - values[index - 1]) * fraction);
+    }
+  }
+  return values.last;
 }
 
 double _clusterFloorAt(double zoom, {required bool web}) {

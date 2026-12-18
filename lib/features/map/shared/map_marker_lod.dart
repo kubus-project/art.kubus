@@ -12,6 +12,8 @@ import '../../../models/art_marker.dart';
 ///   geometry, for every eligible individual marker in view.
 enum KubusMarkerLodTier { far, mid, close }
 
+enum KubusMarkerHitboxAnchor { center, bottom }
+
 abstract final class KubusMarkerLod {
   /// Family diamonds become full models across `[farMaxZoom - blendHalfWidth,
   /// farMaxZoom + blendHalfWidth]`. The tiny far symbol remains visible below
@@ -38,6 +40,14 @@ abstract final class KubusMarkerLod {
 
   static double get blendStartZoom => farMaxZoom - blendHalfWidth;
   static double get blendEndZoom => farMaxZoom + blendHalfWidth;
+
+  static KubusMarkerHitboxAnchor hitboxAnchorForZoom(
+    double zoom, {
+    bool cluster = false,
+  }) =>
+      cluster || zoom >= blendStartZoom
+          ? KubusMarkerHitboxAnchor.bottom
+          : KubusMarkerHitboxAnchor.center;
 
   static KubusMarkerLodTier tierForZoom(double zoom) {
     if (!zoom.isFinite || zoom < farMaxZoom) return KubusMarkerLodTier.far;

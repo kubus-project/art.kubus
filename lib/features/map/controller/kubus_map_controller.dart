@@ -14,6 +14,7 @@ import '../../../utils/map_tap_gating.dart';
 import '../../../widgets/map_marker_style_config.dart';
 import 'camera_arrival_tracker.dart';
 import '../shared/map_marker_collision_config.dart';
+import '../shared/map_marker_lod.dart';
 import '../shared/map_marker_overlay_acknowledgement.dart';
 import '../shared/map_marker_collision_utils.dart';
 import '../shared/map_marker_entrance_tracker.dart';
@@ -1348,7 +1349,7 @@ class KubusMapController {
 
       final features = await controller.queryRenderedFeaturesInRect(
         rect,
-        <String>[ids.layers.markerHitboxLayerId],
+        _markerHitboxQueryLayerIds(),
         null,
       );
 
@@ -2450,19 +2451,27 @@ class KubusMapController {
     return false;
   }
 
+  List<String> _markerHitboxQueryLayerIds() {
+    final layerIds = <String>[ids.layers.markerHitboxLayerId];
+    final manager = _layersManager;
+    if (manager?.hasLayer(ids.layers.markerHitboxBottomLayerId) == true) {
+      layerIds.add(ids.layers.markerHitboxBottomLayerId);
+    }
+    if (manager?.hasLayer(ids.layers.markerHitboxClusterLayerId) == true) {
+      layerIds.add(ids.layers.markerHitboxClusterLayerId);
+    }
+    return layerIds;
+  }
+
   Future<ArtMarker?> _fallbackPickMarkerAtPoint(
       math.Point<double> point) async {
     final controller = _mapController;
     if (controller == null) return null;
 
-    final double maxDistance = MapMarkerCollisionConfig.hitboxSizeForZoom(
-          _camera.zoom,
-          web: kIsWeb,
-        ) /
-        2;
-
     ArtMarker? best;
-    double bestDistance = maxDistance;
+    double bestDistance = double.infinity;
+    final anchor = KubusMarkerLod.hitboxAnchorForZoom(_camera.zoom);
+    final tapPoint = Offset(point.x, point.y);
 
     final visibleMarkers = _markers.where(
       (m) => _markerTypeVisibility[m.displayType] ?? true,
@@ -2475,6 +2484,17 @@ class KubusMapController {
         final screen = await controller.toScreenLocation(
           ml.LatLng(renderedPosition.latitude, renderedPosition.longitude),
         );
+        final markerPoint = math.Point<double>(
+          screen.x.toDouble(),
+          screen.y.toDouble(),
+        );
+        final hitbox = MapMarkerCollisionConfig.hitboxRectForProjectedPoint(
+          markerPoint,
+          _camera.zoom,
+          anchor,
+          web: kIsWeb,
+        );
+        if (!hitbox.contains(tapPoint)) continue;
         final dx = screen.x.toDouble() - point.x;
         final dy = screen.y.toDouble() - point.y;
         final distance = math.sqrt(dx * dx + dy * dy);

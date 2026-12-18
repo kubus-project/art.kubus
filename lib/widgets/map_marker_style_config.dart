@@ -56,7 +56,7 @@ class MapMarkerStyleConfig {
   static const double stableBaseScale = 0.72;
   static const double stableCloseZoom = 19.0;
   static const double stableCloseScale = 1.94;
-  static const _stops = [
+  static const List<(double, double)> _stops = [
     (stableFarZoom, stableFarScale),
     (stableNearZoom, stableBaseScale),
     // At street scale let the object grow with its surroundings. Preserve
@@ -72,13 +72,9 @@ class MapMarkerStyleConfig {
   static double symbolScale(double zoom, {bool pitched = false}) =>
       _zoomScale(zoom) * (pitched ? pitchedSymbolScale : 1);
 
-  /// MapLibre camera expression using the same stops as [symbolScale].
-  static List<Object> symbolScaleExpression() => <Object>[
-        'interpolate',
-        <Object>['linear'],
-        <Object>['zoom'],
-        for (final (zoom, scale) in _stops) ...[zoom, scale],
-      ];
+  /// The sole zoom stops used by the symbol and derived hitbox geometry.
+  static List<(double, double)> get symbolScaleStops =>
+      List<(double, double)>.unmodifiable(_stops);
 
   static double _zoomScale(double zoom) {
     if (zoom <= _stops.first.$1) return _stops.first.$2;

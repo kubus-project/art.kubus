@@ -8,9 +8,16 @@ import 'package:latlong2/latlong.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
 class _ZoomMap extends Fake implements ml.MapLibreMapController {
+  _ZoomMap({
+    this.zoom = 4,
+  });
+
+  final double zoom;
+  final math.Point<double> projectedPoint = const math.Point<double>(100, 100);
+
   @override
   ml.CameraPosition get cameraPosition =>
-      const ml.CameraPosition(target: ml.LatLng(53, 14), zoom: 4);
+      ml.CameraPosition(target: const ml.LatLng(53, 14), zoom: zoom);
 
   @override
   final onFeatureTapped = <ml.OnFeatureInteractionCallback>[];
@@ -27,6 +34,13 @@ class _ZoomMap extends Fake implements ml.MapLibreMapController {
     flights++;
     return true;
   }
+
+  @override
+  Future<List> getLayerIds() async => <dynamic>[];
+
+  @override
+  Future<math.Point<double>> toScreenLocation(ml.LatLng latLng) async =>
+      projectedPoint;
 }
 
 /// Wave 5B: the selected marker is a map invariant, not a UI state. These
@@ -104,6 +118,47 @@ void main() {
     controller.setReduceMotion(false);
     await controller.animateTo(const LatLng(46, 14), zoom: 4);
     expect(map.flights, 1);
+  });
+
+  test('native fallback selects within the bottom anchored z18 hitbox',
+      () async {
+    final map = _ZoomMap(zoom: 18);
+    controller.attachMapController(map);
+    controller.setMarkers(<ArtMarker>[marker('hit', 46.05)]);
+
+    await controller.handleMapClick(
+      const math.Point<double>(100, 40),
+      isWeb: false,
+    );
+
+    expect(controller.selectedMarkerId, 'hit');
+  });
+
+  test('native fallback excludes taps below the bottom anchored z18 hitbox',
+      () async {
+    final map = _ZoomMap(zoom: 18);
+    controller.attachMapController(map);
+    controller.setMarkers(<ArtMarker>[marker('hit', 46.05)]);
+
+    await controller.handleMapClick(
+      const math.Point<double>(100, 110),
+      isWeb: false,
+    );
+
+    expect(controller.selectedMarkerId, isNull);
+  });
+
+  test('native fallback keeps taps inside the original z11 radius', () async {
+    final map = _ZoomMap(zoom: 11);
+    controller.attachMapController(map);
+    controller.setMarkers(<ArtMarker>[marker('hit', 46.05)]);
+
+    await controller.handleMapClick(
+      const math.Point<double>(100, 80),
+      isWeb: false,
+    );
+
+    expect(controller.selectedMarkerId, 'hit');
   });
   test('a marker refresh that still contains the selection keeps it', () {
     controller.setMarkers(<ArtMarker>[marker('a', 46.05), marker('b', 46.06)]);
