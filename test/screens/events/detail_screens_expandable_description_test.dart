@@ -24,7 +24,6 @@ import 'package:art_kubus/services/collab_api.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/widgets/detail/expandable_detail_text.dart';
-import 'package:art_kubus/widgets/detail/detail_shell_primitives.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/common/programme_cover_fallback.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
@@ -929,9 +928,9 @@ void main() {
     final cover = find.byKey(const ValueKey<String>('public-event-cover'));
     expect(find.text(title), findsOneWidget);
     expect(find.text(description), findsOneWidget);
-    expect(find.text('Social'), findsOneWidget);
-    expect(find.text('Save'), findsOneWidget);
-    expect(find.text('Share'), findsOneWidget);
+    expect(find.bySemanticsLabel('Social'), findsOneWidget);
+    expect(find.byTooltip('Save'), findsOneWidget);
+    expect(find.byTooltip('Share'), findsOneWidget);
     expect(tester.widget<Text>(find.text(title)).style?.fontSize,
         greaterThanOrEqualTo(32));
     expect(cover, findsOneWidget);
@@ -967,7 +966,9 @@ void main() {
     final cover = find.byKey(const ValueKey<String>('public-event-cover'));
     expect(cover, findsOneWidget);
     expect(tester.getTopLeft(cover).dy,
-        lessThan(tester.getTopLeft(find.byType(DetailIdentityBlock)).dy));
+        lessThan(tester.getTopLeft(find.text(event.title)).dy));
+    expect(find.byType(KubusPage), findsOneWidget);
+    expect(find.byType(KubusPhoneIsland), findsOneWidget);
   });
 
   testWidgets('desktop canonical event keeps media beside identity',
