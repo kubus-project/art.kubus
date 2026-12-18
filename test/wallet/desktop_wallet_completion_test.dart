@@ -89,61 +89,84 @@ Future<CollectiblesProvider> _ownedEditionProvider() async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets(
-      'desktop wallet removes staking and uses canonical owned editions',
-      (tester) async {
-    final collectibles = await _ownedEditionProvider();
-    final canonicalOwned = WalletEditionInventory.resolve(
-      collectiblesProvider: collectibles,
-      walletAddress: _WalletWithIdentity.address,
-    );
-    expect(canonicalOwned, hasLength(1));
-    expect(
-      collectibles.allSeries
-          .any((series) => series.id == canonicalOwned.single.seriesId),
-      isTrue,
-    );
-    final wallet = _WalletWithIdentity();
-    final theme = ThemeProvider();
-    await tester.binding.setSurfaceSize(const Size(1600, 1000));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+  for (final locale in const [Locale('en'), Locale('sl')]) {
+    testWidgets(
+        'desktop wallet is Devnet only and uses canonical editions (${locale.languageCode})',
+        (tester) async {
+      final collectibles = await _ownedEditionProvider();
+      final canonicalOwned = WalletEditionInventory.resolve(
+        collectiblesProvider: collectibles,
+        walletAddress: _WalletWithIdentity.address,
+      );
+      expect(canonicalOwned, hasLength(1));
+      expect(
+        collectibles.allSeries
+            .any((series) => series.id == canonicalOwned.single.seriesId),
+        isTrue,
+      );
+      final wallet = _WalletWithIdentity();
+      final theme = ThemeProvider();
+      await tester.binding.setSurfaceSize(const Size(1600, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
 
-    await tester.pumpWidget(
-      MultiProvider(
-        providers: [
-          ChangeNotifierProvider<ThemeProvider>.value(value: theme),
-          ChangeNotifierProvider<ProfileProvider>(
-            create: (_) => ProfileProvider(),
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<ThemeProvider>.value(value: theme),
+            ChangeNotifierProvider<ProfileProvider>(
+              create: (_) => ProfileProvider(),
+            ),
+            ChangeNotifierProvider<WalletProvider>.value(value: wallet),
+            ChangeNotifierProvider<CollectiblesProvider>.value(
+              value: collectibles,
+            ),
+          ],
+          child: MaterialApp(
+            locale: locale,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            routes: {
+              '/connect-wallet': (_) => const Scaffold(),
+              '/import-wallet': (_) => const Scaffold(),
+            },
+            home: const DesktopWalletScreen(),
           ),
-          ChangeNotifierProvider<WalletProvider>.value(value: wallet),
-          ChangeNotifierProvider<CollectiblesProvider>.value(
-            value: collectibles,
-          ),
-        ],
-        child: MaterialApp(
-          locale: const Locale('en'),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          routes: {
-            '/connect-wallet': (_) => const Scaffold(),
-            '/import-wallet': (_) => const Scaffold(),
-          },
-          home: const DesktopWalletScreen(),
         ),
-      ),
-    );
-    await tester.pump(const Duration(seconds: 1));
-    await tester.drag(
-      find.byType(CustomScrollView),
-      const Offset(0, -600),
-    );
-    await tester.pump();
+      );
+      await tester.pump(const Duration(seconds: 1));
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(DesktopWalletScreen)),
+      )!;
 
-    final context = tester.element(find.byType(DesktopWalletScreen));
-    final l10n = AppLocalizations.of(context)!;
-    expect(find.text(l10n.walletHomeDesktopTabNfts), findsOneWidget);
-    expect(find.text(l10n.walletHomeDesktopTabStaking), findsNothing);
-    expect(find.text(l10n.walletHomeStakeAction), findsNothing);
-    expect(find.byType(WalletCustodyStatusPanel), findsOneWidget);
-  });
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is DropdownButton<String> &&
+              widget.items?.any(
+                    (item) =>
+                        item.value == 'mainnet' || item.value == 'testnet',
+                  ) ==
+                  true,
+        ),
+        findsNothing,
+      );
+      expect(find.text('${l10n.settingsNetworkDevnetTitle}: Devnet'),
+          findsOneWidget);
+      expect(
+        find.text(l10n.settingsNetworkDevnetSubtitle, findRichText: true),
+        findsOneWidget,
+      );
+
+      await tester.drag(
+        find.byType(CustomScrollView),
+        const Offset(0, -600),
+      );
+      await tester.pump();
+
+      expect(find.text(l10n.walletHomeDesktopTabNfts), findsOneWidget);
+      expect(find.text(l10n.walletHomeDesktopTabStaking), findsNothing);
+      expect(find.text(l10n.walletHomeStakeAction), findsNothing);
+      expect(find.byType(WalletCustodyStatusPanel), findsOneWidget);
+    });
+  }
 }

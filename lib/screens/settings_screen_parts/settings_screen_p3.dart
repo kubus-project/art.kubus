@@ -20,13 +20,9 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
       pushNotifications: _pushNotifications,
       emailNotifications: _emailNotifications,
       marketingEmails: _marketingEmails,
-      loginNotifications: _loginNotifications,
       dataCollection: _dataCollection,
       personalizedAds: _personalizedAds,
       locationTracking: _locationTracking,
-      dataRetention: _dataRetention,
-      twoFactorAuth: _twoFactorAuth,
-      sessionTimeout: _sessionTimeout,
       autoLockTime: _autoLockTime,
       autoLockSeconds: _autoLockSecondsFromLabel(_autoLockTime),
       requirePin: _requirePin,
@@ -35,13 +31,11 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
       useBiometricsOnUnlock: _useBiometricsOnUnlock,
       privacyMode: _privacyMode,
       skipOnboarding: _skipOnboardingForReturningUsers,
-      networkSelection: _networkSelection,
       autoBackup: _autoBackup,
       profileVisibility: _profileVisibility,
       showAchievements: _showAchievements,
       showFriends: _showFriends,
       allowMessages: _allowMessages,
-      accountType: _accountType,
       publicProfile: _publicProfile,
     );
   }
@@ -223,11 +217,7 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
     final walletProvider = Provider.of<WalletProvider>(context, listen: false);
     final isSignedIn = context.read<ProfileProvider>().isSignedIn;
     _syncWalletBackupStatus(force: true);
-    final settings = await SettingsService.loadSettings(
-      fallbackNetwork: walletProvider.currentSolanaNetwork.isNotEmpty
-          ? walletProvider.currentSolanaNetwork
-          : null,
-    );
+    final settings = await SettingsService.loadSettings();
     final hasPin = isSignedIn ? await walletProvider.hasPin() : false;
     final biometricsSupported =
         isSignedIn ? await walletProvider.canUseBiometrics() : false;
@@ -240,15 +230,11 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
       _pushNotifications = settings.pushNotifications;
       _emailNotifications = settings.emailNotifications;
       _marketingEmails = settings.marketingEmails;
-      _loginNotifications = settings.loginNotifications;
 
       _dataCollection = settings.dataCollection;
       _personalizedAds = settings.personalizedAds;
       _locationTracking = settings.locationTracking;
-      _dataRetention = settings.dataRetention;
 
-      _twoFactorAuth = settings.twoFactorAuth;
-      _sessionTimeout = settings.sessionTimeout;
       _autoLockTime = settings.autoLockTime;
       _requirePin = settings.requirePin;
       _biometricAuth = settings.biometricAuth && hasPin && biometricsSupported;
@@ -260,14 +246,12 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
 
       _skipOnboardingForReturningUsers = settings.skipOnboarding;
 
-      _networkSelection = settings.networkSelection;
       _autoBackup = settings.autoBackup;
 
       _profileVisibility = settings.profileVisibility;
       _showAchievements = settings.showAchievements;
       _showFriends = settings.showFriends;
       _allowMessages = settings.allowMessages;
-      _accountType = settings.accountType;
       _publicProfile = settings.publicProfile;
       _secureAccountHasEmail = secureAccountStatus['hasEmail'] == true;
       _secureAccountHasPassword = secureAccountStatus['hasPassword'] == true;
@@ -782,56 +766,6 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
     );
   }
 
-  Widget _buildDropdownTile(
-    String title,
-    String subtitle,
-    String value,
-    List<String> options,
-    Function(String?) onChanged, {
-    String Function(String option)? optionLabelBuilder,
-  }) {
-    final roles = KubusColorRoles.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: KubusSpacing.xs),
-      child: _buildSettingsPanel(
-        padding: const EdgeInsets.symmetric(
-          horizontal: KubusSpacing.md,
-          vertical: KubusSpacing.xs,
-        ),
-        child: SharedSettingsRowTile(
-          title: title,
-          subtitle: subtitle,
-          icon: Icons.tune,
-          showChevron: false,
-          showLeadingIcon: false,
-          trailing: DropdownButton<String>(
-            value: value,
-            underline: Container(),
-            dropdownColor: roles.surfaceRaised,
-            style: KubusTypography.inter(color: roles.foreground),
-            items: options.map((String option) {
-              return DropdownMenuItem<String>(
-                value: option,
-                child: Text(optionLabelBuilder?.call(option) ?? option),
-              );
-            }).toList(),
-            onChanged: onChanged,
-          ),
-          titleStyle: KubusTypography.inter(
-            fontWeight: FontWeight.w500,
-            color: roles.foreground,
-          ),
-          subtitleStyle: KubusTypography.inter(
-            fontSize: 12,
-            color: roles.foregroundMuted,
-          ),
-          backgroundColor: Colors.transparent,
-          borderColor: Colors.transparent,
-        ),
-      ),
-    );
-  }
-
   /// A dialog action that goes somewhere or does something: the dense
   /// destination tile, never a bordered card with an icon box.
   Widget _buildActionTile(
@@ -1071,30 +1005,6 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
                     l10n.settingsPrivacyLocationTrackingSubtitle,
                     _locationTracking,
                     (value) => setDialogState(() => _locationTracking = value),
-                  ),
-                  const SizedBox(height: 16),
-                  _buildDropdownTile(
-                    l10n.settingsPrivacyDataRetentionTitle,
-                    l10n.settingsPrivacyDataRetentionSubtitle,
-                    _dataRetention,
-                    ['3 Months', '6 Months', '1 Year', '2 Years', 'Indefinite'],
-                    (value) => setDialogState(() => _dataRetention = value!),
-                    optionLabelBuilder: (option) {
-                      switch (option) {
-                        case '3 Months':
-                          return l10n.settingsRetention3Months;
-                        case '6 Months':
-                          return l10n.settingsRetention6Months;
-                        case '1 Year':
-                          return l10n.settingsRetention1Year;
-                        case '2 Years':
-                          return l10n.settingsRetention2Years;
-                        case 'Indefinite':
-                          return l10n.settingsRetentionIndefinite;
-                        default:
-                          return option;
-                      }
-                    },
                   ),
                   const SizedBox(height: 24),
                   Align(

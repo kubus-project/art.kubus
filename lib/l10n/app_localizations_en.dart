@@ -1968,6 +1968,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get authEmailSignInFailed => 'Email sign-in failed. Please try again.';
 
   @override
+  String get authTwoStepNeedsUpdate =>
+      'This account uses two-step sign-in. Update the app to sign in.';
+
+  @override
   String get authWalletSignInFailed =>
       'Wallet sign-in failed. Please try again.';
 
@@ -3240,8 +3244,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsSecuritySettingsTileTitle => 'Security settings';
 
   @override
-  String settingsSecuritySummary(Object twoFactorStatus, Object autoLockTime) {
-    return '2FA: $twoFactorStatus, Auto-lock: $autoLockTime';
+  String settingsSecuritySummary(Object autoLockTime) {
+    return 'Auto-lock: $autoLockTime';
   }
 
   @override
@@ -3255,24 +3259,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsAccountManagementTileTitle => 'Account management';
 
   @override
-  String settingsAccountSummary(Object accountType, Object notificationsState) {
-    return 'Type: $accountType, Notifications: $notificationsState';
+  String settingsAccountSummary(Object notificationsState) {
+    return 'Notifications: $notificationsState';
   }
-
-  @override
-  String get settingsRoleSimulationTileTitle => 'Role simulation';
-
-  @override
-  String settingsRoleSummary(Object artistStatus, Object institutionStatus) {
-    return 'Artist: $artistStatus, Institution: $institutionStatus';
-  }
-
-  @override
-  String get settingsRoleSimulationSheetTitle => 'Role simulation';
-
-  @override
-  String get settingsRoleSimulationSheetSubtitle =>
-      'Toggle roles to preview profile layouts locally. Changes are local to this device.';
 
   @override
   String get settingsRoleArtistTitle => 'Artist profile';
@@ -3346,12 +3335,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'Backup status is unavailable right now. Try again in a moment.';
 
   @override
-  String get settingsNetworkTileTitle => 'Network';
+  String get settingsNetworkDevnetTitle => 'Network';
 
   @override
-  String settingsCurrentNetworkValue(Object network) {
-    return 'Current: $network';
-  }
+  String get settingsNetworkDevnetSubtitle =>
+      'Devnet. kubus web3 runs on a test network only.';
 
   @override
   String get settingsTransactionHistoryTileTitle => 'Transaction history';
@@ -3566,25 +3554,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsDeleteAccountTileSubtitle =>
       'Permanently delete your account';
-
-  @override
-  String get settingsSelectNetworkDialogTitle => 'Select network';
-
-  @override
-  String get settingsNetworkMainnetDescription => 'Live Solana network';
-
-  @override
-  String get settingsNetworkDevnetDescription =>
-      'Development network for testing';
-
-  @override
-  String get settingsNetworkTestnetDescription =>
-      'Test network for development';
-
-  @override
-  String settingsSwitchedToNetworkToast(Object network) {
-    return 'Switched to $network';
-  }
 
   @override
   String get settingsConnectWalletFirstToast =>
@@ -4039,28 +4008,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Allow location-based features';
 
   @override
-  String get settingsPrivacyDataRetentionTitle => 'Data retention';
-
-  @override
-  String get settingsPrivacyDataRetentionSubtitle =>
-      'How long to keep your data';
-
-  @override
-  String get settingsRetention3Months => '3 months';
-
-  @override
-  String get settingsRetention6Months => '6 months';
-
-  @override
-  String get settingsRetention1Year => '1 year';
-
-  @override
-  String get settingsRetention2Years => '2 years';
-
-  @override
-  String get settingsRetentionIndefinite => 'Indefinite';
-
-  @override
   String get settingsPrivacySettingsUpdatedToast => 'Privacy settings updated';
 
   @override
@@ -4074,34 +4021,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Update your account password';
 
   @override
-  String get settingsTwoFactorTitle => 'Two-factor authentication';
-
-  @override
-  String get settingsTwoFactorSubtitle => 'Add extra security to your account';
-
-  @override
-  String get settingsSessionTimeoutTitle => 'Session timeout';
-
-  @override
-  String get settingsSessionTimeoutSubtitle =>
-      'Automatically sign out when idle';
-
-  @override
   String get settingsAutoLockTimeTitle => 'Auto-lock time';
 
   @override
   String get settingsAutoLockTimeSubtitle => 'Lock app after inactivity';
-
-  @override
-  String get settingsLoginNotificationsTitle => 'Login notifications';
-
-  @override
-  String get settingsLoginNotificationsSubtitle =>
-      'Get notified of new sign-ins';
-
-  @override
-  String get settingsSecuritySettingsUpdatedToast =>
-      'Security settings updated';
 
   @override
   String get settingsAccountManagementDialogTitle => 'Account management';
@@ -4312,21 +4235,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsInAppNotificationsPromotionSubtitle =>
       'In-app notifications for promotion outcomes and upcoming campaign milestones.';
-
-  @override
-  String get settingsAccountTypeTitle => 'Account type';
-
-  @override
-  String get settingsAccountTypeSubtitle => 'Your current membership level';
-
-  @override
-  String get settingsAccountTypeStandard => 'Standard';
-
-  @override
-  String get settingsAccountTypePremium => 'Premium';
-
-  @override
-  String get settingsAccountTypeEnterprise => 'Enterprise';
 
   @override
   String get settingsPublicProfileTitle => 'Public profile';

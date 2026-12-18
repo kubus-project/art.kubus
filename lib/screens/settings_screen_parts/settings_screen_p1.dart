@@ -86,9 +86,9 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
   }
 
   Widget _buildUserSection(AppLocalizations l10n) {
+    final profileProvider = Provider.of<ProfileProvider>(context);
     final web3Provider = Provider.of<Web3Provider>(context);
     final walletProvider = Provider.of<WalletProvider>(context);
-    final profileProvider = Provider.of<ProfileProvider>(context);
     final access = WalletSessionAccessSnapshot.fromProviders(
       profileProvider: profileProvider,
       walletProvider: walletProvider,
@@ -649,47 +649,7 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
                 ],
               ),
             ),
-            // Developer Tools Section (Debug Mode Only)
-            if (kDebugMode) const SizedBox(height: 24),
-            if (kDebugMode)
-              _buildSection(
-                l10n.settingsDeveloperToolsSectionTitle,
-                [
-                  _buildSettingsTile(
-                    'Map performance debug',
-                    'Log map timers/subscriptions/fetches (debug-only)',
-                    Icons.speed,
-                    trailing: ValueListenableBuilder<bool>(
-                      valueListenable: MapPerformanceDebug.enabled,
-                      builder: (context, enabled, _) => Switch(
-                        value: enabled,
-                        onChanged: (value) =>
-                            MapPerformanceDebug.setEnabled(value),
-                      ),
-                    ),
-                    onTap: () => MapPerformanceDebug.toggle(),
-                    tileKey: const Key('settings_map_perf_debug_toggle'),
-                  ),
-                  _buildSettingsTile(
-                    l10n.settingsDeveloperClearQuickActionsTitle,
-                    l10n.settingsDeveloperClearQuickActionsSubtitle,
-                    Icons.clear_all,
-                    onTap: () async {
-                      final navigationProvider =
-                          Provider.of<NavigationProvider>(context,
-                              listen: false);
-                      await navigationProvider.clearVisitData();
-                      if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showKubusSnackBar(
-                        SnackBar(
-                            content: Text(l10n
-                                .settingsDeveloperQuickActionsClearedToast)),
-                      );
-                    },
-                  ),
-                ],
-              ),
-            if (kDebugMode) const PlatformDebugWidget(),
+            const SettingsDeveloperSection(),
           ],
         );
       },
@@ -725,15 +685,7 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
   }
 
   Widget _buildProfileSection(AppLocalizations l10n) {
-    final profileProvider = Provider.of<ProfileProvider>(context);
     final emailPreferencesProvider = context.watch<EmailPreferencesProvider>();
-    final artistRole = profileProvider.currentUser?.isArtist ?? false;
-    final institutionRole = profileProvider.currentUser?.isInstitution ?? false;
-    final roleSummary = l10n.settingsRoleSummary(
-      artistRole ? l10n.commonOn : l10n.commonOff,
-      institutionRole ? l10n.commonOn : l10n.commonOff,
-    );
-
     final managedEmailEnabled =
         emailPreferencesProvider.preferences.marketingProductUpdates ||
             emailPreferencesProvider.preferences.marketingNewsletter ||
@@ -772,10 +724,7 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
         ),
         _buildSettingsTile(
           l10n.settingsSecuritySettingsTileTitle,
-          l10n.settingsSecuritySummary(
-            _twoFactorAuth ? l10n.commonEnabled : l10n.commonDisabled,
-            _autoLockTime,
-          ),
+          l10n.settingsSecuritySummary(_autoLockTime),
           Icons.security,
           onTap: () {
             _showSecuritySettingsDialog();
@@ -823,156 +772,14 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
         ),
         _buildSettingsTile(
           l10n.settingsAccountManagementTileTitle,
-          l10n.settingsAccountSummary(
-            _accountType,
-            emailNotificationsState,
-          ),
+          l10n.settingsAccountSummary(emailNotificationsState),
           Icons.manage_accounts,
           tileKey: const Key('settings_tile_account_management'),
           onTap: () {
             _showAccountManagementDialog();
           },
         ),
-        if (kDebugMode)
-          _buildSettingsTile(
-            l10n.settingsRoleSimulationTileTitle,
-            roleSummary,
-            Icons.workspace_premium,
-            onTap: _showRoleSimulationSheet,
-          ),
       ],
-    );
-  }
-
-  void _showRoleSimulationSheet() {
-    if (!kDebugMode) return;
-    final l10n = AppLocalizations.of(context)!;
-    final profileProvider =
-        Provider.of<ProfileProvider>(context, listen: false);
-    final initialArtist = profileProvider.currentUser?.isArtist ?? false;
-    final initialInstitution =
-        profileProvider.currentUser?.isInstitution ?? false;
-
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (context) {
-        bool artist = initialArtist;
-        bool institution = initialInstitution;
-        return StatefulBuilder(
-          builder: (context, setState) => KeyboardInsetPadding(
-            extraBottom: 24,
-            child: Container(
-              padding: const EdgeInsets.only(
-                left: 24,
-                right: 24,
-                top: 16,
-                bottom: 24,
-              ),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surface,
-                borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(KubusRadius.lg + KubusRadius.xs)),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.outline,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    l10n.settingsRoleSimulationSheetTitle,
-                    style: KubusTypography.inter(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    l10n.settingsRoleSimulationSheetSubtitle,
-                    style: KubusTypography.inter(
-                      fontSize: 14,
-                      color: Theme.of(context)
-                          .colorScheme
-                          .onSurface
-                          .withValues(alpha: 0.7),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  SwitchListTile(
-                    title: Text(
-                      l10n.settingsRoleArtistTitle,
-                      style: KubusTypography.inter(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    subtitle: Text(
-                      l10n.settingsRoleArtistSubtitle,
-                      style: KubusTypography.inter(fontSize: 13),
-                    ),
-                    value: artist,
-                    activeThumbColor: KubusColorRoles.of(context).active,
-                    onChanged: (val) {
-                      _applyState(() => artist = val);
-                      profileProvider.setRoleFlags(
-                        isArtist: val,
-                        isInstitution: institution,
-                      );
-                    },
-                  ),
-                  SwitchListTile(
-                    title: Text(
-                      l10n.settingsRoleInstitutionTitle,
-                      style: KubusTypography.inter(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    subtitle: Text(
-                      l10n.settingsRoleInstitutionSubtitle,
-                      style: KubusTypography.inter(fontSize: 13),
-                    ),
-                    value: institution,
-                    activeThumbColor: KubusColorRoles.of(context).active,
-                    onChanged: (val) {
-                      _applyState(() => institution = val);
-                      profileProvider.setRoleFlags(
-                        isArtist: artist,
-                        isInstitution: val,
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(context),
-                        child: Text(
-                          l10n.commonClose,
-                          style: KubusTypography.inter(
-                            color: Theme.of(context).colorScheme.outline,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
     );
   }
 
@@ -1021,10 +828,9 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
               : Icon(Icons.error_outline, color: scheme.error),
         ),
         _buildSettingsTile(
-          l10n.settingsNetworkTileTitle,
-          l10n.settingsCurrentNetworkValue(_networkSelection),
+          l10n.settingsNetworkDevnetTitle,
+          l10n.settingsNetworkDevnetSubtitle,
           Icons.network_check,
-          onTap: () => _showNetworkDialog(),
         ),
         _buildSettingsTile(
           l10n.settingsTransactionHistoryTileTitle,
