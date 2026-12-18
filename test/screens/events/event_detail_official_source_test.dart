@@ -15,6 +15,8 @@ import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/common/programme_cover_fallback.dart';
 import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
+import 'package:art_kubus/widgets/navigation/kubus_page.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:art_kubus/widgets/unavailable_entity_scaffold.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -459,12 +461,13 @@ void main() {
     );
     expect(
         requests.where((path) => path == '/api/events/event-1'), hasLength(1));
-    expect(find.byType(KubusProductBackground), findsOneWidget);
+    expect(find.byType(KubusPage), findsOneWidget);
+    expect(find.byType(KubusPhoneIsland), findsOneWidget);
     expect(find.byType(AnimatedGradientBackground), findsNothing);
-    expect(find.byType(ListView), findsWidgets);
+    expect(find.byType(CustomScrollView), findsWidgets);
     final l10n = AppLocalizations.of(tester.element(detailScreen))!;
-    expect(find.text(l10n.commonShare), findsOneWidget);
-    expect(find.text(l10n.commonSave), findsOneWidget);
+    expect(find.byTooltip(l10n.commonShare), findsOneWidget);
+    expect(find.byTooltip(l10n.commonSave), findsOneWidget);
     expect(
         find.byKey(const ValueKey<String>('event-open-map')), findsOneWidget);
     expect(find.byKey(const ValueKey<String>('public-event-title')),
@@ -537,17 +540,18 @@ void main() {
       matching: find.byType(Scrollable),
     );
     expect(detailScroll, findsWidgets);
-    await tester.drag(
-      find.byKey(const ValueKey<String>('public-event-title')),
-      const Offset(0, -700),
-    );
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(source);
+    Future<void> center(Finder target) async {
+      await Scrollable.ensureVisible(tester.element(target), alignment: .5);
+      await tester.pumpAndSettle();
+      expect(target.hitTestable(), findsOneWidget);
+    }
+
+    await center(source);
     await tester.tap(source);
     await tester.pump();
     for (final label in ['Museum programme', 'CC BY 4.0']) {
       final link = find.widgetWithText(TextButton, label);
-      await tester.ensureVisible(link);
+      await center(link);
       await tester.tap(link);
       await tester.pump();
     }
@@ -559,6 +563,10 @@ void main() {
       ),
       ('https://museum.example/terms', PreferredLaunchMode.externalApplication),
     ]);
+    await tester.scrollUntilVisible(find.byTooltip(l10n.commonBack), -180,
+        scrollable: detailScroll.first);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip(l10n.commonBack).hitTestable(), findsOneWidget);
     await tester.tap(find.byTooltip(l10n.commonBack));
     await tester.pumpAndSettle();
     for (var frame = 0;
@@ -657,16 +665,16 @@ void main() {
         findsOneWidget);
     expect(
         find.byKey(const ValueKey<String>('event-open-map')), findsOneWidget);
-    expect(find.text(AppLocalizations.of(detailContext)!.commonShare),
+    expect(find.byTooltip(AppLocalizations.of(detailContext)!.commonShare),
         findsOneWidget);
-    expect(find.text(AppLocalizations.of(detailContext)!.commonSave),
+    expect(find.byTooltip(AppLocalizations.of(detailContext)!.commonSave),
         findsOneWidget);
     final cover = find.byKey(const ValueKey<String>('public-event-cover'));
     expect(cover, findsOneWidget);
     final cachedImage = tester.widget<KubusCachedImage>(
       find.descendant(of: cover, matching: find.byType(KubusCachedImage)),
     );
-    expect(cachedImage.fit, BoxFit.cover);
+    expect(cachedImage.fit, BoxFit.contain);
     expect(cachedImage.placeholderBuilder, isNotNull);
     expect(cachedImage.errorBuilder, isNotNull);
     expect(tester.getSize(cover).width, greaterThan(0));
@@ -1152,6 +1160,90 @@ void main() {
     expect(unavailable, findsNothing);
     expect(find.text('Externally recreated event'), findsOneWidget);
     expect(find.text(_title), findsNothing);
+  });
+
+  Future<void> mountEvent(
+      WidgetTester tester, KubusEvent event, double width) async {
+    final previous = FlutterError.onError;
+    late final List<String> errors;
+    try {
+      errors = await pumpProductSurface(
+        tester,
+        size: Size(width, 900),
+        locale: Locale(width == 320 ? 'sl' : 'en'),
+        child: Builder(
+            builder: (context) => MediaQuery(
+                  data: MediaQuery.of(context).copyWith(
+                      textScaler: TextScaler.linear(width == 320 ? 1.3 : 1)),
+                  child:
+                      EventDetailScreen(eventId: event.id, initialEvent: event),
+                )),
+      );
+    } finally {
+      FlutterError.onError = previous;
+    }
+    expect(errors, isEmpty);
+    await tester.pumpAndSettle();
+  }
+
+  for (final (width, role, edit, link) in [
+    (320.0, 'viewer', false, false),
+    (390.0, 'curator', false, true),
+    (1440.0, 'editor', true, true),
+  ]) {
+    testWidgets('event frame wraps long title at $width with $role rights',
+        (tester) async {
+      final row = {
+        ..._event,
+        'title':
+            'Voden ogled in odprtje razstave o arhitekturi in spominu ob reki',
+        'myRole': role
+      };
+      _installProgrammeFixture(row);
+      final event = KubusEvent.fromJson(row);
+      await mountEvent(tester, event, width);
+      expect(find.byType(KubusPage), findsOneWidget);
+      expect(find.byType(KubusPhoneIsland),
+          width < 400 ? findsOneWidget : findsNothing);
+      final title = find.text(event.title);
+      expect(title, findsOneWidget);
+      expect(tester.widget<Text>(title).maxLines, isNull);
+      final l10n = AppLocalizations.of(tester.element(title))!;
+      expect(find.byTooltip(l10n.eventCreatorShellEditTitle),
+          edit ? findsOneWidget : findsNothing);
+      expect(find.byKey(const ValueKey<String>('event-link-exhibitions')),
+          link ? findsOneWidget : findsNothing);
+      expect(find.byTooltip(l10n.eventDetailPromoteTooltip), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets(
+      'event actions follow editor demotion and account clear on a mounted detail',
+      (tester) async {
+    final row = <String, Object?>{..._event, 'myRole': 'editor'};
+    _installProgrammeFixture(row);
+    final initial = KubusEvent.fromJson(row);
+    await mountEvent(tester, initial, 390);
+    final context = tester.element(_detail);
+    final events = context.read<EventsProvider>();
+    final l10n = AppLocalizations.of(context)!;
+    final edit = find.byTooltip(l10n.eventCreatorShellEditTitle);
+    final link = find.byKey(const ValueKey<String>('event-link-exhibitions'));
+    expect(edit, findsOneWidget);
+    expect(link, findsOneWidget);
+    row['myRole'] = 'viewer';
+    await events.fetchEvent(initial.id, force: true);
+    await tester.pumpAndSettle();
+    expect(events.eventById(initial.id)?.myRole, 'viewer');
+    expect(edit, findsNothing);
+    expect(link, findsNothing);
+    events.clearAccountScopedState();
+    await tester.pump();
+    expect(events.eventById(initial.id), isNull);
+    expect(tester.element(_detail), same(context));
+    expect(edit, findsNothing);
+    expect(link, findsNothing);
   });
 
   testWidgets('desktop hosted detail reads the singleton and keeps actions',
