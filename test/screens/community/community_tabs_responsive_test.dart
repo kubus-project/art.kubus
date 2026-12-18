@@ -4289,6 +4289,9 @@ void main() {
             signedIn: _owner(),
             chat: chat);
         await _letFeedLoad(tester);
+        // Ruling R1, both sides of the 1024 px boundary: 21 below, 40 from it.
+        expect(tester.getRect(find.byType(KubusUprightIslands)).left,
+            width >= 1024 ? 40 : 21);
         final l = AppLocalizations.of(
             tester.element(find.byType(DesktopCommunityScreen)))!;
         final rail = find.byKey(const Key('desktop-feed-rail'));
@@ -4497,7 +4500,9 @@ void main() {
               final origin = (width - frameWidth) / 2;
               final line = origin + 40 + (frameWidth - 80 + 21) / 3;
               final island = tester.getRect(find.byType(KubusUprightIslands));
-              expect(island.left, origin + (width < 1024 ? 21 : 40));
+              // Ruling R1: literal window margins (40 from 1024 px, 21 below),
+              // not the shared helper.
+              expect(island.left, width >= 1024 ? 40 : 21);
               expect(tester.getSize(find.byType(DesktopCommunityScreen)).width,
                   frameWidth);
               expect(
@@ -4529,8 +4534,8 @@ void main() {
                     tester.getRect(find.byType(CommunityFeedSections));
                 expect(sectionsRect.left,
                     closeTo(line - (1440 - 80 + 21) / 4, .01));
-                expect(
-                    sectionsRect.left - island.left, closeTo(1381 / 12, .01));
+                expect(sectionsRect.left - origin,
+                    closeTo(KubusGrid.forWidth(frameWidth).titleX, .01));
                 if (!signed) {
                   final l = AppLocalizations.of(
                       tester.element(find.byType(DesktopCommunityScreen)))!;
