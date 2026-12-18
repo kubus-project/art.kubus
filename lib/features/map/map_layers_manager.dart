@@ -1811,57 +1811,8 @@ class MapLayersManager {
 
     await _ensureHitboxImageRegistered();
 
-    final Object hitboxIconSize = kIsWeb
-        ? MapMarkerCollisionConfig.webHitboxIconSizeExpression()
-        : <Object>[
-            'interpolate',
-            <Object>['linear'],
-            <Object>['zoom'],
-            3,
-            <Object>[
-              'case',
-              <Object>[
-                '==',
-                <Object>['get', 'kind'],
-                'cluster',
-              ],
-              50,
-              36,
-            ],
-            12,
-            <Object>[
-              'case',
-              <Object>[
-                '==',
-                <Object>['get', 'kind'],
-                'cluster',
-              ],
-              64,
-              44,
-            ],
-            15,
-            <Object>[
-              'case',
-              <Object>[
-                '==',
-                <Object>['get', 'kind'],
-                'cluster',
-              ],
-              76,
-              56,
-            ],
-            24,
-            <Object>[
-              'case',
-              <Object>[
-                '==',
-                <Object>['get', 'kind'],
-                'cluster',
-              ],
-              84,
-              76,
-            ],
-          ];
+    final Object hitboxIconSize =
+        MapMarkerCollisionConfig.hitboxIconSizeExpression(web: kIsWeb);
 
     try {
       await _controller.addSymbolLayer(
@@ -1884,57 +1835,8 @@ class MapLayersManager {
       );
       _addLayerCalls += 1;
     } catch (_) {
-      final Object hitboxRadius = kIsWeb
-          ? MapMarkerCollisionConfig.webHitboxRadiusExpression()
-          : <Object>[
-              'interpolate',
-              <Object>['linear'],
-              <Object>['zoom'],
-              3,
-              <Object>[
-                'case',
-                <Object>[
-                  '==',
-                  <Object>['get', 'kind'],
-                  'cluster',
-                ],
-                25,
-                18,
-              ],
-              12,
-              <Object>[
-                'case',
-                <Object>[
-                  '==',
-                  <Object>['get', 'kind'],
-                  'cluster',
-                ],
-                32,
-                22,
-              ],
-              15,
-              <Object>[
-                'case',
-                <Object>[
-                  '==',
-                  <Object>['get', 'kind'],
-                  'cluster',
-                ],
-                38,
-                28,
-              ],
-              24,
-              <Object>[
-                'case',
-                <Object>[
-                  '==',
-                  <Object>['get', 'kind'],
-                  'cluster',
-                ],
-                42,
-                38,
-              ],
-            ];
+      final Object hitboxRadius =
+          MapMarkerCollisionConfig.hitboxRadiusExpression(web: kIsWeb);
       await _controller.addCircleLayer(
         _ids.markerSourceId,
         _ids.markerHitboxLayerId,

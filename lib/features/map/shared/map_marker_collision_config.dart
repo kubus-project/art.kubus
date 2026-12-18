@@ -1,3 +1,8 @@
+import 'dart:math' as math;
+
+import '../../../widgets/map_marker_style_config.dart';
+import 'map_marker_lod.dart';
+
 /// Shared tuning constants for same-location marker behavior and marker
 /// entrance animation. Centralized here so mobile and desktop stay in sync.
 abstract final class MapMarkerCollisionConfig {
@@ -95,117 +100,106 @@ abstract final class MapMarkerCollisionConfig {
   /// frame. Identical payloads are additionally suppressed by MapLayersManager.
   static const int entrySyncThrottleMs = 48;
 
-  static Object webHitboxIconSizeExpression() {
+  static const double hitboxSymbolFraction = 0.8;
+  static const double _markerHitboxBaseSizePx =
+      MapMarkerStyleConfig.symbolBaseSizePx * hitboxSymbolFraction;
+  static const List<double> _floorZoomStops = <double>[3, 12, 15, 24];
+  static const List<double> _webMarkerHitboxFloors = <double>[28, 34, 40, 56];
+  static const List<double> _webClusterHitboxFloors = <double>[44, 52, 62, 74];
+  static const List<double> _nativeMarkerHitboxFloors = <double>[
+    36,
+    44,
+    56,
+    76
+  ];
+  static const List<double> _nativeClusterHitboxFloors = <double>[
+    50,
+    64,
+    76,
+    84
+  ];
+
+  /// Hit size is at least the existing per-platform target and grows with the
+  /// exact shared marker stops. Clusters keep their current target geometry.
+  static double hitboxSizeForZoom(
+    double zoom, {
+    required bool web,
+    bool cluster = false,
+  }) {
+    final floors = _hitboxFloors(web: web, cluster: cluster);
+    final floorSizePx = _interpolateStops(zoom, _floorZoomStops, floors);
+    if (cluster) return floorSizePx;
+    final scale = MapMarkerStyleConfig.symbolScale(zoom)
+        .clamp(0.0, MapMarkerStyleConfig.maxSymbolScale)
+        .toDouble();
+    return math.max(floorSizePx, _markerHitboxBaseSizePx * scale);
+  }
+
+  /// MapLibre icon-size expression for the shared transparent hitbox sprite.
+  static Object hitboxIconSizeExpression({required bool web}) {
+    final floor = _hitboxFloorExpression(web: web);
+    final markerFloor = _markerFloorExpression(web: web);
     return <Object>[
-      'interpolate',
-      <Object>['linear'],
-      <Object>['zoom'],
-      3,
+      'case',
+      KubusMarkerLod.isCluster,
+      floor,
       <Object>[
-        'case',
+        'min',
+        _markerHitboxBaseSizePx * MapMarkerStyleConfig.maxSymbolScale,
         <Object>[
-          '==',
-          <Object>['get', 'kind'],
-          'cluster'
+          'max',
+          markerFloor,
+          <Object>[
+            '*',
+            _markerHitboxBaseSizePx,
+            MapMarkerStyleConfig.symbolScaleExpression(),
+          ],
         ],
-        44,
-        28,
-      ],
-      12,
-      <Object>[
-        'case',
-        <Object>[
-          '==',
-          <Object>['get', 'kind'],
-          'cluster'
-        ],
-        52,
-        34,
-      ],
-      15,
-      <Object>[
-        'case',
-        <Object>[
-          '==',
-          <Object>['get', 'kind'],
-          'cluster'
-        ],
-        62,
-        40,
-      ],
-      24,
-      <Object>[
-        'case',
-        <Object>[
-          '==',
-          <Object>['get', 'kind'],
-          'cluster'
-        ],
-        74,
-        56,
       ],
     ];
   }
 
-  static Object webHitboxRadiusExpression() {
-    return <Object>[
-      'interpolate',
-      <Object>['linear'],
-      <Object>['zoom'],
-      3,
-      <Object>[
-        'case',
-        <Object>[
-          '==',
-          <Object>['get', 'kind'],
-          'cluster'
-        ],
-        22,
-        14,
-      ],
-      12,
-      <Object>[
-        'case',
-        <Object>[
-          '==',
-          <Object>['get', 'kind'],
-          'cluster'
-        ],
-        26,
-        17,
-      ],
-      15,
-      <Object>[
-        'case',
-        <Object>[
-          '==',
-          <Object>['get', 'kind'],
-          'cluster'
-        ],
-        31,
-        20,
-      ],
-      24,
-      <Object>[
-        'case',
-        <Object>[
-          '==',
-          <Object>['get', 'kind'],
-          'cluster'
-        ],
-        37,
-        28,
-      ],
-    ];
+  /// Circle fallback uses the same diameter as the symbol hitbox.
+  static Object hitboxRadiusExpression({required bool web}) => <Object>[
+        '/',
+        hitboxIconSizeExpression(web: web),
+        2,
+      ];
+
+  static List<double> _hitboxFloors({
+    required bool web,
+    required bool cluster,
+  }) {
+    if (web) {
+      return cluster ? _webClusterHitboxFloors : _webMarkerHitboxFloors;
+    }
+    return cluster ? _nativeClusterHitboxFloors : _nativeMarkerHitboxFloors;
   }
 
-  static double webFallbackPickRadiusForZoom(double zoom) {
-    return _interpolateStops(
-      zoom,
-      const <double>[3, 12, 15, 24],
-      const <double>[14, 17, 20, 28],
-    );
-  }
+  static Object _hitboxFloorExpression({required bool web}) => <Object>[
+        'interpolate',
+        <Object>['linear'],
+        <Object>['zoom'],
+        for (var index = 0; index < _floorZoomStops.length; index++) ...[
+          _floorZoomStops[index],
+          <Object>[
+            'case',
+            KubusMarkerLod.isCluster,
+            _hitboxFloors(web: web, cluster: true)[index],
+            _hitboxFloors(web: web, cluster: false)[index],
+          ],
+        ],
+      ];
+
+  static Object _markerFloorExpression({required bool web}) => <Object>[
+        'interpolate',
+        <Object>['linear'],
+        <Object>['zoom'],
+        for (var index = 0; index < _floorZoomStops.length; index++) ...[
+          _floorZoomStops[index],
+          _hitboxFloors(web: web, cluster: false)[index],
+        ],
+      ];
 
   static double _interpolateStops(
     double zoom,
