@@ -2455,9 +2455,11 @@ class KubusMapController {
     final controller = _mapController;
     if (controller == null) return null;
 
-    final double maxDistance = kIsWeb
-        ? MapMarkerCollisionConfig.webFallbackPickRadiusForZoom(_camera.zoom)
-        : 22.0 * (_camera.zoom / 15.0).clamp(0.7, 1.4);
+    final double maxDistance = MapMarkerCollisionConfig.hitboxSizeForZoom(
+          _camera.zoom,
+          web: kIsWeb,
+        ) /
+        2;
 
     ArtMarker? best;
     double bestDistance = maxDistance;
