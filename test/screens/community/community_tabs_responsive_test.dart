@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'dart:convert';
 import 'dart:ui' show Tristate;
 
@@ -4497,7 +4498,7 @@ void main() {
               final origin = (width - frameWidth) / 2;
               final line = origin + 40 + (frameWidth - 80 + 21) / 3;
               final island = tester.getRect(find.byType(KubusUprightIslands));
-              expect(island.left, origin + (width < 1024 ? 21 : 40));
+              expect(island.left, KubusIslandMetrics.uprightRailLeft(width));
               expect(tester.getSize(find.byType(DesktopCommunityScreen)).width,
                   frameWidth);
               expect(
@@ -4529,8 +4530,8 @@ void main() {
                     tester.getRect(find.byType(CommunityFeedSections));
                 expect(sectionsRect.left,
                     closeTo(line - (1440 - 80 + 21) / 4, .01));
-                expect(
-                    sectionsRect.left - island.left, closeTo(1381 / 12, .01));
+                expect(sectionsRect.left - origin,
+                    closeTo(KubusGrid.forWidth(frameWidth).titleX, .01));
                 if (!signed) {
                   final l = AppLocalizations.of(
                       tester.element(find.byType(DesktopCommunityScreen)))!;
