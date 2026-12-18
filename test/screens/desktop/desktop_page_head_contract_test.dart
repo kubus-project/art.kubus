@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -10,6 +11,8 @@ import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/models/exhibition.dart';
 import 'package:art_kubus/models/saved_item.dart';
 import 'package:art_kubus/providers/analytics_filters_provider.dart';
+import 'package:art_kubus/providers/community_hub_provider.dart';
+import 'package:art_kubus/providers/deep_link_provider.dart';
 import 'package:art_kubus/providers/config_provider.dart';
 import 'package:art_kubus/providers/stats_provider.dart';
 import 'package:art_kubus/providers/artwork_ar_config_provider.dart';
@@ -26,6 +29,7 @@ import 'package:art_kubus/screens/art/art_detail_screen.dart';
 import 'package:art_kubus/screens/art/collection_detail_screen.dart';
 import 'package:art_kubus/screens/collab/invites_inbox_screen.dart';
 import 'package:art_kubus/screens/community/group_feed_screen.dart';
+import 'package:art_kubus/screens/community/community_group_creation.dart';
 import 'package:art_kubus/screens/community/messages_screen.dart';
 import 'package:art_kubus/screens/community/post_detail_screen.dart';
 import 'package:art_kubus/screens/community/profile_posts_screen.dart';
@@ -71,6 +75,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
+import 'package:provider/single_child_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/product_surface_harness.dart';
@@ -356,7 +361,9 @@ Widget _host(_Case sample, VoidCallback pop, {VoidCallback? menu}) => DesktopShe
                                     child: sample.page)))))))));
 
 Future<void> _pump(WidgetTester tester, double width, Widget child,
-    {bool signedIn = false, Brightness brightness = Brightness.light}) async {
+    {bool signedIn = false,
+    Brightness brightness = Brightness.light,
+    List<SingleChildWidget> extraProviders = const []}) async {
   tester.platformDispatcher.accessibilityFeaturesTestValue =
       const FakeAccessibilityFeatures(disableAnimations: true);
   addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
@@ -395,6 +402,7 @@ Future<void> _pump(WidgetTester tester, double width, Widget child,
             create: (_) => CollectionsProvider(api: _Collections())
               ..seedPublicPresentation(
                   const {'id': 'work', 'title': _collection, 'itemCount': 0})),
+        ...extraProviders,
       ]);
   for (var i = 0; i < 5; i++) {
     await tester.pump(const Duration(milliseconds: 300));
@@ -410,147 +418,44 @@ Future<void> _dispose(WidgetTester tester) async {
   await tester.pump(const Duration(seconds: 21));
 }
 
-class _LocalHistoryTestShell extends StatefulWidget {
-  const _LocalHistoryTestShell();
+class _PendingCommunityHub extends CommunityHubProvider {
+  final Completer<CommunityGroupSummary?> creation = Completer();
+  bool requested = false;
 
   @override
-  State<_LocalHistoryTestShell> createState() => _LocalHistoryTestShellState();
+  Future<CommunityGroupSummary?> createGroup({
+    required String name,
+    String? description,
+    bool isPublic = true,
+    String? coverImage,
+  }) {
+    requested = true;
+    return creation.future;
+  }
 }
 
-class _LocalHistoryTestShellState extends State<_LocalHistoryTestShell> {
-  final List<Widget> _screens = [];
-  final List<LocalHistoryEntry> _history = [];
-  final Map<Widget, bool Function()> _backHandlers = {};
-  BuildContext? _routeContext;
-
-  void _setBackHandler(Widget screen, bool Function()? handler) {
-    if (handler == null) {
-      _backHandlers.remove(screen);
-    } else {
-      _backHandlers[screen] = handler;
-    }
-  }
-
-  LocalHistoryEntry _newHistoryEntry(Widget screen) {
-    late final LocalHistoryEntry entry;
-    entry = LocalHistoryEntry(
-      impliesAppBarDismissal: false,
-      onRemove: () {
-        if (!mounted || _history.isEmpty || !identical(_history.last, entry)) {
-          return;
-        }
-        if (_backHandlers[screen]?.call() == true) {
-          final replacement = _newHistoryEntry(screen);
-          _history[_history.length - 1] = replacement;
-          ModalRoute.of(_routeContext!)?.addLocalHistoryEntry(replacement);
-        } else {
-          _popScreen();
-        }
-      },
-    );
-    return entry;
-  }
-
-  void _pushScreen(Widget screen) {
-    final context = _routeContext;
-    if (context == null) return;
-    final entry = _newHistoryEntry(screen);
-    _history.add(entry);
-    ModalRoute.of(context)?.addLocalHistoryEntry(entry);
-    setState(() => _screens.add(screen));
-  }
-
-  void _popScreen() {
-    if (_screens.isEmpty) return;
-    _backHandlers.remove(_screens.last);
-    setState(() {
-      _history.removeLast().remove();
-      _screens.removeLast();
-    });
-  }
-
-  @override
-  void dispose() {
-    while (_history.isNotEmpty) {
-      _history.removeLast().remove();
-    }
-    _screens.clear();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => DesktopShellScope(
-        pushScreen: _pushScreen,
-        popScreen: _popScreen,
-        navigateToRoute: (_) {},
-        openNotifications: () {},
-        openFunctionsPanel: (_, {Widget? content}) {},
-        setFunctionsPanelContent: (_) {},
-        closeFunctionsPanel: () {},
-        canPop: true,
-        onBackHandlerChanged: _setBackHandler,
-        child: Builder(
-          builder: (context) {
-            _routeContext = context;
-            return Material(
-              child: _screens.isEmpty
-                  ? const Center(
-                      child: Text('Shell home', key: Key('shell-home')),
-                    )
-                  : _screens.last,
-            );
-          },
-        ),
-      );
+Future<void> _pumpDesktopShell(
+  WidgetTester tester, {
+  CommunityHubProvider? communityHub,
+}) async {
+  await _pump(
+    tester,
+    1440,
+    const DesktopShell(),
+    extraProviders: [
+      ChangeNotifierProvider<DeepLinkProvider>(
+          create: (_) => DeepLinkProvider()),
+      if (communityHub != null)
+        ChangeNotifierProvider<CommunityHubProvider>.value(value: communityHub),
+    ],
+  );
 }
 
-class _PendingGuardScreen extends StatefulWidget {
-  const _PendingGuardScreen();
-
-  @override
-  State<_PendingGuardScreen> createState() => _PendingGuardScreenState();
-}
-
-class _PendingGuardScreenState extends State<_PendingGuardScreen> {
-  bool _pending = true;
-  VoidCallback? _releaseBackHandler;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _releaseBackHandler?.call();
-    final shell = DesktopShellScope.of(context);
-    if (shell == null) return;
-    shell.setBackHandler(widget, _handleBack);
-    _releaseBackHandler = () => shell.setBackHandler(widget, null);
-  }
-
-  bool _handleBack() => _pending;
-
-  @override
-  void dispose() {
-    _releaseBackHandler?.call();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(_pending ? 'Request pending' : 'Request complete'),
-            TextButton(
-              key: const Key('complete-pending-request'),
-              onPressed: () => setState(() => _pending = false),
-              child: const Text('Complete request'),
-            ),
-          ],
-        ),
-      );
-}
+BuildContext _desktopShellContext(WidgetTester tester) =>
+    tester.element(find.byType(DesktopShellFrame));
 
 Future<void> _openImportWalletFromActivity(WidgetTester tester) async {
-  final context = tester.element(find.byType(DesktopShellScope));
+  final context = _desktopShellContext(tester);
   final opened = await ActivityNavigation.openDestination(
     context,
     ResolvedDestination(AppDestination.importWallet),
@@ -561,8 +466,7 @@ Future<void> _openImportWalletFromActivity(WidgetTester tester) async {
 }
 
 Future<bool> _systemBack(WidgetTester tester) =>
-    Navigator.of(tester.element(find.byType(_LocalHistoryTestShell)))
-        .maybePop();
+    Navigator.of(_desktopShellContext(tester)).maybePop();
 
 void _oneTitle(WidgetTester tester, String title) {
   // A named cover or portrait is an image, not a second spoken heading.
@@ -856,9 +760,10 @@ void main() {
     });
   }
 
-  testWidgets('system Back consumes the Activity import-wallet step',
+  testWidgets(
+      'system Back consumes the Activity import-wallet step then closes it',
       (tester) async {
-    await _pump(tester, 1440, const _LocalHistoryTestShell());
+    await _pumpDesktopShell(tester);
     try {
       await _openImportWalletFromActivity(tester);
       expect(find.byType(DesktopConnectWalletScreen), findsOneWidget);
@@ -868,27 +773,11 @@ void main() {
 
       expect(find.byType(DesktopConnectWalletScreen), findsOneWidget);
       expect(find.text('Connect wallet'), findsOneWidget);
-    } finally {
-      await _dispose(tester);
-    }
-  });
-
-  testWidgets('second system Back closes the Activity import-wallet screen',
-      (tester) async {
-    await _pump(tester, 1440, const _LocalHistoryTestShell());
-    try {
-      await _openImportWalletFromActivity(tester);
-      await _systemBack(tester);
-      await tester.pump();
-      expect(find.byType(DesktopConnectWalletScreen), findsOneWidget);
-      expect(find.text('Connect wallet'), findsOneWidget);
-
       await _systemBack(tester);
       await tester.pump();
 
       expect(find.byType(DesktopConnectWalletScreen), findsNothing);
       expect(find.byType(DesktopSubScreen), findsNothing);
-      expect(find.byType(_LocalHistoryTestShell), findsOneWidget);
     } finally {
       await _dispose(tester);
     }
@@ -896,7 +785,7 @@ void main() {
 
   testWidgets('system Back closes a hosted page with no step handler first',
       (tester) async {
-    await _pump(tester, 1440, const _LocalHistoryTestShell());
+    await _pumpDesktopShell(tester);
     try {
       final scope = tester.widget<DesktopShellScope>(
         find.byType(DesktopShellScope),
@@ -914,35 +803,98 @@ void main() {
       await tester.pump();
 
       expect(find.byKey(const Key('plain-hosted-page')), findsNothing);
-      expect(find.byType(_LocalHistoryTestShell), findsOneWidget);
+      expect(find.byType(DesktopShell), findsOneWidget);
     } finally {
       await _dispose(tester);
     }
   });
 
-  testWidgets('system Back preserves a hosted page while its guard consumes',
+  testWidgets('the pending group creation guard preserves the real shell page',
       (tester) async {
-    await _pump(tester, 1440, const _LocalHistoryTestShell());
+    final hub = _PendingCommunityHub();
+    await _pumpDesktopShell(tester, communityHub: hub);
     try {
-      final scope = tester.widget<DesktopShellScope>(
-        find.byType(DesktopShellScope),
+      CommunityGroupCreation.open(_desktopShellContext(tester));
+      await tester.pump();
+      await tester.enterText(
+          find.byKey(const ValueKey('community_group_name')), 'River group');
+      await tester.pump();
+      await tester.tap(find.byType(KubusButton).last);
+      await tester.pump();
+      expect(hub.requested, isTrue);
+      expect(find.byType(CommunityGroupCreation), findsOneWidget);
+
+      await _systemBack(tester);
+      await tester.pump();
+      expect(find.byType(CommunityGroupCreation), findsOneWidget);
+      expect(find.text('River group'), findsOneWidget);
+
+      final back = find.byTooltip('Back');
+      expect(back, findsOneWidget);
+      await tester.tap(back);
+      await tester.pump();
+      expect(find.byType(CommunityGroupCreation), findsOneWidget);
+    } finally {
+      await _dispose(tester);
+      if (!hub.creation.isCompleted) hub.creation.complete(null);
+    }
+  });
+
+  testWidgets(
+      'system Back uses the top wallet step and preserves the lower one',
+      (tester) async {
+    await _pumpDesktopShell(tester);
+    try {
+      await _openImportWalletFromActivity(tester);
+      await _openImportWalletFromActivity(tester);
+      expect(find.byType(DesktopConnectWalletScreen), findsOneWidget);
+
+      await _systemBack(tester);
+      await tester.pump();
+      expect(find.byType(DesktopConnectWalletScreen), findsOneWidget);
+      expect(find.text('Connect wallet'), findsOneWidget);
+
+      await _systemBack(tester);
+      await tester.pump();
+      expect(find.byType(DesktopConnectWalletScreen), findsOneWidget);
+      expect(find.text('Connect wallet'), findsNothing);
+      expect(find.text('Import wallet', findRichText: true), findsNWidgets(2));
+
+      await _systemBack(tester);
+      await tester.pump();
+      expect(find.byType(DesktopConnectWalletScreen), findsOneWidget);
+      expect(find.text('Connect wallet'), findsOneWidget);
+
+      await _systemBack(tester);
+      await tester.pump();
+      expect(find.byType(DesktopConnectWalletScreen), findsNothing);
+    } finally {
+      await _dispose(tester);
+    }
+  });
+
+  testWidgets('clearing shell pages removes their handlers and local history',
+      (tester) async {
+    await _pumpDesktopShell(tester);
+    try {
+      final route = ModalRoute.of(_desktopShellContext(tester))!;
+      await _openImportWalletFromActivity(tester);
+      await _openImportWalletFromActivity(tester);
+      expect(route.willHandlePopInternally, isTrue);
+
+      tester
+          .widget<DesktopShellScope>(find.byType(DesktopShellScope))
+          .navigateToRoute('/home');
+      await tester.pump();
+
+      expect(find.byType(DesktopSubScreen), findsNothing);
+      expect(route.willHandlePopInternally, isFalse);
+      expect(
+        tester
+            .widget<DesktopShellScope>(find.byType(DesktopShellScope))
+            .backHandlerCountForTesting,
+        0,
       );
-      scope.pushScreen(const _PendingGuardScreen());
-      await tester.pump();
-      expect(find.text('Request pending'), findsOneWidget);
-
-      await _systemBack(tester);
-      await tester.pump();
-      expect(find.text('Request pending'), findsOneWidget);
-
-      await tester.tap(find.byKey(const Key('complete-pending-request')));
-      await tester.pump();
-      expect(find.text('Request complete'), findsOneWidget);
-      await _systemBack(tester);
-      await tester.pump();
-
-      expect(find.text('Shell home'), findsOneWidget);
-      expect(find.byType(_PendingGuardScreen), findsNothing);
     } finally {
       await _dispose(tester);
     }
