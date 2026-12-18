@@ -10,6 +10,7 @@ import 'package:art_kubus/screens/community/post_detail_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
 import 'package:art_kubus/widgets/home/home_following_section.dart';
+import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -28,6 +29,8 @@ class _FollowingNavigatorObserver extends NavigatorObserver {
     if (route is MaterialPageRoute<dynamic>) latest = route;
   }
 }
+
+void _noop() {}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -119,39 +122,26 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  for (final (language, size, label) in [
-    ('en', const Size(1440, 900), 'Sign in'),
-    ('sl', const Size(390, 844), 'Prijava'),
+  for (final (language, size) in [
+    ('en', const Size(1440, 900)),
+    ('sl', const Size(390, 844)),
   ]) {
-    testWidgets('both guest actions open account sign-in in $language',
+    testWidgets('guest receives no Following shell in $language',
         (tester) async {
       await tester.binding.setSurfaceSize(size);
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      var communityOpens = 0;
       await pumpFollowing(
         tester,
         postStatus: HomeFollowingStatus.guest,
         eventStatus: HomeFollowingStatus.guest,
-        onCommunity: () => communityOpens++,
+        onCommunity: () {},
         onRetry: () {},
         locale: Locale(language),
       );
 
-      final actions = find.widgetWithText(TextButton, label);
-      expect(actions, findsNWidgets(2));
-      for (var index = 0; index < 2; index++) {
-        await tester.ensureVisible(actions.at(index));
-        await tester.tap(actions.at(index));
-        await tester.pumpAndSettle();
-        final destination = find.text('Sign-in route');
-        expect(destination, findsOneWidget);
-        final context = tester.element(destination);
-        expect(ModalRoute.of(context)!.settings.arguments,
-            {'redirectRoute': '/main'});
-        Navigator.of(context).pop();
-        await tester.pumpAndSettle();
-      }
-      expect(communityOpens, 0);
+      expect(find.byType(HomeFollowingSection), findsNothing);
+      expect(find.byType(CommunityPostCard), findsNothing);
+      expect(find.text('Sign-in route'), findsNothing);
       expect(tester.takeException(), isNull);
     });
   }
@@ -169,10 +159,13 @@ void main() {
       onRetry: () => retries++,
     );
 
-    expect(find.text('No posts from followed creators'), findsOneWidget);
-    expect(find.text('Following could not load'), findsOneWidget);
-    expect(find.text('Retry'), findsOneWidget);
-    await tester.tap(find.text('Retry'));
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(HomeFollowingContent)))!;
+    expect(find.text(l10n.desktopCommunityEmptyFollowingTitle), findsOneWidget);
+    expect(find.text(l10n.homeFollowedVenueEventsError), findsOneWidget);
+    expect(find.text(l10n.commonSomethingWentWrong), findsNothing);
+    expect(find.text(l10n.commonRetry), findsOneWidget);
+    await tester.tap(find.text(l10n.commonRetry));
     expect(retries, 1);
   });
 
@@ -186,12 +179,10 @@ void main() {
       onRetry: () {},
     );
 
-    expect(find.text('No posts from followed creators'), findsOneWidget);
-    expect(find.text('Events from institutions you follow'), findsOneWidget);
-    expect(
-      find.text('Institution events are not available right now.'),
-      findsOneWidget,
-    );
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(HomeFollowingContent)))!;
+    expect(find.text(l10n.desktopCommunityEmptyFollowingTitle), findsOneWidget);
+    expect(find.text(l10n.homeFollowedVenueEventsError), findsNothing);
     expect(find.text('Retry'), findsNothing);
     expect(find.text('Sign in'), findsNothing);
   });
@@ -291,6 +282,114 @@ void main() {
     expect(communityOpens, 0);
   });
 
+  testWidgets('account revocation removes both rendered private feeds',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final api = BackendApiService();
+    final provider = HomeFollowingProvider(api: api);
+    addTearDown(() {
+      provider.dispose();
+      api
+        ..setAuthTokenForTesting(null)
+        ..setHttpClient(http.Client());
+    });
+    var postCursorReads = 0;
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/community/posts/following') {
+        if (request.url.queryParameters['cursor'] == null) {
+          return http.Response(
+              jsonEncode({
+                'success': true,
+                'data': [
+                  {
+                    'id': 'private-post',
+                    'content': 'Revoked private post',
+                    'createdAt': '2026-12-10T07:00:00Z',
+                    'author': {
+                      'userId': 'viewer',
+                      'displayName': 'Private author',
+                    },
+                  }
+                ],
+                'pagination': {'nextCursor': 'posts-next'},
+              }),
+              200);
+        }
+        postCursorReads++;
+        return http.Response(
+            '{"success":false,"errorCode":"ACCOUNT_INACTIVE"}', 403);
+      }
+      return http.Response(
+          jsonEncode({
+            'success': true,
+            'events': [
+              {
+                'id': 'private-event',
+                'title': 'Revoked private event',
+                'startsAt': '2030-01-10T14:00:00Z',
+                'timeZone': 'Europe/Ljubljana',
+                'scheduleStatus': 'scheduled',
+                'venue': {'id': 'venue', 'name': 'Private venue'},
+                'organizers': [],
+                'followedInstitutionIds': ['venue'],
+              }
+            ],
+            'pagination': {'nextCursor': null},
+          }),
+          200);
+    }));
+
+    await tester.runAsync(() async {
+      final ready = Completer<void>();
+      void listener() {
+        if (!ready.isCompleted &&
+            provider.posts.status == HomeFollowingStatus.ready &&
+            provider.events.status == HomeFollowingStatus.ready) {
+          ready.complete();
+        }
+      }
+
+      provider.addListener(listener);
+      api.setAuthTokenForTesting(
+          AccountSessionFixture.jwt(accountId: 'viewer'));
+      provider.initialize();
+      try {
+        await ready.future.timeout(const Duration(seconds: 3));
+      } finally {
+        provider.removeListener(listener);
+      }
+    });
+
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<HomeFollowingProvider>.value(value: provider),
+        ChangeNotifierProvider(create: (_) => ThemeProvider()),
+        ChangeNotifierProvider(create: (_) => CommunitySubjectProvider()),
+      ],
+      child: MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const Scaffold(
+            body: SingleChildScrollView(
+                child: HomeFollowingSection(onOpenCommunity: _noop))),
+      ),
+    ));
+    await tester.pump();
+    expect(find.text('Revoked private post'), findsOneWidget);
+    expect(find.text('Revoked private event'), findsOneWidget);
+
+    await tester.runAsync(provider.loadMorePosts);
+    await tester.pump();
+
+    expect(postCursorReads, 1);
+    expect(provider.posts.items, isEmpty);
+    expect(provider.events.items, isEmpty);
+    expect(provider.posts.status, HomeFollowingStatus.failure);
+    expect(provider.events.status, HomeFollowingStatus.failure);
+    expect(find.text('Revoked private post'), findsNothing);
+    expect(find.text('Revoked private event'), findsNothing);
+  });
+
   for (final (width, community) in [(390.0, false), (1440.0, true)]) {
     testWidgets('a $width Following surface selects a real calendar group',
         (tester) async {
@@ -333,6 +432,11 @@ void main() {
                   event('midnight', 'Local midnight', '2030-12-17T23:30:00Z'),
                   event('date-only', 'Date without time', '2030-12-19'),
                 ],
+                if (period == 'ongoing')
+                  event(
+                      'ongoing', 'Ongoing exhibition', '2030-12-17T23:30:00Z'),
+                if (period == 'past')
+                  event('past', 'Past exhibition', '2030-12-01T10:00:00Z'),
               ]
             else
               'data': [],
@@ -390,10 +494,40 @@ void main() {
       final time = MaterialLocalizations.of(context).formatTimeOfDay(
           const TimeOfDay(hour: 0, minute: 30),
           alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context));
-      expect(find.text('18'), findsOneWidget);
-      expect(find.text('$time · Gallery venue'), findsOneWidget);
+      final midnightRow = tester.widget<HomeRow>(find.ancestor(
+          of: find.byKey(const ValueKey<String>('entry:midnight')),
+          matching: find.byType(HomeRow)));
+      expect(
+          midnightRow.entry.detail,
+          contains(MaterialLocalizations.of(context)
+              .formatShortDate(DateTime(2030, 12, 18))));
+      expect(midnightRow.entry.detail, contains(time));
+      expect(midnightRow.entry.detail, contains('Gallery venue'));
       expect(find.text('Date without time'), findsOneWidget);
-      expect(find.text('Gallery venue'), findsOneWidget);
+      final dateOnlyRow = tester.widget<HomeRow>(find.ancestor(
+          of: find.byKey(const ValueKey<String>('entry:date-only')),
+          matching: find.byType(HomeRow)));
+      expect(dateOnlyRow.entry.detail, contains('Gallery venue'));
+      expect(dateOnlyRow.entry.detail, isNot(contains('AM')));
+      final l10n = AppLocalizations.of(tester.element(community
+          ? find.byType(FollowedInstitutionEventsFeed)
+          : find.byType(HomeFollowingSection)))!;
+
+      await tester.tap(selector);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.homeBoardNow).last);
+      await tester.pumpAndSettle();
+      expect(reads, ['thisWeek', 'closing', 'ongoing']);
+      expect(find.text('Ongoing exhibition'), findsOneWidget);
+      expect(find.text('Local midnight'), findsNothing);
+
+      await tester.tap(selector);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.homeBoardPast).last);
+      await tester.pumpAndSettle();
+      expect(reads, ['thisWeek', 'closing', 'ongoing', 'past']);
+      expect(find.text('Past exhibition'), findsOneWidget);
+      expect(find.text('Ongoing exhibition'), findsNothing);
     });
   }
 }

@@ -26,7 +26,10 @@ CommunityComposerPickedMedia _video(String name) =>
       kind: CommunityComposerMediaKind.video,
     );
 
-Future<String> _uploadByName(CommunityComposerMediaItem item) async =>
+Future<String> _uploadByName(
+  CommunityComposerMediaItem item,
+  bool Function() isCurrentSession,
+) async =>
     '/uploads/${item.name}';
 
 void main() {
@@ -80,7 +83,7 @@ void main() {
 
       await expectLater(
         controller.publish<void>(
-          upload: (item) async {
+          upload: (item, _) async {
             uploaded.add(item.name);
             return '/uploads/${item.name}';
           },
@@ -107,7 +110,10 @@ void main() {
       var failFirstAttempt = true;
       final attempts = <String>[];
 
-      Future<String> flakyUpload(CommunityComposerMediaItem item) async {
+      Future<String> flakyUpload(
+        CommunityComposerMediaItem item,
+        bool Function() isCurrentSession,
+      ) async {
         attempts.add(item.name);
         if (item.name == 'b.mp4' && failFirstAttempt) {
           throw StateError('network');

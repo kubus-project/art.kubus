@@ -11,14 +11,16 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
   Future<bool> _ensureCanCompose(
     CommunityComposeIntent intent, {
     String? actionLabel,
-  }) {
+  }) async {
     final l10n = AppLocalizations.of(context)!;
-    return ensureCommunityComposeAccess(
+    final fence = CommunitySessionFence(context.read<CommunityHubProvider>());
+    final allowed = await ensureCommunityComposeAccess(
       context,
       intent: intent,
       actionLabel: actionLabel ?? l10n.communityComposeAuthAction,
       sourceScreen: 'community_screen',
     );
+    return allowed && mounted && fence.isCurrent;
   }
 
   Future<void> _openComposeIntent(CommunityComposeIntent intent) {
@@ -73,7 +75,7 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
         !mounted) {
       return;
     }
-    _showCreateGroupSheet();
+    CommunityGroupCreation.open(context);
   }
 
   Future<void> _handleReviewFabPressed() async {
@@ -85,43 +87,7 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
 
   // Navigation and interaction methods
   Future<void> _showNotifications() async {
-    final activityProvider = context.read<RecentActivityProvider>();
-    final notificationProvider = context.read<NotificationProvider>();
-
-    if (activityProvider.initialized) {
-      await activityProvider.refresh(force: true);
-    } else {
-      await activityProvider.initialize(force: true);
-    }
-
-    if (!mounted) return;
-
-    // Clear bell unread count when opening notifications.
-    _applyState(() {
-      _bellUnreadCount = 0;
-    });
-
-    await showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (sheetContext) {
-        return ChangeNotifierProvider.value(
-          value: activityProvider,
-          child: KubusNotificationsSheet(
-            unreadOnly: false,
-            onNotificationSelected: (activity) async {
-              Navigator.of(sheetContext).pop();
-              await ActivityNavigation.open(context, activity);
-            },
-          ),
-        );
-      },
-    );
-
-    if (!mounted) return;
-    await notificationProvider.markViewed();
-    activityProvider.markAllNotificationsReadLocally();
+    openHomeUpdates(context);
   }
 
   void _createNewPost({
@@ -153,6 +119,7 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
     final tagController = _composerTagController!;
     final mentionController = _composerMentionController!;
 
+    final composerFence = CommunitySessionFence(hub);
     final sheetFuture = showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
@@ -313,6 +280,7 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
     );
 
     sheetFuture.whenComplete(() {
+      if (!composerFence.isCurrent) return;
       // Don't dispose controllers here - they're class-level and will be
       // disposed when a new composer opens or in State.dispose()
       hub.resetDraft();
@@ -328,6 +296,9 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
 
   Future<void> _closeComposer(BuildContext sheetContext) async {
     if (_isPostingNew) return;
+    final fence = CommunitySessionFence(
+      context.read<CommunityHubProvider>(),
+    );
     if (_newPostController.text.trim().isNotEmpty ||
         _composerMedia.isNotEmpty) {
       final l10n = AppLocalizations.of(sheetContext)!;
@@ -350,9 +321,13 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
           ],
         ),
       );
-      if (discard != true || !sheetContext.mounted) return;
+      if (discard != true || !sheetContext.mounted || !fence.isCurrent) {
+        return;
+      }
     }
-    if (sheetContext.mounted) Navigator.of(sheetContext).pop();
+    if (sheetContext.mounted && fence.isCurrent) {
+      Navigator.of(sheetContext).pop();
+    }
   }
 
   Widget _buildComposerHeader(BuildContext sheetContext) {
@@ -422,8 +397,9 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
           .communityComposerMediaLimitReached(_composerMedia.maxItems));
       return;
     }
+    final fence = CommunitySessionFence(context.read<CommunityHubProvider>());
     final picked = await pickCommunityComposerPhotos(limit: remaining);
-    if (picked.isEmpty || !mounted) return;
+    if (picked.isEmpty || !mounted || !fence.isCurrent) return;
     final added = _composerMedia.add(picked);
     setModalState(() {});
     final trimmed = communityComposerTrimmedMessage(
@@ -441,8 +417,9 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
           .communityComposerMediaLimitReached(_composerMedia.maxItems));
       return;
     }
+    final fence = CommunitySessionFence(context.read<CommunityHubProvider>());
     final picked = await pickCommunityComposerVideo();
-    if (picked == null || !mounted) return;
+    if (picked == null || !mounted || !fence.isCurrent) return;
     _composerMedia.add(<CommunityComposerPickedMedia>[picked]);
     setModalState(() {});
   }
@@ -478,8 +455,9 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
     final animationTheme = context.animationTheme;
     return CommunityComposerAttachmentCard(
       onTap: () async {
+        final fence = CommunitySessionFence(hub);
         final selection = await _showGroupPicker();
-        if (selection != null) {
+        if (selection != null && fence.isCurrent) {
           hub.setDraftGroup(selection);
         }
       },
@@ -545,9 +523,10 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
     final imageUrl = previewValue?.imageUrl;
     return CommunityComposerAttachmentCard(
       onTap: () async {
+        final fence = CommunitySessionFence(hub);
         final selection = await CommunitySubjectPicker.pick(context,
             initialType: draft.subjectType);
-        if (selection == null) return;
+        if (selection == null || !fence.isCurrent) return;
         if (selection.cleared) {
           hub.setDraftSubject();
           hub.setDraftArtwork(null);

@@ -9,6 +9,7 @@ import 'package:art_kubus/widgets/common/kubus_atmosphere.dart';
 import 'package:art_kubus/widgets/common/kubus_meter_bar.dart';
 import 'package:art_kubus/widgets/common/kubus_stat_card.dart';
 import 'package:flutter/material.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:provider/provider.dart';
 
 class AchievementsPage extends StatefulWidget {
@@ -93,21 +94,24 @@ class _AchievementsPageState extends State<AchievementsPage> {
     // the list itself stays calm.
     return Scaffold(
       backgroundColor: roles.ground,
-      appBar: AppBar(
-        backgroundColor: roles.ground,
-        elevation: 0,
-        surfaceTintColor: Colors.transparent,
-        scrolledUnderElevation: 0,
-        shape: Border(
-          bottom: BorderSide(color: roles.rule, width: KubusSizes.hairline),
-        ),
-        title: Text(
-          l10n.userProfileAchievementsTitle,
-          style: KubusTextStyles.mobileAppBarTitle.copyWith(
-            color: roles.foreground,
-          ),
-        ),
-      ),
+      appBar: DesktopPagePresentation.maybeOf(context) != null
+          ? null
+          : AppBar(
+              backgroundColor: roles.ground,
+              elevation: 0,
+              surfaceTintColor: Colors.transparent,
+              scrolledUnderElevation: 0,
+              shape: Border(
+                bottom:
+                    BorderSide(color: roles.rule, width: KubusSizes.hairline),
+              ),
+              title: Text(
+                l10n.userProfileAchievementsTitle,
+                style: KubusTextStyles.mobileAppBarTitle.copyWith(
+                  color: roles.foreground,
+                ),
+              ),
+            ),
       body: RefreshIndicator(
         onRefresh: _refreshAchievements,
         child: Align(

@@ -1,0 +1,239 @@
+import 'dart:convert';
+
+import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/widgets/home/home_stories.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../support/account_session_fixture.dart';
+
+http.Response jsonResponse(Object body, [int status = 200]) => http.Response(
+      jsonEncode(body),
+      status,
+      headers: const {'content-type': 'application/json'},
+    );
+
+Map<String, dynamic> event(int index) => {
+      'id': 'event-$index',
+      'title': 'Event $index',
+      'status': 'published',
+      'scheduleStatus': 'scheduled',
+      'timeZone': 'Europe/Ljubljana',
+      'startsAt': '2099-01-01T10:00',
+    };
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late BackendApiService api;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    AccountSessionFixture.end();
+    api = BackendApiService();
+  });
+
+  tearDown(() {
+    AccountSessionFixture.end();
+    api.setHttpClient(createPlatformHttpClient());
+  });
+
+  test('Home reads every event page through the stated bound', () async {
+    final eventOffsets = <String>[];
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/events') {
+        final offset = request.url.queryParameters['offset']!;
+        eventOffsets.add(offset);
+        final rows = offset == '0' ? List.generate(100, event) : [event(100)];
+        return jsonResponse({
+          'success': true,
+          'data': {'events': rows}
+        });
+      }
+      if (request.url.path == '/api/community/posts') {
+        return jsonResponse({'success': true, 'data': []});
+      }
+      return jsonResponse({'success': true, 'data': []});
+    }));
+
+    final stories =
+        HomeStories(signedIn: false, wallet: '', backendApiService: api);
+    final page = await stories.events;
+
+    expect(page.rows, hasLength(101));
+    expect(page.hasMore, isFalse);
+    expect(eventOffsets, ['0', '100']);
+  });
+
+  test(
+      'HomeStories keeps people pages and leaves private following feeds to their owner',
+      () async {
+    final followOffsets = <String>[];
+    final privateFeedRequests = <http.Request>[];
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/community/following/wallet-a') {
+        followOffsets.add(request.url.queryParameters['offset']!);
+        final start = request.url.queryParameters['offset'] == '0' ? 0 : 200;
+        final count = start == 0 ? 200 : 1;
+        return jsonResponse({
+          'success': true,
+          'data': List.generate(
+              count,
+              (index) => {
+                    'userId': 'followed-${start + index}',
+                    'displayName': 'Followed ${start + index}',
+                  }),
+        });
+      }
+      if (request.url.path == '/api/community/posts/following') {
+        privateFeedRequests.add(request);
+        return jsonResponse({'success': true, 'data': []});
+      }
+      if (request.url.path == '/api/institutions/following/events') {
+        privateFeedRequests.add(request);
+        return jsonResponse({'success': true, 'events': []});
+      }
+      if (request.url.path == '/api/community/posts') {
+        return jsonResponse({'success': true, 'data': []});
+      }
+      return jsonResponse({'success': true, 'data': []});
+    }));
+
+    AccountSessionFixture.start(accountId: 'account-a', wallet: 'wallet-a');
+    final walletStories =
+        HomeStories(signedIn: true, wallet: 'wallet-a', backendApiService: api);
+    final walletPage = await walletStories.people;
+    expect(walletPage.rows, hasLength(201));
+    expect(walletPage.hasMore, isFalse);
+    expect(followOffsets, ['0', '200']);
+
+    AccountSessionFixture.start(accountId: 'walletless-account');
+    final walletlessStories =
+        HomeStories(signedIn: true, wallet: '', backendApiService: api);
+    expect((await walletlessStories.people).rows, isEmpty);
+
+    expect(privateFeedRequests, isEmpty);
+  });
+
+  test('the public programme omits events delegated to Following', () async {
+    AccountSessionFixture.start(accountId: 'viewer');
+    var privateEventReads = 0;
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/institutions/following/events') {
+        privateEventReads++;
+        return jsonResponse({'success': true, 'events': []});
+      }
+      if (request.url.path == '/api/events') {
+        return jsonResponse({
+          'success': true,
+          'data': {
+            'events': [event(1), event(3)]
+          }
+        });
+      }
+      return jsonResponse({
+        'success': true,
+        'data': [],
+        'pagination': {'nextCursor': null}
+      });
+    }));
+    final stories =
+        HomeStories(signedIn: true, wallet: '', backendApiService: api);
+    final page = await stories.events;
+    expect(page.rows.map((e) => e.id), ['event-1', 'event-3']);
+    expect(privateEventReads, 0);
+  });
+
+  test('a public event error never falls back to private Following reads',
+      () async {
+    AccountSessionFixture.start(accountId: 'viewer');
+    var privateEventReads = 0;
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/institutions/following/events') {
+        privateEventReads++;
+        return jsonResponse({'success': true, 'events': []});
+      }
+      if (request.url.path == '/api/events') {
+        return jsonResponse({'success': false}, 404);
+      }
+      return jsonResponse({
+        'success': true,
+        'data': [],
+        'pagination': {'nextCursor': null}
+      });
+    }));
+    final stories =
+        HomeStories(signedIn: true, wallet: '', backendApiService: api);
+    await expectLater(stories.events, throwsA(anything));
+    expect(privateEventReads, 0);
+  });
+
+  testWidgets('a failed Home programme read shows a part retry',
+      (tester) async {
+    var eventReads = 0;
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/events') {
+        eventReads++;
+        if (eventReads == 1) {
+          return jsonResponse({'success': false, 'error': 'unavailable'}, 404);
+        }
+        return jsonResponse({
+          'success': true,
+          'data': {
+            'events': [
+              {
+                'id': 'retried-event',
+                'title': 'Retried event',
+                'status': 'published',
+                'scheduleStatus': 'scheduled',
+                'timeZone': 'Europe/Ljubljana',
+                // An offset-free runner clock can be yesterday in Ljubljana.
+                'startsAt': DateTime.now().toUtc().toIso8601String(),
+              }
+            ]
+          }
+        });
+      }
+      return jsonResponse({'success': true, 'data': []});
+    }));
+
+    final stories =
+        HomeStories(signedIn: false, wallet: '', backendApiService: api);
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: StatefulBuilder(
+            builder: (context, setState) => HomeProgrammeChapter(
+              stories,
+              const [],
+              () {
+                stories.retryEvents();
+                setState(() {});
+              },
+              (_) {},
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(HomeProgrammeChapter)))!;
+
+    expect(find.text(l10n.commonSomethingWentWrong), findsOneWidget);
+    expect(find.text(l10n.commonRetry), findsOneWidget);
+    expect(eventReads, 1);
+
+    await tester.tap(find.text(l10n.commonRetry));
+    await tester.pumpAndSettle();
+
+    expect(eventReads, 2);
+    expect(find.text('Retried event'), findsOneWidget);
+  });
+}

@@ -1,10 +1,18 @@
+import 'package:art_kubus/models/promotion.dart';
+import 'package:art_kubus/widgets/common/programme_cover_fallback.dart';
+import 'package:art_kubus/providers/promotion_provider.dart';
 import 'package:art_kubus/l10n/app_localizations_en.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/stats_provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_home_screen.dart';
 import 'package:art_kubus/screens/home_screen.dart';
-import 'package:art_kubus/widgets/artist_badge.dart';
 import 'package:art_kubus/widgets/home/home_following_section.dart';
+import 'package:art_kubus/widgets/home/home_flow.dart';
+import 'package:art_kubus/widgets/home/home_search.dart';
+import 'package:art_kubus/widgets/home/home_parts.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/config/config.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -13,6 +21,24 @@ import '../../support/forced_sign_out_fixture.dart';
 import '../../support/product_surface_harness.dart';
 import '../../support/product_v5_qa_fixtures.dart';
 import 'identity_test_wallets.dart';
+
+class _Rails extends PromotionProvider {
+  @override
+  List<HomeRail> homeRails = [];
+  @override
+  bool featuredLoading = true;
+  @override
+  String? error;
+  int loads = 0;
+  @override
+  Future<void> loadHomeRails({String locale = 'en', bool force = false}) async {
+    if (force) {
+      loads++;
+    }
+  }
+
+  void update() => notifyListeners();
+}
 
 /// Home shows the account (artist badge, wallet chip, "Your stats", the
 /// artist-shaped layout) only while a session is live. After a forced sign-out
@@ -26,7 +52,7 @@ void main() {
 
   // The chip prints a shortened copy of the address, so the copy button is the
   // stable marker for "the wallet address is shown as identity".
-  final copyChip = find.byIcon(Icons.copy_rounded);
+  final copyChip = find.byType(HomeWallet);
 
   Future<ProfileProvider?> pumpHome(
     WidgetTester tester, {
@@ -75,42 +101,126 @@ void main() {
     return held;
   }
 
-  double dy(Finder finder) => finder.evaluate().isEmpty
-      ? double.nan
-      : (finder.evaluate().first.renderObject! as RenderBox)
-          .localToGlobal(Offset.zero)
-          .dy;
-
+  testWidgets(
+      'ranked rails keep loading, retry, no results and promotion disclosure separate',
+      (tester) async {
+    final p = _Rails();
+    final prior = FlutterError.onError;
+    final errors = await pumpProductSurface(tester,
+        child: const HomeScreen(),
+        size: const Size(390, 5000),
+        extraProviders: [
+          ChangeNotifierProvider<PromotionProvider>.value(value: p)
+        ]);
+    FlutterError.onError = prior;
+    expect(errors, isEmpty);
+    HomeMessage status() => tester.widget<HomeMessage>(find.descendant(
+        of: find.byKey(const ValueKey('status')),
+        matching: find.byType(HomeMessage)));
+    expect(status().text, l10n.commonLoading);
+    p.featuredLoading = false;
+    p.error = 'test unavailable';
+    p.update();
+    await tester.pump();
+    expect(status().text, l10n.homeRailsUnavailableDescription);
+    status().retry!();
+    expect(p.loads, 1);
+    p.error = null;
+    p.update();
+    await tester.pump();
+    expect(status().text, l10n.homeRailsWarmingDescription);
+    p.homeRails = [
+      for (final kind in PromotionEntityType.values)
+        HomeRail(entityType: kind, rail: kind.name, label: kind.name, items: [
+          HomeRailItem(
+              id: kind.name,
+              entityType: kind,
+              title: 'Example ${kind.name}',
+              stats: const {},
+              promotion: PromotionMetadata(
+                  isPromoted: kind == PromotionEntityType.institution),
+              raw: const {})
+        ])
+    ];
+    p.update();
+    await tester.pump();
+    expect(find.byKey(const ValueKey('status')), findsNothing);
+    expect(find.textContaining(l10n.markerBadgePromoted), findsOneWidget);
+    for (final kind in PromotionEntityType.values) {
+      expect(find.text('Example ${kind.name}'), findsOneWidget);
+    }
+    expect(
+        tester
+            .widgetList<ProgrammeCoverFallback>(
+                find.byType(ProgrammeCoverFallback))
+            .map((cover) => cover.kind),
+        unorderedEquals(ProgrammeCoverKind.values));
+    expect(tester.takeException(), isNull);
+  });
+  for (final width in [320.0, 390.0, 820.0]) {
+    for (final scale in [1.0, 2.0]) {
+      testWidgets(
+          'reduced motion Home opens search and reaches arrange at $width / $scale',
+          (tester) async {
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(disableAnimations: true);
+        addTearDown(
+            tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+        final prior = FlutterError.onError;
+        final errors = await pumpProductSurface(tester,
+            child: const HomeScreen(),
+            locale: const Locale('sl'),
+            size: Size(width, 760),
+            textScale: scale);
+        FlutterError.onError = prior;
+        expect(errors, isEmpty);
+        final l = AppLocalizations.of(tester.element(find.byType(HomeFlow)))!;
+        await tester.tap(find.byWidgetPredicate(
+            (w) => w is HomeSquare && w.icon == KubusGlyph.search));
+        await tester.pump();
+        expect(find.byType(HomeSearch), findsOneWidget);
+        await tester.tap(find.byWidgetPredicate(
+            (w) => w is HomeSquare && w.icon == KubusGlyph.back));
+        await tester.pump();
+        final arrange = find.text(l.homeBoardArrange);
+        await tester.scrollUntilVisible(arrange, 360,
+            scrollable: find
+                .descendant(
+                    of: find.byType(HomeFlow),
+                    matching: find.byType(Scrollable))
+                .first);
+        await tester.pumpAndSettle();
+        expect(arrange.hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
   for (final desktop in const [false, true]) {
     final name = desktop ? 'desktop home' : 'mobile home';
     final leak = desktop ? 'L7/L8/L10/L11b' : 'L5/L6/L9/L11a';
-
     group('$name ($leak)', () {
-      final statsTitle =
-          desktop ? l10n.desktopHomeYourActivityTitle : l10n.homeYourStatsTitle;
-
       testWidgets('with a live session shows the artist account',
           (tester) async {
         final stats = RecordingStatsProvider();
         await pumpHome(tester, desktop: desktop, signedIn: true, stats: stats);
-        expect(find.byType(ArtistBadge), findsWidgets, reason: 'artist badge');
-        expect(copyChip, findsWidgets, reason: 'wallet chip');
-        expect(find.text(l10n.homeNoStatsAvailableTitle), findsNothing);
+        expect(find.byWidgetPredicate((w) => w is HomeHeader && w.role != null),
+            findsWidgets,
+            reason: 'artist badge');
+        expect(copyChip, AppConfig.enableWeb3 ? findsWidgets : findsNothing,
+            reason: 'wallet chip');
+        expect(find.text(l10n.homeNoStatsAvailableDescription), findsNothing);
+        expect(find.byType(HomeFollowingSection), findsOneWidget,
+            reason: 'phone and desktop Home share the provider-backed section');
         expect(stats.requestedEntityIds, contains(qaOwner().walletAddress),
             reason: 'the signed-in wallet is queried for its stats');
-        // Boards 012/049 keep recent activity before numbers. Discovery and
-        // Follow still come before the role's working controls.
-        expect(dy(find.byType(HomeFollowingSection)),
-            lessThan(dy(find.text(statsTitle))));
-        if (!desktop) {
-          expect(dy(find.text(l10n.homeRecentActivityTitle)),
-              lessThan(dy(find.text(statsTitle))));
-        }
-        expect(
-          dy(find.text(statsTitle)),
-          lessThan(dy(find.text(l10n.homeQuickActionsTitle))),
-          reason: 'an artist reaches their working stats before quick actions',
-        );
+        final sections = tester
+            .widget<HomeFlow>(find.byType(HomeFlow))
+            .sections
+            .map((s) => s.id)
+            .toList();
+        expect(sections, containsAllInOrder(['following', 'you', 'quick']),
+            reason:
+                'Following, account metrics and working actions keep order');
       });
 
       testWidgets('a live institution keeps its working stats ahead of actions',
@@ -119,17 +229,24 @@ void main() {
         await pumpHome(tester,
             desktop: desktop, signedIn: true, institution: true, stats: stats);
         expect(stats.requestedEntityIds, contains(qaOwner().walletAddress));
-        expect(dy(find.byType(HomeFollowingSection)),
-            lessThan(dy(find.text(statsTitle))));
-        expect(dy(find.text(statsTitle)),
-            lessThan(dy(find.text(l10n.homeQuickActionsTitle))));
+        final sections = tester
+            .widget<HomeFlow>(find.byType(HomeFlow))
+            .sections
+            .map((s) => s.id)
+            .toList();
+        expect(sections, containsAllInOrder(['following', 'you', 'quick']),
+            reason:
+                'Following, account metrics and working actions keep order');
       });
 
       testWidgets('after a forced sign-out shows no artist badge',
           (tester) async {
         final held = await pumpHome(tester, desktop: desktop, signedIn: false);
         expect(held!.isSignedIn, isFalse);
-        expect(find.byType(ArtistBadge), findsNothing);
+        expect(find.byType(HomeFollowingSection), findsNothing,
+            reason: 'guests have no private Following shell');
+        expect(find.byWidgetPredicate((w) => w is HomeHeader && w.role != null),
+            findsNothing);
       });
 
       testWidgets('after a forced sign-out shows no wallet address chip',
@@ -145,18 +262,18 @@ void main() {
         await pumpHome(tester, desktop: desktop, signedIn: false, stats: stats);
         expect(stats.requestedEntityIds, isNot(contains(forcedSignOutWallet)));
         if (!desktop) {
-          expect(find.text(l10n.homeNoStatsAvailableTitle), findsOneWidget);
+          expect(
+              find.text(l10n.homeNoStatsAvailableDescription), findsOneWidget);
         }
       });
 
       testWidgets('after a forced sign-out keeps the guest layout order',
           (tester) async {
         await pumpHome(tester, desktop: desktop, signedIn: false);
-        expect(
-          dy(find.text(statsTitle)),
-          greaterThan(dy(find.text(l10n.homeQuickActionsTitle))),
-          reason: 'a role-shaped layout needs a live account',
-        );
+        final sections =
+            tester.widget<HomeFlow>(find.byType(HomeFlow)).sections;
+        expect(sections.map((e) => e.id).take(4),
+            containsAllInOrder(['programme', 'near', 'follow']));
       });
     });
   }

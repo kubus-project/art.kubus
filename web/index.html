@@ -13,6 +13,9 @@
     the `--base-href` argument provided to `flutter build`.
   -->
   <base href="$FLUTTER_BASE_HREF">
+  <!-- Start the app download while the Flutter loader initializes. Execution
+       still belongs to the loader. Public entity HTML has its own takeover. -->
+  <link rel="preload" href="main.dart.js" as="script">
   <link rel="stylesheet" href="family/tokens-member-colours.css">
   <script type="module" src="family/app-cursor.js"></script>
 
@@ -25,8 +28,7 @@
   <!-- Patched by CI/deploy from KUBUS_GOOGLE_WEB_CLIENT_ID when provided. -->
   <meta name="google-signin-client_id" content="623807687386-b08lhv474n1li9kkaasq46sag1s8gjcp.apps.googleusercontent.com">
 
-  <!-- Google Identity Services (Sign in with Google). -->
-  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <!-- google_sign_in_web loads the SDK once, including on slow connections. -->
 
   <script src="/takeover_capability.js"></script>
 
@@ -238,7 +240,7 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 
   <!-- Favicon -->
-  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
   <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48.png">
   <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
 

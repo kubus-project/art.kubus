@@ -7,7 +7,6 @@ import 'package:art_kubus/features/map/shared/map_passive_chrome_visibility.dart
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/utils/kubus_map_tokens.dart';
-import 'package:art_kubus/widgets/common/kubus_glass_chip.dart';
 import 'package:art_kubus/widgets/common/kubus_marker_overlay_card.dart';
 import 'package:art_kubus/widgets/map/controls/kubus_map_primary_controls.dart';
 import 'package:art_kubus/widgets/map/filters/kubus_map_marker_layer_chips.dart';
@@ -16,7 +15,41 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../support/qa_font_loader.dart';
+
 void main() {
+  testWidgets(
+      'a new selection cannot reattach the departing card to its anchor',
+      (tester) async {
+    final anchor = ValueNotifier<Offset?>(const Offset(450, 260));
+    addTearDown(anchor.dispose);
+    Future<void> show(String id) => tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+              body: Stack(children: [
+            KubusMapMarkerOverlayShell.build(
+              isVisible: true,
+              anchorListenable: anchor,
+              contentKey: ValueKey(id),
+              onDismiss: () {},
+              placementStrategy: KubusMarkerOverlayPlacementStrategy.anchored,
+              widthResolver: (_, __) => 240,
+              maxHeightResolver: (_, __) => 180,
+              heightResolver: (_, __, ___) => 180,
+              cardBuilder: (_, __) => Text(id),
+            )
+          ])),
+        ));
+    await show('first');
+    await tester.pumpAndSettle();
+    expect(find.text('first'), findsOneWidget);
+    anchor.value = null;
+    await show('second');
+    anchor.value = const Offset(310, 210);
+    await tester.pump(const Duration(milliseconds: 24));
+    expect(find.text('second'), findsOneWidget);
+    expect(find.text('first'), findsNothing);
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   for (final (mode, size, point, panel) in [
@@ -35,6 +68,7 @@ void main() {
   ]) {
     testWidgets('lifted ${mode.name} cover intercepts only its painted area',
         (tester) async {
+      await tester.runAsync(QaFontLoader.ensureLoaded);
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = size;
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -46,7 +80,8 @@ void main() {
       var detailsTaps = 0;
       final marker = ArtMarker(
         id: 'hit-area-marker',
-        name: 'Selected artwork',
+        // The lifted composition requires a title that fits beside the cover.
+        name: 'Cyanometer',
         description: 'Public artwork description.',
         position: const LatLng(46.0569, 14.5058),
         type: ArtMarkerType.artwork,
@@ -286,6 +321,7 @@ void main() {
                     Positioned(
                       left: 16,
                       top: 16,
+                      width: 348,
                       child: KubusMapMarkerLayerChips(
                         l10n: l10n,
                         visibility: <ArtMarkerType, bool>{
@@ -336,7 +372,7 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byType(KubusGlassChip).first);
+      await tester.tap(find.byKey(const ValueKey('map_filter_artwork')));
       await tester.pump();
       await tester.tap(
         find.byKey(const ValueKey<String>('create_marker_control')),

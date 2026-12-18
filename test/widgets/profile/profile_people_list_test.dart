@@ -1,8 +1,14 @@
+import 'dart:async';
+
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/providers/community_hub_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
+import 'package:art_kubus/services/account_identity.dart';
+import 'package:art_kubus/services/user_service.dart';
 import 'package:art_kubus/widgets/profile/profile_people_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 
 const _ana = ProfilePersonEntry(
   wallet: 'AnaWallet1111111111111111111111111111111111',
@@ -40,18 +46,28 @@ Future<void> _pump(
   Locale locale = const Locale('en'),
   Size size = const Size(390, 700),
   double textScale = 1.0,
+  CommunityHubProvider? owner,
+  bool provideHub = true,
+  Future<UserFollowMutationResult> Function(
+    ProfilePersonEntry entry,
+    bool shouldFollow,
+  )? followMutation,
 }) async {
+  final hub = owner ?? (provideHub ? CommunityHubProvider() : null);
+  if (hub != null) addTearDown(hub.dispose);
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(MaterialApp(
+  final app = MaterialApp(
     locale: locale,
     localizationsDelegates: AppLocalizations.localizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
     theme: ThemeProvider().lightTheme,
     home: MediaQuery(
-      data:
-          MediaQueryData(size: size, textScaler: TextScaler.linear(textScale)),
+      data: MediaQueryData(
+        size: size,
+        textScaler: TextScaler.linear(textScale),
+      ),
       child: Scaffold(
         body: ProfilePeopleList(
           entries: entries,
@@ -63,15 +79,181 @@ Future<void> _pump(
           emptyDescription: 'People who follow this profile appear here.',
           viewerWallet: viewerWallet,
           viewerFollowingLoader: loader ?? () async => null,
+          viewerFollowMutation: followMutation,
         ),
       ),
     ),
-  ));
+  );
+  await tester.pumpWidget(
+    hub == null
+        ? app
+        : ChangeNotifierProvider<CommunityHubProvider>.value(
+            value: hub,
+            child: app,
+          ),
+  );
   await tester.pump();
   await tester.pump();
 }
 
+Future<void> _waitForStart(
+  WidgetTester tester,
+  Completer<void> started,
+) async {
+  await tester.runAsync(
+    () => started.future.timeout(const Duration(seconds: 3)),
+  );
+}
+
 void main() {
+  testWidgets('a late following read is discarded after account reset',
+      (tester) async {
+    AccountIdentity.resetForTesting();
+    AccountIdentity.setAccountKey('people-follow-read-A');
+    AccountIdentity.notifyListenersChanged();
+    addTearDown(() {
+      AccountIdentity.resetForTesting();
+    });
+    final hub = CommunityHubProvider();
+    final oldReadStarted = Completer<void>();
+    final oldRead = Completer<Set<String>?>();
+    final newReadStarted = Completer<void>();
+    final newRead = Completer<Set<String>?>();
+    var reads = 0;
+    await _pump(
+      tester,
+      entries: const [_ana],
+      viewerWallet: _unknown.wallet,
+      owner: hub,
+      loader: () {
+        reads++;
+        if (reads == 1) {
+          oldReadStarted.complete();
+          return oldRead.future;
+        }
+        newReadStarted.complete();
+        return newRead.future;
+      },
+    );
+    await _waitForStart(tester, oldReadStarted);
+
+    final previousSession = hub.session;
+    AccountIdentity.setAccountKey('people-follow-read-B');
+    AccountIdentity.notifyListenersChanged();
+    expect(hub.session, previousSession + 1);
+    await _waitForStart(tester, newReadStarted);
+    newRead.complete(<String>{});
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Follow'), findsOneWidget);
+    oldRead.complete({_ana.wallet});
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Follow'), findsOneWidget);
+    expect(find.text('Following'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a late follow mutation cannot update the next account row',
+      (tester) async {
+    AccountIdentity.resetForTesting();
+    AccountIdentity.setAccountKey('people-follow-write-A');
+    AccountIdentity.notifyListenersChanged();
+    addTearDown(() {
+      AccountIdentity.resetForTesting();
+    });
+    final hub = CommunityHubProvider();
+    final initialRead = Completer<Set<String>?>();
+    final newReadStarted = Completer<void>();
+    final newRead = Completer<Set<String>?>();
+    var reads = 0;
+    final mutation = Completer<UserFollowMutationResult>();
+    await _pump(
+      tester,
+      entries: const [_ana],
+      viewerWallet: _unknown.wallet,
+      owner: hub,
+      loader: () {
+        reads++;
+        if (reads == 1) return initialRead.future;
+        newReadStarted.complete();
+        return newRead.future;
+      },
+      followMutation: (_, __) => mutation.future,
+    );
+
+    initialRead.complete(<String>{});
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Follow'), findsOneWidget);
+    await tester.tap(find.text('Follow'));
+    await tester.pump();
+    final previousSession = hub.session;
+    AccountIdentity.setAccountKey('people-follow-write-B');
+    AccountIdentity.notifyListenersChanged();
+    expect(hub.session, previousSession + 1);
+    await _waitForStart(tester, newReadStarted);
+    newRead.complete(<String>{});
+    await tester.pump();
+    await tester.pump();
+    mutation.complete(
+      UserFollowMutationResult(
+        isFollowing: true,
+        targetWallet: _ana.wallet,
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Follow'), findsOneWidget);
+    expect(find.text('Following'), findsNothing);
+    expect(find.byType(SnackBar), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('an unbound profile people list keeps its follow state fenced',
+      (tester) async {
+    AccountIdentity.resetForTesting();
+    AccountIdentity.setAccountKey('people-follow-unbound-A');
+    AccountIdentity.notifyListenersChanged();
+    addTearDown(AccountIdentity.resetForTesting);
+    final oldReadStarted = Completer<void>();
+    final oldRead = Completer<Set<String>?>();
+    final newReadStarted = Completer<void>();
+    final newRead = Completer<Set<String>?>();
+    var reads = 0;
+
+    await _pump(
+      tester,
+      entries: const [_ana],
+      viewerWallet: _unknown.wallet,
+      provideHub: false,
+      loader: () {
+        reads++;
+        if (reads == 1) {
+          oldReadStarted.complete();
+          return oldRead.future;
+        }
+        newReadStarted.complete();
+        return newRead.future;
+      },
+    );
+    await _waitForStart(tester, oldReadStarted);
+
+    AccountIdentity.setAccountKey('people-follow-unbound-B');
+    AccountIdentity.notifyListenersChanged();
+    await _waitForStart(tester, newReadStarted);
+    newRead.complete(<String>{});
+    await tester.pump();
+    oldRead.complete({_ana.wallet});
+    await tester.pump();
+
+    expect(find.text('Follow'), findsOneWidget);
+    expect(find.text('Following'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('guest viewer: identity rows, no follow toggles', (tester) async {
     await _pump(tester, entries: const [_ana, _unknown]);
     expect(find.text('Ana Kovač'), findsOneWidget);

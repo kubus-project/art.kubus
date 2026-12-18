@@ -43,7 +43,10 @@ class PendingActionProvider extends ChangeNotifier {
   ProfileProvider? _identityOwner;
 
   /// Hands in the owner. Called by the provider tree on every owner change.
-  void bindIdentityOwner(ProfileProvider owner) => _identityOwner = owner;
+  void bindIdentityOwner(ProfileProvider owner) {
+    if (_disposed) return;
+    _identityOwner = owner;
+  }
 
   PendingActionIntent? _pending;
   bool _awaitingConfirmation = false;
@@ -57,6 +60,8 @@ class PendingActionProvider extends ChangeNotifier {
   PendingActionIntent? _lastSettled;
   PendingActionExecutionResult? _lastSettledResult;
   int _settledRevision = 0;
+  bool _disposed = false;
+  int _lifecycleEpoch = 0;
 
   /// In-memory exactly-once guard. Complements the persisted marker so a
   /// double tap within one session cannot start two mutations.
@@ -77,6 +82,7 @@ class PendingActionProvider extends ChangeNotifier {
   /// example by refreshing a like or focusing its composer, without the screen
   /// having to know about the continuation host.
   PendingActionIntent? takeSettled() {
+    if (_disposed) return null;
     final settled = _settled;
     _settled = null;
     return settled;
@@ -87,6 +93,13 @@ class PendingActionProvider extends ChangeNotifier {
   /// handled and then reads [lastSettled] and [lastSettledResult].
   int get settledRevision => _settledRevision;
 
+  @override
+  void dispose() {
+    _disposed = true;
+    _lifecycleEpoch++;
+    super.dispose();
+  }
+
   /// The most recent successful intent, kept after [takeSettled] runs.
   PendingActionIntent? get lastSettled => _lastSettled;
 
@@ -95,6 +108,8 @@ class PendingActionProvider extends ChangeNotifier {
 
   /// Persists the action a guest just attempted.
   Future<void> capture(PendingActionIntent intent) async {
+    if (_disposed) return;
+    final lifecycleEpoch = _lifecycleEpoch;
     if (!intent.isValid) return;
     final stamped = intent.copyWith(
       sessionId: intent.sessionId ?? _telemetry.currentSessionId,
@@ -103,7 +118,7 @@ class PendingActionProvider extends ChangeNotifier {
       capturedByUserId: intent.capturedByUserId ?? _currentUserId(),
     );
     final saved = await _service.save(stamped);
-    if (!saved) return;
+    if (!saved || _disposed || lifecycleEpoch != _lifecycleEpoch) return;
     _pending = stamped;
     _awaitingConfirmation = false;
     _executedKeys.remove(stamped.identityKey);
@@ -114,7 +129,10 @@ class PendingActionProvider extends ChangeNotifier {
   ///
   /// Returns the intent when one is ready to be confirmed, otherwise null.
   Future<PendingActionIntent?> restore() async {
+    if (_disposed) return null;
+    final lifecycleEpoch = _lifecycleEpoch;
     final intent = await _service.read();
+    if (_disposed || lifecycleEpoch != _lifecycleEpoch) return null;
     if (intent == null) {
       if (_pending != null || _awaitingConfirmation) {
         _pending = null;
@@ -124,9 +142,11 @@ class PendingActionProvider extends ChangeNotifier {
       return null;
     }
 
-    if (await _service.isCompleted(intent) ||
-        _executedKeys.contains(intent.identityKey)) {
+    final completed = await _service.isCompleted(intent);
+    if (_disposed || lifecycleEpoch != _lifecycleEpoch) return null;
+    if (completed || _executedKeys.contains(intent.identityKey)) {
       await _service.clear();
+      if (_disposed || lifecycleEpoch != _lifecycleEpoch) return null;
       _pending = null;
       _awaitingConfirmation = false;
       notifyListeners();
@@ -145,6 +165,7 @@ class PendingActionProvider extends ChangeNotifier {
     }
     if (!intent.isClaimableBy(_currentUserId())) {
       await _service.clear();
+      if (_disposed || lifecycleEpoch != _lifecycleEpoch) return null;
       _pending = null;
       _awaitingConfirmation = false;
       notifyListeners();
@@ -165,6 +186,7 @@ class PendingActionProvider extends ChangeNotifier {
 
   /// Records that the confirmation surface was shown to the visitor.
   void markConfirmationViewed() {
+    if (_disposed) return;
     final intent = _pending;
     if (intent == null) return;
     unawaited(_telemetry.trackPendingActionConfirmationViewed(
@@ -178,6 +200,10 @@ class PendingActionProvider extends ChangeNotifier {
     required ArtworkProvider artworkProvider,
     required SavedItemsProvider savedItemsProvider,
   }) async {
+    if (_disposed) {
+      return const PendingActionExecutionResult(PendingActionOutcome.cancelled);
+    }
+    final lifecycleEpoch = _lifecycleEpoch;
     final intent = _pending;
     if (intent == null) {
       return const PendingActionExecutionResult(PendingActionOutcome.failed);
@@ -185,8 +211,11 @@ class PendingActionProvider extends ChangeNotifier {
     if (_executing) {
       return const PendingActionExecutionResult(PendingActionOutcome.failed);
     }
-    if (_executedKeys.contains(intent.identityKey) ||
-        await _service.isCompleted(intent)) {
+    final alreadyCompleted = await _service.isCompleted(intent);
+    if (_disposed || lifecycleEpoch != _lifecycleEpoch) {
+      return const PendingActionExecutionResult(PendingActionOutcome.cancelled);
+    }
+    if (_executedKeys.contains(intent.identityKey) || alreadyCompleted) {
       await _finish(intent);
       return const PendingActionExecutionResult(PendingActionOutcome.completed);
     }
@@ -203,7 +232,19 @@ class PendingActionProvider extends ChangeNotifier {
         savedItemsProvider: savedItemsProvider,
       );
     } finally {
-      _executing = false;
+      if (!_disposed && lifecycleEpoch == _lifecycleEpoch) {
+        _executing = false;
+      }
+    }
+
+    if (_disposed || lifecycleEpoch != _lifecycleEpoch) {
+      return const PendingActionExecutionResult(PendingActionOutcome.cancelled);
+    }
+
+    if (result.outcome == PendingActionOutcome.cancelled) {
+      _executedKeys.remove(intent.identityKey);
+      if (!_disposed) notifyListeners();
+      return result;
     }
 
     if (result.didSucceed) {
@@ -212,6 +253,11 @@ class PendingActionProvider extends ChangeNotifier {
       _lastSettledResult = result;
       _settledRevision += 1;
       await _service.markCompleted(intent);
+      if (_disposed || lifecycleEpoch != _lifecycleEpoch) {
+        return const PendingActionExecutionResult(
+          PendingActionOutcome.cancelled,
+        );
+      }
       unawaited(_telemetry.trackPendingActionCompleted(
         actionType: intent.actionType.storageValue,
         targetType: intent.targetType.storageValue,
@@ -248,6 +294,11 @@ class PendingActionProvider extends ChangeNotifier {
       // the failure feedback, which sits under it and never shows.
       _awaitingConfirmation = false;
       await _service.clear();
+      if (_disposed || lifecycleEpoch != _lifecycleEpoch) {
+        return const PendingActionExecutionResult(
+          PendingActionOutcome.cancelled,
+        );
+      }
       notifyListeners();
     }
     return result;
@@ -256,12 +307,14 @@ class PendingActionProvider extends ChangeNotifier {
   /// Remembers the control to refocus when the account journey it opened is
   /// finished, for a screen that the journey replaces. See [takeFocusReturn].
   void rememberFocusReturn(String key) {
+    if (_disposed) return;
     _focusReturnKey = key;
   }
 
   /// Claims the remembered focus target if it is [key]: true once, so a
   /// control that is rebuilt after the journey takes focus exactly once.
   bool takeFocusReturn(String key) {
+    if (_disposed) return false;
     if (_focusReturnKey != key) return false;
     _focusReturnKey = null;
     return true;
@@ -269,8 +322,11 @@ class PendingActionProvider extends ChangeNotifier {
 
   /// Visitor declined the continuation. Browsing context is untouched.
   Future<void> cancel() async {
+    if (_disposed) return;
+    final lifecycleEpoch = _lifecycleEpoch;
     final intent = _pending;
     await _service.clear();
+    if (_disposed || lifecycleEpoch != _lifecycleEpoch) return;
     _pending = null;
     _awaitingConfirmation = false;
     if (intent != null) _executedKeys.remove(intent.identityKey);
@@ -280,7 +336,10 @@ class PendingActionProvider extends ChangeNotifier {
   /// Drops any captured intent without reporting a cancellation, e.g. on
   /// sign-out.
   Future<void> clear() async {
+    if (_disposed) return;
+    final lifecycleEpoch = _lifecycleEpoch;
     await _service.clear();
+    if (_disposed || lifecycleEpoch != _lifecycleEpoch) return;
     if (_pending == null && !_awaitingConfirmation) return;
     _pending = null;
     _awaitingConfirmation = false;
@@ -294,6 +353,7 @@ class PendingActionProvider extends ChangeNotifier {
 
   Future<void> _finish(PendingActionIntent intent) async {
     await _service.clear();
+    if (_disposed) return;
     _pending = null;
     _awaitingConfirmation = false;
     notifyListeners();

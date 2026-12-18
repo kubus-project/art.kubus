@@ -32,9 +32,12 @@ import '../../config/config.dart';
 import '../../utils/design_tokens.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 
-class CollectionDetailScreen extends StatefulWidget {
+class CollectionDetailScreen extends StatefulWidget with DesktopPageHead {
   final String collectionId;
   final bool embedded;
+
+  @override
+  bool get desktopBackOverCover => !embedded;
 
   const CollectionDetailScreen({
     super.key,
@@ -112,11 +115,6 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
   }) {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
-    // The desktop sub-screen header already shows this name above the embedded
-    // screen; the body does not repeat it (one title per screen).
-    final hostTitle =
-        context.findAncestorWidgetOfExactType<DesktopSubScreen>()?.title.trim();
-    final headerCarriesName = hostTitle == name.trim();
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -131,18 +129,16 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
           Row(
             children: [
               Expanded(
-                child: headerCarriesName
-                    ? const SizedBox.shrink()
-                    : Text(
-                        name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: KubusTypography.inter(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                          color: scheme.onSurface,
-                        ),
-                      ),
+                child: Text(
+                  name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: KubusTypography.inter(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: scheme.onSurface,
+                  ),
+                ),
               ),
               if (canEdit)
                 IconButton(
@@ -300,6 +296,7 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
 
+    final presentation = DesktopPagePresentation.maybeOf(context);
     return Scaffold(
       backgroundColor: scheme.surface,
       body: Consumer3<CollectionsProvider, ProfileProvider, SavedItemsProvider>(
@@ -396,6 +393,7 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
               )
             else
               SliverAppBar(
+                automaticallyImplyLeading: presentation == null,
                 pinned: true,
                 expandedHeight: 220,
                 backgroundColor: scheme.surface,
@@ -424,6 +422,14 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
                     ),
                 ],
                 flexibleSpace: FlexibleSpaceBar(
+                  // The title stays pinned beside the square as the cover folds.
+                  titlePadding: presentation?.owner == DesktopHeadOwner.page &&
+                          presentation?.onBack != null
+                      ? const EdgeInsetsDirectional.only(
+                          start: DesktopSubScreen.titleInset,
+                          bottom: DetailSpacing.lg,
+                        )
+                      : null,
                   title: Text(
                     name,
                     style: KubusTypography.inter(

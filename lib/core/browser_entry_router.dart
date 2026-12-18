@@ -2,7 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../config/config.dart';
+import '../features/map/session/kubus_map_session_memory.dart';
 import '../services/share/share_deep_link_parser.dart';
 import '../services/share/share_types.dart';
 import 'shell_routes.dart';
@@ -40,9 +43,16 @@ class BrowserEntryRoute {
     Object? historyState,
     String? fallbackShellRoute,
   }) {
+    final destination = AppDestination.resolve(uri);
+    if (!AppConfig.allowsDestination(destination)) {
+      return BrowserEntryRoute(
+          visibleUri: Uri(path: '/'), shellRoute: ShellRoutes.main);
+    }
     final normalized = uri.path.isEmpty ? uri.replace(path: '/') : uri;
-    final target = const ShareDeepLinkParser().parse(normalized);
-    final intent = const ShareDeepLinkCodec().parseIntent(normalized);
+    final target = destination.entity;
+    final intent = destination.uri.path == '/map'
+        ? const ShareDeepLinkCodec().parseIntent(destination.uri)
+        : null;
     final entryState = unwrapEngineHistoryState(historyState);
     final serializedShell = _stateString(entryState, 'shellRoute');
     final shellRoute = _shellRouteFor(
@@ -65,7 +75,12 @@ class BrowserEntryRoute {
       zoom: intent?.zoom,
       historyIndex: _stateInt(entryState, 'historyIndex'),
       historyBack: _stateUri(entryState, 'historyBack'),
-      desktopShell: entryState is Map && entryState['desktopShell'] == true,
+      // Selecting a marker and returning to it from a detail both show the
+      // same main map. Only a detail can have a separate shell presentation.
+      desktopShell: target?.type != ShareEntityType.marker &&
+          intent?.type != AppRouteIntentType.map &&
+          entryState is Map &&
+          entryState['desktopShell'] == true,
     );
   }
 
@@ -573,6 +588,16 @@ class BrowserEntryRouterDelegate extends RouterDelegate<BrowserEntryRoute>
   void _runRestore(BrowserEntryRoute configuration, NavigatorState navigator) {
     _restoringRoute = true;
     try {
+      // Both shells open the map. A history entry without a pin must win
+      // over layout-swap memory, otherwise the rebuilt map reselects the
+      // marker and immediately pushes the URL the visitor just left.
+      final path = configuration.visibleUri.path;
+      if (configuration.markerId == null &&
+          (path == ShellRoutes.main || path == ShellRoutes.map)) {
+        navigator.context
+            .read<KubusMapSessionMemory?>()
+            ?.rememberSelection(null);
+      }
       restoreRoute(configuration, navigator);
     } finally {
       _restoringRoute = false;

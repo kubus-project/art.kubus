@@ -39,6 +39,15 @@ class ProfileHandle {
   /// Convenience: the display handle (`@username`) or `null`.
   static String? normalize(String? raw) => parse(raw)?.display;
 
+  /// Preserve the recorded label when it already contains just this handle.
+  static String? secondary(String? raw, {required String label}) {
+    final handle = normalize(raw);
+    if (handle == null) return null;
+    return handle.toLowerCase() == normalize(label)?.toLowerCase()
+        ? null
+        : handle;
+  }
+
   /// Convenience: `true` when [raw] resolves to a presentable handle.
   static bool isPresentable(String? raw) => parse(raw) != null;
 }

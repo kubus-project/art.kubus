@@ -10,6 +10,7 @@ import 'package:art_kubus/screens/desktop/web3/desktop_wallet_screen.dart';
 import 'package:art_kubus/screens/home_screen.dart';
 import 'package:art_kubus/screens/settings_screen.dart';
 import 'package:art_kubus/screens/web3/wallet/wallet_home.dart';
+import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -42,6 +43,7 @@ void main() {
     List<SingleChildWidget> extraProviders = const <SingleChildWidget>[],
     bool artist = false,
     String? onlyFrom,
+    void Function(WidgetTester tester)? verify,
   }) async {
     final prior = FlutterError.onError;
     final errors = await pumpProductSurface(
@@ -59,6 +61,7 @@ void main() {
     // Hand errors back to the framework before asserting: a failing expect
     // under the harness hook would hang instead of failing.
     FlutterError.onError = prior;
+    verify?.call(tester);
     final relevant = errors
         .where((e) => onlyFrom == null || e.contains(onlyFrom))
         .toSet()
@@ -124,9 +127,8 @@ void main() {
     }
   }
 
-  // Home activity stats use the measured centred extent (Codex P2 on #199).
-  // Only the stat tiles are asserted: the Home app bar, quick actions, Web3
-  // row and activity header carry pre-existing overflows outside Wave 5A.
+  // Home activity stats use HomeNumbers' measured centred extent. Only that
+  // widget's source is asserted here; the full screen has separate coverage.
   for (final scale in const [1.0, 2.0]) {
     for (final width in const [320.0, 390.0]) {
       testWidgets('home stats @ ${width.toInt()} ${scale}x', (tester) async {
@@ -135,7 +137,8 @@ void main() {
           () => const HomeScreen(),
           size: Size(width, 2400),
           textScale: scale,
-          onlyFrom: 'kubus_stat_card.dart',
+          onlyFrom: 'home_parts.dart',
+          verify: (_) => expect(find.byType(HomeNumbers), findsOneWidget),
         );
       });
     }

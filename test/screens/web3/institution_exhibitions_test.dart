@@ -1,0 +1,334 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:art_kubus/screens/events/exhibition_detail_screen.dart';
+import 'package:art_kubus/screens/web3/institution/institution_detail_screen.dart';
+import 'package:art_kubus/screens/web3/institution/institution_exhibitions.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../support/product_surface_harness.dart';
+
+const _venue = '98cd5f6f-7a0a-4306-a25e-08e292d647a1';
+const _other = '6ef10b33-6d94-4547-b047-044c5ef1e56e';
+const _first = 'a6efce55-ed20-494a-a40f-67cbe051c8c8';
+const _second = 'a6efce55-ed20-494a-a40f-67cbe051c8c9';
+const _name = 'Galerie Lisa Kandlhofer';
+
+http.Response _json(Object body, [int status = 200]) =>
+    http.Response(jsonEncode(body), status, headers: {
+      'content-type': 'application/json',
+      'cache-control': 'private, no-store'
+    });
+
+Map<String, Object> _show(String id, String title) => {
+      'id': id,
+      'title': title,
+      'type': 'exhibition',
+      'startsOn': '2020-06-10',
+      'endsOn': '2099-12-17',
+      'scheduleStatus': 'scheduled',
+    };
+
+http.Response _programme(String id, List<Object> items) => _json({
+      'success': true,
+      'data': {
+        'venues': [
+          {
+            'markerId': 'a8de5833-288e-4d5a-8d0a-328b54aa218d',
+            'institutionId': id,
+            'name': _name,
+            'lat': 48.2,
+            'lng': 16.37,
+            'items': items,
+          },
+        ],
+      },
+    });
+
+final _requests = <http.Request>[];
+
+Future<void> _pump(
+  WidgetTester tester,
+  Future<http.Response> Function(String) programme, {
+  String locale = 'en',
+  Widget? child,
+  http.Response? venueEvents,
+  http.Response? gallery,
+}) async {
+  _requests.clear();
+  BackendApiService().setHttpClient(MockClient((request) async {
+    _requests.add(request);
+    final path = request.url.path;
+    if (path == '/api/public-map/venues') {
+      return programme(request.url.queryParameters['institutionId']!);
+    }
+    if (path == '/api/institutions') {
+      return _json({
+        'success': true,
+        'institutions': [
+          for (final id in [_venue, _other])
+            {
+              'id': id,
+              'name': id == _venue ? _name : 'Other gallery',
+              'type': 'gallery',
+              'kind': 'gallery',
+              'address': 'Vienna',
+              'description': 'Venue description',
+              'contactEmail': '',
+              'website': '',
+              'stats': {
+                'totalVisitors': 0,
+                'activeEvents': 0,
+                'artworkViews': 0,
+                'revenue': 0,
+                'visitorGrowth': 0,
+                'revenueGrowth': 0
+              },
+              'latitude': 48.2,
+              'longitude': 16.37,
+              'createdAt': '2026-07-01T10:00:00Z'
+            },
+        ]
+      });
+    }
+    if (path == '/api/institutions/$_venue/gallery') {
+      return gallery ??
+          _json({
+            'success': true,
+            'data': {
+              'source': 'postgresql',
+              'automatic': true,
+              'layout': {
+                'schemaVersion': 1,
+                'mode': 'wall',
+                'artworkOrder': [],
+                'artworkSizes': {},
+                'sectionOrder': ['visit', 'artworks'],
+                'hiddenSections': [],
+              },
+              'items': [],
+            },
+          });
+    }
+    if (path == '/api/institutions/$_venue/events' && venueEvents != null) {
+      return venueEvents;
+    }
+    if (path.endsWith('/events')) {
+      return _json({
+        'success': true,
+        'events': [],
+        'pagination': {'hasMore': false}
+      });
+    }
+    return _json({'success': false}, 404);
+  }));
+  final prior = FlutterError.onError;
+  final errors = await pumpProductSurface(tester,
+      size: const Size(350, 800),
+      locale: Locale(locale),
+      child: child ?? const InstitutionDetailScreen(institutionId: _venue));
+  await tester.pump();
+  await tester.pump();
+  if (child == null) {
+    await tester.drag(find.byType(ListView).first, const Offset(0, -600));
+  }
+  await tester.pump(const Duration(milliseconds: 500));
+  await tester.pump();
+  await tester.pump();
+  FlutterError.onError = prior;
+  expect(errors, isEmpty);
+}
+
+void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    BackendApiService().setAuthTokenForTesting(null);
+  });
+  tearDown(() {
+    BackendApiService().setHttpClient(createPlatformHttpClient());
+  });
+
+  testWidgets(
+      'a venue with zero events opens the selected active exhibition by id',
+      (tester) async {
+    await _pump(
+        tester,
+        (id) async => _programme(id, [
+              _show(_first, 'First room'),
+              _show(_second, 'Second room'),
+            ]));
+    expect(
+        _requests.any((r) => r.url.path == '/api/institutions/$_venue/events'),
+        isTrue);
+    expect(find.text('Exhibitions'), findsOneWidget);
+    expect(find.text('No upcoming events'), findsNothing);
+    expect(find.text('Upcoming events'), findsNothing);
+    expect(find.text('No artworks to display.'), findsNothing);
+    expect(find.text('Gallery unavailable.'), findsNothing);
+    expect(find.text('Gallery'), findsOneWidget,
+        reason: 'Only the venue kind remains');
+    expect(find.text('First room'), findsOneWidget);
+    expect(find.text('Second room'), findsOneWidget);
+    final venue =
+        _requests.singleWhere((r) => r.url.path == '/api/public-map/venues');
+    expect(venue.url.queryParameters, {'institutionId': _venue});
+    expect(venue.headers['authorization'], isNull);
+    expect(_requests.any((r) => r.url.path == '/api/exhibitions'), isFalse);
+    await tester.ensureVisible(find.text('Second room'));
+    await tester.pump();
+    await tester.tap(find.text('Second room'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(
+        tester
+            .widget<ExhibitionDetailScreen>(find.byType(ExhibitionDetailScreen))
+            .exhibitionId,
+        _second);
+    // The detail's collaborators panel probes credential storage for one second.
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+  });
+
+  testWidgets(
+      'only public current and upcoming shows at this venue appear in Slovenian',
+      (tester) async {
+    await _pump(
+        tester,
+        (id) async => _programme(id, [
+              {..._show(_first, 'Future room'), 'startsOn': '2099-12-10'},
+              {..._show(_second, 'Past'), 'endsOn': '2020-06-11'},
+              {
+                ..._show(_second, 'Private'),
+                'type': ' Exhibition ',
+                'visibility': 'private'
+              },
+              {..._show(_second, 'Draft'), 'status': 'draft'},
+              {..._show(_second, 'Unlinked'), 'venueInstitutionId': null},
+              {..._show(_second, 'Elsewhere'), 'venueInstitutionId': _other},
+              {..._show(_second, 'Cancelled'), 'scheduleStatus': 'cancelled'},
+              {..._show(_second, 'Event'), 'type': 'event'},
+            ]),
+        locale: 'sl');
+    expect(find.text('Razstave'), findsOneWidget);
+    expect(find.text('Future room'), findsOneWidget);
+    for (final title in [
+      'Past',
+      'Private',
+      'Draft',
+      'Unlinked',
+      'Elsewhere',
+      'Cancelled',
+      'Event'
+    ]) {
+      expect(find.text(title), findsNothing);
+    }
+  });
+
+  testWidgets('empty public venue response has no exhibition section or retry',
+      (tester) async {
+    await _pump(
+        tester,
+        (id) async => _json({
+              'success': true,
+              'data': {'venues': []}
+            }));
+    expect(
+        _requests
+            .where((r) => r.url.path == '/api/institutions/$_venue/events'),
+        hasLength(1));
+    expect(find.text('No upcoming events'), findsNothing);
+    expect(find.text('Exhibitions'), findsNothing);
+    expect(find.text('Retry'), findsNothing);
+  });
+
+  testWidgets('both venue programmes precede the description', (tester) async {
+    await _pump(
+        tester, (id) async => _programme(id, [_show(_first, 'Show title')]),
+        venueEvents: _json({
+          'success': true,
+          'events': [
+            {
+              'id': 'e1',
+              'status': 'published',
+              'title': 'Artist talk',
+              'startsAt': '2099-12-10T12:00:00Z'
+            }
+          ],
+          'pagination': {'hasMore': false}
+        }));
+    final description = tester.getTopLeft(find.text('Venue description')).dy;
+    expect(tester.getBottomLeft(find.text('Show title')).dy,
+        lessThan(description));
+    expect(tester.getBottomLeft(find.text('Artist talk')).dy,
+        lessThan(description));
+  });
+
+  testWidgets('failed programme reads remain visible with retry',
+      (tester) async {
+    await _pump(tester, (id) async => _programme(id, []),
+        gallery: _json({'success': false}, 503),
+        venueEvents: _json({'success': false}, 503));
+    expect(find.text('Upcoming events'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(find.text('Gallery unavailable.'), findsOneWidget);
+  });
+
+  testWidgets('a failed read retries only shows and rejects a different venue',
+      (tester) async {
+    var reads = 0;
+    await _pump(
+        tester,
+        (id) async => switch (++reads) {
+              1 => _json({'success': false}, 502),
+              2 => _programme(_other, [_show(_first, 'Wrong venue')]),
+              _ => _programme(id, [_show(_second, 'Recovered')]),
+            });
+    for (var i = 0; i < 2; i++) {
+      expect(
+          find.text('Exhibitions are currently unavailable.'), findsOneWidget);
+      expect(find.text('Wrong venue'), findsNothing);
+      await tester.ensureVisible(find.text('Retry'));
+      await tester.pump();
+      await tester.tap(find.text('Retry'));
+      await tester.pump();
+      await tester.pump();
+    }
+    expect(find.text('Recovered'), findsOneWidget);
+    expect(
+        _requests
+            .where((r) => r.url.path == '/api/institutions/$_venue/events'),
+        hasLength(1));
+  });
+
+  testWidgets('a late response cannot replace the next venue programme',
+      (tester) async {
+    final old = Completer<http.Response>();
+    final selected = ValueNotifier(_venue);
+    addTearDown(selected.dispose);
+    await _pump(
+        tester,
+        (id) async => id == _venue
+            ? old.future
+            : _programme(id, [_show(_second, 'New room')]),
+        child: Scaffold(
+            body: ValueListenableBuilder<String>(
+          valueListenable: selected,
+          builder: (context, id, _) =>
+              InstitutionExhibitions(institutionId: id),
+        )));
+    selected.value = _other;
+    await tester.pump();
+    await tester.pump();
+    old.complete(_programme(_venue, [_show(_first, 'Stale')]));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('New room'), findsOneWidget);
+    expect(find.text('Stale'), findsNothing);
+  });
+}

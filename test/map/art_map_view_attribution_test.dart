@@ -86,8 +86,8 @@ void main() {
 
     final desktopSource =
         File('lib/screens/desktop/desktop_map_screen.dart').readAsStringSync();
-    // The custom attribution button (info glass button) stays on desktop.
-    expect(desktopSource, contains('_buildDesktopAttributionButton'));
+    // The custom credits control stays on desktop: it opens the attribution dialog.
+    expect(desktopSource, contains('showKubusMapAttributionDialog(context)'));
 
     // Mobile keeps the native attribution accessible (not display:none).
     expect(

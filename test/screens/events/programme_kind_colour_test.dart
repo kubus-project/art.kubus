@@ -1,0 +1,103 @@
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/event.dart';
+import 'package:art_kubus/models/exhibition.dart';
+import 'package:art_kubus/screens/events/event_detail_screen.dart';
+import 'package:art_kubus/screens/events/exhibition_detail_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:art_kubus/utils/kubus_color_roles.dart';
+
+import '../../support/product_surface_harness.dart';
+
+const _event = KubusEvent(
+  id: 'kind-colour-event',
+  title: 'Kind colour event',
+  status: 'published',
+);
+
+const _exhibition = Exhibition(
+  id: 'kind-colour-exhibition',
+  title: 'Kind colour exhibition',
+  status: 'published',
+);
+
+Future<(Color, Color)> _readKindSquareColor(
+  WidgetTester tester, {
+  required Widget page,
+  required bool event,
+  required Brightness brightness,
+}) async {
+  final screenType = event ? EventDetailScreen : ExhibitionDetailScreen;
+  final previousErrorHandler = FlutterError.onError;
+  late final List<String> errors;
+  try {
+    errors = await pumpProductSurface(
+      tester,
+      child: page,
+      brightness: brightness,
+      settle: const Duration(seconds: 2),
+    );
+  } finally {
+    FlutterError.onError = previousErrorHandler;
+  }
+  expect(errors, isEmpty);
+
+  final screen = find.byType(screenType);
+  final context = tester.element(screen);
+  final l10n = AppLocalizations.of(context)!;
+  final label = event ? l10n.mapMarkerSubjectTypeEvent : l10n.commonExhibition;
+  final labelText =
+      find.descendant(of: screen, matching: find.text(label)).first;
+  final header = event
+      ? find.ancestor(of: labelText, matching: find.byType(Wrap)).first
+      : find.ancestor(of: labelText, matching: find.byType(Row)).first;
+  final square = find.descendant(
+    of: header,
+    matching: find.byWidgetPredicate(
+      (widget) => widget is ColoredBox && widget.child is SizedBox,
+    ),
+  );
+  expect(square, findsOneWidget);
+
+  final coloredBox = tester.widget<ColoredBox>(square);
+  final roles = KubusColorRoles.of(context);
+  return (
+    coloredBox.color,
+    event ? roles.statCoral : roles.exhibition,
+  );
+}
+
+void main() {
+  testWidgets('event and exhibition kind squares use distinct theme roles',
+      (tester) async {
+    for (final brightness in <Brightness>[
+      Brightness.light,
+      Brightness.dark,
+    ]) {
+      final (eventColor, eventRole) = await _readKindSquareColor(
+        tester,
+        page: const EventDetailScreen(
+          eventId: 'kind-colour-event',
+          initialEvent: _event,
+        ),
+        event: true,
+        brightness: brightness,
+      );
+      expect(eventColor, eventRole, reason: '$brightness event role');
+
+      final (exhibitionColor, exhibitionRole) = await _readKindSquareColor(
+        tester,
+        page: const ExhibitionDetailScreen(
+          exhibitionId: 'kind-colour-exhibition',
+          initialExhibition: _exhibition,
+        ),
+        event: false,
+        brightness: brightness,
+      );
+      expect(exhibitionColor, exhibitionRole,
+          reason: '$brightness exhibition role');
+      expect(eventColor, isNot(exhibitionColor),
+          reason: '$brightness kinds remain visually distinct');
+    }
+  });
+}

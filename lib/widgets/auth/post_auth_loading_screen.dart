@@ -250,7 +250,7 @@ class PostAuthLoadingContent extends StatelessWidget {
   final bool framed;
 
   String _stageLabel(AppLocalizations l10n) {
-    switch (stage) {
+    switch (_displayStage) {
       case PostAuthStage.preparingSession:
         return l10n.postAuthPreparingSession;
       case PostAuthStage.securingWallet:
@@ -271,7 +271,7 @@ class PostAuthLoadingContent extends StatelessWidget {
   }
 
   String _stageSubtitle(AppLocalizations l10n) {
-    switch (stage) {
+    switch (_displayStage) {
       case PostAuthStage.preparingSession:
         return l10n.postAuthPreparingSessionBody;
       case PostAuthStage.securingWallet:
@@ -290,6 +290,11 @@ class PostAuthLoadingContent extends StatelessWidget {
         return l10n.postAuthFailedBody;
     }
   }
+
+  PostAuthStage get _displayStage => stage == PostAuthStage.securingWallet &&
+          !AppConfig.allowsDestination(AppDestination.wallet)
+      ? PostAuthStage.securingAccount
+      : stage;
 
   @override
   Widget build(BuildContext context) {
@@ -423,7 +428,8 @@ class _StageList extends StatelessWidget {
       // The security row names the wallet only while a wallet is actually being secured.
       (
         stage: PostAuthStage.securingWallet,
-        label: activeStage == PostAuthStage.securingWallet
+        label: activeStage == PostAuthStage.securingWallet &&
+                AppConfig.allowsDestination(AppDestination.wallet)
             ? l10n.postAuthSecuringWallet
             : l10n.postAuthSecuringAccount
       ),

@@ -5,6 +5,7 @@ import '../../utils/app_color_utils.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../widgets/inline_loading.dart';
+import '../../widgets/navigation/kubus_island.dart';
 
 /// The production AR chrome, as widgets rather than inline builders.
 ///
@@ -521,8 +522,7 @@ class ArControlsRegion extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final accent = KubusColorRoles.of(context).screenAccentForKey('ar');
-    // Contrast-resolved rather than assumed white: the AR accent is a light
-    // teal, and white-on-teal is barely readable over a bright camera feed.
+    // Keep contrast over the camera feed in both themes.
     final onAccent = AppColorUtils.onColor(accent);
     final action = primaryAction;
 
@@ -531,10 +531,9 @@ class ArControlsRegion extends StatelessWidget {
         left: KubusSpacing.lg,
         right: KubusSpacing.lg,
         top: KubusSpacing.md,
-        // Only the system/app navigation inset. The old
-        // `bottom: 100 + navBarHeight` existed purely to dodge the mode dock,
-        // which is a sibling here rather than a floating overlay.
-        bottom: KubusSpacing.md + KubusLayout.mainBottomNavBarHeight,
+        bottom: KubusIslandScope.maybeOf(context) == null
+            ? KubusIslandMetrics.contentClearance(context)
+            : MediaQuery.paddingOf(context).bottom + KubusSpacing.md,
       ),
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -653,29 +652,38 @@ class ArScreenChrome extends StatelessWidget {
         if (overlay != null) Positioned.fill(child: overlay!),
         SafeArea(
           bottom: false,
-          child: Column(
-            children: [
-              if (header != null) header!,
-
-              // Contextual guidance is bounded inside this region and cannot
-              // reach the controls below — unchanged from the pre-edge-to-edge
-              // layout, just no longer double-hosting the camera as well.
-              Expanded(
-                child: Stack(
+          child: LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              primary: false,
+              // Empty camera space must still accept placement gestures.
+              hitTestBehavior: HitTestBehavior.deferToChild,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    if (guidanceCard != null && !guidanceCard.isEmpty)
-                      Positioned(
-                        left: KubusSpacing.lg,
-                        right: KubusSpacing.lg,
-                        bottom: KubusSpacing.md,
-                        child: guidanceCard,
-                      ),
+                    header ?? const SizedBox.shrink(),
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (guidanceCard != null && !guidanceCard.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                              KubusSpacing.lg,
+                              0,
+                              KubusSpacing.lg,
+                              KubusSpacing.md,
+                            ),
+                            child: guidanceCard,
+                          ),
+                        controls,
+                      ],
+                    ),
                   ],
                 ),
               ),
-
-              controls,
-            ],
+            ),
           ),
         ),
       ],

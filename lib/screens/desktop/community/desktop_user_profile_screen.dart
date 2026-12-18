@@ -22,7 +22,6 @@ import '../../../services/block_list_service.dart';
 import '../../../services/contextual_auth_gate.dart';
 import '../../../utils/artwork_navigation.dart';
 import '../../../utils/app_color_utils.dart';
-import '../../../utils/media_url_resolver.dart';
 import '../../../utils/profile_showcase_normalizer.dart';
 import '../../../community/community_interactions.dart';
 import '../../../providers/themeprovider.dart';
@@ -791,9 +790,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
     final profile = user!;
     final roles = KubusColorRoles.of(context);
     final placeLabel = _publicEntryPlaceLabel();
-    final coverImageUrl = MediaUrlResolver.resolveDisplayUrl(
-      profile.coverImageUrl,
-    );
+    final media = ProfileCover.visitor(profile);
     final titleStyle = KubusTextStyles.responsiveTitleStyle(
       context,
       KubusTypography.content(fontSize: 64, fontWeight: FontWeight.w700),
@@ -813,6 +810,8 @@ class _UserProfileScreenState extends State<UserProfileScreen>
               isArtist: isArtist,
               isInstitution: isInstitution,
               child: AvatarWidget(
+                subjectId: media.subjectId,
+                isInstitution: isInstitution,
                 wallet: profile.id,
                 displayName: profile.name,
                 avatarUrl: profile.profileImageUrl,
@@ -870,29 +869,15 @@ class _UserProfileScreenState extends State<UserProfileScreen>
       ],
     );
 
-    if (coverImageUrl == null || coverImageUrl.isEmpty) return identity;
+    if (!media.hasMedia) {
+      return identity;
+    }
 
-    final cover = AspectRatio(
-      aspectRatio: 0.73,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(KubusRadius.surface),
-        child: Image.network(
-          coverImageUrl,
-          fit: BoxFit.cover,
-          semanticLabel: profile.name,
-          errorBuilder: (context, error, stackTrace) => ColoredBox(
-            color: roles.surfaceRaised,
-            child: Center(
-              child: Icon(
-                Icons.image_not_supported_outlined,
-                color: roles.foregroundMuted,
-              ),
-            ),
-          ),
-        ),
-      ),
+    final cover = ProfileCoverMedia(
+      cover: media,
+      semanticLabel: profile.name,
+      imageAspectRatio: 0.73,
     );
-
     if (isWide) {
       return Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1110,9 +1095,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
     final isDesktopBoardPane = MediaQuery.sizeOf(context).width >= 1440 &&
         DesktopProfilePresentationScope.maybeOf(context) !=
             DesktopProfilePresentation.communityOverlay;
-    final coverImageUrl = MediaUrlResolver.resolveDisplayUrl(
-      user!.coverImageUrl,
-    );
+    final media = ProfileCover.visitor(user!);
     final artworksCount = _authoredArtworksUnavailable
         ? l10n.commonNotAvailable
         : _formatCount(
@@ -1131,8 +1114,6 @@ class _UserProfileScreenState extends State<UserProfileScreen>
           isVerified: user!.isVerified,
           isArtist: isArtist,
           isInstitution: isInstitution,
-          coverImageUrl: coverImageUrl,
-          coverSemanticLabel: user!.name,
           roleLabel: _profileRoleLabel(
             l10n,
             isArtist: isArtist,
@@ -1169,6 +1150,8 @@ class _UserProfileScreenState extends State<UserProfileScreen>
             ],
           ),
           avatar: AvatarWidget(
+            subjectId: media.subjectId,
+            isInstitution: isInstitution,
             wallet: user!.id,
             displayName: user!.name,
             avatarUrl: user!.profileImageUrl,
@@ -1193,7 +1176,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
         ),
         const SizedBox(height: KubusSpacing.md),
         ProfileCoverMedia(
-          imageUrl: coverImageUrl,
+          cover: media,
           semanticLabel: user!.name,
         ),
       ],
@@ -1771,8 +1754,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
               displayName: user?.name,
               embedded: shellScope != null,
             );
-            // In the shell, DesktopSubScreen owns the one title and Back
-            // (shell pop); the list renders without its own app bar.
+            // The profile name heads the list. Only Back belongs to the host.
             _openDesktopShellAwareScreen(
               shellScope == null
                   ? postsScreen

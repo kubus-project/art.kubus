@@ -2,9 +2,11 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/profile_identity_data.dart';
 import 'package:art_kubus/models/promotion.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/common/kubus_entity_card.dart';
 import 'package:art_kubus/widgets/home/home_promotion_rail.dart';
+import 'package:art_kubus/widgets/institution/institution_follow_button.dart';
 import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -132,14 +134,14 @@ void main() {
   });
 
   group('institution rail item', () {
-    test('institution cover is the background, logo the mark', () {
+    test('an editorial logo is never the institution portrait', () {
       final item = HomeRailItem.fromJson(_institutionLive0801());
       expect(resolveHomeRailIdentityCover(item), endsWith(_institutionCover));
       final identity = ProfileIdentityData.fromHomeRailItem(
         item,
         fallbackLabel: 'Institution',
       );
-      expect(identity.avatarUrl, _logo);
+      expect(identity.avatarUrl, isNull);
     });
 
     test('no cover: no background image, the logo is not reused behind itself',
@@ -151,12 +153,17 @@ void main() {
     });
   });
 
-  testWidgets('the rail card paints the cover and keeps the logo in front',
+  testWidgets('the rail card separates the venue portrait from its logo',
       (tester) async {
     await tester.pumpWidget(
-      ChangeNotifierProvider(
-        create: (_) =>
-            SavedItemsProvider(repository: NoopSavedItemsRepository()),
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => ProfileProvider()),
+          ChangeNotifierProvider(
+            create: (_) =>
+                SavedItemsProvider(repository: NoopSavedItemsRepository()),
+          ),
+        ],
         child: _harness(
           HomePromotionRailList(
             items: <HomeRailItem>[
@@ -175,10 +182,15 @@ void main() {
     expect(card.imageUrl, endsWith(_institutionCover));
     final mark = card.leading;
     expect(mark, isA<KubusIdentityAvatar>());
-    expect((mark! as KubusIdentityAvatar).avatarUrl, _logo);
+    final avatar = mark! as KubusIdentityAvatar;
+    expect(avatar.avatarUrl, isNull);
+    expect(avatar.isInstitution, isTrue);
+    expect(avatar.fetchMissingAvatar, isFalse);
+    expect(avatar.subjectId, isNotEmpty);
     expect(card.imageUrl, isNot(contains('bbf517b1')),
         reason: 'the logo must not be painted behind itself');
-    expect(find.widgetWithText(TextButton, 'Follow').hitTestable(),
+    expect(find.byType(InstitutionFollowButton), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Follow venue').hitTestable(),
         findsOneWidget);
     expect(find.byTooltip('Save institution').hitTestable(), findsOneWidget);
     // Network images fail in tests; the card must fall back, not throw.

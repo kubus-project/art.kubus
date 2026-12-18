@@ -6,6 +6,9 @@ import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/widgets/common/marker_attribution_section.dart';
 import 'package:art_kubus/widgets/detail/detail_shell_components.dart';
 import 'package:art_kubus/widgets/map/panels/marker_info_detail_view.dart';
+import 'package:art_kubus/widgets/map/panels/kubus_detail_panel.dart';
+import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
+import 'package:art_kubus/widgets/common/kubus_reading_surface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -260,5 +263,58 @@ void main() {
       expect(find.text('Bare marker'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+  });
+
+  testWidgets('desktop panel uses square family chrome and keeps every action',
+      (tester) async {
+    final detail = await _resolve(tester, _orphanedExhibitionMarker());
+    var closeTaps = 0;
+    var actionTaps = 0;
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData.light(useMaterial3: true),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: SizedBox(
+          width: 440,
+          height: 760,
+          child: MarkerInfoDetailPanel(
+            detail: detail,
+            accentColor: Colors.deepOrange,
+            closeAccentColor: Colors.black,
+            onClose: () => closeTaps++,
+            actions: [
+              for (var index = 0; index < 6; index++)
+                MarkerInfoDetailAction(
+                  icon: Icons.share_outlined,
+                  label: 'Action $index',
+                  onTap: () => actionTaps++,
+                ),
+            ],
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(KubusOffsetBlock), findsOneWidget);
+    expect(find.byType(KubusDetailPanel), findsNothing);
+    expect(find.byType(BackdropFilter), findsNothing);
+    expect(find.byType(KubusReadingSurface), findsNothing);
+    for (var index = 0; index < 6; index++) {
+      expect(find.text('Action $index'), findsOneWidget);
+    }
+    final panel = tester.widget<Container>(
+      find.byKey(const ValueKey<String>('marker_info_detail_panel')),
+    );
+    expect((panel.decoration! as BoxDecoration).borderRadius, isNull);
+    await tester.ensureVisible(find.text('Action 5'));
+    await tester.tap(find.text('Action 5'));
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pump();
+    expect(actionTaps, 1);
+    expect(closeTaps, 1);
+    expect(find.byType(DetailSecondaryActionCluster), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }

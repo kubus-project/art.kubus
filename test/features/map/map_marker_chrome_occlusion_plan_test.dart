@@ -6,6 +6,19 @@ void main() {
   const card = Rect.fromLTWH(100, 200, 200, 240);
 
   group('MapMarkerChromeOcclusionPlan', () {
+    test('a tall phone preview protects the selected model above the card', () {
+      MapMarkerChromeOcclusionPlan at(double y) =>
+          MapMarkerChromeOcclusionPlan.resolve(
+            revision: 1,
+            cardRect: const Rect.fromLTWH(21, 193, 318, 402),
+            markerAnchor: Offset(180, y),
+            searchRect: const Rect.fromLTWH(21, 37, 318, 54),
+            nearbyRect: const Rect.fromLTWH(21, 613, 150, 56),
+          );
+      expect(at(102).searchOccluded, isTrue);
+      expect(at(102).nearbyOccluded, isFalse);
+      expect(at(208).searchOccluded, isFalse);
+    });
     test('keeps all chrome visible when nothing overlaps', () {
       final plan = MapMarkerChromeOcclusionPlan.resolve(
         revision: 1,

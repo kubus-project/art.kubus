@@ -129,6 +129,6 @@ void main() {
     );
     expect(tester.takeException(), isNull);
     expect(find.text('Sprejmi'), findsOneWidget);
-    expect(find.text('Vaša vloga: Kustos'), findsOneWidget);
+    expect(find.text('Tvoja vloga: Kustos'), findsOneWidget);
   });
 }

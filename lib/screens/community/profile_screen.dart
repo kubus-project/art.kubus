@@ -3,9 +3,11 @@ import 'package:art_kubus/widgets/detail/gallery_presentation.dart';
 import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
 import 'package:flutter/material.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:intl/intl.dart';
 import '../../l10n/app_localizations.dart';
 import '../../widgets/profile/profile_identity_hero.dart';
+import '../../widgets/profile/profile_owner_roles.dart';
 import '../../widgets/profile/profile_owner_identity.dart';
 import '../../widgets/app_loading.dart';
 import 'package:provider/provider.dart';
@@ -30,7 +32,6 @@ import '../../services/profile_package_service.dart';
 import '../../services/account_identity.dart';
 import '../../services/share/share_service.dart';
 import '../../services/share/share_types.dart';
-import '../../utils/media_url_resolver.dart';
 import '../../utils/kubus_entity_semantics.dart';
 import '../../widgets/common/kubus_entity_card.dart';
 import '../../utils/profile_showcase_normalizer.dart';
@@ -68,10 +69,11 @@ import '../../core/shell_routes.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../widgets/common/kubus_action_tile.dart';
 import '../activity/advanced_analytics_screen.dart';
+import '../../widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 
-class ProfileScreen extends StatefulWidget {
+class ProfileScreen extends StatefulWidget with DesktopPageHead {
   const ProfileScreen({super.key});
 
   @override
@@ -222,22 +224,6 @@ class _ProfileScreenState extends State<ProfileScreen>
     });
   }
 
-  bool _hasArtistRole(
-    ProfileProvider profileProvider,
-    AccountVerificationProvider verification,
-  ) {
-    if (profileProvider.currentUser?.isArtist ?? false) return true;
-    return verification.isArtist;
-  }
-
-  bool _hasInstitutionRole(
-    ProfileProvider profileProvider,
-    AccountVerificationProvider verification,
-  ) {
-    if (profileProvider.currentUser?.isInstitution ?? false) return true;
-    return verification.hasInstitutionAccess;
-  }
-
   @override
   Widget build(BuildContext context) => GalleryHostScope(
         type: GalleryHostType.profile,
@@ -250,9 +236,8 @@ class _ProfileScreenState extends State<ProfileScreen>
     final profileProvider = Provider.of<ProfileProvider>(context);
     final verification = Provider.of<AccountVerificationProvider>(context);
     final keyboardVisible = KeyboardInsetResolver.isKeyboardVisible(context);
-    final bottomSafeInset = MediaQuery.of(context).padding.bottom;
-    final isArtist = _hasArtistRole(profileProvider, verification);
-    final isInstitution = _hasInstitutionRole(profileProvider, verification);
+    final (:isArtist, :isInstitution) =
+        ownerProfileRoles(profileProvider.currentUser, verification);
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -289,8 +274,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                         child: SizedBox(
                           height: keyboardVisible
                               ? KubusSpacing.none
-                              : KubusLayout.mainBottomNavBarHeight +
-                                  bottomSafeInset,
+                              : KubusIslandMetrics.contentClearance(context),
                         ),
                       ),
                     ],
@@ -415,7 +399,8 @@ class _ProfileScreenState extends State<ProfileScreen>
     final roles = KubusColorRoles.of(context);
     final user = profileProvider.currentUser;
     const avatarRadius = 67.0;
-    final coverImageUrl = _normalizeMediaUrl(user?.coverImage);
+    final media = ProfileCover.owner(user,
+        isArtist: isArtist, isInstitution: isInstitution);
     final displayName =
         user?.displayName ?? user?.username ?? l10n.profilePersonaArtEnthusiast;
     final wallet = user?.walletAddress ?? '';
@@ -475,7 +460,6 @@ class _ProfileScreenState extends State<ProfileScreen>
               handle: user?.username,
               isArtist: isArtist,
               isInstitution: isInstitution,
-              coverImageUrl: coverImageUrl,
               roleLabel: isInstitution
                   ? l10n.settingsRoleInstitutionTitle
                   : isArtist
@@ -506,6 +490,8 @@ class _ProfileScreenState extends State<ProfileScreen>
                 ],
               ),
               avatar: AvatarWidget(
+                subjectId: media.subjectId,
+                isInstitution: isInstitution,
                 wallet: wallet,
                 displayName: user?.displayName,
                 avatarUrl: user?.avatar,
@@ -560,7 +546,7 @@ class _ProfileScreenState extends State<ProfileScreen>
             ),
             const SizedBox(height: DetailSpacing.md),
             ProfileCoverMedia(
-              imageUrl: coverImageUrl,
+              cover: media,
               semanticLabel: displayName,
             ),
           ],
@@ -1093,8 +1079,8 @@ class _ProfileScreenState extends State<ProfileScreen>
       context,
       listen: false,
     );
-    final isArtist = _hasArtistRole(profileProvider, verification);
-    final isInstitution = _hasInstitutionRole(profileProvider, verification);
+    final (:isArtist, :isInstitution) =
+        ownerProfileRoles(profileProvider.currentUser, verification);
     if (_artistDataLoading && !force) {
       return;
     }
@@ -1500,10 +1486,6 @@ class _ProfileScreenState extends State<ProfileScreen>
     );
   }
 
-  String? _normalizeMediaUrl(String? url) {
-    return MediaUrlResolver.resolve(url);
-  }
-
   String _formatDateLabel(dynamic value) {
     final l10n = AppLocalizations.of(context)!;
     if (value == null) return l10n.commonTba;
@@ -1736,11 +1718,14 @@ class _ProfileScreenState extends State<ProfileScreen>
               // grid above already shows both; performance keeps only the
               // metrics that appear nowhere else on the page.
               _buildPerformanceCard(
-                AppLocalizations.of(
-                  context,
-                )!
-                    .profilePerformanceCreatedOwnedTitle,
-                '$createdLabel / $ownedLabel',
+                AppConfig.allowsDestination('editions')
+                    ? AppLocalizations.of(context)!
+                        .profilePerformanceCreatedOwnedTitle
+                    : AppLocalizations.of(context)!
+                        .desktopProfilePerformanceCreatedTitle,
+                AppConfig.allowsDestination('editions')
+                    ? '$createdLabel / $ownedLabel'
+                    : createdLabel,
                 Icons.auto_fix_high,
                 null,
               ),
@@ -1789,7 +1774,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     );
 
     // Make KUB8-related cards tappable to open wallet
-    if (title.contains('KUB8')) {
+    if (AppConfig.allowsDestination('wallet') && title.contains('KUB8')) {
       return GestureDetector(
         onTap: () {
           Navigator.push(

@@ -1,23 +1,10 @@
-import 'package:shared_preferences/shared_preferences.dart';
-
 import '../../config/config.dart';
 
-/// Shared persistence helpers for map view modes.
-///
-/// These preferences must remain stable across platforms so desktop/mobile
-/// behave consistently and don't drift.
+/// Each map opens in the family view. Flattening it affects only that page.
 class MapViewModePrefs {
   const MapViewModePrefs._();
 
-  static Future<bool> loadIsometricViewEnabled(SharedPreferences prefs) async {
-    if (!AppConfig.isFeatureEnabled('mapIsometricView')) return false;
-    return prefs.getBool(PreferenceKeys.mapIsometricViewEnabledV1) ?? false;
-  }
-
-  static Future<void> persistIsometricViewEnabled(
-    SharedPreferences prefs,
-    bool enabled,
-  ) async {
-    await prefs.setBool(PreferenceKeys.mapIsometricViewEnabledV1, enabled);
-  }
+  static bool get enabled => AppConfig.isFeatureEnabled('mapIsometricView');
+  static double get initialPitch => enabled ? 54.736 : 0.0;
+  static double get initialBearing => enabled ? 18.0 : 0.0;
 }

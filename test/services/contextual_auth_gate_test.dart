@@ -1,3 +1,4 @@
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/onboarding_completion_navigation.dart';
 import 'package:art_kubus/providers/pending_action_provider.dart';
@@ -323,6 +324,12 @@ void main() {
 
       await tester.tap(find.text('save'));
       await tester.pumpAndSettle();
+      if (!AppConfig.enableWeb3) {
+        expect(find.text('Use wallet'), findsNothing);
+        expect(find.text('Continue with email'), findsOneWidget);
+        expect(onboardingArguments, isNull);
+        return;
+      }
       await tester.tap(find.text('Use wallet'));
       await tester.pumpAndSettle();
 
