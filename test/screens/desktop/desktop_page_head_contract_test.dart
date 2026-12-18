@@ -135,6 +135,60 @@ class _NoStorageSavedItems extends SavedItemsProvider {
   }) async {}
 }
 
+class _SavedInstitutionItems extends _NoStorageSavedItems {
+  int count = 1;
+
+  @override
+  List<SavedItemRecord> get savedInstitutionItems => [
+        if (count > 0)
+          SavedItemRecord(
+            type: SavedItemType.institution,
+            id: 'shell-fixture-institution',
+            savedAt: DateTime.utc(2026, 12, 18),
+            title: 'Viewport fixture institution',
+          ),
+      ];
+
+  @override
+  int get savedInstitutionsCount => count;
+
+  @override
+  int get totalSavedCount => count;
+
+  void clear() {
+    count = 0;
+    notifyListeners();
+  }
+}
+
+class _DesktopShellEnvironment extends StatelessWidget {
+  const _DesktopShellEnvironment({
+    required this.view,
+    required this.locale,
+    required this.brightness,
+  });
+
+  final ui.FlutterView view;
+  final ValueNotifier<Locale> locale;
+  final ValueNotifier<Brightness> brightness;
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: Listenable.merge([locale, brightness]),
+        builder: (context, _) => Localizations.override(
+          context: context,
+          locale: locale.value,
+          child: Theme(
+            data: Theme.of(context).copyWith(brightness: brightness.value),
+            child: MediaQuery.fromView(
+              view: view,
+              child: DesktopShell(),
+            ),
+          ),
+        ),
+      );
+}
+
 /// The comments card loads comments from its initState, and the provider
 /// notifies synchronously there. That is outside this test; comments are not
 /// part of the title, so the stub keeps them out of the build.
@@ -437,16 +491,21 @@ class _PendingCommunityHub extends CommunityHubProvider {
 Future<void> _pumpDesktopShell(
   WidgetTester tester, {
   CommunityHubProvider? communityHub,
+  SavedItemsProvider? savedItemsProvider,
+  Widget shellChild = const DesktopShell(),
 }) async {
   await _pump(
     tester,
     1440,
-    const DesktopShell(),
+    shellChild,
     extraProviders: [
       ChangeNotifierProvider<DeepLinkProvider>(
           create: (_) => DeepLinkProvider()),
       if (communityHub != null)
         ChangeNotifierProvider<CommunityHubProvider>.value(value: communityHub),
+      if (savedItemsProvider != null)
+        ChangeNotifierProvider<SavedItemsProvider>.value(
+            value: savedItemsProvider),
     ],
   );
 }
@@ -463,6 +522,15 @@ Future<void> _openImportWalletFromActivity(WidgetTester tester) async {
   expect(opened, isTrue);
   await tester.pump();
   await tester.pump(const Duration(seconds: 1));
+}
+
+Future<void> _openSavedFromActivity(WidgetTester tester) async {
+  final opened = await ActivityNavigation.openDestination(
+    _desktopShellContext(tester),
+    ResolvedDestination(AppDestination.saved),
+  );
+  expect(opened, isTrue);
+  await tester.pump();
 }
 
 Future<bool> _systemBack(WidgetTester tester) =>
@@ -783,6 +851,35 @@ void main() {
     }
   });
 
+  testWidgets('registered Back handler survives desktop resize',
+      (tester) async {
+    tester.view.physicalSize = const Size(1440, 960);
+    tester.view.devicePixelRatio = 1;
+    await _pumpDesktopShell(
+      tester,
+      shellChild: MediaQuery.fromView(
+        view: tester.view,
+        child: const DesktopShell(),
+      ),
+    );
+    try {
+      await _openImportWalletFromActivity(tester);
+      tester.view.physicalSize = const Size(1100, 960);
+      await tester.pump();
+
+      await _systemBack(tester);
+      await tester.pump();
+
+      expect(find.byType(DesktopConnectWalletScreen), findsOneWidget);
+      expect(find.text('Connect wallet'), findsOneWidget);
+      await _systemBack(tester);
+      await tester.pump();
+      expect(find.byType(DesktopConnectWalletScreen), findsNothing);
+    } finally {
+      await _dispose(tester);
+    }
+  });
+
   testWidgets('system Back closes a hosted page with no step handler first',
       (tester) async {
     await _pumpDesktopShell(tester);
@@ -829,7 +926,10 @@ void main() {
       expect(find.byType(CommunityGroupCreation), findsOneWidget);
       expect(find.text('River group'), findsOneWidget);
 
-      final back = find.byTooltip('Back');
+      final back = find.descendant(
+        of: find.byType(CommunityGroupCreation),
+        matching: find.byTooltip('Back'),
+      );
       expect(back, findsOneWidget);
       await tester.tap(back);
       await tester.pump();
@@ -837,6 +937,72 @@ void main() {
     } finally {
       await _dispose(tester);
       if (!hub.creation.isCompleted) hub.creation.complete(null);
+    }
+  });
+
+  testWidgets(
+      'Saved section state survives viewport, theme, locale, and provider rebuilds',
+      (tester) async {
+    tester.view.physicalSize = const Size(1440, 960);
+    tester.view.devicePixelRatio = 1;
+    final savedItems = _SavedInstitutionItems();
+    final locale = ValueNotifier(const Locale('en'));
+    final brightness = ValueNotifier(Brightness.light);
+    addTearDown(savedItems.dispose);
+    addTearDown(locale.dispose);
+    addTearDown(brightness.dispose);
+    await _pumpDesktopShell(
+      tester,
+      savedItemsProvider: savedItems,
+      shellChild: _DesktopShellEnvironment(
+        view: tester.view,
+        locale: locale,
+        brightness: brightness,
+      ),
+    );
+    try {
+      await _openSavedFromActivity(tester);
+      final savedPage = find.byType(SavedItemsScreen);
+      expect(savedPage, findsOneWidget);
+      expect(find.text('Viewport fixture institution'), findsOneWidget);
+      final savedState = tester.state(savedPage);
+
+      await tester.tap(find.text('Saved institutions'));
+      await tester.pumpAndSettle();
+      expect(find.text('Viewport fixture institution'), findsNothing);
+
+      tester.view.physicalSize = const Size(1600, 960);
+      await tester.pump();
+      expect(
+        tester.state(savedPage),
+        same(savedState),
+        reason: 'desktop resize must preserve the Saved page State',
+      );
+      expect(find.text('Viewport fixture institution'), findsNothing);
+
+      tester.view.physicalSize = const Size(1100, 960);
+      await tester.pump();
+      expect(
+        tester.state(savedPage),
+        same(savedState),
+        reason: 'crossing the desktop layout breakpoint must preserve state',
+      );
+      expect(find.text('Viewport fixture institution'), findsNothing);
+
+      brightness.value = Brightness.dark;
+      await tester.pump();
+      expect(tester.state(savedPage), same(savedState));
+
+      locale.value = const Locale('sl');
+      await tester.pumpAndSettle();
+      expect(find.text('Shranjene institucije'), findsOneWidget);
+      expect(tester.state(savedPage), same(savedState));
+
+      savedItems.clear();
+      await tester.pump();
+      expect(tester.state(savedPage), same(savedState));
+    } finally {
+      await _dispose(tester);
     }
   });
 

@@ -43,7 +43,7 @@ class DesktopPagePresentation extends InheritedWidget {
   final ValueChanged<bool Function()?> onBackHandlerChanged;
 
   /// Exact shell entry owning the registered Back handler.
-  final Widget backHandlerTarget;
+  final Object backHandlerTarget;
   final _DesktopSubScreenState _host;
 
   static DesktopPagePresentation? maybeOf(BuildContext context) =>
@@ -151,8 +151,11 @@ bool isCanonicalPublicEntityEntry(
 class DesktopShellScope extends InheritedWidget {
   final void Function(Widget screen) pushScreen;
 
+  /// Stable identity of the shell stack entry currently being hosted.
+  final Object? currentScreenIdentity;
+
   /// Keeps platform Back on the same registered decision as the page's Back.
-  final void Function(Widget screen, bool Function()? handler)?
+  final void Function(Object identity, bool Function()? handler)?
       onBackHandlerChanged;
 
   /// A completed request may dismiss only the page that started it.
@@ -178,6 +181,7 @@ class DesktopShellScope extends InheritedWidget {
   const DesktopShellScope({
     super.key,
     required this.pushScreen,
+    this.currentScreenIdentity,
     this.onBackHandlerChanged,
     this.isCurrentScreen,
     this.backHandlerCountForTesting = 0,
@@ -197,8 +201,14 @@ class DesktopShellScope extends InheritedWidget {
 
   void openPublicEntryNavigation() => onOpenPublicEntryNavigation?.call();
 
-  void setBackHandler(Widget screen, bool Function()? handler) =>
-      onBackHandlerChanged?.call(screen, handler);
+  void setBackHandlerFor(Object identity, bool Function()? handler) =>
+      onBackHandlerChanged?.call(identity, handler);
+
+  /// Registers a handler for whichever shell entry currently hosts this page.
+  void setCurrentScreenBackHandler(bool Function()? handler) {
+    final identity = currentScreenIdentity;
+    if (identity != null) onBackHandlerChanged?.call(identity, handler);
+  }
 
   static DesktopShellScope? of(BuildContext context) {
     return context.dependOnInheritedWidgetOfExactType<DesktopShellScope>();
@@ -223,6 +233,7 @@ class DesktopShellScope extends InheritedWidget {
   @override
   bool updateShouldNotify(DesktopShellScope oldWidget) {
     return canPop != oldWidget.canPop ||
+        !identical(currentScreenIdentity, oldWidget.currentScreenIdentity) ||
         isCanonicalPublicEntry != oldWidget.isCanonicalPublicEntry ||
         onOpenPublicEntryNavigation != oldWidget.onOpenPublicEntryNavigation;
   }
@@ -302,8 +313,8 @@ class _DesktopSubScreenState extends State<DesktopSubScreen> {
       );
 
   Widget _buildPage(BuildContext context, double width) {
-    final backHandlerTarget = widget;
     final shell = DesktopShellScope.of(context);
+    final backHandlerTarget = shell?.currentScreenIdentity ?? widget;
     final canonical = shell?.isCanonicalPublicEntry ?? false;
     final pageContent = widget.child;
     // Keep stacked same-type pages' state tied to their own shell entry.
@@ -378,7 +389,7 @@ class _DesktopSubScreenState extends State<DesktopSubScreen> {
       onBack: canPop ? _back : null,
       backHandlerTarget: backHandlerTarget,
       onBackHandlerChanged: (handler) =>
-          shell?.setBackHandler(backHandlerTarget, handler),
+          shell?.setBackHandlerFor(backHandlerTarget, handler),
       host: this,
       child: overlay
           ? Stack(fit: StackFit.expand, children: [
