@@ -2469,7 +2469,7 @@ class KubusMapController {
     ArtMarker? best;
     double bestDistance = double.infinity;
     bool bestIsSelected = false;
-    double bestScreenY = double.negativeInfinity;
+    var bestScreenRow = -1 << 62;
     var bestVisibleOrder = -1;
     final fallbackRadius = kIsWeb
         ? MapMarkerCollisionConfig.webFallbackPickRadiusForZoom(_camera.zoom)
@@ -2507,21 +2507,23 @@ class KubusMapController {
         final selectedWinsTie = isSelected && !bestIsSelected;
         final laterWinsTie = isSelected == bestIsSelected &&
             markerVisibleOrder > bestVisibleOrder;
-        // GL JS 5.24.0 sorts auto-z symbols by viewport Y, then reverse
-        // feature index. The later draw is on top: larger screen Y wins and
-        // an earlier source feature wins equal-Y ties. Native same-Y order is
-        // not verified: https://github.com/maplibre/maplibre-gl-js/blob/v5.24.0/src/data/bucket/symbol_bucket.ts#L3574-L3609
+        // GL JS 5.24.0 sorts auto-z symbols by viewport Y rounded to a whole
+        // pixel, then reverse feature index. The later draw is on top: the
+        // larger screen row wins and an earlier source feature wins a tie in
+        // the same row. Native same-row order is not verified:
+        // https://github.com/maplibre/maplibre-gl-js/blob/v5.24.0/src/data/bucket/symbol_bucket.ts#L3574-L3609
+        final markerScreenRow = markerPoint.y.round();
         final winsEqualDistance = distance == bestDistance &&
             (isIsometricView
-                ? markerPoint.y > bestScreenY ||
-                    (markerPoint.y == bestScreenY &&
+                ? markerScreenRow > bestScreenRow ||
+                    (markerScreenRow == bestScreenRow &&
                         markerVisibleOrder < bestVisibleOrder)
                 : selectedWinsTie || laterWinsTie);
         if (distance < bestDistance || winsEqualDistance) {
           bestDistance = distance;
           best = marker;
           bestIsSelected = isSelected;
-          bestScreenY = markerPoint.y;
+          bestScreenRow = markerScreenRow;
           bestVisibleOrder = markerVisibleOrder;
         }
       } catch (_) {
