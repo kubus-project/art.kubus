@@ -271,67 +271,19 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
     final l10n = AppLocalizations.of(context)!;
 
     final options = <Map<String, dynamic>>[
-      {
-        'label': 'Immediately',
-        'seconds': -1,
-        'display': l10n.settingsAutoLockImmediately
-      },
-      {
-        'label': '10 seconds',
-        'seconds': 10,
-        'display': l10n.settingsAutoLock10Seconds
-      },
-      {
-        'label': '30 seconds',
-        'seconds': 30,
-        'display': l10n.settingsAutoLock30Seconds
-      },
-      {
-        'label': '1 minute',
-        'seconds': 60,
-        'display': l10n.settingsAutoLock1Minute
-      },
-      {
-        'label': '5 minutes',
-        'seconds': 5 * 60,
-        'display': l10n.settingsAutoLock5Minutes
-      },
-      {
-        'label': '15 minutes',
-        'seconds': 15 * 60,
-        'display': l10n.settingsAutoLock15Minutes
-      },
-      {
-        'label': '30 minutes',
-        'seconds': 30 * 60,
-        'display': l10n.settingsAutoLock30Minutes
-      },
-      {
-        'label': '1 hour',
-        'seconds': 60 * 60,
-        'display': l10n.settingsAutoLock1Hour
-      },
-      {
-        'label': '3 hours',
-        'seconds': 3 * 60 * 60,
-        'display': l10n.settingsAutoLock3Hours
-      },
-      {
-        'label': '6 hours',
-        'seconds': 6 * 60 * 60,
-        'display': l10n.settingsAutoLock6Hours
-      },
-      {
-        'label': '12 hours',
-        'seconds': 12 * 60 * 60,
-        'display': l10n.settingsAutoLock12Hours
-      },
-      {
-        'label': '1 day',
-        'seconds': 24 * 60 * 60,
-        'display': l10n.settingsAutoLock1Day
-      },
-      {'label': 'Never', 'seconds': 0, 'display': l10n.settingsAutoLockNever},
+      {'label': 'Immediately', 'display': l10n.settingsAutoLockImmediately},
+      {'label': '10 seconds', 'display': l10n.settingsAutoLock10Seconds},
+      {'label': '30 seconds', 'display': l10n.settingsAutoLock30Seconds},
+      {'label': '1 minute', 'display': l10n.settingsAutoLock1Minute},
+      {'label': '5 minutes', 'display': l10n.settingsAutoLock5Minutes},
+      {'label': '15 minutes', 'display': l10n.settingsAutoLock15Minutes},
+      {'label': '30 minutes', 'display': l10n.settingsAutoLock30Minutes},
+      {'label': '1 hour', 'display': l10n.settingsAutoLock1Hour},
+      {'label': '3 hours', 'display': l10n.settingsAutoLock3Hours},
+      {'label': '6 hours', 'display': l10n.settingsAutoLock6Hours},
+      {'label': '12 hours', 'display': l10n.settingsAutoLock12Hours},
+      {'label': '1 day', 'display': l10n.settingsAutoLock1Day},
+      {'label': 'Never', 'display': l10n.settingsAutoLockNever},
     ];
 
     showKubusDialog(
@@ -367,7 +319,9 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
                 final navigator = Navigator.of(context);
                 final messenger = ScaffoldMessenger.of(context);
                 final gate = context.read<SecurityGateProvider>();
-                final nextSeconds = _autoLockSecondsFromLabel(label);
+                final nextSeconds =
+                    SettingsService.autoLockSecondsForLabel(label);
+                if (nextSeconds == null) return;
                 final stored = await SettingsService.loadSettings();
                 // Lengthening the lock or switching it off needs verification;
                 // shortening it does not.

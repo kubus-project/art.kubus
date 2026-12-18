@@ -3244,11 +3244,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsSecuritySettingsTileTitle => 'Security settings';
 
   @override
-  String settingsSecuritySummary(Object autoLockTime) {
-    return 'Auto-lock: $autoLockTime';
-  }
-
-  @override
   String get settingsEditProfileTileTitle => 'Edit profile';
 
   @override

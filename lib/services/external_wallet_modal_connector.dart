@@ -10,6 +10,8 @@ library;
 
 import 'package:flutter/widgets.dart';
 
+import 'external_wallet_chain_state.dart';
+
 /// Deep-link scheme/host used for wallet-return callbacks. Shared here so
 /// both the signer service and the deferred Reown implementation can
 /// reference them without importing each other.
@@ -68,6 +70,10 @@ abstract class ExternalWalletModalConnector {
   /// Fully-qualified solana chain id (`solana:<cluster>`) derived from the
   /// modal's selected chain/session, or null when unknown.
   String? solanaChainId();
+
+  /// Typed decision state used to gate transaction requests. A missing Reown
+  /// chain is treated as an unverified, non-Devnet chain.
+  ExternalWalletTransactionChainState transactionChainState();
 
   /// Issues a solana JSON-RPC style request over the connected session.
   Future<dynamic> requestSolana({

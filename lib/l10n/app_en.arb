@@ -1365,12 +1365,6 @@
     }
   },
   "settingsSecuritySettingsTileTitle": "Security settings",
-  "settingsSecuritySummary": "Auto-lock: {autoLockTime}",
-  "@settingsSecuritySummary": {
-    "placeholders": {
-      "autoLockTime": {}
-    }
-  },
   "settingsEditProfileTileTitle": "Edit profile",
   "settingsEditProfileTileSubtitle": "Update your username, bio, and avatar",
   "settingsAccountManagementTileTitle": "Account management",

@@ -61,5 +61,13 @@ void main() {
       )),
       isFalse,
     );
+    expect(
+      isTwoFactorRequiredError(const BackendApiRequestException(
+        statusCode: 403,
+        path: '/api/auth/login',
+        body: '',
+      )),
+      isFalse,
+    );
   });
 }

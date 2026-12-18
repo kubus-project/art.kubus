@@ -5607,12 +5607,6 @@ abstract class AppLocalizations {
   /// **'Security settings'**
   String get settingsSecuritySettingsTileTitle;
 
-  /// No description provided for @settingsSecuritySummary.
-  ///
-  /// In en, this message translates to:
-  /// **'Auto-lock: {autoLockTime}'**
-  String settingsSecuritySummary(Object autoLockTime);
-
   /// No description provided for @settingsEditProfileTileTitle.
   ///
   /// In en, this message translates to:

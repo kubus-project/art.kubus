@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import '../config/api_keys.dart';
 import '../utils/wallet_utils.dart';
 import 'browser_solana_wallet_service.dart';
+import 'external_wallet_chain_state.dart';
 import 'external_wallet_modal_connector.dart';
 import 'external_wallet_reown_connector.dart' deferred as reown_connector;
 
@@ -20,6 +21,13 @@ class ExternalWalletConnectionResult {
   final String walletName;
 }
 
+/// A transaction was refused because the external wallet reports a different
+/// or unverified Reown chain. UI surfaces should map this to existing generic
+/// send failure copy until dedicated localized network copy is approved.
+class ExternalWalletNetworkMismatchException implements Exception {
+  const ExternalWalletNetworkMismatchException();
+}
+
 class ExternalWalletSignerService {
   ExternalWalletSignerService._();
 
@@ -29,7 +37,6 @@ class ExternalWalletSignerService {
   static const String callbackScheme = kExternalWalletCallbackScheme;
   static const String callbackHost = kExternalWalletCallbackHost;
   static const String callbackUri = kExternalWalletCallbackUri;
-  static const String _solanaNamespace = 'solana';
 
   BrowserSolanaWalletService _browserWalletService =
       createBrowserSolanaWalletService();
@@ -64,6 +71,33 @@ class ExternalWalletSignerService {
     _connectedAddress = null;
     _connectedWalletName = null;
     _connectorMode = _ExternalWalletConnectorMode.none;
+  }
+
+  @visibleForTesting
+  void replaceModalConnectorForTesting(
+    ExternalWalletModalConnector connector,
+  ) {
+    _modalConnector = connector;
+    _syncFromConnector();
+  }
+
+  @visibleForTesting
+  void resetModalConnectorForTesting() {
+    _modalConnector = null;
+    _context = null;
+    _connectedAddress = null;
+    _connectedWalletName = null;
+    _connectorMode = _ExternalWalletConnectorMode.none;
+  }
+
+  @visibleForTesting
+  void setBrowserWalletSessionForTesting({
+    required String address,
+    required String walletName,
+  }) {
+    _connectedAddress = address;
+    _connectedWalletName = walletName;
+    _connectorMode = _ExternalWalletConnectorMode.browserInjected;
   }
 
   @visibleForTesting
@@ -287,12 +321,16 @@ class ExternalWalletSignerService {
 
   Future<String> signTransactionBase64(String transactionBase64) async {
     if (_connectorMode == _ExternalWalletConnectorMode.browserInjected) {
+      _requireDevnetTransactionChain(
+        _browserWalletService.transactionChainState,
+      );
       return _browserWalletService.signTransactionBase64(
         transactionBase64: transactionBase64,
         chainId: _solanaChainId(),
       );
     }
     final connector = _requireConnectedConnector();
+    _requireDevnetTransactionChain(connector.transactionChainState());
     final result = await connector.requestSolana(
       method: 'solana_signTransaction',
       params: {
@@ -306,12 +344,16 @@ class ExternalWalletSignerService {
 
   Future<String> signAndSendTransactionBase64(String transactionBase64) async {
     if (_connectorMode == _ExternalWalletConnectorMode.browserInjected) {
+      _requireDevnetTransactionChain(
+        _browserWalletService.transactionChainState,
+      );
       return _browserWalletService.signAndSendTransactionBase64(
         transactionBase64: transactionBase64,
         chainId: _solanaChainId(),
       );
     }
     final connector = _requireConnectedConnector();
+    _requireDevnetTransactionChain(connector.transactionChainState());
     final result = await connector.requestSolana(
       method: 'solana_signAndSendTransaction',
       params: {
@@ -348,17 +390,28 @@ class ExternalWalletSignerService {
     return connector;
   }
 
-  String _solanaChainId() {
-    final fromConnector = (_modalConnector?.solanaChainId() ?? '').trim();
-    if (fromConnector.isNotEmpty) return fromConnector;
+  void _requireDevnetTransactionChain(
+    ExternalWalletTransactionChainState chainState,
+  ) {
+    switch (chainState) {
+      case ExternalWalletTransactionChainState.devnet:
+        return;
+      case ExternalWalletTransactionChainState.notReported:
+        // Every app-built transaction passed here gets its recent blockhash
+        // from SolanaWalletService's RPC client, which is fixed to Devnet.
+        // A wallet on another cluster cannot land that transaction. Keep a
+        // reported other chain or unknown Reown state distinct and refuse it.
+        return;
+      case ExternalWalletTransactionChainState.otherChain:
+        _log(
+          'refused external wallet transaction on a non-Devnet chain state',
+        );
+        throw const ExternalWalletNetworkMismatchException();
+    }
+  }
 
-    final currentNetwork = ApiKeys.defaultSolanaNetwork.toLowerCase();
-    final cluster = switch (currentNetwork) {
-      'mainnet' || 'mainnet-beta' => '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp',
-      'testnet' => '4uhcVJyU9pJkvQyS88uRDiswHXSCkY3z',
-      _ => 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1',
-    };
-    return '$_solanaNamespace:$cluster';
+  String _solanaChainId() {
+    return ApiKeys.solanaDevnetChainId;
   }
 
   String _extractSignature(dynamic result) {

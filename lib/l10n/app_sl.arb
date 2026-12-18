@@ -1263,12 +1263,6 @@
     }
   },
   "settingsSecuritySettingsTileTitle": "Varnostne nastavitve",
-  "settingsSecuritySummary": "Samodejno zaklepanje: {autoLockTime}",
-  "@settingsSecuritySummary": {
-    "placeholders": {
-      "autoLockTime": {}
-    }
-  },
   "settingsEditProfileTileTitle": "Uredi profil",
   "settingsEditProfileTileSubtitle": "Posodobi uporabniško ime, opis in avatar",
   "settingsAccountManagementTileTitle": "Upravljanje računa",
@@ -1306,7 +1300,7 @@
   "walletActionReadOnlyReconnectToast": "Pred nadaljevanjem se znova poveži s ponudnikom denarnice ali na tej napravi uvozi obnovitveno frazo.",
   "walletBackupStatusUnavailableHint": "Stanje varnostne kopije trenutno ni na voljo. Poskusi znova čez trenutek.",
   "settingsNetworkDevnetTitle": "Omrežje",
-  "settingsNetworkDevnetSubtitle": "Devnet. Web3 v kubusu teče samo na testnem omrežju.",
+  "settingsNetworkDevnetSubtitle": "Devnet. kubus web3 teče samo na testnem omrežju.",
   "settingsTransactionHistoryTileTitle": "Zgodovina transakcij",
   "settingsTransactionHistoryTileSubtitle": "Ogled vseh transakcij",
   "settingsBackupSettingsTileTitle": "Zaščita varnostnih kopij",
