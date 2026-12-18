@@ -4289,6 +4289,9 @@ void main() {
             signedIn: _owner(),
             chat: chat);
         await _letFeedLoad(tester);
+        // Ruling R1, both sides of the 1024 px boundary: 21 below, 40 from it.
+        expect(tester.getRect(find.byType(KubusUprightIslands)).left,
+            width >= 1024 ? 40 : 21);
         final l = AppLocalizations.of(
             tester.element(find.byType(DesktopCommunityScreen)))!;
         final rail = find.byKey(const Key('desktop-feed-rail'));
