@@ -38,14 +38,6 @@ class _FakeBrowserSolanaWalletService implements BrowserSolanaWalletService {
   Future<void> disconnect() async {}
 
   @override
-  Future<String> signAndSendTransactionBase64({
-    required String transactionBase64,
-    required String chainId,
-  }) async {
-    throw UnimplementedError();
-  }
-
-  @override
   Future<String> signMessageBase64(String messageBase64) async {
     throw UnimplementedError();
   }

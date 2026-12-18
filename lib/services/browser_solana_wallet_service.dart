@@ -53,11 +53,6 @@ abstract class BrowserSolanaWalletService {
     required String transactionBase64,
     required String chainId,
   });
-
-  Future<String> signAndSendTransactionBase64({
-    required String transactionBase64,
-    required String chainId,
-  });
 }
 
 enum ExternalWalletConnectRoute {

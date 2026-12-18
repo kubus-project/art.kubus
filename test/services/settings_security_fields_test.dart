@@ -156,6 +156,42 @@ void main() {
     expect(settings.autoLockSeconds, 42);
   });
 
+  test('unknown label without seconds survives load and unrelated save',
+      () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'autoLockTime': 'Future label',
+    });
+    final prefs = await SharedPreferences.getInstance();
+
+    final settings = await SettingsService.loadSettings();
+
+    expect(settings.autoLockTime, 'Future label');
+    expect(settings.autoLockSeconds, SettingsService.defaultAutoLockSeconds);
+    expect(prefs.containsKey('autoLockSeconds'), isFalse);
+
+    await SettingsService.saveSettings(
+      settings.copyWith(marketingEmails: !settings.marketingEmails),
+    );
+
+    expect(prefs.getString('autoLockTime'), 'Future label');
+    expect(prefs.containsKey('autoLockSeconds'), isFalse);
+  });
+
+  test('save does not persist the behavior fallback for an unknown label',
+      () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'autoLockTime': 'Future label',
+    });
+    final prefs = await SharedPreferences.getInstance();
+
+    await SettingsService.saveSettings(
+      SettingsState.defaults().copyWith(autoLockTime: 'Future label'),
+    );
+
+    expect(prefs.getString('autoLockTime'), 'Future label');
+    expect(prefs.containsKey('autoLockSeconds'), isFalse);
+  });
+
   test('a stale generic save keeps stored security fields', () async {
     // Stored state as the Security Hub left it.
     final stored = await SettingsService.updateStoredSettings(

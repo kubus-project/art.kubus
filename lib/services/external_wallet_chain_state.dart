@@ -17,6 +17,26 @@ ExternalWalletTransactionChainState externalWalletChainStateFromReportedChainId(
   return ExternalWalletTransactionChainState.otherChain;
 }
 
+/// Returns Devnet only when the Reown session explicitly approves it.
+/// Transaction routing must use the approved chain, not the selected chain,
+/// because the selected chain may be a different approved account.
+String? reownApprovedDevnetTransactionChainId(
+  Iterable<String>? approvedChainIds,
+) {
+  if (approvedChainIds?.contains(ApiKeys.solanaDevnetChainId) ?? false) {
+    return ApiKeys.solanaDevnetChainId;
+  }
+  return null;
+}
+
+ExternalWalletTransactionChainState reownTransactionChainState(
+  Iterable<String>? approvedChainIds,
+) {
+  return reownApprovedDevnetTransactionChainId(approvedChainIds) == null
+      ? ExternalWalletTransactionChainState.otherChain
+      : ExternalWalletTransactionChainState.devnet;
+}
+
 ExternalWalletTransactionChainState walletStandardSolanaChainState(
   Iterable<String> accountChains,
 ) {

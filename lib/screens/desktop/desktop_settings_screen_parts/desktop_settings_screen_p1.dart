@@ -155,8 +155,9 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
       personalizedAds: _personalizedAds,
       locationTracking: _locationTracking,
       autoLockTime: _autoLockTime,
-      autoLockSeconds: SettingsService.autoLockSecondsForLabel(_autoLockTime) ??
-          SettingsService.defaultAutoLockSeconds,
+      autoLockSeconds:
+          SettingsService.tryAutoLockSecondsForLabel(_autoLockTime) ??
+              SettingsService.defaultAutoLockSeconds,
       requirePin: _requirePin,
       biometricAuth: _biometricAuth,
       biometricsDeclined: _biometricsDeclined,

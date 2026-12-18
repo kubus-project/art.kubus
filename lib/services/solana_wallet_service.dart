@@ -569,7 +569,7 @@ class SolanaWalletService {
     }
   }
 
-  // Request airdrop on devnet/testnet
+  // Request airdrops on Devnet only.
   Future<String> requestDevnetAirdrop(String publicKey,
       {double amount = 1.0}) async {
     try {

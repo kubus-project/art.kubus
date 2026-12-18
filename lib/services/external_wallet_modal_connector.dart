@@ -79,5 +79,6 @@ abstract class ExternalWalletModalConnector {
   Future<dynamic> requestSolana({
     required String method,
     required Map<String, dynamic> params,
+    String? chainId,
   });
 }

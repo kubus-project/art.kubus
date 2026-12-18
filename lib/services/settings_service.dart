@@ -37,15 +37,18 @@ class SettingsService {
     'Never': 0,
   };
 
-  static int? autoLockSecondsForLabel(String label) {
+  static int? tryAutoLockSecondsForLabel(String label) {
     final normalized = label.trim().toLowerCase();
-    int? seconds;
     for (final entry in autoLockSecondsByLabel.entries) {
       if (entry.key.toLowerCase() == normalized) {
-        seconds = entry.value;
-        break;
+        return entry.value;
       }
     }
+    return null;
+  }
+
+  static int? autoLockSecondsForLabel(String label) {
+    final seconds = tryAutoLockSecondsForLabel(label);
     assert(seconds != null, 'Unknown auto-lock label: $label');
     return seconds;
   }
@@ -91,8 +94,10 @@ class SettingsService {
     await prefs.setBool('personalizedAds', state.personalizedAds);
     await prefs.setBool('locationTracking', state.locationTracking);
 
-    await prefs.setString('autoLockTime', state.autoLockTime);
-    await prefs.setInt('autoLockSeconds', state.autoLockSeconds);
+    if (tryAutoLockSecondsForLabel(state.autoLockTime) != null) {
+      await prefs.setString('autoLockTime', state.autoLockTime);
+      await prefs.setInt('autoLockSeconds', state.autoLockSeconds);
+    }
     await prefs.setBool('requirePin', state.requirePin);
     await prefs.setBool('biometricAuth', state.biometricAuth);
     await prefs.setBool('biometricsDeclined', state.biometricsDeclined);
@@ -406,7 +411,7 @@ class SettingsState {
     final storedAutoLockLabel =
         prefs.getString('autoLockTime') ?? defaults.autoLockTime;
     final storedAutoLockSeconds = prefs.getInt('autoLockSeconds') ??
-        SettingsService.autoLockSecondsForLabel(storedAutoLockLabel) ??
+        SettingsService.tryAutoLockSecondsForLabel(storedAutoLockLabel) ??
         SettingsService.defaultAutoLockSeconds;
 
     return SettingsState(
