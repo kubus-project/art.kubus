@@ -20,6 +20,7 @@ import '../../../services/contextual_auth_gate.dart';
 import '../../../services/share/share_types.dart';
 import '../../../services/telemetry/telemetry_service.dart';
 import '../../../services/user_service.dart';
+import '../../desktop/desktop_shell_scope.dart';
 import '../../../utils/design_tokens.dart';
 import '../../../utils/institution_navigation.dart';
 import '../../../utils/media_url_resolver.dart';
@@ -39,6 +40,8 @@ import '../../../widgets/empty_state_card.dart';
 import '../../../widgets/common/kubus_icon.dart';
 import '../../../widgets/inline_loading.dart';
 import '../../../widgets/public_entity_takeover_ready.dart';
+import '../../../widgets/navigation/kubus_phone_detail_frame.dart';
+import '../../../widgets/navigation/kubus_place.dart';
 import 'institution_claim_sheet.dart';
 import 'institution_exhibitions.dart';
 import 'institution_programme.dart';
@@ -1240,14 +1243,27 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
 
     if (widget.embedded) return body;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          name.isEmpty ? l10n.institutionDetailFallbackTitle : name,
-          style: KubusTextStyles.mobileAppBarTitle,
+    final isCanonicalPublicEntry =
+        InstitutionNavigation.looksLikeInstitutionRecordId(
+                widget.institutionId) &&
+            isCanonicalPublicEntityEntry(
+              context,
+              type: 'institution',
+              id: widget.institutionId,
+            );
+
+    return KubusPhoneDetailFrame(
+      place: KubusPlace.map,
+      showIsland: !isCanonicalPublicEntry,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(
+            name.isEmpty ? l10n.institutionDetailFallbackTitle : name,
+            style: KubusTextStyles.mobileAppBarTitle,
+          ),
         ),
+        body: body,
       ),
-      body: body,
     );
   }
 }

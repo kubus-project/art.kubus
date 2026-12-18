@@ -75,7 +75,12 @@ class BrowserEntryRoute {
       zoom: intent?.zoom,
       historyIndex: _stateInt(entryState, 'historyIndex'),
       historyBack: _stateUri(entryState, 'historyBack'),
-      desktopShell: entryState is Map && entryState['desktopShell'] == true,
+      // Selecting a marker and returning to it from a detail both show the
+      // same main map. Only a detail can have a separate shell presentation.
+      desktopShell: target?.type != ShareEntityType.marker &&
+          intent?.type != AppRouteIntentType.map &&
+          entryState is Map &&
+          entryState['desktopShell'] == true,
     );
   }
 

@@ -60,6 +60,9 @@ import '../../widgets/spatial/artwork_spatial_archive_section.dart';
 import '../../widgets/public_entity_takeover_ready.dart';
 import '../../providers/activation_prompt_provider.dart';
 import '../../services/meta/meta_conversion_adapter.dart';
+import '../desktop/desktop_shell_scope.dart';
+import '../../widgets/navigation/kubus_phone_detail_frame.dart';
+import '../../widgets/navigation/kubus_place.dart';
 
 class ArtDetailScreen extends StatefulWidget {
   final String artworkId;
@@ -262,8 +265,26 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
     );
   }
 
+  Widget _withPhoneIsland(BuildContext context, Widget child) {
+    final entityType = widget.publicEntityType == ShareEntityType.nft
+        ? 'collectible'
+        : 'artwork';
+    return KubusPhoneDetailFrame(
+      place: KubusPlace.map,
+      showIsland: !isCanonicalPublicEntityEntry(
+        context,
+        type: entityType,
+        id: widget.publicEntryId,
+      ),
+      child: child,
+    );
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      _withPhoneIsland(context, _buildPage(context));
+
+  Widget _buildPage(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return Consumer3<ArtworkProvider, ProfileProvider, SavedItemsProvider>(
       builder: (
