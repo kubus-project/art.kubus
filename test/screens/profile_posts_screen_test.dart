@@ -241,11 +241,12 @@ void main() {
     expect(find.byType(DesktopSubScreen), findsOneWidget);
     expect(find.byType(AppBar), findsNothing,
         reason: 'the list must not add a second app bar');
-    expect(find.text('Posts'), findsOneWidget, reason: 'exactly one title');
-    expect(find.byIcon(Icons.arrow_back), findsOneWidget,
+    expect(find.text('Posts'), findsNothing);
+    expect(find.text('Ana Kovač'), findsOneWidget);
+    expect(find.byKey(const Key('page_back')), findsOneWidget,
         reason: 'exactly one Back affordance');
 
-    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.tap(find.byKey(const Key('page_back')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 

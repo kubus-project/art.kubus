@@ -64,7 +64,7 @@ import '../desktop/desktop_shell_scope.dart';
 import '../../widgets/navigation/kubus_phone_detail_frame.dart';
 import '../../widgets/navigation/kubus_place.dart';
 
-class ArtDetailScreen extends StatefulWidget {
+class ArtDetailScreen extends StatefulWidget with DesktopPageHead {
   final String artworkId;
   final String? attendanceMarkerId;
   final ShareEntityType publicEntityType;
@@ -301,21 +301,24 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
             profileProvider.isCurrentAccount(artwork?.walletAddress);
         final canManage = isOwner;
 
+        final hosted = DesktopPagePresentation.maybeOf(context) != null;
         if (_artworkLoading) {
           return _holdEntryUrl(
             AnimatedGradientBackground(
               child: Scaffold(
                 backgroundColor: Theme.of(context).colorScheme.surface,
-                appBar: AppBar(
-                  title: Text(
-                    l10n.artDetailLoadingTitle,
-                    style: KubusTypography.inter(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  backgroundColor: Theme.of(context).colorScheme.surface,
-                  elevation: 0,
-                ),
+                appBar: hosted
+                    ? null
+                    : AppBar(
+                        title: Text(
+                          l10n.artDetailLoadingTitle,
+                          style: KubusTypography.inter(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        backgroundColor: Theme.of(context).colorScheme.surface,
+                        elevation: 0,
+                      ),
                 body: const Center(child: InlineLoading()),
               ),
             ),
@@ -326,14 +329,17 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
           return _holdEntryUrl(
             Scaffold(
               backgroundColor: Theme.of(context).colorScheme.surface,
-              appBar: AppBar(
-                title: Text(
-                  l10n.artDetailTitle,
-                  style: KubusTypography.inter(fontWeight: FontWeight.w600),
-                ),
-                backgroundColor: Theme.of(context).colorScheme.surface,
-                elevation: 0,
-              ),
+              appBar: hosted
+                  ? null
+                  : AppBar(
+                      title: Text(
+                        l10n.artDetailTitle,
+                        style:
+                            KubusTypography.inter(fontWeight: FontWeight.w600),
+                      ),
+                      backgroundColor: Theme.of(context).colorScheme.surface,
+                      elevation: 0,
+                    ),
               body: Center(
                 child: Padding(
                   padding: const EdgeInsets.all(DetailSpacing.xl),
@@ -383,14 +389,17 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
           return _holdEntryUrl(
             Scaffold(
               backgroundColor: Theme.of(context).colorScheme.surface,
-              appBar: AppBar(
-                title: Text(
-                  l10n.artworkNotFound,
-                  style: KubusTypography.inter(fontWeight: FontWeight.w600),
-                ),
-                backgroundColor: Theme.of(context).colorScheme.surface,
-                elevation: 0,
-              ),
+              appBar: hosted
+                  ? null
+                  : AppBar(
+                      title: Text(
+                        l10n.artworkNotFound,
+                        style:
+                            KubusTypography.inter(fontWeight: FontWeight.w600),
+                      ),
+                      backgroundColor: Theme.of(context).colorScheme.surface,
+                      elevation: 0,
+                    ),
               body: Center(
                 child: Padding(
                   padding: const EdgeInsets.all(DetailSpacing.xl),
@@ -436,7 +445,7 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
                 body: CustomScrollView(
                   controller: _scrollController,
                   slivers: [
-                    _buildAppBar(artwork),
+                    if (!hosted) _buildAppBar(artwork),
                     SliverToBoxAdapter(
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(

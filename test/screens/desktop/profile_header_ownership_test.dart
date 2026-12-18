@@ -12,8 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/profile_screen_harness.dart';
 
-/// Wave 5A: pushed inside the desktop shell, the owner profile has ONE
-/// header row (Back, title, utilities); there is no second action-only band.
+/// Profile's identity owns the title. Utilities share the unfilled Back row.
 void main() {
   Finder utilityButtons() => find.descendant(
         of: find.byType(ProfileUtilityActions),
@@ -30,32 +29,17 @@ void main() {
       );
 
       expect(find.byType(DesktopSubScreen), findsOneWidget);
-      expect(find.byType(KubusScreenHeaderBar), findsOneWidget);
-      expect(find.text('Profile'), findsOneWidget,
-          reason: 'one visible Profile title');
-      expect(find.byIcon(Icons.arrow_back), findsOneWidget,
-          reason: 'one Back control');
-
-      // One utility toolbar, and it lives inside the header bar.
+      expect(find.byType(KubusScreenHeaderBar), findsNothing);
+      expect(find.text('Profile'), findsNothing);
+      expect(find.text('Ana Kovač'), findsOneWidget);
+      expect(find.byKey(const Key('page_back')), findsOneWidget);
       expect(find.byType(ProfileUtilityActions), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byType(KubusScreenHeaderBar),
-          matching: find.byType(ProfileUtilityActions),
-        ),
-        findsOneWidget,
-        reason: 'actions share the header ownership layer',
-      );
-
-      // Same row: the actions and the title overlap vertically.
-      final title = tester.getRect(find.text('Profile'));
+      final back = tester.getRect(find.byKey(const Key('page_back')));
       final actions = tester.getRect(find.byType(ProfileUtilityActions));
-      expect(actions.top, lessThan(title.bottom));
-      expect(actions.bottom, greaterThan(title.top));
-      expect(actions.left, greaterThan(title.right));
-
-      final header = tester.getRect(find.byType(KubusScreenHeaderBar));
-      expect(actions.bottom, lessThanOrEqualTo(header.bottom));
+      expect(back.center.dy, 30);
+      expect(actions.center.dy, back.center.dy);
+      expect(actions.left, greaterThan(back.right));
+      expect(actions.bottom, lessThanOrEqualTo(60));
       expectNoUnexpectedRenderErrors();
     });
   }

@@ -62,11 +62,13 @@ import '../desktop/desktop_shell_scope.dart';
 
 enum PostDetailInitialAction { edit, delete, report, options }
 
-class PostDetailScreen extends StatefulWidget
-    implements DesktopSubScreenOwnTitle {
+class PostDetailScreen extends StatefulWidget with DesktopPageHead {
+  // In a narrow panel the author row has no square Post heading.
   @override
-  bool ownsDesktopTitle(double availableWidth) =>
-      availableWidth >= KubusIslandMetrics.uprightFrom;
+  DesktopHeadOwner desktopHeadOwner(double availableWidth) =>
+      availableWidth < KubusIslandMetrics.uprightFrom
+          ? DesktopHeadOwner.shell
+          : DesktopHeadOwner.page;
 
   final CommunityPost? post;
   final String? postId;
@@ -2057,8 +2059,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     // The shell or the phone author row owns Back. Keep it reachable while
     // loading and on unavailable posts, where the author row does not exist.
     final hostedInDesktopSubScreen =
-        context.findAncestorWidgetOfExactType<DesktopSubScreen>() != null;
-    final phoneLayout = !widget.ownsDesktopTitle(availableWidth);
+        DesktopPagePresentation.maybeOf(context) != null;
+    final phoneLayout =
+        widget.desktopHeadOwner(availableWidth) == DesktopHeadOwner.shell;
     final showPost = !_loading && _error == null && !_privateGroupClosed;
     final inlineBack = phoneLayout && showPost && !hostedInDesktopSubScreen;
     final content = Scaffold(

@@ -48,23 +48,7 @@ import '../../../widgets/spatial/artwork_spatial_archive_section.dart';
 import '../../../widgets/public_entity_takeover_ready.dart';
 import '../desktop_shell_scope.dart';
 
-/// Whether the desktop shell header already shows [title] above this screen.
-///
-/// Opened in-app, the screen sits in a [DesktopSubScreen] titled with the
-/// artwork's title, so the header carries it and the body must not repeat it.
-/// A raw deep link gets a generic header label and keeps the body title. A
-/// canonical public entry shows the brand label in the header, so it keeps it
-/// too.
-bool _repeatsShellTitle(BuildContext context, String title) {
-  final host = context.findAncestorWidgetOfExactType<DesktopSubScreen>();
-  if (host == null) return false;
-  if (DesktopShellScope.of(context)?.isCanonicalPublicEntry ?? false) {
-    return false;
-  }
-  return host.title.trim() == title.trim();
-}
-
-class DesktopArtworkDetailScreen extends StatefulWidget {
+class DesktopArtworkDetailScreen extends StatefulWidget with DesktopPageHead {
   final String artworkId;
   final bool showAppBar;
   final String? attendanceMarkerId;
@@ -284,6 +268,8 @@ class _DesktopArtworkDetailScreenState
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
 
+    final showAppBar =
+        widget.showAppBar && DesktopPagePresentation.maybeOf(context) == null;
     return Consumer2<ArtworkProvider, ProfileProvider>(
       builder: (context, artworkProvider, profileProvider, child) {
         final artwork = artworkProvider.getArtworkById(widget.artworkId);
@@ -300,7 +286,7 @@ class _DesktopArtworkDetailScreenState
           return _holdEntryUrl(
             Scaffold(
               backgroundColor: scheme.surface,
-              appBar: widget.showAppBar
+              appBar: showAppBar
                   ? AppBar(
                       title: KubusHeaderText(
                         title: l10n.artDetailLoadingTitle,
@@ -318,7 +304,7 @@ class _DesktopArtworkDetailScreenState
           return _holdEntryUrl(
             Scaffold(
               backgroundColor: scheme.surface,
-              appBar: widget.showAppBar
+              appBar: showAppBar
                   ? AppBar(
                       title: KubusHeaderText(
                         title: l10n.artDetailTitle,
@@ -358,7 +344,7 @@ class _DesktopArtworkDetailScreenState
           return _holdEntryUrl(
             Scaffold(
               backgroundColor: scheme.surface,
-              appBar: widget.showAppBar
+              appBar: showAppBar
                   ? AppBar(
                       title: KubusHeaderText(
                         title: l10n.artworkNotFound,
@@ -395,7 +381,7 @@ class _DesktopArtworkDetailScreenState
             title: artworkDocumentTitle(artwork.title, artwork.artist),
             child: Scaffold(
               backgroundColor: scheme.surface,
-              appBar: widget.showAppBar
+              appBar: showAppBar
                   ? AppBar(
                       title: KubusHeaderText(
                         title: 'art.kubus',
@@ -849,7 +835,6 @@ class _DesktopArtworkDetailScreenState
         children: [
           DetailIdentityBlock(
             title: artwork.title,
-            showTitle: !_repeatsShellTitle(context, artwork.title),
             kicker:
                 category != null && category.isNotEmpty && category != 'General'
                     ? category

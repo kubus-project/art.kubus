@@ -24,7 +24,7 @@ import 'exhibition_workspace_role.dart';
 
 /// The account's hosted and collaborating exhibitions share one Shows workspace.
 /// Can be embedded as a tab in Institution Hub or Artist Studio.
-class ExhibitionListScreen extends StatefulWidget {
+class ExhibitionListScreen extends StatefulWidget with DesktopPageHead {
   /// If true, shows as embedded content (no Scaffold/AppBar).
   final bool embedded;
 
@@ -334,12 +334,15 @@ class _ShowsHeading extends StatelessWidget {
     final controls = Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        IconButton(
-          tooltip: canGoBack ? l10n.commonBack : l10n.commonRefresh,
-          icon: Icon(canGoBack ? Icons.arrow_back : Icons.refresh),
-          onPressed:
-              canGoBack ? () => popDesktopShellAware(context) : onRefresh,
-        ),
+        if (DesktopPagePresentation.maybeOf(context) == null)
+          IconButton(
+            tooltip: canGoBack ? l10n.commonBack : l10n.commonRefresh,
+            icon: Icon(canGoBack ? Icons.arrow_back : Icons.refresh),
+            onPressed:
+                canGoBack ? () => popDesktopShellAware(context) : onRefresh,
+          )
+        else
+          const SizedBox.shrink(),
         if (onCreate != null)
           IconButton(
               tooltip: l10n.exhibitionListCreateTitle,

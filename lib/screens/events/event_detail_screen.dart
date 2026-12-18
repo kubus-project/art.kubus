@@ -59,7 +59,12 @@ import '../../widgets/kubus_snackbar.dart';
 import '../../utils/design_tokens.dart';
 import '../../providers/activation_prompt_provider.dart';
 
-class EventDetailScreen extends StatefulWidget implements KubusIslandAware {
+class EventDetailScreen extends StatefulWidget
+    with DesktopPageHead
+    implements KubusIslandAware {
+  @override
+  bool get desktopBackOverCover => true;
+
   final String eventId;
   final KubusEvent? initialEvent;
   final bool programmePresentation;
@@ -453,10 +458,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
         isCanonicalPublicEntry || widget.programmePresentation;
     final isDesktopCanonicalPublicEntry =
         DesktopShellScope.of(context)?.isCanonicalPublicEntry ?? false;
-    // Hosted in a desktop sub-screen, the shell header owns the one title and
-    // Back, so no second bar is drawn above the event.
-    final hostedInDesktopSubScreen =
-        context.findAncestorWidgetOfExactType<DesktopSubScreen>() != null;
+    final hosted = DesktopPagePresentation.maybeOf(context) != null;
     final events = context.watch<EventsProvider>();
     final isSignedIn = context.watch<ProfileProvider>().isSignedIn;
     final savedItems = context.watch<SavedItemsProvider>();
@@ -488,7 +490,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
               ? UnavailableEntityReason.notFound
               : _unavailableReason!,
           canonicalPublicEntry: isCanonicalPublicEntry,
-          showAppBar: !isDesktopCanonicalPublicEntry,
+          showAppBar: !hosted && !isDesktopCanonicalPublicEntry,
           onRetry: () {
             setState(() => _unavailableReason = null);
             unawaited(_load());
@@ -507,7 +509,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     final canManage = loadedEvent != null && _canManageEvent(loadedEvent);
     final eventPoap = events.poapStatusFor(widget.eventId);
 
-    final embedded = isDesktopCanonicalPublicEntry || hostedInDesktopSubScreen;
+    final embedded = isDesktopCanonicalPublicEntry || hosted;
     final appBar =
         !embedded && (isCanonicalPublicEntry || !Navigator.canPop(context))
             ? AppBar(
@@ -843,12 +845,6 @@ class _EventDetails extends StatelessWidget {
       venue?.country ?? event.country?.trim()
     ].whereType<String>().where((part) => part.isNotEmpty).join(', ');
 
-    final subScreenTitle =
-        context.findAncestorWidgetOfExactType<DesktopSubScreen>()?.title.trim();
-    final shellShowsEventTitle = subScreenTitle != null &&
-        subScreenTitle.isNotEmpty &&
-        !(DesktopShellScope.of(context)?.isCanonicalPublicEntry ?? false) &&
-        subScreenTitle == event.title.trim();
     final scheduleLabel = l10n.eventScheduleStatus(event.scheduleStatus ?? '');
     final hasStatus =
         showPublicationStatus && (event.status ?? '').trim().isNotEmpty;
@@ -869,19 +865,17 @@ class _EventDetails extends StatelessWidget {
             ])),
         if (more != null) more!,
       ]),
-      if (!shellShowsEventTitle) ...[
-        const SizedBox(height: KubusSpace.s8),
-        Semantics(
-            key: const ValueKey<String>('public-event-title-heading'),
-            container: true,
-            header: true,
-            label: event.title,
-            child: ExcludeSemantics(
-                child: Text(event.title,
-                    key: const ValueKey<String>('public-event-title'),
-                    softWrap: true,
-                    style: type.objectTitle))),
-      ],
+      const SizedBox(height: KubusSpace.s8),
+      Semantics(
+          key: const ValueKey<String>('public-event-title-heading'),
+          container: true,
+          header: true,
+          label: event.title,
+          child: ExcludeSemantics(
+              child: Text(event.title,
+                  key: const ValueKey<String>('public-event-title'),
+                  softWrap: true,
+                  style: type.objectTitle))),
       if (dateRange.isNotEmpty) ...[
         const SizedBox(height: KubusSpace.s21),
         if (editorial)

@@ -91,6 +91,16 @@ class ActivityNavigation {
       return false;
     }
     if (shell != null && screen is! ShellEntryScreen) {
+      // Reuse DesktopShell's existing utility hosts, including the live
+      // Saved clear-all action and the embedded inbox refresh control.
+      if (screen is SavedItemsScreen) {
+        shell.pushScreen(const SavedItemsScreen(embedded: true));
+        return true;
+      }
+      if (screen is InvitesInboxScreen) {
+        shell.pushScreen(const InvitesInboxScreen(embedded: true));
+        return true;
+      }
       final l = AppLocalizations.of(context)!;
       final title = switch (kind) {
         AppDestination.post => l.commonPost,
