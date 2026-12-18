@@ -31,6 +31,8 @@ class _CapturedLayersController extends Fake implements MapLayersController {
       <String, Map<String, dynamic>>{};
   final Map<String, Map<String, dynamic>> circleLayers =
       <String, Map<String, dynamic>>{};
+  final Map<String, double?> circleMinZooms = <String, double?>{};
+  final Map<String, double?> circleMaxZooms = <String, double?>{};
 
   @override
   Future<List<dynamic>> getLayerIds() async => <dynamic>[];
@@ -77,6 +79,8 @@ class _CapturedLayersController extends Fake implements MapLayersController {
     dynamic filter,
   }) async {
     circleLayers[layerId] = properties.toJson();
+    circleMinZooms[layerId] = minzoom;
+    circleMaxZooms[layerId] = maxzoom;
   }
 
   @override
@@ -264,6 +268,26 @@ void main() {
       final translate = _evaluateVectorExpression(translateExpression, zoom);
       expect(translate[1], closeTo(-radius, 0.001), reason: 'center at z$zoom');
     }
+  });
+
+  test('circle fallback anchor switches at the integer layout zoom', () async {
+    final layers = await _captureLayers(
+      web: false,
+      rejectHitboxSymbol: true,
+    );
+    final centerId = _ids.markerHitboxLayerId;
+    final bottomId = _ids.markerHitboxBottomLayerId;
+    bool visibleAt(String layerId, double zoom) {
+      final minzoom = layers.circleMinZooms[layerId];
+      final maxzoom = layers.circleMaxZooms[layerId];
+      return (minzoom == null || zoom >= minzoom) &&
+          (maxzoom == null || zoom < maxzoom);
+    }
+
+    expect(visibleAt(centerId, 5.75), isTrue);
+    expect(visibleAt(bottomId, 5.75), isFalse);
+    expect(visibleAt(centerId, 6.0), isFalse);
+    expect(visibleAt(bottomId, 6.0), isTrue);
   });
 
   test('prints web and native hitbox expressions as JSON', () async {

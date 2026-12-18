@@ -1872,7 +1872,7 @@ class MapLayersManager {
           circlePitchScale: 'viewport',
           circlePitchAlignment: 'viewport',
         ),
-        maxzoom: KubusMarkerLod.blendStartZoom,
+        maxzoom: KubusMarkerLod.hitboxAnchorSwitchZoom,
         filter: const <Object>[
           '!=',
           <Object>['get', 'kind'],
@@ -1899,7 +1899,7 @@ class MapLayersManager {
             web: isWeb,
           ),
         ),
-        minzoom: KubusMarkerLod.blendStartZoom,
+        minzoom: KubusMarkerLod.hitboxAnchorSwitchZoom,
         filter: const <Object>[
           '!=',
           <Object>['get', 'kind'],
