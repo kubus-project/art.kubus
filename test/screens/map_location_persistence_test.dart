@@ -103,7 +103,10 @@ void main() {
 
   testWidgets('a live phone map fix is not saved in SharedPreferences',
       (tester) async {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'last_known_lat': _stalePosition.latitude,
+      'last_known_lng': _stalePosition.longitude,
+    });
     final navigation = WalkingNavigationProvider();
     addTearDown(navigation.dispose);
     final location = _FixedLocation(
@@ -136,6 +139,52 @@ void main() {
     expect(prefs.getDouble('last_known_lat'), isNull);
     expect(prefs.getDouble('last_known_lng'), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  Future<void> expectPromptedFailureClearsStoredCoordinates(
+    WidgetTester tester,
+    WalkingLocationAccessStatus status,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'last_known_lat': _stalePosition.latitude,
+      'last_known_lng': _stalePosition.longitude,
+    });
+    final location = _FixedLocation(WalkingLocationAccessResult(status));
+    await _mount(tester, location);
+    final dynamic state = tester.state(find.byType(MapScreen));
+    await state.debugGetLocationForTest(promptForPermission: true);
+    await tester.pump(const Duration(milliseconds: 300));
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(location.acquireCount, greaterThan(0));
+    expect(prefs.getDouble('last_known_lat'), isNull);
+    expect(prefs.getDouble('last_known_lng'), isNull);
+    expect(state.debugCurrentPositionForTest, isNull);
+    final map = tester.widget<ArtMapView>(find.byType(ArtMapView));
+    final context = tester.element(find.byType(MapScreen));
+    expect(
+      map.initialCenter,
+      MapInitialViewport.forLocale(Localizations.localeOf(context))
+          .initialCenter,
+      reason: 'a prompted location failure must not use a stored coordinate',
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  }
+
+  testWidgets('a prompted request without a fix clears stored coordinates',
+      (tester) async {
+    await expectPromptedFailureClearsStoredCoordinates(
+      tester,
+      WalkingLocationAccessStatus.liveLocationUnavailable,
+    );
+  });
+
+  testWidgets('a denied permission clears stored coordinates without moving',
+      (tester) async {
+    await expectPromptedFailureClearsStoredCoordinates(
+      tester,
+      WalkingLocationAccessStatus.permissionDenied,
+    );
   });
 
   testWidgets(
