@@ -10,7 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 
 void main() {
-  testWidgets('the rail slides independently of the page and stays tappable',
+  testWidgets('the rail keeps its window position and stays tappable',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(1920, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -33,18 +33,18 @@ void main() {
         );
     double x() => tester.getTopLeft(find.byKey(rail)).dx;
     await tester.pumpWidget(frame(false));
-    expect(x(), 280);
+    expect(x(), 40);
     await tester.pumpWidget(frame(true));
     expect(tester.getSize(find.byKey(page)).width, 1920);
     await tester.pump(const Duration(milliseconds: 100));
-    expect(x(), allOf(greaterThan(40), lessThan(280)));
+    expect(x(), 40);
     await tester.tap(find.byKey(rail));
     expect(taps, 1);
     await tester.pumpAndSettle();
     expect(x(), 40);
     await tester.pumpWidget(frame(false, reduced: true));
     await tester.pump();
-    expect(x(), 280);
+    expect(x(), 40);
     expect(tester.getSize(find.byKey(page)).width, 1440);
   });
 

@@ -120,8 +120,8 @@ class DesktopShellFrame extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
         final width =
             fullWidth || box.maxWidth < maxWidth ? box.maxWidth : maxWidth;
-        final gutter = (box.maxWidth - width) / 2;
         final media = MediaQuery.of(context);
+        final railLeft = KubusIslandMetrics.uprightRailLeft(box.maxWidth);
         return MediaQuery(
           data: media.copyWith(
               size: Size(width, box.maxHeight), padding: messengerPadding),
@@ -132,20 +132,12 @@ class DesktopShellFrame extends StatelessWidget {
                   SizedBox(width: width, height: box.maxHeight, child: child),
             ),
             if (island != null)
-              TweenAnimationBuilder<double>(
-                duration: media.disableAnimations
-                    ? Duration.zero
-                    : const Duration(milliseconds: 220),
-                curve: Curves.easeOutCubic,
-                tween: Tween(end: gutter + KubusIslandMetrics.uprightX(width)),
-                builder: (_, x, rail) => Align(
-                  alignment: Alignment.centerLeft,
-                  child: Transform.translate(offset: Offset(x, 0), child: rail),
-                ),
-                child: SizedBox(
-                    width: KubusIslandMetrics.thickness,
-                    height: box.maxHeight,
-                    child: island),
+              Positioned(
+                left: railLeft,
+                top: 0,
+                bottom: 0,
+                width: KubusIslandMetrics.thickness,
+                child: island!,
               ),
           ]),
         );

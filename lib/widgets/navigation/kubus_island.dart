@@ -22,6 +22,9 @@ abstract final class KubusIslandMetrics {
   /// The current place on a phone, icon and name together.
   static const double currentWidth = 128;
 
+  /// Keeps a narrow secondary label clear of the panel's text edge.
+  static const double detailTrailingInset = 1;
+
   /// Air between content and the island.
   static const double air = KubusSpace.s34;
 
@@ -49,13 +52,16 @@ abstract final class KubusIslandMetrics {
   /// Window width from which the island stands upright.
   static const double uprightFrom = 900;
 
-  /// Left edge of the upright island.
-  static double uprightX(double width) =>
-      width >= KubusGrid.desktopFrom ? 40 : KubusSpace.s21;
+  /// Window-space left edge shared by the rail and its open panel.
+  static double uprightRailLeft(double windowWidth) =>
+      windowWidth >= KubusGrid.desktopFrom ? 40 : KubusSpace.s21;
 
   /// What a page that does not know the upright island keeps free on its left.
   static double uprightInset(double width) => width >= KubusGrid.desktopFrom
-      ? 40 + thickness + KubusOffsetBlock.desktopDepth + KubusSpace.s21
+      ? uprightRailLeft(width) +
+          thickness +
+          KubusOffsetBlock.desktopDepth +
+          KubusSpace.s21
       : KubusSpace.s21 +
           thickness +
           KubusOffsetBlock.phoneDepth +
