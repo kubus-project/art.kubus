@@ -44,10 +44,15 @@ abstract final class KubusMarkerLod {
   static KubusMarkerHitboxAnchor hitboxAnchorForZoom(
     double zoom, {
     bool cluster = false,
-  }) =>
-      cluster || zoom >= blendStartZoom
-          ? KubusMarkerHitboxAnchor.bottom
-          : KubusMarkerHitboxAnchor.center;
+  }) {
+    // icon-anchor is a layout property. Its step expression follows MapLibre's
+    // integer layout-zoom evaluation; see the expression specification at
+    // https://maplibre.org/maplibre-style-spec/expressions/.
+    final layoutZoom = zoom.isFinite ? zoom.floorToDouble() : zoom;
+    return cluster || layoutZoom >= blendStartZoom
+        ? KubusMarkerHitboxAnchor.bottom
+        : KubusMarkerHitboxAnchor.center;
+  }
 
   static KubusMarkerLodTier tierForZoom(double zoom) {
     if (!zoom.isFinite || zoom < farMaxZoom) return KubusMarkerLodTier.far;
