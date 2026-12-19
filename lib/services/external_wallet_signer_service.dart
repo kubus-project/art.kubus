@@ -52,7 +52,10 @@ class ExternalWalletSignerService extends ChangeNotifier {
   String? _connectedWalletName;
   String? _connectedSessionIdentity;
   String? _connectedSessionTopic;
-  Completer<ExternalWalletConnectionResult>? _pendingConnection;
+  _ExternalWalletConnectAttempt? _pendingConnection;
+  Future<void>? _initialization;
+  int _modalCallbackEpoch = 0;
+  bool _hasInitializedModal = false;
   _ExternalWalletConnectorMode _connectorMode =
       _ExternalWalletConnectorMode.none;
   int _connectionGeneration = 0;
@@ -89,7 +92,11 @@ class ExternalWalletSignerService extends ChangeNotifier {
     assert(() {
       _connectionGeneration++;
       _modalConnector = connector;
-      _syncFromConnector();
+      _context = null;
+      _hasInitializedModal = false;
+      _modalCallbackEpoch++;
+      final session = connector.currentSession();
+      if (session != null) _adoptSession(session);
       return true;
     }());
   }
@@ -100,6 +107,9 @@ class ExternalWalletSignerService extends ChangeNotifier {
       _connectionGeneration++;
       _modalConnector = null;
       _context = null;
+      _initialization = null;
+      _hasInitializedModal = false;
+      _modalCallbackEpoch++;
       _connectedAddress = null;
       _connectedWalletName = null;
       _connectedSessionIdentity = null;
@@ -152,34 +162,122 @@ class ExternalWalletSignerService extends ChangeNotifier {
   }
 
   Future<void> initialize(BuildContext context) async {
-    if (_modalConnector != null && identical(_context, context)) {
+    if (_pendingConnection != null) return;
+    if (_modalConnector != null && identical(_context, context)) return;
+
+    final running = _initialization;
+    if (running != null) {
+      await running;
+      if (!context.mounted) return;
+      if (_pendingConnection != null ||
+          (_modalConnector != null && identical(_context, context))) {
+        return;
+      }
+    }
+
+    final operation = _initializeForContext(context);
+    _initialization = operation;
+    try {
+      await operation;
+    } finally {
+      if (identical(_initialization, operation)) _initialization = null;
+    }
+  }
+
+  Future<void> _initializeForContext(BuildContext context) async {
+    if (!context.mounted) return;
+    final previousMode = _connectorMode;
+    final previousAddress = _connectedAddress;
+    final previousIdentity = _connectedSessionIdentity;
+    final connector = await _loadModalConnector();
+    if (!context.mounted) return;
+
+    final callbackEpoch = ++_modalCallbackEpoch;
+    bool isCurrentCallback() => callbackEpoch == _modalCallbackEpoch;
+    try {
+      await connector.initialize(
+        context,
+        ExternalWalletModalCallbacks(
+          onConnectOrUpdate: () {
+            if (isCurrentCallback()) _handleModalConnectOrUpdate();
+          },
+          onSessionEnded: () {
+            if (isCurrentCallback()) _handleModalSessionEnded();
+          },
+          onModalClosed: () {
+            if (isCurrentCallback()) _handleModalClosed();
+          },
+          onDisconnect: () {
+            if (isCurrentCallback()) _handleModalDisconnect();
+          },
+          onSessionExpire: (topic) {
+            if (isCurrentCallback()) _handleModalSessionExpire(topic);
+          },
+          onError: (message) {
+            if (isCurrentCallback()) _handleModalError(message);
+          },
+        ),
+      );
+    } catch (_) {
+      _context = null;
+      if (previousMode == _ExternalWalletConnectorMode.reownModal &&
+          previousAddress != null) {
+        _endReownSession();
+      }
+      rethrow;
+    }
+    if (!isCurrentCallback() || !identical(_modalConnector, connector)) return;
+    _context = context;
+
+    final current = connector.currentSession();
+    if (previousMode == _ExternalWalletConnectorMode.reownModal &&
+        previousAddress != null) {
+      if (current == null ||
+          current.address != previousAddress ||
+          current.sessionIdentity != previousIdentity) {
+        _endReownSession();
+      } else {
+        _adoptSession(current);
+      }
+    } else if (!_hasInitializedModal &&
+        previousMode == _ExternalWalletConnectorMode.none &&
+        current != null) {
+      // The first modal initialization may restore a prior wallet session.
+      _adoptSession(current);
+    }
+    _hasInitializedModal = true;
+  }
+
+  /// Reconciles the signer with the modal's current session. A session is
+  /// adopted only as the outcome of a waiting connect attempt or as an update
+  /// of the connection already held; anything else needs a fresh Connect.
+  void _handleModalConnectOrUpdate() {
+    final session = _modalConnector?.currentSession();
+    if (session == null) return;
+
+    final pending = _pendingConnection;
+    if (pending != null && !pending.isCompleted) {
+      _adoptSession(session);
+      pending.complete(
+        ExternalWalletConnectionResult(
+          address: session.address,
+          walletName: _connectedWalletName ?? 'External wallet',
+        ),
+      );
       return;
     }
 
-    _context = context;
-    final connector = await _loadModalConnector();
-    if (!context.mounted) return;
-    await connector.initialize(
-      context,
-      ExternalWalletModalCallbacks(
-        onConnectOrUpdate: _handleModalConnectOrUpdate,
-        onSessionEnded: _handleModalSessionEnded,
-        onModalClosed: _handleModalClosed,
-        onDisconnect: _handleModalDisconnect,
-        onSessionExpire: _handleModalSessionExpire,
-        onError: _handleModalError,
-      ),
-    );
-    _syncFromConnector();
-  }
-
-  void _handleModalConnectOrUpdate() {
-    final result = _syncFromConnector();
-    if (result == null) return;
-    final pending = _pendingConnection;
-    if (pending != null && !pending.isCompleted) {
-      pending.complete(result);
-      _pendingConnection = null;
+    if (_connectorMode != _ExternalWalletConnectorMode.reownModal ||
+        _connectedAddress == null) {
+      // An unsolicited session or a late approval is not an explicit choice.
+      return;
+    }
+    if (_connectedSessionIdentity == session.sessionIdentity &&
+        _connectedAddress == session.address) {
+      _adoptSession(session);
+    } else {
+      // Account switches and replacement sessions require a fresh Connect.
+      _endReownSession();
     }
   }
 
@@ -202,7 +300,7 @@ class ExternalWalletSignerService extends ChangeNotifier {
     final pending = _pendingConnection;
     if (pending == null || pending.isCompleted) return;
 
-    _pendingConnection = null;
+    if (_modalConnector?.hasWalletSession == true) return;
     pending.completeError(StateError('External wallet disconnected.'));
   }
 
@@ -250,23 +348,21 @@ class ExternalWalletSignerService extends ChangeNotifier {
   void _handleModalError(String? message) {
     final pending = _pendingConnection;
     if (pending != null && !pending.isCompleted) {
-      _pendingConnection = null;
       pending.completeError(
         StateError(message ?? 'External wallet connection failed.'),
       );
     }
   }
 
-  ExternalWalletConnectionResult? _syncFromConnector() {
-    final session = _modalConnector?.currentSession();
-    if (session == null) return null;
-
+  void _adoptSession(ExternalWalletModalSession session) {
     final walletName = session.walletName.trim();
     final resolvedWalletName =
         walletName.isEmpty ? 'External wallet' : walletName;
-    if (_connectorMode != _ExternalWalletConnectorMode.reownModal ||
-        _connectedSessionIdentity != session.sessionIdentity ||
-        _connectedAddress != session.address) {
+    final sameConnection =
+        _connectorMode == _ExternalWalletConnectorMode.reownModal &&
+            _connectedSessionIdentity == session.sessionIdentity &&
+            _connectedAddress == session.address;
+    if (!sameConnection) {
       _connectionGeneration++;
     }
     _connectorMode = _ExternalWalletConnectorMode.reownModal;
@@ -274,10 +370,7 @@ class ExternalWalletSignerService extends ChangeNotifier {
     _connectedWalletName = resolvedWalletName;
     _connectedSessionIdentity = session.sessionIdentity;
     _connectedSessionTopic = session.topic;
-    return ExternalWalletConnectionResult(
-      address: session.address,
-      walletName: _connectedWalletName!,
-    );
+    if (!sameConnection) notifyListeners();
   }
 
   Future<ExternalWalletConnectPlan> prepareConnectionPlan(
@@ -318,9 +411,25 @@ class ExternalWalletSignerService extends ChangeNotifier {
     BuildContext context, {
     String? browserWalletId,
     bool preferBrowserWallet = true,
+  }) {
+    final waiting = _pendingConnection;
+    if (waiting != null) return waiting.future;
+    return _connect(
+      context,
+      browserWalletId: browserWalletId,
+      preferBrowserWallet: preferBrowserWallet,
+    );
+  }
+
+  Future<ExternalWalletConnectionResult> _connect(
+    BuildContext context, {
+    required String? browserWalletId,
+    required bool preferBrowserWallet,
   }) async {
     if (kIsWeb && preferBrowserWallet) {
       final plan = await prepareConnectionPlan(context);
+      final waiting = _pendingConnection;
+      if (waiting != null) return waiting.future;
       final selectedWalletId =
           (browserWalletId ?? plan.preferredBrowserWallet?.id ?? '').trim();
       if (selectedWalletId.isNotEmpty) {
@@ -342,6 +451,8 @@ class ExternalWalletSignerService extends ChangeNotifier {
       }
     }
 
+    final waiting = _pendingConnection;
+    if (waiting != null) return waiting.future;
     if (!context.mounted) {
       throw StateError('External wallet context is no longer mounted.');
     }
@@ -349,39 +460,72 @@ class ExternalWalletSignerService extends ChangeNotifier {
       throw StateError('The Reown wallet fallback is not configured.');
     }
     await initialize(context);
+    final waitingAfterInitialize = _pendingConnection;
+    if (waitingAfterInitialize != null) return waitingAfterInitialize.future;
     final connector = _modalConnector;
     if (connector == null) {
       throw StateError('External wallet signer is not initialized.');
     }
 
-    final existing = _syncFromConnector();
-    if (existing != null) return existing;
-
-    final existingAttempt = _pendingConnection;
-    if (existingAttempt != null && !existingAttempt.isCompleted) {
-      return existingAttempt.future;
+    final existing = connector.currentSession();
+    if (existing != null) {
+      _adoptSession(existing);
+      return ExternalWalletConnectionResult(
+        address: existing.address,
+        walletName: _connectedWalletName ?? 'External wallet',
+      );
     }
 
-    _connectorMode = _ExternalWalletConnectorMode.reownModal;
-    final completer = Completer<ExternalWalletConnectionResult>();
-    _pendingConnection = completer;
+    final attempt = _createConnectAttempt();
+    unawaited(_openModalForAttempt(attempt, connector));
+    return attempt.future;
+  }
+
+  _ExternalWalletConnectAttempt _createConnectAttempt() {
+    late final _ExternalWalletConnectAttempt attempt;
+    attempt = _ExternalWalletConnectAttempt(
+      onSettled: () {
+        if (identical(_pendingConnection, attempt)) _pendingConnection = null;
+      },
+    );
+    _pendingConnection = attempt;
+    return attempt;
+  }
+
+  Future<void> _openModalForAttempt(
+    _ExternalWalletConnectAttempt attempt,
+    ExternalWalletModalConnector connector,
+  ) async {
     try {
       await connector.openModalView();
-      return await completer.future.timeout(
-        const Duration(minutes: 3),
-        onTimeout: () {
-          throw TimeoutException('External wallet approval timed out.');
-        },
-      );
-    } finally {
-      if (identical(_pendingConnection, completer)) {
-        _pendingConnection = null;
+      if (!identical(_pendingConnection, attempt) || attempt.isCompleted) {
+        return;
       }
+
+      final session = connector.currentSession();
+      if (session != null) {
+        _adoptSession(session);
+        attempt.complete(
+          ExternalWalletConnectionResult(
+            address: session.address,
+            walletName: _connectedWalletName ?? 'External wallet',
+          ),
+        );
+      } else if (connector.hasWalletSession) {
+        // The modal returned but still owns a connected session that is not
+        // usable yet. Bound that post-close wait for every caller together.
+        attempt.startLimit();
+      } else {
+        attempt.completeError(StateError('External wallet disconnected.'));
+      }
+    } catch (error, stackTrace) {
+      attempt.completeError(error, stackTrace);
     }
   }
 
   Future<void> disconnect() async {
     _connectionGeneration++;
+    _pendingConnection?.completeError(_notConnectedError());
     final connector = _modalConnector;
     _connectedAddress = null;
     _connectedWalletName = null;
@@ -404,7 +548,9 @@ class ExternalWalletSignerService extends ChangeNotifier {
     final connector = _modalConnector;
     if (connector == null) return false;
     final handled = await connector.dispatchEnvelope(uri.toString());
-    _syncFromConnector();
+    // A wallet's return envelope is reconciled like any other session event:
+    // it never adopts a session the person did not ask for.
+    if (handled) _handleModalConnectOrUpdate();
     return handled;
   }
 
@@ -660,4 +806,45 @@ enum _ExternalWalletConnectorMode {
   none,
   reownModal,
   browserInjected,
+}
+
+class _ExternalWalletConnectAttempt {
+  _ExternalWalletConnectAttempt({required this.onSettled}) {
+    // A modal can close or fail before connect() starts awaiting this future.
+    // Install an observer at creation so an early failure is never unhandled.
+    unawaited(
+      future.then<void>(
+        (_) {},
+        onError: (Object _, StackTrace __) {},
+      ),
+    );
+  }
+
+  final void Function() onSettled;
+  final Completer<ExternalWalletConnectionResult> _completer =
+      Completer<ExternalWalletConnectionResult>();
+  Timer? _limit;
+
+  Future<ExternalWalletConnectionResult> get future => _completer.future;
+  bool get isCompleted => _completer.isCompleted;
+
+  void startLimit() {
+    _limit ??= Timer(const Duration(minutes: 3), () {
+      completeError(TimeoutException('External wallet approval timed out.'));
+    });
+  }
+
+  void complete(ExternalWalletConnectionResult result) {
+    if (isCompleted) return;
+    _limit?.cancel();
+    onSettled();
+    _completer.complete(result);
+  }
+
+  void completeError(Object error, [StackTrace? stackTrace]) {
+    if (isCompleted) return;
+    _limit?.cancel();
+    onSettled();
+    _completer.completeError(error, stackTrace);
+  }
 }

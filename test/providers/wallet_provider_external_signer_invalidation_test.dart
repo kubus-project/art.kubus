@@ -55,19 +55,33 @@ class _PendingBrowserSigner implements BrowserSolanaWalletService {
 class _SessionModalConnector extends ChangeNotifier
     implements ExternalWalletModalConnector {
   bool connected = true;
+  String address = 'provider-wallet-address';
+  String sessionIdentity = 'coinbase';
+  String? topic;
   ExternalWalletModalCallbacks? callbacks;
   ExternalWalletModalSession? _lastObservedSession;
   bool _isObserving = false;
+  bool clearOnNextInitialize = false;
+  int initializeCalls = 0;
+  int openModalCalls = 0;
   String? lastDisconnectEventTopic;
 
   @override
   bool get isConnected => connected;
 
   @override
+  bool get hasWalletSession => connected;
+
+  @override
   Future<void> initialize(
     BuildContext context,
     ExternalWalletModalCallbacks callbacks,
   ) async {
+    initializeCalls++;
+    if (clearOnNextInitialize) {
+      connected = false;
+      clearOnNextInitialize = false;
+    }
     this.callbacks = callbacks;
     if (!_isObserving) {
       addListener(_observeSession);
@@ -78,16 +92,18 @@ class _SessionModalConnector extends ChangeNotifier
 
   @override
   ExternalWalletModalSession? currentSession() => connected
-      ? const ExternalWalletModalSession(
-          address: 'provider-wallet-address',
+      ? ExternalWalletModalSession(
+          address: address,
           walletName: 'Test wallet',
-          sessionIdentity: 'provider-session-topic',
-          topic: 'provider-session-topic',
+          sessionIdentity: sessionIdentity,
+          topic: topic,
         )
       : null;
 
   @override
-  Future<void> openModalView() async {}
+  Future<void> openModalView() async {
+    openModalCalls++;
+  }
 
   @override
   Future<void> disconnect() async {
@@ -103,10 +119,22 @@ class _SessionModalConnector extends ChangeNotifier
 
   void _observeSession() {
     final current = currentSession();
-    if (_lastObservedSession != null && current == null) {
+    final previous = _lastObservedSession;
+    if (previous != null &&
+        (current == null ||
+            previous.address != current.address ||
+            previous.sessionIdentity != current.sessionIdentity)) {
       callbacks?.onSessionEnded();
     }
     _lastObservedSession = current;
+  }
+
+  void updateSession({required String address, String? sessionIdentity}) {
+    this.address = address;
+    if (sessionIdentity != null) this.sessionIdentity = sessionIdentity;
+    connected = true;
+    notifyListeners();
+    callbacks?.onConnectOrUpdate();
   }
 
   Future<void> endSessionAndBroadcastDisconnect() async {
@@ -212,6 +240,99 @@ void main() {
     expect(signer.connectedAddress, isNull);
     expect(provider.externalSignerAddress, isNull);
     expect(provider.externalSignerName, isNull);
+    expect(provider.externalWalletConnected, isFalse);
+    expect(listenerCalls, 1);
+  });
+
+  testWidgets('Coinbase account update clears old provider binding',
+      (tester) async {
+    final modal = _SessionModalConnector();
+    signer.replaceModalConnectorForTesting(modal);
+    late BuildContext context;
+    await tester.pumpWidget(
+      Builder(
+        builder: (value) {
+          context = value;
+          return const SizedBox.shrink();
+        },
+      ),
+    );
+    await signer.initialize(context);
+
+    final provider = WalletProvider(deferInit: true);
+    addTearDown(provider.dispose);
+    provider.setCurrentWalletAddressForTesting('provider-wallet-address');
+    await provider.bindExternalSigner(
+      address: 'provider-wallet-address',
+      walletName: 'Test wallet',
+      syncBackend: false,
+    );
+    var listenerCalls = 0;
+    provider.addListener(() => listenerCalls++);
+
+    modal.updateSession(address: 'coinbase-new-address');
+
+    expect(signer.connectedAddress, isNull);
+    expect(signer.isConnected, isFalse);
+    expect(provider.externalSignerAddress, isNull);
+    expect(provider.externalSignerName, isNull);
+    expect(provider.externalWalletConnected, isFalse);
+    expect(listenerCalls, 1);
+    await expectLater(
+      signer.signMessageBase64('challenge'),
+      throwsA(externalWalletNotConnectedError),
+    );
+
+    final openCalls = modal.openModalCalls;
+    final result = await signer.connect(context, preferBrowserWallet: false);
+    expect(result.address, 'coinbase-new-address');
+    expect(modal.openModalCalls, openCalls);
+    expect(signer.connectedAddress, 'coinbase-new-address');
+  });
+
+  testWidgets('modal restore cleanup clears signer and provider once',
+      (tester) async {
+    final modal = _SessionModalConnector();
+    signer.replaceModalConnectorForTesting(modal);
+    late BuildContext firstContext;
+    late BuildContext secondContext;
+    await tester.pumpWidget(
+      Column(
+        children: [
+          Builder(
+            builder: (value) {
+              firstContext = value;
+              return const SizedBox.shrink();
+            },
+          ),
+          Builder(
+            builder: (value) {
+              secondContext = value;
+              return const SizedBox.shrink();
+            },
+          ),
+        ],
+      ),
+    );
+    await signer.initialize(firstContext);
+
+    final provider = WalletProvider(deferInit: true);
+    addTearDown(provider.dispose);
+    provider.setCurrentWalletAddressForTesting('provider-wallet-address');
+    await provider.bindExternalSigner(
+      address: 'provider-wallet-address',
+      walletName: 'Test wallet',
+      syncBackend: false,
+    );
+    var listenerCalls = 0;
+    provider.addListener(() => listenerCalls++);
+
+    modal.clearOnNextInitialize = true;
+    await signer.initialize(secondContext);
+
+    expect(signer.connectedAddress, isNull);
+    expect(signer.isConnected, isFalse);
+    expect(provider.externalSignerAddress, isNull);
     expect(provider.externalWalletConnected, isFalse);
     expect(listenerCalls, 1);
   });
