@@ -36,6 +36,7 @@ Future<void> withRail(
   required Future<void> Function() run,
   int initialIndex = 1,
   bool signedIn = true,
+  bool allRolesAndEnabledDestinations = false,
   bool reducedMotion = true,
 }) async {
   installEmptySecureStorage();
@@ -54,13 +55,23 @@ Future<void> withRail(
     size: size,
     locale: locale,
     brightness: brightness,
-    signedInProfile: signedIn ? qaOwner() : null,
+    signedInProfile: signedIn
+        ? qaOwner(
+            isArtist: allRolesAndEnabledDestinations,
+            isInstitution: allRolesAndEnabledDestinations,
+          )
+        : null,
     extraProviders: [
       ChangeNotifierProvider(create: (_) => ActivationPromptProvider()),
       ChangeNotifierProvider(create: (_) => DeepLinkProvider()),
       ChangeNotifierProvider(create: (_) => PlatformProvider()),
       qaEmailPreferences(),
       if (signedIn) qaWalletProvider(),
+      if (signedIn && allRolesAndEnabledDestinations)
+        qaAccountVerification(
+          artist: true,
+          institutionIds: const <String>['rail-test-institution'],
+        ),
     ],
     child: RepaintBoundary(
       key: railCapture,
