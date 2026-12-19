@@ -468,6 +468,13 @@ class _WalletStandardBrowserWalletAdapter implements _BrowserWalletAdapter {
   Future<BrowserSolanaWalletConnectionResult> connect({
     required String chainId,
   }) async {
+    final walletChainId = walletStandardChainIdFromCaip2ChainId(chainId);
+    if (walletChainId == null) {
+      throw StateError(
+        '${definition.name} did not expose a compatible Solana account.',
+      );
+    }
+
     final connectFeature = _getFeatureObject(_wallet, _standardConnect);
     final connectResult = await _awaitPromise(
       connectFeature.callMethodVarArgs<JSAny?>(
@@ -478,7 +485,12 @@ class _WalletStandardBrowserWalletAdapter implements _BrowserWalletAdapter {
     final accounts = _extractWalletAccounts(connectResult);
     final connectedAccounts =
         accounts.isEmpty ? _extractWalletAccounts(_wallet) : accounts;
-    final account = _pickSolanaAccount(connectedAccounts, chainId: chainId);
+    final accountIndex = walletStandardAccountIndexForWalletChain(
+      connectedAccounts.map((account) => _readStringList(account, 'chains')),
+      walletChainId: walletChainId,
+    );
+    final account =
+        accountIndex == null ? null : connectedAccounts[accountIndex];
     if (account == null) {
       throw StateError(
         '${definition.name} did not expose a compatible Solana account.',
@@ -545,6 +557,11 @@ class _WalletStandardBrowserWalletAdapter implements _BrowserWalletAdapter {
     required String transactionBase64,
     required String chainId,
   }) async {
+    final walletChainId = walletStandardChainIdFromCaip2ChainId(chainId);
+    if (walletChainId == null) {
+      throw StateError('Unsupported Wallet Standard Solana chain.');
+    }
+
     final account = _requireConnectedAccount();
     final feature = _getFeatureObject(_wallet, _solanaSignTransaction);
     final transactionBytes = base64Decode(transactionBase64);
@@ -555,7 +572,7 @@ class _WalletStandardBrowserWalletAdapter implements _BrowserWalletAdapter {
           _createJsObject(<String, JSAny?>{
             'account': account,
             'transaction': transactionBytes.toJS,
-            'chain': chainId.toJS,
+            'chain': walletChainId.toJS,
           }),
         ],
       ),
@@ -651,19 +668,6 @@ List<JSObject> _extractWalletAccounts(JSAny? source) {
     return const <JSObject>[];
   }
   return accounts.toDart.whereType<JSObject>().toList(growable: false);
-}
-
-JSObject? _pickSolanaAccount(
-  List<JSObject> accounts, {
-  required String chainId,
-}) {
-  for (final account in accounts) {
-    final chains = _readStringList(account, 'chains');
-    if (chains.contains(chainId)) {
-      return account;
-    }
-  }
-  return null;
 }
 
 String? _readProviderAddress(JSObject provider) {

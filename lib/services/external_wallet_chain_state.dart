@@ -1,5 +1,28 @@
 import '../config/api_keys.dart';
 
+/// App and Reown chain IDs use CAIP-2; Wallet Standard uses cluster names.
+/// Keep the vocabulary conversion at the browser adapter boundary.
+const String walletStandardSolanaDevnetChainId = 'solana:devnet';
+
+String? walletStandardChainIdFromCaip2ChainId(String caip2ChainId) {
+  if (caip2ChainId == ApiKeys.solanaDevnetChainId) {
+    return walletStandardSolanaDevnetChainId;
+  }
+  return null;
+}
+
+int? walletStandardAccountIndexForWalletChain(
+  Iterable<Iterable<String>> accountChains, {
+  required String walletChainId,
+}) {
+  var accountIndex = 0;
+  for (final chains in accountChains) {
+    if (chains.contains(walletChainId)) return accountIndex;
+    accountIndex++;
+  }
+  return null;
+}
+
 /// How much an external wallet reports about the cluster used for transactions.
 enum ExternalWalletTransactionChainState {
   devnet,
@@ -40,7 +63,7 @@ ExternalWalletTransactionChainState reownTransactionChainState(
 ExternalWalletTransactionChainState walletStandardSolanaChainState(
   Iterable<String> accountChains,
 ) {
-  return accountChains.contains(ApiKeys.solanaDevnetChainId)
+  return accountChains.contains(walletStandardSolanaDevnetChainId)
       ? ExternalWalletTransactionChainState.devnet
       : ExternalWalletTransactionChainState.otherChain;
 }

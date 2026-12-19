@@ -1,6 +1,12 @@
 @TestOn('browser')
 library;
 
+import 'dart:convert';
+import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
+import 'dart:typed_data';
+
+import 'package:art_kubus/config/api_keys.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/web3/wallet/connectwallet_screen.dart';
@@ -10,6 +16,13 @@ import 'package:art_kubus/services/external_wallet_signer_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:web/web.dart' as web;
+
+const _walletStandardMainnetChain = 'solana:mainnet';
+const _walletStandardDevnetChain = 'solana:devnet';
+
+JSArray<JSString> _toJsStringArray(List<String> values) =>
+    values.map((value) => value.toJS).toList().toJS;
 
 class _FakeBrowserSolanaWalletService implements BrowserSolanaWalletService {
   _FakeBrowserSolanaWalletService(this.wallets);
@@ -66,6 +79,53 @@ Widget _buildHarness() {
       ),
     ),
   );
+}
+
+void _registerWalletStandardWallet({
+  required String name,
+  required List<String> accountChains,
+  required List<String> walletChains,
+  required List<String?> transactionChains,
+}) {
+  final account = JSObject()
+    ..['address'] = 'wallet-standard-address'.toJS
+    ..['chains'] = _toJsStringArray(accountChains);
+  final connectResult = JSObject()..['accounts'] = <JSAny?>[account].toJS;
+  final connectFeature = JSObject()..['connect'] = (() => connectResult).toJS;
+  final signMessageFeature = JSObject()
+    ..['signMessage'] = ((JSAny? _) => <JSAny?>[].toJS).toJS;
+  final signTransactionFeature = JSObject()
+    ..['signTransaction'] = ((JSAny? requestValue) {
+      final request = requestValue as JSObject;
+      transactionChains.add(
+        request.getProperty<JSString?>('chain'.toJS)?.toDart,
+      );
+      final result = JSObject()
+        ..['signedTransaction'] = Uint8List.fromList(<int>[7, 8]).toJS;
+      return <JSAny?>[result].toJS;
+    }).toJS;
+  final features = JSObject()
+    ..['standard:connect'] = connectFeature
+    ..['solana:signMessage'] = signMessageFeature
+    ..['solana:signTransaction'] = signTransactionFeature;
+  final wallet = JSObject()
+    ..['name'] = name.toJS
+    ..['version'] = '1.0.0'.toJS
+    ..['chains'] = _toJsStringArray(walletChains)
+    ..['features'] = features;
+
+  final appReadyListener = ((web.Event event) {
+    final detail =
+        JSObject.fromInteropObject(event).getProperty<JSObject?>('detail'.toJS);
+    if (detail == null) return;
+    final register = detail.getProperty<JSFunction?>('register'.toJS);
+    register?.callAsFunction(detail, wallet);
+  }).toJS;
+  web.window.addEventListener('wallet-standard:app-ready', appReadyListener);
+  addTearDown(() {
+    web.window
+        .removeEventListener('wallet-standard:app-ready', appReadyListener);
+  });
 }
 
 void main() {
@@ -126,5 +186,76 @@ void main() {
     expect(find.text('Rescan browser wallets'), findsOneWidget);
     expect(find.text('Scan QR code'), findsNothing);
     expect(find.text('External wallet session'), findsNothing);
+  });
+
+  test(
+      'Wallet Standard connects and signs with the Wallet Standard Devnet name',
+      () async {
+    final transactionChains = <String?>[];
+    _registerWalletStandardWallet(
+      name: 'S1 Wallet Standard Multi Cluster',
+      accountChains: <String>[
+        _walletStandardMainnetChain,
+        _walletStandardDevnetChain,
+      ],
+      walletChains: <String>[
+        _walletStandardMainnetChain,
+        _walletStandardDevnetChain,
+      ],
+      transactionChains: transactionChains,
+    );
+    final service = createBrowserSolanaWalletService();
+    final wallets = await service.discoverCompatibleWallets();
+    final wallet = wallets.singleWhere(
+      (candidate) => candidate.name == 'S1 Wallet Standard Multi Cluster',
+    );
+
+    final result = await service.connect(
+      walletId: wallet.id,
+      chainId: ApiKeys.solanaDevnetChainId,
+    );
+    expect(result.address, 'wallet-standard-address');
+    expect(
+      service.transactionChainState,
+      ExternalWalletTransactionChainState.devnet,
+    );
+    expect(
+      await service.signTransactionBase64(
+        transactionBase64: base64Encode(<int>[1, 2]),
+        chainId: ApiKeys.solanaDevnetChainId,
+      ),
+      base64Encode(<int>[7, 8]),
+    );
+    expect(transactionChains, <String?>[_walletStandardDevnetChain]);
+    await service.disconnect();
+  });
+
+  test('Wallet Standard mainnet-only account keeps the existing connect error',
+      () async {
+    _registerWalletStandardWallet(
+      name: 'S1 Wallet Standard Mainnet Only',
+      accountChains: <String>[_walletStandardMainnetChain],
+      walletChains: <String>[_walletStandardMainnetChain],
+      transactionChains: <String?>[],
+    );
+    final service = createBrowserSolanaWalletService();
+    final wallets = await service.discoverCompatibleWallets();
+    final wallet = wallets.singleWhere(
+      (candidate) => candidate.name == 'S1 Wallet Standard Mainnet Only',
+    );
+
+    await expectLater(
+      service.connect(
+        walletId: wallet.id,
+        chainId: ApiKeys.solanaDevnetChainId,
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('did not expose a compatible Solana account'),
+        ),
+      ),
+    );
   });
 }
