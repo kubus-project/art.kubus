@@ -1,0 +1,210 @@
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/user_profile.dart';
+import 'package:art_kubus/providers/config_provider.dart';
+import 'package:art_kubus/providers/email_preferences_provider.dart';
+import 'package:art_kubus/providers/glass_capabilities_provider.dart';
+import 'package:art_kubus/providers/locale_provider.dart';
+import 'package:art_kubus/providers/navigation_provider.dart';
+import 'package:art_kubus/providers/notification_provider.dart';
+import 'package:art_kubus/providers/platform_provider.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/providers/security_gate_provider.dart';
+import 'package:art_kubus/providers/stats_provider.dart';
+import 'package:art_kubus/providers/themeprovider.dart';
+import 'package:art_kubus/providers/wallet_provider.dart';
+import 'package:art_kubus/providers/web3provider.dart';
+import 'package:art_kubus/screens/desktop/desktop_settings_screen.dart';
+import 'package:art_kubus/screens/settings_dev_controls.dart';
+import 'package:art_kubus/screens/settings_screen.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/solana_wallet_service.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../support/account_session_fixture.dart';
+
+/// R28: "Reset permission flags", "Skip onboarding" and "Platform features"
+/// are developer tools. They exist only in debug builds, on phone and desktop,
+/// and removing them in release must not move any other row or page.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  Future<void> pumpSettings(
+    WidgetTester tester, {
+    required Widget home,
+    required Size size,
+    required bool devControls,
+  }) async {
+    SettingsDevControls.debugOverride = devControls;
+    addTearDown(() => SettingsDevControls.debugOverride = null);
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    BackendApiService().setAuthTokenForTesting(null);
+    tester.view.devicePixelRatio = 1.0;
+    await tester.binding.setSurfaceSize(size);
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final profileProvider = ProfileProvider()
+      ..setCurrentUser(UserProfile(
+        id: 'dev-controls-profile',
+        walletAddress: 'dev-controls-wallet',
+        username: 'tester',
+        displayName: 'Tester',
+        bio: '',
+        avatar: '',
+        createdAt: DateTime.utc(2026),
+        updatedAt: DateTime.utc(2026),
+      ));
+    await profileProvider.initialize();
+    AccountSessionFixture.start(
+      accountId: 'dev-controls-profile',
+      wallet: 'dev-controls-wallet',
+    );
+    addTearDown(AccountSessionFixture.end);
+    final solana = SolanaWalletService();
+    final walletProvider = WalletProvider(
+      solanaWalletService: solana,
+      deferInit: true,
+    );
+    addTearDown(walletProvider.dispose);
+
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => ConfigProvider()),
+        ChangeNotifierProvider(create: (_) => ThemeProvider()),
+        ChangeNotifierProvider.value(value: profileProvider),
+        ChangeNotifierProvider(
+          create: (_) => Web3Provider(solanaWalletService: solana),
+        ),
+        ChangeNotifierProvider<WalletProvider>.value(value: walletProvider),
+        ChangeNotifierProvider.value(value: PlatformProvider()),
+        ChangeNotifierProvider(create: (_) => GlassCapabilitiesProvider()),
+        ChangeNotifierProvider(create: (_) => NotificationProvider()),
+        ChangeNotifierProvider(create: (_) => NavigationProvider()),
+        ChangeNotifierProvider(create: (_) => LocaleProvider()),
+        ChangeNotifierProvider(create: (_) => StatsProvider()),
+        ChangeNotifierProvider(create: (_) => SecurityGateProvider()),
+        ChangeNotifierProvider(
+          create: (_) =>
+              EmailPreferencesProvider(backendApi: BackendApiService()),
+        ),
+      ],
+      child: MaterialApp(
+        locale: const Locale('en'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: home,
+      ),
+    ));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 120));
+    }
+  }
+
+  AppLocalizations l10nOf(WidgetTester tester) =>
+      AppLocalizations.of(tester.element(find.byType(Scaffold).first))!;
+
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 120));
+    }
+  }
+
+  Future<void> openDesktopItem(WidgetTester tester, int index) async {
+    await tester
+        .tap(find.byKey(ValueKey('desktop_settings_sidebar_item_$index')));
+    await settle(tester);
+  }
+
+  const phoneSize = Size(430, 6000);
+  const desktopSize = Size(1600, 1600);
+
+  testWidgets('phone release build hides the three developer tools',
+      (tester) async {
+    await pumpSettings(tester,
+        home: const SettingsScreen(), size: phoneSize, devControls: false);
+    final l10n = l10nOf(tester);
+    expect(find.text(l10n.settingsPlatformFeaturesSectionTitle), findsNothing);
+    expect(find.text(l10n.settingsSkipOnboardingTileTitle), findsNothing);
+    expect(find.text(l10n.settingsResetPermissionFlagsTileTitle), findsNothing);
+    // Neighbouring rows and sections are intact.
+    expect(find.text(l10n.settingsCrashReportingTileTitle), findsOneWidget);
+    expect(find.text(l10n.settingsDataExportTileTitle), findsOneWidget);
+    expect(find.text(l10n.moderationScreenTitle), findsOneWidget);
+    expect(find.text(l10n.settingsAboutSectionTitle), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('phone debug build keeps the three developer tools',
+      (tester) async {
+    await pumpSettings(tester,
+        home: const SettingsScreen(), size: phoneSize, devControls: true);
+    final l10n = l10nOf(tester);
+    expect(
+        find.text(l10n.settingsPlatformFeaturesSectionTitle), findsOneWidget);
+    expect(find.text(l10n.settingsSkipOnboardingTileTitle), findsOneWidget);
+    expect(
+        find.text(l10n.settingsResetPermissionFlagsTileTitle), findsOneWidget);
+    expect(find.text(l10n.settingsCrashReportingTileTitle), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'desktop release build hides the three developer tools and '
+      'keeps every other section on its own page', (tester) async {
+    await pumpSettings(tester,
+        home: const DesktopSettingsScreen(),
+        size: desktopSize,
+        devControls: false);
+    final l10n = l10nOf(tester);
+
+    // No navigation item for Platform features (index 6), the rest stay.
+    expect(find.byKey(const ValueKey('desktop_settings_sidebar_item_6')),
+        findsNothing);
+    for (final index in [1, 2, 3, 4, 5, 7, 8, 9]) {
+      expect(find.byKey(ValueKey('desktop_settings_sidebar_item_$index')),
+          findsOneWidget,
+          reason: 'item $index stays in the list');
+    }
+    expect(find.text(l10n.settingsPlatformFeaturesSectionTitle), findsNothing);
+
+    // Items after the removed one still open their own page.
+    await openDesktopItem(tester, 7);
+    expect(find.text(l10n.settingsSupportDialogTitle), findsWidgets);
+    expect(find.text(l10n.desktopSettingsPlatformSubtitle), findsNothing);
+    await openDesktopItem(tester, 8);
+    expect(find.text(l10n.settingsAboutSectionTitle), findsWidgets);
+    expect(find.text(l10n.desktopSettingsPlatformSubtitle), findsNothing);
+
+    // Privacy page: Skip onboarding is gone, its neighbour stays.
+    await openDesktopItem(tester, 4);
+    expect(find.text(l10n.settingsCrashReportingTileTitle), findsOneWidget);
+    expect(find.text(l10n.settingsSkipOnboardingTileTitle), findsNothing);
+
+    // Danger zone: Reset permission flags is gone, its neighbours stay.
+    await openDesktopItem(tester, 9);
+    expect(find.text(l10n.settingsClearCacheTileTitle), findsOneWidget);
+    expect(find.text(l10n.settingsDataExportTileTitle), findsOneWidget);
+    expect(find.text(l10n.settingsResetPermissionFlagsTileTitle), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('desktop debug build keeps the three developer tools',
+      (tester) async {
+    await pumpSettings(tester,
+        home: const DesktopSettingsScreen(),
+        size: desktopSize,
+        devControls: true);
+    final l10n = l10nOf(tester);
+
+    await openDesktopItem(tester, 6);
+    expect(find.text(l10n.desktopSettingsPlatformSubtitle), findsOneWidget);
+    await openDesktopItem(tester, 4);
+    expect(find.text(l10n.settingsSkipOnboardingTileTitle), findsOneWidget);
+    await openDesktopItem(tester, 9);
+    expect(
+        find.text(l10n.settingsResetPermissionFlagsTileTitle), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}

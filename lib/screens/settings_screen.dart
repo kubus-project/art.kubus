@@ -28,6 +28,7 @@ import '../services/backend_api_service.dart';
 import '../services/push_notification_service.dart';
 import '../services/security/pin_management.dart';
 import '../services/settings_service.dart';
+import 'settings_dev_controls.dart';
 import '../widgets/glass_components.dart';
 import '../widgets/account_closure_flow.dart';
 import '../widgets/wallet_custody_status_panel.dart';
@@ -205,11 +206,17 @@ class _SettingsScreenState extends State<SettingsScreen>
                           // account, so it is always reachable.
                           _buildPrivacySection(l10n),
                           const SizedBox(height: 40),
-                          if (isSignedIn || hasWalletAccountContext) ...[
+                          if ((isSignedIn || hasWalletAccountContext) &&
+                              (SettingsDevControls.visible ||
+                                  AppConfig.allowsDestination('wallet') ||
+                                  AppConfig.isFeatureEnabled(
+                                      'availabilityNodes'))) ...[
                             _buildSettingsGroupHeading(
                                 l10n.settingsGroupInfrastructure),
-                            _buildPlatformCapabilitiesSection(l10n),
-                            const SizedBox(height: 24),
+                            if (SettingsDevControls.visible) ...[
+                              _buildPlatformCapabilitiesSection(l10n),
+                              const SizedBox(height: 24),
+                            ],
                             if (AppConfig.allowsDestination('wallet'))
                               _buildWalletSection(l10n)
                             else if (AppConfig.isFeatureEnabled(
