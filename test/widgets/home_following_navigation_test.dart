@@ -63,6 +63,26 @@ class _ShellEntry {
   final Widget screen;
 }
 
+class _CountingHomeFollowingProvider extends HomeFollowingProvider {
+  _CountingHomeFollowingProvider({required super.api});
+
+  final Set<VoidCallback> _listeners = <VoidCallback>{};
+
+  int get listenerCount => _listeners.length;
+
+  @override
+  void addListener(VoidCallback listener) {
+    _listeners.add(listener);
+    super.addListener(listener);
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    _listeners.remove(listener);
+    super.removeListener(listener);
+  }
+}
+
 http.Response _json(Object body) => http.Response(
       jsonEncode(body),
       200,
@@ -98,6 +118,7 @@ void main() {
   Future<void> startProvider(
     WidgetTester tester, {
     String? eventCoverUrl,
+    bool countListeners = false,
   }) async {
     api.setHttpClient(MockClient((request) async {
       if (request.url.path == '/api/community/posts/following') {
@@ -148,7 +169,9 @@ void main() {
     }));
     AccountSessionFixture.start(accountId: _account);
     api.setAuthTokenForTesting(AccountSessionFixture.jwt(accountId: _account));
-    provider = HomeFollowingProvider(api: api);
+    provider = countListeners
+        ? _CountingHomeFollowingProvider(api: api)
+        : HomeFollowingProvider(api: api);
     var ready = false;
     void listener() {
       ready = provider.posts.status == HomeFollowingStatus.ready &&
@@ -184,36 +207,39 @@ void main() {
           if (!desktop)
             ChangeNotifierProvider(create: (_) => MainTabProvider()),
         ],
-        child: MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          navigatorObservers: [observer ?? _Observer()],
-          home: desktop
-              ? MediaQuery(
-                  data: const MediaQueryData(size: Size(1440, 1000)),
-                  child: DesktopShellScope(
-                    pushScreen: _pushShellScreen,
-                    currentScreenIdentity: _shellIdentity,
-                    containsScreen: _containsShellScreen,
-                    removeScreen: _removeShellScreen,
-                    popScreen: () {
-                      if (_shellEntries.isNotEmpty) {
-                        _removeShellScreen(_shellEntries.last.identity);
-                      }
-                    },
-                    navigateToRoute: (route) => _shellRoute = route,
-                    openNotifications: () {},
-                    openFunctionsPanel: (_, {content}) {},
-                    setFunctionsPanelContent: (_) {},
-                    closeFunctionsPanel: () {},
-                    canPop: true,
-                    child: Scaffold(body: child),
+        child: Consumer<HomeFollowingProvider>(
+          builder: (_, __, child) => child!,
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            navigatorObservers: [observer ?? _Observer()],
+            home: desktop
+                ? MediaQuery(
+                    data: const MediaQueryData(size: Size(1440, 1000)),
+                    child: DesktopShellScope(
+                      pushScreen: _pushShellScreen,
+                      currentScreenIdentity: _shellIdentity,
+                      removeScreen: _removeShellScreen,
+                      popScreen: () {
+                        if (_shellEntries.isNotEmpty) {
+                          _removeShellScreen(_shellEntries.last.identity);
+                        }
+                      },
+                      navigateToRoute: (route) => _shellRoute = route,
+                      openNotifications: () {},
+                      openFunctionsPanel: (_, {content}) {},
+                      setFunctionsPanelContent: (_) {},
+                      closeFunctionsPanel: () {},
+                      canPop: true,
+                      child: Scaffold(body: child),
+                    ),
+                  )
+                : Scaffold(
+                    body: phoneScroll
+                        ? SingleChildScrollView(child: child)
+                        : child,
                   ),
-                )
-              : Scaffold(
-                  body:
-                      phoneScroll ? SingleChildScrollView(child: child) : child,
-                ),
+          ),
         ),
       );
 
@@ -557,6 +583,82 @@ void main() {
     });
   }
 
+  testWidgets('phone root guest fallback clears for a newly signed-in account',
+      (tester) async {
+    const accountA = 'account-following-a';
+    const accountB = 'account-following-b';
+    final tokenA = AccountSessionFixture.jwt(accountId: accountA);
+    final tokenB = AccountSessionFixture.jwt(accountId: accountB);
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/community/posts/following') {
+        final account = request.headers['authorization'] == 'Bearer $tokenA'
+            ? accountA
+            : accountB;
+        return _json({
+          'success': true,
+          'data': [
+            {
+              'id': 'post-$account',
+              'content': 'Following post for $account',
+              'createdAt': '2026-12-10T10:00:00Z',
+              'author': {'userId': account, 'displayName': account},
+            }
+          ],
+          'pagination': {'nextCursor': null},
+        });
+      }
+      if (request.url.path == '/api/institutions/following/events') {
+        return _json({
+          'success': true,
+          'events': [],
+          'pagination': {'nextCursor': null},
+        });
+      }
+      return _json({'success': true, 'data': []});
+    }));
+
+    AccountSessionFixture.start(accountId: accountA);
+    api.setAuthTokenForTesting(tokenA);
+    provider = HomeFollowingProvider(api: api)..initialize();
+    await tester.pumpWidget(providers(
+      HomeFollowingListScreen(onOpenCommunity: () {}),
+      desktop: false,
+      phoneScroll: false,
+    ));
+
+    Future<void> waitForPost(String content) async {
+      for (var attempt = 0; attempt < 30; attempt++) {
+        if (provider.posts.items.any((post) => post.content == content)) return;
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump();
+      }
+    }
+
+    await waitForPost('Following post for $accountA');
+    await tester.pumpAndSettle();
+    expect(find.text('Following post for $accountA'), findsOneWidget);
+
+    AccountSessionFixture.end();
+    AccountIdentity.notifyListenersChanged();
+    await tester.pumpAndSettle();
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(HomeFollowingListScreen)),
+    )!;
+    expect(find.text(l10n.homeFollowGuest), findsOneWidget);
+    expect(find.text('Following post for $accountA'), findsNothing);
+
+    AccountSessionFixture.start(accountId: accountB);
+    api.setAuthTokenForTesting(tokenB);
+    AccountIdentity.notifyListenersChanged();
+    await waitForPost('Following post for $accountB');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Following post for $accountB'), findsOneWidget);
+    expect(find.text('Following post for $accountA'), findsNothing);
+    expect(find.text(l10n.homeFollowGuest), findsNothing);
+  });
+
   testWidgets('phone leaves an unrelated dialog above Following in place',
       (tester) async {
     await startProvider(tester);
@@ -686,20 +788,40 @@ void main() {
 
   testWidgets('desktop removes Following by identity below another sub-screen',
       (tester) async {
-    await startProvider(tester);
-    final home = Column(
-      children: [
-        const Text('Home origin'),
-        HomeFollowingSection(onOpenCommunity: () {}),
-      ],
-    );
+    await startProvider(tester, countListeners: true);
+    final countingProvider = provider as _CountingHomeFollowingProvider;
+    const home = Text('Home origin');
     await tester.pumpWidget(providers(home, desktop: true));
-    await tester.ensureVisible(find.text('View all'));
-    await tester.tap(find.text('View all'));
+    final shellListenerCount = countingProvider.listenerCount;
+    final listScreen = DesktopSubScreen(
+      title: 'Following',
+      child: HomeFollowingListScreen(onOpenCommunity: () {}),
+    );
+    _pushShellScreen(listScreen);
     final listIdentity = _shellIdentity!;
-    final listScreen = _pushedScreen! as DesktopSubScreen;
     await tester.pumpWidget(providers(listScreen, desktop: true));
-    expect(find.byType(HomeFollowingListScreen), findsOneWidget);
+    final mountedListenerCount = countingProvider.listenerCount;
+    expect(mountedListenerCount, greaterThan(shellListenerCount));
+
+    for (var cycle = 0; cycle < 3; cycle++) {
+      final covered = DesktopSubScreen(
+        title: 'Covered $cycle',
+        child: Text('Covered $cycle'),
+      );
+      _pushShellScreen(covered);
+      final coveredIdentity = _shellIdentity!;
+      await tester.pumpWidget(providers(covered, desktop: true));
+      await tester.pumpAndSettle();
+      expect(find.byType(HomeFollowingListScreen), findsNothing);
+      expect(countingProvider.listenerCount, shellListenerCount,
+          reason: 'the covered list State detached in cycle $cycle');
+
+      expect(_removeShellScreen(coveredIdentity), isTrue);
+      await tester.pumpWidget(providers(listScreen, desktop: true));
+      await tester.pumpAndSettle();
+      expect(countingProvider.listenerCount, mountedListenerCount,
+          reason: 'exactly the remounted list State listens in cycle $cycle');
+    }
 
     final upperScreen = DesktopSubScreen(
       title: 'Unrelated shell page',
@@ -708,19 +830,29 @@ void main() {
     _pushShellScreen(upperScreen);
     final upperIdentity = _shellIdentity!;
     await tester.pumpWidget(providers(upperScreen, desktop: true));
+    await tester.pumpAndSettle();
     expect(find.byType(HomeFollowingListScreen), findsNothing);
+    expect(countingProvider.listenerCount, shellListenerCount);
 
     AccountSessionFixture.end();
     AccountIdentity.notifyListenersChanged();
     await tester.pumpAndSettle();
+    expect(provider.posts.status, HomeFollowingStatus.guest);
+    expect(_removedShellIdentities.where((id) => identical(id, listIdentity)),
+        isEmpty,
+        reason: 'a disposed list State cannot listen while covered');
+    expect(_shellIdentity, same(upperIdentity));
 
+    expect(_removeShellScreen(upperIdentity), isTrue); // Back to Following.
+    await tester.pumpWidget(providers(listScreen, desktop: true));
+    await tester.pumpAndSettle();
     expect(_removedShellIdentities.where((id) => identical(id, listIdentity)),
         hasLength(1));
-    expect(_removedShellIdentities.where((id) => identical(id, upperIdentity)),
-        isEmpty);
-    expect(_containsShellScreen(upperIdentity), isTrue);
-    expect(_shellIdentity, same(upperIdentity));
-    expect(find.text('Shell page above'), findsOneWidget);
+    await tester.pumpWidget(providers(home, desktop: true));
+
+    expect(find.text('Home origin'), findsOneWidget);
+    expect(countingProvider.listenerCount, shellListenerCount,
+        reason: 'both the covered and remounted States are disposed');
   });
 
   testWidgets('simultaneous sign-out and ACCOUNT_INACTIVE removes one route',
@@ -781,9 +913,6 @@ void _pushShellScreen(Widget screen) {
   _shellIdentity = identity;
   _pushedScreen = screen;
 }
-
-bool _containsShellScreen(Object identity) =>
-    _shellEntries.any((entry) => identical(entry.identity, identity));
 
 bool _removeShellScreen(Object identity) {
   final index =

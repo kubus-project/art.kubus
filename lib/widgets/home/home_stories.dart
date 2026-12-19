@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../community/community_interactions.dart';
+import '../../config/config.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/event.dart';
 import '../../models/profile_identity_data.dart';
@@ -93,11 +94,18 @@ class HomeStories {
         limit: homeStoriesPageSize,
         offset: offset,
       );
-      for (final event in raw.map(KubusEvent.fromJson)) {
+      final parsedEvents = raw.map(KubusEvent.fromJson).toList();
+      final missingIds =
+          parsedEvents.where((event) => event.id.trim().isEmpty).length;
+      if (missingIds > 0) {
+        AppConfig.debugPrint(
+          'HomeStories: public event page ${page + 1} dropped $missingIds rows with empty ids',
+        );
+      }
+      for (final event in parsedEvents) {
         final id = event.id.trim();
-        if (homeScheduled(event) && (id.isEmpty || seenIds.add(id))) {
-          events.add(event);
-        }
+        if (id.isEmpty || !seenIds.add(id)) continue;
+        if (homeScheduled(event)) events.add(event);
       }
       if (raw.length < homeStoriesPageSize) {
         return (rows: events, hasMore: false);
@@ -135,9 +143,15 @@ class HomeStories {
         page: page,
         limit: homeStoriesPageSize,
       );
+      final missingIds = rows.where((post) => post.id.trim().isEmpty).length;
+      if (missingIds > 0) {
+        AppConfig.debugPrint(
+          'HomeStories: public post page $page dropped $missingIds rows with empty ids',
+        );
+      }
       for (final post in rows) {
         final id = post.id.trim();
-        if (id.isEmpty || seenIds.add(id)) {
+        if (id.isNotEmpty && seenIds.add(id)) {
           result.add(post);
         }
       }

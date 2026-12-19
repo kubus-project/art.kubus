@@ -190,9 +190,7 @@ extension InstitutionFollowTransport on BackendApiService {
       throw const FormatException('Invalid Following cursor');
     }
     final decoded = items.map((item) {
-      if (item is! Map<String, dynamic> ||
-          item['id'] is! String ||
-          (item['id'] as String).trim().isEmpty) {
+      if (item is! Map<String, dynamic>) {
         throw const FormatException('Invalid Following item');
       }
       return parse(item);

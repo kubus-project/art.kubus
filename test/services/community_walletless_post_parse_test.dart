@@ -92,4 +92,33 @@ void main() {
     expect(post.authorName, 'Walletless Author');
     expect(post.authorUsername, 'walletless_author');
   });
+
+  test('missing and non-string post IDs normalize without failing the page',
+      () async {
+    final missingId = _walletlessPostPayload(id: '')..remove('id');
+    final nonStringId = _walletlessPostPayload(id: '')..['id'] = 42;
+    BackendApiService().setHttpClient(MockClient((request) async {
+      if (request.url.path != '/api/community/posts') {
+        return http.Response('Unexpected request', 500);
+      }
+      return _jsonResponse(<String, Object?>{
+        'data': <Object?>[
+          _walletlessPostPayload(id: 'valid-id'),
+          missingId,
+          nonStringId,
+        ],
+      });
+    }));
+
+    final posts = await BackendApiService().getCommunityPosts(
+      page: 1,
+      limit: 24,
+      surface: 'discover',
+      sort: 'recent',
+    );
+
+    expect(posts.map((post) => post.id), ['valid-id', '', '']);
+    expect(posts, hasLength(3),
+        reason: 'one malformed row must not reject the whole Community page');
+  });
 }

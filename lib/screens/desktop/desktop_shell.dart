@@ -396,9 +396,6 @@ class _DesktopShellState extends State<DesktopShell> {
     }
   }
 
-  bool _containsScreen(Object identity) =>
-      _screenStack.any((entry) => identical(entry, identity));
-
   bool _removeScreenFromStack(Object identity) {
     if (!mounted) return false;
     final index =
@@ -854,7 +851,6 @@ class _DesktopShellState extends State<DesktopShell> {
           pushScreen: _pushScreenToStack,
           onBackHandlerChanged: _setBackHandler,
           currentScreenIdentity: _screenStack.lastOrNull,
-          containsScreen: _containsScreen,
           removeScreen: _removeScreenFromStack,
           backHandlerCountForTesting: _backHandlers.length,
           isCurrentScreen: (page) =>

@@ -46,13 +46,11 @@ void main() {
     scope = tester.widget<DesktopShellScope>(find.byType(DesktopShellScope));
     final upperIdentity = scope.currentScreenIdentity!;
 
-    expect(scope.containsScreen!(followingIdentity), isTrue);
     expect(scope.removeScreen!(followingIdentity), isTrue);
     await tester.pumpAndSettle();
 
     scope = tester.widget<DesktopShellScope>(find.byType(DesktopShellScope));
-    expect(scope.containsScreen!(followingIdentity), isFalse);
-    expect(scope.containsScreen!(upperIdentity), isTrue);
+    expect(scope.removeScreen!(followingIdentity), isFalse);
     expect(scope.currentScreenIdentity, same(upperIdentity));
     expect(find.text('Upper shell entry'), findsOneWidget);
     expect(find.text('Following entry'), findsNothing);
