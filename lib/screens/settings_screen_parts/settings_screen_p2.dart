@@ -30,21 +30,22 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
             activeThumbColor: KubusColorRoles.of(context).active,
           ),
         ),
-        _buildSettingsTile(
-          l10n.settingsSkipOnboardingTileTitle,
-          l10n.settingsSkipOnboardingTileSubtitle,
-          Icons.fast_forward,
-          trailing: Switch(
-            value: _skipOnboardingForReturningUsers,
-            onChanged: (value) {
-              _applyState(() {
-                _skipOnboardingForReturningUsers = value;
-              });
-              _saveAllSettings();
-            },
-            activeThumbColor: KubusColorRoles.of(context).active,
+        if (SettingsDevControls.visible)
+          _buildSettingsTile(
+            l10n.settingsSkipOnboardingTileTitle,
+            l10n.settingsSkipOnboardingTileSubtitle,
+            Icons.fast_forward,
+            trailing: Switch(
+              value: _skipOnboardingForReturningUsers,
+              onChanged: (value) {
+                _applyState(() {
+                  _skipOnboardingForReturningUsers = value;
+                });
+                _saveAllSettings();
+              },
+              activeThumbColor: KubusColorRoles.of(context).active,
+            ),
           ),
-        ),
         _buildSettingsTile(
           l10n.settingsDataExportTileTitle,
           l10n.settingsDataExportTileSubtitle,
@@ -59,12 +60,13 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
             MaterialPageRoute<void>(builder: (_) => const MyReportsScreen()),
           ),
         ),
-        _buildSettingsTile(
-          l10n.settingsResetPermissionFlagsTileTitle,
-          l10n.settingsResetPermissionFlagsTileSubtitle,
-          Icons.location_off,
-          onTap: () => _showResetPermissionFlagsDialog(),
-        ),
+        if (SettingsDevControls.visible)
+          _buildSettingsTile(
+            l10n.settingsResetPermissionFlagsTileTitle,
+            l10n.settingsResetPermissionFlagsTileSubtitle,
+            Icons.location_off,
+            onTap: () => _showResetPermissionFlagsDialog(),
+          ),
       ],
     );
   }
