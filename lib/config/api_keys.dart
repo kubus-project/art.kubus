@@ -16,22 +16,11 @@ class ApiKeys {
   );
 
   // ================= Solana / Web3 =================
-  static const String solanaMainnetRpc = String.fromEnvironment(
-    'KUBUS_SOLANA_MAINNET_RPC',
-    defaultValue: 'https://api.mainnet-beta.solana.com',
-  );
-  static const String solanaDevnetRpc = String.fromEnvironment(
-    'KUBUS_SOLANA_DEVNET_RPC',
-    defaultValue: 'https://api.devnet.solana.com',
-  );
-  static const String solanaTestnetRpc = String.fromEnvironment(
-    'KUBUS_SOLANA_TESTNET_RPC',
-    defaultValue: 'https://api.testnet.solana.com',
-  );
-  static const String defaultSolanaNetwork = String.fromEnvironment(
-    'KUBUS_DEFAULT_SOLANA_NETWORK',
-    defaultValue: 'devnet',
-  );
+  static const String solanaDevnetRpc = 'https://api.devnet.solana.com';
+  static const String solanaDevnetChainId =
+      'solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1';
+  static const String defaultSolanaNetwork = 'devnet';
+  static const String retiredSolanaNetworkPreferenceKey = 'selected_network';
   static const String splTokenProgramId = String.fromEnvironment(
     'KUBUS_SPL_TOKEN_PROGRAM_ID',
     defaultValue: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
@@ -91,9 +80,16 @@ class ApiKeys {
     defaultValue: '',
   );
 
+  /// The project ID format Reown AppKit 1.8.3 requires: 32 hexadecimal
+  /// characters. Its `init` returns with an error status for anything else.
+  static bool isValidWalletConnectProjectId(String projectId) {
+    return RegExp(r'^[0-9a-fA-F]{32}$').hasMatch(projectId.trim());
+  }
+
+  /// Whether a usable project ID is configured. The connector applies the
+  /// same rule, so availability and the connector cannot disagree.
   static bool get hasWalletConnectProjectId {
-    final projectId = walletConnectProjectId.trim();
-    return projectId.isNotEmpty && projectId != 'YOUR_WALLETCONNECT_PROJECT_ID';
+    return isValidWalletConnectProjectId(walletConnectProjectId);
   }
 
   // ================= Google Auth =================

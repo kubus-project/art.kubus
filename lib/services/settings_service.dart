@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../config/api_keys.dart';
 import '../config/config.dart';
 import '../providers/notification_provider.dart';
 import '../providers/profile_provider.dart';
@@ -17,6 +18,49 @@ import 'telemetry/telemetry_service.dart';
 
 /// Centralized storage and side-effect helpers for settings.
 class SettingsService {
+  static const int defaultAutoLockSeconds = 300;
+
+  /// Stored labels and durations shared by Settings UI and legacy migration.
+  static const Map<String, int> autoLockSecondsByLabel = <String, int>{
+    'Immediately': -1,
+    '10 seconds': 10,
+    '30 seconds': 30,
+    '1 minute': 60,
+    '5 minutes': 300,
+    '15 minutes': 900,
+    '30 minutes': 1800,
+    '1 hour': 3600,
+    '3 hours': 10800,
+    '6 hours': 21600,
+    '12 hours': 43200,
+    '1 day': 86400,
+    'Never': 0,
+  };
+
+  static int? tryAutoLockSecondsForLabel(String label) {
+    final normalized = label.trim().toLowerCase();
+    for (final entry in autoLockSecondsByLabel.entries) {
+      if (entry.key.toLowerCase() == normalized) {
+        return entry.value;
+      }
+    }
+    return null;
+  }
+
+  static int? autoLockSecondsForLabel(String label) {
+    final seconds = tryAutoLockSecondsForLabel(label);
+    assert(seconds != null, 'Unknown auto-lock label: $label');
+    return seconds;
+  }
+
+  static const List<String> _retiredPreferenceKeys = [
+    'accountType',
+    'twoFactorAuth',
+    'sessionTimeout',
+    'loginNotifications',
+    'dataRetention',
+  ];
+
   static const Set<String> _criticalWalletKeys = {
     'has_wallet',
     'wallet_address',
@@ -29,9 +73,14 @@ class SettingsService {
   };
 
   /// Load settings from SharedPreferences with safe defaults.
-  static Future<SettingsState> loadSettings({String? fallbackNetwork}) async {
+  static Future<SettingsState> loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
-    return SettingsState.fromPrefs(prefs, fallbackNetwork: fallbackNetwork);
+    for (final key in _retiredPreferenceKeys) {
+      await prefs.remove(key);
+    }
+    await prefs.remove(ApiKeys.retiredSolanaNetworkPreferenceKey);
+    await prefs.setString('networkSelection', ApiKeys.defaultSolanaNetwork);
+    return SettingsState.fromPrefs(prefs);
   }
 
   /// Persist the provided settings snapshot.
@@ -41,18 +90,14 @@ class SettingsService {
     await prefs.setBool('pushNotifications', state.pushNotifications);
     await prefs.setBool('emailNotifications', state.emailNotifications);
     await prefs.setBool('marketingEmails', state.marketingEmails);
-    await prefs.setBool('loginNotifications', state.loginNotifications);
-
     await prefs.setBool('dataCollection', state.dataCollection);
     await prefs.setBool('personalizedAds', state.personalizedAds);
     await prefs.setBool('locationTracking', state.locationTracking);
-    await prefs.setString('dataRetention', state.dataRetention);
 
-    await prefs.setBool('twoFactorAuth', state.twoFactorAuth);
-    await prefs.setBool('sessionTimeout', state.sessionTimeout);
-    await prefs.setString('autoLockTime', state.autoLockTime);
-    await prefs.setInt('autoLockSeconds', state.autoLockSeconds);
-    await prefs.setBool('loginNotifications', state.loginNotifications);
+    if (tryAutoLockSecondsForLabel(state.autoLockTime) != null) {
+      await prefs.setString('autoLockTime', state.autoLockTime);
+      await prefs.setInt('autoLockSeconds', state.autoLockSeconds);
+    }
     await prefs.setBool('requirePin', state.requirePin);
     await prefs.setBool('biometricAuth', state.biometricAuth);
     await prefs.setBool('biometricsDeclined', state.biometricsDeclined);
@@ -62,7 +107,8 @@ class SettingsService {
     await prefs.setBool(
         'skipOnboardingForReturningUsers', state.skipOnboarding);
 
-    await prefs.setString('networkSelection', state.networkSelection);
+    await prefs.setString('networkSelection', ApiKeys.defaultSolanaNetwork);
+    await prefs.remove(ApiKeys.retiredSolanaNetworkPreferenceKey);
     await prefs.setBool('autoBackup', state.autoBackup);
 
     await prefs.setString('profileVisibility', state.profileVisibility);
@@ -70,7 +116,6 @@ class SettingsService {
     await prefs.setBool('showFriends', state.showFriends);
     await prefs.setBool('allowMessages', state.allowMessages);
 
-    await prefs.setString('accountType', state.accountType);
     await prefs.setBool('publicProfile', state.publicProfile);
   }
 
@@ -288,15 +333,11 @@ class SettingsState {
   final bool pushNotifications;
   final bool emailNotifications;
   final bool marketingEmails;
-  final bool loginNotifications;
 
   final bool dataCollection;
   final bool personalizedAds;
   final bool locationTracking;
-  final String dataRetention;
 
-  final bool twoFactorAuth;
-  final bool sessionTimeout;
   final String autoLockTime;
   final int autoLockSeconds;
   final bool requirePin;
@@ -307,7 +348,6 @@ class SettingsState {
 
   final bool skipOnboarding;
 
-  final String networkSelection;
   final bool autoBackup;
 
   final String profileVisibility;
@@ -315,20 +355,15 @@ class SettingsState {
   final bool showFriends;
   final bool allowMessages;
 
-  final String accountType;
   final bool publicProfile;
 
   const SettingsState({
     required this.pushNotifications,
     required this.emailNotifications,
     required this.marketingEmails,
-    required this.loginNotifications,
     required this.dataCollection,
     required this.personalizedAds,
     required this.locationTracking,
-    required this.dataRetention,
-    required this.twoFactorAuth,
-    required this.sessionTimeout,
     required this.autoLockTime,
     required this.autoLockSeconds,
     required this.requirePin,
@@ -337,55 +372,47 @@ class SettingsState {
     required this.useBiometricsOnUnlock,
     required this.privacyMode,
     required this.skipOnboarding,
-    required this.networkSelection,
     required this.autoBackup,
     required this.profileVisibility,
     required this.showAchievements,
     required this.showFriends,
     required this.allowMessages,
-    required this.accountType,
     required this.publicProfile,
   });
 
-  factory SettingsState.defaults({String? fallbackNetwork}) {
+  factory SettingsState.defaults() {
     return SettingsState(
       pushNotifications: true,
       emailNotifications: true,
       marketingEmails: false,
-      loginNotifications: true,
       dataCollection: true,
       personalizedAds: true,
       locationTracking: true,
-      dataRetention: '1 Year',
-      twoFactorAuth: false,
-      sessionTimeout: true,
       autoLockTime: '5 minutes',
-      autoLockSeconds: _autoLockSecondsForLabel('5 minutes'),
+      autoLockSeconds: SettingsService.autoLockSecondsByLabel['5 minutes']!,
       requirePin: false,
       biometricAuth: false,
       biometricsDeclined: false,
       useBiometricsOnUnlock: true,
       privacyMode: false,
       skipOnboarding: AppConfig.skipOnboardingForReturningUsers,
-      networkSelection: fallbackNetwork ?? 'Mainnet',
       autoBackup: true,
       profileVisibility: 'Public',
       showAchievements: true,
       showFriends: true,
       allowMessages: true,
-      accountType: 'Standard',
       publicProfile: true,
     );
   }
 
-  factory SettingsState.fromPrefs(SharedPreferences prefs,
-      {String? fallbackNetwork}) {
-    final defaults = SettingsState.defaults(fallbackNetwork: fallbackNetwork);
+  factory SettingsState.fromPrefs(SharedPreferences prefs) {
+    final defaults = SettingsState.defaults();
 
     final storedAutoLockLabel =
         prefs.getString('autoLockTime') ?? defaults.autoLockTime;
     final storedAutoLockSeconds = prefs.getInt('autoLockSeconds') ??
-        _autoLockSecondsForLabel(storedAutoLockLabel);
+        SettingsService.tryAutoLockSecondsForLabel(storedAutoLockLabel) ??
+        SettingsService.defaultAutoLockSeconds;
 
     return SettingsState(
       pushNotifications:
@@ -394,18 +421,12 @@ class SettingsState {
           prefs.getBool('emailNotifications') ?? defaults.emailNotifications,
       marketingEmails:
           prefs.getBool('marketingEmails') ?? defaults.marketingEmails,
-      loginNotifications:
-          prefs.getBool('loginNotifications') ?? defaults.loginNotifications,
       dataCollection:
           prefs.getBool('dataCollection') ?? defaults.dataCollection,
       personalizedAds:
           prefs.getBool('personalizedAds') ?? defaults.personalizedAds,
       locationTracking:
           prefs.getBool('locationTracking') ?? defaults.locationTracking,
-      dataRetention: prefs.getString('dataRetention') ?? defaults.dataRetention,
-      twoFactorAuth: prefs.getBool('twoFactorAuth') ?? defaults.twoFactorAuth,
-      sessionTimeout:
-          prefs.getBool('sessionTimeout') ?? defaults.sessionTimeout,
       autoLockTime: storedAutoLockLabel,
       autoLockSeconds: storedAutoLockSeconds,
       requirePin: prefs.getBool('requirePin') ?? defaults.requirePin,
@@ -417,9 +438,6 @@ class SettingsState {
       privacyMode: prefs.getBool('privacyMode') ?? defaults.privacyMode,
       skipOnboarding: prefs.getBool('skipOnboardingForReturningUsers') ??
           defaults.skipOnboarding,
-      networkSelection: prefs.getString('networkSelection') ??
-          prefs.getString('selected_network') ??
-          defaults.networkSelection,
       autoBackup: prefs.getBool('autoBackup') ?? defaults.autoBackup,
       profileVisibility:
           prefs.getString('profileVisibility') ?? defaults.profileVisibility,
@@ -427,7 +445,6 @@ class SettingsState {
           prefs.getBool('showAchievements') ?? defaults.showAchievements,
       showFriends: prefs.getBool('showFriends') ?? defaults.showFriends,
       allowMessages: prefs.getBool('allowMessages') ?? defaults.allowMessages,
-      accountType: prefs.getString('accountType') ?? defaults.accountType,
       publicProfile: prefs.getBool('publicProfile') ?? defaults.publicProfile,
     );
   }
@@ -436,13 +453,9 @@ class SettingsState {
     bool? pushNotifications,
     bool? emailNotifications,
     bool? marketingEmails,
-    bool? loginNotifications,
     bool? dataCollection,
     bool? personalizedAds,
     bool? locationTracking,
-    String? dataRetention,
-    bool? twoFactorAuth,
-    bool? sessionTimeout,
     String? autoLockTime,
     int? autoLockSeconds,
     bool? requirePin,
@@ -451,26 +464,20 @@ class SettingsState {
     bool? useBiometricsOnUnlock,
     bool? privacyMode,
     bool? skipOnboarding,
-    String? networkSelection,
     bool? autoBackup,
     String? profileVisibility,
     bool? showAchievements,
     bool? showFriends,
     bool? allowMessages,
-    String? accountType,
     bool? publicProfile,
   }) {
     return SettingsState(
       pushNotifications: pushNotifications ?? this.pushNotifications,
       emailNotifications: emailNotifications ?? this.emailNotifications,
       marketingEmails: marketingEmails ?? this.marketingEmails,
-      loginNotifications: loginNotifications ?? this.loginNotifications,
       dataCollection: dataCollection ?? this.dataCollection,
       personalizedAds: personalizedAds ?? this.personalizedAds,
       locationTracking: locationTracking ?? this.locationTracking,
-      dataRetention: dataRetention ?? this.dataRetention,
-      twoFactorAuth: twoFactorAuth ?? this.twoFactorAuth,
-      sessionTimeout: sessionTimeout ?? this.sessionTimeout,
       autoLockTime: autoLockTime ?? this.autoLockTime,
       autoLockSeconds: autoLockSeconds ?? this.autoLockSeconds,
       requirePin: requirePin ?? this.requirePin,
@@ -480,47 +487,12 @@ class SettingsState {
           useBiometricsOnUnlock ?? this.useBiometricsOnUnlock,
       privacyMode: privacyMode ?? this.privacyMode,
       skipOnboarding: skipOnboarding ?? this.skipOnboarding,
-      networkSelection: networkSelection ?? this.networkSelection,
       autoBackup: autoBackup ?? this.autoBackup,
       profileVisibility: profileVisibility ?? this.profileVisibility,
       showAchievements: showAchievements ?? this.showAchievements,
       showFriends: showFriends ?? this.showFriends,
       allowMessages: allowMessages ?? this.allowMessages,
-      accountType: accountType ?? this.accountType,
       publicProfile: publicProfile ?? this.publicProfile,
     );
-  }
-}
-
-int _autoLockSecondsForLabel(String label) {
-  switch (label.toLowerCase()) {
-    case 'immediately':
-      return -1;
-    case '10 seconds':
-      return 10;
-    case '30 seconds':
-      return 30;
-    case '1 minute':
-      return 60;
-    case '5 minutes':
-      return 5 * 60;
-    case '15 minutes':
-      return 15 * 60;
-    case '30 minutes':
-      return 30 * 60;
-    case '1 hour':
-      return 60 * 60;
-    case '3 hours':
-      return 3 * 60 * 60;
-    case '6 hours':
-      return 6 * 60 * 60;
-    case '12 hours':
-      return 12 * 60 * 60;
-    case '1 day':
-      return 24 * 60 * 60;
-    case 'never':
-      return 0;
-    default:
-      return 5 * 60;
   }
 }

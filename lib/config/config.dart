@@ -738,7 +738,6 @@ class PreferenceKeys {
 
   /// Marks that persona onboarding has been completed (stored per-wallet).
   static const String userPersonaOnboardedV1 = 'user_persona_onboarded_v1';
-  static const String selectedNetwork = 'selected_network';
   static const String soundEnabled = 'sound_enabled';
   static const String hapticsEnabled = 'haptics_enabled';
   static const String animationsEnabled = 'animations_enabled';

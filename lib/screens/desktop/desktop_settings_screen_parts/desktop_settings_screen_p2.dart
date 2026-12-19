@@ -1164,13 +1164,6 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
                         },
                       ),
                       _buildToggleSetting(
-                        l10n.settingsLoginNotificationsTitle,
-                        l10n.settingsLoginNotificationsSubtitle,
-                        _loginNotifications,
-                        onChanged: (value) =>
-                            _applyState(() => _loginNotifications = value),
-                      ),
-                      _buildToggleSetting(
                         l10n.settingsInAppNotificationsMasterTitle,
                         l10n.settingsInAppNotificationsMasterSubtitle,
                         notificationPreferences.enabled,
