@@ -50,6 +50,14 @@ class AppLocalizationsSl extends AppLocalizations {
       'Sledi ljudem in prizoriščem, pa se njihove objave in dogodki zberejo tukaj.';
 
   @override
+  String homeFollowRepostOf(String name) {
+    return 'Ponovna objava: $name';
+  }
+
+  @override
+  String get homeFollowRepost => 'Ponovna objava';
+
+  @override
   String get homeExploreCommunity => 'Razišči skupnost';
 
   @override

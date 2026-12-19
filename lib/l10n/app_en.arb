@@ -13,6 +13,15 @@
   "homeNearFailed": "Nearby art couldn’t load.",
   "homeNearEmpty": "No public artworks found within 5 km. The map also shows venues and events.",
   "homeFollowGuest": "Follow people and venues, and their posts and events gather here.",
+  "homeFollowRepostOf": "Repost: {name}",
+  "@homeFollowRepostOf": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "homeFollowRepost": "Repost",
   "homeExploreCommunity": "Explore the community",
   "homeBoardFollow": "Follow",
   "homeBoardOnMap": "On the map",

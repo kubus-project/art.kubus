@@ -152,7 +152,9 @@ class HomeHeading extends StatelessWidget {
               width: 0,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 44),
-                child: Center(child: Text(' ', style: type.link)),
+                child: Center(
+                    child:
+                        ExcludeSemantics(child: Text(' ', style: type.link))),
               ),
             ),
         ],
