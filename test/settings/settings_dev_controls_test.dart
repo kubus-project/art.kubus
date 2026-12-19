@@ -1,4 +1,5 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/config_provider.dart';
 import 'package:art_kubus/providers/email_preferences_provider.dart';
@@ -18,6 +19,7 @@ import 'package:art_kubus/screens/settings_dev_controls.dart';
 import 'package:art_kubus/screens/settings_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/solana_wallet_service.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -29,6 +31,13 @@ import '../support/account_session_fixture.dart';
 /// and removing them in release must not move any other row or page.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('a true debug override cannot enable controls outside debug mode', () {
+    SettingsDevControls.debugOverride = true;
+    addTearDown(() => SettingsDevControls.debugOverride = null);
+
+    expect(SettingsDevControls.visible, kDebugMode);
+  });
 
   Future<void> pumpSettings(
     WidgetTester tester, {
@@ -135,6 +144,68 @@ void main() {
     expect(find.text(l10n.settingsAboutSectionTitle), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'phone release layout keeps availability nodes when wallet is disabled',
+    (tester) async {
+      await pumpSettings(tester,
+          home: const SettingsScreen(), size: phoneSize, devControls: false);
+      final l10n = l10nOf(tester);
+
+      expect(AppConfig.allowsDestination('wallet'), isFalse);
+      expect(AppConfig.isFeatureEnabled('availabilityNodes'), isTrue);
+      expect(find.text(l10n.settingsGroupInfrastructure.toUpperCase()),
+          findsOneWidget);
+      expect(find.text(l10n.availabilityNodeNavTitle), findsOneWidget);
+      expect(
+          find.text(l10n.settingsPlatformFeaturesSectionTitle), findsNothing);
+      expect(find.text(l10n.settingsWalletSectionTitle), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+    skip: AppConfig.allowsDestination('wallet') ||
+        !AppConfig.isFeatureEnabled('availabilityNodes'),
+  );
+
+  testWidgets('phone release layout keeps wallet infrastructure when enabled',
+      (tester) async {
+    await pumpSettings(tester,
+        home: const SettingsScreen(), size: phoneSize, devControls: false);
+    final l10n = l10nOf(tester);
+
+    expect(AppConfig.allowsDestination('wallet'), isTrue);
+    expect(find.text(l10n.settingsGroupInfrastructure.toUpperCase()),
+        findsOneWidget);
+    expect(find.text(l10n.settingsWalletSectionTitle), findsOneWidget);
+    expect(find.text(l10n.settingsWalletConnectionTileTitle), findsOneWidget);
+    expect(find.text(l10n.settingsPlatformFeaturesSectionTitle), findsNothing);
+    expect(tester.takeException(), isNull);
+  }, skip: !AppConfig.allowsDestination('wallet'));
+
+  testWidgets(
+    'phone release layout omits infrastructure and its extra gap when disabled',
+    (tester) async {
+      await pumpSettings(tester,
+          home: const SettingsScreen(), size: phoneSize, devControls: false);
+      final l10n = l10nOf(tester);
+
+      expect(AppConfig.allowsDestination('wallet'), isFalse);
+      expect(AppConfig.isFeatureEnabled('availabilityNodes'), isFalse);
+      expect(find.text(l10n.settingsGroupInfrastructure.toUpperCase()),
+          findsNothing);
+      expect(find.text(l10n.settingsDataAnalyticsSectionTitle), findsOneWidget);
+      expect(find.text(l10n.settingsAboutSectionTitle), findsOneWidget);
+
+      final privacyLastRowBottom =
+          tester.getBottomLeft(find.text(l10n.moderationScreenTitle)).dy;
+      final aboutHeadingTop =
+          tester.getTopLeft(find.text(l10n.settingsAboutSectionTitle)).dy;
+      expect(aboutHeadingTop - privacyLastRowBottom, lessThan(140),
+          reason: 'only the usual section gap remains');
+      expect(tester.takeException(), isNull);
+    },
+    skip: AppConfig.allowsDestination('wallet') ||
+        AppConfig.isFeatureEnabled('availabilityNodes'),
+  );
 
   testWidgets('phone debug build keeps the three developer tools',
       (tester) async {
