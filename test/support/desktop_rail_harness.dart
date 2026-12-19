@@ -34,6 +34,7 @@ Future<void> withRail(
   required Locale locale,
   required Brightness brightness,
   required Future<void> Function() run,
+  int initialIndex = 1,
   bool signedIn = true,
   bool reducedMotion = true,
 }) async {
@@ -61,9 +62,9 @@ Future<void> withRail(
       qaEmailPreferences(),
       if (signedIn) qaWalletProvider(),
     ],
-    child: const RepaintBoundary(
+    child: RepaintBoundary(
       key: railCapture,
-      child: DesktopShell(initialIndex: 1),
+      child: DesktopShell(initialIndex: initialIndex),
     ),
   );
   FlutterError.onError = prior;
@@ -75,8 +76,7 @@ Future<void> withRail(
         .element(find.byType(DesktopShell))
         .read<CollabProvider>()
         .stopInvitePolling();
+    await tester.pump();
     await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump(const Duration(seconds: 7));
-    await tester.pump(const Duration(seconds: 21));
   }
 }
