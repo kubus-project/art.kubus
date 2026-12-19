@@ -466,6 +466,29 @@ void main() {
     expect(find.text('Import wallet'), findsOneWidget);
     expect(find.text('Connect wallet'), findsNothing);
   });
+  testWidgets('a wallet failure is shown without the Dart error prefix',
+      (tester) async {
+    final pendingWallet = Completer<String>();
+    final harness = await _pumpStep(tester,
+        linkService: AccountWalletLinkService(
+          bindWallet: (_, {signature}) async =>
+              fail('a failed wallet action must not bind'),
+          fetchMyProfile: () async => fail('nothing to verify'),
+        ));
+    harness.walletProvider.deferredCreate = pendingWallet.future;
+    await tester.tap(find.text('Create wallet'));
+    await _settle(tester, 2);
+    pendingWallet.completeError(
+      StateError('External wallet signer is not connected.'),
+    );
+    await _settle(tester);
+
+    expect(find.textContaining('External wallet signer is not connected.'),
+        findsOneWidget);
+    expect(find.textContaining('Bad state'), findsNothing);
+    expect(harness.linkedWallets, isEmpty);
+  });
+
   for (final newerAccount in [false, true]) {
     for (final failWallet in [false, true]) {
       testWidgets(

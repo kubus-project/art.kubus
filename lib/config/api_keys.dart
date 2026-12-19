@@ -80,9 +80,16 @@ class ApiKeys {
     defaultValue: '',
   );
 
+  /// The project ID format Reown AppKit 1.8.3 requires: 32 hexadecimal
+  /// characters. Its `init` returns with an error status for anything else.
+  static bool isValidWalletConnectProjectId(String projectId) {
+    return RegExp(r'^[0-9a-fA-F]{32}$').hasMatch(projectId.trim());
+  }
+
+  /// Whether a usable project ID is configured. The connector applies the
+  /// same rule, so no screen offers a wallet option that can only fail.
   static bool get hasWalletConnectProjectId {
-    final projectId = walletConnectProjectId.trim();
-    return projectId.isNotEmpty && projectId != 'YOUR_WALLETCONNECT_PROJECT_ID';
+    return isValidWalletConnectProjectId(walletConnectProjectId);
   }
 
   // ================= Google Auth =================

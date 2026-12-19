@@ -59,7 +59,7 @@ class _ReownModalConnector implements ExternalWalletModalConnector {
     if (projectId.isEmpty || projectId == 'YOUR_WALLETCONNECT_PROJECT_ID') {
       throw StateError('WalletConnect project ID is not configured.');
     }
-    if (!isValidWalletConnectProjectId(projectId)) {
+    if (!ApiKeys.isValidWalletConnectProjectId(projectId)) {
       throw StateError('WalletConnect project ID is not valid.');
     }
     if (_initializationMemo.hasFailure) {
@@ -81,6 +81,9 @@ class _ReownModalConnector implements ExternalWalletModalConnector {
       _unsubscribe(existing);
       _modal = null;
       _context = null;
+      // Released in the same step that drops the modal: a remembered success
+      // must never stand for a modal that is gone, whatever the awaits below do.
+      _initializationMemo.releaseSuccessfulModal();
       // ReownAppKitModal has no public core dispose API. Stop its relay first,
       // then ask the modal to release what its dispose supports. The pinned
       // package leaves ITransfersService and IDWEService registered even after
@@ -96,7 +99,6 @@ class _ReownModalConnector implements ExternalWalletModalConnector {
         // Best effort: the old root is gone and the new core can still start.
       }
       if (!rootContext.mounted) return;
-      _initializationMemo.releaseSuccessfulModal();
     }
     await _initializationMemo.run(() async {
       ReownAppKitModal? modal;
