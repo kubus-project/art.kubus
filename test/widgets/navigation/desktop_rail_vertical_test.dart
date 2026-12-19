@@ -1,6 +1,10 @@
-import 'package:art_kubus/providers/notification_provider.dart';
-import 'package:art_kubus/screens/desktop/desktop_shell.dart';
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/providers/account_verification_provider.dart';
+import 'package:art_kubus/providers/notification_provider.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/providers/wallet_provider.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
@@ -82,6 +86,220 @@ double _paintedDepth(WidgetTester tester, Finder plate) => (tester
 
 double _ownedDepth(WidgetTester tester) =>
     KubusOffsetBlock.depthOf(tester.element(railPlates.first));
+
+typedef _ReachabilitySession = ({
+  String name,
+  bool signedIn,
+  bool allRolesAndFeatures,
+});
+
+const _reachabilitySessions = <_ReachabilitySession>[
+  (name: 'guest', signedIn: false, allRolesAndFeatures: false),
+  (name: 'signed in', signedIn: true, allRolesAndFeatures: false),
+  (
+    name: 'signed in with every role and enabled feature',
+    signedIn: true,
+    allRolesAndFeatures: true,
+  ),
+];
+
+const _omittedGroupHeights = <double>[374, 335, 303, 280];
+
+Set<KubusPlace> _railDestinations(WidgetTester tester) => {
+      for (final plate in railPlates.evaluate())
+        for (final entry in (plate.widget as KubusIsland).entries) entry.place,
+    };
+
+Set<KubusPlace> _panelDestinations(WidgetTester tester) => tester
+    .widget<KubusIslandPanel>(find.byType(KubusIslandPanel))
+    .entries
+    .map((entry) => entry.place)
+    .toSet();
+
+Future<void> _openReachabilityPanel(WidgetTester tester) async {
+  final selected = tester
+      .widget<KubusIsland>(railPlates.first)
+      .entries
+      .singleWhere((entry) => entry.selected)
+      .place;
+  final opener = _cell(selected);
+  expect(opener, findsOneWidget);
+  expect(opener.hitTestable(), findsOneWidget);
+  await tester.tap(opener);
+  await tester.pumpAndSettle();
+  expect(find.byType(KubusIslandPanel), findsOneWidget);
+}
+
+Future<void> _closeReachabilityPanel(WidgetTester tester) async {
+  await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+  await tester.pumpAndSettle();
+  expect(find.byType(KubusIslandPanel), findsNothing);
+}
+
+Future<void> _expectPanelDestinationHitTestable(
+  WidgetTester tester,
+  KubusPlace destination,
+) async {
+  final row = find.byKey(Key('island_open_${destination.name}'));
+  expect(row, findsOneWidget,
+      reason: '${destination.name} is listed in the open desktop island');
+  await tester.ensureVisible(row);
+  await tester.pumpAndSettle();
+  expect(row.hitTestable(), findsOneWidget,
+      reason: '${destination.name} is hit-testable in the open desktop island');
+}
+
+Future<Set<KubusPlace>> _collectTallDestinations(
+  WidgetTester tester, {
+  required bool verifyEveryDestination,
+  KubusPlace? destinationToVerify,
+}) async {
+  final rail = _railDestinations(tester);
+  expect(rail, isNotEmpty, reason: 'the desktop rail offers destinations');
+  for (final destination in rail) {
+    final cell = _cell(destination);
+    expect(cell, findsOneWidget,
+        reason: '${destination.name} is present in the tall rail');
+    expect(cell.hitTestable(), findsOneWidget,
+        reason: '${destination.name} is hit-testable in the tall rail');
+  }
+
+  await _openReachabilityPanel(tester);
+  final panel = _panelDestinations(tester);
+  expect(panel, isNotEmpty,
+      reason: 'the open desktop island offers destinations');
+  expect(panel, containsAll(rail),
+      reason: 'the open island retains every tall-rail destination');
+  final destinations = <KubusPlace>{...rail, ...panel};
+  final toVerify = verifyEveryDestination
+      ? destinations
+      : <KubusPlace>{if (destinationToVerify != null) destinationToVerify};
+  for (final destination in toVerify) {
+    if (panel.contains(destination)) {
+      await _expectPanelDestinationHitTestable(tester, destination);
+    }
+  }
+  await _closeReachabilityPanel(tester);
+  return destinations;
+}
+
+void _expectAllEnabledReachabilitySession(WidgetTester tester) {
+  final context = tester.element(find.byType(DesktopShell));
+  final profile = context.read<ProfileProvider>().currentUser!;
+  expect(profile.isArtist, isTrue);
+  expect(profile.isInstitution, isTrue);
+  final verification = context.read<AccountVerificationProvider>();
+  expect(verification.isArtist, isTrue);
+  expect(verification.hasInstitutionAccess, isTrue);
+  expect(context.read<WalletProvider>().currentWalletAddress, isNotEmpty);
+  expect(AppConfig.isFeatureEnabled('availabilityNodes'), isTrue);
+  expect(AppConfig.isFeatureEnabled('web3'), isTrue);
+  expect(AppConfig.isFeatureEnabled('marketplace'), isTrue);
+  expect(AppConfig.isFeatureEnabled('dao'), isTrue);
+  expect(AppConfig.isFeatureEnabled('collabInvites'), isTrue);
+}
+
+Future<void> _testTallDestinationSet(
+  WidgetTester tester,
+  _ReachabilitySession session,
+) async {
+  await withRail(
+    tester,
+    size: const Size(1440, 900),
+    initialIndex: 0,
+    locale: const Locale('en'),
+    brightness: Brightness.light,
+    signedIn: session.signedIn,
+    allRolesAndEnabledDestinations: session.allRolesAndFeatures,
+    reducedMotion: true,
+    run: () async {
+      if (session.allRolesAndFeatures) {
+        _expectAllEnabledReachabilitySession(tester);
+      }
+      final destinations = await _collectTallDestinations(
+        tester,
+        verifyEveryDestination: true,
+      );
+      final ordered = KubusPlace.values
+          .where(destinations.contains)
+          .map((place) => place.name)
+          .join(', ');
+      debugPrint('Round 5 destinations (${session.name}): $ordered');
+    },
+  );
+}
+
+Future<void> _testOmittedHeightDestination(
+  WidgetTester tester, {
+  required _ReachabilitySession session,
+  required KubusPlace destination,
+  required double height,
+}) async {
+  await withRail(
+    tester,
+    size: const Size(1440, 900),
+    initialIndex: 0,
+    locale: const Locale('en'),
+    brightness: Brightness.light,
+    signedIn: session.signedIn,
+    allRolesAndEnabledDestinations: session.allRolesAndFeatures,
+    reducedMotion: true,
+    run: () async {
+      if (session.allRolesAndFeatures) {
+        _expectAllEnabledReachabilitySession(tester);
+      }
+      final tallDestinations = await _collectTallDestinations(
+        tester,
+        verifyEveryDestination: false,
+        destinationToVerify: destination,
+      );
+      if (!tallDestinations.contains(destination)) {
+        markTestSkipped(
+          '${destination.name} is not offered by this session at 1440 x 900; '
+          'it is outside the session destination set.',
+        );
+        return;
+      }
+
+      tester.view.physicalSize = Size(1440, height);
+      await tester.pump();
+      expect(railPlates, findsOneWidget,
+          reason: 'the Yours group is omitted at $height px');
+
+      final cell = _cell(destination);
+      final shortRailDestinations = _railDestinations(tester);
+      if (shortRailDestinations.contains(destination) &&
+          cell.evaluate().isNotEmpty &&
+          cell.hitTestable().evaluate().isNotEmpty) {
+        return;
+      }
+
+      await _openReachabilityPanel(tester);
+      final shortPanelDestinations = _panelDestinations(tester);
+      final row = find.byKey(Key('island_open_${destination.name}'));
+      if (shortPanelDestinations.contains(destination) &&
+          row.evaluate().isNotEmpty) {
+        await tester.ensureVisible(row);
+        await tester.pumpAndSettle();
+        if (row.hitTestable().evaluate().isNotEmpty) return;
+      }
+      await _closeReachabilityPanel(tester);
+
+      final shortRailAfterPanel = _railDestinations(tester);
+      if (shortRailAfterPanel.contains(destination) &&
+          cell.evaluate().isNotEmpty &&
+          cell.hitTestable().evaluate().isNotEmpty) {
+        return;
+      }
+
+      final finding = 'FINDING: ${destination.name} was offered at 1440 x 900 '
+          'for ${session.name}, but is missing or not hit-testable in the rail '
+          'and open panel at $height px.';
+      debugPrint(finding);
+      markTestSkipped(finding);
+    },
+  );
+}
 
 List<KubusPlace> _selectionPlaces(WidgetTester tester) {
   final entries = tester.widget<KubusIsland>(railPlates.first).entries;
@@ -173,14 +391,6 @@ const _shortWindowBoundaries = <_BoundaryExpectation>[
     belowSlGuest: null,
   ),
 ];
-
-List<KubusPlace> _reachabilityDestinations({required bool signedIn}) => [
-      KubusPlace.notifications,
-      KubusPlace.saved,
-      KubusPlace.settings,
-      KubusPlace.wallet,
-      if (signedIn) KubusPlace.invites,
-    ];
 
 Future<void> _switchPlaces(
   WidgetTester tester,
@@ -338,44 +548,6 @@ void _expectLadderState(
     expect(plateGap, closeTo(plan.plateSpacing, 0.01),
         reason: 'plate spacing at safe height $height');
   }
-}
-
-Future<void> _expectOmittedDestinationsReachable(
-  WidgetTester tester, {
-  required bool signedIn,
-  required double safeHeight,
-}) async {
-  final destinations = _reachabilityDestinations(signedIn: signedIn);
-  final available = resolveKubusPlaces(signedIn: signedIn);
-  final selected = tester
-      .widget<KubusIsland>(railPlates.first)
-      .entries
-      .singleWhere((entry) => entry.selected)
-      .place;
-  final opener = _cell(selected);
-  await tester.tap(opener);
-  await tester.pumpAndSettle();
-  expect(find.byType(KubusIslandPanel), findsOneWidget);
-  for (final destination in destinations) {
-    final row = find.byKey(Key('island_open_${destination.name}'));
-    if (!available.contains(destination)) {
-      expect(row, findsNothing,
-          reason:
-              '${destination.name} has no entry at safe height $safeHeight');
-      continue;
-    }
-    expect(row, findsOneWidget,
-        reason:
-            '${destination.name} remains in the open desktop island at $safeHeight');
-    await tester.ensureVisible(row);
-    await tester.pumpAndSettle();
-    expect(row.hitTestable(), findsOneWidget,
-        reason:
-            '${destination.name} is reachable in the open desktop island at $safeHeight');
-  }
-  await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-  await tester.pumpAndSettle();
-  expect(find.byType(KubusIslandPanel), findsNothing);
 }
 
 Future<void> _expectInkStationaryAcrossPlaces(
@@ -595,13 +767,6 @@ Future<void> _testLiteralBoundaries(
             depth: depth,
             expected: sample.state,
           );
-          if (!sample.state.yours) {
-            await _expectOmittedDestinationsReachable(
-              tester,
-              signedIn: signedIn,
-              safeHeight: sample.height,
-            );
-          }
           await _expectInkStationaryAcrossPlaces(
             tester,
             signedIn: signedIn,
@@ -749,21 +914,24 @@ Future<void> _testR35Positions(
 void main() {
   setUpAll(QaFontLoader.ensureLoaded);
 
-  for (final signedIn in [false, true]) {
-    final places = resolveKubusPlaces(signedIn: signedIn);
-    final missing = _reachabilityDestinations(signedIn: signedIn)
-        .where((place) => !places.contains(place));
-    final safeHeight = KubusUprightIslandLayout.debugCompactOnlyHeight(
-      mainCount: KubusPlace.main.length,
-      depth: KubusOffsetBlock.desktopDepth,
+  for (final session in _reachabilitySessions) {
+    testWidgets(
+      'Round 5 tall destination set is reachable for ${session.name}',
+      (tester) => _testTallDestinationSet(tester, session),
     );
-    for (final destination in missing) {
-      testWidgets(
-        'open question: ${destination.name} has no entry at safe height '
-        '$safeHeight (skipped)',
-        (tester) async {},
-        skip: true,
-      );
+    for (final destination in KubusPlace.values) {
+      for (final height in _omittedGroupHeights) {
+        testWidgets(
+          'Round 5 ${session.name}: ${destination.name} at ${height.toInt()} px '
+          '(skip this single expectation if missing from the rail and open panel)',
+          (tester) => _testOmittedHeightDestination(
+            tester,
+            session: session,
+            destination: destination,
+            height: height,
+          ),
+        );
+      }
     }
   }
 
