@@ -20,6 +20,11 @@ const String kExternalWalletCallbackHost = 'walletconnect';
 const String kExternalWalletCallbackUri =
     '$kExternalWalletCallbackScheme://$kExternalWalletCallbackHost';
 
+/// Resolves any screen context to the app's one root wallet-modal context.
+BuildContext resolveExternalWalletRootContext(BuildContext context) {
+  return Navigator.maybeOf(context, rootNavigator: true)?.context ?? context;
+}
+
 /// Snapshot of the connected modal session (solana namespace).
 class ExternalWalletModalSession {
   const ExternalWalletModalSession({
@@ -62,8 +67,11 @@ abstract class ExternalWalletModalConnector {
   /// Solana address yet.
   bool get hasWalletSession;
 
-  /// Initializes the modal for [context]. Safe to call repeatedly; the
-  /// implementation re-initializes only when the context changes.
+  /// Context of the package modal, or null before it has been built.
+  BuildContext? get initializedContext;
+
+  /// Initializes the modal for the root navigator containing [context].
+  /// Implementations reuse that modal while its root context is mounted.
   Future<void> initialize(
     BuildContext context,
     ExternalWalletModalCallbacks callbacks,

@@ -15,10 +15,12 @@ class ExternalWalletConnectionResult {
   const ExternalWalletConnectionResult({
     required this.address,
     required this.walletName,
+    required this.connectionGeneration,
   });
 
   final String address;
   final String walletName;
+  final int connectionGeneration;
 }
 
 /// A transaction was refused because Reown or Wallet Standard reports a
@@ -69,6 +71,14 @@ class ExternalWalletSignerService extends ChangeNotifier {
       return true;
     }
     return _modalConnector?.isConnected ?? false;
+  }
+
+  /// Confirms that [result] still names the connection it returned from.
+  /// Provider rollback uses this to avoid disconnecting a newer session.
+  bool isConnectionCurrent(ExternalWalletConnectionResult result) {
+    return result.connectionGeneration == _connectionGeneration &&
+        isConnected &&
+        WalletUtils.equals(_connectedAddress, result.address);
   }
 
   @visibleForTesting
@@ -162,20 +172,28 @@ class ExternalWalletSignerService extends ChangeNotifier {
   }
 
   Future<void> initialize(BuildContext context) async {
+    final modalContext = resolveExternalWalletRootContext(context);
+    if (!modalContext.mounted) return;
     if (_pendingConnection != null) return;
-    if (_modalConnector != null && identical(_context, context)) return;
+    if (_modalConnector != null &&
+        identical(_context, modalContext) &&
+        _context!.mounted) {
+      return;
+    }
 
     final running = _initialization;
     if (running != null) {
       await running;
-      if (!context.mounted) return;
+      if (!modalContext.mounted) return;
       if (_pendingConnection != null ||
-          (_modalConnector != null && identical(_context, context))) {
+          (_modalConnector != null &&
+              identical(_context, modalContext) &&
+              _context!.mounted)) {
         return;
       }
     }
 
-    final operation = _initializeForContext(context);
+    final operation = _initializeForContext(modalContext);
     _initialization = operation;
     try {
       await operation;
@@ -227,7 +245,7 @@ class ExternalWalletSignerService extends ChangeNotifier {
       rethrow;
     }
     if (!isCurrentCallback() || !identical(_modalConnector, connector)) return;
-    _context = context;
+    _context = connector.initializedContext ?? context;
 
     final current = connector.currentSession();
     if (previousMode == _ExternalWalletConnectorMode.reownModal &&
@@ -262,6 +280,7 @@ class ExternalWalletSignerService extends ChangeNotifier {
         ExternalWalletConnectionResult(
           address: session.address,
           walletName: _connectedWalletName ?? 'External wallet',
+          connectionGeneration: _connectionGeneration,
         ),
       );
       return;
@@ -473,6 +492,7 @@ class ExternalWalletSignerService extends ChangeNotifier {
       return ExternalWalletConnectionResult(
         address: existing.address,
         walletName: _connectedWalletName ?? 'External wallet',
+        connectionGeneration: _connectionGeneration,
       );
     }
 
@@ -509,6 +529,7 @@ class ExternalWalletSignerService extends ChangeNotifier {
           ExternalWalletConnectionResult(
             address: session.address,
             walletName: _connectedWalletName ?? 'External wallet',
+            connectionGeneration: _connectionGeneration,
           ),
         );
       } else if (connector.hasWalletSession) {
@@ -667,6 +688,7 @@ class ExternalWalletSignerService extends ChangeNotifier {
     return ExternalWalletConnectionResult(
       address: result.address,
       walletName: result.walletName,
+      connectionGeneration: _connectionGeneration,
     );
   }
 

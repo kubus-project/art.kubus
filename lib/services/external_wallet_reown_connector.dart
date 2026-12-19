@@ -24,6 +24,8 @@ class _ReownModalConnector implements ExternalWalletModalConnector {
 
   ReownAppKitModal? _modal;
   BuildContext? _context;
+  StateError? _failedInitialization;
+  StackTrace? _failedInitializationStack;
   ReownAppKitModal? _subscribedModal;
   VoidCallback? _modalStateListener;
   void Function(ModalConnect?)? _connectHandler;
@@ -43,33 +45,59 @@ class _ReownModalConnector implements ExternalWalletModalConnector {
   bool get hasWalletSession => _modal?.session != null;
 
   @override
+  BuildContext? get initializedContext => _context;
+
+  @override
   Future<void> initialize(
     BuildContext context,
     ExternalWalletModalCallbacks callbacks,
   ) async {
-    final existing = _modal;
-    if (existing != null && identical(_context, context)) {
-      _subscribe(existing, callbacks);
-      return;
+    final rootContext = resolveExternalWalletRootContext(context);
+    if (!rootContext.mounted) return;
+    final failedInitialization = _failedInitialization;
+    if (failedInitialization != null) {
+      Error.throwWithStackTrace(
+        failedInitialization,
+        _failedInitializationStack ?? StackTrace.current,
+      );
     }
     final projectId = ApiKeys.walletConnectProjectId.trim();
     if (projectId.isEmpty || projectId == 'YOUR_WALLETCONNECT_PROJECT_ID') {
       throw StateError('WalletConnect project ID is not configured.');
     }
 
+    final existing = _modal;
     if (existing != null) {
+      final existingContext = _context;
+      if (existingContext != null && existingContext.mounted) {
+        // One modal belongs to the app's root navigator for this app run.
+        // A different incoming context does not justify a second core while
+        // the modal's own root context is still alive.
+        _subscribe(existing, callbacks);
+        return;
+      }
+
       _unsubscribe(existing);
       _modal = null;
       _context = null;
-      // The pinned package exposes async dispose(). With
-      // disconnectOnDispose:false it releases listeners without ending the
-      // session shared by the replacement modal.
-      await existing.dispose();
-      if (!context.mounted) return;
+      // ReownAppKitModal has no public core dispose API. Stop its relay first,
+      // then ask the modal to release what its dispose supports. The pinned
+      // package leaves ITransfersService and IDWEService registered even after
+      // dispose; this branch exists only after the root navigator is unmounted.
+      try {
+        await existing.appKit?.core.relayClient.disconnect();
+      } catch (_) {
+        // A relay that never initialized is already disconnected.
+      }
+      try {
+        await existing.dispose();
+      } catch (_) {
+        // Best effort: the old root is gone and the new core can still start.
+      }
+      if (!rootContext.mounted) return;
     }
-
     final modal = ReownAppKitModal(
-      context: context,
+      context: rootContext,
       projectId: projectId,
       metadata: const PairingMetadata(
         name: 'art.kubus',
@@ -105,18 +133,25 @@ class _ReownModalConnector implements ExternalWalletModalConnector {
     );
 
     _modal = modal;
-    _context = context;
+    _context = rootContext;
     _subscribe(modal, callbacks);
     try {
       await modal.init();
-    } catch (_) {
+    } catch (error, stackTrace) {
       _unsubscribe(modal);
-      if (identical(_modal, modal)) {
-        _modal = null;
-        _context = null;
-      }
-      await modal.dispose();
-      rethrow;
+      // In 1.8.3 init changes status to `initializing` before awaiting core,
+      // services and stored-session restoration. dispose() only unregisters
+      // those observers/services for `initialized`, so it cannot clean a
+      // failed init. Keep this one modal and never register a second core over
+      // its process-wide singletons; surface the same clear failure to callers.
+      _failedInitialization = StateError(
+        'External wallet initialization failed; restart the app to retry.',
+      );
+      _failedInitializationStack = stackTrace;
+      Error.throwWithStackTrace(
+        _failedInitialization!,
+        _failedInitializationStack!,
+      );
     }
   }
 

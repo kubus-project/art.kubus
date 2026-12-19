@@ -4,6 +4,7 @@ import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/encrypted_wallet_backup_service.dart';
+import 'package:art_kubus/services/external_wallet_signer_service.dart';
 import 'package:art_kubus/services/solana_wallet_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -150,6 +151,12 @@ void main() {
   });
 
   test('canonical authority state exposes external wallet readiness', () async {
+    final signer = ExternalWalletSignerService.instance;
+    signer.setBrowserWalletSessionForTesting(
+      address: 'external-wallet-123',
+      walletName: 'Phantom',
+    );
+    addTearDown(signer.resetBrowserWalletService);
     final walletProvider = WalletProvider(deferInit: true);
 
     await walletProvider.bindExternalSigner(
@@ -170,7 +177,36 @@ void main() {
     expect(walletProvider.authority.canTransact, isFalse);
   });
 
+  test('external signer binding is refused without a live wallet session',
+      () async {
+    final walletProvider = WalletProvider(deferInit: true);
+
+    await expectLater(
+      walletProvider.bindExternalSigner(
+        address: 'external-wallet-123',
+        walletName: 'Phantom',
+        allowReplacingWalletIdentity: true,
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          'External wallet signer is not connected.',
+        ),
+      ),
+    );
+    expect(walletProvider.externalSignerAddress, isNull);
+    expect(walletProvider.externalWalletConnected, isFalse);
+    expect(walletProvider.authority.canTransact, isFalse);
+  });
+
   test('external signer binding rejects address mismatches', () async {
+    final signer = ExternalWalletSignerService.instance;
+    signer.setBrowserWalletSessionForTesting(
+      address: 'other-wallet',
+      walletName: 'Phantom',
+    );
+    addTearDown(signer.resetBrowserWalletService);
     final walletProvider = WalletProvider(deferInit: true);
     await walletProvider.setReadOnlyWalletIdentity(
       'account-wallet',
@@ -178,12 +214,18 @@ void main() {
       syncBackend: false,
     );
 
-    expect(
-      () => walletProvider.bindExternalSigner(
+    await expectLater(
+      walletProvider.bindExternalSigner(
         address: 'other-wallet',
         walletName: 'Phantom',
       ),
-      throwsA(isA<StateError>()),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          'External wallet must match the account wallet.',
+        ),
+      ),
     );
   });
 

@@ -2175,7 +2175,8 @@ class WalletProvider extends ChangeNotifier {
     bool preferBrowserWallet = true,
     bool syncBackend = true,
   }) async {
-    final result = await ExternalWalletSignerService.instance.connect(
+    final signer = ExternalWalletSignerService.instance;
+    final result = await signer.connect(
       context,
       browserWalletId: browserWalletId,
       preferBrowserWallet: preferBrowserWallet,
@@ -2189,7 +2190,9 @@ class WalletProvider extends ChangeNotifier {
       );
       return result;
     } catch (_) {
-      await ExternalWalletSignerService.instance.disconnect();
+      if (signer.isConnectionCurrent(result)) {
+        await signer.disconnect();
+      }
       rethrow;
     }
   }
@@ -2210,6 +2213,10 @@ class WalletProvider extends ChangeNotifier {
     if (sanitized.isEmpty) {
       throw ArgumentError('External wallet address cannot be empty');
     }
+    final externalSigner = ExternalWalletSignerService.instance;
+    if (!_isLiveExternalSigner(externalSigner, sanitized)) {
+      throw StateError('External wallet signer is not connected.');
+    }
     final current = (_currentWalletAddress ?? '').trim();
     if (current.isNotEmpty &&
         !WalletUtils.equals(current, sanitized) &&
@@ -2226,12 +2233,23 @@ class WalletProvider extends ChangeNotifier {
       );
     }
 
+    if (!_isLiveExternalSigner(externalSigner, sanitized)) {
+      throw StateError('External wallet signer is not connected.');
+    }
     _externalSignerAddress = sanitized;
     final label = (walletName ?? '').trim();
     _externalSignerName = label.isEmpty ? 'External wallet' : label;
     _setPreferredWalletForIdentity(sanitized);
     _listenForExternalSignerInvalidation();
     notifyListeners();
+  }
+
+  bool _isLiveExternalSigner(
+    ExternalWalletSignerService signer,
+    String address,
+  ) {
+    return signer.isConnected &&
+        WalletUtils.equals(signer.connectedAddress, address);
   }
 
   Future<void> clearExternalSigner({bool notify = true}) async {
@@ -2247,6 +2265,10 @@ class WalletProvider extends ChangeNotifier {
     _externalSignerInvalidationListener = listener;
     ExternalWalletSignerService.instance.addListener(listener);
   }
+
+  @visibleForTesting
+  bool get hasExternalSignerInvalidationListenerForTesting =>
+      _externalSignerInvalidationListener != null;
 
   void _stopListeningForExternalSignerInvalidation() {
     final listener = _externalSignerInvalidationListener;
