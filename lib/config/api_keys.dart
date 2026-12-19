@@ -87,7 +87,7 @@ class ApiKeys {
   }
 
   /// Whether a usable project ID is configured. The connector applies the
-  /// same rule, so no screen offers a wallet option that can only fail.
+  /// same rule, so availability and the connector cannot disagree.
   static bool get hasWalletConnectProjectId {
     return isValidWalletConnectProjectId(walletConnectProjectId);
   }

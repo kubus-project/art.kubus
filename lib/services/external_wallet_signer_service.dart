@@ -175,22 +175,19 @@ class ExternalWalletSignerService extends ChangeNotifier {
     final modalContext = resolveExternalWalletRootContext(context);
     if (!modalContext.mounted) return;
     if (_pendingConnection != null) return;
-    if (_modalConnector != null &&
-        identical(_context, modalContext) &&
-        _context!.mounted) {
-      return;
-    }
+    if (_isInitializedFor(modalContext)) return;
 
-    final running = _initialization;
-    if (running != null) {
+    // One initialization runs at a time. A caller that waited reads the
+    // running operation again before it starts its own, so two callers queued
+    // behind the same operation cannot both reach the connector.
+    var running = _initialization;
+    while (running != null) {
       await running;
       if (!modalContext.mounted) return;
-      if (_pendingConnection != null ||
-          (_modalConnector != null &&
-              identical(_context, modalContext) &&
-              _context!.mounted)) {
+      if (_pendingConnection != null || _isInitializedFor(modalContext)) {
         return;
       }
+      running = _initialization;
     }
 
     final operation = _initializeForContext(modalContext);
@@ -200,6 +197,14 @@ class ExternalWalletSignerService extends ChangeNotifier {
     } finally {
       if (identical(_initialization, operation)) _initialization = null;
     }
+  }
+
+  bool _isInitializedFor(BuildContext modalContext) {
+    final current = _context;
+    return _modalConnector != null &&
+        current != null &&
+        identical(current, modalContext) &&
+        current.mounted;
   }
 
   Future<void> _initializeForContext(BuildContext context) async {
