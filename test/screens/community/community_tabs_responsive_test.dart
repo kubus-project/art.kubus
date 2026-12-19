@@ -282,10 +282,11 @@ void main() {
         (tester) async {
       final following = HomeFollowingProvider(followingEnabled: false);
       addTearDown(following.dispose);
+      final backend = _FakeBackend(const []);
       final errors = await _pumpCommunity(
         tester,
         size: desktop ? const Size(1440, 1000) : const Size(390, 844),
-        backend: _FakeBackend(const []),
+        backend: backend,
         signedIn: _owner(),
         followingProvider: following,
       );
@@ -298,6 +299,66 @@ void main() {
       await _settleTabs(tester);
 
       expect(find.byType(FollowedInstitutionEventsFeed), findsNothing);
+      expect(backend.followingPostRequests, isEmpty);
+      expect(
+        backend.postRequests
+            .where((request) => request.contains('followingOnly=true')),
+        isEmpty,
+      );
+      expect(backend.followingEventRequests, isEmpty);
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+  }
+
+  for (final desktop in <bool>[false, true]) {
+    testWidgets(
+        'Community reuses the Home Following warm-up once on '
+        '${desktop ? "desktop" : "phone"}', (tester) async {
+      final backend = _FakeBackend([
+        {..._photoPost(id: 'warm-following-post'), 'content': 'Warm Following'},
+      ]);
+      final profile = _owner();
+      final following = HomeFollowingProvider();
+      addTearDown(following.dispose);
+      BackendApiService().setHttpClient(MockClient(backend.handle));
+      AccountSessionFixture.start(
+        accountId: profile.userId ?? profile.id,
+        wallet: profile.walletAddress,
+      );
+      following.initialize();
+      await following.waitForPosts();
+      expect(following.posts.status, HomeFollowingStatus.ready);
+
+      final errors = await _pumpCommunity(
+        tester,
+        size: desktop ? const Size(1440, 1000) : const Size(390, 844),
+        backend: backend,
+        signedIn: profile,
+        followingProvider: following,
+      );
+      await _letFeedLoad(tester);
+
+      final screen = desktop
+          ? find.byType(DesktopCommunityScreen)
+          : find.byType(CommunityScreen);
+      expect(
+        tester.element(screen).read<HomeFollowingProvider>(),
+        same(following),
+      );
+      final l10n = AppLocalizations.of(tester.element(screen))!;
+      await tester.tap(find.text(l10n.communityFollowingTab).first);
+      await _settleTabs(tester);
+      await _letFeedLoad(tester);
+
+      expect(find.text('Warm Following'), findsOneWidget);
+      expect(backend.followingPostRequests, hasLength(1));
+      expect(
+        backend.postRequests
+            .where((request) => request.contains('followingOnly=true')),
+        isEmpty,
+        reason: 'the Community timeline consumes the successful Home warm-up',
+      );
       expect(errors, isEmpty);
       await _closeFeed(tester);
     });
@@ -5252,6 +5313,8 @@ class _FakeBackend {
 
   List<Map<String, dynamic>> posts;
   final List<String> postRequests = <String>[];
+  final List<String> followingPostRequests = <String>[];
+  final List<String> followingEventRequests = <String>[];
   final List<String> writes = <String>[];
 
   /// While set, the posts route waits for it (the loading state).
@@ -5383,6 +5446,30 @@ class _FakeBackend {
       if (failPosts) return http.Response('{"success":false}', 500);
       return http.Response(
         jsonEncode(<String, dynamic>{'success': true, 'data': answer}),
+        200,
+        headers: const {'content-type': 'application/json'},
+      );
+    }
+    if (request.url.path == '/api/community/posts/following') {
+      followingPostRequests.add(request.url.query);
+      return http.Response(
+        jsonEncode({
+          'success': true,
+          'data': posts,
+          'pagination': {'limit': 24, 'nextCursor': null},
+        }),
+        200,
+        headers: const {'content-type': 'application/json'},
+      );
+    }
+    if (request.url.path == '/api/institutions/following/events') {
+      followingEventRequests.add(request.url.query);
+      return http.Response(
+        jsonEncode({
+          'success': true,
+          'events': <Object>[],
+          'pagination': {'limit': 20, 'nextCursor': null},
+        }),
         200,
         headers: const {'content-type': 'application/json'},
       );

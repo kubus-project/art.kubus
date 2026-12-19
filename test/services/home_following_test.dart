@@ -114,7 +114,8 @@ void main() {
       calls.add((path, cursor));
       expect(request.method, 'GET');
       expect(request.headers['authorization'], 'Bearer $token');
-      expect(request.url.queryParameters['limit'], '20');
+      expect(request.url.queryParameters['limit'],
+          path == _postsPath ? '24' : '20');
       expect(request.url.queryParameters['period'],
           path == _eventsPath ? 'thisWeek' : isNull);
       expect(request.url.queryParameters.keys,
@@ -652,6 +653,39 @@ void main() {
     expect(provider.posts.status, HomeFollowingStatus.ready);
     expect(provider.posts.items.single.id, 'post-a');
     expect(provider.posts.nextCursor, 'posts-a');
+  });
+
+  test('walletless account keeps paging venue events when posts are empty',
+      () async {
+    final eventCursors = <String?>[];
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == _postsPath) return _page('data', []);
+      expect(request.url.path, _eventsPath);
+      final cursor = request.url.queryParameters['cursor'];
+      eventCursors.add(cursor);
+      return cursor == null
+          ? _page('events', [_event('venue-event-a')], next: 'venue-events-b')
+          : _page('events', [_event('venue-event-b')]);
+    }));
+
+    api.setAuthTokenForTesting(_walletlessJwt(_accountA));
+    await _when(
+      provider,
+      () =>
+          provider.posts.status == HomeFollowingStatus.empty &&
+          provider.events.status == HomeFollowingStatus.ready,
+    );
+
+    expect(provider.posts.items, isEmpty);
+    expect(provider.events.items.map((row) => row.id), ['venue-event-a']);
+    expect(provider.events.nextCursor, 'venue-events-b');
+    await provider.loadMoreEvents();
+    expect(provider.posts.status, HomeFollowingStatus.empty);
+    expect(provider.posts.items, isEmpty);
+    expect(provider.events.items.map((row) => row.id),
+        ['venue-event-a', 'venue-event-b']);
+    expect(provider.events.nextCursor, isNull);
+    expect(eventCursors, [null, 'venue-events-b']);
   });
 
   test('disabled Following flag sends no private feed requests', () async {

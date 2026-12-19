@@ -50,10 +50,6 @@ class AppLocalizationsSl extends AppLocalizations {
       'Prijavi se za ogled objav in dogodkov oseb in prizorišč, ki jim slediš.';
 
   @override
-  String get homeFollowEmpty =>
-      'Osebe in prizorišča, ki jim slediš, nimajo novih objav ali dogodkov.';
-
-  @override
   String get homeExploreCommunity => 'Razišči skupnost';
 
   @override
@@ -77,10 +73,6 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get homeFollowedVenueEventsError =>
       'Dogodki prizorišč, ki jim slediš, trenutno niso na voljo.';
-
-  @override
-  String get homeFollowedVenueEventsPartial =>
-      'Prikazan je le del programa prizorišč, ki jim slediš.';
 
   @override
   String get homeFollowsPartialNotice =>

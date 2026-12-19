@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../core/shell_routes.dart';
 import '../../models/profile_identity_data.dart';
 import '../../models/promotion.dart';
 import '../../services/user_service.dart';
@@ -12,8 +11,6 @@ import '../identity/kubus_identity_avatar.dart';
 import '../common/kubus_icon.dart';
 import '../../widgets/common/kubus_entity_card.dart';
 import '../../widgets/staggered_fade_slide.dart';
-import '../institution/institution_follow_button.dart';
-import '../institution/institution_save_button.dart';
 
 typedef HomePromotionSubtitleBuilder = Widget? Function(
   BuildContext context,
@@ -73,11 +70,8 @@ class HomePromotionRailList extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    final institutions =
-        items.first.entityType == PromotionEntityType.institution;
-    const actionsHeight = KubusSizes.iconActionSize;
     return SizedBox(
-      height: height + (institutions ? actionsHeight : 0),
+      height: height,
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         // The hover lift and the contextual shadow live outside the card's own
@@ -89,54 +83,22 @@ class HomePromotionRailList extends StatelessWidget {
           child: Row(
             children: List<Widget>.generate(items.length, (index) {
               final item = items[index];
-              final tile = _HomePromotionRailCard(
-                item: item,
-                width: cardWidth,
-                profileAvatarRadius: profileAvatarRadius,
-                enableHover: enableHover,
-                onTap: onItemTap == null ? null : () => onItemTap!(item),
-                subtitle: subtitleBuilder?.call(context, item),
-                placeholderIcon: placeholderIconBuilder.call(item.entityType),
-                profileFallbackLabel: profileFallbackLabel,
-              );
               final trailingInset =
                   index == items.length - 1 ? 0.0 : cardSpacing;
               final card = Padding(
                 padding: EdgeInsets.only(
                   right: trailingInset,
                 ),
-                child: institutions
-                    ? SizedBox(
-                        width: cardWidth,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            SizedBox(height: height, child: tile),
-                            SizedBox(
-                              height: actionsHeight,
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: InstitutionFollowButton(
-                                      key: ValueKey('follow:${item.id}'),
-                                      institutionId: item.id,
-                                      returnRoute: ShellRoutes.main,
-                                    ),
-                                  ),
-                                  InstitutionSaveButton(
-                                    institutionId: item.id,
-                                    title: item.title,
-                                    subtitle: item.subtitle,
-                                    returnRoute: ShellRoutes.main,
-                                    sourceScreen: 'home',
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      )
-                    : tile,
+                child: _HomePromotionRailCard(
+                  item: item,
+                  width: cardWidth,
+                  profileAvatarRadius: profileAvatarRadius,
+                  enableHover: enableHover,
+                  onTap: onItemTap == null ? null : () => onItemTap!(item),
+                  subtitle: subtitleBuilder?.call(context, item),
+                  placeholderIcon: placeholderIconBuilder.call(item.entityType),
+                  profileFallbackLabel: profileFallbackLabel,
+                ),
               );
 
               if (animation == null) {

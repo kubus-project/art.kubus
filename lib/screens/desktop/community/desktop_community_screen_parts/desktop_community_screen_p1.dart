@@ -376,20 +376,46 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     return _loadTimeline(_discover, _discoverSortMode);
   }
 
-  Future<void> _loadTimeline(CommunityTimeline list, String sort) =>
-      list.read(context.read<CommunityInteractionsProvider>(),
-          sort: sort,
-          mounted: () => mounted,
-          changed: () => _applyState(() {}),
-          prime: _primeSubjectPreviews,
-          fetch: _arOnly.contains(list.following ? 'following' : 'discover')
-              ? (_) => _backendApi.getCommunityPosts(
-                  limit: math.max(24, list.posts.length),
-                  followingOnly: list.following,
-                  surface: list.following ? 'following' : 'discover',
-                  arOnly: true,
-                  sort: sort)
-              : null);
+  Future<void> _loadTimeline(CommunityTimeline list, String sort) async {
+    final owner = context.read<CommunityInteractionsProvider>();
+    final fence = CommunitySessionFence(owner);
+    final arOnly = _arOnly.contains(list.following ? 'following' : 'discover');
+    final fetch = arOnly
+        ? (_) => _backendApi.getCommunityPosts(
+            limit: math.max(24, list.posts.length),
+            followingOnly: list.following,
+            surface: list.following ? 'following' : 'discover',
+            arOnly: true,
+            sort: sort)
+        : null;
+    List<CommunityPost>? initialRows;
+    final homeFollowing =
+        list.following ? context.read<HomeFollowingProvider?>() : null;
+    if (!list.loaded &&
+        list.following &&
+        homeFollowing?.isFollowingEnabled == false) {
+      initialRows = const <CommunityPost>[];
+    } else if (!list.loaded &&
+        list.following &&
+        sort == 'hybrid' &&
+        !arOnly &&
+        homeFollowing?.isFollowingEnabled == true) {
+      await homeFollowing!.waitForPosts();
+      if (!mounted || !fence.isCurrent) return;
+      final posts = homeFollowing.posts;
+      if (posts.status == HomeFollowingStatus.ready ||
+          posts.status == HomeFollowingStatus.empty) {
+        initialRows = posts.items;
+      }
+    }
+    await list.read(owner,
+        sort: sort,
+        mounted: () => mounted,
+        changed: () => _applyState(() {}),
+        prime: _primeSubjectPreviews,
+        fetch: fetch,
+        initialRows: initialRows);
+  }
 
   Future<void> _loadSidebarData() async {
     if (kDebugMode) {

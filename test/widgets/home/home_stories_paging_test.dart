@@ -70,6 +70,57 @@ void main() {
     expect(eventOffsets, ['0', '100']);
   });
 
+  test('public Home keeps the first id across event and post pages', () async {
+    final eventOffsets = <String>[];
+    final postPages = <String>[];
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/events') {
+        final offset = request.url.queryParameters['offset']!;
+        eventOffsets.add(offset);
+        final rows = offset == '0'
+            ? List.generate(100, event)
+            : [
+                {...event(0), 'title': 'Later duplicate event'},
+                event(100),
+              ];
+        return jsonResponse({
+          'success': true,
+          'data': {'events': rows}
+        });
+      }
+      if (request.url.path == '/api/community/posts') {
+        final page = request.url.queryParameters['page']!;
+        postPages.add(page);
+        final rows = page == '1'
+            ? List.generate(100, (index) => _publicPost('post-$index'))
+            : [
+                _publicPost('post-0')..['content'] = 'Later duplicate post',
+                _publicPost('post-100'),
+              ];
+        return jsonResponse({'success': true, 'data': rows});
+      }
+      return jsonResponse({'success': true, 'data': []});
+    }));
+
+    final stories =
+        HomeStories(signedIn: false, wallet: '', backendApiService: api);
+    final events = await stories.events;
+    final posts = await stories.posts;
+
+    expect(eventOffsets, ['0', '100']);
+    expect(events.rows.map((row) => row.id), hasLength(101));
+    expect(events.rows.map((row) => row.id).toSet(), hasLength(101));
+    expect(events.rows.first.id, 'event-0');
+    expect(events.rows.first.title, 'Event 0');
+    expect(events.rows.last.id, 'event-100');
+    expect(postPages, ['1', '2']);
+    expect(posts.map((row) => row.id), hasLength(101));
+    expect(posts.map((row) => row.id).toSet(), hasLength(101));
+    expect(posts.first.id, 'post-0');
+    expect(posts.first.content, 'Content post-0');
+    expect(posts.last.id, 'post-100');
+  });
+
   test(
       'HomeStories keeps people pages and leaves private following feeds to their owner',
       () async {
@@ -256,3 +307,13 @@ void main() {
     expect(find.text('Retried event'), findsOneWidget);
   });
 }
+
+Map<String, dynamic> _publicPost(String id) => {
+      'id': id,
+      'content': 'Content $id',
+      'createdAt': '2026-12-10T07:00:00Z',
+      'author': {
+        'userId': '11111111-2222-4333-8444-555555555555',
+        'displayName': 'Fixture author',
+      },
+    };

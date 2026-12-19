@@ -1,18 +1,12 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/profile_identity_data.dart';
 import 'package:art_kubus/models/promotion.dart';
-import 'package:art_kubus/providers/saved_items_provider.dart';
-import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/common/kubus_entity_card.dart';
 import 'package:art_kubus/widgets/home/home_promotion_rail.dart';
-import 'package:art_kubus/widgets/institution/institution_follow_button.dart';
 import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:provider/provider.dart';
-
-import '../../support/public_entity_outcome_fakes.dart';
 
 // Captured from GET https://api.kubus.site/api/public/home-rails?locale=en on
 // 2026-10-04 (stats/promotion trimmed). The 0.8.0 backend published only
@@ -156,22 +150,11 @@ void main() {
   testWidgets('the rail card separates the venue portrait from its logo',
       (tester) async {
     await tester.pumpWidget(
-      MultiProvider(
-        providers: [
-          ChangeNotifierProvider(create: (_) => ProfileProvider()),
-          ChangeNotifierProvider(
-            create: (_) =>
-                SavedItemsProvider(repository: NoopSavedItemsRepository()),
-          ),
-        ],
-        child: _harness(
-          HomePromotionRailList(
-            items: <HomeRailItem>[
-              HomeRailItem.fromJson(_institutionLive0801())
-            ],
-            placeholderIconBuilder: _icon,
-            profileFallbackLabel: 'Institution',
-          ),
+      _harness(
+        HomePromotionRailList(
+          items: <HomeRailItem>[HomeRailItem.fromJson(_institutionLive0801())],
+          placeholderIconBuilder: _icon,
+          profileFallbackLabel: 'Institution',
         ),
       ),
     );
@@ -189,10 +172,6 @@ void main() {
     expect(avatar.subjectId, isNotEmpty);
     expect(card.imageUrl, isNot(contains('bbf517b1')),
         reason: 'the logo must not be painted behind itself');
-    expect(find.byType(InstitutionFollowButton), findsOneWidget);
-    expect(find.widgetWithText(TextButton, 'Follow venue').hitTestable(),
-        findsOneWidget);
-    expect(find.byTooltip('Save institution').hitTestable(), findsOneWidget);
     // Network images fail in tests; the card must fall back, not throw.
     await tester.pump(const Duration(milliseconds: 100));
     expect(tester.takeException(), isNull);

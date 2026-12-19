@@ -48,12 +48,14 @@ class HomeFollowingProvider extends ChangeNotifier {
   bool _wasForeground = true;
   bool _refreshQueued = false;
   int _followingRevision = 0;
+  bool _sessionRejected = false;
 
   HomeFollowingState<CommunityPost> get posts => _posts.state;
   HomeFollowingState<FollowedInstitutionEventDto> get events => _events.state;
   HomeFollowingEventPeriod get eventPeriod => _eventPeriod;
   bool get isFollowingEnabled => _followingEnabled;
   bool get isEventsEnabled => _eventsEnabled;
+  bool get isSessionRejected => _sessionRejected;
 
   bool get _eventsEnabled =>
       _followingEnabled &&
@@ -117,6 +119,7 @@ class HomeFollowingProvider extends ChangeNotifier {
     if (account == _account && switching == _switching) return;
     _account = account;
     _switching = switching;
+    _sessionRejected = false;
     _accountGeneration++;
     _eventPeriod = HomeFollowingEventPeriod.thisWeek;
     unawaited(refresh());
@@ -124,6 +127,7 @@ class HomeFollowingProvider extends ChangeNotifier {
 
   /// Invalidate both cursors after a confirmed change to the set of follows.
   Future<void> refresh() async {
+    _sessionRejected = false;
     if (!_followingEnabled) {
       _posts.reset(HomeFollowingStatus.hidden);
       _events.reset(HomeFollowingStatus.hidden);
@@ -152,6 +156,10 @@ class HomeFollowingProvider extends ChangeNotifier {
 
   /// Continues the event cursor or retries its last failed request.
   Future<void> loadMoreEvents() => _loadEvents();
+
+  /// Lets Community reuse the startup Following page instead of issuing a
+  /// second private posts read when its timeline first opens.
+  Future<void> waitForPosts() => _posts.waitUntilSettled();
 
   /// Refreshes the Community Following event panel without issuing a second
   /// post-feed read owned by CommunityTimeline.
@@ -187,7 +195,7 @@ class HomeFollowingProvider extends ChangeNotifier {
 
   Future<void> _loadPosts({bool firstPage = false}) => _load(
         _posts,
-        (cursor) => _api.getHomeFollowedPosts(cursor: cursor),
+        (cursor) => _api.getHomeFollowedPosts(limit: 24, cursor: cursor),
         (post) => post.id,
         firstPage: firstPage,
       );
@@ -215,6 +223,7 @@ class HomeFollowingProvider extends ChangeNotifier {
         account.isEmpty ||
         !_api.isSessionOfAccount(account) ||
         collection.pending) {
+      if (collection.pending) await collection.waitUntilSettled();
       return;
     }
     final previous = collection.state;
@@ -229,6 +238,7 @@ class HomeFollowingProvider extends ChangeNotifier {
     final generation = collection.generation;
     final accountGeneration = _accountGeneration;
     collection.pending = true;
+    final settled = collection.settled = Completer<void>();
     collection.state = HomeFollowingState(
       HomeFollowingStatus.loading,
       items: previous.items,
@@ -275,6 +285,7 @@ class HomeFollowingProvider extends ChangeNotifier {
           error is BackendApiRequestException ? error.statusCode : null;
       if (code == 401 || error is HomeFollowingSessionRejectedException) {
         if (!isCurrentAccount()) return;
+        _sessionRejected = true;
         _accountGeneration++;
         _posts.reset(HomeFollowingStatus.failure, statusCode: code);
         _events.reset(
@@ -295,10 +306,12 @@ class HomeFollowingProvider extends ChangeNotifier {
         statusCode: code,
       );
     } finally {
-      if (isCurrent()) {
+      if (identical(collection.settled, settled)) {
         collection.pending = false;
-        notifyListeners();
+        collection.settled = null;
+        if (isCurrent()) notifyListeners();
       }
+      if (!settled.isCompleted) settled.complete();
     }
   }
 
@@ -323,8 +336,22 @@ class _FollowingCollection<T> {
   final Set<String> seenCursors = <String>{};
   int generation = 0;
   bool pending = false;
+  Completer<void>? settled;
+
+  Future<void> waitUntilSettled() async {
+    while (pending) {
+      final current = settled?.future;
+      if (current == null) return;
+      await current;
+    }
+  }
 
   void reset(HomeFollowingStatus status, {int? statusCode}) {
+    final pendingRead = settled;
+    settled = null;
+    if (pendingRead != null && !pendingRead.isCompleted) {
+      pendingRead.complete();
+    }
     generation++;
     pending = false;
     seenCursors.clear();
