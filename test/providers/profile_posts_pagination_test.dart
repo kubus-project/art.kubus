@@ -20,6 +20,13 @@ CommunityPost _post(String id) => CommunityPost(
 List<CommunityPost> _posts(String prefix, int count) =>
     List<CommunityPost>.generate(count, (index) => _post('$prefix-$index'));
 
+class _RawProfilePostsPage {
+  const _RawProfilePostsPage(this.posts, {required this.rawCount});
+
+  final List<CommunityPost> posts;
+  final int rawCount;
+}
+
 class _ProfilePostsApi implements BackendApiService {
   _ProfilePostsApi(this.responses);
 
@@ -45,6 +52,10 @@ class _ProfilePostsApi implements BackendApiService {
     if (response is Future) response = await response;
     if (response is Error) throw response;
     if (response is Exception) throw response;
+    if (response is _RawProfilePostsPage) {
+      onRawPageCount?.call(response.rawCount);
+      return response.posts;
+    }
     final posts = response as List<CommunityPost>;
     onRawPageCount?.call(posts.length);
     return posts;
@@ -113,6 +124,52 @@ void main() {
 
     expect(api.requestedPages, <int>[1, 2]);
     expect(controller.isLastPage, isTrue);
+  });
+
+  test('profile posts skip a full ID-dropped page and show page two', () async {
+    final api = _ProfilePostsApi(<Object>[
+      const _RawProfilePostsPage(<CommunityPost>[], rawCount: 20),
+      _RawProfilePostsPage(<CommunityPost>[_post('profile-page-two')],
+          rawCount: 20),
+    ]);
+    final controller = ProfilePackageController(
+      walletAddress: 'profile-wallet',
+      backendApiService: api,
+    )..applyCritical(_criticalProfile());
+    addTearDown(controller.dispose);
+
+    await controller.loadPosts();
+    expect(controller.isLastPage, isFalse);
+    await controller.loadMorePosts();
+
+    expect(api.requestedPages, <int>[1, 2]);
+    expect(api.requestedPages.toSet(), hasLength(2));
+    expect(
+        controller.posts.map((post) => post.id), <String>['profile-page-two']);
+  });
+
+  test('profile load-more also advances past a fully ID-dropped page',
+      () async {
+    final api = _ProfilePostsApi(<Object>[
+      _posts('profile-first', 20),
+      const _RawProfilePostsPage(<CommunityPost>[], rawCount: 20),
+      _RawProfilePostsPage(<CommunityPost>[_post('profile-page-three')],
+          rawCount: 1),
+    ]);
+    final controller = ProfilePackageController(
+      walletAddress: 'profile-wallet',
+      backendApiService: api,
+    )..applyCritical(_criticalProfile());
+    addTearDown(controller.dispose);
+
+    await controller.loadPosts();
+    await controller.loadMorePosts();
+    expect(controller.isLastPage, isFalse);
+    await controller.loadMorePosts();
+
+    expect(api.requestedPages, <int>[1, 2, 3]);
+    expect(api.requestedPages.toSet(), hasLength(3));
+    expect(controller.posts.last.id, 'profile-page-three');
   });
 
   test('a short profile-post page continues to the empty page', () async {
