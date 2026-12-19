@@ -1302,13 +1302,36 @@ void main() {
     await tester.pump();
     expect(reown.initializeCalls, 1);
 
-    reown.initializeGate!.complete();
-    await Future.wait(<Future<void>>[first, second, third]);
+    // The second start is held open by a gate of its own, so the third
+    // caller can be watched while that start is still inside the connector.
+    final firstGate = reown.initializeGate!;
+    final secondGate = Completer<void>();
+    reown.initializeGate = secondGate;
+    var thirdFinished = false;
+    unawaited(third.then((_) => thirdFinished = true));
 
-    // The second caller initializes for the new root; the third finds that
-    // done and never reaches the connector.
+    firstGate.complete();
+    await first;
+    await tester.pump();
+    expect(reown.initializeCalls, 2);
+    expect(thirdFinished, isFalse);
+
+    secondGate.complete();
+    await Future.wait(<Future<void>>[second, third]);
+
+    // The second caller initialized for the new root; the third waited for
+    // that, found it done and never reached the connector.
+    expect(thirdFinished, isTrue);
     expect(reown.maxActiveInitializeCalls, 1);
     expect(reown.initializeCalls, 2);
+    expect(reown.modalBuilds, 2);
+    expect(
+      identical(
+        reown.initializedContext,
+        resolveExternalWalletRootContext(secondContext),
+      ),
+      isTrue,
+    );
   });
 
   test('WalletConnect project IDs match the pinned format', () {
