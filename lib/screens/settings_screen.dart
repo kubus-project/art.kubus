@@ -62,6 +62,15 @@ part 'settings_screen_parts/settings_screen_p4.dart';
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
 
+  @visibleForTesting
+  static bool showsInfrastructureGroup({
+    required bool hasAccountContext,
+    required bool devControls,
+    required bool wallet,
+    required bool availabilityNodes,
+  }) =>
+      hasAccountContext && (devControls || wallet || availabilityNodes);
+
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
@@ -206,11 +215,14 @@ class _SettingsScreenState extends State<SettingsScreen>
                           // account, so it is always reachable.
                           _buildPrivacySection(l10n),
                           const SizedBox(height: 40),
-                          if ((isSignedIn || hasWalletAccountContext) &&
-                              (SettingsDevControls.visible ||
-                                  AppConfig.allowsDestination('wallet') ||
-                                  AppConfig.isFeatureEnabled(
-                                      'availabilityNodes'))) ...[
+                          if (SettingsScreen.showsInfrastructureGroup(
+                            hasAccountContext:
+                                isSignedIn || hasWalletAccountContext,
+                            devControls: SettingsDevControls.visible,
+                            wallet: AppConfig.allowsDestination('wallet'),
+                            availabilityNodes:
+                                AppConfig.isFeatureEnabled('availabilityNodes'),
+                          )) ...[
                             _buildSettingsGroupHeading(
                                 l10n.settingsGroupInfrastructure),
                             if (SettingsDevControls.visible) ...[

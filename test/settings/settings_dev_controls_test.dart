@@ -26,17 +26,81 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../support/account_session_fixture.dart';
 
+// testWidgets only takes a boolean skip, so include its reason in the test name.
+void _testWidgetsWithSkipReason(
+  String description,
+  WidgetTesterCallback callback, {
+  String? skipReason,
+}) {
+  testWidgets(
+    skipReason == null ? description : '$description (skipped: $skipReason)',
+    callback,
+    skip: skipReason != null,
+  );
+}
+
 /// R28: "Reset permission flags", "Skip onboarding" and "Platform features"
 /// are developer tools. They exist only in debug builds, on phone and desktop,
 /// and removing them in release must not move any other row or page.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('a true debug override cannot enable controls outside debug mode', () {
+  test('developer controls visibility follows the full debug policy table', () {
+    const cases = <({bool debugMode, bool? override, bool visible})>[
+      (debugMode: false, override: false, visible: false),
+      (debugMode: false, override: true, visible: false),
+      (debugMode: false, override: null, visible: false),
+      (debugMode: true, override: false, visible: false),
+      (debugMode: true, override: true, visible: true),
+      (debugMode: true, override: null, visible: true),
+    ];
+
+    for (final testCase in cases) {
+      expect(
+        SettingsDevControls.visibleFor(
+          debugMode: testCase.debugMode,
+          override: testCase.override,
+        ),
+        testCase.visible,
+        reason:
+            'debugMode=${testCase.debugMode}, override=${testCase.override}',
+      );
+    }
+  });
+
+  test('visible applies the current debug mode to the override', () {
     SettingsDevControls.debugOverride = true;
     addTearDown(() => SettingsDevControls.debugOverride = null);
 
     expect(SettingsDevControls.visible, kDebugMode);
+  });
+
+  test('Infrastructure group visibility follows its complete truth table', () {
+    const values = [false, true];
+    var testedRows = 0;
+
+    for (final hasAccountContext in values) {
+      for (final devControls in values) {
+        for (final wallet in values) {
+          for (final availabilityNodes in values) {
+            expect(
+              SettingsScreen.showsInfrastructureGroup(
+                hasAccountContext: hasAccountContext,
+                devControls: devControls,
+                wallet: wallet,
+                availabilityNodes: availabilityNodes,
+              ),
+              hasAccountContext && (devControls || wallet || availabilityNodes),
+              reason: 'account=$hasAccountContext, dev=$devControls, '
+                  'wallet=$wallet, availability=$availabilityNodes',
+            );
+            testedRows++;
+          }
+        }
+      }
+    }
+
+    expect(testedRows, 16);
   });
 
   Future<void> pumpSettings(
@@ -129,7 +193,7 @@ void main() {
   const phoneSize = Size(430, 6000);
   const desktopSize = Size(1600, 1600);
 
-  testWidgets('phone release build hides the three developer tools',
+  testWidgets('phone layout hides developer tools when hidden by the override',
       (tester) async {
     await pumpSettings(tester,
         home: const SettingsScreen(), size: phoneSize, devControls: false);
@@ -145,8 +209,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-    'phone release layout keeps availability nodes when wallet is disabled',
+  _testWidgetsWithSkipReason(
+    'phone layout keeps availability nodes with wallet disabled and '
+    'developer controls hidden by the override',
     (tester) async {
       await pumpSettings(tester,
           home: const SettingsScreen(), size: phoneSize, devControls: false);
@@ -162,12 +227,16 @@ void main() {
       expect(find.text(l10n.settingsWalletSectionTitle), findsNothing);
       expect(tester.takeException(), isNull);
     },
-    skip: AppConfig.allowsDestination('wallet') ||
-        !AppConfig.isFeatureEnabled('availabilityNodes'),
+    skipReason: AppConfig.allowsDestination('wallet') ||
+            !AppConfig.isFeatureEnabled('availabilityNodes')
+        ? 'Requires KUBUS_WEB3_ENABLED=false and '
+            'AppConfig.enableAvailabilityNodes=true.'
+        : null,
   );
 
-  testWidgets('phone release layout keeps wallet infrastructure when enabled',
-      (tester) async {
+  _testWidgetsWithSkipReason(
+      'phone layout keeps wallet infrastructure with developer controls '
+      'hidden by the override', (tester) async {
     await pumpSettings(tester,
         home: const SettingsScreen(), size: phoneSize, devControls: false);
     final l10n = l10nOf(tester);
@@ -179,10 +248,14 @@ void main() {
     expect(find.text(l10n.settingsWalletConnectionTileTitle), findsOneWidget);
     expect(find.text(l10n.settingsPlatformFeaturesSectionTitle), findsNothing);
     expect(tester.takeException(), isNull);
-  }, skip: !AppConfig.allowsDestination('wallet'));
+  },
+      skipReason: !AppConfig.allowsDestination('wallet')
+          ? 'Requires KUBUS_WEB3_ENABLED=true.'
+          : null);
 
-  testWidgets(
-    'phone release layout omits infrastructure and its extra gap when disabled',
+  _testWidgetsWithSkipReason(
+    'phone layout omits infrastructure when both destinations are disabled '
+    'and developer controls are hidden by the override',
     (tester) async {
       await pumpSettings(tester,
           home: const SettingsScreen(), size: phoneSize, devControls: false);
@@ -203,8 +276,11 @@ void main() {
           reason: 'only the usual section gap remains');
       expect(tester.takeException(), isNull);
     },
-    skip: AppConfig.allowsDestination('wallet') ||
-        AppConfig.isFeatureEnabled('availabilityNodes'),
+    skipReason: AppConfig.allowsDestination('wallet') ||
+            AppConfig.isFeatureEnabled('availabilityNodes')
+        ? 'Requires KUBUS_WEB3_ENABLED=false and '
+            'AppConfig.enableAvailabilityNodes=false.'
+        : null,
   );
 
   testWidgets('phone debug build keeps the three developer tools',
@@ -222,8 +298,8 @@ void main() {
   });
 
   testWidgets(
-      'desktop release build hides the three developer tools and '
-      'keeps every other section on its own page', (tester) async {
+      'desktop layout hides developer tools by override and keeps every '
+      'other section on its own page', (tester) async {
     await pumpSettings(tester,
         home: const DesktopSettingsScreen(),
         size: desktopSize,
