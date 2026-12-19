@@ -53,6 +53,7 @@ class ExternalWalletSignerService {
   Completer<ExternalWalletConnectionResult>? _pendingConnection;
   _ExternalWalletConnectorMode _connectorMode =
       _ExternalWalletConnectorMode.none;
+  int _connectionGeneration = 0;
 
   String? get connectedAddress => _connectedAddress;
   String? get connectedWalletName => _connectedWalletName;
@@ -68,6 +69,7 @@ class ExternalWalletSignerService {
   @visibleForTesting
   void replaceBrowserWalletService(BrowserSolanaWalletService service) {
     assert(() {
+      _connectionGeneration++;
       _browserWalletService = service;
       _connectedAddress = null;
       _connectedWalletName = null;
@@ -81,8 +83,9 @@ class ExternalWalletSignerService {
     ExternalWalletModalConnector connector,
   ) {
     assert(() {
+      _connectionGeneration++;
       _modalConnector = connector;
-      _syncFromConnector();
+      _syncFromConnector(forceNewConnection: true);
       return true;
     }());
   }
@@ -90,6 +93,7 @@ class ExternalWalletSignerService {
   @visibleForTesting
   void resetModalConnectorForTesting() {
     assert(() {
+      _connectionGeneration++;
       _modalConnector = null;
       _context = null;
       _connectedAddress = null;
@@ -105,6 +109,7 @@ class ExternalWalletSignerService {
     required String walletName,
   }) {
     assert(() {
+      _connectionGeneration++;
       _connectedAddress = address;
       _connectedWalletName = walletName;
       _connectorMode = _ExternalWalletConnectorMode.browserInjected;
@@ -115,6 +120,7 @@ class ExternalWalletSignerService {
   @visibleForTesting
   void resetBrowserWalletService() {
     assert(() {
+      _connectionGeneration++;
       _browserWalletService = createBrowserSolanaWalletService();
       _connectedAddress = null;
       _connectedWalletName = null;
@@ -155,7 +161,7 @@ class ExternalWalletSignerService {
   }
 
   void _handleModalConnectOrUpdate() {
-    final result = _syncFromConnector();
+    final result = _syncFromConnector(forceNewConnection: true);
     if (result == null) return;
     final pending = _pendingConnection;
     if (pending != null && !pending.isCompleted) {
@@ -165,6 +171,7 @@ class ExternalWalletSignerService {
 
   void _handleModalDisconnect() {
     if (_connectorMode == _ExternalWalletConnectorMode.reownModal) {
+      _connectionGeneration++;
       _connectedAddress = null;
       _connectedWalletName = null;
       _connectorMode = _ExternalWalletConnectorMode.none;
@@ -184,14 +191,24 @@ class ExternalWalletSignerService {
     }
   }
 
-  ExternalWalletConnectionResult? _syncFromConnector() {
+  ExternalWalletConnectionResult? _syncFromConnector({
+    bool forceNewConnection = false,
+  }) {
     final session = _modalConnector?.currentSession();
     if (session == null) return null;
 
     final walletName = session.walletName.trim();
+    final resolvedWalletName =
+        walletName.isEmpty ? 'External wallet' : walletName;
+    if (forceNewConnection ||
+        _connectorMode != _ExternalWalletConnectorMode.reownModal ||
+        _connectedAddress != session.address ||
+        _connectedWalletName != resolvedWalletName) {
+      _connectionGeneration++;
+    }
     _connectorMode = _ExternalWalletConnectorMode.reownModal;
     _connectedAddress = session.address;
-    _connectedWalletName = walletName.isEmpty ? 'External wallet' : walletName;
+    _connectedWalletName = resolvedWalletName;
     return ExternalWalletConnectionResult(
       address: session.address,
       walletName: _connectedWalletName!,
@@ -288,6 +305,7 @@ class ExternalWalletSignerService {
   }
 
   Future<void> disconnect() async {
+    _connectionGeneration++;
     final connector = _modalConnector;
     _connectedAddress = null;
     _connectedWalletName = null;
@@ -320,12 +338,23 @@ class ExternalWalletSignerService {
   }
 
   Future<String> signMessageBase64(String messageBase64) async {
-    if (_connectorMode == _ExternalWalletConnectorMode.browserInjected) {
+    final mode = _connectorMode;
+    final generation = _captureConnectionGeneration(mode);
+    if (mode == _ExternalWalletConnectorMode.browserInjected) {
       try {
-        return await _browserWalletService.signMessageBase64(messageBase64);
-      } on StateError {
+        final signature =
+            await _browserWalletService.signMessageBase64(messageBase64);
+        _requireCurrentConnection(generation, mode);
         if (_browserWalletService.transactionChainState ==
             ExternalWalletTransactionChainState.otherChain) {
+          await _disconnectIfCurrent(generation, mode);
+          throw _notConnectedError();
+        }
+        return signature;
+      } on StateError {
+        if (_isCurrentConnection(generation, mode) &&
+            _browserWalletService.transactionChainState ==
+                ExternalWalletTransactionChainState.otherChain) {
           await disconnect();
         }
         rethrow;
@@ -339,22 +368,43 @@ class ExternalWalletSignerService {
         'pubkey': _connectedAddress,
       },
     );
+    _requireCurrentConnection(generation, mode);
     return _extractSignature(result);
   }
 
   Future<String> signTransactionBase64(String transactionBase64) async {
-    if (_connectorMode == _ExternalWalletConnectorMode.browserInjected) {
+    final mode = _connectorMode;
+    final generation = _captureConnectionGeneration(mode);
+    if (mode == _ExternalWalletConnectorMode.browserInjected) {
       final chainState = _browserWalletService.transactionChainState;
       if (chainState == ExternalWalletTransactionChainState.otherChain) {
         await disconnect();
+        throw _notConnectedError();
       }
       _requireDevnetTransactionChain(
         chainState,
       );
-      return _browserWalletService.signTransactionBase64(
-        transactionBase64: transactionBase64,
-        chainId: _solanaChainId(),
-      );
+      try {
+        final signedTransaction =
+            await _browserWalletService.signTransactionBase64(
+          transactionBase64: transactionBase64,
+          chainId: _solanaChainId(),
+        );
+        _requireCurrentConnection(generation, mode);
+        if (_browserWalletService.transactionChainState ==
+            ExternalWalletTransactionChainState.otherChain) {
+          await _disconnectIfCurrent(generation, mode);
+          throw _notConnectedError();
+        }
+        return signedTransaction;
+      } on StateError {
+        if (_isCurrentConnection(generation, mode) &&
+            _browserWalletService.transactionChainState ==
+                ExternalWalletTransactionChainState.otherChain) {
+          await disconnect();
+        }
+        rethrow;
+      }
     }
     final connector = _requireConnectedConnector();
     _requireDevnetTransactionChain(connector.transactionChainState());
@@ -367,6 +417,7 @@ class ExternalWalletSignerService {
       },
       chainId: _solanaChainId(),
     );
+    _requireCurrentConnection(generation, mode);
     return _extractTransaction(result);
   }
 
@@ -374,10 +425,16 @@ class ExternalWalletSignerService {
     required String walletId,
     required String chainId,
   }) async {
+    final startGeneration = _connectionGeneration;
     final result = await _browserWalletService.connect(
       walletId: walletId,
       chainId: chainId,
     );
+    if (_connectionGeneration != startGeneration) {
+      await _browserWalletService.disconnect();
+      throw _notConnectedError();
+    }
+    _connectionGeneration++;
     _connectorMode = _ExternalWalletConnectorMode.browserInjected;
     _connectedAddress = result.address;
     _connectedWalletName = result.walletName;
@@ -394,6 +451,42 @@ class ExternalWalletSignerService {
     }
     return connector;
   }
+
+  int _captureConnectionGeneration(_ExternalWalletConnectorMode mode) {
+    if (mode == _ExternalWalletConnectorMode.none ||
+        !_isCurrentConnection(_connectionGeneration, mode)) {
+      throw _notConnectedError();
+    }
+    return _connectionGeneration;
+  }
+
+  bool _isCurrentConnection(
+    int generation,
+    _ExternalWalletConnectorMode mode,
+  ) {
+    return generation == _connectionGeneration &&
+        mode == _connectorMode &&
+        isConnected;
+  }
+
+  void _requireCurrentConnection(
+    int generation,
+    _ExternalWalletConnectorMode mode,
+  ) {
+    if (!_isCurrentConnection(generation, mode)) {
+      throw _notConnectedError();
+    }
+  }
+
+  Future<void> _disconnectIfCurrent(
+    int generation,
+    _ExternalWalletConnectorMode mode,
+  ) async {
+    if (_isCurrentConnection(generation, mode)) await disconnect();
+  }
+
+  StateError _notConnectedError() =>
+      StateError('External wallet signer is not connected.');
 
   void _requireDevnetTransactionChain(
     ExternalWalletTransactionChainState chainState,

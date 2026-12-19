@@ -105,6 +105,7 @@ class _WalletStandardFixture {
 
   final JSObject wallet;
   List<JSObject> accounts = <JSObject>[];
+  List<JSObject>? connectResultAccounts;
   final List<JSObject> transactionAccounts = <JSObject>[];
   final List<String?> transactionChains = <String?>[];
   final List<JSObject> messageAccounts = <JSObject>[];
@@ -129,7 +130,8 @@ _WalletStandardFixture _registerWalletStandardWallet({
     ..['version'] = '1.0.0'.toJS
     ..['connect'] = (() {
       final result = JSObject()
-        ..['accounts'] = _toJsObjectArray(fixture.accounts);
+        ..['accounts'] =
+            _toJsObjectArray(fixture.connectResultAccounts ?? fixture.accounts);
       return Future<JSAny?>.value(result).toJS;
     }).toJS;
   final signMessageFeature = JSObject()
@@ -279,6 +281,16 @@ void main() {
       service.transactionChainState,
       ExternalWalletTransactionChainState.devnet,
     );
+    fixture.replaceAccounts(const <JSObject>[]);
+    expect(
+      service.transactionChainState,
+      ExternalWalletTransactionChainState.otherChain,
+    );
+    fixture.replaceAccounts(<JSObject>[mainnetAccount, multiClusterAccount]);
+    expect(
+      service.transactionChainState,
+      ExternalWalletTransactionChainState.devnet,
+    );
     await service.signTransactionBase64(
       transactionBase64: base64Encode(<int>[1, 2]),
       chainId: ApiKeys.solanaDevnetChainId,
@@ -325,10 +337,6 @@ void main() {
         publicKeyByte: 4,
       ),
     ]);
-    expect(
-      service.transactionChainState,
-      ExternalWalletTransactionChainState.otherChain,
-    );
     await expectLater(
       service.signTransactionBase64(
         transactionBase64: base64Encode(<int>[1, 2]),
@@ -343,6 +351,62 @@ void main() {
       ),
     );
     expect(fixture.transactionAccounts, hasLength(2));
+    expect(
+      service.transactionChainState,
+      ExternalWalletTransactionChainState.otherChain,
+    );
+    await service.disconnect();
+  });
+
+  test('a live sighting is remembered without dropping the picked connection',
+      () async {
+    final selectedAccount = _walletStandardAccount(
+      address: 'selected-connect-result-address',
+      chains: <String>[_walletStandardDevnetChain],
+      publicKeyByte: 8,
+    );
+    final fixture = _registerWalletStandardWallet(
+      name: 'S1 Wallet Standard Delayed Account',
+      accounts: <JSObject>[selectedAccount],
+      walletChains: <String>[_walletStandardDevnetChain],
+    )
+      ..connectResultAccounts = <JSObject>[selectedAccount]
+      ..replaceAccounts(const <JSObject>[]);
+    final service = createBrowserSolanaWalletService();
+    final wallet = (await service.discoverCompatibleWallets()).singleWhere(
+      (candidate) => candidate.name == 'S1 Wallet Standard Delayed Account',
+    );
+
+    final result = await service.connect(
+      walletId: wallet.id,
+      chainId: ApiKeys.solanaDevnetChainId,
+    );
+    expect(result.address, 'selected-connect-result-address');
+    expect(
+      service.transactionChainState,
+      ExternalWalletTransactionChainState.devnet,
+      reason: 'the connect result stays trusted while the live list is empty',
+    );
+
+    fixture.replaceAccounts(<JSObject>[selectedAccount]);
+    expect(
+      service.transactionChainState,
+      ExternalWalletTransactionChainState.devnet,
+    );
+    fixture.replaceAccounts(const <JSObject>[]);
+    expect(
+      service.transactionChainState,
+      ExternalWalletTransactionChainState.otherChain,
+      reason: 'absence after the first live sighting no longer falls back',
+    );
+    await expectLater(
+      service.signTransactionBase64(
+        transactionBase64: base64Encode(<int>[1, 2]),
+        chainId: ApiKeys.solanaDevnetChainId,
+      ),
+      throwsA(isA<StateError>()),
+    );
+    expect(fixture.transactionAccounts, isEmpty);
     await service.disconnect();
   });
 

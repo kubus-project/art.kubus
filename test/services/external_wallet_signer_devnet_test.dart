@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:art_kubus/services/browser_solana_wallet_service.dart';
 import 'package:art_kubus/services/external_wallet_chain_state.dart';
 import 'package:art_kubus/services/external_wallet_modal_connector.dart';
@@ -13,10 +15,14 @@ class _ModalConnector implements ExternalWalletModalConnector {
   _ModalConnector({
     required this.approvedChainIds,
     this.selectedChainId,
+    this.delayedMessageResult,
+    this.delayedTransactionResult,
   });
 
   final List<String> approvedChainIds;
   final String? selectedChainId;
+  final Completer<dynamic>? delayedMessageResult;
+  final Completer<dynamic>? delayedTransactionResult;
   final List<String> requests = <String>[];
   final List<String?> requestedChainIds = <String?>[];
 
@@ -62,6 +68,13 @@ class _ModalConnector implements ExternalWalletModalConnector {
   }) async {
     requests.add(method);
     requestedChainIds.add(chainId);
+    if (method == 'solana_signMessage' && delayedMessageResult != null) {
+      return delayedMessageResult!.future;
+    }
+    if (method == 'solana_signTransaction' &&
+        delayedTransactionResult != null) {
+      return delayedTransactionResult!.future;
+    }
     return method == 'solana_signTransaction'
         ? <String, String>{'transaction': 'signed'}
         : <String, String>{'signature': 'signature'};
@@ -72,11 +85,15 @@ class _BrowserConnector implements BrowserSolanaWalletService {
   _BrowserConnector(
     this.transactionChainState, {
     this.rejectMessage = false,
+    this.delayedMessageResult,
+    this.delayedTransactionResult,
   });
 
   @override
-  final ExternalWalletTransactionChainState transactionChainState;
+  ExternalWalletTransactionChainState transactionChainState;
   final bool rejectMessage;
+  final Completer<String>? delayedMessageResult;
+  final Completer<String>? delayedTransactionResult;
   final List<String> requests = <String>[];
   int disconnectCalls = 0;
 
@@ -103,6 +120,7 @@ class _BrowserConnector implements BrowserSolanaWalletService {
   @override
   Future<String> signMessageBase64(String messageBase64) async {
     if (rejectMessage) throw StateError('Wallet Standard account is stale.');
+    if (delayedMessageResult != null) return delayedMessageResult!.future;
     return 'signature';
   }
 
@@ -112,6 +130,9 @@ class _BrowserConnector implements BrowserSolanaWalletService {
     required String chainId,
   }) async {
     requests.add('sign');
+    if (delayedTransactionResult != null) {
+      return delayedTransactionResult!.future;
+    }
     return 'signed';
   }
 }
@@ -239,7 +260,7 @@ void main() {
     );
     await expectLater(
       signer.signTransactionBase64('unsigned'),
-      throwsA(isA<ExternalWalletNetworkMismatchException>()),
+      throwsA(isA<StateError>()),
     );
     expect(mainnet.requests, isEmpty,
         reason: 'mainnet must be refused before the browser wallet call');
@@ -265,5 +286,85 @@ void main() {
     );
     expect(signer.connectedAddress, isNull);
     expect(staleWallet.disconnectCalls, 1);
+  });
+
+  test('browser transaction signature is discarded after disconnect', () async {
+    final pendingSignature = Completer<String>();
+    final browser = _BrowserConnector(
+      ExternalWalletTransactionChainState.devnet,
+      delayedTransactionResult: pendingSignature,
+    );
+    signer.replaceBrowserWalletService(browser);
+    signer.setBrowserWalletSessionForTesting(
+      address: 'wallet-test-address',
+      walletName: 'Wallet Standard',
+    );
+
+    final signing = signer.signTransactionBase64('unsigned');
+    await Future<void>.delayed(Duration.zero);
+    await signer.disconnect();
+    pendingSignature.complete('signed-after-disconnect');
+
+    await expectLater(signing, throwsA(isA<StateError>()));
+    expect(signer.connectedAddress, isNull);
+  });
+
+  test('message signature is discarded after same-address reconnect', () async {
+    final pendingSignature = Completer<String>();
+    final browser = _BrowserConnector(
+      ExternalWalletTransactionChainState.devnet,
+      delayedMessageResult: pendingSignature,
+    );
+    signer.replaceBrowserWalletService(browser);
+    signer.setBrowserWalletSessionForTesting(
+      address: 'wallet-test-address',
+      walletName: 'Wallet Standard',
+    );
+
+    final signing = signer.signMessageBase64('sign-in challenge');
+    await Future<void>.delayed(Duration.zero);
+    await signer.disconnect();
+    signer.setBrowserWalletSessionForTesting(
+      address: 'wallet-test-address',
+      walletName: 'Wallet Standard',
+    );
+    pendingSignature.complete('old-connection-signature');
+
+    await expectLater(signing, throwsA(isA<StateError>()));
+    expect(signer.connectedAddress, 'wallet-test-address');
+  });
+
+  test('Reown signature is discarded after disconnect', () async {
+    final pendingMessage = Completer<dynamic>();
+    final reown = _ModalConnector(
+      approvedChainIds: <String>[_devnetChainId],
+      selectedChainId: _devnetChainId,
+      delayedMessageResult: pendingMessage,
+    );
+    signer.replaceModalConnectorForTesting(reown);
+
+    final signing = signer.signMessageBase64('sign-in challenge');
+    await Future<void>.delayed(Duration.zero);
+    await signer.disconnect();
+    pendingMessage.complete(<String, String>{'signature': 'old-signature'});
+
+    await expectLater(signing, throwsA(isA<StateError>()));
+  });
+
+  test('Reown transaction signature is discarded after disconnect', () async {
+    final pendingTransaction = Completer<dynamic>();
+    final reown = _ModalConnector(
+      approvedChainIds: <String>[_devnetChainId],
+      selectedChainId: _devnetChainId,
+      delayedTransactionResult: pendingTransaction,
+    );
+    signer.replaceModalConnectorForTesting(reown);
+
+    final signing = signer.signTransactionBase64('unsigned');
+    await Future<void>.delayed(Duration.zero);
+    await signer.disconnect();
+    pendingTransaction.complete(<String, String>{'transaction': 'old-sig'});
+
+    await expectLater(signing, throwsA(isA<StateError>()));
   });
 }

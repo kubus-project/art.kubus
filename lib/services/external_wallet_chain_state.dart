@@ -33,6 +33,20 @@ class WalletStandardAccountSnapshot {
   final List<String> chains;
 }
 
+enum WalletStandardAccountUse { connectResult, liveAccount, none }
+
+class WalletStandardAccountResolution {
+  const WalletStandardAccountResolution({
+    required this.use,
+    required this.hasSeenLiveAccount,
+    this.account,
+  });
+
+  final WalletStandardAccountUse use;
+  final WalletStandardAccountSnapshot? account;
+  final bool hasSeenLiveAccount;
+}
+
 /// Resolves only the address the person selected against the wallet's current
 /// account list. A newly exposed account is a separate connection choice.
 WalletStandardAccountSnapshot? walletStandardCurrentAccountForAddress(
@@ -46,6 +60,48 @@ WalletStandardAccountSnapshot? walletStandardCurrentAccountForAddress(
     if (account.address.trim() == address) return account;
   }
   return null;
+}
+
+/// Chooses the same picked account without mutating adapter or connection state.
+WalletStandardAccountResolution resolveWalletStandardAccount({
+  required String pickedAddress,
+  required WalletStandardAccountSnapshot connectResultAccount,
+  required bool hasSeenLiveAccount,
+  required Iterable<WalletStandardAccountSnapshot> currentAccounts,
+}) {
+  final address = pickedAddress.trim();
+  final liveAccount =
+      walletStandardCurrentAccountForAddress(address, currentAccounts);
+  if (liveAccount != null) {
+    if (liveAccount.chains.contains(walletStandardSolanaDevnetChainId)) {
+      return WalletStandardAccountResolution(
+        use: WalletStandardAccountUse.liveAccount,
+        account: liveAccount,
+        hasSeenLiveAccount: true,
+      );
+    }
+    return const WalletStandardAccountResolution(
+      use: WalletStandardAccountUse.none,
+      hasSeenLiveAccount: true,
+    );
+  }
+
+  if (hasSeenLiveAccount ||
+      address.isEmpty ||
+      connectResultAccount.address.trim() != address ||
+      !connectResultAccount.chains
+          .contains(walletStandardSolanaDevnetChainId)) {
+    return WalletStandardAccountResolution(
+      use: WalletStandardAccountUse.none,
+      hasSeenLiveAccount: hasSeenLiveAccount,
+    );
+  }
+
+  return WalletStandardAccountResolution(
+    use: WalletStandardAccountUse.connectResult,
+    account: connectResultAccount,
+    hasSeenLiveAccount: false,
+  );
 }
 
 ExternalWalletTransactionChainState walletStandardCurrentAccountChainState(
