@@ -52,9 +52,13 @@ class _PendingBrowserSigner implements BrowserSolanaWalletService {
       pendingTransaction.future;
 }
 
-class _SessionModalConnector implements ExternalWalletModalConnector {
+class _SessionModalConnector extends ChangeNotifier
+    implements ExternalWalletModalConnector {
   bool connected = true;
   ExternalWalletModalCallbacks? callbacks;
+  ExternalWalletModalSession? _lastObservedSession;
+  bool _isObserving = false;
+  String? lastDisconnectEventTopic;
 
   @override
   bool get isConnected => connected;
@@ -65,16 +69,22 @@ class _SessionModalConnector implements ExternalWalletModalConnector {
     ExternalWalletModalCallbacks callbacks,
   ) async {
     this.callbacks = callbacks;
+    if (!_isObserving) {
+      addListener(_observeSession);
+      _isObserving = true;
+    }
+    _lastObservedSession = currentSession();
   }
 
   @override
-  ExternalWalletModalSession currentSession() =>
-      const ExternalWalletModalSession(
-        address: 'provider-wallet-address',
-        walletName: 'Test wallet',
-        sessionIdentity: 'provider-session-topic',
-        topic: 'provider-session-topic',
-      );
+  ExternalWalletModalSession? currentSession() => connected
+      ? const ExternalWalletModalSession(
+          address: 'provider-wallet-address',
+          walletName: 'Test wallet',
+          sessionIdentity: 'provider-session-topic',
+          topic: 'provider-session-topic',
+        )
+      : null;
 
   @override
   Future<void> openModalView() async {}
@@ -82,16 +92,29 @@ class _SessionModalConnector implements ExternalWalletModalConnector {
   @override
   Future<void> disconnect() async {
     connected = false;
+    notifyListeners();
   }
 
   @override
   Future<void> disconnectSession(String topic) async {
     connected = false;
+    notifyListeners();
   }
 
-  Future<void> emitDisconnectAfterDelay(String? topic) async {
+  void _observeSession() {
+    final current = currentSession();
+    if (_lastObservedSession != null && current == null) {
+      callbacks?.onSessionEnded();
+    }
+    _lastObservedSession = current;
+  }
+
+  Future<void> endSessionAndBroadcastDisconnect() async {
+    connected = false;
+    notifyListeners();
     await Future<void>.delayed(const Duration(milliseconds: 200));
-    callbacks?.onDisconnect(topic, connected);
+    lastDisconnectEventTopic = currentSession()?.topic;
+    callbacks?.onDisconnect();
   }
 
   @override
@@ -181,11 +204,10 @@ void main() {
     var listenerCalls = 0;
     provider.addListener(() => listenerCalls++);
 
-    modal.connected = false;
-    final disconnectEvent =
-        modal.emitDisconnectAfterDelay('provider-session-topic');
+    final disconnectEvent = modal.endSessionAndBroadcastDisconnect();
     await tester.pump(const Duration(milliseconds: 200));
     await disconnectEvent;
+    expect(modal.lastDisconnectEventTopic, isNull);
 
     expect(signer.connectedAddress, isNull);
     expect(provider.externalSignerAddress, isNull);

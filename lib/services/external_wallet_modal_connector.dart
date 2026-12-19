@@ -39,13 +39,17 @@ class ExternalWalletModalSession {
 class ExternalWalletModalCallbacks {
   const ExternalWalletModalCallbacks({
     required this.onConnectOrUpdate,
+    required this.onSessionEnded,
+    required this.onModalClosed,
     required this.onDisconnect,
     required this.onSessionExpire,
     required this.onError,
   });
 
   final void Function() onConnectOrUpdate;
-  final void Function(String? topic, bool modalIsConnected) onDisconnect;
+  final void Function() onSessionEnded;
+  final void Function() onModalClosed;
+  final void Function() onDisconnect;
   final void Function(String topic) onSessionExpire;
   final void Function(String? message) onError;
 }

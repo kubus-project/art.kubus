@@ -13,7 +13,8 @@ import '../support/external_wallet_signer_matchers.dart';
 const _mainnetChainId = 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp';
 const _devnetChainId = 'solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1';
 
-class _ModalConnector implements ExternalWalletModalConnector {
+class _ModalConnector extends ChangeNotifier
+    implements ExternalWalletModalConnector {
   _ModalConnector({
     required this.approvedChainIds,
     this.selectedChainId,
@@ -23,7 +24,7 @@ class _ModalConnector implements ExternalWalletModalConnector {
 
   final List<String> approvedChainIds;
   final String? selectedChainId;
-  final Completer<dynamic>? delayedMessageResult;
+  Completer<dynamic>? delayedMessageResult;
   final Completer<dynamic>? delayedTransactionResult;
   String address = 'wallet-test-address';
   String? topic = 'session-topic-a';
@@ -32,7 +33,14 @@ class _ModalConnector implements ExternalWalletModalConnector {
   final List<String> requests = <String>[];
   final List<String?> requestedChainIds = <String?>[];
   ExternalWalletModalCallbacks? callbacks;
+  Object? _packageSessionObject = Object();
+  Object? _lastObservedPackageSessionObject;
+  ExternalWalletModalSession? _lastObservedSession;
+  bool _isObserving = false;
+  bool _lastModalOpen = false;
   bool connected = true;
+  bool modalOpen = false;
+  String? lastDisconnectEventTopic;
   int disconnectSessionCalls = 0;
   bool disconnectSessionThrows = false;
 
@@ -46,12 +54,53 @@ class _ModalConnector implements ExternalWalletModalConnector {
     if (nextTopic != null) topic = nextTopic;
     if (nextIdentity != null) sessionService = nextIdentity;
     if (nextName != null) walletName = nextName;
+    _packageSessionObject = Object();
+    notifyListeners();
     callbacks?.onConnectOrUpdate();
   }
 
-  Future<void> emitDisconnectAfterDelay(String? eventTopic) async {
+  Future<void> endSessionAndBroadcastDisconnect() async {
+    connected = false;
+    _packageSessionObject = null;
+    notifyListeners();
     await Future<void>.delayed(const Duration(milliseconds: 200));
-    callbacks?.onDisconnect(eventTopic, connected);
+    // Reown resolves the topic inside its delayed callback, from the session
+    // that happens to be current when the 200 ms delay ends.
+    lastDisconnectEventTopic = currentSession()?.topic;
+    callbacks?.onDisconnect();
+  }
+
+  void _observeSession() {
+    final current = currentSession();
+    final previous = _lastObservedSession;
+    final packageSessionObject = _packageSessionObject;
+    final previousPackageSessionObject = _lastObservedPackageSessionObject;
+    final sessionEnded =
+        previousPackageSessionObject != null && packageSessionObject == null;
+    final sessionReplaced = previousPackageSessionObject != null &&
+        packageSessionObject != null &&
+        previous != null &&
+        current != null &&
+        !_sameSession(previous, current);
+    final modalClosed = _lastModalOpen && !modalOpen && current == null;
+
+    if (sessionEnded || sessionReplaced) {
+      callbacks?.onSessionEnded();
+    }
+    if (modalClosed) {
+      callbacks?.onModalClosed();
+    }
+    _lastObservedSession = current;
+    _lastObservedPackageSessionObject = packageSessionObject;
+    _lastModalOpen = modalOpen;
+  }
+
+  bool _sameSession(
+    ExternalWalletModalSession previous,
+    ExternalWalletModalSession current,
+  ) {
+    return previous.sessionIdentity == current.sessionIdentity &&
+        previous.address == current.address;
   }
 
   void emitSessionExpire(String expiredTopic) {
@@ -67,6 +116,13 @@ class _ModalConnector implements ExternalWalletModalConnector {
     ExternalWalletModalCallbacks callbacks,
   ) async {
     this.callbacks = callbacks;
+    if (!_isObserving) {
+      addListener(_observeSession);
+      _isObserving = true;
+    }
+    _lastObservedPackageSessionObject = _packageSessionObject;
+    _lastObservedSession = currentSession();
+    _lastModalOpen = modalOpen;
   }
 
   @override
@@ -83,11 +139,21 @@ class _ModalConnector implements ExternalWalletModalConnector {
   }
 
   @override
-  Future<void> openModalView() async {}
+  Future<void> openModalView() async {
+    modalOpen = true;
+    notifyListeners();
+  }
+
+  void closeModalView() {
+    modalOpen = false;
+    notifyListeners();
+  }
 
   @override
   Future<void> disconnect() async {
     connected = false;
+    _packageSessionObject = null;
+    notifyListeners();
   }
 
   @override
@@ -95,6 +161,8 @@ class _ModalConnector implements ExternalWalletModalConnector {
     disconnectSessionCalls++;
     if (topic == expiredTopic) {
       connected = false;
+      _packageSessionObject = null;
+      notifyListeners();
       if (disconnectSessionThrows) {
         throw StateError('session has already expired');
       }
@@ -583,12 +651,12 @@ void main() {
     expect(await signer.signMessageBase64('sign-in challenge'), 'signature');
   });
 
-  testWidgets('delayed old Reown disconnect does not clear a fast reconnect',
+  testWidgets('old built-in disconnect cannot clear a relabeled WC session',
       (tester) async {
     final reown = _ModalConnector(
       approvedChainIds: <String>[_devnetChainId],
       selectedChainId: _devnetChainId,
-    );
+    )..topic = null;
     signer.replaceModalConnectorForTesting(reown);
     late BuildContext context;
     await tester.pumpWidget(
@@ -601,24 +669,24 @@ void main() {
     );
     await signer.initialize(context);
 
-    reown.connected = false;
-    final oldDisconnectEvent =
-        reown.emitDisconnectAfterDelay('session-topic-a');
+    final oldDisconnectEvent = reown.endSessionAndBroadcastDisconnect();
     reown.updateSession(
       nextAddress: 'reconnected-wallet-address',
       nextTopic: 'session-topic-b',
+      nextIdentity: 'walletconnect',
     );
-    // Reown cleared the old session, connected the replacement, then emits
-    // the old topic's disconnect after its 200 ms delay.
+    // Reown's old delayed callback evaluates _currentSession.topic at delivery,
+    // so the built-in session's null topic is relabeled as the WC topic.
     await tester.pump(const Duration(milliseconds: 200));
     await oldDisconnectEvent;
+    expect(reown.lastDisconnectEventTopic, 'session-topic-b');
 
     expect(signer.connectedAddress, 'reconnected-wallet-address');
     expect(signer.connectedWalletName, 'Test wallet');
     expect(signer.isConnected, isTrue);
   });
 
-  testWidgets('null Reown disconnect topic requires a disconnected modal',
+  testWidgets('clearing a topicless session is observed before its event',
       (tester) async {
     final reown = _ModalConnector(
       approvedChainIds: <String>[_devnetChainId],
@@ -636,53 +704,56 @@ void main() {
     );
     await signer.initialize(context);
 
-    final connectedModalEvent = reown.emitDisconnectAfterDelay(null);
+    final disconnectEvent = reown.endSessionAndBroadcastDisconnect();
+    expect(signer.connectedAddress, isNull);
+    expect(signer.connectedWalletName, isNull);
     await tester.pump(const Duration(milliseconds: 200));
-    await connectedModalEvent;
+    await disconnectEvent;
+    expect(reown.lastDisconnectEventTopic, isNull);
+    expect(signer.connectedAddress, isNull);
+    expect(signer.isConnected, isFalse);
+  });
+
+  testWidgets(
+      'same-address topicless reconnect rejects the old signature and survives its event',
+      (tester) async {
+    final pendingMessage = Completer<dynamic>();
+    final reown = _ModalConnector(
+      approvedChainIds: <String>[_devnetChainId],
+      selectedChainId: _devnetChainId,
+      delayedMessageResult: pendingMessage,
+    )..topic = null;
+    signer.replaceModalConnectorForTesting(reown);
+    late BuildContext context;
+    await tester.pumpWidget(
+      Builder(
+        builder: (value) {
+          context = value;
+          return const SizedBox.shrink();
+        },
+      ),
+    );
+    await signer.initialize(context);
+
+    final signing = signer.signMessageBase64('old connection');
+    await tester.pump();
+    final disconnectEvent = reown.endSessionAndBroadcastDisconnect();
+    reown.updateSession();
+    pendingMessage.complete(<String, String>{'signature': 'old-signature'});
+
+    await expectLater(signing, throwsA(externalWalletNotConnectedError));
+    expect(signer.connectedAddress, 'wallet-test-address');
+    expect(signer.isConnected, isTrue);
+
+    await tester.pump(const Duration(milliseconds: 200));
+    await disconnectEvent;
     expect(signer.connectedAddress, 'wallet-test-address');
 
-    reown.connected = false;
-    final disconnectedModalEvent = reown.emitDisconnectAfterDelay(null);
-    await tester.pump(const Duration(milliseconds: 200));
-    await disconnectedModalEvent;
-    expect(signer.connectedAddress, isNull);
-    expect(signer.connectedWalletName, isNull);
-    expect(signer.isConnected, isFalse);
+    reown.delayedMessageResult = null;
+    expect(await signer.signMessageBase64('new connection'), 'signature');
   });
 
-  testWidgets('topicless Reown disconnect ends its connection', (tester) async {
-    final reown = _ModalConnector(
-      approvedChainIds: <String>[_devnetChainId],
-      selectedChainId: _devnetChainId,
-    )..topic = null;
-    signer.replaceModalConnectorForTesting(reown);
-    late BuildContext context;
-    await tester.pumpWidget(
-      Builder(
-        builder: (value) {
-          context = value;
-          return const SizedBox.shrink();
-        },
-      ),
-    );
-    await signer.initialize(context);
-    var listenerCalls = 0;
-    void listener() => listenerCalls++;
-    signer.addListener(listener);
-    addTearDown(() => signer.removeListener(listener));
-
-    reown.connected = false;
-    final disconnectEvent = reown.emitDisconnectAfterDelay(null);
-    await tester.pump(const Duration(milliseconds: 200));
-    await disconnectEvent;
-
-    expect(signer.connectedAddress, isNull);
-    expect(signer.connectedWalletName, isNull);
-    expect(signer.isConnected, isFalse);
-    expect(listenerCalls, 1);
-  });
-
-  testWidgets('topicless delayed disconnect ignores a fast replacement',
+  testWidgets('old disconnect event cannot fail a new pending connect attempt',
       (tester) async {
     final reown = _ModalConnector(
       approvedChainIds: <String>[_devnetChainId],
@@ -700,11 +771,26 @@ void main() {
     );
     await signer.initialize(context);
 
-    reown.connected = false;
-    final disconnectEvent = reown.emitDisconnectAfterDelay(null);
-    reown.updateSession(nextAddress: 'replacement-phantom-address');
+    final oldDisconnectEvent = reown.endSessionAndBroadcastDisconnect();
+    final connection = signer.connect(context, preferBrowserWallet: false);
+    final connectionExpectation = expectLater(
+      connection,
+      completion(
+        isA<ExternalWalletConnectionResult>().having(
+          (result) => result.address,
+          'address',
+          'replacement-phantom-address',
+        ),
+      ),
+    );
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
-    await disconnectEvent;
+    await oldDisconnectEvent;
+    expect(reown.lastDisconnectEventTopic, isNull);
+
+    reown.updateSession(nextAddress: 'replacement-phantom-address');
+    await tester.pump();
+    await connectionExpectation;
 
     expect(signer.connectedAddress, 'replacement-phantom-address');
     expect(signer.isConnected, isTrue);
