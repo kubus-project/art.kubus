@@ -109,10 +109,14 @@ class _WalletStandardFixture {
   final List<JSObject> transactionAccounts = <JSObject>[];
   final List<String?> transactionChains = <String?>[];
   final List<JSObject> messageAccounts = <JSObject>[];
+  JSFunction? changeListener;
+  int changeSubscriptions = 0;
+  int changeUnsubscriptions = 0;
 
   void replaceAccounts(List<JSObject> nextAccounts) {
     accounts = nextAccounts;
     wallet['accounts'] = _toJsObjectArray(accounts);
+    changeListener?.callAsFunction(null, null);
   }
 }
 
@@ -160,9 +164,24 @@ _WalletStandardFixture _registerWalletStandardWallet({
   final disconnectFeature = JSObject()
     ..['version'] = '1.0.0'.toJS
     ..['disconnect'] = (() => Future<JSAny?>.value(null).toJS).toJS;
+  final eventsFeature = JSObject()
+    ..['version'] = '1.0.0'.toJS
+    ..['on'] = ((JSString? eventName, JSFunction listener) {
+      if (eventName?.toDart == 'change') {
+        fixture.changeSubscriptions++;
+        fixture.changeListener = listener;
+      }
+      return (() {
+        if (identical(fixture.changeListener, listener)) {
+          fixture.changeListener = null;
+        }
+        fixture.changeUnsubscriptions++;
+      }).toJS;
+    }).toJS;
   final features = JSObject()
     ..['standard:connect'] = connectFeature
     ..['standard:disconnect'] = disconnectFeature
+    ..['standard:events'] = eventsFeature
     ..['solana:signMessage'] = signMessageFeature
     ..['solana:signTransaction'] = signTransactionFeature;
   wallet['features'] = features;
@@ -408,6 +427,121 @@ void main() {
     );
     expect(fixture.transactionAccounts, isEmpty);
     await service.disconnect();
+  });
+
+  test('unseen account replacement refuses the connect-result account',
+      () async {
+    final selectedAccount = _walletStandardAccount(
+      address: 'selected-unseen-address',
+      chains: <String>[_walletStandardDevnetChain],
+      publicKeyByte: 9,
+    );
+    final differentAccount = _walletStandardAccount(
+      address: 'different-live-address',
+      chains: <String>[_walletStandardDevnetChain],
+      publicKeyByte: 10,
+    );
+    final fixture = _registerWalletStandardWallet(
+      name: 'S1 Wallet Standard Unseen Replacement',
+      accounts: <JSObject>[selectedAccount],
+      walletChains: <String>[_walletStandardDevnetChain],
+    )
+      ..connectResultAccounts = <JSObject>[selectedAccount]
+      ..replaceAccounts(const <JSObject>[]);
+    final service = createBrowserSolanaWalletService();
+    final wallet = (await service.discoverCompatibleWallets()).single;
+
+    await service.connect(
+      walletId: wallet.id,
+      chainId: ApiKeys.solanaDevnetChainId,
+    );
+    expect(service.transactionChainState,
+        ExternalWalletTransactionChainState.devnet);
+    expect(fixture.changeSubscriptions, 1);
+
+    fixture.replaceAccounts(<JSObject>[differentAccount]);
+    fixture.replaceAccounts(const <JSObject>[]);
+    expect(
+      service.transactionChainState,
+      ExternalWalletTransactionChainState.otherChain,
+      reason: 'a different live account ended connect-result fallback',
+    );
+    await expectLater(
+      service.signTransactionBase64(
+        transactionBase64: base64Encode(<int>[1, 2]),
+        chainId: ApiKeys.solanaDevnetChainId,
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('is not connected.'),
+        ),
+      ),
+    );
+    expect(fixture.transactionAccounts, isEmpty);
+
+    await service.disconnect();
+    expect(fixture.changeUnsubscriptions, 1);
+  });
+
+  test('live-account sighting resets on reconnect and disconnect', () async {
+    final selectedAccount = _walletStandardAccount(
+      address: 'selected-reconnect-address',
+      chains: <String>[_walletStandardDevnetChain],
+      publicKeyByte: 11,
+    );
+    final fixture = _registerWalletStandardWallet(
+      name: 'S1 Wallet Standard Reconnect Reset',
+      accounts: <JSObject>[selectedAccount],
+      walletChains: <String>[_walletStandardDevnetChain],
+    )
+      ..connectResultAccounts = <JSObject>[selectedAccount]
+      ..replaceAccounts(const <JSObject>[]);
+    final service = createBrowserSolanaWalletService();
+    final wallet = (await service.discoverCompatibleWallets()).single;
+
+    await service.connect(
+      walletId: wallet.id,
+      chainId: ApiKeys.solanaDevnetChainId,
+    );
+    expect(service.transactionChainState,
+        ExternalWalletTransactionChainState.devnet);
+    fixture.replaceAccounts(<JSObject>[selectedAccount]);
+    expect(service.transactionChainState,
+        ExternalWalletTransactionChainState.devnet);
+    fixture.replaceAccounts(const <JSObject>[]);
+    expect(service.transactionChainState,
+        ExternalWalletTransactionChainState.otherChain);
+
+    await service.disconnect();
+    expect(fixture.changeUnsubscriptions, 1);
+
+    // The connect result is trusted again after disconnect resets the bit.
+    await service.connect(
+      walletId: wallet.id,
+      chainId: ApiKeys.solanaDevnetChainId,
+    );
+    expect(service.transactionChainState,
+        ExternalWalletTransactionChainState.devnet);
+    expect(fixture.changeSubscriptions, 2);
+
+    fixture.replaceAccounts(<JSObject>[selectedAccount]);
+    fixture.replaceAccounts(const <JSObject>[]);
+    expect(service.transactionChainState,
+        ExternalWalletTransactionChainState.otherChain);
+
+    // Connecting again while active exercises the new-connect reset alone.
+    await service.connect(
+      walletId: wallet.id,
+      chainId: ApiKeys.solanaDevnetChainId,
+    );
+    expect(service.transactionChainState,
+        ExternalWalletTransactionChainState.devnet);
+    expect(fixture.changeUnsubscriptions, 2);
+
+    await service.disconnect();
+    expect(fixture.changeUnsubscriptions, 3);
   });
 
   test('Wallet Standard refuses a stale account before message signing',

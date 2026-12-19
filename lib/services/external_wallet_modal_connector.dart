@@ -25,10 +25,14 @@ class ExternalWalletModalSession {
   const ExternalWalletModalSession({
     required this.address,
     required this.walletName,
+    required this.sessionIdentity,
+    required this.topic,
   });
 
   final String address;
   final String walletName;
+  final String sessionIdentity;
+  final String? topic;
 }
 
 /// Callbacks the modal implementation raises back into the signer service.
@@ -36,11 +40,13 @@ class ExternalWalletModalCallbacks {
   const ExternalWalletModalCallbacks({
     required this.onConnectOrUpdate,
     required this.onDisconnect,
+    required this.onSessionExpire,
     required this.onError,
   });
 
   final void Function() onConnectOrUpdate;
-  final void Function() onDisconnect;
+  final void Function(String? topic, bool modalIsConnected) onDisconnect;
+  final void Function(String topic) onSessionExpire;
   final void Function(String? message) onError;
 }
 
@@ -62,6 +68,9 @@ abstract class ExternalWalletModalConnector {
   Future<void> openModalView();
 
   Future<void> disconnect();
+
+  /// Ends the current modal session only when it is still [topic].
+  Future<void> disconnectSession(String topic);
 
   /// Forwards a wallet deep-link return payload. Returns whether it was
   /// handled by the modal engine.

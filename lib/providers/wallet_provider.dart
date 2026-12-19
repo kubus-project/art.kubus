@@ -229,6 +229,7 @@ class WalletProvider extends ChangeNotifier {
   bool _mnemonicBackupRequiredForAuthority = false;
   String? _externalSignerAddress;
   String? _externalSignerName;
+  VoidCallback? _externalSignerInvalidationListener;
   BackendWalletFeeSplitterConfigDto? _walletFeeSplitterConfigCache;
   DateTime? _walletFeeSplitterConfigFetchedAt;
   static const Duration _walletFeeSplitterConfigCacheTtl = Duration(minutes: 5);
@@ -2229,13 +2230,44 @@ class WalletProvider extends ChangeNotifier {
     final label = (walletName ?? '').trim();
     _externalSignerName = label.isEmpty ? 'External wallet' : label;
     _setPreferredWalletForIdentity(sanitized);
+    _listenForExternalSignerInvalidation();
     notifyListeners();
   }
 
   Future<void> clearExternalSigner({bool notify = true}) async {
     _externalSignerAddress = null;
     _externalSignerName = null;
+    _stopListeningForExternalSignerInvalidation();
     if (notify) notifyListeners();
+  }
+
+  void _listenForExternalSignerInvalidation() {
+    if (_externalSignerInvalidationListener != null) return;
+    final listener = _handleExternalSignerInvalidation;
+    _externalSignerInvalidationListener = listener;
+    ExternalWalletSignerService.instance.addListener(listener);
+  }
+
+  void _stopListeningForExternalSignerInvalidation() {
+    final listener = _externalSignerInvalidationListener;
+    if (listener == null) return;
+    ExternalWalletSignerService.instance.removeListener(listener);
+    _externalSignerInvalidationListener = null;
+  }
+
+  void _handleExternalSignerInvalidation() {
+    final boundAddress = (_externalSignerAddress ?? '').trim();
+    if (boundAddress.isEmpty) return;
+    final signer = ExternalWalletSignerService.instance;
+    if (signer.isConnected &&
+        WalletUtils.equals(signer.connectedAddress, boundAddress)) {
+      return;
+    }
+
+    _externalSignerAddress = null;
+    _externalSignerName = null;
+    _stopListeningForExternalSignerInvalidation();
+    notifyListeners();
   }
 
   Future<bool> dispatchExternalWalletReturn(Uri uri) async {
@@ -4457,5 +4489,11 @@ class WalletProvider extends ChangeNotifier {
       return ApiKeys.wrappedSolMintAddress;
     }
     return token.contractAddress;
+  }
+
+  @override
+  void dispose() {
+    _stopListeningForExternalSignerInvalidation();
+    super.dispose();
   }
 }

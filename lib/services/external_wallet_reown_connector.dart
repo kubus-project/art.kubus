@@ -93,6 +93,7 @@ class _ReownModalConnector implements ExternalWalletModalConnector {
     modal.onModalUpdate.subscribe(_handleModalConnect);
     modal.onModalDisconnect.subscribe(_handleModalDisconnect);
     modal.onModalError.subscribe(_handleModalError);
+    modal.onSessionExpireEvent.subscribe(_handleSessionExpire);
   }
 
   void _handleModalConnect(ModalConnect? event) {
@@ -100,7 +101,12 @@ class _ReownModalConnector implements ExternalWalletModalConnector {
   }
 
   void _handleModalDisconnect(ModalDisconnect? event) {
-    _callbacks?.onDisconnect();
+    _callbacks?.onDisconnect(event?.topic, _modal?.isConnected ?? false);
+  }
+
+  void _handleSessionExpire(SessionExpire? event) {
+    final topic = event?.topic;
+    if (topic != null) _callbacks?.onSessionExpire(topic);
   }
 
   void _handleModalError(ModalError? event) {
@@ -114,7 +120,9 @@ class _ReownModalConnector implements ExternalWalletModalConnector {
     if (modal == null || session == null) return null;
 
     final address = (session.getAddress(_solanaNamespace) ?? '').trim();
-    if (address.isEmpty) return null;
+    final topic = (session.topic ?? '').trim();
+    final sessionIdentity = topic.isEmpty ? session.sessionService.name : topic;
+    if (address.isEmpty || sessionIdentity == 'none') return null;
     final walletName = (session.connectedWalletName ??
             modal.selectedWallet?.listing.name ??
             '')
@@ -123,6 +131,8 @@ class _ReownModalConnector implements ExternalWalletModalConnector {
     return ExternalWalletModalSession(
       address: address,
       walletName: walletName,
+      sessionIdentity: sessionIdentity,
+      topic: topic.isEmpty ? null : topic,
     );
   }
 
@@ -141,6 +151,13 @@ class _ReownModalConnector implements ExternalWalletModalConnector {
     if (modal != null && modal.isConnected) {
       await modal.disconnect();
     }
+  }
+
+  @override
+  Future<void> disconnectSession(String topic) async {
+    final modal = _modal;
+    if (modal == null || modal.session?.topic != topic) return;
+    await modal.disconnect(disconnectAllSessions: false);
   }
 
   @override

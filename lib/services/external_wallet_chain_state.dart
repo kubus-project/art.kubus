@@ -44,6 +44,8 @@ class WalletStandardAccountResolution {
 
   final WalletStandardAccountUse use;
   final WalletStandardAccountSnapshot? account;
+
+  /// A live account list was published, so connect-result fallback has ended.
   final bool hasSeenLiveAccount;
 }
 
@@ -63,6 +65,8 @@ WalletStandardAccountSnapshot? walletStandardCurrentAccountForAddress(
 }
 
 /// Chooses the same picked account without mutating adapter or connection state.
+/// A non-empty live list ends the connect-result fallback, even when it does
+/// not yet contain the picked address.
 WalletStandardAccountResolution resolveWalletStandardAccount({
   required String pickedAddress,
   required WalletStandardAccountSnapshot connectResultAccount,
@@ -70,8 +74,8 @@ WalletStandardAccountResolution resolveWalletStandardAccount({
   required Iterable<WalletStandardAccountSnapshot> currentAccounts,
 }) {
   final address = pickedAddress.trim();
-  final liveAccount =
-      walletStandardCurrentAccountForAddress(address, currentAccounts);
+  final accounts = currentAccounts.toList(growable: false);
+  final liveAccount = walletStandardCurrentAccountForAddress(address, accounts);
   if (liveAccount != null) {
     if (liveAccount.chains.contains(walletStandardSolanaDevnetChainId)) {
       return WalletStandardAccountResolution(
@@ -86,14 +90,15 @@ WalletStandardAccountResolution resolveWalletStandardAccount({
     );
   }
 
-  if (hasSeenLiveAccount ||
+  if (accounts.isNotEmpty ||
+      hasSeenLiveAccount ||
       address.isEmpty ||
       connectResultAccount.address.trim() != address ||
       !connectResultAccount.chains
           .contains(walletStandardSolanaDevnetChainId)) {
     return WalletStandardAccountResolution(
       use: WalletStandardAccountUse.none,
-      hasSeenLiveAccount: hasSeenLiveAccount,
+      hasSeenLiveAccount: hasSeenLiveAccount || accounts.isNotEmpty,
     );
   }
 
@@ -102,18 +107,6 @@ WalletStandardAccountResolution resolveWalletStandardAccount({
     account: connectResultAccount,
     hasSeenLiveAccount: false,
   );
-}
-
-ExternalWalletTransactionChainState walletStandardCurrentAccountChainState(
-  String pickedAddress,
-  Iterable<WalletStandardAccountSnapshot> currentAccounts,
-) {
-  final account = walletStandardCurrentAccountForAddress(
-    pickedAddress,
-    currentAccounts,
-  );
-  if (account == null) return ExternalWalletTransactionChainState.otherChain;
-  return walletStandardSolanaChainState(account.chains);
 }
 
 /// How much an external wallet reports about the cluster used for transactions.

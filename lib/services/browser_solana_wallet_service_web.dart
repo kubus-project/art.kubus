@@ -404,15 +404,20 @@ class _WalletStandardBrowserWalletAdapter implements _BrowserWalletAdapter {
   String? _pickedAccountAddress;
   JSObject? _connectResultAccount;
   WalletStandardAccountSnapshot? _connectResultAccountSnapshot;
-  bool _hasSeenPickedAccountInLiveList = false;
+  bool _hasSeenLiveAccountList = false;
 
   @override
   final BrowserSolanaWalletDefinition definition;
 
   static const String _standardConnect = 'standard:connect';
   static const String _standardDisconnect = 'standard:disconnect';
+  static const String _standardEvents = 'standard:events';
   static const String _solanaSignMessage = 'solana:signMessage';
   static const String _solanaSignTransaction = 'solana:signTransaction';
+
+  JSObject? _standardEventsFeature;
+  JSFunction? _walletChangeListener;
+  JSFunction? _unsubscribeWalletChange;
 
   static _WalletStandardBrowserWalletAdapter? tryCreate(JSObject wallet) {
     final name = _readString(wallet, 'name');
@@ -472,6 +477,9 @@ class _WalletStandardBrowserWalletAdapter implements _BrowserWalletAdapter {
   Future<BrowserSolanaWalletConnectionResult> connect({
     required String chainId,
   }) async {
+    final replacingConnection = _pickedAccountAddress != null;
+    _unsubscribeWalletChanges();
+    if (replacingConnection) _clearPickedAccount();
     final walletChainId = walletStandardChainIdFromCaip2ChainId(chainId);
     if (walletChainId == null) {
       throw StateError(
@@ -506,20 +514,20 @@ class _WalletStandardBrowserWalletAdapter implements _BrowserWalletAdapter {
       throw StateError('${definition.name} returned an empty wallet address.');
     }
     _pickedAccountAddress = address;
-    _hasSeenPickedAccountInLiveList = false;
     _connectResultAccount = account;
     _connectResultAccountSnapshot = WalletStandardAccountSnapshot(
       address: address,
       chains: _readStringList(account, 'chains'),
     );
     final resolution = _accountResolution();
-    _hasSeenPickedAccountInLiveList = resolution.hasSeenLiveAccount;
+    _hasSeenLiveAccountList = resolution.hasSeenLiveAccount;
     if (resolution.use == WalletStandardAccountUse.none) {
       _clearPickedAccount();
       throw StateError(
         '${definition.name} did not expose a compatible Solana account.',
       );
     }
+    _subscribeToWalletChanges();
 
     return BrowserSolanaWalletConnectionResult(
       address: address,
@@ -529,6 +537,7 @@ class _WalletStandardBrowserWalletAdapter implements _BrowserWalletAdapter {
 
   @override
   Future<void> disconnect() async {
+    _unsubscribeWalletChanges();
     _clearPickedAccount();
     final features = _getObjectProperty(_wallet, 'features');
     if (features == null || !_hasObjectFeature(features, _standardDisconnect)) {
@@ -616,7 +625,7 @@ class _WalletStandardBrowserWalletAdapter implements _BrowserWalletAdapter {
     if (pickedAddress == null || connectSnapshot == null) {
       return WalletStandardAccountResolution(
         use: WalletStandardAccountUse.none,
-        hasSeenLiveAccount: _hasSeenPickedAccountInLiveList,
+        hasSeenLiveAccount: _hasSeenLiveAccountList,
       );
     }
 
@@ -631,13 +640,13 @@ class _WalletStandardBrowserWalletAdapter implements _BrowserWalletAdapter {
     final resolution = resolveWalletStandardAccount(
       pickedAddress: pickedAddress,
       connectResultAccount: connectSnapshot,
-      hasSeenLiveAccount: _hasSeenPickedAccountInLiveList,
+      hasSeenLiveAccount: _hasSeenLiveAccountList,
       currentAccounts: snapshots,
     );
-    // Remember observation only; a read never clears or replaces the picked
-    // connection. Once this address has appeared live, absence fails closed.
+    // Remember live-list evidence only; a read never clears or replaces the
+    // picked connection. Any published list ends connect-result fallback.
     if (resolution.hasSeenLiveAccount) {
-      _hasSeenPickedAccountInLiveList = true;
+      _hasSeenLiveAccountList = true;
     }
     return resolution;
   }
@@ -665,10 +674,10 @@ class _WalletStandardBrowserWalletAdapter implements _BrowserWalletAdapter {
     final resolution = resolveWalletStandardAccount(
       pickedAddress: pickedAddress,
       connectResultAccount: connectSnapshot,
-      hasSeenLiveAccount: _hasSeenPickedAccountInLiveList,
+      hasSeenLiveAccount: _hasSeenLiveAccountList,
       currentAccounts: accountsBySnapshot.keys,
     );
-    _hasSeenPickedAccountInLiveList = resolution.hasSeenLiveAccount;
+    _hasSeenLiveAccountList = resolution.hasSeenLiveAccount;
     switch (resolution.use) {
       case WalletStandardAccountUse.connectResult:
         return connectResultAccount;
@@ -684,7 +693,40 @@ class _WalletStandardBrowserWalletAdapter implements _BrowserWalletAdapter {
     _pickedAccountAddress = null;
     _connectResultAccount = null;
     _connectResultAccountSnapshot = null;
-    _hasSeenPickedAccountInLiveList = false;
+    _hasSeenLiveAccountList = false;
+  }
+
+  void _subscribeToWalletChanges() {
+    final features = _getObjectProperty(_wallet, 'features');
+    final events =
+        features == null ? null : _getObjectProperty(features, _standardEvents);
+    if (events == null || !_hasFunction(events, 'on')) return;
+
+    final listener = ((JSAny? _) {
+      _accountResolution();
+    }).toJS;
+    final unsubscribe = events.callMethodVarArgs<JSAny?>(
+      'on'.toJS,
+      <JSAny?>['change'.toJS, listener],
+    );
+    _standardEventsFeature = events;
+    _walletChangeListener = listener;
+    _unsubscribeWalletChange = unsubscribe is JSFunction ? unsubscribe : null;
+  }
+
+  void _unsubscribeWalletChanges() {
+    final events = _standardEventsFeature;
+    final unsubscribe = _unsubscribeWalletChange;
+    final listener = _walletChangeListener;
+    _standardEventsFeature = null;
+    _walletChangeListener = null;
+    _unsubscribeWalletChange = null;
+    if (events == null || unsubscribe == null || listener == null) return;
+    try {
+      unsubscribe.callAsFunction(events);
+    } catch (_) {
+      // Wallet Standard event cleanup must not prevent a new connection.
+    }
   }
 }
 

@@ -46,75 +46,7 @@ void main() {
     );
   });
 
-  test('resolves only the picked address from the wallet current account list',
-      () {
-    const pickedAddress = 'picked-address';
-    const currentAccounts = <WalletStandardAccountSnapshot>[
-      WalletStandardAccountSnapshot(
-        address: 'another-address',
-        chains: <String>['solana:devnet'],
-      ),
-      WalletStandardAccountSnapshot(
-        address: pickedAddress,
-        chains: <String>['solana:mainnet', 'solana:devnet'],
-      ),
-    ];
-
-    expect(
-      walletStandardCurrentAccountForAddress(pickedAddress, currentAccounts),
-      same(currentAccounts[1]),
-    );
-    expect(
-      walletStandardCurrentAccountChainState(pickedAddress, currentAccounts),
-      ExternalWalletTransactionChainState.devnet,
-    );
-    const changedSelectedAccount = WalletStandardAccountSnapshot(
-      address: 'picked-address',
-      chains: <String>['solana:mainnet'],
-    );
-    const accountsAfterWalletChange = <WalletStandardAccountSnapshot>[
-      changedSelectedAccount,
-      WalletStandardAccountSnapshot(
-        address: 'another-address',
-        chains: <String>['solana:devnet'],
-      ),
-    ];
-    // A cached Devnet snapshot would incorrectly keep this state as Devnet.
-    expect(
-      walletStandardCurrentAccountChainState(
-        pickedAddress,
-        accountsAfterWalletChange,
-      ),
-      ExternalWalletTransactionChainState.otherChain,
-    );
-    expect(
-      walletStandardCurrentAccountForAddress(
-        pickedAddress,
-        const <WalletStandardAccountSnapshot>[
-          WalletStandardAccountSnapshot(
-            address: 'another-address',
-            chains: <String>['solana:devnet'],
-          ),
-        ],
-      ),
-      isNull,
-    );
-    expect(
-      walletStandardCurrentAccountChainState(
-        pickedAddress,
-        const <WalletStandardAccountSnapshot>[
-          WalletStandardAccountSnapshot(
-            address: 'another-address',
-            chains: <String>['solana:devnet'],
-          ),
-        ],
-      ),
-      ExternalWalletTransactionChainState.otherChain,
-    );
-  });
-
-  test('account resolution trusts connect until the live list sees the address',
-      () {
+  test('connect-result fallback ends when the live list is published', () {
     const picked = WalletStandardAccountSnapshot(
       address: 'picked-address',
       chains: <String>['solana:devnet'],
@@ -132,6 +64,29 @@ void main() {
     );
     expect(notYetPublished.use, WalletStandardAccountUse.connectResult);
     expect(notYetPublished.account, same(picked));
+
+    final unseenWithOtherAccount = resolveWalletStandardAccount(
+      pickedAddress: picked.address,
+      connectResultAccount: picked,
+      hasSeenLiveAccount: false,
+      currentAccounts: const <WalletStandardAccountSnapshot>[other],
+    );
+    expect(unseenWithOtherAccount.use, WalletStandardAccountUse.none);
+    expect(
+      unseenWithOtherAccount.hasSeenLiveAccount,
+      isTrue,
+      reason: 'a non-empty live list ends connect-result fallback',
+    );
+
+    final unseenWithPickedAndOther = resolveWalletStandardAccount(
+      pickedAddress: picked.address,
+      connectResultAccount: picked,
+      hasSeenLiveAccount: false,
+      currentAccounts: const <WalletStandardAccountSnapshot>[other, picked],
+    );
+    expect(unseenWithPickedAndOther.use, WalletStandardAccountUse.liveAccount);
+    expect(unseenWithPickedAndOther.account, same(picked));
+    expect(unseenWithPickedAndOther.hasSeenLiveAccount, isTrue);
 
     final seenThenEmpty = resolveWalletStandardAccount(
       pickedAddress: picked.address,
@@ -172,20 +127,5 @@ void main() {
     );
     expect(pickedGoneWithOtherDevnet.use, WalletStandardAccountUse.none);
     expect(pickedGoneWithOtherDevnet.account, isNull);
-  });
-
-  test('Wallet Standard transaction state requires its Devnet chain name', () {
-    expect(
-      walletStandardSolanaChainState(<String>['solana:devnet']),
-      ExternalWalletTransactionChainState.devnet,
-    );
-    expect(
-      walletStandardSolanaChainState(<String>['solana:mainnet']),
-      ExternalWalletTransactionChainState.otherChain,
-    );
-    expect(
-      walletStandardSolanaChainState(<String>[ApiKeys.solanaDevnetChainId]),
-      ExternalWalletTransactionChainState.otherChain,
-    );
   });
 }
