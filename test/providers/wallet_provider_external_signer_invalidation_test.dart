@@ -3,8 +3,12 @@ import 'dart:async';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/services/browser_solana_wallet_service.dart';
 import 'package:art_kubus/services/external_wallet_chain_state.dart';
+import 'package:art_kubus/services/external_wallet_modal_connector.dart';
 import 'package:art_kubus/services/external_wallet_signer_service.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../support/external_wallet_signer_matchers.dart';
 
 class _PendingBrowserSigner implements BrowserSolanaWalletService {
   _PendingBrowserSigner(this.pendingTransaction);
@@ -48,12 +52,74 @@ class _PendingBrowserSigner implements BrowserSolanaWalletService {
       pendingTransaction.future;
 }
 
+class _SessionModalConnector implements ExternalWalletModalConnector {
+  bool connected = true;
+  ExternalWalletModalCallbacks? callbacks;
+
+  @override
+  bool get isConnected => connected;
+
+  @override
+  Future<void> initialize(
+    BuildContext context,
+    ExternalWalletModalCallbacks callbacks,
+  ) async {
+    this.callbacks = callbacks;
+  }
+
+  @override
+  ExternalWalletModalSession currentSession() =>
+      const ExternalWalletModalSession(
+        address: 'provider-wallet-address',
+        walletName: 'Test wallet',
+        sessionIdentity: 'provider-session-topic',
+        topic: 'provider-session-topic',
+      );
+
+  @override
+  Future<void> openModalView() async {}
+
+  @override
+  Future<void> disconnect() async {
+    connected = false;
+  }
+
+  @override
+  Future<void> disconnectSession(String topic) async {
+    connected = false;
+  }
+
+  Future<void> emitDisconnectAfterDelay(String? topic) async {
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    callbacks?.onDisconnect(topic, connected);
+  }
+
+  @override
+  Future<bool> dispatchEnvelope(String uri) async => false;
+
+  @override
+  String? solanaChainId() => 'solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1';
+
+  @override
+  ExternalWalletTransactionChainState transactionChainState() =>
+      ExternalWalletTransactionChainState.devnet;
+
+  @override
+  Future<dynamic> requestSolana({
+    required String method,
+    required Map<String, dynamic> params,
+    String? chainId,
+  }) async =>
+      <String, String>{'signature': 'signature'};
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final signer = ExternalWalletSignerService.instance;
 
   tearDown(() {
     signer.resetBrowserWalletService();
+    signer.resetModalConnectorForTesting();
   });
 
   test('stale signing clears the provider binding and notifies once', () async {
@@ -81,8 +147,47 @@ void main() {
     browser.state = ExternalWalletTransactionChainState.otherChain;
     pendingTransaction.complete('signed-after-account-change');
 
-    await expectLater(signing, throwsA(isA<StateError>()));
+    await expectLater(signing, throwsA(externalWalletNotConnectedError));
     expect(browser.disconnectCalls, 1);
+    expect(provider.externalSignerAddress, isNull);
+    expect(provider.externalSignerName, isNull);
+    expect(provider.externalWalletConnected, isFalse);
+    expect(listenerCalls, 1);
+  });
+
+  testWidgets('Reown disconnect clears the provider binding once',
+      (tester) async {
+    final modal = _SessionModalConnector();
+    signer.replaceModalConnectorForTesting(modal);
+    late BuildContext context;
+    await tester.pumpWidget(
+      Builder(
+        builder: (value) {
+          context = value;
+          return const SizedBox.shrink();
+        },
+      ),
+    );
+    await signer.initialize(context);
+
+    final provider = WalletProvider(deferInit: true);
+    addTearDown(provider.dispose);
+    provider.setCurrentWalletAddressForTesting('provider-wallet-address');
+    await provider.bindExternalSigner(
+      address: 'provider-wallet-address',
+      walletName: 'Test wallet',
+      syncBackend: false,
+    );
+    var listenerCalls = 0;
+    provider.addListener(() => listenerCalls++);
+
+    modal.connected = false;
+    final disconnectEvent =
+        modal.emitDisconnectAfterDelay('provider-session-topic');
+    await tester.pump(const Duration(milliseconds: 200));
+    await disconnectEvent;
+
+    expect(signer.connectedAddress, isNull);
     expect(provider.externalSignerAddress, isNull);
     expect(provider.externalSignerName, isNull);
     expect(provider.externalWalletConnected, isFalse);

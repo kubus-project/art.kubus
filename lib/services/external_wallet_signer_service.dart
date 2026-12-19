@@ -28,7 +28,7 @@ class ExternalWalletNetworkMismatchException implements Exception {
   const ExternalWalletNetworkMismatchException();
 }
 
-class ExternalWalletSignerService {
+class ExternalWalletSignerService extends ChangeNotifier {
   ExternalWalletSignerService._();
 
   static final ExternalWalletSignerService instance =
@@ -50,6 +50,8 @@ class ExternalWalletSignerService {
   BuildContext? _context;
   String? _connectedAddress;
   String? _connectedWalletName;
+  String? _connectedSessionIdentity;
+  String? _connectedSessionTopic;
   Completer<ExternalWalletConnectionResult>? _pendingConnection;
   _ExternalWalletConnectorMode _connectorMode =
       _ExternalWalletConnectorMode.none;
@@ -73,6 +75,8 @@ class ExternalWalletSignerService {
       _browserWalletService = service;
       _connectedAddress = null;
       _connectedWalletName = null;
+      _connectedSessionIdentity = null;
+      _connectedSessionTopic = null;
       _connectorMode = _ExternalWalletConnectorMode.none;
       return true;
     }());
@@ -85,7 +89,7 @@ class ExternalWalletSignerService {
     assert(() {
       _connectionGeneration++;
       _modalConnector = connector;
-      _syncFromConnector(forceNewConnection: true);
+      _syncFromConnector();
       return true;
     }());
   }
@@ -98,6 +102,8 @@ class ExternalWalletSignerService {
       _context = null;
       _connectedAddress = null;
       _connectedWalletName = null;
+      _connectedSessionIdentity = null;
+      _connectedSessionTopic = null;
       _connectorMode = _ExternalWalletConnectorMode.none;
       return true;
     }());
@@ -112,6 +118,8 @@ class ExternalWalletSignerService {
       _connectionGeneration++;
       _connectedAddress = address;
       _connectedWalletName = walletName;
+      _connectedSessionIdentity = null;
+      _connectedSessionTopic = null;
       _connectorMode = _ExternalWalletConnectorMode.browserInjected;
       return true;
     }());
@@ -124,6 +132,8 @@ class ExternalWalletSignerService {
       _browserWalletService = createBrowserSolanaWalletService();
       _connectedAddress = null;
       _connectedWalletName = null;
+      _connectedSessionIdentity = null;
+      _connectedSessionTopic = null;
       _connectorMode = _ExternalWalletConnectorMode.none;
       return true;
     }());
@@ -154,6 +164,7 @@ class ExternalWalletSignerService {
       ExternalWalletModalCallbacks(
         onConnectOrUpdate: _handleModalConnectOrUpdate,
         onDisconnect: _handleModalDisconnect,
+        onSessionExpire: _handleModalSessionExpire,
         onError: _handleModalError,
       ),
     );
@@ -161,7 +172,7 @@ class ExternalWalletSignerService {
   }
 
   void _handleModalConnectOrUpdate() {
-    final result = _syncFromConnector(forceNewConnection: true);
+    final result = _syncFromConnector();
     if (result == null) return;
     final pending = _pendingConnection;
     if (pending != null && !pending.isCompleted) {
@@ -169,16 +180,62 @@ class ExternalWalletSignerService {
     }
   }
 
-  void _handleModalDisconnect() {
-    if (_connectorMode == _ExternalWalletConnectorMode.reownModal) {
+  void _handleModalDisconnect(String? topic, bool modalIsConnected) {
+    final topicMatches = topic != null && topic == _connectedSessionTopic;
+    final nullTopicIsDisconnected = topic == null && !modalIsConnected;
+    if (_connectorMode != _ExternalWalletConnectorMode.reownModal ||
+        (!topicMatches && !nullTopicIsDisconnected)) {
+      return;
+    }
+
+    final hadSession =
+        _connectedSessionTopic != null || _connectedAddress != null;
+    if (hadSession) {
       _connectionGeneration++;
       _connectedAddress = null;
       _connectedWalletName = null;
+      _connectedSessionIdentity = null;
+      _connectedSessionTopic = null;
+      _connectorMode = _ExternalWalletConnectorMode.none;
+      notifyListeners();
+    } else {
       _connectorMode = _ExternalWalletConnectorMode.none;
     }
     final pending = _pendingConnection;
     if (pending != null && !pending.isCompleted) {
       pending.completeError(StateError('External wallet disconnected.'));
+    }
+  }
+
+  void _handleModalSessionExpire(String topic) {
+    if (_connectorMode != _ExternalWalletConnectorMode.reownModal ||
+        _connectedSessionTopic == null ||
+        topic != _connectedSessionTopic) {
+      return;
+    }
+
+    final connector = _modalConnector;
+    _connectionGeneration++;
+    _connectedAddress = null;
+    _connectedWalletName = null;
+    _connectedSessionIdentity = null;
+    _connectedSessionTopic = null;
+    _connectorMode = _ExternalWalletConnectorMode.none;
+    notifyListeners();
+    if (connector != null) {
+      unawaited(_disconnectExpiredSession(connector, topic));
+    }
+  }
+
+  Future<void> _disconnectExpiredSession(
+    ExternalWalletModalConnector connector,
+    String topic,
+  ) async {
+    try {
+      await connector.disconnectSession(topic);
+    } catch (_) {
+      // Reown may have already removed the expired session; local state has
+      // still been invalidated above.
     }
   }
 
@@ -191,24 +248,23 @@ class ExternalWalletSignerService {
     }
   }
 
-  ExternalWalletConnectionResult? _syncFromConnector({
-    bool forceNewConnection = false,
-  }) {
+  ExternalWalletConnectionResult? _syncFromConnector() {
     final session = _modalConnector?.currentSession();
     if (session == null) return null;
 
     final walletName = session.walletName.trim();
     final resolvedWalletName =
         walletName.isEmpty ? 'External wallet' : walletName;
-    if (forceNewConnection ||
-        _connectorMode != _ExternalWalletConnectorMode.reownModal ||
-        _connectedAddress != session.address ||
-        _connectedWalletName != resolvedWalletName) {
+    if (_connectorMode != _ExternalWalletConnectorMode.reownModal ||
+        _connectedSessionIdentity != session.sessionIdentity ||
+        _connectedAddress != session.address) {
       _connectionGeneration++;
     }
     _connectorMode = _ExternalWalletConnectorMode.reownModal;
     _connectedAddress = session.address;
     _connectedWalletName = resolvedWalletName;
+    _connectedSessionIdentity = session.sessionIdentity;
+    _connectedSessionTopic = session.topic;
     return ExternalWalletConnectionResult(
       address: session.address,
       walletName: _connectedWalletName!,
@@ -309,6 +365,8 @@ class ExternalWalletSignerService {
     final connector = _modalConnector;
     _connectedAddress = null;
     _connectedWalletName = null;
+    _connectedSessionIdentity = null;
+    _connectedSessionTopic = null;
     final connectorMode = _connectorMode;
     _connectorMode = _ExternalWalletConnectorMode.none;
     if (connectorMode == _ExternalWalletConnectorMode.browserInjected) {
@@ -438,6 +496,8 @@ class ExternalWalletSignerService {
     _connectorMode = _ExternalWalletConnectorMode.browserInjected;
     _connectedAddress = result.address;
     _connectedWalletName = result.walletName;
+    _connectedSessionIdentity = null;
+    _connectedSessionTopic = null;
     return ExternalWalletConnectionResult(
       address: result.address,
       walletName: result.walletName,
