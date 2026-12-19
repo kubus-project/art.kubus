@@ -5,7 +5,9 @@ import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell.dart';
 import 'package:art_kubus/screens/events/event_detail_screen.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island_panel.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -108,30 +110,73 @@ void main() {
             // Leave Map while its tutorial controller is still mounted.
             railScope(tester).openPlace!(KubusPlace.home);
             await tester.pump();
+            // Community can start a one-second guest session lookup during
+            // the last capture. Let its timeout finish before fixture teardown.
+            await tester.pump(const Duration(seconds: 1));
           });
         });
       }
     }
     test('rail comparisons $language', () => _sheet(language));
   }
-  for (final height in [280.0, 336.0, 560.0, 700.0]) {
-    testWidgets('short desktop rail $height', (tester) async {
+  for (final (language, height, theme) in [
+    for (final height in [280.0, 336.0, 560.0, 700.0])
+      ('sl', height, Brightness.light),
+    ('en', 250.0, Brightness.light),
+    ('sl', 250.0, Brightness.light),
+    ('en', 250.0, Brightness.dark),
+    ('en', 200.0, Brightness.light),
+  ]) {
+    final size = Size(1024, height);
+    final name = '${_prefix(language, size, theme)}-home';
+    testWidgets('short desktop rail $height $name', (tester) async {
       await withRail(tester,
-          size: Size(1024, height),
-          locale: const Locale('sl'),
-          brightness: Brightness.light, run: () async {
+          size: size,
+          locale: Locale(language),
+          brightness: theme, run: () async {
         railScope(tester).openPlace!(KubusPlace.home);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 500));
         final boundary =
             tester.renderObject<RenderRepaintBoundary>(find.byKey(railCapture));
-        await tester.runAsync(() async {
-          await _save(
-              await boundary.toImage(), 'sl-1024x${height.toInt()}-light-home');
-        });
+        final position =
+            Scrollable.of(tester.element(railPlates.first)).position;
+        expect(position.pixels, 0);
+        await tester
+            .runAsync(() async => _save(await boundary.toImage(), name));
+        if (height == 200) {
+          expect(position.maxScrollExtent, 80);
+          position.jumpTo(position.maxScrollExtent);
+          await tester.pumpAndSettle();
+          expect(position.pixels, 80);
+          await tester.runAsync(
+              () async => _save(await boundary.toImage(), '$name-scrolled'));
+        }
       });
     });
   }
+  testWidgets('short desktop rail 250.0 en-1024x250-light-home-panel',
+      (tester) async {
+    await withRail(tester,
+        size: const Size(1024, 250),
+        initialIndex: 0,
+        locale: const Locale('en'),
+        brightness: Brightness.light, run: () async {
+      await tester.tap(find.byKey(const Key('island_home')),
+          kind: PointerDeviceKind.mouse, buttons: kSecondaryMouseButton);
+      await tester.pumpAndSettle();
+      expect(find.byType(KubusIslandPanel), findsOneWidget);
+      // The dialog is on the root navigator, outside the shell capture.
+      final root = tester.binding.rootElement!.renderObject!;
+      final layer = root.debugLayer! as OffsetLayer;
+      await tester.runAsync(() async {
+        await _save(await layer.toImage(root.paintBounds),
+            'en-1024x250-light-home-panel');
+      });
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+    });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 }
 
 Future<void> _save(ui.Image image, String name) async {
