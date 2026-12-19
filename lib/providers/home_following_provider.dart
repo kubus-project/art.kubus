@@ -26,10 +26,14 @@ class HomeFollowingState<T> {
 }
 
 class HomeFollowingProvider extends ChangeNotifier {
-  HomeFollowingProvider({BackendApiService? api})
-      : _api = api ?? BackendApiService();
+  HomeFollowingProvider({
+    BackendApiService? api,
+    bool? followingEnabled,
+  })  : _api = api ?? BackendApiService(),
+        _followingEnabled = followingEnabled ?? AppConfig.enableFollowing;
 
   final BackendApiService _api;
+  final bool _followingEnabled;
   final _posts = _FollowingCollection<CommunityPost>();
   final _events = _FollowingCollection<FollowedInstitutionEventDto>();
 
@@ -43,14 +47,16 @@ class HomeFollowingProvider extends ChangeNotifier {
   int _communityVersion = 0;
   bool _wasForeground = true;
   bool _refreshQueued = false;
-  StreamSubscription<String>? _followChanges;
   int _followingRevision = 0;
 
   HomeFollowingState<CommunityPost> get posts => _posts.state;
   HomeFollowingState<FollowedInstitutionEventDto> get events => _events.state;
   HomeFollowingEventPeriod get eventPeriod => _eventPeriod;
+  bool get isFollowingEnabled => _followingEnabled;
+  bool get isEventsEnabled => _eventsEnabled;
 
   bool get _eventsEnabled =>
+      _followingEnabled &&
       AppConfig.isFeatureEnabled('institutions') &&
       AppConfig.isFeatureEnabled('events');
 
@@ -90,11 +96,6 @@ class HomeFollowingProvider extends ChangeNotifier {
     _initialized = true;
     AccountIdentity.addListener(_syncAccount);
     AccountIdentity.addSessionStartListener(_syncAccount);
-    _followChanges = _api.homeFollowChanges.listen((account) {
-      if (account == _account && _api.isSessionOfAccount(account)) {
-        unawaited(refresh());
-      }
-    });
     _followingRevision = ProfilePackageMutationTracker.followingRevision.value;
     ProfilePackageMutationTracker.followingRevision
         .addListener(_onFollowingRevisionChanged);
@@ -123,6 +124,12 @@ class HomeFollowingProvider extends ChangeNotifier {
 
   /// Invalidate both cursors after a confirmed change to the set of follows.
   Future<void> refresh() async {
+    if (!_followingEnabled) {
+      _posts.reset(HomeFollowingStatus.hidden);
+      _events.reset(HomeFollowingStatus.hidden);
+      notifyListeners();
+      return;
+    }
     final initial = _account.isEmpty && !_switching
         ? HomeFollowingStatus.guest
         : HomeFollowingStatus.loading;
@@ -140,7 +147,8 @@ class HomeFollowingProvider extends ChangeNotifier {
   }
 
   /// Continues the post cursor or retries its last failed request.
-  Future<void> loadMorePosts() => _loadPosts();
+  Future<void> loadMorePosts() =>
+      _followingEnabled ? _loadPosts() : Future<void>.value();
 
   /// Continues the event cursor or retries its last failed request.
   Future<void> loadMoreEvents() => _loadEvents();
@@ -148,6 +156,11 @@ class HomeFollowingProvider extends ChangeNotifier {
   /// Refreshes the Community Following event panel without issuing a second
   /// post-feed read owned by CommunityTimeline.
   Future<void> refreshEvents() async {
+    if (!_followingEnabled) {
+      _events.reset(HomeFollowingStatus.hidden);
+      notifyListeners();
+      return;
+    }
     if (_account.isEmpty) return;
     if (!_eventsEnabled) {
       _events.reset(HomeFollowingStatus.hidden);
@@ -198,7 +211,8 @@ class HomeFollowingProvider extends ChangeNotifier {
     required bool firstPage,
   }) async {
     final account = _account;
-    if (account.isEmpty ||
+    if (!_followingEnabled ||
+        account.isEmpty ||
         !_api.isSessionOfAccount(account) ||
         collection.pending) {
       return;
@@ -297,7 +311,6 @@ class HomeFollowingProvider extends ChangeNotifier {
     AccountIdentity.removeSessionStartListener(_syncAccount);
     ProfilePackageMutationTracker.followingRevision
         .removeListener(_onFollowingRevisionChanged);
-    unawaited(_followChanges?.cancel());
     _posts.reset(HomeFollowingStatus.guest);
     _events.reset(HomeFollowingStatus.guest);
     super.dispose();

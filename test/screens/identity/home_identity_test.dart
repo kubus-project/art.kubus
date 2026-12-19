@@ -4,6 +4,7 @@ import 'package:art_kubus/providers/promotion_provider.dart';
 import 'package:art_kubus/l10n/app_localizations_en.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/stats_provider.dart';
+import 'package:art_kubus/providers/home_following_provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_home_screen.dart';
 import 'package:art_kubus/screens/home_screen.dart';
 import 'package:art_kubus/widgets/home/home_following_section.dart';
@@ -60,6 +61,7 @@ void main() {
     required bool signedIn,
     bool institution = false,
     RecordingStatsProvider? stats,
+    HomeFollowingProvider? followingProvider,
   }) async {
     // pumpProductSurface collects render errors through FlutterError.onError; a
     // failing expect while it is installed hangs the test, so it is handed
@@ -80,6 +82,9 @@ void main() {
           ...heldWalletProviders(qaOwner().walletAddress),
           if (stats != null)
             ChangeNotifierProvider<StatsProvider>.value(value: stats),
+          if (followingProvider != null)
+            ChangeNotifierProvider<HomeFollowingProvider>.value(
+                value: followingProvider),
         ],
       );
       FlutterError.onError = prior;
@@ -95,6 +100,9 @@ void main() {
         ...heldWalletProviders(forcedSignOutWallet),
         if (stats != null)
           ChangeNotifierProvider<StatsProvider>.value(value: stats),
+        if (followingProvider != null)
+          ChangeNotifierProvider<HomeFollowingProvider>.value(
+              value: followingProvider),
       ],
     );
     FlutterError.onError = prior;
@@ -221,6 +229,21 @@ void main() {
         expect(sections, containsAllInOrder(['following', 'you', 'quick']),
             reason:
                 'Following, account metrics and working actions keep order');
+      });
+
+      testWidgets('Following disabled removes its Home section',
+          (tester) async {
+        final following = HomeFollowingProvider(followingEnabled: false);
+        addTearDown(following.dispose);
+        await pumpHome(tester,
+            desktop: desktop, signedIn: true, followingProvider: following);
+        expect(find.byType(HomeFollowingSection), findsNothing);
+        final sections = tester
+            .widget<HomeFlow>(find.byType(HomeFlow))
+            .sections
+            .map((section) => section.id);
+        expect(sections, isNot(contains('following')));
+        expect(sections, containsAllInOrder(['you', 'quick']));
       });
 
       testWidgets('a live institution keeps its working stats ahead of actions',

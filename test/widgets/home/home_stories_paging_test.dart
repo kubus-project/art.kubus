@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -119,6 +120,24 @@ void main() {
     expect(privateFeedRequests, isEmpty);
   });
 
+  test('walletless Home follow rows still derive followed author identities',
+      () {
+    const followedAccountId = '11111111-2222-4333-8444-555555555555';
+    final post = CommunityPost(
+      id: 'followed-post',
+      authorId: followedAccountId,
+      authorWallet: '',
+      authorName: 'Followed account',
+      content: 'A post',
+      timestamp: DateTime.utc(2026, 12, 12),
+    );
+
+    final rows = homeWalletlessFollowRows([post]);
+
+    expect(rows.single['userId'], followedAccountId);
+    expect(rows.single['displayName'], 'Followed account');
+  });
+
   test('the public programme omits events delegated to Following', () async {
     AccountSessionFixture.start(accountId: 'viewer');
     var privateEventReads = 0;
@@ -191,8 +210,7 @@ void main() {
                 'status': 'published',
                 'scheduleStatus': 'scheduled',
                 'timeZone': 'Europe/Ljubljana',
-                // An offset-free runner clock can be yesterday in Ljubljana.
-                'startsAt': DateTime.now().toUtc().toIso8601String(),
+                'startsAt': '2026-12-20T10:00:00Z',
               }
             ]
           }
@@ -217,6 +235,7 @@ void main() {
                 setState(() {});
               },
               (_) {},
+              now: DateTime.utc(2026, 12, 19, 10),
             ),
           ),
         ),

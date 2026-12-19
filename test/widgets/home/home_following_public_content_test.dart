@@ -1,0 +1,448 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:art_kubus/community/community_interactions.dart';
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/event.dart';
+import 'package:art_kubus/providers/community_subject_provider.dart';
+import 'package:art_kubus/providers/home_following_provider.dart';
+import 'package:art_kubus/providers/themeprovider.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/widgets/home/home_following_section.dart';
+import 'package:art_kubus/widgets/home/home_programme.dart';
+import 'package:art_kubus/widgets/home/home_stories.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../helpers/secure_storage_absent.dart';
+import '../../support/account_session_fixture.dart';
+
+const _postsPath = '/api/community/posts/following';
+const _eventsPath = '/api/institutions/following/events';
+
+class _PublicStories extends HomeStories {
+  _PublicStories({
+    required Future<HomeEventsPage> events,
+    required Future<List<CommunityPost>> posts,
+  })  : _publicEvents = events,
+        _publicPosts = posts,
+        super(signedIn: true, wallet: '');
+
+  final Future<HomeEventsPage> _publicEvents;
+  final Future<List<CommunityPost>> _publicPosts;
+
+  @override
+  void retryEvents() {}
+
+  @override
+  void retryPeople() {}
+
+  @override
+  void retryPosts() {}
+
+  @override
+  Future<HomeEventsPage> get events => _publicEvents;
+
+  @override
+  Future<List<CommunityPost>> get posts => _publicPosts;
+}
+
+CommunityPost _post(String id, String content) => CommunityPost(
+      id: id,
+      authorId: 'artist-$id',
+      authorName: 'Artist $id',
+      content: content,
+      timestamp: DateTime.utc(2026, 12, 12),
+    );
+
+KubusEvent _event(String id, String title) => KubusEvent(
+      id: id,
+      title: title,
+      startsAt: DateTime.utc(2026, 12, 20, 10),
+      status: 'published',
+      scheduleStatus: 'scheduled',
+      timeZone: 'Europe/Ljubljana',
+    );
+
+Map<String, Object?> _postJson(String id, String content) => {
+      'id': id,
+      'content': content,
+      'createdAt': '2026-12-12T10:00:00Z',
+      'author': {'userId': 'artist-$id', 'displayName': 'Artist $id'},
+    };
+
+Map<String, Object?> _eventJson(String id, String title) => {
+      'id': id,
+      'title': title,
+      'startsAt': '2026-12-20T10:00:00Z',
+      'status': 'published',
+      'scheduleStatus': 'scheduled',
+      'timeZone': 'Europe/Ljubljana',
+      'venue': {'id': 'venue', 'name': 'Venue'},
+      'organizers': <Object>[],
+      'followedInstitutionIds': ['venue'],
+    };
+
+http.Response _json(Object body, {int status = 200}) => http.Response(
+      jsonEncode(body),
+      status,
+      headers: const {'content-type': 'application/json'},
+    );
+
+Future<void> _pumpHome(
+  WidgetTester tester, {
+  required HomeFollowingProvider provider,
+  required _PublicStories stories,
+}) async {
+  await tester.pumpWidget(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider<HomeFollowingProvider>.value(value: provider),
+        ChangeNotifierProvider(create: (_) => ThemeProvider()),
+        ChangeNotifierProvider(create: (_) => CommunitySubjectProvider()),
+      ],
+      child: MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: Column(
+              children: [
+                HomeProgrammeChapter(stories, const [], () {}, (_) {},
+                    now: DateTime.utc(2026, 12, 19, 10)),
+                HomeFeed(stories, () {}, () {}),
+                HomeFollowingSection(onOpenCommunity: () {}),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pump();
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  installEmptySecureStorage();
+
+  late BackendApiService api;
+  late HomeFollowingProvider provider;
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    AccountSessionFixture.end();
+    api = BackendApiService()..setAuthTokenForTesting(null);
+  });
+
+  tearDown(() {
+    provider.dispose();
+    AccountSessionFixture.end();
+    api
+      ..setAuthTokenForTesting(null)
+      ..setHttpClient(http.Client());
+  });
+
+  _PublicStories stories() => _PublicStories(
+        events: Future.value(
+            (rows: [_event('public-event', 'Public event')], hasMore: false)),
+        posts: Future.value([_post('public-post', 'Public post')]),
+      );
+
+  void signInProvider() {
+    AccountSessionFixture.start(accountId: 'viewer');
+    api.setAuthTokenForTesting(AccountSessionFixture.jwt(accountId: 'viewer'));
+    provider = HomeFollowingProvider(api: api)..initialize();
+  }
+
+  testWidgets(
+      'public Home rows render while private Following reads are pending',
+      (tester) async {
+    final postsReply = Completer<http.Response>();
+    final eventsReply = Completer<http.Response>();
+    api.setHttpClient(MockClient((request) {
+      if (request.url.path == _postsPath) return postsReply.future;
+      if (request.url.path == _eventsPath) return eventsReply.future;
+      return Future.value(_json({'success': true, 'data': []}));
+    }));
+    signInProvider();
+    await _pumpHome(tester, provider: provider, stories: stories());
+
+    expect(find.text('Public event'), findsOneWidget);
+    expect(find.text('Public post'), findsOneWidget);
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(HomeProgrammeChapter)))!;
+    expect(find.text(l10n.homeBoardNoEvents), findsNothing);
+    expect(find.text(l10n.userProfileNoPostsTitle), findsNothing);
+
+    postsReply.complete(_json({'success': true, 'data': []}));
+    eventsReply.complete(_json({'success': true, 'events': []}));
+    await tester.runAsync(() async => Future<void>.delayed(Duration.zero));
+  });
+
+  testWidgets('private Following failures leave public Home rows visible',
+      (tester) async {
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == _postsPath || request.url.path == _eventsPath) {
+        return _json({'success': false}, status: 503);
+      }
+      return _json({'success': true, 'data': []});
+    }));
+    signInProvider();
+    await _pumpHome(tester, provider: provider, stories: stories());
+    await tester.runAsync(() async => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+
+    expect(find.text('Public event'), findsOneWidget);
+    expect(find.text('Public post'), findsOneWidget);
+  });
+
+  testWidgets(
+      'late Following IDs move duplicates and preserve other public rows',
+      (tester) async {
+    final postsReply = Completer<http.Response>();
+    final eventsReply = Completer<http.Response>();
+    api.setHttpClient(MockClient((request) {
+      if (request.url.path == _postsPath) return postsReply.future;
+      if (request.url.path == _eventsPath) return eventsReply.future;
+      return Future.value(_json({'success': true, 'data': []}));
+    }));
+    signInProvider();
+    final publicStories = _PublicStories(
+      events: Future.value((
+        rows: [
+          _event('shared-event', 'Shared event'),
+          _event('public-event', 'Public event'),
+        ],
+        hasMore: false,
+      )),
+      posts: Future.value([
+        _post('shared-post', 'Shared post'),
+        _post('public-post', 'Public post'),
+      ]),
+    );
+    await _pumpHome(tester, provider: provider, stories: publicStories);
+
+    expect(find.text('Shared event'), findsOneWidget);
+    expect(find.text('Shared post'), findsOneWidget);
+    expect(find.text('Public event'), findsOneWidget);
+    expect(find.text('Public post'), findsOneWidget);
+
+    postsReply.complete(_json({
+      'success': true,
+      'data': [_postJson('shared-post', 'Shared post')],
+      'pagination': {'nextCursor': null},
+    }));
+    eventsReply.complete(_json({
+      'success': true,
+      'events': [_eventJson('shared-event', 'Shared event')],
+      'pagination': {'nextCursor': null},
+    }));
+    await tester.runAsync(() async => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+
+    expect(find.text('Shared event'), findsOneWidget);
+    expect(find.text('Shared post'), findsOneWidget);
+    expect(find.text('Public event'), findsOneWidget);
+    expect(find.text('Public post'), findsOneWidget);
+    expect(
+      find.descendant(
+          of: find.byType(HomeFollowingSection),
+          matching: find.text('Shared post')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+          of: find.byType(HomeFeed), matching: find.text('Shared post')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+          of: find.byType(HomeFollowingSection),
+          matching: find.text('Shared event')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+          of: find.byType(HomeProgramme), matching: find.text('Shared event')),
+      findsNothing,
+    );
+  });
+
+  testWidgets(
+      'public empty states follow filtering only after private duplicate IDs arrive',
+      (tester) async {
+    final postsReply = Completer<http.Response>();
+    final eventsReply = Completer<http.Response>();
+    api.setHttpClient(MockClient((request) {
+      if (request.url.path == _postsPath) return postsReply.future;
+      if (request.url.path == _eventsPath) return eventsReply.future;
+      return Future.value(_json({'success': true, 'data': []}));
+    }));
+    signInProvider();
+    final publicStories = _PublicStories(
+      events: Future.value((
+        rows: [_event('shared-event', 'Shared event')],
+        hasMore: false,
+      )),
+      posts: Future.value([_post('shared-post', 'Shared post')]),
+    );
+    await _pumpHome(tester, provider: provider, stories: publicStories);
+
+    expect(find.text('Shared event'), findsOneWidget);
+    expect(find.text('Shared post'), findsOneWidget);
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(HomeProgrammeChapter)))!;
+    expect(find.text(l10n.homeBoardNoEvents), findsNothing);
+    expect(find.text(l10n.userProfileNoPostsTitle), findsNothing);
+
+    postsReply.complete(_json({
+      'success': true,
+      'data': [_postJson('shared-post', 'Shared post')],
+      'pagination': {'nextCursor': null},
+    }));
+    eventsReply.complete(_json({
+      'success': true,
+      'events': [_eventJson('shared-event', 'Shared event')],
+      'pagination': {'nextCursor': null},
+    }));
+    await tester.runAsync(() async => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+
+    expect(
+        find.descendant(
+            of: find.byType(HomeFollowingSection),
+            matching: find.text('Shared event')),
+        findsOneWidget);
+    expect(
+        find.descendant(
+            of: find.byType(HomeProgramme),
+            matching: find.text('Shared event')),
+        findsNothing);
+    expect(
+        find.descendant(
+            of: find.byType(HomeFollowingSection),
+            matching: find.text('Shared post')),
+        findsOneWidget);
+    expect(
+        find.descendant(
+            of: find.byType(HomeFeed), matching: find.text('Shared post')),
+        findsNothing);
+    expect(find.text(l10n.homeBoardNoEvents), findsOneWidget);
+    expect(find.text(l10n.userProfileNoPostsTitle), findsOneWidget);
+  });
+
+  testWidgets('a followed creator event stays once in the public programme',
+      (tester) async {
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == _postsPath) {
+        return _json({
+          'success': true,
+          'data': [
+            {
+              'id': 'creator-post',
+              'content': 'Creator post',
+              'createdAt': '2026-12-12T10:00:00Z',
+              'author': {
+                'userId': '11111111-2222-4333-8444-555555555555',
+                'displayName': 'Followed creator',
+              },
+            }
+          ],
+          'pagination': {'nextCursor': null},
+        });
+      }
+      if (request.url.path == _eventsPath) {
+        return _json({
+          'success': true,
+          'events': [],
+          'pagination': {'nextCursor': null},
+        });
+      }
+      return _json({'success': true, 'data': []});
+    }));
+    signInProvider();
+    final publicStories = _PublicStories(
+      events: Future.value((
+        rows: [
+          KubusEvent(
+            id: 'creator-event',
+            title: 'Creator event',
+            startsAt: DateTime.utc(2026, 12, 20, 10),
+            status: 'published',
+            scheduleStatus: 'scheduled',
+            timeZone: 'Europe/Ljubljana',
+            host: const UserSummaryDto(
+                id: '11111111-2222-4333-8444-555555555555',
+                displayName: 'Followed creator'),
+          ),
+        ],
+        hasMore: false,
+      )),
+      posts: Future.value(const <CommunityPost>[]),
+    );
+    await _pumpHome(tester, provider: provider, stories: publicStories);
+    await tester.runAsync(() async => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+
+    expect(provider.posts.items.single.authorUserId,
+        '11111111-2222-4333-8444-555555555555');
+    expect(
+        find.descendant(
+            of: find.byType(HomeProgramme),
+            matching: find.text('Creator event')),
+        findsOneWidget);
+    expect(
+        find.descendant(
+            of: find.byType(HomeFollowingSection),
+            matching: find.text('Creator event')),
+        findsNothing);
+    expect(find.text('Creator event'), findsOneWidget);
+  });
+
+  testWidgets(
+      'guest sees public Home without private requests or empty Following',
+      (tester) async {
+    var privateRequests = 0;
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == _postsPath || request.url.path == _eventsPath) {
+        privateRequests++;
+      }
+      return _json({'success': true, 'data': []});
+    }));
+    provider = HomeFollowingProvider(api: api)..initialize();
+    await _pumpHome(tester, provider: provider, stories: stories());
+
+    expect(privateRequests, 0);
+    expect(find.text('Public event'), findsOneWidget);
+    expect(find.text('Public post'), findsOneWidget);
+    expect(find.byType(HomeFollowingSection), findsOneWidget);
+    expect(find.text('Following'), findsNothing);
+  });
+
+  testWidgets(
+      'disabled Following leaves public Home visible without its section',
+      (tester) async {
+    var privateRequests = 0;
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == _postsPath || request.url.path == _eventsPath) {
+        privateRequests++;
+      }
+      return _json({'success': true, 'data': []});
+    }));
+    AccountSessionFixture.start(accountId: 'viewer');
+    api.setAuthTokenForTesting(AccountSessionFixture.jwt(accountId: 'viewer'));
+    provider = HomeFollowingProvider(api: api, followingEnabled: false)
+      ..initialize();
+    await _pumpHome(tester, provider: provider, stories: stories());
+
+    expect(privateRequests, 0);
+    expect(find.text('Public event'), findsOneWidget);
+    expect(find.text('Public post'), findsOneWidget);
+    expect(find.text('Following'), findsNothing);
+  });
+}
