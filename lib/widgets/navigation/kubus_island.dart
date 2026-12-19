@@ -14,6 +14,7 @@ import 'kubus_place.dart';
 /// Where the island stands and how much room it needs.
 abstract final class KubusIslandMetrics {
   static const double cell = 48;
+  static const double compactCell = 44;
   static const double edge = 4;
 
   /// Thickness of the island: one cell and its edge on both sides.
@@ -51,6 +52,16 @@ abstract final class KubusIslandMetrics {
 
   /// Window width from which the island stands upright.
   static const double uprightFrom = 900;
+
+  /// Clear space between the painted plate edges.
+  static const double uprightGap = KubusSpace.s13;
+
+  /// Layout spacing that leaves [uprightGap] clear after the offset block.
+  static double uprightPlateSpacing({required double offsetDepth}) =>
+      uprightGap + offsetDepth;
+
+  static double uprightIcons(int count, {double pitch = cell}) =>
+      2 * edge + count * pitch;
 
   /// Window-space left edge shared by the rail and its open panel.
   static double uprightRailLeft(double windowWidth) =>
@@ -111,7 +122,8 @@ class KubusIsland extends StatelessWidget {
     required this.onOpen,
     required this.semanticLabel,
     this.axis = Axis.horizontal,
-    this.showName = true,
+    this.uprightNameHeight = 0,
+    this.uprightPitch = KubusIslandMetrics.cell,
   });
 
   final List<KubusIslandEntry> entries;
@@ -122,8 +134,10 @@ class KubusIsland extends StatelessWidget {
   final String semanticLabel;
   final Axis axis;
 
-  /// Off in a short window: the current place shows its icon alone.
-  final bool showName;
+  /// A single caption shared by the five places. Zero on the second plate
+  /// and when the window only has room for icons.
+  final double uprightNameHeight;
+  final double uprightPitch;
 
   static const double _icon = 24;
 
@@ -149,41 +163,53 @@ class KubusIsland extends StatelessWidget {
     return width;
   }
 
-  /// Length of the upright island, for the shell that places it.
-  static double uprightLength(
+  /// Measure once for both placement and painting, irrespective of selection.
+  static double measureUprightName(
     BuildContext context,
-    List<KubusIslandEntry> entries, {
-    bool showName = true,
-  }) {
-    var length = 2 * KubusIslandMetrics.edge;
-    for (final entry in entries) {
-      length += _uprightCell(context, entry, showName);
-    }
-    return length;
-  }
-
-  static double _uprightCell(
-    BuildContext context,
-    KubusIslandEntry entry,
-    bool showName,
+    List<KubusIslandEntry> entries,
   ) =>
-      showName && entry.selected
-          ? math.max(
-              // The upright rail reserves the board length even when a
-              // translated name is shorter. Longer names grow the cell.
-              switch (entry.place) {
-                KubusPlace.map => 92.0,
-                KubusPlace.home => 101.0,
-                KubusPlace.community => 144.0,
-                KubusPlace.profile => 110.0,
-                _ => KubusIslandMetrics.cell,
-              },
-              2 * KubusSpace.s13 +
-                  _icon +
-                  KubusSpace.s8 +
-                  _nameWidth(context, entry.label),
-            )
-          : KubusIslandMetrics.cell;
+      entries
+          .map((entry) => _nameWidth(context, entry.label))
+          .reduce(math.max) +
+      2 * KubusSpace.s13;
+
+  Widget _label(BuildContext context, KubusIslandEntry entry, {Color? color}) =>
+      Text(
+        entry.label,
+        maxLines: 1,
+        softWrap: false,
+        textScaler: _scaler(context),
+        style: _nameStyle(context).copyWith(
+          color: color,
+          decoration: TextDecoration.none,
+        ),
+      );
+
+  Widget _uprightName(BuildContext context, Color color) {
+    final selected = entries.where((entry) => entry.selected).firstOrNull;
+    // The name remains tappable without a second spoken name or Tab stop.
+    return SizedBox(
+      width: KubusIslandMetrics.cell,
+      height: uprightNameHeight,
+      child: selected == null
+          ? null
+          : ExcludeSemantics(
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => onPressed(selected.place),
+                  child: Center(
+                    child: RotatedBox(
+                      quarterTurns: 3,
+                      child: _label(context, selected, color: color),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -210,13 +236,10 @@ class KubusIsland extends StatelessWidget {
                   children: [
                     for (final entry in entries)
                       upright
-                          ? _cell(
-                              context,
-                              entry,
-                              height: _uprightCell(context, entry, showName),
-                              name: showName && entry.selected,
-                            )
+                          ? _cell(context, entry, height: uprightPitch)
                           : _phoneCell(context, entry, constraints.maxWidth),
+                    if (upright && uprightNameHeight > 0)
+                      _uprightName(context, colors.ground),
                   ],
                 ),
               ),
@@ -229,8 +252,9 @@ class KubusIsland extends StatelessWidget {
 
   Widget _phoneCell(BuildContext context, KubusIslandEntry entry, double room) {
     final compact = MediaQuery.sizeOf(context).width < 360;
-    final cell = compact ? 44.0 : KubusIslandMetrics.cell;
-    if (!entry.selected || !showName) return _cell(context, entry, width: cell);
+    final cell =
+        compact ? KubusIslandMetrics.compactCell : KubusIslandMetrics.cell;
+    if (!entry.selected) return _cell(context, entry, width: cell);
     final name = _nameWidth(context, entry.label);
     final free = math.max(
       KubusIslandMetrics.cell,
@@ -267,13 +291,6 @@ class KubusIsland extends StatelessWidget {
   }) {
     final colors = KubusFamilyColors.of(context);
     final l10n = AppLocalizations.of(context)!;
-    final label = Text(
-      entry.label,
-      maxLines: 1,
-      softWrap: false,
-      textScaler: _scaler(context),
-      style: _nameStyle(context).copyWith(decoration: TextDecoration.none),
-    );
     final glyph = KubusIcon(
       entry.place.glyph,
       color: entry.selected ? colors.ink : colors.islandRest,
@@ -306,32 +323,23 @@ class KubusIsland extends StatelessWidget {
                     glyph
                   else
                     Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: axis == Axis.horizontal
-                            ? KubusIslandMetrics.edge
-                            : 0,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: KubusIslandMetrics.edge,
                       ),
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
-                        child: axis == Axis.horizontal
-                            ? Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (showGlyph) ...[
-                                    glyph,
-                                    const SizedBox(width: KubusSpace.s8),
-                                  ],
-                                  SizedBox(width: labelWidth, child: label),
-                                ],
-                              )
-                            : Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  glyph,
-                                  const SizedBox(height: KubusSpace.s8),
-                                  RotatedBox(quarterTurns: 3, child: label),
-                                ],
-                              ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (showGlyph) ...[
+                              glyph,
+                              const SizedBox(width: KubusSpace.s8),
+                            ],
+                            SizedBox(
+                                width: labelWidth,
+                                child: _label(context, entry)),
+                          ],
+                        ),
                       ),
                     ),
                   if (entry.unread > 0 && !entry.selected)
