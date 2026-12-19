@@ -16,22 +16,35 @@ class HomePanels extends StatelessWidget {
       required this.activity});
   final Widget art, artists, platform, activity;
   @override
-  Widget build(BuildContext context) => LayoutBuilder(builder: (_, box) {
-        Widget pair(Widget a, Widget b) =>
-            box.maxWidth < MediaQuery.textScalerOf(context).scale(610)
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: KubusSpace.s55,
-                    children: [a, b])
-                : Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: KubusSpace.s21,
-                    children: [Expanded(child: a), Expanded(child: b)]);
-        return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: KubusSpace.s55,
-            children: [pair(art, artists), pair(platform, activity)]);
-      });
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: KubusSpace.s55,
+        children: [
+          HomePanelPair(art, artists),
+          HomePanelPair(platform, activity),
+        ],
+      );
+}
+
+/// One pair on Home's reading grid. Enlarged text gets the stacked layout too.
+class HomePanelPair extends StatelessWidget {
+  const HomePanelPair(this.first, this.second, {super.key});
+
+  final Widget first, second;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (_, box) => box.maxWidth <
+                MediaQuery.textScalerOf(context).scale(610)
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: KubusSpace.s55,
+                children: [first, second])
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: KubusSpace.s21,
+                children: [Expanded(child: first), Expanded(child: second)]),
+      );
 }
 
 class HomeInfrastructure extends StatelessWidget {

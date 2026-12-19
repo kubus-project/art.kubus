@@ -8,7 +8,9 @@ import 'package:art_kubus/providers/community_subject_provider.dart';
 import 'package:art_kubus/providers/home_following_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/home/home_following_section.dart';
+import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/home/home_programme.dart';
 import 'package:art_kubus/widgets/home/home_stories.dart';
 import 'package:flutter/material.dart';
@@ -157,6 +159,53 @@ void main() {
     AccountSessionFixture.start(accountId: 'viewer');
     api.setAuthTokenForTesting(AccountSessionFixture.jwt(accountId: 'viewer'));
     provider = HomeFollowingProvider(api: api)..initialize();
+  }
+
+  for (final width in [390.0, 1440.0]) {
+    testWidgets('Following uses Home reading edges and visible type at $width',
+        (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(width, 900);
+      addTearDown(tester.view.reset);
+      api.setHttpClient(MockClient((request) async => _json({
+            'success': true,
+            if (request.url.path == _eventsPath)
+              'events': [_eventJson('venue', 'Open studio')]
+            else
+              'data': [_postJson('print', 'Print')],
+            'pagination': {'nextCursor': null},
+          })));
+      signInProvider();
+      await _pumpHome(tester, provider: provider, stories: stories());
+      await tester.runAsync(() async => Future<void>.delayed(Duration.zero));
+      await tester.pump();
+
+      final section = find.byType(HomeFollowingSection);
+      final context = tester.element(section);
+      final l = AppLocalizations.of(context)!;
+      final grid = KubusGrid.forWidth(width);
+      final line = find.text(l.homeBoardFollowing);
+      final text = tester.widget<Text>(line);
+      expect(text.style?.color, KubusFamilyColors.light.ink);
+      expect(text.style?.fontSize, 15);
+      expect(tester.getTopLeft(line).dx, closeTo(grid.readingX, .01));
+      final headings =
+          find.descendant(of: section, matching: find.byType(HomeHeading));
+      expect(headings, findsNWidgets(2));
+      expect(tester.getTopLeft(headings.first).dx, closeTo(grid.readingX, .01));
+      expect(tester.getTopLeft(headings.last).dx,
+          closeTo(grid.isDesktop ? grid.x(8) : grid.readingX, .01));
+      final row = tester.widget<HomeRow>(
+          find.descendant(of: section, matching: find.byType(HomeRow)));
+      expect(row.programme?.day, '20');
+      expect(row.programme?.detail, contains('Venue'));
+      final caption = find.ancestor(
+        of: find.text('Print'),
+        matching: find.byType(InkWell),
+      );
+      expect(tester.getSize(caption.first).height, greaterThanOrEqualTo(44));
+      expect(tester.takeException(), isNull);
+    });
   }
 
   testWidgets(
