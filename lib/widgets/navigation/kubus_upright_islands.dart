@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show listEquals, visibleForTesting;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
@@ -132,7 +133,7 @@ typedef _UprightLayoutPlan = ({
   double squareTop,
   double top,
   double from,
-  double free,
+  double contentHeight,
   double length,
   double plateSpacing,
   double visibleGap,
@@ -194,14 +195,17 @@ class _KubusUprightIslandLayoutState extends State<KubusUprightIslandLayout> {
         ? KubusIslandMetrics.compactCell
         : KubusIslandMetrics.cell;
     final bare = KubusIslandMetrics.uprightIcons(mainCount, pitch: pitch);
+    // Five places cannot all fit below this height at the minimum target
+    // size, so the joined square, plate and offset scroll as one.
+    final contentHeight = math.max(height, pitch + bare + depth);
     final margin = fitsApart(KubusSpace.s21) ? KubusSpace.s21 : KubusSpace.s8;
     final squareTop = joined
-        ? math.max(0.0, ((height - pitch - bare - depth) / 2).floorToDouble())
+        ? ((contentHeight - pitch - bare - depth) / 2).floorToDouble()
         : height >= _familySquareTopThreshold
             ? KubusFamilySquare.top
             : margin;
     final from = squareTop + pitch + (joined ? 0 : depth + margin);
-    final free = height - from - (joined ? 0 : margin) - depth;
+    final free = contentHeight - from - (joined ? 0 : margin) - depth;
     final named = bare + name;
     final (showName, showSecond) = switch (free) {
       _ when named + second <= free => (true, true),
@@ -210,14 +214,14 @@ class _KubusUprightIslandLayoutState extends State<KubusUprightIslandLayout> {
       _ => (false, false),
     };
     final length = (showName ? named : bare) + (showSecond ? second : 0);
-    final top = math.max(from, ((height - length) / 2).floorToDouble());
+    final top = math.max(from, ((contentHeight - length) / 2).floorToDouble());
     return (
       pitch: pitch,
       margin: margin,
       squareTop: squareTop,
       top: top,
       from: from,
-      free: free,
+      contentHeight: contentHeight,
       length: length,
       plateSpacing: plateSpacing,
       visibleGap: KubusIslandMetrics.uprightGap,
@@ -363,6 +367,7 @@ class _KubusUprightIslandLayoutState extends State<KubusUprightIslandLayout> {
               besideCount: beside.length,
               depth: depth,
             );
+            final scrolls = plan.contentHeight > height;
             final rail = Stack(
               clipBehavior: Clip.none,
               children: [
@@ -404,17 +409,28 @@ class _KubusUprightIslandLayoutState extends State<KubusUprightIslandLayout> {
                 ),
               ],
             );
-            return SingleChildScrollView(
-              primary: false,
-              child: SizedBox(
-                height: height +
-                    math.max(
-                      0.0,
-                      KubusIslandMetrics.uprightIcons(main.length,
-                              pitch: plan.pitch) -
-                          plan.free,
-                    ),
-                child: rail,
+            // The viewport clips both axes while scrolling. Include the
+            // painted right edge without widening the plate or shell slot.
+            final width = scrolls ? constraints.maxWidth + depth : null;
+            final behavior = ScrollConfiguration.of(context);
+            return OverflowBox(
+              alignment: Alignment.topLeft,
+              minWidth: width,
+              maxWidth: width,
+              child: ScrollConfiguration(
+                behavior: behavior.copyWith(
+                  scrollbars: false,
+                  overscroll: false,
+                  dragDevices: {
+                    ...behavior.dragDevices,
+                    PointerDeviceKind.mouse
+                  },
+                ),
+                child: SingleChildScrollView(
+                  primary: false,
+                  clipBehavior: Clip.hardEdge,
+                  child: SizedBox(height: plan.contentHeight, child: rail),
+                ),
               ),
             );
           },

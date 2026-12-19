@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/account_verification_provider.dart';
@@ -13,6 +15,7 @@ import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_panel.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:art_kubus/widgets/navigation/kubus_upright_islands.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -20,6 +23,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 import '../../support/desktop_rail_harness.dart';
+import '../../support/island_harness.dart';
 import '../../support/product_v5_qa_fixtures.dart';
 import '../../support/qa_font_loader.dart';
 
@@ -104,6 +108,7 @@ const _reachabilitySessions = <_ReachabilitySession>[
 ];
 
 const _omittedGroupHeights = <double>[374, 335, 303, 280];
+const _scrollHeights = <double>[279, 250, 200, 120];
 
 Set<KubusPlace> _railDestinations(WidgetTester tester) => {
       for (final plate in railPlates.evaluate())
@@ -275,30 +280,164 @@ Future<void> _testOmittedHeightDestination(
       }
 
       await _openReachabilityPanel(tester);
-      final shortPanelDestinations = _panelDestinations(tester);
-      final row = find.byKey(Key('island_open_${destination.name}'));
-      if (shortPanelDestinations.contains(destination) &&
-          row.evaluate().isNotEmpty) {
-        await tester.ensureVisible(row);
-        await tester.pumpAndSettle();
-        if (row.hitTestable().evaluate().isNotEmpty) return;
-      }
+      expect(_panelDestinations(tester), contains(destination),
+          reason: '${destination.name} was offered at 1440 x 900 for '
+              '${session.name} and must remain reachable at $height px');
+      await _expectPanelDestinationHitTestable(tester, destination);
       await _closeReachabilityPanel(tester);
-
-      final shortRailAfterPanel = _railDestinations(tester);
-      if (shortRailAfterPanel.contains(destination) &&
-          cell.evaluate().isNotEmpty &&
-          cell.hitTestable().evaluate().isNotEmpty) {
-        return;
-      }
-
-      final finding = 'FINDING: ${destination.name} was offered at 1440 x 900 '
-          'for ${session.name}, but is missing or not hit-testable in the rail '
-          'and open panel at $height px.';
-      debugPrint(finding);
-      markTestSkipped(finding);
     },
   );
+}
+
+final _square = find.byKey(const Key('family_square'));
+
+ScrollPosition _railPosition(WidgetTester tester) =>
+    Scrollable.of(tester.element(railPlates.first)).position;
+
+Future<void> _rightClickPlace(WidgetTester tester, KubusPlace place) async {
+  final cell = _cell(place);
+  expect(cell.hitTestable(), findsOneWidget);
+  final mouse = await tester.startGesture(tester.getCenter(cell),
+      kind: PointerDeviceKind.mouse, buttons: kSecondaryMouseButton);
+  await mouse.up();
+  // Don't hover a footer tooltip as the panel scrolls under the pointer.
+  await mouse.removePointer();
+  await tester.pumpAndSettle();
+  expect(find.byType(KubusIslandPanel), findsOneWidget);
+}
+
+Future<void> _testScrollingDestinations(
+  WidgetTester tester,
+  _ReachabilitySession session,
+  double height,
+) async {
+  await withRail(
+    tester,
+    size: const Size(1440, 900),
+    initialIndex: 0,
+    locale: const Locale('en'),
+    brightness: Brightness.light,
+    signedIn: session.signedIn,
+    allRolesAndEnabledDestinations: session.allRolesAndFeatures,
+    run: () async {
+      final tall =
+          await _collectTallDestinations(tester, verifyEveryDestination: true);
+      tester.view.physicalSize = Size(1024, height);
+      await tester.pumpAndSettle();
+      expect(_railDestinations(tester), KubusPlace.main.toSet());
+      for (final place in KubusPlace.main) {
+        await tester.ensureVisible(_cell(place));
+        await tester.pumpAndSettle();
+        expect(_cell(place).hitTestable(), findsOneWidget, reason: place.name);
+      }
+
+      Future<void> checkPanel() async {
+        expect(_panelDestinations(tester), tall);
+        for (final place in tall) {
+          await _expectPanelDestinationHitTestable(tester, place);
+        }
+        await _closeReachabilityPanel(tester);
+      }
+
+      // The last place is still visible after scrolling through the rail.
+      await _rightClickPlace(tester, KubusPlace.profile);
+      await checkPanel();
+
+      // Tab through the family square to the first place.
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      final map = _cell(KubusPlace.map);
+      expect(FocusManager.instance.primaryFocus!.rect, tester.getRect(map));
+      expect(map.hitTestable(), findsOneWidget);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.f10);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pumpAndSettle();
+      expect(find.byType(KubusIslandPanel), findsOneWidget);
+      await checkPanel();
+    },
+  );
+}
+
+// Keep transparent space outside the safe area so a missing clip cannot
+// pass just because the test image ended at the viewport edge.
+Future<void> _pumpInsetRail(WidgetTester tester, double height) =>
+    pumpWithIsland(
+      tester,
+      RepaintBoundary(
+        key: railCapture,
+        child: DesktopShellFrame(
+          island: KubusUprightIslands(
+            selected: const {KubusPlace.home},
+            onPressed: (_) {},
+            onOpen: () {},
+          ),
+          child: const SizedBox.expand(),
+        ),
+      ),
+      size: Size(1024, height + 40),
+      insets: const EdgeInsets.symmetric(vertical: 20),
+    );
+
+Future<void> _expectClippedRail(WidgetTester tester, int bottom) async {
+  final boundary =
+      tester.renderObject<RenderRepaintBoundary>(find.byKey(railCapture));
+  final bytes = await tester.runAsync(() async {
+    final image = await boundary.toImage();
+    try {
+      return await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+    } finally {
+      image.dispose();
+    }
+  });
+  int alpha(int x, int y) => bytes!.getUint8((y * 1024 + x) * 4 + 3);
+  for (var y = 0; y < bottom + 20; y++) {
+    if (y >= 20 && y < bottom) continue;
+    for (var x = 0; x < 1024; x++) {
+      if (alpha(x, y) != 0) fail('Rail painted outside safe area at ($x, $y)');
+    }
+  }
+  // The full eight-pixel block to the right of the 56 px plate survives
+  // clipping, including the very last pixel when scrolled to the end.
+  expect(alpha(103, bottom - 1), 255);
+  expect(alpha(104, bottom - 1), 0);
+}
+
+Future<void> _testCompactPaint(WidgetTester tester, double height) async {
+  await _pumpInsetRail(tester, height);
+  final position = _railPosition(tester);
+  expect(position.viewportDimension, height);
+  expect(position.pixels, 0);
+  expect(position.maxScrollExtent, 280 - height);
+  expect(railPlates, findsOneWidget);
+  expect(tester.widget<KubusIsland>(railPlates).uprightNameHeight, 0);
+  expect(tester.getRect(_square), const Rect.fromLTWH(40, 20, 56, 44));
+  expect(tester.getRect(railPlates), const Rect.fromLTWH(40, 64, 56, 228));
+  for (final place in KubusPlace.main) {
+    expect(tester.getSize(_cell(place)), const Size(48, 44));
+  }
+  final bottom = 20 + height.toInt();
+  await _expectClippedRail(tester, bottom);
+  await tester.drag(_cell(KubusPlace.map), const Offset(0, -300));
+  await tester.pumpAndSettle();
+  expect(position.pixels, 280 - height);
+  expect(tester.getBottomLeft(railPlates).dy + 8, bottom);
+  await _expectClippedRail(tester, bottom);
+}
+
+Future<void> _testCompactTab(WidgetTester tester, double height) async {
+  await _pumpInsetRail(tester, height);
+  for (final target in [_square, ...KubusPlace.main.map(_cell)]) {
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    final rect = tester.getRect(target);
+    expect(FocusManager.instance.primaryFocus!.rect, rect);
+    expect(rect.top, greaterThanOrEqualTo(20));
+    expect(rect.bottom, lessThanOrEqualTo(20 + height));
+    expect(target.hitTestable(), findsOneWidget);
+  }
 }
 
 List<KubusPlace> _selectionPlaces(WidgetTester tester) {
@@ -914,7 +1053,138 @@ Future<void> _testR35Positions(
 void main() {
   setUpAll(QaFontLoader.ensureLoaded);
 
+  for (final height in [..._scrollHeights, 280.0]) {
+    testWidgets('compact rail paint stays inside $height safe pixels',
+        (tester) => _testCompactPaint(tester, height));
+    testWidgets('compact rail Tab immediately reveals each place at $height',
+        (tester) => _testCompactTab(tester, height));
+  }
+
+  testWidgets('compact rail has no overflow at every height from 60 to 320',
+      (tester) async {
+    await withRail(tester,
+        size: const Size(1024, 320),
+        initialIndex: 0,
+        locale: const Locale('en'),
+        brightness: Brightness.light, run: () async {
+      for (var height = 60; height <= 320; height++) {
+        tester.view.physicalSize = Size(1024, height.toDouble());
+        await tester.pump();
+        expect(tester.takeException(), isNull, reason: 'height $height');
+        final position = _railPosition(tester);
+        expect(position.viewportDimension, height);
+        expect(position.maxScrollExtent, height < 280 ? 280 - height : 0);
+      }
+      // The narrower desktop grid paints a six-pixel offset block.
+      tester.view.physicalSize = const Size(900, 277);
+      await tester.pump();
+      expect(_railPosition(tester).maxScrollExtent, 1);
+      tester.view.physicalSize = const Size(900, 278);
+      await tester.pump();
+      expect(_railPosition(tester).maxScrollExtent, 0);
+    });
+  });
+
+  testWidgets('compact rail supports wheel, trackpad and mouse drag',
+      (tester) async {
+    await _pumpInsetRail(tester, 200);
+    expect(
+        find.descendant(
+          of: find.byType(KubusUprightIslands),
+          matching: find.bySubtype<RawScrollbar>(),
+        ),
+        findsNothing);
+    final position = _railPosition(tester);
+    final point = tester.getCenter(_cell(KubusPlace.map));
+    await tester.sendEventToBinding(
+        PointerScrollEvent(position: point, scrollDelta: const Offset(0, 20)));
+    await tester.pumpAndSettle();
+    expect(position.pixels, 20);
+    final pad = await tester.createGesture(kind: PointerDeviceKind.trackpad);
+    await pad.panZoomStart(point);
+    await pad.panZoomUpdate(point, pan: const Offset(0, -30));
+    await pad.panZoomUpdate(point, pan: const Offset(0, -120));
+    await pad.panZoomEnd();
+    await tester.pumpAndSettle();
+    expect(position.pixels, 80);
+    await tester.dragFrom(point, const Offset(0, 160),
+        kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+    expect(position.pixels, 0);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('compact rail square opens the family header at 250 px',
+      (tester) async {
+    await withRail(tester,
+        size: const Size(1024, 250),
+        initialIndex: 0,
+        locale: const Locale('en'),
+        brightness: Brightness.light, run: () async {
+      _railPosition(tester).jumpTo(16);
+      await tester.pump();
+      expect(tester.getBottomLeft(_square), const Offset(40, 28));
+      final title = AppLocalizations.of(tester.element(_square))!.familyTitle;
+      expect(tester.getSemantics(_square).label, title);
+      await tester.tap(_square);
+      await tester.pumpAndSettle();
+      expect(find.byType(KubusFamilyHeader), findsOneWidget);
+      expect(find.byType(KubusIslandPanel), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byType(KubusFamilyHeader), findsNothing);
+    });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets(
+      'compact rail scroll and resize leave panel placement independent',
+      (tester) async {
+    await withRail(tester,
+        size: const Size(1024, 250),
+        initialIndex: 0,
+        locale: const Locale('en'),
+        brightness: Brightness.light, run: () async {
+      _railPosition(tester).jumpTo(16);
+      await tester.pump();
+      await _rightClickPlace(tester, KubusPlace.map);
+      final panel = find.byType(KubusIslandPanel);
+      expect(tester.getRect(panel), const Rect.fromLTWH(40, 21, 280, 208));
+      tester.view.physicalSize = const Size(1024, 279);
+      await tester.pumpAndSettle();
+      expect(tester.getBottomLeft(_square), const Offset(40, 43));
+      expect(tester.getRect(panel), const Rect.fromLTWH(40, 21, 280, 237));
+      tester.view.physicalSize = const Size(1024, 280);
+      await tester.pumpAndSettle();
+      expect(_railPosition(tester).pixels, 0);
+      expect(tester.getRect(panel), const Rect.fromLTWH(40, 21, 280, 238));
+      tester.view.physicalSize = const Size(1024, 60);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(panel), const Rect.fromLTWH(40, 0, 280, 39));
+      await _expectPanelDestinationHitTestable(tester, KubusPlace.governance);
+      await _closeReachabilityPanel(tester);
+
+      tester.view.physicalSize = const Size(1024, 200);
+      await tester.pumpAndSettle();
+      _railPosition(tester).jumpTo(80);
+      await tester.pump();
+      expect(tester.getBottomLeft(_square).dy, -36);
+      await _rightClickPlace(tester, KubusPlace.home);
+      expect(tester.getRect(panel), const Rect.fromLTWH(40, 21, 280, 158));
+      expect(
+          tester.getSize(find.byKey(const Key('island_open_map'))).height, 40);
+      await _closeReachabilityPanel(tester);
+    });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
   for (final session in _reachabilitySessions) {
+    for (final height in _scrollHeights) {
+      testWidgets(
+          'compact rail right-click and Shift+F10 retain the tall ${session.name} set at $height',
+          (tester) => _testScrollingDestinations(tester, session, height),
+          variant: TargetPlatformVariant(<TargetPlatform>{
+            TargetPlatform.android,
+            TargetPlatform.windows,
+          }));
+    }
     testWidgets(
       'Round 5 tall destination set is reachable for ${session.name}',
       (tester) => _testTallDestinationSet(tester, session),
@@ -922,8 +1192,8 @@ void main() {
     for (final destination in KubusPlace.values) {
       for (final height in _omittedGroupHeights) {
         testWidgets(
-          'Round 5 ${session.name}: ${destination.name} at ${height.toInt()} px '
-          '(skip this single expectation if missing from the rail and open panel)',
+          '${session.name}: ${destination.name} remains reachable at '
+          '${height.toInt()} px if offered at 1440 x 900',
           (tester) => _testOmittedHeightDestination(
             tester,
             session: session,
