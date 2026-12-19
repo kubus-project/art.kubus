@@ -47,7 +47,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get homeFollowGuest =>
-      'Prijavi se za ogled objav in dogodkov oseb in prizorišč, ki jim slediš.';
+      'Sledi ljudem in prizoriščem, pa se njihove objave in dogodki zberejo tukaj.';
 
   @override
   String get homeExploreCommunity => 'Razišči skupnost';
@@ -62,9 +62,6 @@ class AppLocalizationsSl extends AppLocalizations {
   String get homeBoardFind => 'Poišči več';
 
   @override
-  String get homeBoardFollowing => 'Novosti računov, ki jim slediš';
-
-  @override
   String get institutionFollowVenue => 'Sledi prizorišču';
 
   @override
@@ -72,7 +69,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get homeFollowedVenueEventsError =>
-      'Dogodki prizorišč, ki jim slediš, trenutno niso na voljo.';
+      'Dogodkov na prizoriščih, ki jim slediš, ni bilo mogoče naložiti.';
 
   @override
   String get homeFollowsPartialNotice =>
@@ -113,7 +110,7 @@ class AppLocalizationsSl extends AppLocalizations {
   }
 
   @override
-  String get homeBoardNoEvents => 'V tej skupini ni dogodkov.';
+  String get homeBoardNoEvents => 'Za ta izbor ni dogodkov.';
 
   @override
   String get homeBoardLabs => 'Laboratorij na omrežju devnet';
@@ -14233,8 +14230,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Nobena objava se ne ujema z iskanjem.';
 
   @override
-  String get desktopCommunityEmptyFollowingTitle =>
-      'Ni objav ustvarjalcev, ki jim slediš';
+  String get desktopCommunityEmptyFollowingTitle => 'Tu še ni objav.';
 
   @override
   String get desktopCommunityEmptyFollowingBody =>

@@ -13,6 +13,7 @@ import '../../utils/user_profile_navigation.dart';
 import '../common/kubus_cube.dart';
 import '../common/kubus_pressable.dart';
 import 'home_flow.dart';
+import 'home_following_section.dart';
 import 'home_parts.dart';
 import 'package:provider/provider.dart';
 import '../../providers/saved_items_provider.dart';
@@ -267,7 +268,9 @@ class HomeFollow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final followedPosts = context.watch<HomeFollowingProvider?>()?.posts;
+    final following = context.watch<HomeFollowingProvider?>();
+    final followedPosts = following?.posts;
+    final showPanels = following?.isFollowingEnabled == true;
     final explore = HomeLink(l10n.homeExploreCommunity, more, ink: true);
     if (!data.signedIn) {
       return HomeChapter(
@@ -300,30 +303,47 @@ class HomeFollow extends StatelessWidget {
           ));
           if (people.length == 3) break;
         }
-        final message = snapshot.hasError
-            ? HomeMessage(l10n.commonSomethingWentWrong, retry: retryPeople)
-            : !snapshot.hasData
-                ? HomeMessage(l10n.commonLoading)
-                : rows.isEmpty
-                    ? HomeMessage(l10n.homeBoardFind, action: explore)
-                    : const SizedBox.shrink();
+        final notices = [
+          if (data.wallet.isEmpty) HomeMessage(l10n.homeFollowsPartialNotice),
+          if (snapshot.hasError)
+            HomeMessage(l10n.commonSomethingWentWrong, retry: retryPeople)
+          else if (!snapshot.hasData)
+            HomeMessage(l10n.commonLoading)
+          else if (rows.isEmpty)
+            HomeMessage(l10n.homeBoardFind, action: explore),
+        ];
+        final link = people.isNotEmpty
+            ? HomeLink(l10n.homeBoardFind, more, icon: KubusGlyph.add)
+            : snapshot.data?.hasMore == true
+                ? HomeLink(l10n.mapFilterAll, more)
+                : null;
+        // People notices belong with the stair. On a phone with a populated
+        // stair the walletless qualification follows the entries as a note.
+        final beside = showPanels && KubusGrid.of(context).isDesktop;
         return HomeChapter(
           l10n.homeBoardFollow,
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: KubusSpace.s21,
             children: [
-              if (data.wallet.isEmpty)
-                HomeMessage(l10n.homeFollowsPartialNotice),
-              if (message is! SizedBox) message,
+              if (!beside && people.isEmpty) ...notices,
+              if (showPanels) HomeFollowingSection(onOpenCommunity: more),
+              if (!beside && people.isNotEmpty) ...notices,
             ],
           ),
           stair: people,
-          columns: 6,
-          link: people.isNotEmpty
-              ? HomeLink(l10n.homeBoardFind, more, icon: KubusGlyph.add)
-              : snapshot.data?.hasMore == true
-                  ? HomeLink(l10n.mapFilterAll, more)
-                  : null,
+          columns: showPanels ? 8 : 6,
+          link: beside && notices.isNotEmpty
+              ? Padding(
+                  padding: EdgeInsets.only(
+                      top: link == null ? KubusSpace.s34 : homeNoSpacing),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: KubusSpace.s21,
+                    children: [if (link != null) link, ...notices],
+                  ),
+                )
+              : link,
         );
       },
     );

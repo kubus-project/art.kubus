@@ -19,6 +19,8 @@ import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/services/profile_package_mutation_tracker.dart';
 import 'package:art_kubus/widgets/institution/institution_follow_button.dart';
 import 'package:art_kubus/widgets/home/home_following_section.dart';
+import 'package:art_kubus/widgets/home/home_flow.dart';
+import 'package:art_kubus/widgets/home/home_stories.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -200,6 +202,15 @@ void main() {
     );
     FlutterError.onError = prior;
     expect(errors, isEmpty);
+    final sections = tester.widget<HomeFlow>(find.byType(HomeFlow)).sections;
+    expect(sections.where((item) => item.id == 'follow'), hasLength(1));
+    expect(sections.map((item) => item.id), isNot(contains('following')));
+    expect(
+        find.descendant(
+          of: find.byType(HomeFollow),
+          matching: find.byType(HomeFollowingSection),
+        ),
+        findsOneWidget);
     final following = tester
         .element(find.byType(HomeFollowingSection))
         .read<HomeFollowingProvider>();

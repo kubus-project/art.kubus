@@ -22,6 +22,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../helpers/secure_storage_absent.dart';
 import '../../support/account_session_fixture.dart';
+import '../../support/qa_font_loader.dart';
 
 const _postsPath = '/api/community/posts/following';
 const _eventsPath = '/api/institutions/following/events';
@@ -117,7 +118,7 @@ Future<void> _pumpHome(
                 HomeProgrammeChapter(stories, const [], () {}, (_) {},
                     now: DateTime.utc(2026, 12, 19, 10)),
                 HomeFeed(stories, () {}, () {}),
-                HomeFollowingSection(onOpenCommunity: () {}),
+                HomeFollow(stories, () {}, () {}),
               ],
             ),
           ),
@@ -161,16 +162,22 @@ void main() {
     provider = HomeFollowingProvider(api: api)..initialize();
   }
 
-  for (final width in [390.0, 1440.0]) {
+  for (final width in [320.0, 390.0, 1440.0]) {
     testWidgets('Following uses Home reading edges and visible type at $width',
         (tester) async {
+      await tester.runAsync(QaFontLoader.ensureLoaded);
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = Size(width, 900);
       addTearDown(tester.view.reset);
       api.setHttpClient(MockClient((request) async => _json({
             'success': true,
             if (request.url.path == _eventsPath)
-              'events': [_eventJson('venue', 'Open studio')]
+              'events': [
+                {
+                  ..._eventJson('venue', 'Open studio'),
+                  'startsAt': '${DateTime.now().year}-12-20T10:00:00Z'
+                },
+              ]
             else
               'data': [_postJson('print', 'Print')],
             'pagination': {'nextCursor': null},
@@ -184,26 +191,47 @@ void main() {
       final context = tester.element(section);
       final l = AppLocalizations.of(context)!;
       final grid = KubusGrid.forWidth(width);
-      final line = find.text(l.homeBoardFollowing);
-      final text = tester.widget<Text>(line);
-      expect(text.style?.color, KubusFamilyColors.light.ink);
+      final all =
+          find.descendant(of: section, matching: find.text(l.mapFilterAll));
+      final text = tester.widget<Text>(all);
+      expect(text.style?.color, KubusFamilyColors.light.active);
       expect(text.style?.fontSize, 15);
-      expect(tester.getTopLeft(line).dx, closeTo(grid.readingX, .01));
+      expect(tester.getTopLeft(section).dx, closeTo(grid.readingX, .01));
       final headings =
           find.descendant(of: section, matching: find.byType(HomeHeading));
       expect(headings, findsNWidgets(2));
       expect(tester.getTopLeft(headings.first).dx, closeTo(grid.readingX, .01));
       expect(tester.getTopLeft(headings.last).dx,
           closeTo(grid.isDesktop ? grid.x(8) : grid.readingX, .01));
+      expect(
+          find.descendant(of: headings.first, matching: all), findsOneWidget);
+      expect(
+          find.descendant(
+              of: headings.last,
+              matching: find.byKey(const ValueKey('following-event-period'))),
+          findsOneWidget);
+      expect(tester.getSize(headings.first).height, 44);
+      expect(tester.getSize(headings.last).height, 44);
+      final stair = find.descendant(
+          of: find.byType(HomeFollow), matching: find.text('Artist print'));
+      expect(
+          tester.getTopLeft(section).dy,
+          closeTo(
+              grid.isDesktop
+                  ? tester.getTopLeft(find.byType(HomeFollow)).dy
+                  : tester.getBottomLeft(stair.first).dy + KubusSpace.s34,
+              .01));
       final row = tester.widget<HomeRow>(
           find.descendant(of: section, matching: find.byType(HomeRow)));
       expect(row.programme?.day, '20');
+      expect(row.programme?.year, isNull);
       expect(row.programme?.detail, contains('Venue'));
       final caption = find.ancestor(
         of: find.text('Print'),
         matching: find.byType(InkWell),
       );
       expect(tester.getSize(caption.first).height, greaterThanOrEqualTo(44));
+      expect(tester.widget<Text>(find.text('Print')).maxLines, 2);
       expect(tester.takeException(), isNull);
     });
   }

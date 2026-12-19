@@ -6,11 +6,14 @@ import 'package:art_kubus/providers/home_following_provider.dart';
 import 'package:art_kubus/providers/main_tab_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/community/post_detail_screen.dart';
+import 'package:art_kubus/screens/desktop/community/desktop_user_profile_screen.dart'
+    as desktop;
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/screens/events/event_detail_screen.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/common/programme_cover_fallback.dart';
 import 'package:art_kubus/widgets/home/home_following_section.dart';
 import 'package:art_kubus/widgets/home/home_flow.dart';
@@ -118,6 +121,7 @@ void main() {
   Future<void> startProvider(
     WidgetTester tester, {
     String? eventCoverUrl,
+    bool withPicture = false,
     bool countListeners = false,
   }) async {
     api.setHttpClient(MockClient((request) async {
@@ -128,6 +132,8 @@ void main() {
             {
               'id': _postId,
               'content': 'Post navigation fixture',
+              if (withPicture)
+                'mediaUrls': ['https://fixture.invalid/post.png'],
               'createdAt': '2026-12-10T10:00:00Z',
               'author': {'userId': _account, 'displayName': 'Post author'},
             }
@@ -142,7 +148,7 @@ void main() {
             {
               'id': _eventId,
               'title': 'Event navigation fixture',
-              'startsAt': '2030-01-10T14:00:00Z',
+              'startsAt': '${DateTime.now().year + 1}-01-10T14:00:00Z',
               if (eventCoverUrl != null) 'coverUrl': eventCoverUrl,
               'timeZone': 'Europe/Ljubljana',
               'scheduleStatus': 'scheduled',
@@ -341,32 +347,75 @@ void main() {
       expect(photos, hasLength(1));
       expect(photos.single.url, coverUrl);
       expect(photos.single.programme, ProgrammeCoverKind.event);
+      expect(tester.getSize(find.byType(HomePhoto)), const Size.square(55));
+      if (coverUrl == null) {
+        expect(
+            find.byKey(const ValueKey(
+                'assets/programme_covers/event-small-light.svg')),
+            findsOneWidget);
+      }
+      expect(tester.widget<HomeRow>(find.byType(HomeRow)).programme?.year,
+          '${DateTime.now().year + 1}');
     });
   }
 
-  testWidgets('desktop Following card actions stay in the shell',
+  testWidgets(
+      'Home opens the author from portrait and name, the post elsewhere',
+      (tester) async {
+    await startProvider(tester, withPicture: true);
+    await tester.pumpWidget(providers(
+      HomeFollowingSection(onOpenCommunity: () {}),
+      desktop: true,
+    ));
+    final entry = find.byKey(const ValueKey('home_following_post_$_postId'));
+    expect(find.byType(CommunityPostCard), findsNothing);
+    for (final target in [
+      find.descendant(of: entry, matching: find.byType(HomeIdentityPortrait)),
+      find.text('Post author'),
+    ]) {
+      _pushedScreen = null;
+      await tester.tap(target);
+      expect((_pushedScreen! as desktop.UserProfileScreen).userId, _account);
+    }
+    final picture =
+        find.descendant(of: entry, matching: find.byType(HomePhoto));
+    expect(tester.getSize(picture), const Size.square(55));
+    for (final point in [
+      tester.getCenter(picture),
+      tester.getBottomRight(entry) - const Offset(2, 2),
+    ]) {
+      _pushedScreen = null;
+      await tester.tapAt(point);
+      final screen = _pushedScreen! as DesktopSubScreen;
+      expect((screen.child as PostDetailScreen).postId, _postId);
+      expect((screen.child as PostDetailScreen).initialAction, isNull);
+    }
+  });
+
+  testWidgets('desktop Following list card actions stay in the shell',
       (tester) async {
     await startProvider(tester);
     _pushedScreen = null;
-    final content = HomeFollowingContent(
-      posts: provider.posts,
-      events: provider.events,
-      onRetryPosts: () {},
-      onRetryEvents: () {},
-      onOpenCommunity: () {},
-    );
-    await tester.pumpWidget(providers(content, desktop: true));
-    final card =
-        tester.widget<CommunityPostCard>(find.byType(CommunityPostCard));
-    for (final (callback, action) in [
-      (card.onToggleLike, PostDetailInitialAction.like),
-      (card.onOpenComments, PostDetailInitialAction.comment),
-      (card.onRepost, PostDetailInitialAction.repost),
-      (card.onShare, PostDetailInitialAction.share),
-      (card.onToggleBookmark, PostDetailInitialAction.bookmark),
+    await tester.pumpWidget(providers(
+      DesktopSubScreen(
+        title: 'Following',
+        child: HomeFollowingListScreen(onOpenCommunity: () {}),
+      ),
+      desktop: true,
+    ));
+    for (final (glyph, action) in [
+      (KubusGlyph.like, PostDetailInitialAction.like),
+      (KubusGlyph.comment, PostDetailInitialAction.comment),
+      (KubusGlyph.repost, PostDetailInitialAction.repost),
+      (KubusGlyph.share, PostDetailInitialAction.share),
+      (KubusGlyph.save, PostDetailInitialAction.bookmark),
     ]) {
       _pushedScreen = null;
-      callback!();
+      await tester.tap(find.descendant(
+        of: find.byType(CommunityPostCard),
+        matching:
+            find.byWidgetPredicate((w) => w is KubusIcon && w.glyph == glyph),
+      ));
       expect(_pushedScreen, isA<DesktopSubScreen>(), reason: action.name);
       final child = (_pushedScreen! as DesktopSubScreen).child;
       expect(child, isA<PostDetailScreen>(), reason: action.name);
@@ -376,8 +425,7 @@ void main() {
         reason: 'post actions add shell subscreens without changing routes');
   });
 
-  testWidgets('phone View all opens the hosted Following list page',
-      (tester) async {
+  testWidgets('phone All opens the hosted Following list page', (tester) async {
     await startProvider(tester);
     final observer = _Observer();
     await tester.pumpWidget(
@@ -399,7 +447,7 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.text('View all'));
+    await tester.tap(find.text('All'));
     final context = tester.element(find.byType(HomeFollowingSection));
     expect(observer.latest!.builder(context), isA<HomeFollowingListScreen>());
     await tester.pumpAndSettle();
@@ -407,7 +455,7 @@ void main() {
     expect(find.text('Following'), findsOneWidget);
   });
 
-  testWidgets('desktop View all opens a shell hosted Following list',
+  testWidgets('desktop All opens a shell hosted Following list',
       (tester) async {
     await startProvider(tester);
     _pushedScreen = null;
@@ -416,14 +464,14 @@ void main() {
       HomeFollowingSection(onOpenCommunity: () {}),
       desktop: true,
     ));
-    await tester.tap(find.text('View all'));
+    await tester.tap(find.text('All'));
 
     expect(_pushedScreen, isA<DesktopSubScreen>());
     final subScreen = _pushedScreen! as DesktopSubScreen;
     expect(subScreen.title, 'Following');
     expect(subScreen.child, isA<HomeFollowingListScreen>());
     expect(_shellRoute, isNull,
-        reason: 'view all stacks through pushSubScreen without a new tab');
+        reason: 'All stacks through pushSubScreen without a new tab');
 
     await tester.pumpWidget(providers(
       DesktopSubScreen(title: subScreen.title, child: subScreen.child),
@@ -437,8 +485,7 @@ void main() {
 
   for (final desktop in [false, true]) {
     final form = desktop ? 'desktop' : 'phone';
-    testWidgets('$form View all closes when the account signs out',
-        (tester) async {
+    testWidgets('$form All closes when the account signs out', (tester) async {
       await startProvider(tester);
       final observer = _Observer();
       final child = Column(
@@ -452,8 +499,8 @@ void main() {
         desktop: desktop,
         observer: observer,
       ));
-      await tester.ensureVisible(find.text('View all'));
-      await tester.tap(find.text('View all'));
+      await tester.ensureVisible(find.text('All'));
+      await tester.tap(find.text('All'));
       await tester.pumpAndSettle();
       final listRoute = desktop ? null : observer.latest!;
       final listShellIdentity = desktop ? _shellIdentity : null;
@@ -522,13 +569,19 @@ void main() {
       expect(find.text(l10n.homeExploreCommunity), findsOneWidget);
       final chapter = tester.widget<HomeChapter>(find.byType(HomeChapter));
       expect(chapter.title, l10n.homeBoardFollow);
-      if (!desktop) expect(find.text(l10n.commonFollowing), findsNothing);
+      expect(find.text(l10n.userProfileFollowingStatLabel, findRichText: true),
+          findsNothing);
+      if (desktop) {
+        expect(find.byType(KubusBackSquare), findsOneWidget);
+      } else {
+        expect(tester.widget<AppBar>(find.byType(AppBar)).title, isNull);
+      }
       await tester.ensureVisible(find.text(l10n.homeExploreCommunity));
       await tester.tap(find.text(l10n.homeExploreCommunity));
       expect(communityOpens, 1);
     });
 
-    testWidgets('$form View all closes after ACCOUNT_INACTIVE', (tester) async {
+    testWidgets('$form All closes after ACCOUNT_INACTIVE', (tester) async {
       await startProvider(tester);
       final observer = _Observer();
       final child = Column(
@@ -542,8 +595,8 @@ void main() {
         desktop: desktop,
         observer: observer,
       ));
-      await tester.ensureVisible(find.text('View all'));
-      await tester.tap(find.text('View all'));
+      await tester.ensureVisible(find.text('All'));
+      await tester.tap(find.text('All'));
       await tester.pumpAndSettle();
       final listRoute = desktop ? null : observer.latest!;
       final listShellIdentity = desktop ? _shellIdentity : null;
@@ -672,8 +725,8 @@ void main() {
     await tester
         .pumpWidget(providers(home, desktop: false, observer: observer));
     final originContext = tester.element(find.text('Home origin'));
-    await tester.ensureVisible(find.text('View all'));
-    await tester.tap(find.text('View all'));
+    await tester.ensureVisible(find.text('All'));
+    await tester.tap(find.text('All'));
     await tester.pumpAndSettle();
     final listRoute = observer.latest!;
     final listContext = tester.element(find.byType(HomeFollowingListScreen));
@@ -716,8 +769,8 @@ void main() {
     );
     await tester
         .pumpWidget(providers(home, desktop: false, observer: observer));
-    await tester.ensureVisible(find.text('View all'));
-    await tester.tap(find.text('View all'));
+    await tester.ensureVisible(find.text('All'));
+    await tester.tap(find.text('All'));
     await tester.pumpAndSettle();
     await tester
         .tap(find.byKey(const ValueKey<String>('following-event-period')));
@@ -753,8 +806,8 @@ void main() {
     );
     await tester
         .pumpWidget(providers(home, desktop: false, observer: observer));
-    await tester.ensureVisible(find.text('View all'));
-    await tester.tap(find.text('View all'));
+    await tester.ensureVisible(find.text('All'));
+    await tester.tap(find.text('All'));
     await tester.pumpAndSettle();
     final listRoute = observer.latest!;
     final navigator = Navigator.of(
@@ -867,8 +920,8 @@ void main() {
     );
     await tester
         .pumpWidget(providers(home, desktop: false, observer: observer));
-    await tester.ensureVisible(find.text('View all'));
-    await tester.tap(find.text('View all'));
+    await tester.ensureVisible(find.text('All'));
+    await tester.tap(find.text('All'));
     await tester.pumpAndSettle();
     final listRoute = observer.latest!;
     var sawRejectedSession = false;

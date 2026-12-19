@@ -30,6 +30,19 @@ class _FollowingNavigatorObserver extends NavigatorObserver {
   }
 }
 
+class _ListProvider extends HomeFollowingProvider {
+  _ListProvider(this.post);
+  final CommunityPost post;
+
+  @override
+  HomeFollowingState<CommunityPost> get posts =>
+      HomeFollowingState(HomeFollowingStatus.ready, items: [post]);
+
+  @override
+  HomeFollowingState<FollowedInstitutionEventDto> get events =>
+      const HomeFollowingState(HomeFollowingStatus.empty);
+}
+
 void _noop() {}
 
 void main() {
@@ -72,7 +85,7 @@ void main() {
   }
 
   testWidgets(
-      'each Following post control opens its corresponding detail action',
+      'each Following list post control opens its corresponding detail action',
       (tester) async {
     SharedPreferences.setMockInitialValues({});
     final post = CommunityPost(
@@ -82,6 +95,8 @@ void main() {
     final observer = _FollowingNavigatorObserver();
     await tester.pumpWidget(MultiProvider(
       providers: [
+        ChangeNotifierProvider<HomeFollowingProvider>(
+            create: (_) => _ListProvider(post)),
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
         ChangeNotifierProvider(create: (_) => CommunitySubjectProvider()),
       ],
@@ -89,15 +104,7 @@ void main() {
         navigatorObservers: [observer],
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: Scaffold(
-            body: SingleChildScrollView(
-                child: HomeFollowingContent(
-          posts: HomeFollowingState(HomeFollowingStatus.ready, items: [post]),
-          events: const HomeFollowingState(HomeFollowingStatus.empty),
-          onRetryPosts: () {},
-          onRetryEvents: () {},
-          onOpenCommunity: () {},
-        ))),
+        home: const HomeFollowingListScreen(onOpenCommunity: _noop),
       ),
     ));
     await tester.pump();
@@ -266,7 +273,7 @@ void main() {
         ),
       ),
     ));
-    await tester.tap(find.text('View all'));
+    await tester.tap(find.text('All'));
     await tester.pumpAndSettle();
     expect(find.text('Following'), findsOneWidget);
     expect(find.textContaining('Gallery venue'), findsOneWidget);
