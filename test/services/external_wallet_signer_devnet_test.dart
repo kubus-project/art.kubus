@@ -208,7 +208,7 @@ void main() {
 
   test('Wallet Standard accounts are checked against their reported chains',
       () async {
-    final devnetState = walletStandardSolanaChainState([_devnetChainId]);
+    final devnetState = walletStandardSolanaChainState(['solana:devnet']);
     expect(devnetState, ExternalWalletTransactionChainState.devnet);
     final devnet = _BrowserConnector(devnetState);
     signer.replaceBrowserWalletService(devnet);
@@ -219,7 +219,7 @@ void main() {
     expect(await signer.signTransactionBase64('unsigned'), 'signed');
     expect(devnet.requests, ['sign']);
 
-    final mainnetState = walletStandardSolanaChainState([_mainnetChainId]);
+    final mainnetState = walletStandardSolanaChainState(['solana:mainnet']);
     expect(mainnetState, ExternalWalletTransactionChainState.otherChain);
     final mainnet = _BrowserConnector(mainnetState);
     signer.replaceBrowserWalletService(mainnet);
