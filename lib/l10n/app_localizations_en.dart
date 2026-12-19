@@ -50,10 +50,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Sign in to see posts and events from people and venues you follow.';
 
   @override
-  String get homeFollowEmpty =>
-      'No new posts or events from the people and venues you follow.';
-
-  @override
   String get homeExploreCommunity => 'Explore the community';
 
   @override
@@ -77,10 +73,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get homeFollowedVenueEventsError =>
       'Followed venue events are unavailable.';
-
-  @override
-  String get homeFollowedVenueEventsPartial =>
-      'Only part of your followed programme is shown.';
 
   @override
   String get homeFollowsPartialNotice =>

@@ -14,12 +14,14 @@ import '../../services/share/share_deep_link_parser.dart';
 import '../../services/share/share_types.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/share_deep_link_navigation.dart';
+import '../common/programme_cover_fallback.dart';
 import '../community/community_post_card.dart';
 import '../common/kubus_icon.dart';
 import '../inline_loading.dart';
 import '../common/kubus_square_title.dart';
 import '../glass_components.dart';
 import 'home_parts.dart';
+import 'home_flow.dart';
 
 /// Account-scoped posts and institution events shown on Home.
 class HomeFollowingSection extends StatelessWidget {
@@ -63,7 +65,7 @@ class HomeFollowingSection extends StatelessWidget {
 
 /// Full Following list. The phone owns its platform page head; on desktop the
 /// shell's DesktopSubScreen owns Back and the title strip.
-class HomeFollowingListScreen extends StatelessWidget {
+class HomeFollowingListScreen extends StatefulWidget {
   const HomeFollowingListScreen({
     super.key,
     required this.onOpenCommunity,
@@ -72,25 +74,97 @@ class HomeFollowingListScreen extends StatelessWidget {
   final VoidCallback onOpenCommunity;
 
   @override
+  State<HomeFollowingListScreen> createState() =>
+      _HomeFollowingListScreenState();
+}
+
+class _HomeFollowingListScreenState extends State<HomeFollowingListScreen> {
+  HomeFollowingProvider? _provider;
+  DesktopShellScope? _shellScope;
+  bool _hadAccount = false;
+  bool _dismissScheduled = false;
+  bool _showGuest = false;
+
+  bool _hasAccountState(HomeFollowingProvider provider) =>
+      provider.posts.status != HomeFollowingStatus.guest &&
+      provider.events.status != HomeFollowingStatus.guest;
+
+  bool _isGuestState(HomeFollowingProvider provider) =>
+      provider.isSessionRejected ||
+      (provider.posts.status == HomeFollowingStatus.guest &&
+          provider.events.status == HomeFollowingStatus.guest);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = context.read<HomeFollowingProvider>();
+    if (identical(next, _provider)) return;
+    _provider?.removeListener(_onFollowingChanged);
+    _provider = next;
+    _hadAccount = _hadAccount || _hasAccountState(next);
+    next.addListener(_onFollowingChanged);
+  }
+
+  void _onFollowingChanged() {
+    final provider = _provider;
+    if (provider == null) return;
+    if (!_isGuestState(provider)) {
+      _hadAccount = _hadAccount || _hasAccountState(provider);
+      return;
+    }
+    if (!_hadAccount || _dismissScheduled) return;
+    _dismissScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _dismissScheduled = false;
+      if (!mounted) return;
+      final shell = _shellScope;
+      if (shell?.canPop == true) {
+        shell!.popScreen();
+        return;
+      }
+      final navigator = Navigator.of(context);
+      if (navigator.canPop()) {
+        navigator.pop();
+        return;
+      }
+      setState(() => _showGuest = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _provider?.removeListener(_onFollowingChanged);
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final embedded = DesktopPagePresentation.maybeOf(context) != null;
+    _shellScope = DesktopShellScope.of(context);
     final body = SingleChildScrollView(
       padding: const EdgeInsets.all(KubusSpacing.lg),
       child: Consumer<HomeFollowingProvider>(
-        builder: (context, following, _) => _HomeFollowingContent(
-          posts: following.posts,
-          events: following.events,
-          onRetryPosts: following.loadMorePosts,
-          onRetryEvents: following.loadMoreEvents,
-          eventPeriod: following.eventPeriod,
-          onEventPeriod: following.selectEventPeriod,
-          onOpenCommunity: () {
-            if (!embedded) Navigator.of(context).pop();
-            onOpenCommunity();
-          },
-          showAll: true,
-        ),
+        builder: (context, following, _) {
+          if (_showGuest || _isGuestState(following)) {
+            return _HomeFollowingGuestChapter(
+              onOpenCommunity: widget.onOpenCommunity,
+            );
+          }
+          return _HomeFollowingContent(
+            posts: following.posts,
+            events: following.events,
+            onRetryPosts: following.loadMorePosts,
+            onRetryEvents: following.loadMoreEvents,
+            eventPeriod: following.eventPeriod,
+            onEventPeriod: following.selectEventPeriod,
+            onOpenCommunity: () {
+              if (!embedded) Navigator.of(context).pop();
+              widget.onOpenCommunity();
+            },
+            showAll: true,
+          );
+        },
       ),
     );
     if (embedded) return body;
@@ -101,11 +175,31 @@ class HomeFollowingListScreen extends StatelessWidget {
         elevation: 0,
         scrolledUnderElevation: 0,
         title: Text(
-          l10n.commonFollowing,
+          _showGuest || _provider != null && _isGuestState(_provider!)
+              ? l10n.homeBoardFollow
+              : l10n.commonFollowing,
           style: KubusTextStyles.mobileAppBarTitle,
         ),
       ),
       body: body,
+    );
+  }
+}
+
+class _HomeFollowingGuestChapter extends StatelessWidget {
+  const _HomeFollowingGuestChapter({required this.onOpenCommunity});
+
+  final VoidCallback onOpenCommunity;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return HomeChapter(
+      l10n.homeBoardFollow,
+      HomeMessage(
+        l10n.homeFollowGuest,
+        action: HomeLink(l10n.homeExploreCommunity, onOpenCommunity, ink: true),
+      ),
     );
   }
 }
@@ -283,9 +377,16 @@ class _PostsColumn extends StatelessWidget {
       );
       return;
     }
-    await Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => PostDetailScreen(post: post, initialAction: action),
-    ));
+    final page = PostDetailScreen(post: post, initialAction: action);
+    if (openInDesktopShell(
+      context,
+      title: AppLocalizations.of(context)!.commonPost,
+      child: page,
+    )) {
+      return;
+    }
+    await Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => page));
     if (context.mounted) {
       await context.read<HomeFollowingProvider?>()?.refresh();
     }
@@ -504,6 +605,11 @@ class _FollowedEventRow extends StatelessWidget {
         ),
         id: event.id,
         detail: detail,
+        photo: HomePhoto(
+          event.coverUrl,
+          recordId: event.id,
+          programme: ProgrammeCoverKind.event,
+        ),
         glyph: KubusGlyph.event,
       ),
       arrow: true,

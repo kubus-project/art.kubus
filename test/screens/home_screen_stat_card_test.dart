@@ -121,6 +121,27 @@ void main() {
       expect(opens, 1);
     });
   }
+  testWidgets('populated Follow chapter retains Find and opens Community',
+      (tester) async {
+    final api = BackendApiService();
+    api.setHttpClient(MockClient((_) async => http.Response(
+          jsonEncode({'success': true, 'data': <Object>[]}),
+          200,
+          headers: const {'content-type': 'application/json'},
+        )));
+    addTearDown(() => api.setHttpClient(createPlatformHttpClient()));
+    var opens = 0;
+    await tester.pumpWidget(
+      surface(HomeFollow(_Stories(api), () => opens++, () {})),
+    );
+    await tester.pumpAndSettle();
+
+    final l10n = AppLocalizations.of(tester.element(find.byType(HomeFollow)))!;
+    expect(find.text('Gallery'), findsOneWidget);
+    expect(find.text(l10n.homeBoardFind), findsOneWidget);
+    await tester.tap(find.text(l10n.homeBoardFind));
+    expect(opens, 1);
+  });
   testWidgets('walletless follow notice wraps at 320px and 2x in Home views',
       (tester) async {
     tester.view.physicalSize = const Size(640, 1400);

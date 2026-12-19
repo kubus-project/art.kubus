@@ -180,12 +180,6 @@ abstract class AppLocalizations {
   /// **'Sign in to see posts and events from people and venues you follow.'**
   String get homeFollowGuest;
 
-  /// No description provided for @homeFollowEmpty.
-  ///
-  /// In en, this message translates to:
-  /// **'No new posts or events from the people and venues you follow.'**
-  String get homeFollowEmpty;
-
   /// No description provided for @homeExploreCommunity.
   ///
   /// In en, this message translates to:
@@ -233,12 +227,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Followed venue events are unavailable.'**
   String get homeFollowedVenueEventsError;
-
-  /// No description provided for @homeFollowedVenueEventsPartial.
-  ///
-  /// In en, this message translates to:
-  /// **'Only part of your followed programme is shown.'**
-  String get homeFollowedVenueEventsPartial;
 
   /// No description provided for @homeFollowsPartialNotice.
   ///

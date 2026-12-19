@@ -336,7 +336,8 @@ void main() {
     expect(find.text(l10n.userProfileNoPostsTitle), findsOneWidget);
   });
 
-  testWidgets('a followed creator event stays once in the public programme',
+  testWidgets(
+      'a followed creator event appears exactly once on Home in the programme',
       (tester) async {
     api.setHttpClient(MockClient((request) async {
       if (request.url.path == _postsPath) {
@@ -395,7 +396,9 @@ void main() {
         find.descendant(
             of: find.byType(HomeProgramme),
             matching: find.text('Creator event')),
-        findsOneWidget);
+        findsOneWidget,
+        reason:
+            'R16 keeps followed creators’ events once in the public programme');
     expect(
         find.descendant(
             of: find.byType(HomeFollowingSection),

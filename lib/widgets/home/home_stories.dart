@@ -86,13 +86,19 @@ class HomeStories {
 
   Future<HomePage<KubusEvent>> _loadPublicEvents() async {
     final events = <KubusEvent>[];
+    final seenIds = <String>{};
     var offset = 0;
     for (var page = 0; page < homeStoriesMaximumPages; page++) {
       final raw = await _api.listEventsForHome(
         limit: homeStoriesPageSize,
         offset: offset,
       );
-      events.addAll(raw.map(KubusEvent.fromJson).where(homeScheduled));
+      for (final event in raw.map(KubusEvent.fromJson)) {
+        final id = event.id.trim();
+        if (id.isNotEmpty && homeScheduled(event) && seenIds.add(id)) {
+          events.add(event);
+        }
+      }
       if (raw.length < homeStoriesPageSize) {
         return (rows: events, hasMore: false);
       }
@@ -123,12 +129,18 @@ class HomeStories {
 
   Future<List<CommunityPost>> _loadPosts() async {
     final result = <CommunityPost>[];
+    final seenIds = <String>{};
     for (var page = 1; page <= homeStoriesMaximumPages; page++) {
       final rows = await _api.getCommunityPosts(
         page: page,
         limit: homeStoriesPageSize,
       );
-      result.addAll(rows);
+      for (final post in rows) {
+        final id = post.id.trim();
+        if (id.isNotEmpty && seenIds.add(id)) {
+          result.add(post);
+        }
+      }
       if (rows.length < homeStoriesPageSize) return result;
     }
     return result;
@@ -296,9 +308,11 @@ class HomeFollow extends StatelessWidget {
           ),
           stair: people,
           columns: 6,
-          link: snapshot.data?.hasMore == true
-              ? HomeLink(l10n.mapFilterAll, more)
-              : null,
+          link: people.isNotEmpty
+              ? HomeLink(l10n.homeBoardFind, more, icon: KubusGlyph.add)
+              : snapshot.data?.hasMore == true
+                  ? HomeLink(l10n.mapFilterAll, more)
+                  : null,
         );
       },
     );

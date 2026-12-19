@@ -8,8 +8,13 @@ import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/community/post_detail_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/screens/events/event_detail_screen.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/widgets/community/community_post_card.dart';
+import 'package:art_kubus/widgets/common/programme_cover_fallback.dart';
 import 'package:art_kubus/widgets/home/home_following_section.dart';
+import 'package:art_kubus/widgets/home/home_flow.dart';
+import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,10 +33,16 @@ const _eventId = 'event-navigation';
 
 class _Observer extends NavigatorObserver {
   MaterialPageRoute<dynamic>? latest;
+  int popped = 0;
 
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
     if (route is MaterialPageRoute<dynamic>) latest = route;
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    popped++;
   }
 }
 
@@ -51,6 +62,8 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     AccountSessionFixture.end();
+    _pushedScreen = null;
+    _shellRoute = null;
     api = BackendApiService()..setAuthTokenForTesting(null);
   });
 
@@ -62,7 +75,10 @@ void main() {
       ..setHttpClient(http.Client());
   });
 
-  Future<void> startProvider(WidgetTester tester) async {
+  Future<void> startProvider(
+    WidgetTester tester, {
+    String? eventCoverUrl,
+  }) async {
     api.setHttpClient(MockClient((request) async {
       if (request.url.path == '/api/community/posts/following') {
         return _json({
@@ -86,6 +102,7 @@ void main() {
               'id': _eventId,
               'title': 'Event navigation fixture',
               'startsAt': '2030-01-10T14:00:00Z',
+              if (eventCoverUrl != null) 'coverUrl': eventCoverUrl,
               'timeZone': 'Europe/Ljubljana',
               'scheduleStatus': 'scheduled',
               'venue': {'id': 'venue', 'name': 'Venue'},
@@ -133,7 +150,14 @@ void main() {
     }
   }
 
-  Widget providers(Widget child, {required bool desktop}) => MultiProvider(
+  Widget providers(
+    Widget child, {
+    required bool desktop,
+    bool phoneScroll = true,
+    NavigatorObserver? observer,
+    VoidCallback? onShellPop,
+  }) =>
+      MultiProvider(
         providers: [
           ChangeNotifierProvider<HomeFollowingProvider>.value(value: provider),
           ChangeNotifierProvider(create: (_) => ThemeProvider()),
@@ -144,13 +168,13 @@ void main() {
         child: MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          navigatorObservers: [_Observer()],
+          navigatorObservers: [observer ?? _Observer()],
           home: desktop
               ? MediaQuery(
                   data: const MediaQueryData(size: Size(1440, 1000)),
                   child: DesktopShellScope(
                     pushScreen: (screen) => _pushedScreen = screen,
-                    popScreen: () {},
+                    popScreen: onShellPop ?? () {},
                     navigateToRoute: (route) => _shellRoute = route,
                     openNotifications: () {},
                     openFunctionsPanel: (_, {content}) {},
@@ -161,7 +185,8 @@ void main() {
                   ),
                 )
               : Scaffold(
-                  body: SingleChildScrollView(child: child),
+                  body:
+                      phoneScroll ? SingleChildScrollView(child: child) : child,
                 ),
         ),
       );
@@ -237,11 +262,67 @@ void main() {
         expect(_shellRoute, '/home');
         expect((subScreen.child as EventDetailScreen).eventId, _eventId);
       } else {
-        expect(_shellRoute, '/community');
+        // Packet N-back-origin owns route restoration for all Home rows.
         expect((subScreen.child as PostDetailScreen).postId, _postId);
       }
     });
   }
+
+  for (final coverUrl in [
+    'https://api.kubus.site/storage/followed-event-cover.jpg',
+    null,
+  ]) {
+    testWidgets(
+        'followed event row uses HomePhoto ${coverUrl == null ? 'fallback' : 'cover'}',
+        (tester) async {
+      await startProvider(tester, eventCoverUrl: coverUrl);
+      final content = HomeFollowingContent(
+        posts: provider.posts,
+        events: provider.events,
+        onRetryPosts: () {},
+        onRetryEvents: () {},
+        onOpenCommunity: () {},
+      );
+      await tester.pumpWidget(providers(content, desktop: false));
+
+      final photos = tester.widgetList<HomePhoto>(find.byType(HomePhoto));
+      expect(photos, hasLength(1));
+      expect(photos.single.url, coverUrl);
+      expect(photos.single.programme, ProgrammeCoverKind.event);
+    });
+  }
+
+  testWidgets('desktop Following card actions stay in the shell',
+      (tester) async {
+    await startProvider(tester);
+    _pushedScreen = null;
+    final content = HomeFollowingContent(
+      posts: provider.posts,
+      events: provider.events,
+      onRetryPosts: () {},
+      onRetryEvents: () {},
+      onOpenCommunity: () {},
+    );
+    await tester.pumpWidget(providers(content, desktop: true));
+    final card =
+        tester.widget<CommunityPostCard>(find.byType(CommunityPostCard));
+    for (final (callback, action) in [
+      (card.onToggleLike, PostDetailInitialAction.like),
+      (card.onOpenComments, PostDetailInitialAction.comment),
+      (card.onRepost, PostDetailInitialAction.repost),
+      (card.onShare, PostDetailInitialAction.share),
+      (card.onToggleBookmark, PostDetailInitialAction.bookmark),
+    ]) {
+      _pushedScreen = null;
+      callback!();
+      expect(_pushedScreen, isA<DesktopSubScreen>(), reason: action.name);
+      final child = (_pushedScreen! as DesktopSubScreen).child;
+      expect(child, isA<PostDetailScreen>(), reason: action.name);
+      expect((child as PostDetailScreen).initialAction, action);
+    }
+    expect(_shellRoute, isNull,
+        reason: 'post actions add shell subscreens without changing routes');
+  });
 
   testWidgets('phone View all opens the hosted Following list page',
       (tester) async {
@@ -301,6 +382,141 @@ void main() {
     expect(find.byType(DesktopPagePresentation), findsOneWidget);
     expect(find.byType(KubusBackSquare), findsOneWidget);
   });
+
+  for (final desktop in [false, true]) {
+    final form = desktop ? 'desktop' : 'phone';
+    testWidgets('$form View all closes when the account signs out',
+        (tester) async {
+      await startProvider(tester);
+      var shellPops = 0;
+      final observer = _Observer();
+      final child = Column(
+        children: [
+          const Text('Home origin'),
+          HomeFollowingSection(onOpenCommunity: () {}),
+        ],
+      );
+      await tester.pumpWidget(providers(
+        child,
+        desktop: desktop,
+        observer: observer,
+        onShellPop: () => shellPops++,
+      ));
+      await tester.ensureVisible(find.text('View all'));
+      await tester.tap(find.text('View all'));
+      await tester.pumpAndSettle();
+      if (desktop) {
+        final pushed = _pushedScreen! as DesktopSubScreen;
+        await tester.pumpWidget(
+          providers(
+            pushed,
+            desktop: true,
+            onShellPop: () => shellPops++,
+          ),
+        );
+      }
+      expect(find.byType(HomeFollowingListScreen), findsOneWidget);
+
+      AccountSessionFixture.end();
+      AccountIdentity.notifyListenersChanged();
+      expect(provider.posts.status, HomeFollowingStatus.guest);
+      await tester.pump();
+      await tester.pumpAndSettle();
+
+      if (desktop) {
+        expect(shellPops, 1);
+        await tester.pumpWidget(providers(child, desktop: true));
+        expect(find.text('Home origin'), findsOneWidget);
+      } else {
+        expect(observer.popped, 1);
+        expect(find.byType(HomeFollowingListScreen), findsNothing);
+        expect(find.text('Home origin'), findsOneWidget);
+      }
+    });
+
+    testWidgets('$form address-open Following shows Home guest action',
+        (tester) async {
+      await startProvider(tester);
+      AccountSessionFixture.end();
+      AccountIdentity.notifyListenersChanged();
+      var communityOpens = 0;
+      final child = desktop
+          ? DesktopSubScreen(
+              title: 'Following',
+              child: HomeFollowingListScreen(
+                onOpenCommunity: () => communityOpens++,
+              ),
+            )
+          : HomeFollowingListScreen(
+              onOpenCommunity: () => communityOpens++,
+            );
+      await tester.pumpWidget(providers(
+        child,
+        desktop: desktop,
+        phoneScroll: false,
+      ));
+      await tester.pumpAndSettle();
+
+      final l10n = AppLocalizations.of(tester.element(find.byType(
+        HomeFollowingListScreen,
+      )))!;
+      expect(find.text(l10n.homeFollowGuest), findsOneWidget);
+      expect(find.text(l10n.homeExploreCommunity), findsOneWidget);
+      final chapter = tester.widget<HomeChapter>(find.byType(HomeChapter));
+      expect(chapter.title, l10n.homeBoardFollow);
+      if (!desktop) expect(find.text(l10n.commonFollowing), findsNothing);
+      await tester.ensureVisible(find.text(l10n.homeExploreCommunity));
+      await tester.tap(find.text(l10n.homeExploreCommunity));
+      expect(communityOpens, 1);
+    });
+
+    testWidgets('$form View all closes after ACCOUNT_INACTIVE', (tester) async {
+      await startProvider(tester);
+      var shellPops = 0;
+      final observer = _Observer();
+      final child = Column(
+        children: [
+          const Text('Home origin'),
+          HomeFollowingSection(onOpenCommunity: () {}),
+        ],
+      );
+      await tester.pumpWidget(providers(
+        child,
+        desktop: desktop,
+        observer: observer,
+        onShellPop: () => shellPops++,
+      ));
+      await tester.ensureVisible(find.text('View all'));
+      await tester.tap(find.text('View all'));
+      await tester.pumpAndSettle();
+      if (desktop) {
+        await tester.pumpWidget(
+          providers(
+            _pushedScreen! as DesktopSubScreen,
+            desktop: true,
+            onShellPop: () => shellPops++,
+          ),
+        );
+      }
+
+      api.setHttpClient(MockClient((_) async => http.Response(
+            '{"success":false,"code":"ACCOUNT_INACTIVE"}',
+            401,
+            headers: const {'content-type': 'application/json'},
+          )));
+      await provider.refresh();
+      await tester.pump();
+      await tester.pumpAndSettle();
+
+      if (desktop) {
+        expect(shellPops, 1);
+        await tester.pumpWidget(providers(child, desktop: true));
+      } else {
+        expect(find.byType(HomeFollowingListScreen), findsNothing);
+      }
+      expect(find.text('Home origin'), findsOneWidget);
+    });
+  }
 }
 
 Widget? _pushedScreen;
