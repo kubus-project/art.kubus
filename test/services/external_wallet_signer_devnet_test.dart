@@ -55,6 +55,12 @@ class _ModalConnector extends ChangeNotifier
   /// connector's memo, which answers a failed start the same way each time
   /// (the memo itself is tested directly below).
   Object? initializationError;
+
+  /// While set, every `initialize` waits for it, so a test can hold a start
+  /// open and queue other callers behind it.
+  Completer<void>? initializeGate;
+  int activeInitializeCalls = 0;
+  int maxActiveInitializeCalls = 0;
   int initializeCalls = 0;
   int modalBuilds = 0;
   int sessionEndedCallbackCalls = 0;
@@ -149,6 +155,18 @@ class _ModalConnector extends ChangeNotifier
     initializeCalls++;
     final error = initializationError;
     if (error != null) throw error;
+    final gate = initializeGate;
+    if (gate != null) {
+      activeInitializeCalls++;
+      if (activeInitializeCalls > maxActiveInitializeCalls) {
+        maxActiveInitializeCalls = activeInitializeCalls;
+      }
+      try {
+        await gate.future;
+      } finally {
+        activeInitializeCalls--;
+      }
+    }
     final storedContext = _initializedContext;
     if (storedContext == null || !storedContext.mounted) {
       modalBuilds++;
@@ -1237,6 +1255,60 @@ void main() {
       throwsA(same(failure)),
     );
     expect(reown.initializeCalls, callsBefore + 2);
+  });
+
+  testWidgets('callers queued behind one start reach the connector in turn',
+      (tester) async {
+    final reown = _ModalConnector(
+      approvedChainIds: <String>[_devnetChainId],
+      selectedChainId: _devnetChainId,
+    )
+      ..connected = false
+      .._packageSessionObject = null
+      ..initializeGate = Completer<void>();
+    signer.replaceModalConnectorForTesting(reown);
+    late BuildContext firstContext;
+    await tester.pumpWidget(
+      MaterialApp(
+        key: const ValueKey<String>('first-root'),
+        home: Builder(
+          builder: (value) {
+            firstContext = value;
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
+    );
+    final first = signer.initialize(firstContext);
+    await tester.pump();
+    expect(reown.initializeCalls, 1);
+
+    // The root navigator is replaced while the first start is still running;
+    // two callers from the new root queue behind it.
+    late BuildContext secondContext;
+    await tester.pumpWidget(
+      MaterialApp(
+        key: const ValueKey<String>('second-root'),
+        home: Builder(
+          builder: (value) {
+            secondContext = value;
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
+    );
+    final second = signer.initialize(secondContext);
+    final third = signer.initialize(secondContext);
+    await tester.pump();
+    expect(reown.initializeCalls, 1);
+
+    reown.initializeGate!.complete();
+    await Future.wait(<Future<void>>[first, second, third]);
+
+    // The second caller initializes for the new root; the third finds that
+    // done and never reaches the connector.
+    expect(reown.maxActiveInitializeCalls, 1);
+    expect(reown.initializeCalls, 2);
   });
 
   test('WalletConnect project IDs match the pinned format', () {
