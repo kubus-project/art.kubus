@@ -4,7 +4,7 @@ import 'package:art_kubus/widgets/search/kubus_search_result.dart';
 import 'package:art_kubus/widgets/home/home_updates.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/widgets/home/home_panels.dart';
-import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
+import 'package:art_kubus/widgets/navigation/kubus_upright_islands.dart';
 import 'package:art_kubus/widgets/home/home_programme.dart';
 import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/widgets/common/kubus_cube.dart';
@@ -48,19 +48,14 @@ class Preview extends StatelessWidget {
     final wide = KubusGrid.of(context).isDesktop;
     final updates = id == '20' || id == '139' || id.startsWith('updates');
     final selected = updates ? KubusPlace.community : KubusPlace.home;
-    Widget island(List<KubusPlace> places) => KubusIsland(
-            entries: [
-              for (final p in places)
-                KubusIslandEntry(
-                    place: p,
-                    label: p.label(l),
-                    selected: p == selected,
-                    unread: p == KubusPlace.community ? 2 : 0)
-            ],
-            onPressed: (_) {},
-            onOpen: noop,
-            semanticLabel: l.mobileNavSemanticLabel,
-            axis: wide ? Axis.vertical : Axis.horizontal);
+    List<KubusIslandEntry> entries(List<KubusPlace> places) => [
+          for (final p in places)
+            KubusIslandEntry(
+                place: p,
+                label: p.label(l),
+                selected: p == selected,
+                unread: p == KubusPlace.community ? 2 : 0)
+        ];
     Widget photo([int i = 0]) =>
         ColoredBox(color: i.isOdd ? c.photoAlt : c.photo);
     final header = HomeHeader(
@@ -420,27 +415,30 @@ class Preview extends StatelessWidget {
         backgroundColor: c.ground,
         body: Stack(children: [
           Positioned.fill(child: content()),
-          if (wide) ...[
+          if (wide)
             Positioned(
-                left: 40,
-                top: 40,
-                child: updates
-                    ? const KubusBackSquare(onPressed: noop)
-                    : const KubusFamilySquare()),
-            Positioned(
-                left: 40,
-                top: updates ? 144 : 165,
-                child: Column(spacing: 21, children: [
-                  island(KubusPlace.main.toList()),
-                  island(KubusPlace.beside.toList())
-                ]))
-          ],
+                left: KubusIslandMetrics.uprightRailLeft(
+                    MediaQuery.sizeOf(context).width),
+                top: 0,
+                bottom: 0,
+                width: KubusIslandMetrics.thickness,
+                child: KubusUprightIslandLayout(
+                    entries:
+                        entries([...KubusPlace.main, ...KubusPlace.beside]),
+                    onPressed: (_) {},
+                    onOpen: noop,
+                    onBack: updates ? noop : null)),
           if (!wide)
             Positioned(
                 left: 8,
                 right: 8,
                 bottom: 21,
-                child: Center(child: island(KubusPlace.main.toList()))),
+                child: Center(
+                    child: KubusIsland(
+                        entries: entries(KubusPlace.main),
+                        onPressed: (_) {},
+                        onOpen: noop,
+                        semanticLabel: l.mobileNavSemanticLabel))),
         ]));
   }
 }
