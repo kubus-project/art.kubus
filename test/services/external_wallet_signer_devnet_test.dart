@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:art_kubus/services/browser_solana_wallet_service.dart';
 import 'package:art_kubus/services/external_wallet_chain_state.dart';
+import 'package:art_kubus/services/external_wallet_initialization.dart';
 import 'package:art_kubus/services/external_wallet_modal_connector.dart';
 import 'package:art_kubus/services/external_wallet_signer_service.dart';
 import 'package:art_kubus/config/api_keys.dart';
@@ -52,8 +53,6 @@ class _ModalConnector extends ChangeNotifier
   int initializeCalls = 0;
   int modalBuilds = 0;
   int sessionEndedCallbackCalls = 0;
-  bool failNextInitialization = false;
-  StateError? _initializationFailure;
   int openModalCalls = 0;
   BuildContext? lastContext;
   BuildContext? _initializedContext;
@@ -143,9 +142,6 @@ class _ModalConnector extends ChangeNotifier
     ExternalWalletModalCallbacks callbacks,
   ) async {
     initializeCalls++;
-    final failure = _initializationFailure;
-    if (failure != null) throw failure;
-
     final storedContext = _initializedContext;
     if (storedContext == null || !storedContext.mounted) {
       modalBuilds++;
@@ -165,13 +161,6 @@ class _ModalConnector extends ChangeNotifier
       _packageSessionObject = null;
       clearOnNextInitialize = false;
       notifyListeners();
-    }
-    if (failNextInitialization) {
-      failNextInitialization = false;
-      _initializationFailure = StateError(
-        'External wallet initialization failed; restart the app to retry.',
-      );
-      throw _initializationFailure!;
     }
   }
 
@@ -1188,41 +1177,49 @@ void main() {
     expect(reown.modalBuilds, 1);
   });
 
-  testWidgets('failed modal init reuses the same failure without rebuilding',
-      (tester) async {
-    final reown = _ModalConnector(
-      approvedChainIds: <String>[_devnetChainId],
-      selectedChainId: _devnetChainId,
-    )
-      ..connected = false
-      .._packageSessionObject = null
-      ..failNextInitialization = true;
-    signer.replaceModalConnectorForTesting(reown);
-    late BuildContext context;
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Builder(
-          builder: (value) {
-            context = value;
-            return const SizedBox.shrink();
-          },
-        ),
-      ),
+  test('WalletConnect project IDs match the pinned format', () {
+    expect(isValidWalletConnectProjectId('0123456789abcdefABCDEF0123456789'),
+        isTrue);
+    expect(isValidWalletConnectProjectId('0123456789abcdefABCDEF012345678'),
+        isFalse);
+    expect(isValidWalletConnectProjectId('0123456789abcdefABCDEF012345678g'),
+        isFalse);
+    expect(isValidWalletConnectProjectId(''), isFalse);
+  });
+
+  test('production initialization memo reuses a failed build result', () async {
+    final memo = ExternalWalletInitializationMemo();
+    final failure = StateError(
+      'External wallet initialization failed; restart the app to retry.',
     );
+    var builds = 0;
 
-    Object? firstFailure;
-    try {
-      await signer.initialize(context);
-    } catch (error) {
-      firstFailure = error;
-    }
-    expect(firstFailure, isA<StateError>());
-    expect((firstFailure as StateError).message,
-        'External wallet initialization failed; restart the app to retry.');
+    final first = memo.run(() async {
+      builds++;
+      throw failure;
+    });
+    await expectLater(first, throwsA(same(failure)));
 
-    await expectLater(signer.initialize(context), throwsA(same(firstFailure)));
-    expect(reown.initializeCalls, 2);
-    expect(reown.modalBuilds, 1);
+    final second = memo.run(() async {
+      builds++;
+    });
+    await expectLater(second, throwsA(same(failure)));
+    expect(builds, 1);
+  });
+
+  test('production initialization memo releases a successful modal', () async {
+    final memo = ExternalWalletInitializationMemo();
+    var builds = 0;
+
+    await memo.run(() async {
+      builds++;
+    });
+    memo.releaseSuccessfulModal();
+    await memo.run(() async {
+      builds++;
+    });
+
+    expect(builds, 2);
   });
 
   testWidgets('adopting a waiting connection notifies listeners once',
