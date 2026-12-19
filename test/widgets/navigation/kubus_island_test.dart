@@ -400,19 +400,34 @@ void main() {
   group('on desktop', () {
     const size = Size(1440, 900);
 
-    testWidgets('upright names take their minimum height from the board',
-        (tester) async {
-      for (final (place, length) in const [
-        (KubusPlace.map, 92),
-        (KubusPlace.home, 101),
-        (KubusPlace.community, 144),
-        (KubusPlace.profile, 110),
-      ]) {
-        await pumpWithIsland(tester, desktop(selected: {place}),
-            size: size, profile: signedInProfile(accountId: 'user-a'));
-        expect(tester.getSize(cell(place)).height, length);
-      }
-    });
+    for (final locale in const [Locale('en'), Locale('sl')]) {
+      testWidgets(
+          'one upright name slot fits the longest label at scale in $locale',
+          (tester) async {
+        final profile = signedInProfile(accountId: 'user-a');
+        final pressed = <KubusPlace>[];
+        double? reserved;
+        var longest = 0.0;
+        for (final place in KubusPlace.main) {
+          await pumpWithIsland(
+              tester, desktop(selected: {place}, onPressed: pressed.add),
+              size: size, profile: profile, locale: locale, textScale: 2);
+          expect(tester.getSize(cell(place)), const Size.square(48));
+          final plate = find.byType(KubusIsland).first;
+          final label = find.descendant(of: plate, matching: find.byType(Text));
+          final width = tester.getSize(label).width;
+          if (width > longest) longest = width;
+          final slot = tester.getBottomLeft(plate).dy -
+              4 -
+              tester.getBottomLeft(cell(KubusPlace.profile)).dy;
+          reserved ??= slot;
+          expect(slot, reserved);
+          await tester.tap(label);
+        }
+        expect(reserved, longest.ceilToDouble() + 2 * 13);
+        expect(pressed, KubusPlace.main);
+      });
+    }
 
     testWidgets('long handle wraps below Profile and stays in the spoken name',
         (tester) async {

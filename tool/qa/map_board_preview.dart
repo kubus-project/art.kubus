@@ -6,10 +6,9 @@ import 'package:art_kubus/widgets/map_marker_style_config.dart';
 import 'package:art_kubus/widgets/map/map_cluster_stack.dart';
 import 'package:art_kubus/widgets/map/map_world_chrome.dart';
 import 'package:art_kubus/widgets/map/panels/marker_composer.dart';
-import 'package:art_kubus/widgets/common/kubus_icon.dart';
 // Standalone visual fixture. No renderer, API initialization or network data.
 import 'package:art_kubus/widgets/map/map_desktop_chrome.dart';
-import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
+import 'package:art_kubus/widgets/navigation/kubus_upright_islands.dart';
 import 'package:flutter/material.dart';
 import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/widgets/common/kubus_marker_overlay_card.dart';
@@ -192,57 +191,34 @@ Widget mapBoardApp() => MaterialApp(
 Widget previewDesktop(BuildContext context) {
   final l = AppLocalizations.of(context)!;
   final frame = MapDesktopFrame(MediaQuery.sizeOf(context).width, 125);
-  Widget rail(List<KubusPlace> places, bool selected) => KubusIsland(
-          axis: Axis.vertical,
-          showName: selected,
-          semanticLabel: l.mapNearbyArtTitle,
-          onPressed: (_) {},
-          onOpen: noop,
-          entries: [
-            for (final p in places)
-              KubusIslandEntry(
-                  place: p,
-                  label: p.label(l),
-                  selected: p == KubusPlace.map,
-                  unread: p == KubusPlace.community || p == KubusPlace.invites
-                      ? 1
-                      : 0)
-          ]);
   return Scaffold(
       backgroundColor: KubusFamilyColors.of(context).ground,
       body: Stack(children: [
         if (board == 82)
           Positioned.fill(child: sampleWorld(context, desktop: true)),
-        if (board == 113) ...[
+        if (board == 113)
           const Positioned(
               left: 134, right: 0, top: 0, bottom: 0, child: SampleMarker()),
-          Positioned(
-              left: 40,
-              top: 40,
-              child: KubusOffsetBlock(
-                  child: MapSquare(l.commonBack, KubusGlyph.back, noop)))
-        ] else
-          const Positioned(
-              left: 40,
-              top: 40,
-              child:
-                  SizedBox.square(dimension: 48, child: KubusFamilySquare())),
         Positioned(
-            left: 40,
+            left: KubusIslandMetrics.uprightRailLeft(
+                MediaQuery.sizeOf(context).width),
             top: 0,
             bottom: 0,
-            child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                spacing: 21,
-                children: [
-                  rail(KubusPlace.values.take(5).toList(), true),
-                  rail([
-                    KubusPlace.notifications,
-                    KubusPlace.invites,
-                    KubusPlace.saved,
-                    KubusPlace.settings,
-                    KubusPlace.wallet
-                  ], false)
+            width: KubusIslandMetrics.thickness,
+            child: KubusUprightIslandLayout(
+                onPressed: (_) {},
+                onOpen: noop,
+                onBack: board == 113 ? noop : null,
+                entries: [
+                  for (final p in [...KubusPlace.main, ...KubusPlace.beside])
+                    KubusIslandEntry(
+                        place: p,
+                        label: p.label(l),
+                        selected: p == KubusPlace.map,
+                        unread:
+                            p == KubusPlace.community || p == KubusPlace.invites
+                                ? 1
+                                : 0)
                 ])),
         if (board != 113) ...[
           MapDesktopHeader(
