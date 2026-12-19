@@ -47,11 +47,13 @@ class HomeFollowingProvider extends ChangeNotifier {
   int _communityVersion = 0;
   bool _wasForeground = true;
   bool _refreshQueued = false;
+  int _refreshCount = 0;
   int _followingRevision = 0;
   bool _sessionRejected = false;
 
   HomeFollowingState<CommunityPost> get posts => _posts.state;
   HomeFollowingState<FollowedInstitutionEventDto> get events => _events.state;
+  int get refreshCount => _refreshCount;
   HomeFollowingEventPeriod get eventPeriod => _eventPeriod;
   bool get isFollowingEnabled => _followingEnabled;
   bool get isEventsEnabled => _eventsEnabled;
@@ -127,6 +129,7 @@ class HomeFollowingProvider extends ChangeNotifier {
 
   /// Invalidate both cursors after a confirmed change to the set of follows.
   Future<void> refresh() async {
+    _refreshCount++;
     _sessionRejected = false;
     if (!_followingEnabled) {
       _posts.reset(HomeFollowingStatus.hidden);

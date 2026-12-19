@@ -321,13 +321,18 @@ class HomeFollow extends StatelessWidget {
         final invite = peopleReadEmpty &&
             !panelsHaveItems &&
             snapshot.data?.hasMore != true;
-        final link = people.isNotEmpty
-            ? HomeLink(l10n.homeBoardFind, more, icon: KubusGlyph.add)
-            : snapshot.data?.hasMore == true
-                ? HomeLink(l10n.mapFilterAll, more)
-                : peopleReadEmpty && panelsHaveItems
-                    ? HomeLink(l10n.homeBoardFind, more, icon: KubusGlyph.add)
-                    : null;
+        // A failed people read is answered by Retry, even if feed rows could
+        // otherwise fill the walletless stair.
+        final link = snapshot.hasError
+            ? null
+            : people.isNotEmpty
+                ? HomeLink(l10n.homeBoardFind, more, icon: KubusGlyph.add)
+                : snapshot.data?.hasMore == true
+                    ? HomeLink(l10n.mapFilterAll, more)
+                    : peopleReadEmpty && panelsHaveItems
+                        ? HomeLink(l10n.homeBoardFind, more,
+                            icon: KubusGlyph.add)
+                        : null;
         final notices = [
           if (data.wallet.isEmpty) HomeMessage(l10n.homeFollowsPartialNotice),
           if (snapshot.hasError)
@@ -340,7 +345,7 @@ class HomeFollow extends StatelessWidget {
         ];
         // One way into Community per chapter: the panels' empty messages carry
         // the link only when the chapter offers none of its own.
-        final panelsInvite = snapshot.hasError && link == null;
+        final panelsInvite = snapshot.hasError;
         // People notices belong with the stair. On a phone with a populated
         // stair the walletless qualification follows the entries as a note.
         final beside = showPanels && KubusGrid.of(context).isDesktop;
