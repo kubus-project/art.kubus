@@ -12,6 +12,8 @@
   "homeNearFailed": "Umetnin v bližini ni bilo mogoče naložiti.",
   "homeNearEmpty": "V krogu 5 km ni javno dostopnih umetnin. Na zemljevidu so tudi prizorišča in dogodki.",
   "homeFollowGuest": "Sledi ljudem in prizoriščem, pa se njihove objave in dogodki zberejo tukaj.",
+  "homeFollowRepostOf": "Ponovna objava: {name}",
+  "homeFollowRepost": "Ponovna objava",
   "homeExploreCommunity": "Razišči skupnost",
   "homeBoardFollow": "Sledim",
   "homeBoardOnMap": "Na zemljevidu",

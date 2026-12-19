@@ -67,7 +67,11 @@ class CommunityPostCard extends StatelessWidget {
     this.leadingAuthorAction,
     this.inlineComments,
     this.pinnedSurfaceName,
-  });
+  }) : assert(
+          !homePanel || onMoreOptions == null,
+          'The flat Home card has no more-options control; '
+          'homePanel: true cannot carry onMoreOptions.',
+        );
 
   final CommunityPost post;
   final Color accentColor;

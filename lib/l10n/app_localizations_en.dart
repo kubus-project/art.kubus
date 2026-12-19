@@ -50,6 +50,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Follow people and venues, and their posts and events gather here.';
 
   @override
+  String homeFollowRepostOf(String name) {
+    return 'Repost: $name';
+  }
+
+  @override
+  String get homeFollowRepost => 'Repost';
+
+  @override
   String get homeExploreCommunity => 'Explore the community';
 
   @override

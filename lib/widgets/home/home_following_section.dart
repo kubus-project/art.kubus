@@ -28,19 +28,47 @@ import 'home_parts.dart';
 
 /// Account-scoped posts and institution events shown on Home.
 class HomeFollowingSection extends StatelessWidget {
-  const HomeFollowingSection({super.key, required this.onOpenCommunity});
+  const HomeFollowingSection({
+    super.key,
+    required this.onOpenCommunity,
+    this.panelInvites = true,
+  });
 
   final VoidCallback onOpenCommunity;
+
+  /// Whether an empty panel may carry the "Explore the community" link. The
+  /// chapter that holds the section passes false when it already offers a way
+  /// into Community of its own.
+  final bool panelInvites;
+
+  /// Whether the section draws anything for these states. The chapter asks
+  /// this before it spaces the section into its column, so a section that
+  /// draws nothing leaves no gap.
+  static bool drawsAnything({
+    required bool enabled,
+    required HomeFollowingState<CommunityPost> posts,
+    required HomeFollowingState<FollowedInstitutionEventDto> events,
+  }) {
+    if (!enabled) return false;
+    if (posts.status == HomeFollowingStatus.guest &&
+        events.status == HomeFollowingStatus.guest) {
+      return false;
+    }
+    return _isVisible(posts.status) || _isVisible(events.status);
+  }
 
   @override
   Widget build(BuildContext context) => Consumer<HomeFollowingProvider>(
         builder: (context, following, _) {
-          if (!following.isFollowingEnabled ||
-              (following.posts.status == HomeFollowingStatus.guest &&
-                  following.events.status == HomeFollowingStatus.guest)) {
+          if (!drawsAnything(
+            enabled: following.isFollowingEnabled,
+            posts: following.posts,
+            events: following.events,
+          )) {
             return const SizedBox.shrink();
           }
           return _HomeFollowingContent(
+            panelInvites: panelInvites,
             posts: following.posts,
             events: following.events,
             onRetryPosts: following.loadMorePosts,
@@ -66,6 +94,9 @@ class HomeFollowingSection extends StatelessWidget {
         },
       );
 }
+
+bool _isVisible(HomeFollowingStatus status) =>
+    status != HomeFollowingStatus.hidden && status != HomeFollowingStatus.guest;
 
 bool _isGuestState(HomeFollowingProvider provider) =>
     provider.isSessionRejected ||
@@ -326,6 +357,7 @@ class _HomeFollowingContent extends StatelessWidget {
     this.eventPeriod = HomeFollowingEventPeriod.thisWeek,
     this.onEventPeriod,
     this.showAll = false,
+    this.panelInvites = true,
   });
 
   final HomeFollowingState<CommunityPost> posts;
@@ -337,27 +369,25 @@ class _HomeFollowingContent extends StatelessWidget {
   final HomeFollowingEventPeriod eventPeriod;
   final ValueChanged<HomeFollowingEventPeriod>? onEventPeriod;
   final bool showAll;
+  final bool panelInvites;
 
   @override
   Widget build(BuildContext context) {
-    bool visible(HomeFollowingStatus status) =>
-        status != HomeFollowingStatus.hidden &&
-        status != HomeFollowingStatus.guest;
-    final hasPosts = visible(posts.status);
-    final hasEvents = visible(events.status);
+    final hasPosts = _isVisible(posts.status);
+    final hasEvents = _isVisible(events.status);
     if (!hasPosts && !hasEvents) return const SizedBox.shrink();
 
+    final postsEmpty = hasPosts && posts.status == HomeFollowingStatus.empty;
+    final eventsEmpty = hasEvents && events.status == HomeFollowingStatus.empty;
     final openList =
         posts.items.isNotEmpty || events.items.isNotEmpty ? onViewAll : null;
     final postsColumn = _PostsColumn(
       onViewAll: openList,
       state: posts,
       onRetry: onRetryPosts,
-      // When both panels are empty the stair already invites discovery.
-      // The standalone list still needs its own way into Community.
-      onOpenCommunity: !showAll && events.status == HomeFollowingStatus.empty
-          ? null
-          : onOpenCommunity,
+      // At most one panel carries the way into Community: the first shown
+      // panel that is empty.
+      onOpenCommunity: panelInvites && postsEmpty ? onOpenCommunity : null,
       showAll: showAll,
     );
     final eventsColumn = _EventsColumn(
@@ -365,7 +395,7 @@ class _HomeFollowingContent extends StatelessWidget {
       state: events,
       onRetry: onRetryEvents,
       onOpenCommunity:
-          posts.status == HomeFollowingStatus.empty ? null : onOpenCommunity,
+          panelInvites && !postsEmpty && eventsEmpty ? onOpenCommunity : null,
       period: eventPeriod,
       onPeriod: onEventPeriod,
       showAll: showAll,
@@ -417,6 +447,17 @@ class _PostsColumn extends StatelessWidget {
     }
   }
 
+  /// Opens a post from a Home entry. On the phone the returned future
+  /// completes when the post page pops, so the counts are read again once. The
+  /// desktop shell completes at push time and keeps the page beside Home.
+  Future<void> _openEntry(BuildContext context, CommunityPost post) async {
+    final provider = context.read<HomeFollowingProvider?>();
+    final inShell = DesktopShellScope.of(context) != null;
+    await _openPost(context, post);
+    if (inShell || !context.mounted) return;
+    await provider?.refresh();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -463,7 +504,7 @@ class _PostsColumn extends StatelessWidget {
                 _PostEntry(
                   key: ValueKey('home_following_post_${post.id}'),
                   post: post,
-                  open: () => _openPost(context, post),
+                  open: () => _openEntry(context, post),
                 )
               else
                 CommunityPostCard(
@@ -494,6 +535,17 @@ class _PostsColumn extends StatelessWidget {
   }
 }
 
+/// A label the reader can use: the placeholders a post carries when its author
+/// is unknown are not names.
+String? _usableAuthorLabel(CommunityPost post) {
+  final label = post.authorIdentityData.label.trim();
+  final lower = label.toLowerCase();
+  if (label.isEmpty || lower == 'unknown author' || lower == 'unknown artist') {
+    return null;
+  }
+  return label;
+}
+
 class _PostEntry extends StatelessWidget {
   const _PostEntry({super.key, required this.post, required this.open});
   final CommunityPost post;
@@ -501,9 +553,39 @@ class _PostEntry extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
     final identity = post.authorIdentityData;
-    final preview = communityPostPreviewImageUrl(post);
+    final original = post.postType == 'repost' ? post.originalPost : null;
+    final originalLabel =
+        original == null ? null : _usableAuthorLabel(original);
+    final repostLine = original == null
+        ? null
+        : originalLabel == null
+            ? l10n.homeFollowRepost
+            : l10n.homeFollowRepostOf(originalLabel);
+    // The reposter's own words when they wrote any, otherwise the original's.
+    final ownWords = post.content.trim();
+    final words = ownWords.isNotEmpty ? post.content : original?.content ?? '';
+    final hasWords = words.trim().isNotEmpty;
+    final preview = communityPostPreviewImageUrl(post) ??
+        (original == null ? null : communityPostPreviewImageUrl(original));
+    final hasCounts =
+        post.likeCount > 0 || post.commentCount > 0 || post.shareCount > 0;
+    final counts = [
+      if (post.likeCount > 0) l10n.communityPostLikesCount(post.likeCount),
+      if (post.commentCount > 0) l10n.commonCommentsCount(post.commentCount),
+      if (post.shareCount > 0) l10n.communityPostRepostsCount(post.shareCount),
+    ];
+    // The post target is named by its author first, then the words, then the
+    // counts; a repost adds its line.
+    final targetLabel = [
+      identity.label,
+      if (repostLine != null) repostLine,
+      hasWords ? words.trim() : l10n.commonPost,
+      ...counts,
+    ].join(', ');
+    final routable = identity.canOpenProfile;
     final author = Row(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -518,47 +600,57 @@ class _PostEntry extends StatelessWidget {
           Flexible(
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(identity.label, style: type.rowTitle),
+              Text(identity.label,
+                  style: type.rowTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis),
               Text(CommunityPostCard.age(context, post), style: type.small),
             ]),
           ),
         ]);
     return KubusFlatTap.around(
       onTap: open,
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: KubusSpace.s8,
-            children: [
-              if (identity.canOpenProfile)
-                KubusFlatTap(
-                  onTap: () => openProfileIdentity(context, identity),
-                  child: author,
-                )
-              else
-                author,
-              if (post.content.trim().isNotEmpty)
-                Text(post.content,
-                    style: type.body,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis)
-              else
-                Semantics(
-                    label: AppLocalizations.of(context)!.commonPost,
-                    child: const SizedBox.shrink()),
-              if (post.likeCount > 0 ||
-                  post.commentCount > 0 ||
-                  post.shareCount > 0)
-                CommunityPostCard.counts(post),
-            ],
+      child: Semantics(
+        label: targetLabel,
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: KubusSpace.s8,
+              children: [
+                if (routable)
+                  KubusFlatTap(
+                    onTap: () => openProfileIdentity(context, identity),
+                    child: author,
+                  )
+                else
+                  ExcludeSemantics(child: author),
+                if (repostLine != null)
+                  ExcludeSemantics(
+                    child: Text(repostLine,
+                        style: type.small,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis),
+                  ),
+                if (hasWords)
+                  ExcludeSemantics(
+                    child: Text(words,
+                        style: type.body,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis),
+                  ),
+                if (hasCounts)
+                  ExcludeSemantics(child: CommunityPostCard.counts(post)),
+              ],
+            ),
           ),
-        ),
-        if (preview != null) ...[
-          const SizedBox(width: KubusSpace.s13),
-          SizedBox.square(dimension: KubusSpace.s55, child: HomePhoto(preview)),
-        ],
-      ]),
+          if (preview != null) ...[
+            const SizedBox(width: KubusSpace.s13),
+            SizedBox.square(
+                dimension: KubusSpace.s55, child: HomePhoto(preview)),
+          ],
+        ]),
+      ),
     );
   }
 }

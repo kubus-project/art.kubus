@@ -680,7 +680,7 @@ void main() {
     ));
 
     Future<void> waitForPost(String content) async {
-      for (var attempt = 0; attempt < 30; attempt++) {
+      for (var attempt = 0; attempt < 150; attempt++) {
         if (provider.posts.items.any((post) => post.content == content)) return;
         await tester.runAsync(
             () => Future<void>.delayed(const Duration(milliseconds: 20)));

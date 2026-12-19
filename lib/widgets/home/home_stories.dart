@@ -271,6 +271,17 @@ class HomeFollow extends StatelessWidget {
     final following = context.watch<HomeFollowingProvider?>();
     final followedPosts = following?.posts;
     final showPanels = following?.isFollowingEnabled == true;
+    final drawsPanels = following != null &&
+        HomeFollowingSection.drawsAnything(
+          enabled: following.isFollowingEnabled,
+          posts: following.posts,
+          events: following.events,
+        );
+    final panelsShowLoading = drawsPanels &&
+        (following.posts.status == HomeFollowingStatus.loading ||
+            following.events.status == HomeFollowingStatus.loading);
+    final panelsHaveItems = following != null &&
+        (following.posts.items.isNotEmpty || following.events.items.isNotEmpty);
     final explore = HomeLink(l10n.homeExploreCommunity, more, ink: true);
     if (!data.signedIn) {
       return HomeChapter(
@@ -303,33 +314,74 @@ class HomeFollow extends StatelessWidget {
           ));
           if (people.length == 3) break;
         }
-        final notices = [
-          if (data.wallet.isEmpty) HomeMessage(l10n.homeFollowsPartialNotice),
-          if (snapshot.hasError)
-            HomeMessage(l10n.commonSomethingWentWrong, retry: retryPeople)
-          else if (!snapshot.hasData)
-            HomeMessage(l10n.commonLoading)
-          else if (rows.isEmpty)
-            HomeMessage(l10n.homeFollowGuest, action: explore),
-        ];
+        final peopleReadEmpty = snapshot.hasData && rows.isEmpty;
+        // A person who follows only venues (or a feed that disagrees with the
+        // people read) has entries below: the invitation sentence would stand
+        // above the very posts and events it says will come.
+        final invite = peopleReadEmpty &&
+            !panelsHaveItems &&
+            snapshot.data?.hasMore != true;
         final link = people.isNotEmpty
             ? HomeLink(l10n.homeBoardFind, more, icon: KubusGlyph.add)
             : snapshot.data?.hasMore == true
                 ? HomeLink(l10n.mapFilterAll, more)
-                : null;
+                : peopleReadEmpty && panelsHaveItems
+                    ? HomeLink(l10n.homeBoardFind, more, icon: KubusGlyph.add)
+                    : null;
+        final notices = [
+          if (data.wallet.isEmpty) HomeMessage(l10n.homeFollowsPartialNotice),
+          if (snapshot.hasError)
+            HomeMessage(l10n.commonSomethingWentWrong, retry: retryPeople)
+          // Each panel says "Loading" under its own heading.
+          else if (!snapshot.hasData && !panelsShowLoading)
+            HomeMessage(l10n.commonLoading)
+          else if (invite)
+            HomeMessage(l10n.homeFollowGuest, action: explore),
+        ];
+        // One way into Community per chapter: the panels' empty messages carry
+        // the link only when the chapter offers none of its own.
+        final panelsInvite = snapshot.hasError && link == null;
         // People notices belong with the stair. On a phone with a populated
         // stair the walletless qualification follows the entries as a note.
         final beside = showPanels && KubusGrid.of(context).isDesktop;
+        final content = <Widget>[];
+        var hasDrawnContent = false;
+
+        void addSpaced(Widget child) {
+          if (hasDrawnContent) {
+            content.add(const SizedBox(height: KubusSpace.s21));
+          }
+          content.add(child);
+          hasDrawnContent = true;
+        }
+
+        if (!beside && people.isEmpty) {
+          for (final notice in notices) {
+            addSpaced(notice);
+          }
+        }
+        if (showPanels) {
+          if (drawsPanels && hasDrawnContent) {
+            content.add(const SizedBox(height: KubusSpace.s21));
+          }
+          content.add(
+            HomeFollowingSection(
+              onOpenCommunity: more,
+              panelInvites: panelsInvite,
+            ),
+          );
+          if (drawsPanels) hasDrawnContent = true;
+        }
+        if (!beside && people.isNotEmpty) {
+          for (final notice in notices) {
+            addSpaced(notice);
+          }
+        }
         return HomeChapter(
           l10n.homeBoardFollow,
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: KubusSpace.s21,
-            children: [
-              if (!beside && people.isEmpty) ...notices,
-              if (showPanels) HomeFollowingSection(onOpenCommunity: more),
-              if (!beside && people.isNotEmpty) ...notices,
-            ],
+            children: content,
           ),
           stair: people,
           columns: showPanels ? 8 : 6,

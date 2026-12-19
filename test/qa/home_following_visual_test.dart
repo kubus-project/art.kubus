@@ -45,8 +45,10 @@ const _cover = 'https://fixture.invalid/wide.png';
 enum _Scene {
   both,
   posts,
+  repost,
   events,
   nobody,
+  venues,
   guest,
   loading,
   error,
@@ -56,8 +58,8 @@ enum _Scene {
 
   bool get isList => this == list || this == listGuest;
   bool get isGuest => this == guest || this == listGuest;
-  bool get hasPosts => const {both, posts, long, list}.contains(this);
-  bool get hasEvents => const {both, events, long, list}.contains(this);
+  bool get hasPosts => const {both, posts, repost, long, list}.contains(this);
+  bool get hasEvents => const {both, events, venues, long, list}.contains(this);
   bool get sl => !const {posts, events, loading}.contains(this);
 }
 
@@ -67,7 +69,9 @@ class _Stories extends HomeStories {
   _Stories(_Scene scene)
       : _rows = Future.value((
           rows: <Map<String, dynamic>>[
-            if (scene != _Scene.nobody && !scene.isGuest)
+            if (scene != _Scene.nobody &&
+                scene != _Scene.venues &&
+                !scene.isGuest)
               for (final name in ['Neli Papir', 'Studio Krog'])
                 {'id': name, 'userId': name, 'displayName': name}
           ],
@@ -117,9 +121,23 @@ class _Fixture {
             'content': i == 0
                 ? (long
                     ? _post
-                    : 'First print from the river series. Come by on Friday to see the rest.')
+                    : scene == _Scene.repost
+                        ? ''
+                        : 'First print from the river series. Come by on Friday to see the rest.')
                 : 'Svetloba v ateljeju.',
             'createdAt': '2026-10-12T12:00:00Z',
+            if (scene == _Scene.repost) 'postType': 'repost',
+            if (scene == _Scene.repost)
+              'originalPost': {
+                'id': 'quoted-print',
+                'author': {
+                  'userId': 'original-author',
+                  'displayName': 'Lila List'
+                },
+                'content': 'The original print catches the river light.',
+                'imageUrl': _image,
+                'createdAt': '2026-10-11T12:00:00Z',
+              },
             'stats': {'likes': 8, 'comments': 2},
             if (i == 1) 'mediaUrls': [_image],
           },

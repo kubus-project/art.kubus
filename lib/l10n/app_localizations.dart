@@ -180,6 +180,18 @@ abstract class AppLocalizations {
   /// **'Follow people and venues, and their posts and events gather here.'**
   String get homeFollowGuest;
 
+  /// No description provided for @homeFollowRepostOf.
+  ///
+  /// In en, this message translates to:
+  /// **'Repost: {name}'**
+  String homeFollowRepostOf(String name);
+
+  /// No description provided for @homeFollowRepost.
+  ///
+  /// In en, this message translates to:
+  /// **'Repost'**
+  String get homeFollowRepost;
+
   /// No description provided for @homeExploreCommunity.
   ///
   /// In en, this message translates to:

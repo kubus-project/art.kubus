@@ -111,10 +111,18 @@ void main() {
       await tester.pumpAndSettle();
       final l10n =
           AppLocalizations.of(tester.element(find.byType(HomeFollow)))!;
+      // Signed in and following nobody is the same invitation as a guest's:
+      // the sentence and the filled action, and no "Find more" beside it.
       expect(
-          find.text(signedIn ? l10n.homeBoardFind : l10n.homeFollowGuest,
-              findRichText: true),
-          findsOneWidget);
+          find.text(l10n.homeFollowGuest, findRichText: true), findsOneWidget);
+      expect(find.text(l10n.homeBoardFind, findRichText: true), findsNothing);
+      expect(
+          find.byWidgetPredicate((widget) =>
+              widget is HomeLink &&
+              widget.label == l10n.homeExploreCommunity &&
+              widget.ink),
+          findsOneWidget,
+          reason: 'the invitation uses the filled Community action');
       if (!signedIn) {
         expect(find.text(l10n.commonViewAll), findsNothing,
             reason: 'the signed-out Follow chapter has no Following list link');

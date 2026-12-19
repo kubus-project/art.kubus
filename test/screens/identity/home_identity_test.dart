@@ -1,3 +1,4 @@
+import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/models/promotion.dart';
 import 'package:art_kubus/widgets/common/programme_cover_fallback.dart';
 import 'package:art_kubus/providers/promotion_provider.dart';
@@ -7,8 +8,10 @@ import 'package:art_kubus/providers/stats_provider.dart';
 import 'package:art_kubus/providers/home_following_provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_home_screen.dart';
 import 'package:art_kubus/screens/home_screen.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/widgets/home/home_following_section.dart';
 import 'package:art_kubus/widgets/home/home_flow.dart';
+import 'package:art_kubus/widgets/home/home_stories.dart';
 import 'package:art_kubus/widgets/home/home_search.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
@@ -47,6 +50,17 @@ class _Rails extends PromotionProvider {
 ///
 /// Leaks L5-L11 of the identity map: badges, wallet chip, stats block and role
 /// layout, on mobile and desktop.
+/// A Following provider whose panels are shown (both empty, not guest).
+class _ShownFollowing extends HomeFollowingProvider {
+  @override
+  HomeFollowingState<CommunityPost> get posts =>
+      const HomeFollowingState(HomeFollowingStatus.empty);
+
+  @override
+  HomeFollowingState<FollowedInstitutionEventDto> get events =>
+      const HomeFollowingState(HomeFollowingStatus.empty);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final l10n = AppLocalizationsEn();
@@ -210,7 +224,13 @@ void main() {
       testWidgets('with a live session shows the artist account',
           (tester) async {
         final stats = RecordingStatsProvider();
-        await pumpHome(tester, desktop: desktop, signedIn: true, stats: stats);
+        final following = _ShownFollowing();
+        addTearDown(following.dispose);
+        await pumpHome(tester,
+            desktop: desktop,
+            signedIn: true,
+            stats: stats,
+            followingProvider: following);
         expect(find.byWidgetPredicate((w) => w is HomeHeader && w.role != null),
             findsWidgets,
             reason: 'artist badge');
@@ -219,6 +239,12 @@ void main() {
         expect(find.text(l10n.homeNoStatsAvailableDescription), findsNothing);
         expect(find.byType(HomeFollowingSection), findsOneWidget,
             reason: 'phone and desktop Home share the provider-backed section');
+        expect(
+            find.descendant(
+                of: find.byType(HomeFollow),
+                matching: find.byType(HomeFollowingSection)),
+            findsOneWidget,
+            reason: 'the section is the body of the Follow chapter');
         expect(stats.requestedEntityIds, contains(qaOwner().walletAddress),
             reason: 'the signed-in wallet is queried for its stats');
         final sections = tester
@@ -226,9 +252,11 @@ void main() {
             .sections
             .map((s) => s.id)
             .toList();
-        expect(sections, containsAllInOrder(['following', 'you', 'quick']),
+        expect(sections, isNot(contains('following')),
             reason:
-                'Following, account metrics and working actions keep order');
+                'the posts and events panels are part of the Follow chapter');
+        expect(sections, containsAllInOrder(['follow', 'you', 'quick']),
+            reason: 'Follow, account metrics and working actions keep order');
       });
 
       testWidgets('Following disabled removes its Home section',
@@ -257,9 +285,11 @@ void main() {
             .sections
             .map((s) => s.id)
             .toList();
-        expect(sections, containsAllInOrder(['following', 'you', 'quick']),
+        expect(sections, isNot(contains('following')),
             reason:
-                'Following, account metrics and working actions keep order');
+                'the posts and events panels are part of the Follow chapter');
+        expect(sections, containsAllInOrder(['follow', 'you', 'quick']),
+            reason: 'Follow, account metrics and working actions keep order');
       });
 
       testWidgets('after a forced sign-out shows no artist badge',
