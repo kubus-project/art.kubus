@@ -23,6 +23,43 @@ int? walletStandardAccountIndexForWalletChain(
   return null;
 }
 
+class WalletStandardAccountSnapshot {
+  const WalletStandardAccountSnapshot({
+    required this.address,
+    required this.chains,
+  });
+
+  final String address;
+  final List<String> chains;
+}
+
+/// Resolves only the address the person selected against the wallet's current
+/// account list. A newly exposed account is a separate connection choice.
+WalletStandardAccountSnapshot? walletStandardCurrentAccountForAddress(
+  String pickedAddress,
+  Iterable<WalletStandardAccountSnapshot> currentAccounts,
+) {
+  final address = pickedAddress.trim();
+  if (address.isEmpty) return null;
+
+  for (final account in currentAccounts) {
+    if (account.address.trim() == address) return account;
+  }
+  return null;
+}
+
+ExternalWalletTransactionChainState walletStandardCurrentAccountChainState(
+  String pickedAddress,
+  Iterable<WalletStandardAccountSnapshot> currentAccounts,
+) {
+  final account = walletStandardCurrentAccountForAddress(
+    pickedAddress,
+    currentAccounts,
+  );
+  if (account == null) return ExternalWalletTransactionChainState.otherChain;
+  return walletStandardSolanaChainState(account.chains);
+}
+
 /// How much an external wallet reports about the cluster used for transactions.
 enum ExternalWalletTransactionChainState {
   devnet,
