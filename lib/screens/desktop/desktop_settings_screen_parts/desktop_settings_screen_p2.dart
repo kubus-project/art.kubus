@@ -614,14 +614,16 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
               isDestructive: true,
               onTap: _showClearCacheDialog,
             ),
-            const SizedBox(height: 12),
-            _buildSettingsRow(
-              l10n.settingsResetPermissionFlagsTileTitle,
-              l10n.settingsResetPermissionFlagsTileSubtitle,
-              Icons.location_off,
-              isDestructive: true,
-              onTap: _showResetPermissionFlagsDialog,
-            ),
+            if (SettingsDevControls.visible) ...[
+              const SizedBox(height: 12),
+              _buildSettingsRow(
+                l10n.settingsResetPermissionFlagsTileTitle,
+                l10n.settingsResetPermissionFlagsTileSubtitle,
+                Icons.location_off,
+                isDestructive: true,
+                onTap: _showResetPermissionFlagsDialog,
+              ),
+            ],
             const SizedBox(height: 12),
             _buildSettingsRow(
               l10n.settingsDataExportTileTitle,
