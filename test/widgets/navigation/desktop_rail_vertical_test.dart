@@ -1085,7 +1085,7 @@ void main() {
     });
   });
 
-  testWidgets('compact rail supports wheel, trackpad and mouse drag',
+  testWidgets('compact rail scrolls by wheel and trackpad, not by mouse drag',
       (tester) async {
     await _pumpInsetRail(tester, 200);
     expect(
@@ -1110,7 +1110,38 @@ void main() {
     await tester.dragFrom(point, const Offset(0, 160),
         kind: PointerDeviceKind.mouse);
     await tester.pumpAndSettle();
-    expect(position.pixels, 0);
+    expect(position.pixels, 80);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('a click that moves a few pixels still opens the place at 200 px',
+      (tester) async {
+    final pressed = <KubusPlace>[];
+    await pumpWithIsland(
+      tester,
+      DesktopShellFrame(
+        island: KubusUprightIslands(
+          selected: const {KubusPlace.home},
+          onPressed: pressed.add,
+          onOpen: () {},
+        ),
+        child: const SizedBox.expand(),
+      ),
+      size: const Size(1024, 240),
+      insets: const EdgeInsets.symmetric(vertical: 20),
+    );
+    final position = _railPosition(tester);
+    expect(position.maxScrollExtent, 80);
+    for (final jitter in const [Offset(0, 3), Offset(0, -9), Offset(2, 17)]) {
+      pressed.clear();
+      final click = await tester.startGesture(
+          tester.getCenter(_cell(KubusPlace.map)),
+          kind: PointerDeviceKind.mouse);
+      await click.moveBy(jitter);
+      await click.up();
+      await tester.pumpAndSettle();
+      expect(pressed, [KubusPlace.map], reason: 'jitter $jitter');
+      expect(position.pixels, 0, reason: 'jitter $jitter');
+    }
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets('compact rail square opens the family header at 250 px',
