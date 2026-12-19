@@ -177,7 +177,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeFollowGuest.
   ///
   /// In en, this message translates to:
-  /// **'Sign in to see posts and events from people and venues you follow.'**
+  /// **'Follow people and venues, and their posts and events gather here.'**
   String get homeFollowGuest;
 
   /// No description provided for @homeExploreCommunity.
@@ -204,12 +204,6 @@ abstract class AppLocalizations {
   /// **'Find more'**
   String get homeBoardFind;
 
-  /// No description provided for @homeBoardFollowing.
-  ///
-  /// In en, this message translates to:
-  /// **'New from what you follow'**
-  String get homeBoardFollowing;
-
   /// No description provided for @institutionFollowVenue.
   ///
   /// In en, this message translates to:
@@ -225,7 +219,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeFollowedVenueEventsError.
   ///
   /// In en, this message translates to:
-  /// **'Followed venue events are unavailable.'**
+  /// **'We couldn\'t load events at the venues you follow.'**
   String get homeFollowedVenueEventsError;
 
   /// No description provided for @homeFollowsPartialNotice.
@@ -285,7 +279,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeBoardNoEvents.
   ///
   /// In en, this message translates to:
-  /// **'No events in this group.'**
+  /// **'No events for this choice.'**
   String get homeBoardNoEvents;
 
   /// No description provided for @homeBoardLabs.
@@ -24392,7 +24386,7 @@ abstract class AppLocalizations {
   /// No description provided for @desktopCommunityEmptyFollowingTitle.
   ///
   /// In en, this message translates to:
-  /// **'No posts from followed creators'**
+  /// **'No posts here yet.'**
   String get desktopCommunityEmptyFollowingTitle;
 
   /// No description provided for @desktopCommunityEmptyFollowingBody.

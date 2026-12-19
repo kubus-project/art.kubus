@@ -47,7 +47,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get homeFollowGuest =>
-      'Sign in to see posts and events from people and venues you follow.';
+      'Follow people and venues, and their posts and events gather here.';
 
   @override
   String get homeExploreCommunity => 'Explore the community';
@@ -62,9 +62,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeBoardFind => 'Find more';
 
   @override
-  String get homeBoardFollowing => 'New from what you follow';
-
-  @override
   String get institutionFollowVenue => 'Follow venue';
 
   @override
@@ -72,7 +69,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get homeFollowedVenueEventsError =>
-      'Followed venue events are unavailable.';
+      'We couldn\'t load events at the venues you follow.';
 
   @override
   String get homeFollowsPartialNotice =>
@@ -111,7 +108,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get homeBoardNoEvents => 'No events in this group.';
+  String get homeBoardNoEvents => 'No events for this choice.';
 
   @override
   String get homeBoardLabs => 'Labs, on devnet';
@@ -14079,8 +14076,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get desktopCommunityEmptySearchBody => 'No posts match your search.';
 
   @override
-  String get desktopCommunityEmptyFollowingTitle =>
-      'No posts from followed creators';
+  String get desktopCommunityEmptyFollowingTitle => 'No posts here yet.';
 
   @override
   String get desktopCommunityEmptyFollowingBody =>

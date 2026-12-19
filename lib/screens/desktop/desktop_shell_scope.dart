@@ -25,6 +25,11 @@ mixin DesktopPageHead on Widget {
 
 enum DesktopHeadOwner { shell, page }
 
+/// Shell-hosted pages whose title depends on live page state or locale.
+abstract interface class DesktopStripTitle implements Widget {
+  String desktopStripTitle(BuildContext context);
+}
+
 /// A standalone page has no presentation, even inside a desktop shell.
 class DesktopPagePresentation extends InheritedWidget {
   const DesktopPagePresentation._({
@@ -360,7 +365,11 @@ class _DesktopSubScreenState extends State<DesktopSubScreen> {
           ? ColoredBox(
               color: roles.ground,
               child: KubusScreenHeaderBar(
-                title: canonical ? 'art.kubus' : widget.title,
+                title: canonical
+                    ? 'art.kubus'
+                    : pageContent is DesktopStripTitle
+                        ? pageContent.desktopStripTitle(context)
+                        : widget.title,
                 brandTitle: canonical,
                 compact: true,
                 minHeight: KubusHeaderMetrics.actionHitArea,

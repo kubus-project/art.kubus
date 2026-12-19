@@ -17,7 +17,6 @@ import '../providers/notification_provider.dart';
 import '../providers/recent_activity_provider.dart';
 import '../widgets/navigation/kubus_island.dart';
 import '../providers/profile_provider.dart';
-import '../providers/home_following_provider.dart';
 import '../providers/stats_provider.dart';
 import '../providers/exhibitions_provider.dart';
 import '../models/promotion.dart';
@@ -42,7 +41,6 @@ import '../utils/home/home_quick_action_suggestions.dart';
 import '../utils/artwork_navigation.dart';
 import '../utils/home_rail_creator_identity.dart';
 import '../utils/home_activity_cards.dart';
-import '../widgets/home/home_following_section.dart';
 import '../widgets/home/home_promotion_rail.dart';
 import '../models/profile_identity_data.dart';
 import '../widgets/home/home_search.dart';
@@ -448,15 +446,6 @@ class _HomeScreenState extends State<HomeScreen> {
           () => _action('community'),
           () => _retryStoryPart(stories.retryPeople),
         ));
-    if (profile.isSignedIn &&
-        (context.watch<HomeFollowingProvider?>()?.isFollowingEnabled ??
-            false)) {
-      section(
-        'following',
-        l.homeBoardFollowing,
-        HomeFollowingSection(onOpenCommunity: () => _action('community')),
-      );
-    }
     if (desktop != null) {
       section(
           'panels', l.homeBoardTrending, HomeReading(desktop.panels(activity)));

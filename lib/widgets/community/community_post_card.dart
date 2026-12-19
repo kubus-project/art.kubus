@@ -72,6 +72,13 @@ class CommunityPostCard extends StatelessWidget {
   final CommunityPost post;
   final Color accentColor;
 
+  /// Entry previews use the same age and localized counts as a full card.
+  static String age(BuildContext context, CommunityPost post) =>
+      _timeAgo(context, post.timestamp, AppLocalizations.of(context));
+
+  static Widget counts(CommunityPost post) =>
+      _PostStatsLine(homePanel: true, post: post);
+
   final ValueChanged<CommunityPost> onOpenPostDetail;
   final VoidCallback? onOpenAuthorProfile;
   final ValueChanged<ProfileIdentityData>? onOpenProfileIdentity;

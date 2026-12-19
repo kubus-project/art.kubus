@@ -115,26 +115,55 @@ class HomeMessage extends StatelessWidget {
 
 /// Keep the 44 px action box within the heading and the air above it.
 class HomeHeading extends StatelessWidget {
-  const HomeHeading(this.title, {super.key, this.action, this.press});
+  const HomeHeading(this.title, {super.key, this.action, this.press})
+      : panel = false,
+        trailing = null;
+  const HomeHeading.panel(this.title, {super.key, this.trailing, this.press})
+      : panel = true,
+        action = null;
   final String title;
   final String? action;
   final VoidCallback? press;
+  final bool panel;
+  final Widget? trailing;
   @override
   Widget build(BuildContext context) {
     final type = KubusFamilyType.of(context);
+    final heading = Semantics(
+        header: true,
+        child: KubusFamilyBrandText(title, style: type.subheading));
+    final link = press == null
+        ? null
+        : HomeLink(
+            action ?? AppLocalizations.of(context)!.mapFilterAll, press!);
+    if (panel) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        spacing: KubusSpace.s13,
+        children: [
+          Expanded(child: heading),
+          if (trailing != null) Flexible(child: trailing!),
+          if (link != null) link,
+          // A zero-width line of link type keeps both panels on the same
+          // baseline and depth when one heading has no control.
+          if (trailing == null && link == null)
+            SizedBox(
+              width: 0,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
+                child: Center(child: Text(' ', style: type.link)),
+              ),
+            ),
+        ],
+      );
+    }
     return Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-      Expanded(
-          child: Semantics(
-              header: true,
-              child: KubusFamilyBrandText(title, style: type.subheading))),
-      if (press != null)
+      Expanded(child: heading),
+      if (link != null)
         Flexible(
             fit: FlexFit.loose,
-            child: Align(
-                alignment: Alignment.centerRight,
-                child: HomeLink(
-                    action ?? AppLocalizations.of(context)!.mapFilterAll,
-                    press!))),
+            child: Align(alignment: Alignment.centerRight, child: link)),
     ]);
   }
 }
@@ -272,7 +301,8 @@ class HomeRow extends StatelessWidget {
     super.key,
     required this.programme,
     this.arrow = false,
-  }) : height = 76;
+    this.height = 76,
+  });
 
   final ({String caption, String day, String? year, String detail})? programme;
   final HomeEntry entry;
@@ -625,6 +655,16 @@ class HomeChoiceLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = KubusFamilyColors.of(context);
+    if (disclosure) {
+      return ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+        child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+          Flexible(child: Text(label, style: KubusFamilyType.of(context).link)),
+          const SizedBox(width: KubusSpace.s8),
+          KubusIcon(KubusGlyph.chevron, size: 16, color: colors.active),
+        ]),
+      );
+    }
     final ink = selected ? colors.ground : colors.ink;
     final text = Text(label,
         style: KubusFamilyType.of(context).control.copyWith(color: ink));
@@ -636,13 +676,7 @@ class HomeChoiceLabel extends StatelessWidget {
         child: Center(
           widthFactor: 1,
           heightFactor: 1,
-          child: disclosure
-              ? Row(mainAxisSize: MainAxisSize.min, children: [
-                  Flexible(child: text),
-                  const SizedBox(width: KubusSpace.s8),
-                  KubusIcon(KubusGlyph.chevron, size: 16, color: ink),
-                ])
-              : text,
+          child: text,
         ),
       ),
     );
