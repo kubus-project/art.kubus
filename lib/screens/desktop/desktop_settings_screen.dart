@@ -27,6 +27,7 @@ import '../../services/backend_api_service.dart';
 import '../../services/push_notification_service.dart';
 import '../../services/security/pin_management.dart';
 import '../../services/settings_service.dart';
+import '../settings_dev_controls.dart';
 import '../../widgets/identity/kubus_identity_avatar.dart';
 import '../../widgets/common/kubus_stat_card.dart';
 import '../../widgets/detail/detail_shell_components.dart';
