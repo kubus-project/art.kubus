@@ -95,7 +95,7 @@ class HomeStories {
       );
       for (final event in raw.map(KubusEvent.fromJson)) {
         final id = event.id.trim();
-        if (id.isNotEmpty && homeScheduled(event) && seenIds.add(id)) {
+        if (homeScheduled(event) && (id.isEmpty || seenIds.add(id))) {
           events.add(event);
         }
       }
@@ -137,7 +137,7 @@ class HomeStories {
       );
       for (final post in rows) {
         final id = post.id.trim();
-        if (id.isNotEmpty && seenIds.add(id)) {
+        if (id.isEmpty || seenIds.add(id)) {
           result.add(post);
         }
       }

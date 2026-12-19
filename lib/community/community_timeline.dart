@@ -44,7 +44,6 @@ class CommunityTimeline {
     required void Function(List<CommunityPost>) prime,
     String? wallet,
     Future<List<CommunityPost>> Function(bool quiet)? fetch,
-    List<CommunityPost>? initialRows,
   }) async {
     if (_request != null) return;
     final token = _request = Object();
@@ -56,15 +55,14 @@ class CommunityTimeline {
       final api = BackendApiService();
       await api.ensureAuthLoaded(walletAddress: wallet);
       if (!current()) return;
-      final rows = initialRows ??
-          (fetch != null
-              ? await fetch(false)
-              : await api.getCommunityPosts(
-                  page: 1,
-                  limit: posts.length > 24 ? posts.length : 24,
-                  followingOnly: following,
-                  surface: following ? 'following' : 'discover',
-                  sort: sort));
+      final rows = fetch != null
+          ? await fetch(false)
+          : await api.getCommunityPosts(
+              page: 1,
+              limit: posts.length > 24 ? posts.length : 24,
+              followingOnly: following,
+              surface: following ? 'following' : 'discover',
+              sort: sort);
       if (!current()) return;
       final blocked = await BlockListService().loadBlockedWallets();
       if (!current()) return;

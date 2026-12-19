@@ -184,6 +184,39 @@ void main() {
     await tester.tap(datedEvent);
     expect(id, 'gallery');
   });
+  testWidgets('the public programme keeps id-less events as separate rows',
+      (tester) async {
+    final startsAt = DateTime.utc(2026, 12, 20, 10);
+    await tester.pumpWidget(surface(
+      HomeProgramme(
+        [
+          KubusEvent(
+            id: '',
+            title: 'First id-less event',
+            startsAt: startsAt,
+            timeZone: 'Europe/Ljubljana',
+            status: 'published',
+            scheduleStatus: 'scheduled',
+          ),
+          KubusEvent(
+            id: '',
+            title: 'Second id-less event',
+            startsAt: startsAt,
+            timeZone: 'Europe/Ljubljana',
+            status: 'published',
+            scheduleStatus: 'scheduled',
+          ),
+        ],
+        (_) {},
+        now: DateTime.utc(2026, 12, 19, 10),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('First id-less event'), findsOneWidget);
+    expect(find.text('Second id-less event'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets(
       '320 at 2x keeps the full name above the tools and date above the work',
       (tester) async {

@@ -154,6 +154,12 @@ class DesktopShellScope extends InheritedWidget {
   /// Stable identity of the shell stack entry currently being hosted.
   final Object? currentScreenIdentity;
 
+  /// Whether an entry identity is still present anywhere in the shell stack.
+  final bool Function(Object identity)? containsScreen;
+
+  /// Removes only the matching entry, even when another entry is above it.
+  final bool Function(Object identity)? removeScreen;
+
   /// Keeps platform Back on the same registered decision as the page's Back.
   final void Function(Object identity, bool Function()? handler)?
       onBackHandlerChanged;
@@ -182,6 +188,8 @@ class DesktopShellScope extends InheritedWidget {
     super.key,
     required this.pushScreen,
     this.currentScreenIdentity,
+    this.containsScreen,
+    this.removeScreen,
     this.onBackHandlerChanged,
     this.isCurrentScreen,
     this.backHandlerCountForTesting = 0,

@@ -157,12 +157,7 @@ class HomeFollowingProvider extends ChangeNotifier {
   /// Continues the event cursor or retries its last failed request.
   Future<void> loadMoreEvents() => _loadEvents();
 
-  /// Lets Community reuse the startup Following page instead of issuing a
-  /// second private posts read when its timeline first opens.
-  Future<void> waitForPosts() => _posts.waitUntilSettled();
-
-  /// Refreshes the Community Following event panel without issuing a second
-  /// post-feed read owned by CommunityTimeline.
+  /// Refreshes the Community Following event panel.
   Future<void> refreshEvents() async {
     if (!_followingEnabled) {
       _events.reset(HomeFollowingStatus.hidden);
@@ -195,7 +190,7 @@ class HomeFollowingProvider extends ChangeNotifier {
 
   Future<void> _loadPosts({bool firstPage = false}) => _load(
         _posts,
-        (cursor) => _api.getHomeFollowedPosts(limit: 24, cursor: cursor),
+        (cursor) => _api.getHomeFollowedPosts(limit: 20, cursor: cursor),
         (post) => post.id,
         firstPage: firstPage,
       );
