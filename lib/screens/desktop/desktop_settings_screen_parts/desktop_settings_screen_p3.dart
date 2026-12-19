@@ -117,14 +117,16 @@ extension _DesktopSettingsScreenStatePart3 on _DesktopSettingsScreenState {
                   onChanged:
                       context.read<ConfigProvider>().setEnableCrashReporting,
                 ),
-                const Divider(height: 32),
-                _buildToggleSetting(
-                  l10n.settingsSkipOnboardingTileTitle,
-                  l10n.settingsSkipOnboardingTileSubtitle,
-                  _skipOnboardingForReturningUsers,
-                  onChanged: (value) => _applyState(
-                      () => _skipOnboardingForReturningUsers = value),
-                ),
+                if (SettingsDevControls.visible) ...[
+                  const Divider(height: 32),
+                  _buildToggleSetting(
+                    l10n.settingsSkipOnboardingTileTitle,
+                    l10n.settingsSkipOnboardingTileSubtitle,
+                    _skipOnboardingForReturningUsers,
+                    onChanged: (value) => _applyState(
+                        () => _skipOnboardingForReturningUsers = value),
+                  ),
+                ],
               ],
             ),
           ),

@@ -190,8 +190,9 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
             l10n.settingsPrivacySettingsTileTitle, Icons.lock_outline, 4),
         _SettingsItem(
             l10n.userProfileAchievementsTitle, Icons.emoji_events_outlined, 5),
-        _SettingsItem(l10n.settingsPlatformFeaturesSectionTitle,
-            Icons.phone_android_outlined, 6),
+        if (SettingsDevControls.visible)
+          _SettingsItem(l10n.settingsPlatformFeaturesSectionTitle,
+              Icons.phone_android_outlined, 6),
         _SettingsItem(l10n.settingsSupportDialogTitle, Icons.help_outline, 7),
         _SettingsItem(l10n.settingsAboutSectionTitle, Icons.info_outline, 8),
         _SettingsItem(
@@ -583,7 +584,11 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
       case 5:
         return _buildAchievementsSettings();
       case 6:
-        return _buildPlatformCapabilitiesSection();
+        // Developer-only page: without the control the index is not in the
+        // list, and a stale selection falls back to Appearance.
+        return SettingsDevControls.visible
+            ? _buildPlatformCapabilitiesSection()
+            : _buildAppearanceSettings(themeProvider);
       case 7:
         return _buildHelpSettings();
       case 8:
