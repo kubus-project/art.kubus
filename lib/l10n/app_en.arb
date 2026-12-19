@@ -953,6 +953,7 @@
   "authPasswordMismatchInline": "Passwords do not match.",
   "authAccountAlreadyExistsToast": "An account with this email already exists. Sign in instead.",
   "authEmailSignInFailed": "Email sign-in failed. Please try again.",
+  "authTwoStepNeedsUpdate": "This account uses two-step sign-in. Update the app to sign in.",
   "authWalletSignInFailed": "Wallet sign-in failed. Please try again.",
   "authWalletOnlyAccountSignInHint": "This account uses wallet sign-in. Connect the original wallet to continue.",
   "authRegistrationFailed": "Registration failed. Please try again.",
@@ -1362,33 +1363,15 @@
     }
   },
   "settingsSecuritySettingsTileTitle": "Security settings",
-  "settingsSecuritySummary": "2FA: {twoFactorStatus}, Auto-lock: {autoLockTime}",
-  "@settingsSecuritySummary": {
-    "placeholders": {
-      "twoFactorStatus": {},
-      "autoLockTime": {}
-    }
-  },
   "settingsEditProfileTileTitle": "Edit profile",
   "settingsEditProfileTileSubtitle": "Update your username, bio, and avatar",
   "settingsAccountManagementTileTitle": "Account management",
-  "settingsAccountSummary": "Type: {accountType}, Notifications: {notificationsState}",
+  "settingsAccountSummary": "Notifications: {notificationsState}",
   "@settingsAccountSummary": {
     "placeholders": {
-      "accountType": {},
       "notificationsState": {}
     }
   },
-  "settingsRoleSimulationTileTitle": "Role simulation",
-  "settingsRoleSummary": "Artist: {artistStatus}, Institution: {institutionStatus}",
-  "@settingsRoleSummary": {
-    "placeholders": {
-      "artistStatus": {},
-      "institutionStatus": {}
-    }
-  },
-  "settingsRoleSimulationSheetTitle": "Role simulation",
-  "settingsRoleSimulationSheetSubtitle": "Toggle roles to preview profile layouts locally. Changes are local to this device.",
   "settingsRoleArtistTitle": "Artist profile",
   "settingsRoleArtistSubtitle": "Show artist sections (artworks, collections)",
   "settingsRoleInstitutionTitle": "Institution profile",
@@ -1416,13 +1399,8 @@
   "walletActionRecoveryNeededToast": "Reconnect your wallet or import your recovery phrase on this device before continuing.",
   "walletActionReadOnlyReconnectToast": "Reconnect with your wallet provider or import your recovery phrase on this device before continuing.",
   "walletBackupStatusUnavailableHint": "Backup status is unavailable right now. Try again in a moment.",
-  "settingsNetworkTileTitle": "Network",
-  "settingsCurrentNetworkValue": "Current: {network}",
-  "@settingsCurrentNetworkValue": {
-    "placeholders": {
-      "network": {}
-    }
-  },
+  "settingsNetworkDevnetTitle": "Network",
+  "settingsNetworkDevnetSubtitle": "Devnet. kubus web3 runs on a test network only.",
   "settingsTransactionHistoryTileTitle": "Transaction history",
   "settingsTransactionHistoryTileSubtitle": "View all transactions",
   "settingsBackupSettingsTileTitle": "Backup protection",
@@ -1493,16 +1471,6 @@
   "settingsResetAppTileSubtitle": "Clear all data and settings",
   "settingsDeleteAccountTileTitle": "Delete account",
   "settingsDeleteAccountTileSubtitle": "Permanently delete your account",
-  "settingsSelectNetworkDialogTitle": "Select network",
-  "settingsNetworkMainnetDescription": "Live Solana network",
-  "settingsNetworkDevnetDescription": "Development network for testing",
-  "settingsNetworkTestnetDescription": "Test network for development",
-  "settingsSwitchedToNetworkToast": "Switched to {network}",
-  "@settingsSwitchedToNetworkToast": {
-    "placeholders": {
-      "network": {}
-    }
-  },
   "settingsConnectWalletFirstToast": "Please connect your wallet first",
   "settingsBackupWalletDialogTitle": "Back up recovery phrase",
   "settingsBackupWalletDialogIntro": "This will reveal your recovery phrase. Anyone who sees it can control this wallet.",
@@ -1675,26 +1643,12 @@
   "settingsPrivacyPersonalizedAdsSubtitle": "Show ads based on your interests",
   "settingsPrivacyLocationTrackingTitle": "Location tracking",
   "settingsPrivacyLocationTrackingSubtitle": "Allow location-based features",
-  "settingsPrivacyDataRetentionTitle": "Data retention",
-  "settingsPrivacyDataRetentionSubtitle": "How long to keep your data",
-  "settingsRetention3Months": "3 months",
-  "settingsRetention6Months": "6 months",
-  "settingsRetention1Year": "1 year",
-  "settingsRetention2Years": "2 years",
-  "settingsRetentionIndefinite": "Indefinite",
   "settingsPrivacySettingsUpdatedToast": "Privacy settings updated",
   "settingsSecuritySettingsDialogTitle": "Security settings",
   "settingsChangePasswordTileTitle": "Change password",
   "settingsChangePasswordTileSubtitle": "Update your account password",
-  "settingsTwoFactorTitle": "Two-factor authentication",
-  "settingsTwoFactorSubtitle": "Add extra security to your account",
-  "settingsSessionTimeoutTitle": "Session timeout",
-  "settingsSessionTimeoutSubtitle": "Automatically sign out when idle",
   "settingsAutoLockTimeTitle": "Auto-lock time",
   "settingsAutoLockTimeSubtitle": "Lock app after inactivity",
-  "settingsLoginNotificationsTitle": "Login notifications",
-  "settingsLoginNotificationsSubtitle": "Get notified of new sign-ins",
-  "settingsSecuritySettingsUpdatedToast": "Security settings updated",
   "settingsAccountManagementDialogTitle": "Account management",
   "settingsEmailNotificationsTitle": "Email notifications",
   "settingsEmailNotificationsSubtitle": "Receive updates via email",
@@ -1753,11 +1707,6 @@
   "settingsInAppNotificationsAccountSubtitle": "In-app notifications for security, access, and account updates.",
   "settingsInAppNotificationsPromotionTitle": "Promotion notifications",
   "settingsInAppNotificationsPromotionSubtitle": "In-app notifications for promotion outcomes and upcoming campaign milestones.",
-  "settingsAccountTypeTitle": "Account type",
-  "settingsAccountTypeSubtitle": "Your current membership level",
-  "settingsAccountTypeStandard": "Standard",
-  "settingsAccountTypePremium": "Premium",
-  "settingsAccountTypeEnterprise": "Enterprise",
   "settingsPublicProfileTitle": "Public profile",
   "settingsPublicProfileSubtitle": "Allow others to find your profile",
   "settingsProfilePrivacySectionTitle": "Profile privacy",
