@@ -396,6 +396,24 @@ class _DesktopShellState extends State<DesktopShell> {
     }
   }
 
+  bool _removeScreenFromStack(Object identity) {
+    if (!mounted) return false;
+    final index =
+        _screenStack.indexWhere((entry) => identical(entry, identity));
+    if (index < 0) return false;
+    final wasTop = index == _screenStack.length - 1;
+    final entry = _screenStack[index];
+    _backHandlers.remove(entry);
+    _history.removeAt(index).remove();
+    setState(() {
+      _screenStack.removeAt(index);
+      if (wasTop) _canonicalPublicEntryTarget = null;
+    });
+    _syncTelemetry();
+    _syncRefreshVisibility();
+    return true;
+  }
+
   /// Navigate to a specific route within the shell (clears screen stack)
   bool _navigateToRoute(String route) {
     if (!AppConfig.allowsDestination(route)) return false;
@@ -833,6 +851,7 @@ class _DesktopShellState extends State<DesktopShell> {
           pushScreen: _pushScreenToStack,
           onBackHandlerChanged: _setBackHandler,
           currentScreenIdentity: _screenStack.lastOrNull,
+          removeScreen: _removeScreenFromStack,
           backHandlerCountForTesting: _backHandlers.length,
           isCurrentScreen: (page) =>
               identical(_screenStack.lastOrNull?.screen, page),

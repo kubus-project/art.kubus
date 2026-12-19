@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
-
 import '../../community/community_interactions.dart';
-import '../../config/config.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/event.dart';
 import '../../models/profile_identity_data.dart';
+import '../../providers/home_following_provider.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/share/share_deep_link_parser.dart';
 import '../../services/share/share_types.dart';
@@ -13,9 +11,9 @@ import '../../utils/kubus_family_tokens.dart';
 import '../../utils/share_deep_link_navigation.dart';
 import '../../utils/user_profile_navigation.dart';
 import '../common/kubus_cube.dart';
-import '../common/programme_cover_fallback.dart';
 import '../common/kubus_pressable.dart';
 import 'home_flow.dart';
+import 'home_following_section.dart';
 import 'home_parts.dart';
 import 'package:provider/provider.dart';
 import '../../providers/saved_items_provider.dart';
@@ -28,14 +26,7 @@ const homeStoriesMaximumPages = 50;
 
 typedef HomePage<T> = ({List<T> rows, bool hasMore});
 
-typedef HomeEventsPage = ({
-  List<KubusEvent> rows,
-  bool hasMore,
-  Set<String> venueEventIds,
-  bool publicReadFailed,
-  bool venueHasMore,
-  bool venueReadFailed
-});
+typedef HomeEventsPage = HomePage<KubusEvent>;
 
 /// Public events and the signed-in feed use separate, paged reads. A missing
 /// follow response must not make unrelated activity appear to come from a follow.
@@ -43,33 +34,24 @@ class HomeStories {
   HomeStories({
     required this.signedIn,
     required this.wallet,
-    this.accountId = '',
     BackendApiService? backendApiService,
   }) : _api = backendApiService ?? BackendApiService() {
     retryEvents();
     retryPeople();
-    retryFollowedPosts();
     retryPosts();
   }
   final bool signedIn;
   final String wallet;
-  final String accountId;
   final BackendApiService _api;
   late Future<HomeEventsPage> _events;
-  late final String _account = signedIn && AppConfig.enableFollowing
-      ? (accountId.trim().isNotEmpty ? accountId.trim() : _api.authAccountKey)
-      : '';
   Future<HomePage<Map<String, dynamic>>> _people = Future.value((
     rows: <Map<String, dynamic>>[],
     hasMore: false,
   ));
-  Future<List<CommunityPost>> _followedPosts = Future.value(<CommunityPost>[]);
   Future<List<CommunityPost>> _posts = Future.value(<CommunityPost>[]);
-  bool followedPostsMayHaveMore = false;
 
   Future<HomeEventsPage> get events => _events;
   Future<HomePage<Map<String, dynamic>>> get people => _people;
-  Future<List<CommunityPost>> get followedPosts => _followedPosts;
   Future<List<CommunityPost>> get posts => _posts;
 
   // These reads start before their FutureBuilders attach. Observe failures
@@ -91,13 +73,6 @@ class HomeStories {
     _observeEarlyFailure(future);
   }
 
-  void retryFollowedPosts() {
-    followedPostsMayHaveMore = false;
-    final future = _loadPosts(followingOnly: true);
-    _followedPosts = future;
-    _observeEarlyFailure(future);
-  }
-
   void retryPosts() {
     final future = _loadPosts();
     _posts = future;
@@ -105,64 +80,32 @@ class HomeStories {
   }
 
   Future<HomeEventsPage> _loadEvents() async {
-    final public = _loadPublicEvents();
-    _observeEarlyFailure(public);
-    HomePage<KubusEvent>? venues;
-    var venueReadFailed = false;
-    if (_account.isNotEmpty &&
-        AppConfig.enableInstitutions &&
-        AppConfig.enableEvents) {
-      try {
-        venues = await _api.followedVenueEvents(_account,
-            maxPages: homeStoriesMaximumPages);
-      } catch (_) {
-        venueReadFailed = true;
-      }
-    }
-    HomePage<KubusEvent>? general;
-    try {
-      general = await public;
-    } catch (_) {
-      if (venues == null || venues.rows.isEmpty) rethrow;
-    }
-    final followed = <String, KubusEvent>{
-      if (venues != null &&
-          _api.isSessionOfAccount(_account) &&
-          !_api.hasPendingAccountSwitch)
-        for (final event in venues.rows.where(homeScheduled)) event.id: event,
-    };
-    final merged = {
-      if (general != null)
-        for (final event in general.rows) event.id: event,
-      ...followed
-    };
-    final rows = merged.values.toList();
-    if (followed.isNotEmpty) {
-      rows.sort((a, b) {
-        final order = homeScheduleDate(a, a.startSchedule!)
-            .compareTo(homeScheduleDate(b, b.startSchedule!));
-        return order == 0 ? a.id.compareTo(b.id) : order;
-      });
-    }
-    return (
-      rows: rows,
-      hasMore: (general?.hasMore ?? false) || (venues?.hasMore ?? false),
-      publicReadFailed: general == null,
-      venueHasMore: venues?.hasMore ?? false,
-      venueEventIds: followed.keys.toSet(),
-      venueReadFailed: venueReadFailed
-    );
+    final events = _loadPublicEvents();
+    _observeEarlyFailure(events);
+    return events;
   }
 
   Future<HomePage<KubusEvent>> _loadPublicEvents() async {
     final events = <KubusEvent>[];
+    final seenIds = <String>{};
     var offset = 0;
     for (var page = 0; page < homeStoriesMaximumPages; page++) {
       final raw = await _api.listEventsForHome(
         limit: homeStoriesPageSize,
         offset: offset,
       );
-      events.addAll(raw.map(KubusEvent.fromJson).where(homeScheduled));
+      final validRows = filterRowsWithNonEmptyStringIds(
+        raw,
+        'Home events page ${page + 1}',
+      );
+      final parsedEvents = validRows
+          .map((row) => KubusEvent.fromJson(row as Map<String, dynamic>))
+          .toList();
+      for (final event in parsedEvents) {
+        final id = event.id.trim();
+        if (!seenIds.add(id)) continue;
+        if (homeScheduled(event)) events.add(event);
+      }
       if (raw.length < homeStoriesPageSize) {
         return (rows: events, hasMore: false);
       }
@@ -191,22 +134,26 @@ class HomeStories {
     return (rows: <Map<String, dynamic>>[], hasMore: false);
   }
 
-  Future<List<CommunityPost>> _loadPosts({bool followingOnly = false}) async {
-    if (followingOnly) {
-      if (_account.isEmpty) return <CommunityPost>[];
-      final page = await _api.followedHomePosts(_account,
-          maxPages: homeStoriesMaximumPages);
-      followedPostsMayHaveMore = page.hasMore;
-      return page.rows;
-    }
+  Future<List<CommunityPost>> _loadPosts() async {
     final result = <CommunityPost>[];
+    final seenIds = <String>{};
     for (var page = 1; page <= homeStoriesMaximumPages; page++) {
+      var rawPageCount = -1;
       final rows = await _api.getCommunityPosts(
         page: page,
         limit: homeStoriesPageSize,
+        onRawPageCount: (count) => rawPageCount = count,
       );
-      result.addAll(rows);
-      if (rows.length < homeStoriesPageSize) return result;
+      for (final post in rows) {
+        final id = post.id.trim();
+        if (seenIds.add(id)) {
+          result.add(post);
+        }
+      }
+      if ((rawPageCount < 0 ? rows.length : rawPageCount) <
+          homeStoriesPageSize) {
+        return result;
+      }
     }
     return result;
   }
@@ -218,16 +165,6 @@ String _field(Map<String, dynamic> row, List<String> fields) {
     if (value != null && value.isNotEmpty) return value;
   }
   return '';
-}
-
-bool homeFollowsEvent(KubusEvent event, List<Map<String, dynamic>> rows) {
-  final host = event.host;
-  return rows.any((row) {
-    final wallet = _field(row, ['walletAddress', 'wallet_address', 'wallet']);
-    final account = _field(row, ['userId', 'user_id', 'id']);
-    return wallet.isNotEmpty && wallet == host?.walletAddress ||
-        account.isNotEmpty && account == host?.id;
-  });
 }
 
 List<Map<String, dynamic>> homeWalletlessFollowRows(
@@ -264,19 +201,27 @@ ProfileIdentityData homeFollowIdentity(
 
 class HomeProgrammeChapter extends StatelessWidget {
   const HomeProgrammeChapter(this.data, this.stair, this.retry, this.open,
-      {super.key, this.more});
+      {super.key, this.more, this.now});
   final HomeStories data;
   final List<KubusCubeItem> stair;
   final VoidCallback retry;
   final ValueChanged<KubusEvent> open;
   final VoidCallback? more;
+  final DateTime? now;
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
+    final following = context.watch<HomeFollowingProvider?>();
+    final followingEvents = following?.events;
+    final followedEventIds = following?.isFollowingEnabled == true
+        ? followingEvents?.items.map((event) => event.id).toSet() ?? <String>{}
+        : <String>{};
     return FutureBuilder(
         future: data.events,
         builder: (_, snapshot) {
-          final events = snapshot.data?.rows ?? <KubusEvent>[];
+          final events = (snapshot.data?.rows ?? <KubusEvent>[])
+              .where((event) => !followedEventIds.contains(event.id))
+              .toList(growable: false);
           final cities = events
               .map((e) => e.city)
               .whereType<String>()
@@ -293,10 +238,8 @@ class HomeProgrammeChapter extends StatelessWidget {
                   : Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                          if (snapshot.data!.publicReadFailed)
-                            HomeMessage(l.commonSomethingWentWrong,
-                                retry: retry),
                           HomeProgramme(events, open,
+                              now: now,
                               more: more,
                               hasMore: snapshot.data?.hasMore ?? false,
                               save: (event) => _EventSave(event)),
@@ -316,316 +259,215 @@ void _open(BuildContext context, CommunityPost post) =>
         context, ShareDeepLinkTarget(type: ShareEntityType.post, id: post.id));
 
 class HomeFollow extends StatelessWidget {
-  const HomeFollow(this.data, this.more, this.moreEvents, this.retryPeople,
-      this.retryPosts, this.retryEvents, this.open,
-      {super.key});
+  const HomeFollow(this.data, this.more, this.retryPeople, {super.key});
+
   final HomeStories data;
-  final VoidCallback more, moreEvents, retryPeople, retryPosts, retryEvents;
-  final ValueChanged<KubusEvent> open;
+  final VoidCallback more;
+  final VoidCallback retryPeople;
+
   @override
   Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context)!;
-    final explore = HomeLink(l.homeExploreCommunity, more, ink: true);
+    final l10n = AppLocalizations.of(context)!;
+    final following = context.watch<HomeFollowingProvider?>();
+    final followedPosts = following?.posts;
+    final showPanels = following?.isFollowingEnabled == true;
+    final drawsPanels = following != null &&
+        HomeFollowingSection.drawsAnything(
+          enabled: following.isFollowingEnabled,
+          posts: following.posts,
+          events: following.events,
+        );
+    final panelsShowLoading = drawsPanels &&
+        (following.posts.status == HomeFollowingStatus.loading ||
+            following.events.status == HomeFollowingStatus.loading);
+    final panelsHaveItems = following != null &&
+        (following.posts.items.isNotEmpty || following.events.items.isNotEmpty);
+    final explore = HomeLink(l10n.homeExploreCommunity, more, ink: true);
     if (!data.signedIn) {
       return HomeChapter(
-          l.homeBoardFollow, HomeMessage(l.homeFollowGuest, action: explore));
+        l10n.homeBoardFollow,
+        HomeMessage(l10n.homeFollowGuest, action: explore),
+      );
     }
-    return FutureBuilder(
-        future: data.people,
-        builder: (_, peopleSnapshot) => FutureBuilder(
-            future: data.followedPosts,
-            builder: (_, postsSnapshot) => FutureBuilder(
-                future: data.events,
-                builder: (_, eventsSnapshot) {
-                  var rows =
-                      peopleSnapshot.data?.rows ?? <Map<String, dynamic>>[];
-                  final posts = postsSnapshot.data ?? <CommunityPost>[];
-                  if (data.wallet.isEmpty && postsSnapshot.hasData) {
-                    rows = homeWalletlessFollowRows(posts);
-                  }
-                  final events = eventsSnapshot.data?.rows
-                          .where((e) =>
-                              eventsSnapshot.data!.venueEventIds
-                                  .contains(e.id) ||
-                              homeFollowsEvent(e, rows))
-                          .toList() ??
-                      [];
-                  final people = <KubusCubeItem>[];
-                  for (final row in rows) {
-                    final name = _field(row,
-                        ['displayName', 'display_name', 'username', 'name']);
-                    final identity = homeFollowIdentity(
-                      row,
-                      fallbackLabel: name,
-                    );
-                    final id = identity.navigationIdentifier ??
-                        identity.walletSeed.trim();
-                    if (id.isEmpty || name.isEmpty) continue;
-                    people.add(KubusCubeItem.person(
-                        label: name,
-                        id: id,
-                        photo: HomeIdentityPortrait.fromIdentity(identity),
-                        onPressed: () =>
-                            UserProfileNavigation.open(context, userId: id)));
-                    if (people.length == 3) break;
-                  }
-                  final empty = events.isEmpty &&
-                      posts.isEmpty &&
-                      peopleSnapshot.hasData &&
-                      postsSnapshot.hasData &&
-                      eventsSnapshot.hasData &&
-                      eventsSnapshot.data?.publicReadFailed != true &&
-                      eventsSnapshot.data?.venueHasMore != true &&
-                      eventsSnapshot.data?.venueReadFailed != true &&
-                      peopleSnapshot.data?.hasMore != true &&
-                      !data.followedPostsMayHaveMore;
-                  return HomeChapter(
-                      l.homeBoardFollow,
-                      Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (!empty) ...[
-                              Text(l.homeBoardFollowing,
-                                  style:
-                                      KubusFamilyType.of(context).smallStrong),
-                              const SizedBox(height: KubusSpace.s13),
-                            ],
-                            if (eventsSnapshot.data?.venueHasMore == true)
-                              HomeMessage(l.homeFollowedVenueEventsPartial),
-                            if (eventsSnapshot.data?.venueReadFailed == true)
-                              HomeMessage(l.homeFollowedVenueEventsError,
-                                  retry: retryEvents),
-                            if (data.signedIn && data.wallet.isEmpty)
-                              HomeMessage(l.homeFollowsPartialNotice),
-                            if (peopleSnapshot.hasError)
-                              HomeMessage(l.commonSomethingWentWrong,
-                                  retry: retryPeople),
-                            if (postsSnapshot.hasError)
-                              HomeMessage(l.commonSomethingWentWrong,
-                                  retry: retryPosts),
-                            if (eventsSnapshot.hasError ||
-                                eventsSnapshot.data?.publicReadFailed == true)
-                              HomeMessage(l.commonSomethingWentWrong,
-                                  retry: retryEvents),
-                            if (empty)
-                              HomeMessage(l.homeFollowEmpty, action: explore)
-                            else if (events.isEmpty &&
-                                posts.isEmpty &&
-                                (!peopleSnapshot.hasData ||
-                                    !postsSnapshot.hasData ||
-                                    !eventsSnapshot.hasData) &&
-                                !peopleSnapshot.hasError &&
-                                !postsSnapshot.hasError &&
-                                !eventsSnapshot.hasError &&
-                                eventsSnapshot.data?.publicReadFailed != true &&
-                                eventsSnapshot.data?.venueHasMore != true &&
-                                eventsSnapshot.data?.venueReadFailed != true)
-                              HomeMessage(l.commonLoading)
-                            else ...[
-                              if (peopleSnapshot.data?.hasMore == true ||
-                                  data.followedPostsMayHaveMore)
-                                Align(
-                                    alignment: Alignment.centerRight,
-                                    child: HomeLink(l.mapFilterAll, more)),
-                              for (final event in events)
-                                Padding(
-                                    key: ValueKey<String>('event:${event.id}'),
-                                    padding: const EdgeInsets.only(
-                                        bottom: KubusSpace.s21),
-                                    child: HomeRow(HomeEntry(
-                                        event.title, () => open(event),
-                                        photo: HomePhoto(event.coverUrl,
-                                            recordId: event.id,
-                                            programme:
-                                                ProgrammeCoverKind.event),
-                                        detail: event.startSchedule == null
-                                            ? event.locationName
-                                            : DateFormat.MMMd(l.localeName)
-                                                .format(homeScheduleDate(event,
-                                                    event.startSchedule!))))),
-                              for (final post in posts.take(3))
-                                Padding(
-                                    key: ValueKey<String>('post:${post.id}'),
-                                    padding: const EdgeInsets.only(
-                                        bottom: KubusSpace.s21),
-                                    child: HomeRow(HomeEntry(
-                                        [post.authorName, post.content]
-                                            .join(' · '),
-                                        () => _open(context, post),
-                                        photo: HomePhoto(
-                                            post.imageUrl ?? post.authorAvatar),
-                                        detail: DateFormat.E(l.localeName)
-                                            .format(
-                                                post.timestamp.toLocal())))),
-                              if (eventsSnapshot.data?.hasMore == true)
-                                Align(
-                                    alignment: Alignment.centerRight,
-                                    child:
-                                        HomeLink(l.mapFilterAll, moreEvents)),
-                            ]
-                          ]),
-                      stair: people,
-                      columns: 6,
-                      link: empty
-                          ? null
-                          : HomeLink(l.homeBoardFind, more,
-                              icon: KubusGlyph.add));
-                })));
+    return FutureBuilder<HomePage<Map<String, dynamic>>>(
+      future: data.people,
+      builder: (context, snapshot) {
+        var rows = snapshot.data?.rows ?? const <Map<String, dynamic>>[];
+        if (data.wallet.isEmpty &&
+            followedPosts != null &&
+            followedPosts.items.isNotEmpty) {
+          rows = homeWalletlessFollowRows(followedPosts.items);
+        }
+        final people = <KubusCubeItem>[];
+        for (final row in rows) {
+          final name =
+              _field(row, ['displayName', 'display_name', 'username', 'name']);
+          final identity = homeFollowIdentity(row, fallbackLabel: name);
+          final id =
+              identity.navigationIdentifier ?? identity.walletSeed.trim();
+          if (id.isEmpty || name.isEmpty) continue;
+          people.add(KubusCubeItem.person(
+            label: name,
+            id: id,
+            photo: HomeIdentityPortrait.fromIdentity(identity),
+            onPressed: () => UserProfileNavigation.open(context, userId: id),
+          ));
+          if (people.length == 3) break;
+        }
+        final peopleReadEmpty = snapshot.hasData && rows.isEmpty;
+        // A person who follows only venues (or a feed that disagrees with the
+        // people read) has entries below: the invitation sentence would stand
+        // above the very posts and events it says will come.
+        final invite = peopleReadEmpty &&
+            !panelsHaveItems &&
+            snapshot.data?.hasMore != true;
+        // A failed people read is answered by Retry, even if feed rows could
+        // otherwise fill the walletless stair.
+        final link = snapshot.hasError
+            ? null
+            : people.isNotEmpty
+                ? HomeLink(l10n.homeBoardFind, more, icon: KubusGlyph.add)
+                : snapshot.data?.hasMore == true
+                    ? HomeLink(l10n.mapFilterAll, more)
+                    : peopleReadEmpty && panelsHaveItems
+                        ? HomeLink(l10n.homeBoardFind, more,
+                            icon: KubusGlyph.add)
+                        : null;
+        final notices = [
+          if (data.wallet.isEmpty) HomeMessage(l10n.homeFollowsPartialNotice),
+          if (snapshot.hasError)
+            HomeMessage(l10n.commonSomethingWentWrong, retry: retryPeople)
+          // Each panel says "Loading" under its own heading.
+          else if (!snapshot.hasData && !panelsShowLoading)
+            HomeMessage(l10n.commonLoading)
+          else if (invite)
+            HomeMessage(l10n.homeFollowGuest, action: explore),
+        ];
+        // One way into Community per chapter: the panels' empty messages carry
+        // the link only when the chapter offers none of its own.
+        final panelsInvite = snapshot.hasError;
+        // People notices belong with the stair. On a phone with a populated
+        // stair the walletless qualification follows the entries as a note.
+        final beside = showPanels && KubusGrid.of(context).isDesktop;
+        final content = <Widget>[];
+        var hasDrawnContent = false;
+
+        void addSpaced(Widget child) {
+          if (hasDrawnContent) {
+            content.add(const SizedBox(height: KubusSpace.s21));
+          }
+          content.add(child);
+          hasDrawnContent = true;
+        }
+
+        if (!beside && people.isEmpty) {
+          for (final notice in notices) {
+            addSpaced(notice);
+          }
+        }
+        if (showPanels) {
+          if (drawsPanels && hasDrawnContent) {
+            content.add(const SizedBox(height: KubusSpace.s21));
+          }
+          content.add(
+            HomeFollowingSection(
+              onOpenCommunity: more,
+              panelInvites: panelsInvite,
+            ),
+          );
+          if (drawsPanels) hasDrawnContent = true;
+        }
+        if (!beside && people.isNotEmpty) {
+          for (final notice in notices) {
+            addSpaced(notice);
+          }
+        }
+        return HomeChapter(
+          l10n.homeBoardFollow,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: content,
+          ),
+          stair: people,
+          columns: showPanels ? 8 : 6,
+          link: beside && notices.isNotEmpty
+              ? Padding(
+                  padding: EdgeInsets.only(
+                      top: link == null ? KubusSpace.s34 : homeNoSpacing),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: KubusSpace.s21,
+                    children: [if (link != null) link, ...notices],
+                  ),
+                )
+              : link,
+        );
+      },
+    );
   }
 }
 
 class HomeFeed extends StatelessWidget {
-  const HomeFeed(this.data, this.more, this.retryPosts, this.retryPeople,
-      this.retryFollowedPosts, this.retryEvents, this.open,
-      {super.key});
-  final ValueChanged<KubusEvent> open;
+  const HomeFeed(this.data, this.more, this.retryPosts, {super.key});
+
   final HomeStories data;
-  final VoidCallback more, retryPosts, retryPeople, retryFollowedPosts;
-  final VoidCallback retryEvents;
+  final VoidCallback more;
+  final VoidCallback retryPosts;
+
   @override
   Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context)!;
+    final l10n = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
-    return FutureBuilder(
-        future: data.posts,
-        builder: (_, all) => FutureBuilder(
-            future: data.people,
-            builder: (_, peopleSnapshot) => FutureBuilder(
-                future: data.followedPosts,
-                builder: (_, following) => FutureBuilder(
-                    future: data.events,
-                    builder: (_, eventSnapshot) {
-                      var hosts =
-                          peopleSnapshot.data?.rows ?? <Map<String, dynamic>>[];
-                      final followedPosts = following.data ?? <CommunityPost>[];
-                      if (data.wallet.isEmpty && following.hasData) {
-                        hosts = homeWalletlessFollowRows(followedPosts);
-                      }
-                      final events = eventSnapshot.data?.rows
-                              .where((e) =>
-                                  eventSnapshot.data!.venueEventIds
-                                      .contains(e.id) ||
-                                  homeFollowsEvent(e, hosts))
-                              .toList() ??
-                          <KubusEvent>[];
-                      final seen = <String>{};
-                      final posts = [
-                        ...followedPosts,
-                        ...all.data ?? <CommunityPost>[]
-                      ]
-                          .where((p) => p.id.isNotEmpty && seen.add(p.id))
-                          .toList();
-                      final hasError =
-                          eventSnapshot.data?.publicReadFailed == true ||
-                              eventSnapshot.data?.venueHasMore == true ||
-                              eventSnapshot.data?.venueReadFailed == true ||
-                              all.hasError ||
-                              peopleSnapshot.hasError ||
-                              following.hasError ||
-                              eventSnapshot.hasError;
-                      return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          spacing: KubusSpace.s34,
-                          children: [
-                            if (eventSnapshot.data?.venueHasMore == true)
-                              HomeMessage(l.homeFollowedVenueEventsPartial),
-                            if (eventSnapshot.data?.venueReadFailed == true)
-                              HomeMessage(l.homeFollowedVenueEventsError,
-                                  retry: retryEvents),
-                            if (data.signedIn && data.wallet.isEmpty)
-                              HomeMessage(l.homeFollowsPartialNotice),
-                            if (all.hasError)
-                              HomeMessage(l.commonSomethingWentWrong,
-                                  retry: retryPosts),
-                            if (peopleSnapshot.hasError)
-                              HomeMessage(l.commonSomethingWentWrong,
-                                  retry: retryPeople),
-                            if (following.hasError)
-                              HomeMessage(l.commonSomethingWentWrong,
-                                  retry: retryFollowedPosts),
-                            if (eventSnapshot.hasError ||
-                                eventSnapshot.data?.publicReadFailed == true)
-                              HomeMessage(l.commonSomethingWentWrong,
-                                  retry: retryEvents),
-                            if (!hasError &&
-                                all.hasData &&
-                                peopleSnapshot.hasData &&
-                                following.hasData &&
-                                eventSnapshot.hasData &&
-                                posts.isEmpty &&
-                                events.isEmpty)
-                              HomeMessage(l.userProfileNoPostsTitle),
-                            if (!hasError &&
-                                (!all.hasData ||
-                                    !peopleSnapshot.hasData ||
-                                    !following.hasData ||
-                                    !eventSnapshot.hasData) &&
-                                posts.isEmpty &&
-                                events.isEmpty)
-                              HomeMessage(l.commonLoading),
-                            if (all.hasData &&
-                                following.hasData &&
-                                data.followedPostsMayHaveMore)
-                              Align(
-                                  alignment: Alignment.centerRight,
-                                  child: HomeLink(l.mapFilterAll, more)),
-                            for (final event in events)
-                              KubusPressable(
-                                  key: ValueKey<String>('event:${event.id}'),
-                                  label: [
-                                    event.title,
-                                    DateFormat.yMMMd(l.localeName).format(
-                                        homeScheduleDate(
-                                            event, event.startSchedule!))
-                                  ].join(', '),
-                                  onPressed: () => open(event),
-                                  child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      spacing: KubusSpace.s8,
-                                      children: [
-                                        AspectRatio(
-                                            aspectRatio: 1,
-                                            child: HomePhoto(event.coverUrl,
-                                                recordId: event.id,
-                                                programme:
-                                                    ProgrammeCoverKind.event)),
-                                        Text(event.title, style: type.rowTitle),
-                                        Text(
-                                            [
-                                              DateFormat.yMMMd(l.localeName)
-                                                  .format(homeScheduleDate(
-                                                      event,
-                                                      event.startSchedule!)),
-                                              event.venue?.name ??
-                                                  event.locationName
-                                            ].whereType<String>().join(' · '),
-                                            style: type.body)
-                                      ])),
-                            for (final p in posts)
-                              KubusPressable(
-                                  key: ValueKey<String>('post:${p.id}'),
-                                  label: [p.authorName, p.content].join(', '),
-                                  onPressed: () => _open(context, p),
-                                  child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      spacing: KubusSpace.s8,
-                                      children: [
-                                        if (p.imageUrl != null)
-                                          AspectRatio(
-                                              aspectRatio: 1,
-                                              child: HomePhoto(p.imageUrl)),
-                                        Text(p.authorName,
-                                            style: type.rowTitle),
-                                        Text(p.content, style: type.body)
-                                      ])),
-                            if (eventSnapshot.data?.hasMore == true)
-                              Align(
-                                  alignment: Alignment.centerRight,
-                                  child: HomeLink(l.mapFilterAll, more)),
-                          ]);
-                    }))));
+    final following = context.watch<HomeFollowingProvider?>();
+    final followingPosts = following?.posts;
+    final followedIds = following?.isFollowingEnabled == true
+        ? followingPosts?.items.map((post) => post.id).toSet() ?? <String>{}
+        : <String>{};
+    return FutureBuilder<List<CommunityPost>>(
+      future: data.posts,
+      builder: (context, snapshot) {
+        final allPosts = snapshot.data ?? const <CommunityPost>[];
+        final posts = allPosts
+            .where((post) => !followedIds.contains(post.id))
+            .toList(growable: false);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: KubusSpace.s34,
+          children: [
+            if (snapshot.hasError)
+              HomeMessage(l10n.commonSomethingWentWrong, retry: retryPosts),
+            if (!snapshot.hasData && !snapshot.hasError)
+              HomeMessage(l10n.commonLoading),
+            if (snapshot.hasData && posts.isEmpty && !snapshot.hasError)
+              HomeMessage(l10n.userProfileNoPostsTitle),
+            for (final post in posts)
+              KubusPressable(
+                key: ValueKey<String>('post:${post.id}'),
+                label: [post.authorName, post.content].join(', '),
+                onPressed: () => _open(context, post),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: KubusSpace.s8,
+                  children: [
+                    if (post.imageUrl != null)
+                      AspectRatio(
+                        aspectRatio: 1,
+                        child: HomePhoto(post.imageUrl),
+                      ),
+                    Text(post.authorName, style: type.rowTitle),
+                    Text(post.content, style: type.body),
+                  ],
+                ),
+              ),
+            if (posts.isNotEmpty)
+              Align(
+                alignment: Alignment.centerRight,
+                child: HomeLink(l10n.homeExploreCommunity, more),
+              ),
+          ],
+        );
+      },
+    );
   }
 }
 

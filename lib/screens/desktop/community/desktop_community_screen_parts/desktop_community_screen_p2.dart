@@ -244,6 +244,21 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
         list.following ? _followingSortMode : _discoverSortMode);
     final refresh = list.following ? _loadFollowingFeed : _loadDiscoverFeed;
     final query = _feedQuery.isNotEmpty;
+    final showFollowingEvents = list.following &&
+        !query &&
+        (context.watch<HomeFollowingProvider?>()?.isEventsEnabled ?? false);
+    Future<void> refreshTimeline() async {
+      if (!list.following) {
+        await refresh();
+        return;
+      }
+      await Future.wait([
+        if (context.read<HomeFollowingProvider?>() case final following?)
+          following.refreshEvents(),
+        refresh(),
+      ]);
+    }
+
     Widget status() {
       if (list.loading || (!list.loaded && list.error == null)) {
         return _feedLoading(l.desktopCommunityLoadingPostsLabel);
@@ -270,19 +285,29 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
     }
 
     return RefreshIndicator(
-        onRefresh: refresh,
+        onRefresh: refreshTimeline,
         color: KubusFamilyColors.of(context).active,
         child: ListView.builder(
             key: PageStorageKey('desktop-timeline-$tab'),
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.only(bottom: KubusSpace.s55),
-            itemCount: math.max(1, posts.length),
-            itemBuilder: (context, index) => posts.isEmpty
-                ? Padding(
-                    padding: const EdgeInsets.only(
-                        left: CommunityPostCard.flatActionReach),
-                    child: status())
-                : _buildPostCard(posts[index], theme)));
+            itemCount: posts.length +
+                (showFollowingEvents ? 1 : 0) +
+                (posts.isEmpty ? 1 : 0),
+            itemBuilder: (context, index) {
+              if (showFollowingEvents && index == 0) {
+                return const FollowedInstitutionEventsFeed();
+              }
+              final postIndex = index - (showFollowingEvents ? 1 : 0);
+              if (posts.isEmpty) {
+                return Padding(
+                  padding: const EdgeInsets.only(
+                      left: CommunityPostCard.flatActionReach),
+                  child: status(),
+                );
+              }
+              return _buildPostCard(posts[postIndex], theme);
+            }));
   }
 
   Widget _buildArtFeed(ThemeProvider themeProvider) {

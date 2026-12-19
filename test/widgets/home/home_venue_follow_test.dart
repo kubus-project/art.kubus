@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/pending_action_intent.dart';
 import 'package:art_kubus/providers/pending_action_provider.dart';
+import 'package:art_kubus/providers/home_following_provider.dart';
 import 'package:art_kubus/screens/home_screen.dart';
 import 'package:art_kubus/services/pending_action_service.dart';
 import 'package:art_kubus/utils/activation_copy.dart';
@@ -17,6 +18,9 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/services/profile_package_mutation_tracker.dart';
 import 'package:art_kubus/widgets/institution/institution_follow_button.dart';
+import 'package:art_kubus/widgets/home/home_following_section.dart';
+import 'package:art_kubus/widgets/home/home_flow.dart';
+import 'package:art_kubus/widgets/home/home_stories.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -134,18 +138,51 @@ void main() {
       'a successful venue follow refreshes both private reads on mounted Home',
       (tester) async {
     int events = 0, posts = 0;
+    final duplicateCandidate = {
+      'id': 'followed-event-once',
+      'title': 'Unique fixture event',
+      'status': 'published',
+      'scheduleStatus': 'scheduled',
+      'timeZone': 'Europe/Ljubljana',
+      'startsAt': '2030-01-10T14:00:00Z',
+      'locationName': 'Fixture venue',
+      'city': 'Ljubljana',
+    };
+    final duplicatePost = {
+      'id': 'followed-post-once',
+      'content': 'Unique fixture post',
+      'createdAt': '2026-12-10T07:00:00Z',
+      'author': {'userId': account, 'displayName': 'Fixture author'},
+    };
     api.setHttpClient(MockClient((request) async {
       final path = request.url.path;
       if (path == '/api/institutions/$venue/follow') {
         return status(request.method == 'PUT');
       }
-      if (path == '/api/institutions/following/events') events++;
-      if (path == '/api/community/posts/following') posts++;
+      final isFollowingEvents = path == '/api/institutions/following/events';
+      final isFollowingPosts = path == '/api/community/posts/following';
+      if (isFollowingEvents) events++;
+      if (isFollowingPosts) posts++;
       return http.Response(
           jsonEncode({
             'success': true,
-            'events': [],
-            'data': path == '/api/events' ? {'events': []} : [],
+            'events': isFollowingEvents
+                ? [
+                    {
+                      ...duplicateCandidate,
+                      'venue': {'id': venue, 'name': 'Fixture venue'},
+                      'organizers': [],
+                      'followedInstitutionIds': [venue],
+                    }
+                  ]
+                : [],
+            'data': isFollowingPosts || path == '/api/community/posts'
+                ? [duplicatePost]
+                : path == '/api/events'
+                    ? {
+                        'events': [duplicateCandidate]
+                      }
+                    : [],
             'pagination': {'nextCursor': null}
           }),
           200,
@@ -165,11 +202,42 @@ void main() {
     );
     FlutterError.onError = prior;
     expect(errors, isEmpty);
+    final sections = tester.widget<HomeFlow>(find.byType(HomeFlow)).sections;
+    expect(sections.where((item) => item.id == 'follow'), hasLength(1));
+    expect(sections.map((item) => item.id), isNot(contains('following')));
+    expect(
+        find.descendant(
+          of: find.byType(HomeFollow),
+          matching: find.byType(HomeFollowingSection),
+        ),
+        findsOneWidget);
+    final following = tester
+        .element(find.byType(HomeFollowingSection))
+        .read<HomeFollowingProvider>();
+    following.initialize();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
     expect((events, posts), (1, 1));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Unique fixture post'), findsOneWidget,
+        reason:
+            'a followed post is kept in Following and filtered from the feed');
+    expect(find.text('Unique fixture event'), findsOneWidget,
+        reason:
+            'a followed event is kept in Following and filtered from the programme');
     await tester.tap(find.text('Follow venue'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect((events, posts), (2, 2));
+    expect(find.text('Unique fixture post'), findsOneWidget,
+        reason: 'the refreshed Home still places the post once');
+    expect(find.text('Unique fixture event'), findsOneWidget,
+        reason: 'the refreshed Home still places the event once');
+    await tester.tap(find.text('Unfollow venue'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect((events, posts), (3, 3),
+        reason: 'one confirmed unfollow refreshes each private feed once');
     await tester.pumpWidget(const SizedBox.shrink());
   });
   test('401 cannot confirm a venue action', () async {
@@ -195,7 +263,7 @@ void main() {
       sent.complete();
       return reply.future;
     }));
-    final read = api.followedVenueEvents(account, maxPages: 2);
+    final read = api.getHomeFollowedInstitutionEvents();
     final rejected = expectLater(read, throwsA(anything));
     await sent.future;
     AccountSessionFixture.start(accountId: 'another');
@@ -215,7 +283,7 @@ void main() {
     await expectLater(
         api.institutionFollowStatus(account, venue, setFollowing: true),
         throwsA(isA<BackendApiRequestException>()));
-    await expectLater(api.followedVenueEvents(account, maxPages: 1),
+    await expectLater(api.getHomeFollowedInstitutionEvents(),
         throwsA(isA<BackendApiRequestException>()));
     expect(calls, 0);
   });
@@ -223,8 +291,8 @@ void main() {
     api.setHttpClient(MockClient((_) async => http.Response(
         '{"success":true,"events":[],"pagination":{"nextCursor":"same"}}',
         200)));
-    await expectLater(
-        api.followedVenueEvents(account, maxPages: 3), throwsFormatException);
+    await expectLater(api.getHomeFollowedInstitutionEvents(cursor: 'same'),
+        throwsFormatException);
   });
   group('account-bound venue refresh', () {
     setUp(() {
@@ -287,7 +355,8 @@ void main() {
             }),
             200);
       }));
-      await api.followedVenueEvents(account, maxPages: 2);
+      await api.getHomeFollowedInstitutionEvents();
+      await api.getHomeFollowedInstitutionEvents(cursor: 'second');
       expect(requests, [
         (null, 'Bearer ${browser.tokens.first}'),
         ('second', 'Bearer ${browser.tokens.first}'),
@@ -319,7 +388,9 @@ void main() {
             }),
             200);
       }));
-      await api.followedHomePosts(account, maxPages: 2);
+      final first = await api.getHomeFollowedPosts();
+      expect(first.nextCursor, 'second');
+      await api.getHomeFollowedPosts(cursor: first.nextCursor);
       expect(cursors, [null, 'second']);
     });
     test('coordinator retries a rejected DELETE only for the same account',
@@ -392,7 +463,7 @@ void main() {
             200);
       }));
       final rejected = expectLater(
-          api.followedVenueEvents(account, maxPages: 2), throwsA(anything));
+          api.getHomeFollowedInstitutionEvents(), throwsA(anything));
       await sent.future;
       await api.setAuthToken(AccountSessionFixture.jwt(accountId: 'another'));
       await api.setAuthToken(AccountSessionFixture.jwt(accountId: account));
@@ -401,7 +472,7 @@ void main() {
           200));
       await rejected;
       expect(cursors, [null]);
-      await api.followedVenueEvents(account, maxPages: 2);
+      await api.getHomeFollowedInstitutionEvents();
       expect(cursors, [null, null]);
     });
     test('an uncertain write is never replayed', () async {

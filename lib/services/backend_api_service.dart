@@ -7225,6 +7225,7 @@ class BackendApiService
 
   /// Get community posts
   /// GET /api/community/posts
+  /// [onRawPageCount] receives the live page length before ID filtering.
   Future<List<CommunityPost>> getCommunityPosts({
     int page = 1,
     int limit = 20,
@@ -7235,6 +7236,7 @@ class BackendApiService
     String? surface,
     String? tag,
     String? sort,
+    void Function(int rawPageCount)? onRawPageCount,
   }) async {
     try {
       if (followingOnly == true) {
@@ -7288,7 +7290,12 @@ class BackendApiService
             allowOrbitFallback: allowFallback,
           );
           final posts = data['data'] as List<dynamic>? ?? <dynamic>[];
-          return posts
+          onRawPageCount?.call(posts.length);
+          final validPosts = filterRowsWithNonEmptyStringIds(
+            posts,
+            'community posts page $page',
+          );
+          return validPosts
               .map(
                 (json) =>
                     _communityPostFromBackendJson(json as Map<String, dynamic>),
@@ -7303,8 +7310,15 @@ class BackendApiService
           }
 
           final snapshots = await _loadSnapshotDatasetMaps('communityFeed');
-          var posts =
-              snapshots.map(_communityPostFromBackendJson).where((post) {
+          final validSnapshots = filterRowsWithNonEmptyStringIds(
+            snapshots,
+            'community feed snapshot page $page',
+          );
+          var posts = validSnapshots
+              .map((json) => _communityPostFromBackendJson(
+                    json as Map<String, dynamic>,
+                  ))
+              .where((post) {
             if (arOnly == true &&
                 post.category.toLowerCase() != 'art' &&
                 post.artwork == null) {
@@ -7792,6 +7806,7 @@ class BackendApiService
   }
 
   /// Load art-centric feed filtered by geolocation
+  /// [onRawPageCount] receives the live page length before ID filtering.
   Future<List<CommunityPost>> getCommunityArtFeed({
     required double latitude,
     required double longitude,
@@ -7800,6 +7815,7 @@ class BackendApiService
     int page = 1,
     String sort = 'hybrid',
     bool includeGeneral = false,
+    void Function(int rawPageCount)? onRawPageCount,
   }) async {
     try {
       final params = <String, String>{
@@ -7822,7 +7838,11 @@ class BackendApiService
         allowOrbitFallback: false,
       );
       final posts = data['data'] as List<dynamic>? ?? <dynamic>[];
-      return posts
+      onRawPageCount?.call(posts.length);
+      return filterRowsWithNonEmptyStringIds(
+        posts,
+        'community art feed page $page',
+      )
           .map(
             (json) =>
                 _communityPostFromBackendJson(json as Map<String, dynamic>),
@@ -7977,11 +7997,13 @@ class BackendApiService
   }
 
   /// Fetch posts for a specific group
+  /// [onRawPageCount] receives the live page length before ID filtering.
   Future<List<CommunityPost>> getGroupPosts(
     String groupId, {
     void Function()? onDispatch,
     int page = 1,
     int limit = 50,
+    void Function(int rawPageCount)? onRawPageCount,
   }) async {
     try {
       final qp = {'page': page.toString(), 'limit': limit.toString()};
@@ -7995,7 +8017,11 @@ class BackendApiService
         allowOrbitFallback: false,
       );
       final posts = data['data'] as List<dynamic>? ?? <dynamic>[];
-      return posts
+      onRawPageCount?.call(posts.length);
+      return filterRowsWithNonEmptyStringIds(
+        posts,
+        'group posts page $page',
+      )
           .map(
             (json) =>
                 _communityPostFromBackendJson(json as Map<String, dynamic>),
@@ -8655,11 +8681,12 @@ class BackendApiService
     String? fallbackTargetWallet,
   }) {
     final decoded = _backendApiDecodeJsonMap(response?.body);
-    return FollowMutationRecord.fromJson(
+    final mutation = FollowMutationRecord.fromJson(
       decoded,
       fallbackIsFollowing: fallbackIsFollowing,
       fallbackTargetWallet: fallbackTargetWallet,
     );
+    return mutation;
   }
 
   /// Follow a user
@@ -13564,6 +13591,34 @@ Map<String, dynamic> _buildCommunityPostPayload({
     locationLat: locationLat,
     locationLng: locationLng,
   );
+}
+
+/// Keeps list rows with a usable raw string ID before strict model parsing.
+/// Non-map rows remain for each caller's existing shape validation to handle.
+List<dynamic> filterRowsWithNonEmptyStringIds(
+  List<dynamic> rows,
+  String label,
+) {
+  final kept = <dynamic>[];
+  var dropped = 0;
+  for (final row in rows) {
+    if (row is! Map) {
+      kept.add(row);
+      continue;
+    }
+    final id = row['id'];
+    if (id is String && id.trim().isNotEmpty) {
+      kept.add(row);
+    } else {
+      dropped++;
+    }
+  }
+  if (dropped > 0) {
+    AppConfig.debugPrint(
+      'BackendApiService: $label dropped $dropped rows with invalid IDs',
+    );
+  }
+  return kept;
 }
 
 CommunityPost _communityPostFromBackendJson(Map<String, dynamic> json) {

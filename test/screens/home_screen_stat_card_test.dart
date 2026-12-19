@@ -7,7 +7,6 @@ import 'package:art_kubus/widgets/home/home_flow.dart';
 import 'package:art_kubus/widgets/home/home_programme.dart';
 import 'package:art_kubus/widgets/home/home_stories.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
-import 'package:art_kubus/widgets/common/programme_cover_fallback.dart';
 import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
@@ -44,17 +43,10 @@ class _Stories extends HomeStories {
   void retryPeople() {}
 
   @override
-  void retryFollowedPosts() {}
-
-  @override
   void retryPosts() {}
 
   @override
   Future<List<CommunityPost>> get posts => Future.value(<CommunityPost>[]);
-
-  @override
-  Future<List<CommunityPost>> get followedPosts =>
-      Future.value(<CommunityPost>[]);
 
   @override
   Future<HomePage<Map<String, dynamic>>> get people => Future.value((
@@ -65,22 +57,23 @@ class _Stories extends HomeStories {
       ));
 
   @override
-  Future<HomeEventsPage> get events => Future.value((
-        rows: <KubusEvent>[
-          for (final name in ['gallery', 'other'])
-            KubusEvent(
-                id: name,
-                title: name,
-                startsAt: DateTime.utc(2026, 6, 12, 8),
-                timeZone: 'Europe/Ljubljana',
-                host: UserSummaryDto(id: name, displayName: name))
-        ],
-        hasMore: false,
-        venueEventIds: <String>{},
-        venueHasMore: false,
-        publicReadFailed: false,
-        venueReadFailed: false,
-      ));
+  Future<HomeEventsPage> get events {
+    final startsAt = DateTime.utc(2026, 12, 20, 10);
+    return Future.value((
+      rows: <KubusEvent>[
+        for (final name in ['gallery', 'other'])
+          KubusEvent(
+              id: name,
+              title: name,
+              startsAt: startsAt,
+              timeZone: 'Europe/Ljubljana',
+              status: 'published',
+              scheduleStatus: 'scheduled',
+              host: UserSummaryDto(id: name, displayName: name))
+      ],
+      hasMore: false,
+    ));
+  }
 }
 
 class _WalletlessStories extends HomeStories {
@@ -90,10 +83,6 @@ class _WalletlessStories extends HomeStories {
   Future<HomeEventsPage> get events => Future.value((
         rows: <KubusEvent>[],
         hasMore: false,
-        venueEventIds: <String>{},
-        venueHasMore: false,
-        publicReadFailed: false,
-        venueReadFailed: false,
       ));
 
   @override
@@ -103,17 +92,10 @@ class _WalletlessStories extends HomeStories {
   void retryPeople() {}
 
   @override
-  void retryFollowedPosts() {}
-
-  @override
   void retryPosts() {}
 
   @override
   Future<List<CommunityPost>> get posts => Future.value(<CommunityPost>[]);
-
-  @override
-  Future<List<CommunityPost>> get followedPosts =>
-      Future.value(<CommunityPost>[]);
 }
 
 void main() {
@@ -125,53 +107,33 @@ void main() {
         _WalletlessStories(signedIn: signedIn),
         () => opens++,
         () {},
-        () {},
-        () {},
-        () {},
-        (_) {},
       )));
       await tester.pumpAndSettle();
-      expect(find.text('No posts yet', findRichText: true), findsNothing);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(HomeFollow)))!;
+      // Signed in and following nobody is the same invitation as a guest's:
+      // the sentence and the filled action, and no "Find more" beside it.
       expect(
-          find.text(
-              signedIn
-                  ? 'No new posts or events from the people and venues you follow.'
-                  : 'Sign in to see posts and events from people and venues you follow.',
-              findRichText: true),
-          findsOneWidget);
-      await tester.ensureVisible(find.text('Explore the community'));
+          find.text(l10n.homeFollowGuest, findRichText: true), findsOneWidget);
+      expect(find.text(l10n.homeBoardFind, findRichText: true), findsNothing);
+      expect(
+          find.byWidgetPredicate((widget) =>
+              widget is HomeLink &&
+              widget.label == l10n.homeExploreCommunity &&
+              widget.ink),
+          findsOneWidget,
+          reason: 'the invitation uses the filled Community action');
+      if (!signedIn) {
+        expect(find.text(l10n.commonViewAll), findsNothing,
+            reason: 'the signed-out Follow chapter has no Following list link');
+      }
+      await tester.ensureVisible(find.text(l10n.homeExploreCommunity));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Explore the community'));
+      await tester.tap(find.text(l10n.homeExploreCommunity));
       expect(opens, 1);
     });
   }
-  testWidgets('walletless follow notice wraps at 320px and 2x in Home views',
-      (tester) async {
-    tester.view.physicalSize = const Size(640, 1400);
-    tester.view.devicePixelRatio = 2;
-    addTearDown(tester.view.reset);
-    const notice = 'People you follow may be missing here until they post.';
-    final stories = _WalletlessStories();
-
-    await tester.pumpWidget(surface(
-        HomeFollow(stories, () {}, () {}, () {}, () {}, () {}, (_) {}),
-        scale: 2));
-    await tester.pumpAndSettle();
-    final followNotice = find.text(notice, findRichText: true);
-    expect(followNotice, findsOneWidget);
-    expect(tester.getSize(followNotice).width, lessThanOrEqualTo(320));
-    expect(tester.takeException(), isNull);
-
-    await tester.pumpWidget(surface(
-        HomeFeed(stories, () {}, () {}, () {}, () {}, () {}, (_) {}),
-        scale: 2));
-    await tester.pumpAndSettle();
-    final feedNotice = find.text(notice, findRichText: true);
-    expect(feedNotice, findsOneWidget);
-    expect(tester.getSize(feedNotice).width, lessThanOrEqualTo(320));
-    expect(tester.takeException(), isNull);
-  });
-  testWidgets('Feed opens the dated event from a followed institution only',
+  testWidgets('populated Follow chapter retains Find and opens Community',
       (tester) async {
     final api = BackendApiService();
     api.setHttpClient(MockClient((_) async => http.Response(
@@ -180,20 +142,58 @@ void main() {
           headers: const {'content-type': 'application/json'},
         )));
     addTearDown(() => api.setHttpClient(createPlatformHttpClient()));
+    var opens = 0;
+    await tester.pumpWidget(
+      surface(HomeFollow(_Stories(api), () => opens++, () {})),
+    );
+    await tester.pumpAndSettle();
+
+    final l10n = AppLocalizations.of(tester.element(find.byType(HomeFollow)))!;
+    expect(find.text('Gallery'), findsOneWidget);
+    expect(find.text(l10n.homeBoardFind), findsOneWidget);
+    await tester.tap(find.text(l10n.homeBoardFind));
+    expect(opens, 1);
+  });
+  testWidgets('walletless follow notice wraps at 320px and 2x in Home views',
+      (tester) async {
+    tester.view.physicalSize = const Size(640, 1400);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    const notice = 'People you follow may be missing here until they post.';
+    final stories = _WalletlessStories();
+
+    await tester
+        .pumpWidget(surface(HomeFollow(stories, () {}, () {}), scale: 2));
+    await tester.pumpAndSettle();
+    final followNotice = find.text(notice, findRichText: true);
+    expect(followNotice, findsOneWidget);
+    expect(tester.getSize(followNotice).width, lessThanOrEqualTo(320));
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(surface(HomeFeed(stories, () {}, () {}), scale: 2));
+    await tester.pumpAndSettle();
+    expect(find.text(notice, findRichText: true), findsNothing,
+        reason: 'the general feed no longer represents private follows');
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('the public programme opens a dated event', (tester) async {
+    final api = BackendApiService();
+    api.setHttpClient(MockClient((_) async => http.Response(
+          jsonEncode({'success': true, 'data': <Object>[]}),
+          200,
+          headers: const {'content-type': 'application/json'},
+        )));
+    addTearDown(() => api.setHttpClient(createPlatformHttpClient()));
     String? id;
-    await tester.pumpWidget(surface(HomeFeed(_Stories(api), () {}, () {}, () {},
-        () {}, () {}, (event) => id = event.id)));
+    await tester.pumpWidget(surface(HomeProgrammeChapter(
+        _Stories(api), const [], () {}, (event) => id = event.id,
+        now: DateTime.utc(2026, 12, 19, 10))));
     await tester.pumpAndSettle();
-    expect(find.text('other'), findsNothing);
-    expect(find.textContaining('2026'), findsOneWidget);
-    final cover = find.byType(ProgrammeCoverFallback);
-    expect(tester.widget<ProgrammeCoverFallback>(cover).recordId, 'gallery');
-    await tester.tap(cover);
-    expect(id, 'gallery');
-    id = null;
-    await tester.ensureVisible(find.text('gallery'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('gallery'));
+    expect(find.text('other'), findsOneWidget);
+    final datedEvent = find.bySemanticsLabel(RegExp(r'^gallery, .*2026'));
+    expect(datedEvent, findsOneWidget,
+        reason: 'the dated row exposes its year in the event action label');
+    await tester.tap(datedEvent);
     expect(id, 'gallery');
   });
   testWidgets(
@@ -586,22 +586,6 @@ void main() {
     expect(sorted(HomeGroup.closing), ['a', 'z', 'later', 'long']);
     expect(sorted(HomeGroup.now), ['a', 'z', 'long']);
     expect(sorted(HomeGroup.past), ['previous', 'old']);
-  });
-  test('follow match uses host identity and never names or saved events', () {
-    const e = KubusEvent(
-        id: 'e',
-        title: 'work',
-        host: UserSummaryDto(id: 'museum', displayName: 'A'));
-    expect(
-        homeFollowsEvent(e, [
-          {'id': 'other', 'name': 'A'}
-        ]),
-        isFalse);
-    expect(
-        homeFollowsEvent(e, [
-          {'userId': 'museum'}
-        ]),
-        isTrue);
   });
   testWidgets(
       'Home header keeps 8 px top and bottom padding at phone and wide widths',

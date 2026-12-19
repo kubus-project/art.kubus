@@ -17,6 +17,7 @@ class _ScriptedCommunityApi implements BackendApiService {
   final List<int> requestedPages = <int>[];
   final List<int> requestedLimits = <int>[];
   final List<String?> requestedSearches = <String?>[];
+  final List<int?> rawPageCounts = <int?>[];
 
   Future<T> _take<T>(_ListKind requestedKind, int page, int limit) async {
     requestedPages.add(page);
@@ -50,8 +51,17 @@ class _ScriptedCommunityApi implements BackendApiService {
     void Function()? onDispatch,
     int page = 1,
     int limit = 50,
-  }) async =>
-      _take<List<CommunityPost>>(_ListKind.groupPosts, page, limit);
+    void Function(int rawPageCount)? onRawPageCount,
+  }) async {
+    final posts =
+        await _take<List<CommunityPost>>(_ListKind.groupPosts, page, limit);
+    onRawPageCount?.call(
+      page <= rawPageCounts.length
+          ? rawPageCounts[page - 1] ?? posts.length
+          : posts.length,
+    );
+    return posts;
+  }
 
   @override
   Future<List<CommunityPost>> getCommunityArtFeed({
@@ -62,8 +72,17 @@ class _ScriptedCommunityApi implements BackendApiService {
     int page = 1,
     String sort = 'hybrid',
     bool includeGeneral = false,
-  }) async =>
-      _take<List<CommunityPost>>(_ListKind.artFeed, page, limit);
+    void Function(int rawPageCount)? onRawPageCount,
+  }) async {
+    final posts =
+        await _take<List<CommunityPost>>(_ListKind.artFeed, page, limit);
+    onRawPageCount?.call(
+      page <= rawPageCounts.length
+          ? rawPageCounts[page - 1] ?? posts.length
+          : posts.length,
+    );
+    return posts;
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -460,6 +479,130 @@ void main() {
       });
     });
   }
+
+  test('group post paging uses the raw page size after transport filtering',
+      () async {
+    final harness = _harness(
+      _ListKind.groupPosts,
+      <Object>[
+        List<CommunityPost>.generate(29, (index) => _post('kept-$index')),
+        _empty(_ListKind.groupPosts),
+      ],
+    );
+    harness.api.rawPageCounts.addAll(<int?>[30, 0]);
+    addTearDown(harness.dispose);
+
+    await harness.loadFirst();
+    expect(harness.provider.groupPosts('group-1'), hasLength(29));
+    expect(harness.hasMore, isTrue,
+        reason: 'one dropped raw row does not make a full server page short');
+    await harness.loadMore();
+
+    expect(harness.api.requestedPages, <int>[1, 2]);
+    expect(harness.hasMore, isFalse);
+  });
+
+  test('group posts skip a full ID-dropped page and show page two', () async {
+    final harness = _harness(
+      _ListKind.groupPosts,
+      <Object>[
+        _empty(_ListKind.groupPosts),
+        <CommunityPost>[_post('group-page-two')],
+      ],
+    );
+    harness.api.rawPageCounts.addAll(<int?>[30, 1]);
+    addTearDown(harness.dispose);
+
+    await harness.loadFirst();
+    expect(harness.provider.groupPosts('group-1'), isEmpty);
+    expect(harness.hasMore, isTrue);
+    await harness.loadMore();
+
+    expect(harness.api.requestedPages, <int>[1, 2]);
+    expect(harness.api.requestedPages.toSet(), hasLength(2));
+    expect(harness.provider.groupPosts('group-1').map((post) => post.id),
+        <String>['group-page-two']);
+  });
+
+  test('three fully ID-dropped group pages stop before page four', () async {
+    final harness = _harness(
+      _ListKind.groupPosts,
+      <Object>[
+        _empty(_ListKind.groupPosts),
+        _empty(_ListKind.groupPosts),
+        _empty(_ListKind.groupPosts),
+        _fullPage(_ListKind.groupPosts, 'must-not-load'),
+      ],
+    );
+    harness.api.rawPageCounts.addAll(<int?>[30, 30, 30, 30]);
+    addTearDown(harness.dispose);
+
+    await harness.loadFirst();
+    expect(harness.hasMore, isTrue);
+    await harness.loadMore();
+    expect(harness.hasMore, isTrue);
+    await harness.loadMore();
+    expect(harness.hasMore, isFalse);
+    await harness.loadMore();
+
+    expect(harness.api.requestedPages, <int>[1, 2, 3]);
+    expect(harness.api.requestedPages.toSet(), hasLength(3));
+  });
+
+  test('a new group row resets the consecutive dropped-page bound', () async {
+    final harness = _harness(
+      _ListKind.groupPosts,
+      <Object>[
+        _empty(_ListKind.groupPosts),
+        _empty(_ListKind.groupPosts),
+        List<CommunityPost>.generate(
+            30, (index) => _post('group-middle-$index')),
+        _empty(_ListKind.groupPosts),
+        <CommunityPost>[_post('group-after-reset')],
+      ],
+    );
+    harness.api.rawPageCounts.addAll(<int?>[30, 30, 30, 30, 1]);
+    addTearDown(harness.dispose);
+
+    await harness.loadFirst();
+    expect(harness.hasMore, isTrue);
+    await harness.loadMore();
+    expect(harness.hasMore, isTrue);
+    await harness.loadMore();
+    expect(harness.hasMore, isTrue);
+    await harness.loadMore();
+    expect(harness.hasMore, isTrue);
+    await harness.loadMore();
+
+    expect(harness.api.requestedPages, <int>[1, 2, 3, 4, 5]);
+    expect(harness.api.requestedPages.toSet(), hasLength(5));
+    expect(harness.provider.groupPosts('group-1').last.id, 'group-after-reset');
+    expect(harness.hasMore, isFalse);
+    await harness.loadMore();
+    expect(harness.api.requestedPages, <int>[1, 2, 3, 4, 5]);
+  });
+
+  test('art feed skips a full ID-dropped page and shows page two', () async {
+    final harness = _harness(
+      _ListKind.artFeed,
+      <Object>[
+        _empty(_ListKind.artFeed),
+        <CommunityPost>[_post('art-page-two')],
+      ],
+    );
+    harness.api.rawPageCounts.addAll(<int?>[20, 1]);
+    addTearDown(harness.dispose);
+
+    await harness.loadFirst();
+    expect(harness.provider.artFeedPosts, isEmpty);
+    expect(harness.hasMore, isTrue);
+    await harness.loadMore();
+
+    expect(harness.api.requestedPages, <int>[1, 2]);
+    expect(harness.api.requestedPages.toSet(), hasLength(2));
+    expect(harness.provider.artFeedPosts.map((post) => post.id),
+        <String>['art-page-two']);
+  });
 }
 
 Object _empty(_ListKind kind) => switch (kind) {

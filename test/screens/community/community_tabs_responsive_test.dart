@@ -20,6 +20,7 @@ import 'package:art_kubus/providers/community_art_discovery_provider.dart';
 import 'package:art_kubus/providers/community_comments_provider.dart';
 import 'package:art_kubus/providers/community_hub_provider.dart';
 import 'package:art_kubus/providers/community_interactions_provider.dart';
+import 'package:art_kubus/providers/home_following_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/providers/deferred_onboarding_provider.dart';
 import 'package:art_kubus/providers/map_deep_link_provider.dart';
@@ -45,6 +46,7 @@ import 'package:art_kubus/screens/home_updates_screen.dart';
 import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/community/community_post_caption.dart';
+import 'package:art_kubus/widgets/home/home_following_section.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/avatar_widget.dart';
 import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
@@ -273,6 +275,106 @@ void main() {
     semantics.dispose();
     await tester.pumpWidget(const SizedBox());
   });
+
+  for (final desktop in <bool>[false, true]) {
+    testWidgets(
+        'disabled Following hides the event panel on ${desktop ? "desktop" : "phone"}',
+        (tester) async {
+      final following = HomeFollowingProvider(followingEnabled: false);
+      addTearDown(following.dispose);
+      final backend = _FakeBackend(const []);
+      final errors = await _pumpCommunity(
+        tester,
+        size: desktop ? const Size(1440, 1000) : const Size(390, 844),
+        backend: backend,
+        signedIn: _owner(),
+        followingProvider: following,
+      );
+      await _letFeedLoad(tester);
+      final screen = desktop
+          ? find.byType(DesktopCommunityScreen)
+          : find.byType(CommunityScreen);
+      final l10n = AppLocalizations.of(tester.element(screen))!;
+      await tester.tap(find.text(l10n.communityFollowingTab));
+      await _settleTabs(tester);
+
+      expect(find.byType(FollowedInstitutionEventsFeed), findsNothing);
+      expect(backend.followingPostRequests, isEmpty);
+      expect(
+        backend.postRequests
+            .where((request) => request.contains('followingOnly=true')),
+        isEmpty,
+      );
+      expect(backend.followingEventRequests, isEmpty);
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+  }
+
+  for (final desktop in <bool>[false, true]) {
+    testWidgets(
+        'Home and Community independently read Following posts on '
+        '${desktop ? "desktop" : "phone"}', (tester) async {
+      final backend = _FakeBackend([
+        {..._photoPost(id: 'warm-following-post'), 'content': 'Warm Following'},
+      ])
+        ..followingPosts = <Map<String, dynamic>>[];
+      final profile = _owner();
+      final following = HomeFollowingProvider();
+      addTearDown(following.dispose);
+      BackendApiService().setHttpClient(MockClient(backend.handle));
+      AccountSessionFixture.start(
+        accountId: profile.userId ?? profile.id,
+        wallet: profile.walletAddress,
+      );
+      final homeReadComplete = Completer<void>();
+      void onHomeChanged() {
+        if (following.posts.status == HomeFollowingStatus.empty &&
+            following.events.status == HomeFollowingStatus.empty &&
+            !homeReadComplete.isCompleted) {
+          homeReadComplete.complete();
+        }
+      }
+
+      following.addListener(onHomeChanged);
+      following.initialize();
+      await tester.runAsync(() => homeReadComplete.future);
+      following.removeListener(onHomeChanged);
+      expect(following.posts.status, HomeFollowingStatus.empty);
+
+      final errors = await _pumpCommunity(
+        tester,
+        size: desktop ? const Size(1440, 1000) : const Size(390, 844),
+        backend: backend,
+        signedIn: profile,
+        followingProvider: following,
+      );
+      await _letFeedLoad(tester);
+
+      final screen = desktop
+          ? find.byType(DesktopCommunityScreen)
+          : find.byType(CommunityScreen);
+      expect(
+        tester.element(screen).read<HomeFollowingProvider>(),
+        same(following),
+      );
+      final l10n = AppLocalizations.of(tester.element(screen))!;
+      await tester.tap(find.text(l10n.communityFollowingTab).first);
+      await _settleTabs(tester);
+      await _letFeedLoad(tester);
+
+      expect(find.text('Warm Following'), findsOneWidget);
+      expect(backend.followingPostRequests, hasLength(1));
+      expect(
+        backend.postRequests
+            .where((request) => request.contains('followingOnly=true')),
+        hasLength(1),
+        reason: 'Community reads its ranked Following contract independently',
+      );
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+  }
 
   testWidgets('the + and the composer entry send a guest to the account gate',
       (tester) async {
@@ -5219,10 +5321,13 @@ void main() {
 /// What the feed asks the backend for, and what it answers. Only the community
 /// posts route answers; every other route is a 404, as in the other feed tests.
 class _FakeBackend {
-  _FakeBackend(this.posts);
+  _FakeBackend(this.posts) : followingPosts = posts;
 
   List<Map<String, dynamic>> posts;
+  List<Map<String, dynamic>> followingPosts;
   final List<String> postRequests = <String>[];
+  final List<String> followingPostRequests = <String>[];
+  final List<String> followingEventRequests = <String>[];
   final List<String> writes = <String>[];
 
   /// While set, the posts route waits for it (the loading state).
@@ -5354,6 +5459,30 @@ class _FakeBackend {
       if (failPosts) return http.Response('{"success":false}', 500);
       return http.Response(
         jsonEncode(<String, dynamic>{'success': true, 'data': answer}),
+        200,
+        headers: const {'content-type': 'application/json'},
+      );
+    }
+    if (request.url.path == '/api/community/posts/following') {
+      followingPostRequests.add(request.url.query);
+      return http.Response(
+        jsonEncode({
+          'success': true,
+          'data': followingPosts,
+          'pagination': {'limit': 20, 'nextCursor': null},
+        }),
+        200,
+        headers: const {'content-type': 'application/json'},
+      );
+    }
+    if (request.url.path == '/api/institutions/following/events') {
+      followingEventRequests.add(request.url.query);
+      return http.Response(
+        jsonEncode({
+          'success': true,
+          'events': <Object>[],
+          'pagination': {'limit': 20, 'nextCursor': null},
+        }),
         200,
         headers: const {'content-type': 'application/json'},
       );
@@ -5570,6 +5699,7 @@ Future<List<String>> _pumpCommunity(
   CollabProvider? collab,
   ChatProvider? chat,
   ProfileProvider? profile,
+  HomeFollowingProvider? followingProvider,
   Widget Function(Widget feed)? wrap,
   List<NavigatorObserver> observers = const <NavigatorObserver>[],
 }) async {
@@ -5606,6 +5736,9 @@ Future<List<String>> _pumpCommunity(
       if (notifications != null)
         ChangeNotifierProvider<NotificationProvider>.value(
             value: notifications),
+      if (followingProvider != null)
+        ChangeNotifierProvider<HomeFollowingProvider>.value(
+            value: followingProvider),
       ChangeNotifierProvider(create: (_) => DeferredOnboardingProvider()),
       ChangeNotifierProvider(create: (_) => PresenceProvider()),
       ChangeNotifierProvider(create: (_) => MapDeepLinkProvider()),

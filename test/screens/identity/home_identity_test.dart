@@ -1,12 +1,17 @@
+import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/models/promotion.dart';
 import 'package:art_kubus/widgets/common/programme_cover_fallback.dart';
 import 'package:art_kubus/providers/promotion_provider.dart';
 import 'package:art_kubus/l10n/app_localizations_en.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/stats_provider.dart';
+import 'package:art_kubus/providers/home_following_provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_home_screen.dart';
 import 'package:art_kubus/screens/home_screen.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/widgets/home/home_following_section.dart';
 import 'package:art_kubus/widgets/home/home_flow.dart';
+import 'package:art_kubus/widgets/home/home_stories.dart';
 import 'package:art_kubus/widgets/home/home_search.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
@@ -45,6 +50,17 @@ class _Rails extends PromotionProvider {
 ///
 /// Leaks L5-L11 of the identity map: badges, wallet chip, stats block and role
 /// layout, on mobile and desktop.
+/// A Following provider whose panels are shown (both empty, not guest).
+class _ShownFollowing extends HomeFollowingProvider {
+  @override
+  HomeFollowingState<CommunityPost> get posts =>
+      const HomeFollowingState(HomeFollowingStatus.empty);
+
+  @override
+  HomeFollowingState<FollowedInstitutionEventDto> get events =>
+      const HomeFollowingState(HomeFollowingStatus.empty);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final l10n = AppLocalizationsEn();
@@ -57,7 +73,9 @@ void main() {
     WidgetTester tester, {
     required bool desktop,
     required bool signedIn,
+    bool institution = false,
     RecordingStatsProvider? stats,
+    HomeFollowingProvider? followingProvider,
   }) async {
     // pumpProductSurface collects render errors through FlutterError.onError; a
     // failing expect while it is installed hangs the test, so it is handed
@@ -72,11 +90,15 @@ void main() {
         tester,
         child: child,
         size: size,
-        signedInProfile: qaOwner(isArtist: true),
+        signedInProfile:
+            qaOwner(isArtist: !institution, isInstitution: institution),
         extraProviders: [
           ...heldWalletProviders(qaOwner().walletAddress),
           if (stats != null)
             ChangeNotifierProvider<StatsProvider>.value(value: stats),
+          if (followingProvider != null)
+            ChangeNotifierProvider<HomeFollowingProvider>.value(
+                value: followingProvider),
         ],
       );
       FlutterError.onError = prior;
@@ -92,6 +114,9 @@ void main() {
         ...heldWalletProviders(forcedSignOutWallet),
         if (stats != null)
           ChangeNotifierProvider<StatsProvider>.value(value: stats),
+        if (followingProvider != null)
+          ChangeNotifierProvider<HomeFollowingProvider>.value(
+              value: followingProvider),
       ],
     );
     FlutterError.onError = prior;
@@ -195,18 +220,31 @@ void main() {
   for (final desktop in const [false, true]) {
     final name = desktop ? 'desktop home' : 'mobile home';
     final leak = desktop ? 'L7/L8/L10/L11b' : 'L5/L6/L9/L11a';
-
     group('$name ($leak)', () {
       testWidgets('with a live session shows the artist account',
           (tester) async {
         final stats = RecordingStatsProvider();
-        await pumpHome(tester, desktop: desktop, signedIn: true, stats: stats);
+        final following = _ShownFollowing();
+        addTearDown(following.dispose);
+        await pumpHome(tester,
+            desktop: desktop,
+            signedIn: true,
+            stats: stats,
+            followingProvider: following);
         expect(find.byWidgetPredicate((w) => w is HomeHeader && w.role != null),
             findsWidgets,
             reason: 'artist badge');
         expect(copyChip, AppConfig.enableWeb3 ? findsWidgets : findsNothing,
             reason: 'wallet chip');
         expect(find.text(l10n.homeNoStatsAvailableDescription), findsNothing);
+        expect(find.byType(HomeFollowingSection), findsOneWidget,
+            reason: 'phone and desktop Home share the provider-backed section');
+        expect(
+            find.descendant(
+                of: find.byType(HomeFollow),
+                matching: find.byType(HomeFollowingSection)),
+            findsOneWidget,
+            reason: 'the section is the body of the Follow chapter');
         expect(stats.requestedEntityIds, contains(qaOwner().walletAddress),
             reason: 'the signed-in wallet is queried for its stats');
         final sections = tester
@@ -214,13 +252,52 @@ void main() {
             .sections
             .map((s) => s.id)
             .toList();
-        expect(sections.indexOf('you'), lessThan(sections.indexOf('quick')));
+        expect(sections, isNot(contains('following')),
+            reason:
+                'the posts and events panels are part of the Follow chapter');
+        expect(sections, containsAllInOrder(['follow', 'you', 'quick']),
+            reason: 'Follow, account metrics and working actions keep order');
+      });
+
+      testWidgets('Following disabled removes its Home section',
+          (tester) async {
+        final following = HomeFollowingProvider(followingEnabled: false);
+        addTearDown(following.dispose);
+        await pumpHome(tester,
+            desktop: desktop, signedIn: true, followingProvider: following);
+        expect(find.byType(HomeFollowingSection), findsNothing);
+        final sections = tester
+            .widget<HomeFlow>(find.byType(HomeFlow))
+            .sections
+            .map((section) => section.id);
+        expect(sections, isNot(contains('following')));
+        expect(sections, containsAllInOrder(['you', 'quick']));
+      });
+
+      testWidgets('a live institution keeps its working stats ahead of actions',
+          (tester) async {
+        final stats = RecordingStatsProvider();
+        await pumpHome(tester,
+            desktop: desktop, signedIn: true, institution: true, stats: stats);
+        expect(stats.requestedEntityIds, contains(qaOwner().walletAddress));
+        final sections = tester
+            .widget<HomeFlow>(find.byType(HomeFlow))
+            .sections
+            .map((s) => s.id)
+            .toList();
+        expect(sections, isNot(contains('following')),
+            reason:
+                'the posts and events panels are part of the Follow chapter');
+        expect(sections, containsAllInOrder(['follow', 'you', 'quick']),
+            reason: 'Follow, account metrics and working actions keep order');
       });
 
       testWidgets('after a forced sign-out shows no artist badge',
           (tester) async {
         final held = await pumpHome(tester, desktop: desktop, signedIn: false);
         expect(held!.isSignedIn, isFalse);
+        expect(find.byType(HomeFollowingSection), findsNothing,
+            reason: 'guests have no private Following shell');
         expect(find.byWidgetPredicate((w) => w is HomeHeader && w.role != null),
             findsNothing);
       });

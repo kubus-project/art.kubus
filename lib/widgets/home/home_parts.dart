@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/profile_identity_data.dart';
+import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/programme_cover_fallback.dart';
@@ -55,11 +56,16 @@ class HomeSquare extends StatelessWidget {
 
 class HomeLink extends StatelessWidget {
   const HomeLink(this.label, this.press,
-      {super.key, this.ink = false, this.icon});
+      {super.key, this.ink = false, this.icon, this.start = false});
   final KubusGlyph? icon;
   final String label;
   final VoidCallback press;
   final bool ink;
+
+  /// A link at the right end of a heading keeps its words on the right rail.
+  /// A link that closes a panel stands on the panel's left edge: with [start]
+  /// its words begin where the 44 px target begins.
+  final bool start;
   @override
   Widget build(BuildContext context) {
     final type = KubusFamilyType.of(context);
@@ -69,7 +75,11 @@ class HomeLink extends StatelessWidget {
         child: Align(
             widthFactor: 1,
             heightFactor: 1,
-            alignment: ink ? Alignment.center : Alignment.centerRight,
+            alignment: ink
+                ? Alignment.center
+                : start
+                    ? Alignment.centerLeft
+                    : Alignment.centerRight,
             child: Text(label,
                 style: ink
                     ? type.control.copyWith(color: colors.ground)
@@ -114,26 +124,57 @@ class HomeMessage extends StatelessWidget {
 
 /// Keep the 44 px action box within the heading and the air above it.
 class HomeHeading extends StatelessWidget {
-  const HomeHeading(this.title, {super.key, this.action, this.press});
+  const HomeHeading(this.title, {super.key, this.action, this.press})
+      : panel = false,
+        trailing = null;
+  const HomeHeading.panel(this.title, {super.key, this.trailing, this.press})
+      : panel = true,
+        action = null;
   final String title;
   final String? action;
   final VoidCallback? press;
+  final bool panel;
+  final Widget? trailing;
   @override
   Widget build(BuildContext context) {
     final type = KubusFamilyType.of(context);
+    final heading = Semantics(
+        header: true,
+        child: KubusFamilyBrandText(title, style: type.subheading));
+    final link = press == null
+        ? null
+        : HomeLink(
+            action ?? AppLocalizations.of(context)!.mapFilterAll, press!);
+    if (panel) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        spacing: KubusSpace.s13,
+        children: [
+          Expanded(child: heading),
+          if (trailing != null) Flexible(child: trailing!),
+          if (link != null) link,
+          // A zero-width line of link type keeps both panels on the same
+          // baseline and depth when one heading has no control.
+          if (trailing == null && link == null)
+            SizedBox(
+              width: 0,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
+                child: Center(
+                    child:
+                        ExcludeSemantics(child: Text(' ', style: type.link))),
+              ),
+            ),
+        ],
+      );
+    }
     return Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-      Expanded(
-          child: Semantics(
-              header: true,
-              child: KubusFamilyBrandText(title, style: type.subheading))),
-      if (press != null)
+      Expanded(child: heading),
+      if (link != null)
         Flexible(
             fit: FlexFit.loose,
-            child: Align(
-                alignment: Alignment.centerRight,
-                child: HomeLink(
-                    action ?? AppLocalizations.of(context)!.mapFilterAll,
-                    press!))),
+            child: Align(alignment: Alignment.centerRight, child: link)),
     ]);
   }
 }
@@ -261,7 +302,20 @@ class HomeEntry {
 }
 
 class HomeRow extends StatelessWidget {
-  const HomeRow(this.entry, {super.key, this.arrow = false, this.height = 56});
+  const HomeRow(this.entry, {super.key, this.arrow = false, this.height = 56})
+      : programme = null;
+
+  /// The entry keeps its complete spoken date. The visual date sits beside
+  /// the title, leaving the full column below it for the venue and time.
+  const HomeRow.programme(
+    this.entry, {
+    super.key,
+    required this.programme,
+    this.arrow = false,
+    this.height = 76,
+  });
+
+  final ({String caption, String day, String? year, String detail})? programme;
   final HomeEntry entry;
   final bool arrow;
   final double height;
@@ -270,6 +324,83 @@ class HomeRow extends StatelessWidget {
       LayoutBuilder(builder: (context, rowBox) {
         final type = KubusFamilyType.of(context);
         final compact = MediaQuery.textScalerOf(context).scale(17) > 22;
+        final schedule = programme;
+        if (schedule != null) {
+          final date = [
+            schedule.caption,
+            schedule.day,
+            if (schedule.year != null) schedule.year
+          ].join(' ');
+          return KubusPressable(
+            key: ValueKey<String>('entry:${entry.id ?? entry.title}'),
+            label: entry.label,
+            onPressed: entry.press,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: height),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        if (!compact && date.trim().isNotEmpty) ...[
+                          SizedBox(
+                            width: MediaQuery.textScalerOf(context)
+                                .scale(KubusSpace.s55),
+                            child: Column(children: [
+                              Text(schedule.caption, style: type.smallStrong),
+                              Text(schedule.day, style: type.numeral),
+                              if (schedule.year case final year?)
+                                Text(year, style: type.small),
+                            ]),
+                          ),
+                          const SizedBox(width: KubusSpace.s13),
+                        ],
+                        Expanded(
+                            child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (compact && date.trim().isNotEmpty)
+                              Text(date, style: type.smallStrong),
+                            Text(entry.title, style: type.rowTitle),
+                            if (schedule.detail.isNotEmpty)
+                              Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Padding(
+                                      padding: const EdgeInsets.only(
+                                          top: KubusSpace.s8),
+                                      child: ColoredBox(
+                                        color: KubusColorRoles.of(context)
+                                            .statCoral,
+                                        child: const SizedBox.square(
+                                            dimension: KubusSpace.s13),
+                                      ),
+                                    ),
+                                    const SizedBox(width: KubusSpace.s8),
+                                    Expanded(
+                                        child: Text(schedule.detail,
+                                            style: type.small)),
+                                  ]),
+                          ],
+                        )),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: KubusSpace.s13),
+                  if (entry.photo != null)
+                    SizedBox.square(
+                        dimension: KubusSpace.s55, child: entry.photo)
+                  else if (arrow)
+                    const KubusIcon(KubusGlyph.chevron,
+                        size: 16, quarterTurns: 3),
+                ],
+              ),
+            ),
+          );
+        }
         final label =
             Text(entry.title, style: type.body.copyWith(height: 21 / 17));
         final note = Text(entry.detail ?? '', style: type.small);
@@ -504,31 +635,62 @@ class HomeChoices extends StatelessWidget {
   final int index;
   final ValueChanged<int> change;
   @override
+  Widget build(BuildContext context) => Wrap(
+        spacing: KubusSpace.s8,
+        runSpacing: KubusSpace.s8,
+        children: [
+          for (final (i, label) in labels.indexed)
+            KubusPressable(
+              label: label,
+              selected: i == index,
+              onPressed: () => change(i),
+              child: HomeChoiceLabel(label, selected: i == index),
+            ),
+        ],
+      );
+}
+
+/// The same choice face for inline tabs and the current value of a menu.
+/// The enclosing control owns selection, focus and the tap target.
+class HomeChoiceLabel extends StatelessWidget {
+  const HomeChoiceLabel(
+    this.label, {
+    super.key,
+    required this.selected,
+    this.disclosure = false,
+  });
+
+  final String label;
+  final bool selected, disclosure;
+
+  @override
   Widget build(BuildContext context) {
-    final type = KubusFamilyType.of(context);
     final colors = KubusFamilyColors.of(context);
-    return Wrap(spacing: KubusSpace.s8, runSpacing: KubusSpace.s8, children: [
-      for (final (i, label) in labels.indexed)
-        KubusPressable(
-            label: label,
-            selected: i == index,
-            onPressed: () => change(i),
-            child: ColoredBox(
-                color: i == index ? colors.ink : colors.ground,
-                child: Container(
-                    constraints:
-                        const BoxConstraints(minWidth: 44, minHeight: 44),
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: KubusSpace.s13),
-                    child: Center(
-                        widthFactor: 1,
-                        heightFactor: 1,
-                        child: Text(label,
-                            style: type.control.copyWith(
-                                color: i == index
-                                    ? colors.ground
-                                    : colors.ink))))))
-    ]);
+    if (disclosure) {
+      return ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+        child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+          Flexible(child: Text(label, style: KubusFamilyType.of(context).link)),
+          const SizedBox(width: KubusSpace.s8),
+          KubusIcon(KubusGlyph.chevron, size: 16, color: colors.active),
+        ]),
+      );
+    }
+    final ink = selected ? colors.ground : colors.ink;
+    final text = Text(label,
+        style: KubusFamilyType.of(context).control.copyWith(color: ink));
+    return ColoredBox(
+      color: selected ? colors.ink : colors.ground,
+      child: Container(
+        constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+        padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s13),
+        child: Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: text,
+        ),
+      ),
+    );
   }
 }
 

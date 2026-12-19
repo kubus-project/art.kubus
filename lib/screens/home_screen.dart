@@ -149,8 +149,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final identity = '$accountId:${profile.isSignedIn}:$wallet';
     if (identity != _identity) {
       _identity = identity;
-      _stories = HomeStories(
-          signedIn: profile.isSignedIn, wallet: wallet, accountId: accountId);
+      _stories = HomeStories(signedIn: profile.isSignedIn, wallet: wallet);
       _lastHomeActivityWallet = wallet;
       if (wallet.isNotEmpty) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -174,10 +173,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final wallet = profile.isSignedIn
         ? profile.currentUser?.walletAddress.trim() ?? ''
         : '';
-    setState(() => _stories = HomeStories(
-        signedIn: profile.isSignedIn,
-        wallet: wallet,
-        accountId: profile.currentUser?.accountId?.trim() ?? ''));
+    setState(() =>
+        _stories = HomeStories(signedIn: profile.isSignedIn, wallet: wallet));
     _lastHomeActivityWallet = wallet;
   }
 
@@ -185,8 +182,6 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_stories?.signedIn != true) return;
     setState(() {
       _stories?.retryPeople();
-      _stories?.retryFollowedPosts();
-      _stories?.retryEvents();
     });
   }
 
@@ -449,11 +444,7 @@ class _HomeScreenState extends State<HomeScreen> {
         HomeFollow(
           stories,
           () => _action('community'),
-          () => _action('map'),
           () => _retryStoryPart(stories.retryPeople),
-          () => _retryStoryPart(stories.retryFollowedPosts),
-          () => _retryStoryPart(stories.retryEvents),
-          _event,
         ));
     if (desktop != null) {
       section(
@@ -475,10 +466,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   stories,
                   () => _action('community'),
                   () => _retryStoryPart(stories.retryPosts),
-                  () => _retryStoryPart(stories.retryPeople),
-                  () => _retryStoryPart(stories.retryFollowedPosts),
-                  () => _retryStoryPart(stories.retryEvents),
-                  _event,
                 ),
                 community: () => _action('community')),
             falls: true,
