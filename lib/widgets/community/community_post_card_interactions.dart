@@ -204,11 +204,13 @@ class _InteractionButtonState extends State<_InteractionButton> {
 /// plain text. Nothing here is a toggle.
 class _PostStatsLine extends StatelessWidget {
   const _PostStatsLine({
+    required this.homePanel,
     required this.post,
     this.onShowLikes,
     this.onShowReposts,
   });
 
+  final bool homePanel;
   final CommunityPost post;
   final VoidCallback? onShowLikes;
   final VoidCallback? onShowReposts;
@@ -218,9 +220,11 @@ class _PostStatsLine extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     if (l10n == null) return const SizedBox.shrink();
     final roles = KubusColorRoles.of(context);
-    final style = KubusTextStyles.navMetaLabel.copyWith(
-      color: roles.foregroundMuted,
-    );
+    final style = homePanel
+        ? KubusFamilyType.of(context).small
+        : KubusTextStyles.navMetaLabel.copyWith(
+            color: roles.foregroundMuted,
+          );
     final parts = <Widget>[];
 
     void add(String text, VoidCallback? onTap) {
@@ -243,7 +247,7 @@ class _PostStatsLine extends StatelessWidget {
     }
     if (parts.isEmpty) return const SizedBox.shrink();
     return Wrap(
-      spacing: KubusSpacing.xs,
+      spacing: homePanel ? KubusSpace.s8 : KubusSpacing.xs,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: parts,
     );

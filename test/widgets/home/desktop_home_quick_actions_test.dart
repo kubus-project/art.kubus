@@ -67,6 +67,9 @@ void main() {
       for (final shortcut in shortcuts) {
         final control = find.byKey(ValueKey<String>('entry:${shortcut.id}'));
         await tester.scrollUntilVisible(control, 500, scrollable: homeScroll);
+        // ensureVisible can jump to a cached child before the viewport has
+        // painted at the new offset. Measure every row in content coordinates.
+        await tester.pump();
         expect(control, findsOneWidget, reason: shortcut.id);
         expect(
           find.descendant(
@@ -81,7 +84,9 @@ void main() {
         expect(rect.left, greaterThanOrEqualTo(0), reason: shortcut.id);
         expect(rect.right, lessThanOrEqualTo(1440), reason: shortcut.id);
         expect(rect.height, greaterThanOrEqualTo(44), reason: shortcut.id);
-        controls.add(rect);
+        final offset =
+            tester.state<ScrollableState>(homeScroll).position.pixels;
+        controls.add(rect.shift(Offset(0, offset)));
       }
       for (var index = 1; index < controls.length; index++) {
         expect(

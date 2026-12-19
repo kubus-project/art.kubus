@@ -152,6 +152,11 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
     final owner = context.read<CommunityInteractionsProvider>();
     final fence = CommunitySessionFence(owner);
     final initial = !list.loaded;
+    if (initial &&
+        list.following &&
+        context.read<HomeFollowingProvider?>()?.isFollowingEnabled == false) {
+      return;
+    }
     await list.read(owner,
         sort: 'hybrid',
         wallet: _currentWalletAddress(),
@@ -636,7 +641,13 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
   Widget _buildFeedTab() {
     final l10n = AppLocalizations.of(context)!;
     return _buildPostTimeline(
-      onRefresh: () => _loadCommunityData(followingOnly: true),
+      onRefresh: () async {
+        await Future.wait([
+          if (context.read<HomeFollowingProvider?>() case final following?)
+            following.refreshEvents(),
+          _loadCommunityData(followingOnly: true),
+        ]);
+      },
       emptyIcon: Icons.feed,
       emptyTitle: l10n.communityFeedEmptyTitle,
       emptySubtitle: l10n.communityFeedEmptyDescription,
@@ -663,6 +674,9 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
   }) {
     final filteredPosts = _filterPostsForQuery(_communityPosts);
     final hasQuery = _communitySearchQuery.isNotEmpty;
+    final showFollowingEvents = showBufferedBanner &&
+        !hasQuery &&
+        (context.watch<HomeFollowingProvider?>()?.isEventsEnabled ?? false);
     final horizontalInset = _feedHorizontalInset;
 
     if (_isLoading) {
@@ -681,6 +695,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
             ),
             child: Column(
               children: [
+                if (showFollowingEvents) const FollowedInstitutionEventsFeed(),
                 Padding(
                   padding: EdgeInsets.fromLTRB(
                     _feedHorizontalInset,
@@ -738,11 +753,17 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
                 itemBuilder: (context, index) {
                   // One contextual contribution entry for this timeline.
                   if (index == 0) {
-                    return Padding(
-                      padding: const EdgeInsets.only(
-                        left: CommunityPostCard.flatActionReach,
-                      ),
-                      child: _buildContributionCard(),
+                    return Column(
+                      children: [
+                        if (showFollowingEvents)
+                          const FollowedInstitutionEventsFeed(),
+                        Padding(
+                          padding: const EdgeInsets.only(
+                            left: CommunityPostCard.flatActionReach,
+                          ),
+                          child: _buildContributionCard(),
+                        ),
+                      ],
                     );
                   }
                   final postIndex = index - 1;

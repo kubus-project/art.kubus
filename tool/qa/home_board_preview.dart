@@ -214,9 +214,6 @@ class Preview extends StatelessWidget {
     final follow = HomeChapter(
         l.homeBoardFollow,
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(l.homeBoardFollowing,
-              style: KubusFamilyType.of(context).smallStrong),
-          const SizedBox(height: 13),
           for (final (i, title) in [
             'Cukrarna added an exhibition: Rooms for listening',
             'Jakov Brdar placed a new work on the map: Prometej',

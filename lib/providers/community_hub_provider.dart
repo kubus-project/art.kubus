@@ -83,6 +83,7 @@ class _Pages<T> {
   String? error;
   int next = 1;
   bool loaded = false, more = true, pending = false;
+  int consecutiveFullyDroppedPages = 0;
   Future<void>? request;
   int? page;
   bool dispatched = false;
@@ -182,6 +183,7 @@ class CommunityHubProvider extends CommunitySession {
       {required bool loadMore, bool refresh = false}) {
     if (isDisposed) return Future<void>.value();
     final list = _threads.putIfAbsent(id, _Pages.new);
+    var rawPageCount = -1;
     return _load(
         list,
         30,
@@ -189,8 +191,14 @@ class CommunityHubProvider extends CommunitySession {
         refresh,
         '',
         (p) => p.id,
-        (page, dispatch) => _apiService.getGroupPosts(id,
-            page: page, limit: 30, onDispatch: dispatch),
+        (page, dispatch) => _apiService.getGroupPosts(
+              id,
+              page: page,
+              limit: 30,
+              onDispatch: dispatch,
+              onRawPageCount: (count) => rawPageCount = count,
+            ),
+        rawPageCount: () => rawPageCount < 0 ? null : rawPageCount,
         prepare: (posts) async {
           await _interactions?.refreshPostStates(posts, force: true);
         },
@@ -208,6 +216,7 @@ class CommunityHubProvider extends CommunitySession {
       String Function(T) id,
       Future<List<T>> Function(int, VoidCallback) fetch,
       {Future<void> Function(List<T>)? prepare,
+      int? Function()? rawPageCount,
       void Function(List<T>)? prime}) {
     if (isDisposed) return Future<void>.value();
     final first = refresh || query != list.requested;
@@ -226,6 +235,7 @@ class CommunityHubProvider extends CommunitySession {
     if (first) {
       list.next = 1;
       list.more = true;
+      list.consecutiveFullyDroppedPages = 0;
     }
     late final Future<void> work;
     bool current() => person == session && identical(list.request, work);
@@ -245,6 +255,9 @@ class CommunityHubProvider extends CommunitySession {
           person = session;
         });
         if (!current()) return;
+        final rawCount = rawPageCount?.call();
+        final returnedCount = rawCount ?? result.length;
+        final droppedCount = rawCount == null ? 0 : rawCount - result.length;
         final visible = result.where((row) => !deleted(row)).toList();
         if (page > 1) {
           rows = [...list.rows];
@@ -262,7 +275,17 @@ class CommunityHubProvider extends CommunitySession {
             visible.isEmpty &&
             result.every((row) =>
                 row is CommunityPost && _deletedPostIds.contains(row.id));
-        next = result.length >= size && (rows.length > length || onlyDeleted);
+        final newItemCount = rows.length - length;
+        final fullyDroppedPage = newItemCount == 0 &&
+            returnedCount > 0 &&
+            droppedCount == returnedCount &&
+            returnedCount >= size;
+        final consecutiveFullyDroppedPages =
+            fullyDroppedPage ? list.consecutiveFullyDroppedPages + 1 : 0;
+        final boundedDroppedProgress = fullyDroppedPage &&
+            consecutiveFullyDroppedPages <= maxConsecutiveDroppedPages;
+        next = returnedCount >= size &&
+            (newItemCount > 0 || onlyDeleted || boundedDroppedProgress);
         if (next) cursor++;
         if (prepare != null) {
           await prepare(
@@ -274,6 +297,7 @@ class CommunityHubProvider extends CommunitySession {
         list.loaded = true;
         list.more = next;
         list.next = cursor;
+        list.consecutiveFullyDroppedPages = consecutiveFullyDroppedPages;
         list.query = query;
         list.error = null;
       } catch (e) {
@@ -399,6 +423,7 @@ class CommunityHubProvider extends CommunitySession {
         ..requested = ''
         ..error = null
         ..next = 1
+        ..consecutiveFullyDroppedPages = 0
         ..loaded = false
         ..more = true
         ..pending = false;
@@ -529,6 +554,7 @@ class CommunityHubProvider extends CommunitySession {
     list.loaded = false;
     list.next = 1;
     list.more = true;
+    list.consecutiveFullyDroppedPages = 0;
     list.error = null;
     list.pending = false;
   }
@@ -658,6 +684,7 @@ class CommunityHubProvider extends CommunitySession {
   }) async {
     final epoch = _accountEpoch;
     try {
+      var rawPageCount = -1;
       final incoming = await _apiService.getCommunityArtFeed(
         latitude: latitude,
         longitude: longitude,
@@ -665,6 +692,7 @@ class CommunityHubProvider extends CommunitySession {
         limit: pageSize,
         page: targetPage,
         sort: sort,
+        onRawPageCount: (count) => rawPageCount = count,
       );
       if (epoch != _accountEpoch || !_artFeedSession.isCurrent(session)) return;
 
@@ -685,8 +713,9 @@ class CommunityHubProvider extends CommunitySession {
 
       _artFeedProgress = _artFeedProgress.afterPage(
         succeeded: true,
-        returnedCount: incoming.length,
+        returnedCount: rawPageCount < 0 ? incoming.length : rawPageCount,
         newItemCount: newPostCount,
+        droppedCount: rawPageCount < 0 ? 0 : rawPageCount - incoming.length,
         pageSize: pageSize,
         shortPageEndsList: false,
       );

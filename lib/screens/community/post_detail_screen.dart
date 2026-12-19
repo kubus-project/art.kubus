@@ -60,7 +60,17 @@ import '../../utils/profile_identity_navigation.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../desktop/desktop_shell_scope.dart';
 
-enum PostDetailInitialAction { edit, delete, report, options }
+enum PostDetailInitialAction {
+  edit,
+  delete,
+  report,
+  options,
+  like,
+  comment,
+  repost,
+  share,
+  bookmark
+}
 
 class PostDetailScreen extends StatefulWidget with DesktopPageHead {
   // In a narrow panel the author row has no square Post heading.
@@ -166,6 +176,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
               force: true,
             );
       });
+    } else if (widget.postId != null) {
+      _fetchPost(widget.postId!);
     }
   }
 
@@ -191,6 +203,21 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           break;
         case PostDetailInitialAction.options:
           _showPostOptionsMenu();
+          break;
+        case PostDetailInitialAction.like:
+          unawaited(_toggleLike());
+          break;
+        case PostDetailInitialAction.comment:
+          _commentFocusNode.requestFocus();
+          break;
+        case PostDetailInitialAction.repost:
+          _showRepostModal();
+          break;
+        case PostDetailInitialAction.share:
+          _showShareModal();
+          break;
+        case PostDetailInitialAction.bookmark:
+          unawaited(_toggleBookmark());
           break;
       }
     });

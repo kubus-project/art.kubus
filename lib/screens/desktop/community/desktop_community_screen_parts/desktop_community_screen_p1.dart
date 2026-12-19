@@ -376,20 +376,26 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     return _loadTimeline(_discover, _discoverSortMode);
   }
 
-  Future<void> _loadTimeline(CommunityTimeline list, String sort) =>
-      list.read(context.read<CommunityInteractionsProvider>(),
-          sort: sort,
-          mounted: () => mounted,
-          changed: () => _applyState(() {}),
-          prime: _primeSubjectPreviews,
-          fetch: _arOnly.contains(list.following ? 'following' : 'discover')
-              ? (_) => _backendApi.getCommunityPosts(
-                  limit: math.max(24, list.posts.length),
-                  followingOnly: list.following,
-                  surface: list.following ? 'following' : 'discover',
-                  arOnly: true,
-                  sort: sort)
-              : null);
+  Future<void> _loadTimeline(CommunityTimeline list, String sort) {
+    if (!list.loaded &&
+        list.following &&
+        context.read<HomeFollowingProvider?>()?.isFollowingEnabled == false) {
+      return Future<void>.value();
+    }
+    return list.read(context.read<CommunityInteractionsProvider>(),
+        sort: sort,
+        mounted: () => mounted,
+        changed: () => _applyState(() {}),
+        prime: _primeSubjectPreviews,
+        fetch: _arOnly.contains(list.following ? 'following' : 'discover')
+            ? (_) => _backendApi.getCommunityPosts(
+                limit: math.max(24, list.posts.length),
+                followingOnly: list.following,
+                surface: list.following ? 'following' : 'discover',
+                arOnly: true,
+                sort: sort)
+            : null);
+  }
 
   Future<void> _loadSidebarData() async {
     if (kDebugMode) {

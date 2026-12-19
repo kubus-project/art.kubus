@@ -1,17 +1,27 @@
+/// How many full pages in a row may consist only of rows dropped for their
+/// ids before a pager treats the list as ended.
+const int maxConsecutiveDroppedPages = 2;
+
 /// Progress for one server-paged list during its current filter session.
 ///
 /// A server total can end paging sooner, but cannot keep an otherwise exhausted
 /// list alive. Request failures leave this value untouched so callers can retry.
 class PageProgress {
-  const PageProgress({this.hasMore = true, this.consumedCount = 0});
+  const PageProgress({
+    this.hasMore = true,
+    this.consumedCount = 0,
+    this.consecutiveDroppedPages = 0,
+  });
 
   final bool hasMore;
   final int consumedCount;
+  final int consecutiveDroppedPages;
 
   PageProgress afterPage({
     required bool succeeded,
     required int returnedCount,
     required int newItemCount,
+    int droppedCount = 0,
     int? pageSize,
     bool? serverHasMore,
     int? total,
@@ -27,8 +37,18 @@ class PageProgress {
         pageSize != null &&
         returnedCount < pageSize;
     final totalReached = total != null && nextConsumedCount >= total;
+    final fullyDroppedPage = returnedCount > 0 &&
+        droppedCount == returnedCount &&
+        (pageSize == null || returnedCount >= pageSize);
+    final nextConsecutiveDroppedPages = newItemCount > 0
+        ? 0
+        : fullyDroppedPage
+            ? consecutiveDroppedPages + 1
+            : 0;
+    final boundedDroppedProgress = fullyDroppedPage &&
+        nextConsecutiveDroppedPages <= maxConsecutiveDroppedPages;
     final canContinue = returnedCount > 0 &&
-        newItemCount > 0 &&
+        (newItemCount > 0 || boundedDroppedProgress) &&
         !pageWasShort &&
         serverHasMore != false &&
         !totalReached;
@@ -36,6 +56,7 @@ class PageProgress {
     return PageProgress(
       hasMore: canContinue,
       consumedCount: nextConsumedCount,
+      consecutiveDroppedPages: nextConsecutiveDroppedPages,
     );
   }
 }
