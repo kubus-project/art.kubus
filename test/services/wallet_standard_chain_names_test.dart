@@ -113,6 +113,67 @@ void main() {
     );
   });
 
+  test('account resolution trusts connect until the live list sees the address',
+      () {
+    const picked = WalletStandardAccountSnapshot(
+      address: 'picked-address',
+      chains: <String>['solana:devnet'],
+    );
+    const other = WalletStandardAccountSnapshot(
+      address: 'other-address',
+      chains: <String>['solana:devnet'],
+    );
+
+    final notYetPublished = resolveWalletStandardAccount(
+      pickedAddress: picked.address,
+      connectResultAccount: picked,
+      hasSeenLiveAccount: false,
+      currentAccounts: const <WalletStandardAccountSnapshot>[],
+    );
+    expect(notYetPublished.use, WalletStandardAccountUse.connectResult);
+    expect(notYetPublished.account, same(picked));
+
+    final seenThenEmpty = resolveWalletStandardAccount(
+      pickedAddress: picked.address,
+      connectResultAccount: picked,
+      hasSeenLiveAccount: true,
+      currentAccounts: const <WalletStandardAccountSnapshot>[],
+    );
+    expect(seenThenEmpty.use, WalletStandardAccountUse.none);
+    expect(seenThenEmpty.account, isNull);
+
+    final seenThenBack = resolveWalletStandardAccount(
+      pickedAddress: picked.address,
+      connectResultAccount: picked,
+      hasSeenLiveAccount: true,
+      currentAccounts: const <WalletStandardAccountSnapshot>[picked],
+    );
+    expect(seenThenBack.use, WalletStandardAccountUse.liveAccount);
+    expect(seenThenBack.account, same(picked));
+
+    final seenThenMainnet = resolveWalletStandardAccount(
+      pickedAddress: picked.address,
+      connectResultAccount: picked,
+      hasSeenLiveAccount: true,
+      currentAccounts: const <WalletStandardAccountSnapshot>[
+        WalletStandardAccountSnapshot(
+          address: 'picked-address',
+          chains: <String>['solana:mainnet'],
+        ),
+      ],
+    );
+    expect(seenThenMainnet.use, WalletStandardAccountUse.none);
+
+    final pickedGoneWithOtherDevnet = resolveWalletStandardAccount(
+      pickedAddress: picked.address,
+      connectResultAccount: picked,
+      hasSeenLiveAccount: true,
+      currentAccounts: const <WalletStandardAccountSnapshot>[other],
+    );
+    expect(pickedGoneWithOtherDevnet.use, WalletStandardAccountUse.none);
+    expect(pickedGoneWithOtherDevnet.account, isNull);
+  });
+
   test('Wallet Standard transaction state requires its Devnet chain name', () {
     expect(
       walletStandardSolanaChainState(<String>['solana:devnet']),
