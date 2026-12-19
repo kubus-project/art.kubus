@@ -128,14 +128,14 @@ void main() {
   });
 
   group('institution rail item', () {
-    test('institution cover is the background, logo the mark', () {
+    test('an editorial logo is never the institution portrait', () {
       final item = HomeRailItem.fromJson(_institutionLive0801());
       expect(resolveHomeRailIdentityCover(item), endsWith(_institutionCover));
       final identity = ProfileIdentityData.fromHomeRailItem(
         item,
         fallbackLabel: 'Institution',
       );
-      expect(identity.avatarUrl, _logo);
+      expect(identity.avatarUrl, isNull);
     });
 
     test('no cover: no background image, the logo is not reused behind itself',
@@ -147,7 +147,7 @@ void main() {
     });
   });
 
-  testWidgets('the rail card paints the cover and keeps the logo in front',
+  testWidgets('the rail card separates the venue portrait from its logo',
       (tester) async {
     await tester.pumpWidget(
       _harness(
@@ -165,7 +165,11 @@ void main() {
     expect(card.imageUrl, endsWith(_institutionCover));
     final mark = card.leading;
     expect(mark, isA<KubusIdentityAvatar>());
-    expect((mark! as KubusIdentityAvatar).avatarUrl, _logo);
+    final avatar = mark! as KubusIdentityAvatar;
+    expect(avatar.avatarUrl, isNull);
+    expect(avatar.isInstitution, isTrue);
+    expect(avatar.fetchMissingAvatar, isFalse);
+    expect(avatar.subjectId, isNotEmpty);
     expect(card.imageUrl, isNot(contains('bbf517b1')),
         reason: 'the logo must not be painted behind itself');
     // Network images fail in tests; the card must fall back, not throw.

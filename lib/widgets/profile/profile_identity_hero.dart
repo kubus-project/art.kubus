@@ -2,13 +2,15 @@ import 'package:flutter/material.dart';
 
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
-import '../../utils/media_url_resolver.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../avatar_widget.dart';
 import '../common/kubus_cached_image.dart';
 import '../detail/profile_identity_block.dart';
 import '../glass_components.dart';
 import '../identity/kubus_identity_avatar.dart';
 import 'profile_cover_field.dart';
+
+export 'profile_cover_field.dart' show ProfileCover;
 
 /// The canonical profile hero: cover, overlapping avatar, shared identity block
 /// and relationship actions composed as **one** identity system.
@@ -57,6 +59,7 @@ class ProfileIdentityHero extends StatelessWidget {
     this.isVerified = false,
     this.coverImageUrl,
     this.coverSemanticLabel,
+    this.coverSubjectId,
     this.roleLabel,
     this.avatarEditLabel,
     this.onAvatarEdit,
@@ -64,7 +67,23 @@ class ProfileIdentityHero extends StatelessWidget {
     this.identityStatus,
     this.density = ProfileIdentityDensity.compact,
     this.nameStyle,
+    this.venueLayout = false,
+    this.coverOverlay,
+    this.boardLayout = false,
+    this.summary,
+    this.actionsUnderAvatar = false,
+    this.details,
+    this.desktopIdentityGap = KubusSpacing.xxl,
+    this.desktopBoardComposition = false,
+    this.desktopBoardContent,
+    this.desktopBoardHeaderActions,
+    this.desktopBoardRowGap = KubusSpacing.xl,
+    this.publicDesktopPane = false,
   });
+
+  /// Public venues keep the identity and disclosure clear of the cover.
+  final bool venueLayout;
+  final Widget? coverOverlay;
 
   final String displayName;
 
@@ -89,6 +108,9 @@ class ProfileIdentityHero extends StatelessWidget {
   /// Public entity media is content, so a public profile passes a label.
   final String? coverSemanticLabel;
 
+  /// Stable id for the fallback on a cover-led hero such as a venue page.
+  final String? coverSubjectId;
+
   /// The role as a word above the name, for an account whose role is not
   /// already carried by a badge. Ignored for artists and institutions: their
   /// [ProfileIdentityBlock] badge is the one public role indicator.
@@ -108,6 +130,20 @@ class ProfileIdentityHero extends StatelessWidget {
 
   final ProfileIdentityDensity density;
   final TextStyle? nameStyle;
+
+  /// The frozen profile boards use a compact avatar and identity row, followed
+  /// by summary data and actions. Other hero consumers keep the cover-led
+  /// composition.
+  final bool boardLayout;
+  final Widget? summary;
+  final bool actionsUnderAvatar;
+  final Widget? details;
+  final double desktopIdentityGap;
+  final bool desktopBoardComposition;
+  final Widget? desktopBoardContent;
+  final Widget? desktopBoardHeaderActions;
+  final double desktopBoardRowGap;
+  final bool publicDesktopPane;
 
   final double avatarRadius;
 
@@ -138,22 +174,215 @@ class ProfileIdentityHero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final roles = KubusColorRoles.of(context);
-    final resolvedCover = MediaUrlResolver.resolveDisplayUrl(coverImageUrl);
-    final hasCover = resolvedCover != null && resolvedCover.isNotEmpty;
-    final coverHeight =
-        hasCover ? coverHeightWithImage : coverHeightWithoutImage;
-    final accent = ProfileCoverField.accentFor(
-      roles,
+    final media = ProfileCover(
+      subjectId: coverSubjectId,
+      imageUrl: coverImageUrl,
       isArtist: isArtist,
       isInstitution: isInstitution,
     );
+    final coverHeight =
+        media.hasImage ? coverHeightWithImage : coverHeightWithoutImage;
+    final accent = media.accentFor(roles);
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        final avatarBesidePlate = width >= avatarAbovePlateWidth;
+        if (boardLayout) {
+          final avatarMount = ProfileAvatarMount(
+            radius: avatarRadius,
+            isVerified: isVerified,
+            isArtist: isArtist,
+            isInstitution: isInstitution,
+            editLabel: onAvatarEdit == null ? null : avatarEditLabel,
+            onEdit: onAvatarEdit,
+            child: avatar,
+          );
+          final identityBlock = _IdentityContent(
+            accent: accent,
+            displayName: displayName,
+            handle: handle,
+            // The avatar badge carries the combined role and verification
+            // semantics once on mobile boards.
+            isVerified: false,
+            showRoleBadges: false,
+            isArtist: isArtist,
+            isInstitution: isInstitution,
+            roleLabel: roleLabel,
+            identityStatus: identityStatus,
+            density: density,
+            nameStyle: nameStyle,
+            boardLayout: true,
+            boardRoleGap:
+                desktopBoardComposition ? KubusSpacing.sm : KubusSpacing.xs,
+            showHandle: !desktopBoardComposition && !publicDesktopPane,
+          );
+          if (width >= 760 && desktopBoardComposition) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(width: 380),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: identityBlock),
+                              if (desktopBoardHeaderActions != null) ...[
+                                const SizedBox(width: KubusSpacing.md),
+                                desktopBoardHeaderActions!,
+                              ],
+                            ],
+                          ),
+                          if (details != null) ...[
+                            const SizedBox(height: KubusSpacing.md),
+                            details!,
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                SizedBox(height: desktopBoardRowGap),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(width: 35),
+                    SizedBox(
+                      width: avatarRadius * 2,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          avatarMount,
+                          if (actions != null) ...[
+                            const SizedBox(height: KubusSpacing.md),
+                            actions!,
+                          ],
+                        ],
+                      ),
+                    ),
+                    SizedBox(width: desktopIdentityGap - 35),
+                    if (desktopBoardContent != null)
+                      Expanded(child: desktopBoardContent!),
+                  ],
+                ),
+              ],
+            );
+          }
+          if (publicDesktopPane) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    avatarMount,
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            identityBlock,
+                            if (summary != null) ...[
+                              const SizedBox(height: KubusSpacing.sm),
+                              summary!,
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (actions != null) ...[
+                  const SizedBox(height: KubusSpacing.md + KubusSpacing.xs),
+                  actions!,
+                ],
+                if (details != null) ...[
+                  const SizedBox(height: KubusSpacing.lg - KubusSpacing.xs),
+                  details!,
+                ],
+              ],
+            );
+          }
+          if (width >= 760) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: avatarRadius * 2,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      avatarMount,
+                      if (actionsUnderAvatar && actions != null) ...[
+                        const SizedBox(height: KubusSpacing.md),
+                        actions!,
+                      ],
+                    ],
+                  ),
+                ),
+                SizedBox(width: desktopIdentityGap),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      identityBlock,
+                      if (details != null) ...[
+                        const SizedBox(height: KubusSpacing.lg),
+                        details!,
+                      ],
+                      if (summary != null) ...[
+                        const SizedBox(height: KubusSpacing.lg),
+                        summary!,
+                      ],
+                      if (!actionsUnderAvatar && actions != null) ...[
+                        const SizedBox(height: KubusSpacing.md),
+                        actions!,
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  avatarMount,
+                  const SizedBox(width: KubusSpacing.md),
+                  Expanded(child: identityBlock),
+                ],
+              ),
+              if (summary != null) ...[
+                const SizedBox(height: KubusSpacing.sm),
+                summary!,
+              ],
+              if (actions != null) ...[
+                const SizedBox(height: KubusSpacing.md),
+                actions!,
+              ],
+              if (details != null) ...[
+                const SizedBox(height: KubusSpacing.lg),
+                details!,
+              ],
+            ],
+          );
+        }
+        final splitVenue = venueLayout && width >= KubusGrid.tabletFrom;
+        final gap = KubusGrid.forWidth(width).gap;
+        final identityWidth = splitVenue ? (width - gap) / 2 : width;
+        final avatarBesidePlate = identityWidth >= avatarAbovePlateWidth;
         final actionsBeside =
-            actions != null && width >= actionsBesideIdentityWidth;
+            actions != null && identityWidth >= actionsBesideIdentityWidth;
         final mobile = width < actionsBesideIdentityWidth;
         final identityContent = _IdentityContent(
           accent: accent,
@@ -171,78 +400,44 @@ class ProfileIdentityHero extends StatelessWidget {
           nameStyle: nameStyle,
         );
         final plate = _IdentityPlate(accent: accent, child: identityContent);
-        final identityPresentation = mobile
-            ? Theme(
-                data: Theme.of(context).copyWith(
-                  brightness: Brightness.dark,
-                  colorScheme: Theme.of(context).colorScheme.copyWith(
-                        brightness: Brightness.dark,
-                        primary: KubusColorRoles.dark.active,
-                        onPrimary: KubusColorRoles.dark.onActive,
-                        surface: KubusColorRoles.dark.surface,
-                        onSurface: KubusColorRoles.dark.foreground,
-                      ),
-                  extensions: [
-                    ...Theme.of(context).extensions.values.where(
-                          (extension) => extension is! KubusColorRoles,
-                        ),
-                    KubusColorRoles.dark,
-                  ],
-                ),
-                child: plate,
-              )
-            : plate;
-
-        final cover = ClipRRect(
-          key: const ValueKey<String>('profile-identity-hero-cover'),
-          borderRadius: BorderRadius.circular(KubusRadius.lg),
-          child: hasCover
-              ? Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    KubusCachedImage(
-                      imageUrl: coverImageUrl,
-                      fit: BoxFit.cover,
-                      filterQuality: FilterQuality.medium,
-                      skipRecentlyFailed: true,
-                      semanticLabel: coverSemanticLabel,
-                      excludeFromSemantics: coverSemanticLabel == null,
-                      placeholderBuilder: (context) =>
-                          ColoredBox(color: roles.surfaceRaised),
-                      errorBuilder: (context, _, __) => ProfileCoverField(
-                        isArtist: isArtist,
-                        isInstitution: isInstitution,
-                      ),
-                    ),
-                    // Light scrim settles the photograph beneath the avatar.
-                    IgnorePointer(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              Colors.black.withValues(alpha: 0.10),
-                              Colors.transparent,
-                              Colors.black.withValues(alpha: 0.26),
-                            ],
+        final identityPresentation = venueLayout
+            ? identityContent
+            : mobile
+                ? Theme(
+                    data: Theme.of(context).copyWith(
+                      brightness: Brightness.dark,
+                      colorScheme: Theme.of(context).colorScheme.copyWith(
+                            brightness: Brightness.dark,
+                            primary: KubusColorRoles.dark.active,
+                            onPrimary: KubusColorRoles.dark.onActive,
+                            surface: KubusColorRoles.dark.surface,
+                            onSurface: KubusColorRoles.dark.foreground,
                           ),
-                        ),
-                      ),
+                      extensions: [
+                        ...Theme.of(context).extensions.values.where(
+                              (extension) => extension is! KubusColorRoles,
+                            ),
+                        KubusColorRoles.dark,
+                      ],
                     ),
-                  ],
-                )
-              : ProfileCoverField(
-                  isArtist: isArtist,
-                  isInstitution: isInstitution,
-                ),
+                    child: plate,
+                  )
+                : plate;
+
+        final cover = ProfileCoverMedia(
+          cover: media,
+          semanticLabel: coverSemanticLabel,
+          embedded: true,
+          unobstructed: venueLayout,
         );
+        const coverKey = ValueKey<String>('profile-identity-hero-cover');
 
         final identity = avatarBesidePlate
             ? Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   ProfileAvatarMount(
+                    castShadow: !venueLayout,
                     radius: avatarRadius,
                     isVerified: isVerified,
                     isArtist: isArtist,
@@ -284,6 +479,7 @@ class ProfileIdentityHero extends StatelessWidget {
                   Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: ProfileAvatarMount(
+                      castShadow: !venueLayout,
                       radius: avatarRadius,
                       isVerified: isVerified,
                       isArtist: isArtist,
@@ -309,6 +505,51 @@ class ProfileIdentityHero extends StatelessWidget {
                 ],
               );
 
+        if (venueLayout) {
+          // Keep the 2:1 role artwork whole. Authored images use the shared
+          // profile photo ratio and retain the phone's minimum photo height.
+          final photoHeight = identityWidth / cover.imageAspectRatio;
+          final frame = SizedBox(
+            key: coverKey,
+            height: media.hasImage
+                ? (photoHeight < coverHeightWithImage
+                    ? coverHeightWithImage
+                    : photoHeight)
+                : identityWidth / 2,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [cover, if (coverOverlay != null) coverOverlay!],
+            ),
+          );
+          final venueIdentity = Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              composition,
+              if (details != null) ...[
+                const SizedBox(height: KubusSpacing.lg),
+                details!,
+              ],
+            ],
+          );
+          if (splitVenue) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: venueIdentity),
+                SizedBox(width: gap),
+                Expanded(child: frame),
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              frame,
+              const SizedBox(height: KubusSpacing.md),
+              venueIdentity,
+            ],
+          );
+        }
         return Stack(
           clipBehavior: Clip.none,
           children: [
@@ -321,7 +562,11 @@ class ProfileIdentityHero extends StatelessWidget {
               height: width < actionsBesideIdentityWidth
                   ? coverHeight
                   : coverHeight + plateOverlap,
-              child: cover,
+              child: ClipRRect(
+                key: coverKey,
+                borderRadius: BorderRadius.circular(KubusRadius.lg),
+                child: cover,
+              ),
             ),
             Padding(
               padding: EdgeInsets.only(
@@ -351,6 +596,7 @@ class ProfileAvatarMount extends StatelessWidget {
     this.isVerified = false,
     this.isArtist = false,
     this.isInstitution = false,
+    this.castShadow = true,
     this.editLabel,
     this.onEdit,
   });
@@ -360,6 +606,7 @@ class ProfileAvatarMount extends StatelessWidget {
   final bool isVerified;
   final bool isArtist;
   final bool isInstitution;
+  final bool castShadow;
   final String? editLabel;
   final VoidCallback? onEdit;
 
@@ -372,13 +619,15 @@ class ProfileAvatarMount extends StatelessWidget {
         borderRadius: BorderRadius.circular(
           AvatarWidget.shapeRadiusFor(radius: radius),
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.22),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
+        boxShadow: !castShadow
+            ? null
+            : [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.22),
+                  blurRadius: 10,
+                  offset: const Offset(0, 2),
+                ),
+              ],
       ),
       child: Stack(
         clipBehavior: Clip.none,
@@ -441,6 +690,149 @@ class ProfileAvatarMount extends StatelessWidget {
   }
 }
 
+class ProfileIdentityStat {
+  const ProfileIdentityStat({
+    required this.value,
+    required this.label,
+    this.onTap,
+  });
+
+  final String value;
+  final String label;
+  final VoidCallback? onTap;
+}
+
+/// A compact, text-first count row used by the frozen profile boards.
+class ProfileIdentityStatsSummary extends StatelessWidget {
+  const ProfileIdentityStatsSummary({
+    super.key,
+    required this.items,
+  });
+
+  final List<ProfileIdentityStat> items;
+
+  Widget _buildStat(ProfileIdentityStat item, KubusColorRoles roles) {
+    final label = Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: item.value,
+            style: KubusTextStyles.detailCaption.copyWith(
+              color: roles.foreground,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          TextSpan(
+            text: ' ${item.label}',
+            style: KubusTextStyles.detailCaption.copyWith(
+              color: roles.foregroundMuted,
+            ),
+          ),
+        ],
+      ),
+    );
+    if (item.onTap == null) return label;
+    return Semantics(
+      button: true,
+      child: InkWell(onTap: item.onTap, child: label),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final roles = KubusColorRoles.of(context);
+    return Wrap(
+      spacing: KubusSpacing.xs,
+      runSpacing: KubusSpacing.xs,
+      children: [
+        for (var index = 0; index < items.length; index++) ...[
+          if (index > 0)
+            Text('·',
+                style: KubusTextStyles.detailCaption
+                    .copyWith(color: roles.foregroundMuted)),
+          _buildStat(items[index], roles),
+        ],
+      ],
+    );
+  }
+}
+
+/// Only framing differs between a venue hero and a standalone profile board.
+/// A failed upload keeps its reserved frame, so the layout stays put.
+class ProfileCoverMedia extends StatelessWidget {
+  const ProfileCoverMedia({
+    super.key,
+    required this.cover,
+    required this.semanticLabel,
+    this.imageAspectRatio = 1.55,
+    this.embedded = false,
+    this.unobstructed = false,
+  });
+
+  final ProfileCover cover;
+  final String? semanticLabel;
+  final double imageAspectRatio;
+  final bool embedded;
+
+  /// A cover without overlaid identity needs no scrim and can show all media.
+  final bool unobstructed;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!embedded && !cover.hasMedia) return const SizedBox.shrink();
+    final fallback = embedded || cover.hasDrawing
+        ? ProfileCoverField(cover: cover)
+        : const SizedBox.shrink();
+    final content = cover.hasImage
+        ? KubusCachedImage(
+            imageUrl: cover.imageUrl,
+            fit: unobstructed ? BoxFit.contain : BoxFit.cover,
+            filterQuality: embedded ? FilterQuality.medium : FilterQuality.low,
+            semanticLabel: semanticLabel,
+            excludeFromSemantics: semanticLabel == null,
+            skipRecentlyFailed: true,
+            placeholderBuilder: embedded
+                ? (context) =>
+                    ColoredBox(color: KubusColorRoles.of(context).surfaceRaised)
+                : null,
+            errorBuilder: (context, error, stackTrace) => fallback,
+          )
+        : fallback;
+    if (embedded) {
+      if (unobstructed || !cover.hasImage) return content;
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          content,
+          // Light scrim settles the photograph beneath the avatar.
+          IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.black.withValues(alpha: 0.10),
+                    Colors.transparent,
+                    Colors.black.withValues(alpha: 0.26),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    return AspectRatio(
+      aspectRatio: cover.hasImage ? imageAspectRatio : 2,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(KubusRadius.surface),
+        child: content,
+      ),
+    );
+  }
+}
+
 /// Contextual glass over the cover: tinted with the surface colour so the name
 /// and handle keep ordinary foreground contrast, closed by a hairline whose
 /// leading edge catches the role accent. One layer of glass, no nesting, no
@@ -495,6 +887,9 @@ class _IdentityContent extends StatelessWidget {
     required this.identityStatus,
     required this.density,
     required this.nameStyle,
+    this.boardLayout = false,
+    this.boardRoleGap = KubusSpacing.xs,
+    this.showHandle = true,
   });
 
   final Color accent;
@@ -508,6 +903,9 @@ class _IdentityContent extends StatelessWidget {
   final Widget? identityStatus;
   final ProfileIdentityDensity density;
   final TextStyle? nameStyle;
+  final bool boardLayout;
+  final double boardRoleGap;
+  final bool showHandle;
 
   @override
   Widget build(BuildContext context) {
@@ -516,7 +914,7 @@ class _IdentityContent extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if ((roleLabel ?? '').trim().isNotEmpty) ...[
+        if ((roleLabel ?? '').trim().isNotEmpty && !boardLayout) ...[
           Row(
             children: [
               Container(
@@ -542,6 +940,7 @@ class _IdentityContent extends StatelessWidget {
         ProfileIdentityBlock(
           displayName: displayName,
           handle: handle,
+          showHandle: showHandle,
           isVerified: isVerified,
           showRoleBadges: showRoleBadges,
           isArtist: isArtist,
@@ -551,6 +950,17 @@ class _IdentityContent extends StatelessWidget {
           nameColor: roles.foreground,
           handleColor: roles.foregroundMuted,
         ),
+        if ((roleLabel ?? '').trim().isNotEmpty && boardLayout) ...[
+          SizedBox(height: boardRoleGap),
+          Text(
+            roleLabel!,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: KubusTextStyles.detailCaption.copyWith(
+              color: roles.foregroundMuted,
+            ),
+          ),
+        ],
         if (identityStatus != null) ...[
           const SizedBox(height: KubusSpacing.sm),
           identityStatus!,

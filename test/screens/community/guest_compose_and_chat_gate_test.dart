@@ -40,7 +40,8 @@ void main() {
       size: const Size(390, 844),
     );
 
-    await tester.tap(find.text('Start a chat'));
+    await tester
+        .tap(find.widgetWithIcon(TextButton, Icons.add_comment_outlined));
     await tester.pumpAndSettle();
 
     expect(find.text('Create a free account to start a chat'), findsOneWidget);
@@ -58,7 +59,7 @@ void main() {
       size: const Size(1440, 900),
     );
 
-    await tester.tap(find.text("What's happening?"));
+    await tester.tap(find.text("Share what you found"));
     await tester.pumpAndSettle();
 
     expect(find.text('Create a free account to write a post'), findsOneWidget);
@@ -69,7 +70,7 @@ void main() {
 
     // Dismissing the gate leaves the composer collapsed.
     expect(find.text('Create a free account to write a post'), findsNothing);
-    expect(find.text("What's happening?"), findsOneWidget);
+    expect(find.text("Share what you found"), findsOneWidget);
   });
 
   testWidgets('a guest opening the mobile composer is sent to sign-in',
@@ -80,7 +81,8 @@ void main() {
       size: const Size(390, 844),
     );
 
-    await tester.tap(find.byType(FloatingActionButton).first);
+    // The Feed's "+" (the floating button was replaced by it).
+    await tester.tap(find.byTooltip('New post'));
     await tester.pumpAndSettle();
 
     expect(find.text('Create a free account to write a post'), findsOneWidget);

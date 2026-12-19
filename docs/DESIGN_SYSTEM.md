@@ -10,9 +10,9 @@ belongs in [Architecture](ARCHITECTURE.md); product priorities belong in the
 
 Preserve the kubus family grammar while using platform-native interaction density.
 The app is an instrument for discovering art, people and places. Real artwork,
-geography and authored identity carry its character. Structural surfaces, hairlines,
-contextual fields and cropped glyphs support that content. Avoid generic dashboard
-cards, decorative gradients and repeated nested containers.
+geography and authored identity carry its character. Start with one dominant image,
+title, map or number. Group with space. Use at most three type levels and one
+break from the grid. Check the composition at 320 px first.
 
 **One semantic idea, one primary expression.** Content, identity, status,
 affordance, progress and atmosphere are different roles. A role label and verified
@@ -22,17 +22,18 @@ action or atmosphere.
 
 ## Typography
 
-Sofia Sans carries content, headings, names and prose. Space Mono carries the
-selective structural register: controls, roles, ordinals, selected metadata and
-exact machine values. Case follows the meaning of the text; neither blanket
-uppercase nor a machine-only mono restriction is appropriate.
+Use `KubusFamilyType` in `lib/utils/kubus_family_tokens.dart`. Sofia Sans carries
+controls, labels and prose at 15, 17, 21 or 24 px. Numerals use 34 or 44 px.
+Reserve Space Mono for exact machine values. Let names and enlarged text wrap.
 
-Use the typography roles in `lib/utils/design_tokens.dart`. Compatibility helper
-names referring to Inter do not establish a different font contract. Use metric
-value and label roles for statistics, rather than tiny navigation badges. Values
-lead, labels follow, secondary context comes next, and decoration comes last.
-Allow labels and long names to wrap. Increased system text scale must grow the
-composition instead of clipping values or reducing all text to fit.
+Use `KubusSquareTitle` with the plain, localized sentence-case word. It supplies
+one heading, a purple stop and measured geometry. An island destination falls.
+A page entered with Back rises. Keep each corner 13 px clear at its nearest
+edge. Content begins 34 px below the lowest letter or control. A cube stair
+stands 21 px from the word. Use both corners for actions, context or counts.
+Measure in the real squares font. Phone sizes are 10 and 8 px per cell.
+On narrow phones try 7 and 6 before falling back to Sofia Sans. Desktop uses
+13 or 10 where space permits. A gallery follows the ramp with staggered photos.
 
 ### kubus family wordmark
 
@@ -53,30 +54,63 @@ package identifiers and paths (`art.kubus.site`, `com.kubus.app`) plain.
 
 ## Color and themes
 
-Use `Theme.of(context).colorScheme`, the selected theme accent and shared semantic
-tokens. `KubusProductPalette` defines light/dark ground, surface, raised surface,
-foreground, muted foreground, rules and semantic accents. Do not store UI colors
-in domain models. Keep destructive, warning, success and focus meanings consistent;
-purple is reserved for explicitly supported AI/system indicators.
+Read `KubusFamilyColors.of(context)` and the shared semantic roles. Keep colors
+out of domain models. Preserve marker, category and chart data colors.
 
-Contextual color identifies a destination or category, not an invented status.
-Light and dark themes retain the same hierarchy and readable media overlays.
-Color alone must never convey state, permission or selection.
+| Role | Light | Dark |
+| --- | --- | --- |
+| App ground | #f4f5f2 | #11181b |
+| Ink | #11181b | #eaece7 |
+| Supporting text | #465357 | #a3afb3 |
+| Active, focus, links, unread | #1f5fd0 | #3f83ff |
+| Offset block | #c9cec7 | #3a4447 |
+| App stop | #92278f | #c77dd0 |
+
+Status text uses ink and a meaningful icon. State also needs a spoken name.
+Keep member colors on their marks. A personal accent cannot change selection.
 
 ## Layout, spacing and surfaces
 
-Use existing spacing, radius, border and sizing tokens. Breakpoints respond to
-the component's available width, safe areas and text scale. Desktop and mobile
-share composition and state ownership; adapt density and wrapping rather than
-creating unrelated visual languages. Test 320, 360, 393, 412 and 430 logical pixels,
-tablet and desktop, portrait/landscape and English/Slovenian.
+Use `KubusSpace` steps 8, 13, 21, 34, 55, 89 and 144. At 390 px the grid has
+four columns, 21 px gutters and 13 px gaps. At 1440 px it has twelve columns,
+40 px margins and 21 px gaps. The title occupies columns 2–4 and the reading
+area starts at column 5. Use `KubusGrid` and `KubusPage` to adapt to constraints.
 
-Use flat structural surfaces for ordinary content and forms. Contextual glass is
-appropriate for map panels and overlays where the underlying spatial context
-matters. Reuse `KubusMapGlassSurface` and its platform backdrop architecture:
-consistent translucency, bounded backdrop region, contrast, borders, radius and
-elevation. Nearby Art and its cards belong to the same contextual family. Do not
-add an independent glass style or increase full-screen blur to mask a local defect.
+Keep controls, images and avatars square. Omit hairlines, eyebrow labels, pills,
+page counters, gradients, glass, blur and soft shadows. Floating elements alone
+stand on `KubusOffsetBlock`, 6 px down and right on phones and 8 px on desktop.
+
+### Navigation
+
+`KubusIsland` keeps Map, AR, Community, Home and Profile in tab order.
+Use 48 px targets, a 4 px inner edge and a 56 px plate. Below 360 px the
+four icon cells are 44 px wide. The named cell takes the remaining width.
+Keep the 15 px, weight 800 label and drop its icon if the pair will not fit
+with 6 px side padding. Leave at least 8 px outside the plate and block.
+Keep the phone plate
+centred 21 px above the bottom or 8 px above the gesture area, whichever is
+higher. Hide it for the keyboard. Use `KubusIslandMetrics.slot` for tools and
+sheets and `contentClearance` for lists. The last item ends 34 px above the
+plate and at least 89 px above the bottom. Desktop uses the upright pair at
+x 40 and reserves space for both blocks. Short windows retain all destinations
+through the open island.
+
+Show the current icon and name together. Other places have tooltips and spoken
+names. Unread uses an 8 px light-theme active blue square in both themes
+with a 2 px plate-colour ring. Include the count in the accessible name and
+open panel. Hold, right-click, use the context-menu key or Shift+F10 on any
+cell to open all places. Enter activates the place, returning from a secondary
+page or opening the list on its own root. Pin the family below the scrolling
+list and reveal keyboard focus. Invites require a session. Use
+`AppConfig.allowsDestination` for routes, suggestions, remembered visits and
+cards. Keep visits hidden by a build switch in storage.
+
+Pull or press the top handle, or press the desktop family square. Give the
+handle 89 × 44 px below the status inset. Screen controls take priority
+inside it. Paint the top inset and 13 px strip in ground except on Map. The open
+island also lists the four family words and sentinel's watchful eyes. Use
+`KubusFamilyWord` for the marks and burst. Keep the family burst and gaze
+steps under reduced motion. Show other shell transitions instantly.
 
 Keep image viewports stable while loading or failing. Preserve source aspect ratio;
 do not stretch or overwrite uploaded media. A cached unchanged image must not
@@ -85,39 +119,21 @@ resolvers and `KubusCachedImage`.
 
 ## Components and iconography
 
-| Purpose | Reference implementation |
-| --- | --- |
-| Destination shortcut | `KubusActionTile` (stacked, inline or compact) |
-| Dense management destination | Compact `KubusActionTile` / `KubusActionSidebarTile` |
-| Metric | `KubusStatCard` |
-| Grouped content | `KubusCard` |
-| Analytical or long-form content | `KubusReadingSurface` |
-| Empty/error state | `EmptyStateCard` |
-| Page identity | `KubusDashboardHeader` / `KubusAtmosphere` |
-| Profile identity | `ProfileIdentityHero` |
-| Map contextual surface | `KubusMapGlassSurface` |
-| Utility | Existing compact button or icon control |
-
-Icons must add information: Back, search, expand, upload, location, warning and
-verification qualify. Icon-only controls require semantic labels and meaningful
-tap targets (at least 44 logical pixels). A status chip owns its state icon.
-`KubusGhostGlyph` is cropped, low-opacity atmosphere behind content, bounded away
-from values, wrapped in `IgnorePointer` and `ExcludeSemantics`. Never pair it with
-a foreground copy of the same identity symbol.
-
-Buttons express one clear primary action and quieter secondary utilities using
-existing components. Preserve permission and interaction behavior. Avoid duplicated
-CTAs, arbitrary button heights, oversized secondary controls and detached rows.
-Flat form controls and entity/search/picker rows keep their appropriate shapes.
+Use `KubusIcon` and `KubusGlyph` for interface drawings. The 100 approved
+drawings plus invite are checked against `tool/family/kubus_glyph_paths.json`.
+Full arrows rotate Back clockwise by one turn for up, two for right and three
+for down. Use `KubusIcon.arrow`. Chevrons start down. A missing meaning takes
+a text label. State changes keep the plain icon and name the state in words.
+Give icon-only controls an accessible name and at least a 44 px target.
+Use `KubusPressable` for one action spanning a drawing, with keyboard activation
+and a visible two-pixel focus frame. Use `KubusCubeStair` for diagonal menus,
+with flat labels, photo faces for people and dashed edges for open actions.
 
 ## Data presentation
 
-Metrics are data, not destination tiles. `KubusStatCard` expressive layouts use a
-value, label and one ghost glyph; dense layouts use a compact identity device.
-Values remain legible and labels wrap. Analytics overview cards use measured rows
-that grow with text, with explicit metric selection and chart-series color keys.
-Date filters, Share and Export retain a clear hierarchy and usable narrow layouts.
-Calculations, queries and permissions are technical contracts, not visual choices.
+Lead with the number and let labels wrap. Keep selection explicit, chart keys
+legible and Share and Export reachable at narrow widths. Preserve the underlying
+calculations, queries and permissions.
 
 ## Profile composition
 
@@ -130,14 +146,38 @@ real permissions allow them.
 
 The shared profile hierarchy is identity → biography/practice → statistics →
 artworks/portfolio → public contributions → posts → achievements. Owner management
-tools follow that public sequence. Keep the desktop hero and its responsive columns;
-statistics span the content before the work columns, rather than closing the page.
+tools follow that public sequence. The owner desktop board puts identity,
+biography and inline counts across the top right. The portrait and edit action
+begin the next row at left, beside a four-item staggered portfolio row; public
+contributions and recognition continue below in two columns. Avoid repeating
+inline counts as statistic cards. The standalone public desktop profile uses the
+390 px left reading pane shown in boards 021/058, with actions spanning that pane.
 
-Profile covers are user-authored compositions. Preserve approved desktop framing.
-Mobile identity uses the cover-led dark contextual glass panel beside the floating
-avatar, overlapping the cover edge. Use dark semantic surface/foreground tokens
-even in light theme; name, full handle, role and verification stay readable within
-that identity composition. Keep content in normal flow as names and text scale grow.
+Profile identity follows the frozen 0.8.9 profile boards: a compact avatar and
+name row, localized role and place details, count summary, then permission-led
+actions. The biography and work follow in normal flow. Do not put glass or a
+decorative cover placeholder behind the identity. Use `ProfileCover` to resolve the
+profile ID, role, image, variant and theme. Render it through `ProfileCoverMedia`
+in every layout, including direct links and venue headers. Show the owner's cover first. If it is absent or fails, artist and institution
+profiles use the local 2:1 drawings in `assets/profile_covers/`. The institution
+role takes precedence. Select one of three variants by the stable account
+or institution ID (UTF-8 FNV-1a modulo three, plus one). Without an ID use
+variant one. The palette follows the theme. A drawing is decorative and
+never becomes an upload, attribution, avatar or account field. Other accounts
+omit missing covers. Profile editing keeps the owner's cover controls.
+
+Use the shared `AvatarWidget` for account and institution portraits. Keep
+authored pictures first, including existing proxies that may serve an upload.
+When a picture is missing, confirmed as generated, or fails to load, draw a
+local square using the same subject ID as the cover. People use an upright
+mirrored grid. Institutions use a stack of cubes. A venue keeps its own ID
+and only an explicit manager picture can replace its drawing. Editorial
+logos and their credits stay separate. Never save a drawing to the profile.
+
+The family reference in `tool/portraits/avatar.cjs` defines both drawings.
+Run `node tool/portraits/generate.cjs --check` to check the palette and SVG
+fixtures, or omit `--check` to regenerate them. The Flutter tests compare
+the complete SVG for both themes against those fixtures.
 On mobile the avatar's lower-right badge uses the role's contextual color and
 corresponding artist, institution or account icon. Verification qualifies its
 accessible label only when verified; a role icon never grants verification.
@@ -150,15 +190,14 @@ check; a verified account without a role uses the verification glyph. Desktop
 continues to show each role and verification beside the name. Owner avatars
 provide a labelled edit action, separate from presence and role/verification
 indicators.
-Preserve the canonical rounded-square avatar and the separate upper-right active
+Use a square avatar and preserve the separate upper-right active
 presence indicator. Presence appears only for fresh, visible provider data; do not
 invent an online status or cover it with the identity badge.
-Desktop retains the existing name-adjacent verification composition.
-Mobile profile covers use a stable viewport with source aspect ratio preserved and excess width
-cropped at the sides, centered by default; honor saved focal metadata when the
-media contract supports it. `BoxFit.cover` must have appropriate parent constraints.
-Keep avatar overlap and viewport geometry stable through asynchronous load and
-failure. Missing-cover fallback and failed authored-cover framing are distinct.
+Desktop retains name-adjacent role and verification composition. Profile media
+uses the source aspect ratio and saved focal metadata when supported, with
+`BoxFit.cover` only inside a measured parent viewport. A failed authored image
+may show its normal media error state; a profile with no authored cover has no
+cover image or fallback field.
 
 Single-video Community stages use the recorded media aspect (then an aspect
 already learned this session), bounded by the measured usable host viewport.
@@ -176,6 +215,9 @@ metadata remains readable when no action is available. A selected-state visual
 is used only by a surface that actually owns selection.
 
 ## PRODUCT hover motion
+
+These rules apply only to existing PRODUCT tiles until their screens move.
+Family screens omit the continuous float and ghost glyphs.
 
 Machine-checked constants must equal `KubusHoverResponse`:
 

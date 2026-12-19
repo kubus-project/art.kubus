@@ -22,9 +22,6 @@ Map<String, dynamic> _photo(String name, List<Map<String, dynamic>> regions) =>
       'regions': regions,
       'thumbUrl':
           '/api/spatial/reconstructions/r/mask-review/images/thumb/$name',
-      if (regions.isNotEmpty)
-        'originalUrl':
-            '/api/spatial/reconstructions/r/mask-review/images/original/$name',
     };
 
 Map<String, dynamic> _attempt(Map<String, dynamic>? maskReview,
@@ -61,14 +58,11 @@ void main() {
         'state': 'decided',
         'counts': {
           'images': 3,
-          'shownNotAFace': 1,
-          'shownConsent': 2,
           'addedMasks': 0,
           'excludedImages': 1,
         },
         'decidedAt': '2026-11-28T10:15:00Z',
       }));
-      expect(attempt.maskReview.counts!.shownConsent, 2);
       expect(attempt.maskReview.counts!.excludedImages, 1);
       expect(attempt.maskReview.decidedAt, isNotNull);
       expect(attempt.maskReviewAwaitingDecision, isFalse);
@@ -304,8 +298,6 @@ void main() {
             'regions': [_region(0, 'masked')],
             'thumbUrl':
                 '/api/spatial/reconstructions/a/mask-review/images/thumb/photo_00000?set=$_digest',
-            'originalUrl':
-                '/api/spatial/reconstructions/a/mask-review/images/original/photo_00000?set=$_digest',
           },
           {
             'name': 'photo_00001',
@@ -321,12 +313,8 @@ void main() {
       });
       expect(
           set.images[0].thumbUrl, endsWith('thumb/photo_00000?set=$_digest'));
-      expect(set.images[0].originalUrl,
-          endsWith('original/photo_00000?set=$_digest'));
       expect(
           set.images[1].thumbUrl, endsWith('thumb/photo_00001?set=$_digest'));
-      expect(set.images[1].originalUrl, isNull,
-          reason: 'an original exists only for an image with areas');
     });
 
     test('an empty or closed view lists nothing and marks no current notice',
@@ -345,6 +333,10 @@ void main() {
   });
 
   group('decisions', () {
+    test('only mask is an area decision', () {
+      expect(SpatialMaskAction.values, [SpatialMaskAction.mask]);
+    });
+
     SpatialMaskReviewImage photo(String name, List<SpatialMaskRegion> regions) {
       return SpatialMaskReviewImage.fromJson({
         'name': name,
@@ -375,7 +367,7 @@ void main() {
       final image = photo('photo_00000', [region(0), region(1, flagged: true)]);
       final decisions = SpatialMaskDecisions([image], manifestSha256: _digest);
       expect(decisions.choiceFor(image, image.regions[0])!.action,
-          SpatialMaskAction.blur);
+          SpatialMaskAction.mask);
       expect(decisions.choiceFor(image, image.regions[1]), isNull);
     });
 
@@ -387,31 +379,8 @@ void main() {
       expect(decisions.canSend, isFalse);
       decisions.noticeAccepted = true;
       expect(decisions.canSend, isFalse, reason: 'flagged area undecided');
-      decisions.choose(image, image.regions[0], SpatialMaskAction.notAFace);
+      decisions.choose(image, image.regions[0], SpatialMaskAction.mask);
       expect(decisions.canSend, isTrue);
-    });
-
-    test('a permission choice needs its attestation before it counts', () {
-      final image = photo('photo_00000', [region(0, flagged: true)]);
-      final decisions = SpatialMaskDecisions([image], manifestSha256: _digest)
-        ..noticeAccepted = true;
-      decisions.choose(image, image.regions[0], SpatialMaskAction.permission);
-      expect(decisions.canSend, isFalse);
-      decisions.choose(image, image.regions[0], SpatialMaskAction.permission,
-          attested: true);
-      expect(decisions.canSend, isTrue);
-    });
-
-    test('a choice other than permission drops an earlier attestation and note',
-        () {
-      final image = photo('photo_00000', [region(0)]);
-      final decisions = SpatialMaskDecisions([image], manifestSha256: _digest);
-      decisions.choose(image, image.regions[0], SpatialMaskAction.permission,
-          attested: true, note: 'the artist herself');
-      decisions.choose(image, image.regions[0], SpatialMaskAction.notAFace);
-      final choice = decisions.choiceFor(image, image.regions[0])!;
-      expect(choice.attested, isFalse);
-      expect(choice.note, isEmpty);
     });
 
     test('leaving every image out is refused, and one kept image is enough',
@@ -456,11 +425,9 @@ void main() {
           SpatialMaskDecisions([kept, left, plain], manifestSha256: _digest)
             ..noticeAccepted = true
             ..setLeftOut('photo_00001', true);
-      decisions.choose(kept, kept.regions[1], SpatialMaskAction.notAFace);
-      decisions.choose(kept, kept.regions[2], SpatialMaskAction.permission,
-          attested: true, note: '  the artist herself\u0000  ');
-      decisions.choose(kept, kept.regions[3], SpatialMaskAction.permission,
-          attested: true);
+      decisions.choose(kept, kept.regions[1], SpatialMaskAction.mask);
+      decisions.choose(kept, kept.regions[2], SpatialMaskAction.mask);
+      decisions.choose(kept, kept.regions[3], SpatialMaskAction.mask);
 
       expect(decisions.requestBody(), {
         'manifestSha256': _digest,
@@ -471,18 +438,9 @@ void main() {
             'exclude': false,
             'regions': {
               '0': {'action': 'mask'},
-              '1': {'action': 'show', 'reason': 'not_a_face'},
-              '2': {
-                'action': 'show',
-                'reason': 'consent',
-                'consentAttested': true,
-                'note': 'the artist herself',
-              },
-              '3': {
-                'action': 'show',
-                'reason': 'consent',
-                'consentAttested': true,
-              },
+              '1': {'action': 'mask'},
+              '2': {'action': 'mask'},
+              '3': {'action': 'mask'},
             },
           },
           'photo_00001': {'exclude': true},
@@ -504,18 +462,6 @@ void main() {
       expect(decisions.requestBody, throwsStateError);
     });
 
-    test(
-        'the note is trimmed, stripped of control characters and capped at 200',
-        () {
-      expect(cleanSpatialMaskNote('  hi\n there\t '), 'hi there');
-      final long = 'a' * 250;
-      expect(cleanSpatialMaskNote(long), 'a' * 200);
-      // Code points, not UTF-16 units: an emoji counts once.
-      final emoji = '😀' * 201;
-      expect(cleanSpatialMaskNote(emoji).runes.length, 200);
-      expect(cleanSpatialMaskNote('   '), isEmpty);
-    });
-
     test('summary counts match what the backend will count', () {
       final kept = photo('photo_00000', [
         region(0),
@@ -527,14 +473,11 @@ void main() {
           SpatialMaskDecisions([kept, left], manifestSha256: _digest)
             ..noticeAccepted = true
             ..setLeftOut('photo_00001', true);
-      decisions.choose(kept, kept.regions[1], SpatialMaskAction.notAFace);
-      decisions.choose(kept, kept.regions[2], SpatialMaskAction.permission,
-          attested: true);
+      decisions.choose(kept, kept.regions[1], SpatialMaskAction.mask);
+      decisions.choose(kept, kept.regions[2], SpatialMaskAction.mask);
       final summary = decisions.summary();
       expect(summary.leftOut, 1);
-      expect(summary.blurred, 1);
-      expect(summary.notAFace, 1);
-      expect(summary.permission, 1);
+      expect(summary.blurred, 3);
     });
   });
 }

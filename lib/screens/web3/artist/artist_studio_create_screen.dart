@@ -5,6 +5,7 @@ import '../../../utils/design_tokens.dart';
 import '../../../utils/app_color_utils.dart';
 import '../../../utils/kubus_color_roles.dart';
 import '../../../utils/creator_shell_navigation.dart';
+import '../../../config/config.dart';
 import '../../../widgets/common/kubus_action_tile.dart';
 
 class ArtistStudioCreateScreen extends StatelessWidget {
@@ -13,6 +14,7 @@ class ArtistStudioCreateScreen extends StatelessWidget {
   final VoidCallback? onOpenArtworkCreator;
   final VoidCallback? onOpenCollectionCreator;
   final VoidCallback? onOpenExhibitionCreator;
+  final bool? exhibitionsEnabled;
 
   const ArtistStudioCreateScreen({
     super.key,
@@ -21,6 +23,7 @@ class ArtistStudioCreateScreen extends StatelessWidget {
     this.onOpenArtworkCreator,
     this.onOpenCollectionCreator,
     this.onOpenExhibitionCreator,
+    this.exhibitionsEnabled,
   });
 
   @override
@@ -28,6 +31,8 @@ class ArtistStudioCreateScreen extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
     final studioAccent = KubusColorRoles.of(context).web3ArtistStudioAccent;
+    final showExhibitions =
+        exhibitionsEnabled ?? AppConfig.isFeatureEnabled('exhibitions');
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
@@ -87,21 +92,23 @@ class ArtistStudioCreateScreen extends StatelessWidget {
             }
           },
         ),
-        const SizedBox(height: 12),
-        _CreateOptionTile(
-          title: l10n.exhibitionCreatorAppBarTitle,
-          subtitle: l10n.exhibitionCreatorBasicsTitle,
-          icon: AppColorUtils.exhibitionIcon,
-          accent: studioAccent,
-          onTap: () async {
-            if (onOpenExhibitionCreator != null) {
-              onOpenExhibitionCreator!();
-              return;
-            }
-            await CreatorShellNavigation.openExhibitionCreatorWorkspace(
-                context);
-          },
-        ),
+        if (showExhibitions) ...[
+          const SizedBox(height: 12),
+          _CreateOptionTile(
+            title: l10n.exhibitionCreatorAppBarTitle,
+            subtitle: l10n.exhibitionCreatorBasicsTitle,
+            icon: AppColorUtils.exhibitionIcon,
+            accent: studioAccent,
+            onTap: () async {
+              if (onOpenExhibitionCreator != null) {
+                onOpenExhibitionCreator!();
+                return;
+              }
+              await CreatorShellNavigation.openExhibitionCreatorWorkspace(
+                  context);
+            },
+          ),
+        ],
         const SizedBox(height: 12),
         _CreateOptionTile(
           title: l10n.manageMarkersTitle,

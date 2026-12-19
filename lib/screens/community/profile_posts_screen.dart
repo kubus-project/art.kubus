@@ -27,7 +27,7 @@ import 'post_detail_screen.dart';
 /// the whole point: paging belongs on a screen whose job is the list, not above
 /// a profile's closing statistics where it would make the bottom of the page
 /// unreachable.
-class ProfilePostsScreen extends StatefulWidget {
+class ProfilePostsScreen extends StatefulWidget with DesktopPageHead {
   const ProfilePostsScreen({
     super.key,
     required this.userId,
@@ -44,9 +44,7 @@ class ProfilePostsScreen extends StatefulWidget {
   /// these are without a second request.
   final String? displayName;
 
-  /// Hosted by a chrome owner (the desktop shell's [DesktopSubScreen]): the
-  /// screen renders only its list, with no app bar, title or back control of
-  /// its own, so the host's single header is the only one.
+  /// A hosted list keeps the profile name in its heading and omits the AppBar.
   final bool embedded;
 
   final ProfileCriticalPackage? initialCriticalPackage;
@@ -146,12 +144,31 @@ class _ProfilePostsScreenState extends State<ProfilePostsScreen> {
     final posts = _controller.posts;
     final name = (widget.displayName ?? _controller.user?.name ?? '').trim();
 
+    final embedded =
+        widget.embedded || DesktopPagePresentation.maybeOf(context) != null;
+    final heading = Padding(
+      padding: const EdgeInsets.only(bottom: KubusSpacing.xs),
+      child: KubusHeaderText(
+        title: embedded && name.isNotEmpty ? name : l10n.userProfilePostsTitle,
+        subtitle: embedded || name.isEmpty ? null : name,
+        kind: KubusHeaderKind.section,
+        titleColor: roles.foreground,
+      ),
+    );
+    const loading = Center(child: InlineLoading(width: 40, height: 40));
     final body = CommunityMediaViewport(
         child: RefreshIndicator(
       onRefresh: _loadPosts,
       color: accent,
       child: _controller.postsLoading && posts.isEmpty
-          ? const Center(child: InlineLoading(width: 40, height: 40))
+          ? embedded
+              ? Stack(children: [
+                  Padding(
+                      padding: const EdgeInsets.all(KubusSpacing.md),
+                      child: heading),
+                  loading,
+                ])
+              : loading
           : ListView.separated(
               controller: _scrollController,
               physics: const AlwaysScrollableScrollPhysics(),
@@ -166,20 +183,7 @@ class _ProfilePostsScreenState extends State<ProfilePostsScreen> {
               separatorBuilder: (_, __) =>
                   const SizedBox(height: KubusSpacing.sm),
               itemBuilder: (context, index) {
-                if (index == 0) {
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: KubusSpacing.xs),
-                    child: KubusHeaderText(
-                      // Embedded, the host header already says "Posts".
-                      title: widget.embedded && name.isNotEmpty
-                          ? name
-                          : l10n.userProfilePostsTitle,
-                      subtitle: widget.embedded || name.isEmpty ? null : name,
-                      kind: KubusHeaderKind.section,
-                      titleColor: roles.foreground,
-                    ),
-                  );
-                }
+                if (index == 0) return heading;
                 if (posts.isEmpty) {
                   final error = _controller.postsError;
                   return EmptyStateCard(
@@ -264,7 +268,7 @@ class _ProfilePostsScreenState extends State<ProfilePostsScreen> {
             ),
     ));
 
-    if (widget.embedded) return body;
+    if (embedded) return body;
 
     return Scaffold(
       appBar: AppBar(

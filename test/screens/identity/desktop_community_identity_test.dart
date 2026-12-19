@@ -1,9 +1,22 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:art_kubus/screens/desktop/community/desktop_community_screen.dart';
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/providers/community_hub_provider.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/services/auth_credential_store.dart';
+import 'package:art_kubus/services/account_identity.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../support/account_session_fixture.dart';
 import '../../support/forced_sign_out_fixture.dart';
 import '../../support/product_surface_harness.dart';
 import '../../support/product_v5_qa_fixtures.dart';
@@ -15,12 +28,113 @@ import '../../support/product_v5_qa_fixtures.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    AccountIdentity.resetForTesting();
+    final api = BackendApiService();
+    api.setAuthTokenForTesting(null);
+    api.setPreferredWalletAddress(null, persist: false);
+    api.resetCredentialStoreForTesting(
+      store: AuthCredentialStore(web: true),
+    );
+  });
+
+  tearDown(() {
+    AccountIdentity.resetForTesting();
+    BackendApiService().setAuthTokenForTesting(null);
+    BackendApiService().resetCredentialStoreForTesting();
+  });
 
   Iterable<KubusIdentityAvatar> avatars() => find
       .byType(KubusIdentityAvatar)
       .evaluate()
       .map((e) => e.widget as KubusIdentityAvatar);
+
+  testWidgets('venue suggestions do not look up an institution as a user',
+      (tester) async {
+    const venue = '11111111-1234-4123-8123-111111111111';
+    const linkedVenue = '22222222-1234-4123-8123-222222222222';
+    const linkedUser = '33333333-1234-4123-8123-333333333333';
+    const artist = '44444444-1234-4123-8123-444444444444';
+    final suggestions = Completer<Future<void>>();
+    final requests = <String>[];
+    final client = MockClient((request) async {
+      requests.add(request.url.path);
+      if (request.url.path == '/api/public/home-rails') {
+        return http.Response(
+            jsonEncode({
+              'rails': [
+                {
+                  'entityType': 'institution',
+                  'items': [
+                    {
+                      'entityType': 'institution',
+                      'id': venue,
+                      'avatarUrl': '/uploads/test-gallery-logo.png',
+                      'logoUrl': '/uploads/test-gallery-logo.png',
+                      'title': 'Test Gallery'
+                    },
+                    {
+                      'entityType': 'institution',
+                      'id': linkedVenue,
+                      'title': 'Test Museum',
+                      'avatarUrl': '/uploads/test-manager-upload.png',
+                      'profileId': linkedUser
+                    },
+                  ],
+                },
+                {
+                  'entityType': 'profile',
+                  'items': [
+                    {
+                      'entityType': 'profile',
+                      'id': artist,
+                      'title': 'Test Artist'
+                    },
+                  ],
+                },
+              ],
+            }),
+            200);
+      }
+      return http.Response('{"data":[]}', 404);
+    });
+    final api = BackendApiService()..setHttpClient(client);
+    addTearDown(() {
+      api.setHttpClient(http.Client());
+      client.close();
+    });
+    final previous = FlutterError.onError;
+    await pumpProductSurface(
+      tester,
+      child: DesktopCommunityScreen(onSuggestionsLoadForTesting: (request) {
+        if (!suggestions.isCompleted) suggestions.complete(request);
+      }),
+      size: const Size(1440, 1000),
+      settle: Duration.zero,
+    );
+    FlutterError.onError = previous;
+    final loaded = await suggestions.future;
+    await tester.runAsync(() => loaded);
+    await tester.pumpAndSettle();
+    expect(find.text('Test Gallery'), findsOneWidget);
+    expect(find.text('Test Museum'), findsOneWidget);
+    expect(requests, isNot(contains('/api/profiles/$venue')));
+    expect(requests, isNot(contains('/api/profiles/$linkedUser')));
+    expect(requests, contains('/api/profiles/$artist'));
+    for (final id in [venue, linkedVenue]) {
+      final portrait = avatars().singleWhere((a) => a.subjectId == id);
+      expect(portrait.isInstitution, isTrue);
+      expect(portrait.avatarUrl,
+          id == venue ? isNull : equals('/uploads/test-manager-upload.png'));
+      expect(portrait.wallet, isEmpty);
+      expect(portrait.fetchMissingAvatar, isFalse);
+      expect(portrait.resolveCachedRoles, isFalse);
+      expect(portrait.enableProfileNavigation, isFalse);
+    }
+    expect(avatars().singleWhere((a) => a.wallet == artist).fetchMissingAvatar,
+        isTrue);
+  });
 
   testWidgets('with a live session the composer prompt shows the account',
       (tester) async {
@@ -56,5 +170,220 @@ void main() {
         reason: 'no held wallet on an avatar');
     expect(avatars().any((a) => a.isArtist), isFalse,
         reason: 'no held role badge');
+  });
+
+  testWidgets('late following read cannot repopulate after wallet reset',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'wallet_address': qaOwner().walletAddress,
+    });
+    final owner = qaOwner(isArtist: true);
+    final suggestedWallet = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM';
+    AccountSessionFixture.start(
+      accountId: owner.userId ?? owner.id,
+      wallet: owner.walletAddress,
+    );
+    addTearDown(AccountSessionFixture.end);
+    final profile = ProfileProvider()..setCurrentUser(owner);
+    addTearDown(profile.dispose);
+    final followingStarted = Completer<void>();
+    final releaseFollowing = Completer<void>();
+    final suggestionsRequest = Completer<Future<void>>();
+    final followingReadRequest = Completer<Future<void>>();
+    final requestPaths = <String>[];
+    addTearDown(() {
+      if (!releaseFollowing.isCompleted) releaseFollowing.complete();
+    });
+    final mock = MockClient((request) async {
+      requestPaths.add(request.url.path);
+      if (request.url.path.startsWith('/api/community/following/')) {
+        if (!followingStarted.isCompleted) followingStarted.complete();
+        await releaseFollowing.future;
+        return http.Response(
+          jsonEncode(<String, Object>{
+            'data': <Map<String, String>>[
+              <String, String>{'walletAddress': suggestedWallet},
+            ],
+          }),
+          200,
+        );
+      }
+      if (request.url.path.contains('/profiles/artists/list')) {
+        return http.Response(
+          jsonEncode(<String, Object>{
+            'data': <Map<String, String>>[
+              <String, String>{
+                'id': suggestedWallet,
+                'walletAddress': suggestedWallet,
+                'displayName': 'Suggested artist',
+                'username': 'suggested_artist',
+              },
+            ],
+          }),
+          200,
+        );
+      }
+      return http.Response('{"data":[]}', 404);
+    });
+    final api = BackendApiService()..setHttpClient(mock);
+    addTearDown(() {
+      api.setHttpClient(http.Client());
+      mock.close();
+    });
+    final previousOnError = FlutterError.onError;
+    await pumpProductSurface(
+      tester,
+      child: DesktopCommunityScreen(
+        onSuggestionsLoadForTesting: (request) {
+          if (!suggestionsRequest.isCompleted) {
+            suggestionsRequest.complete(request);
+          }
+        },
+        onFollowingReadForTesting: (request) {
+          if (!followingReadRequest.isCompleted) {
+            followingReadRequest.complete(request);
+          }
+        },
+      ),
+      size: const Size(1440, 1000),
+      profileProvider: profile,
+      settle: Duration.zero,
+    );
+    FlutterError.onError = previousOnError;
+    final suggestionsLoad = await suggestionsRequest.future;
+    await tester.runAsync(() => suggestionsLoad);
+    await tester.pumpAndSettle();
+    final context = tester.element(find.byType(DesktopCommunityScreen));
+    final l10n = AppLocalizations.of(context)!;
+    expect(find.widgetWithText(TextButton, l10n.desktopCommunityFollowButton),
+        findsOneWidget,
+        reason: '$requestPaths');
+
+    final followingRequest = await followingReadRequest.future;
+    await tester.runAsync(() => followingStarted.future);
+
+    final community = Provider.of<CommunityHubProvider>(context, listen: false);
+    final previousSession = community.session;
+    AccountSessionFixture.start(accountId: 'account-B');
+    AccountIdentity.notifyListenersChanged();
+    expect(community.session, previousSession + 1);
+    releaseFollowing.complete();
+    await tester.runAsync(() => followingRequest);
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(TextButton, l10n.desktopCommunityFollowButton),
+        findsOneWidget);
+    expect(
+        find.widgetWithText(TextButton, l10n.desktopCommunityFollowingButton),
+        findsNothing);
+    // Let the unrelated wallet-cache startup timeout finish before disposal.
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('late follow completion has no feedback after wallet reset',
+      (tester) async {
+    final owner = qaOwner(isArtist: true);
+    final suggestedWallet = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM';
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'wallet_address': owner.walletAddress,
+    });
+    AccountSessionFixture.start(
+      accountId: owner.userId ?? owner.id,
+      wallet: owner.walletAddress,
+    );
+    addTearDown(AccountSessionFixture.end);
+    final profile = ProfileProvider()..setCurrentUser(owner);
+    addTearDown(profile.dispose);
+    final followStarted = Completer<void>();
+    final releaseFollow = Completer<void>();
+    final suggestionsRequest = Completer<Future<void>>();
+    final followRequest = Completer<Future<void>>();
+    addTearDown(() {
+      if (!releaseFollow.isCompleted) releaseFollow.complete();
+    });
+    final mock = MockClient((request) async {
+      if (request.method == 'POST' &&
+          request.url.path.contains('/api/community/follow/')) {
+        if (!followStarted.isCompleted) followStarted.complete();
+        await releaseFollow.future;
+        return http.Response(
+          '{"success":true,"data":{"isFollowing":true}}',
+          200,
+        );
+      }
+      if (request.url.path.startsWith('/api/community/following/')) {
+        return http.Response('{"data":[]}', 200);
+      }
+      if (request.url.path.contains('/profiles/artists/list')) {
+        return http.Response(
+          jsonEncode(<String, Object>{
+            'data': <Map<String, String>>[
+              <String, String>{
+                'id': suggestedWallet,
+                'walletAddress': suggestedWallet,
+                'displayName': 'Suggested artist',
+                'username': 'suggested_artist',
+              },
+            ],
+          }),
+          200,
+        );
+      }
+      return http.Response('{"data":[]}', 404);
+    });
+    final api = BackendApiService()..setHttpClient(mock);
+    addTearDown(() {
+      api.setHttpClient(http.Client());
+      mock.close();
+    });
+
+    final previousOnError = FlutterError.onError;
+    await pumpProductSurface(
+      tester,
+      child: DesktopCommunityScreen(
+        onSuggestionsLoadForTesting: (request) {
+          if (!suggestionsRequest.isCompleted) {
+            suggestionsRequest.complete(request);
+          }
+        },
+        onFollowActionForTesting: (request) {
+          if (!followRequest.isCompleted) followRequest.complete(request);
+        },
+      ),
+      size: const Size(1440, 1000),
+      profileProvider: profile,
+      settle: Duration.zero,
+    );
+    FlutterError.onError = previousOnError;
+    final suggestionsLoad = await suggestionsRequest.future;
+    await tester.runAsync(() => suggestionsLoad);
+    await tester.pumpAndSettle();
+    final context = tester.element(find.byType(DesktopCommunityScreen));
+    final l10n = AppLocalizations.of(context)!;
+    final followButton =
+        find.widgetWithText(TextButton, l10n.desktopCommunityFollowButton);
+    expect(followButton, findsOneWidget);
+
+    await tester.tap(followButton);
+    final followAction = await followRequest.future;
+    await tester.runAsync(() => followStarted.future);
+
+    final community = Provider.of<CommunityHubProvider>(context, listen: false);
+    final previousSession = community.session;
+    AccountSessionFixture.start(accountId: 'account-B');
+    AccountIdentity.notifyListenersChanged();
+    expect(community.session, previousSession + 1);
+    releaseFollow.complete();
+    await tester.runAsync(() => followAction);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(l10n.userProfileNowFollowingToast('Suggested artist')),
+      findsNothing,
+    );
+    // Let the unrelated wallet-cache startup timeout finish before disposal.
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pumpAndSettle();
   });
 }

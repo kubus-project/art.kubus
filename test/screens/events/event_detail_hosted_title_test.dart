@@ -1,7 +1,8 @@
 import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/screens/events/event_detail_screen.dart';
-import 'package:art_kubus/widgets/detail/detail_shell_primitives.dart';
+import 'package:art_kubus/widgets/navigation/kubus_page.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -44,13 +45,13 @@ Future<List<String>> _pump(
 }
 
 Finder _bodyTitle(String title) => find.descendant(
-      of: find.byType(DetailIdentityBlock),
+      of: find.byType(KubusPage),
       matching: find.text(title),
     );
 
 void main() {
   testWidgets(
-    'hosted under a sub-screen titled with the event: the body does not repeat the title',
+    'a matching route label leaves the event title in the body',
     (tester) async {
       final renderErrors = await _pump(
         tester,
@@ -67,12 +68,14 @@ void main() {
       );
       expect(renderErrors, isEmpty);
 
-      expect(find.byType(DetailIdentityBlock), findsOneWidget);
+      expect(find.byType(KubusPage), findsOneWidget);
+      expect(find.byType(KubusPhoneIsland), findsNothing);
       expect(
         _bodyTitle(_eventTitle),
-        findsNothing,
-        reason: 'the shell header owns the event title',
+        findsOneWidget,
+        reason: 'the record owns the event title',
       );
+      expect(find.text(_eventTitle), findsOneWidget);
       expect(
         find.text('Event'),
         findsOneWidget,

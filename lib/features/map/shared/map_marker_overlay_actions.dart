@@ -10,6 +10,8 @@ import '../../../models/event.dart';
 import '../../../models/exhibition.dart';
 import '../../../config/config.dart';
 import '../../../providers/artwork_provider.dart';
+import '../../../providers/profile_provider.dart';
+import '../../../widgets/detail/artwork_engagement_sections.dart';
 import '../../../providers/saved_items_provider.dart';
 import '../../../services/contextual_auth_gate.dart';
 import '../../../services/share/share_service.dart';
@@ -18,6 +20,37 @@ import '../../../utils/institution_saved_action.dart';
 import '../../../utils/map_destination_actions.dart';
 import '../../../widgets/common/kubus_marker_overlay_card.dart';
 import 'map_marker_overlay_presentation.dart';
+import 'map_marker_selection_resolver.dart';
+
+bool _canShareMarker(ArtMarker marker) =>
+    marker.isPublic &&
+    marker.id.trim().isNotEmpty &&
+    !marker.id.startsWith(kSearchTemporaryMarkerPrefix);
+
+/// Only display explicit counters. A marker view or interaction is neither
+/// a like nor a comment. These subjects have no engagement write endpoint.
+List<MarkerOverlayActionSpec> markerSocialCounts(
+    ArtMarker marker, AppLocalizations l, Color color) {
+  final counts = <MarkerOverlayActionSpec>[];
+  for (final likes in [true, false]) {
+    final key = likes ? 'likes' : 'comments';
+    final value =
+        marker.metadata?['${key}Count'] ?? marker.metadata?['${key}_count'];
+    final count = int.tryParse('$value');
+    if (count == null || count < 0) continue;
+    counts.add(MarkerOverlayActionSpec(
+      id: likes ? 'marker_like' : 'marker_comments',
+      icon: likes ? Icons.favorite_border : Icons.comment_outlined,
+      label: '$count',
+      isActive: false,
+      activeColor: color,
+      semanticsLabel: likes
+          ? l.communityPostLikesCount(count)
+          : l.commonCommentsCount(count),
+    ));
+  }
+  return counts;
+}
 
 /// The quick card offers directions exactly when the marker has a coordinate
 /// a person could be sent to.
@@ -38,7 +71,9 @@ bool markerOverlayHasSecondaryActions({
   required bool canPresentExhibition,
   bool canClaimStreetArt = false,
 }) {
-  if (markerOverlayHasDirections(marker)) return true;
+  if (markerOverlayHasDirections(marker) || _canShareMarker(marker)) {
+    return true;
+  }
   if (resolveMarkerOverlayLinkedSubjectKind(marker) ==
           MapMarkerOverlayLinkedSubjectKind.institution &&
       (marker.subjectId ?? '').trim().isNotEmpty) {
@@ -99,9 +134,26 @@ List<MarkerOverlayActionSpec> buildMarkerOverlayActions({
     );
   }
 
-  // Directions come before the engagement actions: where to go is the next
-  // thing a person at a place wants, and it exists for every subject kind
-  // (artwork, event, exhibition, institution) that has a coordinate.
+  void addShare(ShareTarget target) {
+    actions.add(MarkerOverlayActionSpec(
+      icon: Icons.share_outlined,
+      id: 'marker_share',
+      label: l10n.commonShare,
+      isActive: false,
+      activeColor: baseColor,
+      tooltip: l10n.commonShare,
+      semanticsLabel: l10n.commonShare,
+      onTap: () => ShareService()
+          .showShareSheet(context, target: target, sourceScreen: sourceScreen),
+    ));
+  }
+
+  void sharePublicMarker() {
+    if (_canShareMarker(marker)) {
+      addShare(ShareTarget.marker(markerId: marker.id, title: marker.name));
+    }
+  }
+
   if (markerOverlayHasDirections(marker)) {
     final title = resolveMarkerOverlayPresentation(
       marker: marker,
@@ -123,8 +175,6 @@ List<MarkerOverlayActionSpec> buildMarkerOverlayActions({
         activeColor: baseColor,
         tooltip: l10n.commonGetDirections,
         semanticsLabel: l10n.artDetailNavigateToTitle(title),
-        flex: isInstitution ? 2 : 1,
-        showLabelWhenCompact: isInstitution,
         onTap: () => unawaited(destination.showNavigationOptions(context)),
       ),
     );
@@ -137,6 +187,7 @@ List<MarkerOverlayActionSpec> buildMarkerOverlayActions({
   final savedItemsProvider = context.watch<SavedItemsProvider>();
 
   if (event != null) {
+    actions.addAll(markerSocialCounts(marker, l10n, baseColor));
     final isSaved = savedItemsProvider.isEventSaved(event.id);
     actions.addAll(<MarkerOverlayActionSpec>[
       MarkerOverlayActionSpec(
@@ -242,11 +293,17 @@ List<MarkerOverlayActionSpec> buildMarkerOverlayActions({
   }
 
   if (isInstitution) {
+    actions.addAll(markerSocialCounts(marker, l10n, baseColor));
     final institutionId = (marker.subjectId ?? '').trim();
-    if (institutionId.isEmpty) return actions;
+    if (institutionId.isEmpty) {
+      sharePublicMarker();
+      return actions;
+    }
 
     final isSaved = savedItemsProvider.isInstitutionSaved(institutionId);
     final institutionTitle = (marker.subjectTitle ?? marker.name).trim();
+    addShare(ShareTarget.institution(
+        institutionId: institutionId, title: institutionTitle));
     final institutionSubtitle =
         (marker.subjectSubtitle ?? marker.locationName ?? '').trim();
     actions.add(
@@ -284,10 +341,37 @@ List<MarkerOverlayActionSpec> buildMarkerOverlayActions({
   }
 
   if (artwork == null || canPresentExhibition) {
+    sharePublicMarker();
     return actions;
   }
 
   actions.addAll(<MarkerOverlayActionSpec>[
+    MarkerOverlayActionSpec(
+        id: 'marker_comments',
+        icon: Icons.comment_outlined,
+        label: '${artwork.commentsCount}',
+        isActive: false,
+        activeColor: baseColor,
+        semanticsLabel: l10n.commonCommentsCount(artwork.commentsCount),
+        tooltip: l10n.commonComments,
+        onTap: () {
+          final signedIn = context.read<ProfileProvider>().isSignedIn;
+          unawaited(showModalBottomSheet<void>(
+              context: context,
+              isScrollControlled: true,
+              useSafeArea: true,
+              builder: (sheet) => Padding(
+                  padding: EdgeInsets.only(
+                      bottom: MediaQuery.viewInsetsOf(sheet).bottom),
+                  child: SingleChildScrollView(
+                      child: ArtworkCommentsExpandableCard(
+                          artwork: artwork,
+                          isSignedIn: signedIn,
+                          onClose: () => Navigator.of(sheet).pop(),
+                          signInArguments: {
+                        'returnRoute': markerReturnRoute
+                      })))));
+        }),
     MarkerOverlayActionSpec(
       icon: artwork.isFavoriteByCurrentUser || artwork.isFavorite
           ? Icons.bookmark
@@ -345,6 +429,7 @@ List<MarkerOverlayActionSpec> buildMarkerOverlayActions({
       activeColor: scheme.error,
       tooltip: l10n.commonLikes,
       id: 'marker_like',
+      showLabelWhenCompact: true,
       semanticsLabel: '${l10n.commonLikes} ${artwork.likesCount}',
       onTap: () {
         unawaited(() async {

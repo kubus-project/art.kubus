@@ -16,6 +16,7 @@ import 'package:art_kubus/providers/chat_provider.dart';
 import 'package:art_kubus/providers/community_interactions_provider.dart';
 import 'package:art_kubus/providers/community_subject_provider.dart';
 import 'package:art_kubus/providers/dao_provider.dart';
+import 'package:art_kubus/providers/platform_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/providers/stats_provider.dart';
@@ -93,6 +94,7 @@ Future<void> pumpProfileSurface(
   required ProfileSurface surface,
   User? user,
   Size size = const Size(390, 844),
+  double? contentWidth,
   Locale locale = const Locale('en'),
   Brightness brightness = Brightness.dark,
   double textScale = 1.0,
@@ -161,7 +163,7 @@ Future<void> pumpProfileSurface(
     profileProvider.setCurrentUser(owner);
   }
 
-  final child = _surfaceWidget(
+  final screen = _surfaceWidget(
     surface,
     resolvedUser,
     canonicalPublicEntry: canonicalPublicEntry,
@@ -171,12 +173,19 @@ Future<void> pumpProfileSurface(
     artistArtworks: artistArtworks,
     artistCollections: artistCollections,
   );
+  final child = contentWidth == null
+      ? screen
+      : Center(
+          child: SizedBox(
+              width: contentWidth, height: size.height, child: screen));
 
   await tester.pumpWidget(
     MultiProvider(
       providers: [
         ChangeNotifierProvider<ThemeProvider>.value(value: themeProvider),
         ChangeNotifierProvider<ProfileProvider>.value(value: profileProvider),
+        ChangeNotifierProvider<PlatformProvider>.value(
+            value: PlatformProvider()),
         if (accountVerification != null)
           ChangeNotifierProvider<AccountVerificationProvider>.value(
               value: accountVerification)

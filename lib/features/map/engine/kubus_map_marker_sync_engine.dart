@@ -19,6 +19,9 @@ import '../../../utils/map_marker_icon_ids.dart';
 import '../../../utils/map_performance_debug.dart';
 import '../../../utils/maplibre_style_utils.dart';
 import '../../../widgets/art_marker_cube.dart';
+import '../../../widgets/map_marker_style_config.dart';
+import '../../../widgets/map/marker_model.dart';
+import '../../../widgets/map/marker_selection_detail.dart';
 import '../shared/map_screen_shared_helpers.dart';
 import '../../../widgets/map/kubus_map_marker_features.dart';
 import '../../../widgets/map/kubus_map_marker_geojson_builder.dart';
@@ -104,6 +107,57 @@ class KubusMapMarkerSyncEngine {
   final int Function() _nowMs;
 
   final KubusMapMarkerSyncHost host;
+
+  double get _iconPixelRatio => kIsWeb
+      ? host.kubusMapController.symbolRasterPixelRatio
+      : host.markerPixelRatio();
+  final restingModel = ValueNotifier<RestingModel?>(null);
+  RestingModel? _lastStructure;
+
+  void pauseDetails() {
+    if (!_disposed) restingModel.value = null;
+  }
+
+  void resumeDetails() {
+    if (!_disposed &&
+        host.styleInitialized &&
+        host.markerOverview == null &&
+        host.kubusMapController.selectedMarkerId == null &&
+        _topologyStyleEpoch == host.kubusMapController.styleEpoch) {
+      restingModel.value = _lastStructure;
+    }
+  }
+
+  Future<Offset?> projectStructure(RestingModel model) async {
+    final map = host.mapController;
+    final owner = host.kubusMapController;
+    final epoch = owner.styleEpoch;
+    bool current() =>
+        !_disposed &&
+        host.hostMounted &&
+        host.styleInitialized &&
+        host.markerOverview == null &&
+        identical(host.mapController, map) &&
+        epoch == owner.styleEpoch &&
+        _topologyStyleEpoch == epoch &&
+        model == restingModel.value &&
+        !owner.cameraIsMoving &&
+        owner.selectedMarkerId == null;
+    if (map == null || !current()) return null;
+    try {
+      final p = await map.toScreenLocation(ml.LatLng(model.lat, model.lng));
+      if (!current()) return null;
+      return KubusMapController.overlayPoint(
+          Offset(p.x.toDouble(), p.y.toDouble()),
+          platform: defaultTargetPlatform,
+          web: kIsWeb,
+          devicePixelRatio: owner.viewPixelRatio?.call() ?? 1);
+    } catch (_) {
+      // The style or platform view can be replaced during projection.
+      return null;
+    }
+  }
+
   final KubusMarkerCoverLoader _coverLoader;
   late final KubusCoverWorkGate _coverGate = KubusCoverWorkGate(
     isPaced: () => host.kubusMapController.cameraIsMoving,
@@ -144,6 +198,7 @@ class KubusMapMarkerSyncEngine {
 
   void dispose() {
     _disposed = true;
+    restingModel.dispose();
     _sourceSyncGeneration += 1;
     _topologyFrameTimer?.cancel();
     _clusterTransition.reset();
@@ -177,6 +232,8 @@ class KubusMapMarkerSyncEngine {
     if (!host.hostMounted) return;
     final styleEpoch = mapController.styleEpoch;
     if (_topologyStyleEpoch != styleEpoch) {
+      pauseDetails();
+      _lastStructure = null;
       _topologyStyleEpoch = styleEpoch;
       _clusterTransition.reset();
       _topologyFrameTimer?.cancel();
@@ -210,17 +267,19 @@ class KubusMapMarkerSyncEngine {
       final useClustering = topologyZoom < host.clusterMaxZoom &&
           !host.kubusMapController.hasExpandedSameLocation;
       final renderedMarkers = host.kubusMapController.buildRenderedMarkers();
-      final visibleMarkers =
-          renderedMarkers.map((m) => m.marker).toList(growable: false);
+      final visibleMarkers = renderedMarkers
+          .map((m) => modelRecord(m.marker))
+          .toList(growable: false);
       final renderById = <String, KubusRenderedMarker>{
         for (final marker in renderedMarkers) marker.marker.id: marker,
       };
-      final geoMarkers = renderedMarkers
-          .map((m) => m.marker.copyWith(position: m.position))
-          .toList(growable: false);
+      final geoMarkers = [
+        for (var i = 0; i < renderedMarkers.length; i++)
+          visibleMarkers[i].copyWith(position: renderedMarkers[i].position),
+      ];
 
-      // Level of detail. Far: data-coloured dots only, no marker artwork for
-      // anything but the selected marker. Mid/close: the canonical marker.
+      // Far zoom keeps singles as diamonds and groups as count stacks.
+      // Mid and close zoom use the canonical individual marker.
       // Close: a bounded set of markers carry their artwork cover inside the
       // canonical geometry. The selected marker is pinned out of clusters at
       // every level so it can never be absorbed into a count badge.
@@ -245,6 +304,8 @@ class KubusMapMarkerSyncEngine {
       // the source for the length of the fetch.
       final overview = host.markerOverview;
       if (overview != null) {
+        _lastStructure = null;
+        pauseDetails();
         await _syncOverview(
           overview: overview,
           themeProvider: themeProvider,
@@ -300,8 +361,14 @@ class KubusMapMarkerSyncEngine {
       );
       if (!isCurrentSource()) return;
 
-      final blankIconId =
-          host.kubusMapController.ids.layers.markerHitboxImageId;
+      if (!needsArtwork) {
+        for (final type in geoMarkers.map((m) => m.displayType).toSet()) {
+          await _ensureDiamond(type, isDark, controller, () => !isFresh());
+          if (!isCurrentSource()) return;
+        }
+      }
+      RestingModel? structure;
+      var nearest = double.infinity;
       final features = await kubusBuildMarkerFeatureList(
         markers: geoMarkers,
         useClustering: useClustering,
@@ -323,7 +390,7 @@ class KubusMapMarkerSyncEngine {
                 colorHex: MapLibreStyleUtils.hexRgb(
                   host.resolveArtMarkerBaseColor(marker, themeProvider),
                 ),
-                blankIconId: blankIconId,
+                blankIconId: _diamondId(marker.displayType, isDark),
                 entryScale: renderById[marker.id]?.entryScale ?? 1.0,
                 entryOpacity: renderById[marker.id]?.entryOpacity ?? 1.0,
                 spiderfied: renderById[marker.id]?.isSpiderfied ?? false,
@@ -331,6 +398,31 @@ class KubusMapMarkerSyncEngine {
                 entrySerial: renderById[marker.id]?.entrySerial ?? 0,
               ),
             );
+          }
+          // Choose only an actual single model, never a hidden or grouped
+          // point. Use the same enriched marker and spider position as the pin.
+          if (!reduceMotion &&
+              needsArtwork &&
+              selectedId == null &&
+              mapController.visibleMarkerIds.contains(marker.id)) {
+            final key = MarkerModel.forMarker(marker).key;
+            if (key == 'event-1' ||
+                key.contains('-installation-') ||
+                key.contains('-sculpture-')) {
+              final center = mapController.camera.center;
+              final dx = marker.position.longitude - center.longitude;
+              final dy = marker.position.latitude - center.latitude;
+              final distance = dx * dx + dy * dy;
+              if (distance < nearest) {
+                nearest = distance;
+                structure = (
+                  id: marker.id,
+                  model: key,
+                  lat: marker.position.latitude,
+                  lng: marker.position.longitude
+                );
+              }
+            }
           }
           return markerFeatureFor(
             marker: marker,
@@ -352,19 +444,6 @@ class KubusMapMarkerSyncEngine {
                   mapController.visibleMarkerIds.contains(marker.id))) {
             return Future.value(<String, dynamic>{});
           }
-          if (!needsArtwork) {
-            final entry = kubusClusterEntryValues(cluster, renderById);
-            return kubusFarClusterFeature(
-              cluster: cluster,
-              isDark: isDark,
-              scheme: scheme,
-              roles: roles,
-              resolveMarkerIcon: KubusMapMarkerHelpers.resolveArtMarkerIcon,
-              blankIconId: blankIconId,
-              entryScale: entry.scale,
-              entryOpacity: entry.opacity,
-            );
-          }
           return clusterFeatureFor(
             cluster: cluster,
             scheme: scheme,
@@ -382,6 +461,12 @@ class KubusMapMarkerSyncEngine {
           reduceMotion: reduceMotion, isCurrentSource: isCurrentSource);
 
       if (!isCurrentSource()) return;
+      _lastStructure = structure;
+      if (structure == null || mapController.cameraIsMoving) {
+        pauseDetails();
+      } else {
+        resumeDetails();
+      }
       await host.afterMarkerSync(themeProvider);
       if (!isCurrentSource()) return;
 
@@ -429,7 +514,7 @@ class KubusMapMarkerSyncEngine {
     }
   }
 
-  /// Draws the low-zoom overview: one far dot per node, plus the selected marker
+  /// Draws a count stack per overview node, plus the selected marker
   /// pinned out of every node so it is never swallowed into an aggregate.
   Future<void> _syncOverview({
     required MapMarkerOverview overview,
@@ -456,66 +541,68 @@ class KubusMapMarkerSyncEngine {
         if (node.restrictedTo(typeIsVisible) case final visible?) visible,
     ];
     final features = <Map<String, dynamic>>[];
-    // Overview data can outlive the far LOD while detail is loading. Give its
-    // exact aggregates canonical badges instead of invisible hitbox images.
-    // Reuse the existing category/count cache and render one image at a time.
+    // Aggregates keep their stacks through the overview/detail handoff.
     for (final node in nodes) {
-      String? artworkIconId;
-      if (KubusMarkerLod.needsMarkerArtwork(zoom)) {
-        final counts = <ArtMarkerType, int>{};
-        final types = node.types.isEmpty
-            ? <String, int>{node.dominantType: node.count}
-            : node.types;
-        for (final entry in types.entries) {
-          final type = ArtMarker.parseMarkerType(entry.key, null);
-          counts.update(type, (count) => count + entry.value,
-              ifAbsent: () => entry.value);
-        }
-        final categories = counts.entries.toList()
-          ..sort((a, b) {
-            final count = b.value.compareTo(a.value);
-            return count != 0 ? count : a.key.index.compareTo(b.key.index);
-          });
-        final breakdown = <KubusClusterCategory>[
-          for (final entry in categories)
-            KubusClusterCategory(type: entry.key, count: entry.value),
+      final counts = <ArtMarkerType, int>{};
+      final types = node.types.isEmpty
+          ? <String, int>{node.dominantType: node.count}
+          : node.types;
+      for (final entry in types.entries) {
+        final type = ArtMarker.parseMarkerType(entry.key, null);
+        counts.update(type, (count) => count + entry.value,
+            ifAbsent: () => entry.value);
+      }
+      final categories = counts.entries.toList()
+        ..sort((a, b) {
+          final count = b.value.compareTo(a.value);
+          return count != 0 ? count : a.key.index.compareTo(b.key.index);
+        });
+      final breakdown = <KubusClusterCategory>[
+        for (final entry in categories)
+          KubusClusterCategory(type: entry.key, count: entry.value),
+      ];
+      final iconId = node.count == 1
+          ? await _ensureDiamond(
+              ArtMarker.parseMarkerType(node.dominantType, null),
+              isDark,
+              controller,
+              shouldAbort)
+          : MapMarkerIconIds.cluster(
+              categorySignature:
+                  'world_${kubusClusterCategorySignature(breakdown)}',
+              label: '${node.count}',
+              isDark: isDark,
+            );
+      if (shouldAbort()) return;
+      if (!host.registeredMapImages.contains(iconId)) {
+        final badges = <ClusterCategoryBadge>[
+          for (final entry in categories.take(kKubusClusterMaxBadgeCategories))
+            ClusterCategoryBadge(
+              shape: ArtMapMarkerShape.forType(entry.key),
+              color: AppColorUtils.markerSubjectColor(
+                  markerType: entry.key.name, scheme: scheme, roles: roles),
+              count: entry.value,
+              icon: KubusMapMarkerHelpers.resolveArtMarkerIcon(entry.key),
+            ),
         ];
-        final iconId = MapMarkerIconIds.cluster(
-          categorySignature: kubusClusterCategorySignature(breakdown),
-          label: node.count > 99 ? '99+' : '${node.count}',
+        final bytes = await ArtMarkerCubeIconRenderer.renderClusterPng(
+          overview: true,
+          count: node.count,
+          baseColor: badges.first.color,
+          categories: badges,
+          scheme: scheme,
           isDark: isDark,
+          pixelRatio: _iconPixelRatio,
         );
-        if (!host.registeredMapImages.contains(iconId)) {
-          final badges = <ClusterCategoryBadge>[
-            for (final entry
-                in categories.take(kKubusClusterMaxBadgeCategories))
-              ClusterCategoryBadge(
-                shape: ArtMapMarkerShape.forType(entry.key),
-                color: AppColorUtils.markerSubjectColor(
-                    markerType: entry.key.name, scheme: scheme, roles: roles),
-                count: entry.value,
-                icon: KubusMapMarkerHelpers.resolveArtMarkerIcon(entry.key),
-              ),
-          ];
-          final bytes = await ArtMarkerCubeIconRenderer.renderClusterPng(
-            count: node.count,
-            baseColor: badges.first.color,
-            categories: badges,
-            scheme: scheme,
-            isDark: isDark,
-            pixelRatio: host.markerPixelRatio(),
-          );
-          if (shouldAbort() || !isCurrentSource()) return;
-          await controller.addImage(iconId, bytes);
-          if (shouldAbort() || !isCurrentSource()) return;
-          host.registeredMapImages.add(iconId);
-        }
-        artworkIconId = iconId;
+        if (shouldAbort() || !isCurrentSource()) return;
+        await controller.addImage(iconId, bytes);
+        if (shouldAbort() || !isCurrentSource()) return;
+        host.registeredMapImages.add(iconId);
       }
       features.add(kubusOverviewNodeFeature(
         node: node,
         blankIconId: blankIconId,
-        artworkIconId: artworkIconId,
+        artworkIconId: iconId,
         colorHex: MapLibreStyleUtils.hexRgb(
           AppColorUtils.markerSubjectColor(
             markerType: node.dominantType,
@@ -659,7 +746,7 @@ class KubusMapMarkerSyncEngine {
       sortClustersBySizeDesc: host.sortClustersBySizeDesc,
       scheme: scheme,
       roles: roles,
-      pixelRatio: host.markerPixelRatio(),
+      pixelRatio: _iconPixelRatio,
       resolveMarkerIcon: KubusMapMarkerHelpers.resolveArtMarkerIcon,
       resolveMarkerBaseColor: (marker) =>
           host.resolveArtMarkerBaseColor(marker, themeProvider),
@@ -693,7 +780,7 @@ class KubusMapMarkerSyncEngine {
       isDark: isDark,
       scheme: scheme,
       roles: roles,
-      pixelRatio: host.markerPixelRatio(),
+      pixelRatio: _iconPixelRatio,
       shouldAbort: abort,
       resolveMarkerIcon: KubusMapMarkerHelpers.resolveArtMarkerIcon,
       resolveMarkerBaseColor: (m) =>
@@ -741,7 +828,7 @@ class KubusMapMarkerSyncEngine {
       isDark: isDark,
       scheme: scheme,
       roles: roles,
-      pixelRatio: host.markerPixelRatio(),
+      pixelRatio: _iconPixelRatio,
       shouldAbort: abort,
       resolveMarkerIcon: KubusMapMarkerHelpers.resolveArtMarkerIcon,
       entryScale: entry.scale,
@@ -770,7 +857,37 @@ class KubusMapMarkerSyncEngine {
   int get _coverDownloadWidthPx =>
       KubusMarkerLod.coverDownloadWidthPx(host.markerPixelRatio());
 
+  /// The overlay and the atlas must resolve the same linked artwork medium.
+  ArtMarker modelRecord(ArtMarker marker) {
+    final id = marker.artworkId;
+    if (id == null || id.isEmpty) return marker;
+    final work = Provider.of<ArtworkProvider?>(host.hostContext, listen: false)
+        ?.getArtworkById(id);
+    return work == null
+        ? marker
+        : MarkerModel.withWorkFields(marker, work.category, work.tags);
+  }
+
+  static String _diamondId(ArtMarkerType type, bool dark) =>
+      'diamond_${type.name}_${dark ? "dark" : "light"}';
+
+  Future<String> _ensureDiamond(ArtMarkerType type, bool dark,
+      ml.MapLibreMapController controller, bool Function() shouldAbort) async {
+    final id = _diamondId(type, dark);
+    if (!host.registeredMapImages.contains(id)) {
+      final bytes = await ArtMarkerCubeIconRenderer.renderModelPng(
+          modelKey: '${type.name}-far',
+          isDark: dark,
+          pixelRatio: _iconPixelRatio);
+      if (shouldAbort()) return id;
+      await controller.addImage(id, bytes);
+      if (!shouldAbort()) host.registeredMapImages.add(id);
+    }
+    return id;
+  }
+
   String? _coverUrlFor(ArtMarker marker) {
+    if (!MarkerModel.forMarker(marker).hasPhotoPlane) return null;
     final width = _coverDownloadWidthPx;
     final artworkId = marker.artworkId;
     final artwork = artworkId == null || artworkId.isEmpty
@@ -845,7 +962,7 @@ class KubusMapMarkerSyncEngine {
                 item.marker.id == selectedId) &&
             // A same-coordinate stack is one cluster feature, not a marker.
             ((countAt[item.sameCoordinateKey] ?? 1) == 1 || item.isSpiderfied))
-          item.marker,
+          modelRecord(item.marker),
     ];
     final failed = <String>{};
     for (final marker in candidates) {
@@ -895,10 +1012,11 @@ class KubusMapMarkerSyncEngine {
         if (byId[id] != null &&
             !host.registeredMapImages.contains(
               MapMarkerIconIds.markerCover(
-                markerId: id,
+                markerId: '${id}_${MarkerModel.forMarker(byId[id]!).key}',
                 coverHash: (_coverUrlFor(byId[id]!) ?? '').hashCode,
                 isDark: isDark,
                 selected: false,
+                flagKey: byId[id]!.programmeFlags.key,
               ),
             ))
           if (_coverUrlFor(byId[id]!) case final url?) url,
@@ -909,25 +1027,16 @@ class KubusMapMarkerSyncEngine {
       if (marker == null || url == null) continue;
       final hash = url.hashCode;
       final base = MapMarkerIconIds.markerCover(
-        markerId: id,
+        markerId: '${id}_${MarkerModel.forMarker(byId[id]!).key}',
         coverHash: hash,
         isDark: isDark,
         selected: false,
+        flagKey: marker.programmeFlags.key,
       );
-      final selected = MapMarkerIconIds.markerCover(
-        markerId: id,
-        coverHash: hash,
-        isDark: isDark,
-        selected: true,
-      );
-      final isSelected = id == selectedId;
-      final hasBase = host.registeredMapImages.contains(base);
-      final hasSelected = host.registeredMapImages.contains(selected);
-      if (hasBase && (!isSelected || hasSelected)) {
-        plan[id] = KubusMarkerCoverIcons(
-          base: base,
-          selected: hasSelected ? selected : null,
-        );
+      // Selection changes priority and draw order only. Requiring a second
+      // texture here briefly replaced the photo with the generic model.
+      if (host.registeredMapImages.contains(base)) {
+        plan[id] = KubusMarkerCoverIcons(base: base);
         continue;
       }
       // A spent image pool cannot take another cover: planning it again would
@@ -943,7 +1052,6 @@ class KubusMapMarkerSyncEngine {
         roles: roles,
         themeProvider: themeProvider,
         styleEpoch: styleEpoch,
-        needSelectedVariant: isSelected,
         controller: controller,
         shouldAbort: shouldAbort,
       );
@@ -1007,14 +1115,14 @@ class KubusMapMarkerSyncEngine {
     required KubusColorRoles roles,
     required ThemeProvider themeProvider,
     required int styleEpoch,
-    required bool needSelectedVariant,
     required ml.MapLibreMapController controller,
     required bool Function() shouldAbort,
   }) {
-    final key = '$styleEpoch|${marker.id}|${url.hashCode}|$isDark|'
-        '$needSelectedVariant';
+    final key = '$styleEpoch|${marker.id}|${url.hashCode}|$isDark';
     if (!_pendingCoverKeys.add(key)) return;
-    final pixelRatio = host.markerPixelRatio();
+    final pixelRatio = kIsWeb
+        ? MapMarkerStyleConfig.coverRasterPixelRatio(_iconPixelRatio)
+        : host.markerPixelRatio();
     final targetWidth = _coverFetchWidthPx;
     unawaited(() async {
       ui.Image? image;
@@ -1034,18 +1142,18 @@ class KubusMapMarkerSyncEngine {
           return;
         }
         if (shouldAbort()) return;
-        final baseColor = host.resolveArtMarkerBaseColor(marker, themeProvider);
-        final shape = ArtMapMarkerShape.forType(marker.type);
+        final model = MarkerModel.forMarker(marker);
         final hash = url.hashCode;
 
         // Whether an image was actually added: a resync is only worth its cost
         // when the source can now show something new.
-        Future<bool> register(bool selected) async {
+        Future<bool> register() async {
           final id = MapMarkerIconIds.markerCover(
-            markerId: marker.id,
+            markerId: '${marker.id}_${model.key}',
             coverHash: hash,
             isDark: isDark,
-            selected: selected,
+            selected: false,
+            flagKey: marker.programmeFlags.key,
           );
           if (host.registeredMapImages.contains(id)) return false;
           if (shouldAbort()) return false;
@@ -1054,16 +1162,13 @@ class KubusMapMarkerSyncEngine {
             return false;
           }
           final renderWatch = Stopwatch()..start();
-          final bytes = await ArtMarkerCubeIconRenderer.renderCoverMarkerPng(
+          final bytes = await ArtMarkerCubeIconRenderer.renderModelPng(
+            modelKey: model.image(selected: false, cover: true),
+            marker: marker,
             cover: image!,
-            baseColor: baseColor,
-            tier: marker.signalTier,
-            shape: shape,
             scheme: scheme,
             roles: roles,
             isDark: isDark,
-            forceGlow: selected,
-            showPromotionStar: marker.isPromoted,
             pixelRatio: pixelRatio,
           );
           recordKubusCoverPhase(KubusCoverPhase.renderPng, renderWatch.elapsed);
@@ -1087,11 +1192,7 @@ class KubusMapMarkerSyncEngine {
         // arriving during a pan or zoom instead of all at once when it stops.
         // A skipped cover is re-planned at the next sync or camera idle.
         final rendered = await _coverGate.runSerial<bool>(
-          () async {
-            final base = await register(false);
-            final glow = needSelectedVariant && await register(true);
-            return base || glow;
-          },
+          register,
           // Demand is checked again here, not only after decoding: the job may
           // have waited behind other rasterisations while the camera moved on,
           // and an abandoned cover must not spend the append-only image pool.

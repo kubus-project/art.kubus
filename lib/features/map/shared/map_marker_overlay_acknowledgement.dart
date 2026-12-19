@@ -9,7 +9,7 @@ import 'dart:ui';
 /// fully visible, and nothing more can improve it, so it must not block
 /// readiness forever.
 ///
-/// [finalLayoutIsValid] is the ideal frame (anchored above the marker and
+/// [finalLayoutIsValid] is the ideal frame (separated from the marker and
 /// inside the viewport). [cardIsFullyVisible] is the weaker, always achievable
 /// one. [compositionSettled] says the camera is at rest and the one-shot
 /// composition correction has been applied or is not possible, so waiting

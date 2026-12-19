@@ -8,115 +8,45 @@ extension _SettingsScreenStatePart4 on _SettingsScreenState {
     final l10n = AppLocalizations.of(context)!;
     await showKubusDialog<void>(
       context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (innerContext, setDialogState) => KubusAlertDialog(
-          backgroundColor: Theme.of(innerContext).colorScheme.surface,
-          title: Text(
-            l10n.settingsSecuritySettingsDialogTitle,
-            style: KubusTypography.inter(
-              color: Theme.of(innerContext).colorScheme.onSurface,
-              fontWeight: FontWeight.bold,
-            ),
+      builder: (dialogContext) => KubusAlertDialog(
+        backgroundColor: Theme.of(dialogContext).colorScheme.surface,
+        title: Text(
+          l10n.settingsSecuritySettingsDialogTitle,
+          style: KubusTypography.inter(
+            color: Theme.of(dialogContext).colorScheme.onSurface,
+            fontWeight: FontWeight.bold,
           ),
-          content: SizedBox(
-            width: double.maxFinite,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _buildActionTile(
-                    l10n.settingsChangePasswordTileTitle,
-                    l10n.settingsChangePasswordTileSubtitle,
-                    Icons.lock_outline,
-                    () {
-                      Navigator.pop(innerContext);
-                      _showChangePasswordDialog();
-                    },
-                  ),
-                  _buildSwitchTile(
-                    l10n.settingsTwoFactorTitle,
-                    l10n.settingsTwoFactorSubtitle,
-                    _twoFactorAuth,
-                    (value) => setDialogState(() => _twoFactorAuth = value),
-                  ),
-                  _buildSwitchTile(
-                    l10n.settingsSessionTimeoutTitle,
-                    l10n.settingsSessionTimeoutSubtitle,
-                    _sessionTimeout,
-                    (value) => setDialogState(() => _sessionTimeout = value),
-                  ),
-                  _buildDropdownTile(
-                    l10n.settingsAutoLockTimeTitle,
-                    l10n.settingsAutoLockTimeSubtitle,
-                    _autoLockTime,
-                    [
-                      '1 minute',
-                      '5 minutes',
-                      '15 minutes',
-                      '30 minutes',
-                      'Never'
-                    ],
-                    (value) => setDialogState(() => _autoLockTime = value!),
-                    optionLabelBuilder: (option) {
-                      switch (option) {
-                        case '1 minute':
-                          return l10n.settingsAutoLock1Minute;
-                        case '5 minutes':
-                          return l10n.settingsAutoLock5Minutes;
-                        case '15 minutes':
-                          return l10n.settingsAutoLock15Minutes;
-                        case '30 minutes':
-                          return l10n.settingsAutoLock30Minutes;
-                        case 'Never':
-                          return l10n.settingsAutoLockNever;
-                        default:
-                          return option;
-                      }
-                    },
-                  ),
-                  _buildSwitchTile(
-                    l10n.settingsLoginNotificationsTitle,
-                    l10n.settingsLoginNotificationsSubtitle,
-                    _loginNotifications,
-                    (value) =>
-                        setDialogState(() => _loginNotifications = value),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: Text(
-                l10n.commonCancel,
-                style: KubusTypography.inter(
-                  color: Theme.of(innerContext).colorScheme.outline,
-                ),
-              ),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor:
-                    Provider.of<ThemeProvider>(context, listen: false)
-                        .accentColor,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: () async {
-                final navigator = Navigator.of(dialogContext);
-                _applyState(() {}); // Update main state
-                await _saveAllSettings();
-                if (!mounted) return;
-                navigator.pop();
-                ScaffoldMessenger.of(context).showKubusSnackBar(
-                  SnackBar(
-                      content: Text(l10n.settingsSecuritySettingsUpdatedToast)),
-                );
-              },
-              child: Text(l10n.commonSave),
-            ),
-          ],
         ),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _buildActionTile(
+                  l10n.settingsChangePasswordTileTitle,
+                  l10n.settingsChangePasswordTileSubtitle,
+                  Icons.lock_outline,
+                  () {
+                    Navigator.pop(dialogContext);
+                    _showChangePasswordDialog();
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(
+              l10n.commonCancel,
+              style: KubusTypography.inter(
+                color: Theme.of(dialogContext).colorScheme.outline,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -213,7 +143,9 @@ extension _SettingsScreenStatePart4 on _SettingsScreenState {
                       SharedSettingsSectionHeader(
                         title: l10n.settingsEmailPreferencesSectionTitle,
                         subtitle:
-                            l10n.settingsEmailPreferencesTransactionalNote,
+                            AppConfig.allowsDestination(AppDestination.wallet)
+                                ? l10n.settingsEmailPreferencesTransactionalNote
+                                : l10n.settingsStoreSecurityNote,
                       ),
                       if (emailPreferences.isLoading) ...[
                         const SizedBox(height: KubusSpacing.sm),
@@ -263,12 +195,14 @@ extension _SettingsScreenStatePart4 on _SettingsScreenState {
                             email.activityCommunity,
                             (v) => email.copyWith(activityCommunity: v),
                           ),
-                          emailRow(
-                            l10n.settingsEmailPreferencesActivityDaoTitle,
-                            l10n.settingsEmailPreferencesActivityDaoSubtitle,
-                            email.activityDao,
-                            (v) => email.copyWith(activityDao: v),
-                          ),
+                          if (AppConfig.allowsDestination(
+                              AppDestination.governance))
+                            emailRow(
+                              l10n.settingsEmailPreferencesActivityDaoTitle,
+                              l10n.settingsEmailPreferencesActivityDaoSubtitle,
+                              email.activityDao,
+                              (v) => email.copyWith(activityDao: v),
+                            ),
                           emailRow(
                             l10n.settingsEmailPreferencesActivityArtistHubTitle,
                             l10n.settingsEmailPreferencesActivityArtistHubSubtitle,
@@ -292,7 +226,9 @@ extension _SettingsScreenStatePart4 on _SettingsScreenState {
                       const SizedBox(height: KubusSpacing.xl),
                       SharedSettingsGroup(
                         label: l10n.settingsEmailGroupEssential,
-                        note: l10n.settingsEmailGroupEssentialNote,
+                        note: AppConfig.allowsDestination(AppDestination.wallet)
+                            ? l10n.settingsEmailGroupEssentialNote
+                            : l10n.settingsStoreEssentialNote,
                         children: [
                           _buildPreferenceRow(
                             l10n.settingsEmailPreferencesCriticalAccountSecurityTitle,
@@ -301,13 +237,15 @@ extension _SettingsScreenStatePart4 on _SettingsScreenState {
                             null,
                             mandatory: true,
                           ),
-                          _buildPreferenceRow(
-                            l10n.settingsEmailPreferencesCriticalWalletSecurityTitle,
-                            l10n.settingsEmailPreferencesCriticalWalletSecuritySubtitle,
-                            true,
-                            null,
-                            mandatory: true,
-                          ),
+                          if (AppConfig.allowsDestination(
+                              AppDestination.wallet))
+                            _buildPreferenceRow(
+                              l10n.settingsEmailPreferencesCriticalWalletSecurityTitle,
+                              l10n.settingsEmailPreferencesCriticalWalletSecuritySubtitle,
+                              true,
+                              null,
+                              mandatory: true,
+                            ),
                           _buildPreferenceRow(
                             l10n.settingsEmailPreferencesTransactionalTitle,
                             l10n.settingsEmailPreferencesTransactionalSubtitle,
@@ -364,12 +302,14 @@ extension _SettingsScreenStatePart4 on _SettingsScreenState {
                             (v) =>
                                 notificationPreferences.copyWith(community: v),
                           ),
-                          appRow(
-                            l10n.settingsInAppNotificationsDaoTitle,
-                            l10n.settingsInAppNotificationsDaoSubtitle,
-                            notificationPreferences.dao,
-                            (v) => notificationPreferences.copyWith(dao: v),
-                          ),
+                          if (AppConfig.allowsDestination(
+                              AppDestination.governance))
+                            appRow(
+                              l10n.settingsInAppNotificationsDaoTitle,
+                              l10n.settingsInAppNotificationsDaoSubtitle,
+                              notificationPreferences.dao,
+                              (v) => notificationPreferences.copyWith(dao: v),
+                            ),
                           appRow(
                             l10n.settingsInAppNotificationsArtistHubTitle,
                             l10n.settingsInAppNotificationsArtistHubSubtitle,
@@ -401,25 +341,6 @@ extension _SettingsScreenStatePart4 on _SettingsScreenState {
                         ],
                       ),
                       const SizedBox(height: 8),
-                      _buildDropdownTile(
-                        l10n.settingsAccountTypeTitle,
-                        l10n.settingsAccountTypeSubtitle,
-                        _accountType,
-                        ['Standard', 'Premium', 'Enterprise'],
-                        (value) => setDialogState(() => _accountType = value!),
-                        optionLabelBuilder: (option) {
-                          switch (option) {
-                            case 'Standard':
-                              return l10n.settingsAccountTypeStandard;
-                            case 'Premium':
-                              return l10n.settingsAccountTypePremium;
-                            case 'Enterprise':
-                              return l10n.settingsAccountTypeEnterprise;
-                            default:
-                              return option;
-                          }
-                        },
-                      ),
                       const SizedBox(height: 16),
                       _buildActionTile(
                         l10n.settingsDeactivateAccountTileTitle,

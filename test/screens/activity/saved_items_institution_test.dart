@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:art_kubus/widgets/identity/default_portrait.dart';
+
 import 'package:art_kubus/models/saved_item.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/providers/institution_provider.dart';
@@ -294,7 +296,10 @@ void main() {
     expect(find.text('Saved institutions'), findsOneWidget);
     expect(find.text('Synthetic Museum'), findsOneWidget);
     expect(find.text('Synthetic Street 1'), findsOneWidget);
-    expect(find.byIcon(Icons.apartment_outlined), findsNWidgets(2));
+    final portrait =
+        tester.widget<DefaultPortrait>(find.byType(DefaultPortrait));
+    expect(portrait.subjectId, '00000000-0000-4000-8000-000000000001');
+    expect(portrait.isInstitution, isTrue);
 
     await tester.tap(find.text('Synthetic Museum'));
     await tester.pumpAndSettle();
@@ -371,7 +376,10 @@ void main() {
         requestedPaths.where((path) => path.endsWith(recordId)), hasLength(1));
     expect(find.text('Synthetic Snapshot Museum'), findsOneWidget);
     expect(find.text('Synthetic Snapshot Street'), findsOneWidget);
-    expect(find.byIcon(Icons.apartment_outlined), findsNWidgets(2));
+    final portrait =
+        tester.widget<DefaultPortrait>(find.byType(DefaultPortrait));
+    expect(portrait.subjectId, recordId);
+    expect(portrait.isInstitution, isTrue);
   });
 
   testWidgets('institution row uses the singular fallback subtitle', (

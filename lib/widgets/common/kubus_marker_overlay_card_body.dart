@@ -17,6 +17,8 @@ extension _KubusMarkerOverlayCardBodyParts on KubusMarkerOverlayCard {
     required bool canPresentExhibition,
     required bool isPromoted,
     required String? distanceText,
+    required bool coverOverhang,
+    required bool compact,
   }) {
     final l10n = AppLocalizations.of(context)!;
     final badges = <Widget>[];
@@ -25,28 +27,30 @@ extension _KubusMarkerOverlayCardBodyParts on KubusMarkerOverlayCard {
       badges.add(
         _OverlayMetaBadge(
           label: distanceText.trim(),
-          icon: Icons.near_me,
           accent: baseColor,
         ),
       );
     }
 
+    if (artwork?.arEnabled ?? false) {
+      badges.add(_OverlayMetaBadge(
+          label: l10n.mapFilterArEnabled,
+          accent: KubusFamilyColors.of(context).active));
+    }
     if (isPromoted) {
       badges.add(
         _OverlayMetaBadge(
           label: l10n.markerBadgePromoted,
-          icon: Icons.star,
           accent: KubusColorRoles.of(context).achievementGold,
         ),
       );
     }
 
-    final category = (artwork?.category ?? '').trim();
-    if (category.isNotEmpty && category != 'General') {
+    final category = _workCategory(marker, artwork, l10n) ?? '';
+    if (!coverOverhang && category.isNotEmpty && category != 'General') {
       badges.add(
         _OverlayMetaBadge(
           label: category,
-          icon: Icons.palette_outlined,
           accent: baseColor,
         ),
       );
@@ -55,11 +59,12 @@ extension _KubusMarkerOverlayCardBodyParts on KubusMarkerOverlayCard {
     // Event/exhibition type badge. Reads through `ArtMarker.subjectCategory`, so
     // it also resolves nested and top-level payload shapes.
     final subjectCategory = (marker.subjectCategory ?? '').trim();
-    if (subjectCategory.isNotEmpty) {
+    if (subjectCategory.isNotEmpty &&
+        marker.publicWorkMedium == null &&
+        !ArtMarker.isGenericPublicArt(subjectCategory)) {
       badges.add(
         _OverlayMetaBadge(
-          label: subjectCategory,
-          icon: Icons.category_outlined,
+          label: mapCategoryLabel(l10n, subjectCategory),
           accent: scheme.onSurfaceVariant,
         ),
       );
@@ -69,8 +74,7 @@ extension _KubusMarkerOverlayCardBodyParts on KubusMarkerOverlayCard {
       badges.add(
         _OverlayMetaBadge(
           label: l10n.markerBadgeAttendanceRecord,
-          icon: Icons.verified_outlined,
-          accent: baseColor,
+          accent: scheme.onSurface,
         ),
       );
     }
@@ -78,10 +82,9 @@ extension _KubusMarkerOverlayCardBodyParts on KubusMarkerOverlayCard {
     if (badges.isEmpty) return const SizedBox.shrink();
 
     return Wrap(
-      spacing: KubusSpacing.xs,
-      runSpacing: MarkerOverlayCardMetrics.badgeRunSpacing,
-      children: badges,
-    );
+        spacing: 8,
+        runSpacing: MarkerOverlayCardMetrics.badgeRunSpacing,
+        children: badges);
   }
 
   Widget _buildBody({
@@ -103,12 +106,12 @@ extension _KubusMarkerOverlayCardBodyParts on KubusMarkerOverlayCard {
           visibleDescription,
           maxLines: maxLines,
           overflow: TextOverflow.ellipsis,
-          style: KubusTextStyles.detailBody.copyWith(
-            color: scheme.onSurfaceVariant,
-            height: MarkerOverlayCardMetrics.descriptionLineHeightFactor,
-            fontSize: MarkerOverlayCardMetrics.descriptionFontSize,
-            fontWeight: FontWeight.w400,
-          ),
+          style: KubusFamilyType.of(context).small.copyWith(
+                color: scheme.onSurface,
+                height: MarkerOverlayCardMetrics.descriptionLineHeightFactor,
+                fontSize: MarkerOverlayCardMetrics.descriptionFontSize,
+                fontWeight: FontWeight.w400,
+              ),
         ),
       ),
     );

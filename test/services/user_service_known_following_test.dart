@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:art_kubus/config/config.dart';
+import 'package:art_kubus/services/account_cache_store.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/user_service.dart';
 import 'package:art_kubus/utils/wallet_utils.dart';
@@ -34,11 +37,18 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() async {
+    await AccountCacheStore.resetForTesting();
+    AccountIdentity.resetForTesting();
     SharedPreferences.setMockInitialValues(<String, Object>{
       PreferenceKeys.walletAddress: _viewer,
     });
     BackendApiService().setAuthTokenForTesting(null);
     await UserService.clearCache();
+  });
+
+  tearDown(() async {
+    AccountIdentity.resetForTesting();
+    await AccountCacheStore.resetForTesting();
   });
 
   test('backend failure with no cache: following set is unknown, not empty',
@@ -73,5 +83,71 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     _backend(status: 200, following: const [_followed]);
     expect(await UserService.getKnownFollowingUsers(), isNull);
+  });
+
+  test('a local follow does not move to a new account during its read',
+      () async {
+    AccountIdentity.setAccountKey('follow-account-A');
+    final write = UserService.followUser(_followed);
+    AccountIdentity.setAccountKey('follow-account-B');
+    AccountIdentity.notifyListenersChanged();
+
+    await write;
+    expect(
+      await AccountCacheStore.read(
+          'following_users_${WalletUtils.canonical(_viewer)}'),
+      isNull,
+      reason: 'the old request cannot save A’s optimistic follow under B',
+    );
+  });
+
+  test('a late follow mutation cannot save A state into the next account',
+      () async {
+    AccountIdentity.setAccountKey('follow-mutation-account-A');
+    AccountIdentity.notifyListenersChanged();
+    BackendApiService().setAuthTokenForTesting('fixture-access-token');
+    final requestStarted = Completer<void>();
+    final response = Completer<http.Response>();
+    BackendApiService().setHttpClient(MockClient((request) async {
+      if (request.method == 'POST' &&
+          request.url.path ==
+              '/api/community/follow/${WalletUtils.canonical(_followed)}') {
+        if (!requestStarted.isCompleted) requestStarted.complete();
+        return response.future;
+      }
+      return http.Response('Not found', 404);
+    }));
+
+    final mutation = UserService.setFollowState(
+      _followed,
+      shouldFollow: true,
+    );
+    await requestStarted.future.timeout(const Duration(seconds: 3));
+    AccountIdentity.setAccountKey('follow-mutation-account-B');
+    AccountIdentity.notifyListenersChanged();
+    response.complete(
+      http.Response(
+        jsonEncode(<String, Object?>{
+          'success': true,
+          'data': <String, Object?>{
+            'isFollowing': true,
+            'targetWallet': WalletUtils.canonical(_followed),
+            'changed': false,
+            'followCreated': false,
+          },
+        }),
+        200,
+        headers: const {'content-type': 'application/json'},
+      ),
+    );
+
+    final result = await mutation;
+    expect(result.pending, isTrue);
+    expect(
+      await AccountCacheStore.read(
+        'following_users_${WalletUtils.canonical(_viewer)}',
+      ),
+      isNull,
+    );
   });
 }

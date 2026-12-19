@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../utils/kubus_map_tokens.dart';
 import '../../widgets/map_overlay_blocker.dart';
 import '../../widgets/map/overlays/kubus_marker_overlay_card_wrapper.dart';
+import 'shared/map_marker_overlay_viewport_planner.dart';
 
 /// Shared overlay layer shell for marker selection overlays.
 ///
@@ -73,6 +74,15 @@ class KubusMapMarkerOverlayLayer extends StatelessWidget {
 
     final Widget overlaySwitcher = AnimatedSwitcher(
       duration: transitionDuration,
+      // Both records share the live projection. Only the active card may
+      // follow it. Keep the final outgoing transition for an actual close.
+      layoutBuilder: (current, outgoing) => Stack(
+        fit: StackFit.expand,
+        children: [
+          if (!isVisible && outgoing.isNotEmpty) outgoing.last,
+          if (current != null) current,
+        ],
+      ),
       switchInCurve: transitionCurve,
       switchOutCurve: Curves.easeInCubic,
       transitionBuilder: (child, animation) {
@@ -157,6 +167,8 @@ class KubusMapMarkerOverlayShell {
       KubusMarkerOverlayLayoutState layout,
     ) cardBuilder,
     required KubusMarkerOverlayPlacementStrategy placementStrategy,
+    MapMarkerOverlayAnchorPreference anchorPreference =
+        MapMarkerOverlayAnchorPreference.above,
     required KubusMarkerOverlayWidthResolver widthResolver,
     required KubusMarkerOverlayMaxHeightResolver maxHeightResolver,
     required KubusMarkerOverlayHeightResolver heightResolver,
@@ -181,6 +193,7 @@ class KubusMapMarkerOverlayShell {
           ? KubusMarkerOverlayCardWrapper(
               anchorListenable: anchorListenable,
               placementStrategy: placementStrategy,
+              anchorPreference: anchorPreference,
               widthResolver: widthResolver,
               maxHeightResolver: maxHeightResolver,
               heightResolver: heightResolver,
@@ -193,6 +206,7 @@ class KubusMapMarkerOverlayShell {
               cursor: cursor ?? SystemMouseCursors.basic,
               interceptPlatformViews: interceptPlatformViews,
               enabled: enabled,
+              includeLiftedCover: true,
               centerWhenAnchorMissing: centerWhenAnchorMissing,
               onLayoutResolved: onLayoutResolved,
               cardBuilder: cardBuilder,

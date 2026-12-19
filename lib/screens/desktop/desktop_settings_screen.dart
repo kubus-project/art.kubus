@@ -27,6 +27,7 @@ import '../../services/backend_api_service.dart';
 import '../../services/push_notification_service.dart';
 import '../../services/security/pin_management.dart';
 import '../../services/settings_service.dart';
+import '../settings_dev_controls.dart';
 import '../../widgets/identity/kubus_identity_avatar.dart';
 import '../../widgets/common/kubus_stat_card.dart';
 import '../../widgets/detail/detail_shell_components.dart';
@@ -85,7 +86,7 @@ class _DesktopSettingsScreenState extends State<DesktopSettingsScreen>
   late AnimationController _animationController;
   late TabController _tabController;
 
-  int _selectedSettingsIndex = 0;
+  int _selectedSettingsIndex = AppConfig.allowsDestination('wallet') ? 0 : 1;
 
   // Profile settings state
   String _profileVisibility = 'Public';
@@ -94,13 +95,9 @@ class _DesktopSettingsScreenState extends State<DesktopSettingsScreen>
   bool _dataCollection = true;
   bool _personalizedAds = true;
   bool _locationTracking = true;
-  String _dataRetention = '1 Year';
 
   // Security settings state
-  bool _twoFactorAuth = false;
-  bool _sessionTimeout = true;
   String _autoLockTime = '5 minutes';
-  bool _loginNotifications = true;
   bool _requirePin = false;
   bool _biometricAuth = false;
   bool _biometricsDeclined = false;
@@ -113,14 +110,12 @@ class _DesktopSettingsScreenState extends State<DesktopSettingsScreen>
   bool _emailNotifications = true;
   bool _pushNotifications = true;
   bool _marketingEmails = false;
-  String _accountType = 'Standard';
   bool _publicProfile = true;
 
   // App settings state
   bool _skipOnboardingForReturningUsers = true;
 
   // Wallet settings state
-  String _networkSelection = 'Mainnet';
   bool _autoBackup = true;
   WalletBackupStatusSnapshot _walletBackupStatus =
       const WalletBackupStatusSnapshot.pending();

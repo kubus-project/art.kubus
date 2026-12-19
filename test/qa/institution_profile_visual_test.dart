@@ -505,8 +505,7 @@ void main() {
         await _renderScene(tester,
             size: const Size(390, 844), brightness: Brightness.light),
         isEmpty);
-    expect(
-        find.text('Synthetic Museum of Cultural Heritage'), findsNWidgets(2));
+    expect(find.text('Synthetic Museum of Cultural Heritage'), findsOneWidget);
     expect(find.byKey(_avatarKey), findsOneWidget);
     expect(find.byType(ProfileIdentityHero), findsOneWidget);
     expect(find.byKey(const ValueKey('profile-identity-hero-cover')),
@@ -623,8 +622,7 @@ void main() {
           );
           expect(errors, isEmpty, reason: label);
 
-          // Navigation and the profile identity each show the institution name.
-          expect(find.text(real.name), findsNWidgets(2), reason: label);
+          expect(find.text(real.name), findsOneWidget, reason: label);
           expect(find.text('Museum'), findsOneWidget, reason: label);
           for (final discipline in const [
             'Historical art',
@@ -642,7 +640,7 @@ void main() {
             reason: label,
           );
           expect(
-            find.text('Profile photo: ${real.logoMedia['author']}'),
+            find.text('Logo: ${real.logoMedia['author']}'),
             findsOneWidget,
             reason: label,
           );

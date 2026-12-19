@@ -1,5 +1,6 @@
 import 'package:art_kubus/utils/media_url_resolver.dart';
 import 'package:art_kubus/widgets/community/community_search_institution_tile.dart';
+import 'package:art_kubus/widgets/identity/default_portrait.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -95,7 +96,8 @@ void main() {
     );
   });
 
-  testWidgets('falls back to the logo, then to the kind icon', (tester) async {
+  testWidgets('falls back to the logo, then to the institution portrait',
+      (tester) async {
     const logo = '/uploads/institutions/inst-moderna/logo.png';
     await _pump(tester, _row(bannerUrl: null, logoUrl: logo));
     final image = tester.widget<Image>(find.byType(Image));
@@ -107,7 +109,10 @@ void main() {
 
     await _pump(tester, _row(bannerUrl: null, logoUrl: null));
     expect(find.byType(Image), findsNothing);
-    expect(find.byIcon(Icons.location_city), findsOneWidget);
+    final portrait =
+        tester.widget<DefaultPortrait>(find.byType(DefaultPortrait));
+    expect(portrait.subjectId, 'inst-moderna');
+    expect(portrait.isInstitution, isTrue);
   });
 
   testWidgets('an IPFS logo starts on the first gateway, never the raw ref',

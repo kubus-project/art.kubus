@@ -62,7 +62,10 @@ void main() {
 
           expect(scheme.primary, roles.active,
               reason: '$label active is fixed');
-          expect(roles.userAccent, accent, reason: '$label accent is personal');
+          final isDefault = accent == ThemeProvider.availableAccentColors.first;
+          expect(roles.userAccent, isDefault ? roles.active : accent,
+              reason:
+                  '$label default follows brightness, other accents stay personal');
           expect(scheme.surface, roles.surface, reason: '$label surface role');
           expect(
             _contrastRatio(scheme.onPrimary, scheme.primary),

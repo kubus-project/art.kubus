@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:latlong2/latlong.dart';
 
-import '../../config/config.dart';
+import '../../features/map/map_view_mode_prefs.dart';
 import '../../features/map/controller/kubus_map_controller.dart';
 
 class MapCameraController {
@@ -92,10 +92,11 @@ class MapCameraController {
     Duration duration = const Duration(milliseconds: 320),
     bool queueIfNotReady = true,
   }) async {
-    final shouldEnable = enabled && AppConfig.isFeatureEnabled('mapIsometricView');
-    final targetPitch = shouldEnable ? 54.736 : 0.0;
-    final targetBearing =
-        shouldEnable ? (bearing.abs() < 1.0 ? 18.0 : bearing) : 0.0;
+    final shouldEnable = enabled && MapViewModePrefs.enabled;
+    final targetPitch = shouldEnable ? MapViewModePrefs.initialPitch : 0.0;
+    final targetBearing = shouldEnable
+        ? (bearing.abs() < 1.0 ? MapViewModePrefs.initialBearing : bearing)
+        : 0.0;
 
     double targetZoom = zoom;
     if (adjustZoomForScale) {

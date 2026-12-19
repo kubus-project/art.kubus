@@ -17,14 +17,111 @@ import { resolveBuildMetadata } from '../../scripts/resolve_ci_build_metadata.mj
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
+test('only city names use the square face on the bundled styles, with reload and fallback', async () => {
+  const { installGlobeAtmosphere } = await import('../../web/kubus_globe_atmosphere.mjs');
+  const { EventEmitter } = await import('node:events');
+  const events = [];
+  const pen = {
+    measureText: () => ({ width: 90 }),
+    scale() {},
+    transform: (...args) => events.push(['transform', ...args]),
+    strokeText() {},
+    fillText: name => events.push(['label', name, pen.font, pen.fillStyle]),
+    getImageData: (x, y, width, height) => ({ width, height }),
+  };
+  const runtime = {
+    Map: class extends EventEmitter {
+      images = new Map();
+      getStyle() { return this.style; }
+      setLayoutProperty(id, key, value) {
+        this.style.layers.find(layer => layer.id === id).layout[key] = value;
+      }
+      hasImage(id) { return this.images.has(id); }
+      getSource(id) { return this.style.sources[id]; }
+      isMoving() { return false; }
+      querySourceFeatures() { return [{ properties: { name: 'Wien', name_en: 'Vienna' } }]; }
+      removeImage(id) { this.images.delete(id); }
+      addImage(id, image, options) { this.images.set(id, { image, options }); }
+    },
+  };
+  const readStyle = theme => JSON.parse(readFileSync(resolve(repoRoot, 'assets/map_styles/kubus_' + theme + '.json')));
+  const platform = {
+    loadFace: async () => true,
+    createCanvas: () => ({ getContext: () => pen }),
+  };
+  installGlobeAtmosphere(runtime, platform);
+  const map = new runtime.Map();
+  for (const theme of ['dark', 'light']) {
+    const original = readStyle(theme);
+    map.style = readStyle(theme);
+    map.images.clear();
+    map.emit('style.load');
+    await new Promise(resolve => setImmediate(resolve));
+    for (const [index, layer] of map.style.layers.entries()) {
+      const base = original.layers[index];
+      if (!/^place_(city|city_major|capital)$/.test(layer.id)) {
+        assert.deepEqual(layer, base);
+        continue;
+      }
+      assert.deepEqual({ ...layer, layout: base.layout }, base);
+      assert.ok(JSON.stringify(layer.layout['icon-image']).includes(JSON.stringify(base.layout['text-field'])));
+      assert.equal(layer.layout['icon-padding'], 5);
+      assert.equal(layer.layout['icon-anchor'], 'left');
+      assert.equal(layer.layout['icon-allow-overlap'], undefined);
+      assert.deepEqual(layer.layout['symbol-sort-key'], base.layout['symbol-sort-key']);
+    }
+    const id = 'kubus-place:' + theme + ':Črna na Koroškem';
+    for (const key of [id, id, 'artwork', 'kubus-place:' + theme + ':' + 'X'.repeat(85)]) {
+      map.emit('styleimagemissing', { id: key });
+    }
+    assert.equal(map.images.size, 1);
+    assert.equal(map.images.get(id).options.pixelRatio, 2);
+    assert.equal(events.at(-2)[2], Math.tan(Math.PI / 6));
+    assert.equal(events.at(-1)[1], 'Črna na Koroškem');
+    assert.match(events.at(-1)[2], /kubus squares/);
+    assert.equal(events.at(-1)[3], theme === 'dark' ? '#d4dddc' : '#38484b');
+    const active = 'kubus-place:' + theme + ':Vienna';
+    map.emit('styleimagemissing', { id: active });
+    for (let i = 0; i < 80; i++) {
+      map.emit('styleimagemissing', { id: id + i });
+    }
+    map.emit('idle');
+    assert.equal(map.images.size, 82);
+    map.emit('moveend');
+    if (theme === 'dark') map.emit('idle');
+    else map.emit('sourcedata', { sourceId: 'openmaptiles', isSourceLoaded: true });
+    assert.deepEqual([...map.images.keys()], [active]);
+  }
+  map.emit('remove');
+  assert.equal(map.listenerCount('styleimagemissing'), 0);
+  let release;
+  platform.loadFace = () => new Promise(resolve => { release = resolve; });
+  const removed = new runtime.Map();
+  removed.style = readStyle('light');
+  removed.emit('style.load');
+  removed.emit('remove');
+  release();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(removed.style, readStyle('light'));
+  platform.loadFace = async () => { throw new Error('font offline'); };
+  const offline = new runtime.Map();
+  offline.style = readStyle('dark');
+  offline.emit('style.load');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(offline.style, readStyle('dark'));
+});
+
 test('SSR family assets are byte-pinned and served with usable MIME, CSP, and revalidation rules', () => {
   const hashes = {
+    // Files from the canonical @kubus/family-motion 1.0.2 distribution.
+    'k-cursor.js': '9e15da28b7b5a13e5f893a26f9dca93ebfd7c90cb6d1df2fd172b73100ac0ec5',
+    'k-native-cursor.css': '0019d73db76b3d25324cd12485bb31cb6f3527c3fc77388ba44c3ac9bcf4adcf',
     'kubus-squares.css': '931a669fc4e78755d9a150f538dfe3d2b9b399c5d492d697781a1176ed94c40e',
     'kubus-squares.js': '6880b2cdc1fd45b552920b579a7edd6158267074eb8df2a6d7a3b77a720be5de',
     'kubus-squares-seed.js': '4a85bdc7488b925a99b2d178a4a69bb7b6118f61edd5e62e8119f7599927474c',
     'kubus-squares-data.json': 'fbf07d40c61979d7fe21e70f9370d0dca4bd204f2dccb23de3b98cf80ecf96fb',
-    'kubus-squares.woff2': 'e5973f3291753471dc3f1f40de097f50fa89e7544b67db51a0cda6cf61a5c3ae',
-    'kubus-squares.otf': '0763b930e2ff3be4b8a9a4979293b64ae9c4a93bc93899de0fc0d5e83ae120fa',
+    'kubus-squares.woff2': 'ab01c220abb4f920603685c7d2f395c891e6c760678e5a33ebf470e639a34885',
+    'kubus-squares.otf': '5a1997064fdc41d38a49674ffa8f2d58d5544ebbad175f8dc3021212e9dafddf',
   };
   for (const [name, expected] of Object.entries(hashes)) {
     const bytes = readFileSync(resolve(repoRoot, 'web', 'family', name));
@@ -37,6 +134,7 @@ test('SSR family assets are byte-pinned and served with usable MIME, CSP, and re
   assert.ok(readFileSync(resolve(repoRoot, 'web', 'family', 'tokens-member-colours.css'), 'utf8').includes('--k-member-app: #92278f'));
 
   const init = readFileSync(resolve(repoRoot, 'web', 'family', 'ssr-family-init.js'), 'utf8');
+  assert.match(init, /import '\.\/app-cursor\.js'/);
   assert.match(init, /import \{ attach, attachHeader \} from '\.\/kubus-squares\.js'/);
   assert.match(init, /for \(const header of document\.querySelectorAll\('\[data-kubus-header\]'\)\) attachHeader\(header\)/);
   assert.match(init, /handle\.gather\(\)/);

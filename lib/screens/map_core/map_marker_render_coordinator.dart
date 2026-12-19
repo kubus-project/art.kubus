@@ -182,6 +182,7 @@ class MapMarkerRenderCoordinator {
       locationHeadingLayerId: kubus.ids.layers.locationHeadingLayerId,
       locationPulseLayerId: kubus.ids.layers.locationPulseLayerId,
       state: KubusMarkerLayerStyleState(
+        rasterPixelRatio: kubus.symbolRasterPixelRatio,
         reduceMotion: kubus.reduceMotion,
         locationAccentColor: _getLocationAccentColor?.call() ??
             _getLayersManager()?.locationAccentColor,

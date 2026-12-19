@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../common/kubus_family_brand.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../common/kubus_action_tile.dart';
@@ -165,12 +166,21 @@ class SharedSettingsRowTile extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: resolvedTitleStyle,
                     ),
-                    Text(
-                      subtitle,
-                      maxLines: subtitleMaxLines,
-                      overflow: TextOverflow.ellipsis,
-                      style: resolvedSubtitleStyle,
-                    ),
+                    if (KubusFamilyBrandText.containsBrandToken(subtitle))
+                      KubusFamilyBrandText(
+                        subtitle,
+                        maxLines: subtitleMaxLines,
+                        overflow: TextOverflow.ellipsis,
+                        style: resolvedSubtitleStyle,
+                        semanticsLabel: subtitle,
+                      )
+                    else
+                      Text(
+                        subtitle,
+                        maxLines: subtitleMaxLines,
+                        overflow: TextOverflow.ellipsis,
+                        style: resolvedSubtitleStyle,
+                      ),
                   ],
                 ),
               ),

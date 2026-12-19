@@ -232,7 +232,7 @@ class CreatorShellNavigation {
     }
 
     await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => screen),
+      MaterialPageRoute(builder: (_) => Scaffold(body: screen)),
     );
   }
 

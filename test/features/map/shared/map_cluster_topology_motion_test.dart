@@ -174,7 +174,8 @@ void main() {
     expect(longitude(frame.single), 2);
   });
 
-  test('reduced motion and style reset discard all retiring features', () {
+  test('reduced motion cross-fades stationary stacks and reset clears them',
+      () {
     final motion =
         KubusClusterTopologyTransition(durationMs: 170, nowMs: () => 0);
     motion.apply([
@@ -184,8 +185,10 @@ void main() {
     final reduced = [
       feature('parent', ['a', 'b'], 5)
     ];
-    expect(motion.apply(reduced, reduceMotion: true), isFalse);
-    expect(reduced, hasLength(1));
+    expect(motion.apply(reduced, reduceMotion: true), isTrue);
+    expect(reduced.map(longitude), [5, 0, 10]);
+    expect(reduced.first['properties']['entryOpacity'], 0);
+    expect(reduced.last['properties']['entryOpacity'], 1);
     motion.reset();
     final replacement = [
       feature('a', ['a'], 0)
@@ -193,5 +196,26 @@ void main() {
     expect(motion.apply(replacement, reduceMotion: false), isFalse);
     expect(replacement, hasLength(1));
     expect(longitude(replacement.single), 0);
+  });
+  test('reduced split holds both endpoints throughout a short fade', () {
+    int now = 0;
+    final motion =
+        KubusClusterTopologyTransition(durationMs: 300, nowMs: () => now);
+    motion.apply([
+      feature('parent', ['a', 'b'], 5)
+    ], reduceMotion: true);
+    List<Map<String, dynamic>> split() => [
+          feature('a', ['a'], 0),
+          feature('b', ['b'], 10)
+        ];
+    motion.apply(split(), reduceMotion: true);
+    now = 50;
+    final mid = split();
+    expect(motion.apply(mid, reduceMotion: true), isTrue);
+    expect(mid.map(longitude), [0, 10, 5]);
+    expect(mid.first['properties']['entryOpacity'], closeTo(.5, .001));
+    expect(mid.last['properties']['entryOpacity'], closeTo(.5, .001));
+    now = 101;
+    expect(motion.apply(split(), reduceMotion: true), isFalse);
   });
 }

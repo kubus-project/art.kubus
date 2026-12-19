@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import '../../support/qa_font_loader.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/features/map/shared/map_marker_overlay_actions.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
@@ -8,10 +12,10 @@ import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/pending_action_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/saved_items_repository.dart';
 import 'package:art_kubus/widgets/common/kubus_marker_overlay_card.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
@@ -25,9 +29,19 @@ class _LocalSavedItemsRepository extends SavedItemsRepository {
   int saveCalls = 0;
   int unsaveCalls = 0;
   bool failSave = false;
+  Completer<void>? sessionGate;
+  Completer<void>? saveGate;
+  final Completer<void> saveReturned = Completer<void>();
+  final Completer<void> sessionCheckStarted = Completer<void>();
+  final Completer<void> saveStarted = Completer<void>();
 
   @override
-  Future<bool> hasBackendSession() async => true;
+  Future<bool> hasBackendSession() async {
+    if (!sessionCheckStarted.isCompleted) sessionCheckStarted.complete();
+    final gate = sessionGate;
+    if (gate != null) await gate.future;
+    return true;
+  }
 
   @override
   Future<List<SavedItemRecord>> loadCachedItems() async =>
@@ -39,6 +53,12 @@ class _LocalSavedItemsRepository extends SavedItemsRepository {
   @override
   Future<SavedItemRecord> save(SavedItemRecord item) async {
     saveCalls += 1;
+    if (!saveStarted.isCompleted) saveStarted.complete();
+    final gate = saveGate;
+    if (gate != null) {
+      await gate.future;
+      if (!saveReturned.isCompleted) saveReturned.complete();
+    }
     if (failSave) throw StateError('synthetic save failure');
     return item;
   }
@@ -54,6 +74,8 @@ class _CountingSavedItemsProvider extends SavedItemsProvider {
       : super(repository: repository);
 
   int institutionSetCalls = 0;
+  final Completer<void> secondInstitutionSetStarted = Completer<void>();
+  final List<Future<void>> institutionMutationRequests = <Future<void>>[];
 
   @override
   Future<void> setInstitutionSaved(
@@ -68,7 +90,10 @@ class _CountingSavedItemsProvider extends SavedItemsProvider {
     Map<String, dynamic> metadata = const <String, dynamic>{},
   }) {
     institutionSetCalls += 1;
-    return super.setInstitutionSaved(
+    if (institutionSetCalls == 2 && !secondInstitutionSetStarted.isCompleted) {
+      secondInstitutionSetStarted.complete();
+    }
+    final request = super.setInstitutionSaved(
       institutionId,
       isSaved,
       timestamp: timestamp,
@@ -79,6 +104,8 @@ class _CountingSavedItemsProvider extends SavedItemsProvider {
       authorName: authorName,
       metadata: metadata,
     );
+    institutionMutationRequests.add(request);
+    return request;
   }
 }
 
@@ -154,6 +181,7 @@ class _InstitutionCardHost extends StatelessWidget {
     this.institutionTitle,
     this.institutionSubtitle,
     this.imageUrl,
+    this.onEngagementChanged,
   });
 
   final double width;
@@ -162,6 +190,7 @@ class _InstitutionCardHost extends StatelessWidget {
   final String? institutionTitle;
   final String? institutionSubtitle;
   final String? imageUrl;
+  final VoidCallback? onEngagementChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -184,6 +213,7 @@ class _InstitutionCardHost extends StatelessWidget {
       baseColor: Colors.blue,
       sourceScreen: 'test_marker',
       onClaimTap: includeClaim ? () {} : null,
+      onEngagementChanged: onEngagementChanged,
     );
     return SizedBox(
       width: width,
@@ -237,6 +267,8 @@ IconData _iconFor(WidgetTester tester, String semanticsLabel) {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(QaFontLoader.ensureLoaded);
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
@@ -326,7 +358,7 @@ void main() {
   );
 
   testWidgets(
-    'institution map row keeps a two thirds navigation and one third save '
+    'institution icons keep save, share and directions in order '
     'at 320, 390, and 1280 pixels',
     (tester) async {
       final saved = SavedItemsProvider(
@@ -352,28 +384,26 @@ void main() {
         final save = find.byTooltip('Save institution');
         expect(navigation, findsOneWidget, reason: '${width.toInt()}px');
         expect(save, findsOneWidget, reason: '${width.toInt()}px');
-        expect(find.byIcon(Icons.bookmark_border), findsOneWidget);
+        expect(
+            find.byWidgetPredicate(
+                (w) => w is KubusIcon && w.glyph == KubusGlyph.save),
+            findsOneWidget);
         expect(find.bySemanticsLabel('Save institution'), findsOneWidget);
+        expect(
+            find.byWidgetPredicate(
+                (w) => w is KubusIcon && w.glyph == KubusGlyph.nopicture),
+            findsNothing);
         final navigationRect = tester.getRect(navigation);
         final saveRect = tester.getRect(save);
         expect(navigationRect.height, greaterThanOrEqualTo(48));
         expect(saveRect.height, navigationRect.height);
-        expect(
-          navigationRect.width / (navigationRect.width + saveRect.width),
-          closeTo(2 / 3, 0.015),
-          reason: '${width.toInt()}px',
-        );
-        if (width == 320) {
-          expect(
-            find.descendant(of: save, matching: find.text('Save')),
-            findsNothing,
-          );
-        } else {
-          expect(
-            find.descendant(of: save, matching: find.text('Save')),
-            findsOneWidget,
-          );
-        }
+        final share = find.byTooltip('Share');
+        expect(share, findsOneWidget);
+        expect(saveRect.right, lessThanOrEqualTo(tester.getRect(share).left));
+        expect(tester.getRect(share).right,
+            lessThanOrEqualTo(navigationRect.left));
+        expect(find.text('Navigate'), findsNothing);
+        expect(find.text('Save'), findsNothing);
 
         await saved.setInstitutionSaved(
           'fake-inst-1',
@@ -384,7 +414,10 @@ void main() {
         final savedAction =
             find.byTooltip('Remove institution from saved items');
         expect(savedAction, findsOneWidget, reason: '${width.toInt()}px');
-        expect(find.byIcon(Icons.bookmark), findsOneWidget);
+        expect(
+            find.byWidgetPredicate(
+                (w) => w is KubusIcon && w.glyph == KubusGlyph.save),
+            findsOneWidget);
         expect(
           find.bySemanticsLabel('Remove institution from saved items'),
           findsOneWidget,
@@ -393,7 +426,10 @@ void main() {
         await saved.removeItem(SavedItemType.institution, 'fake-inst-1');
         await tester.pump();
         expect(find.byTooltip('Save institution'), findsOneWidget);
-        expect(find.byIcon(Icons.bookmark_border), findsOneWidget);
+        expect(
+            find.byWidgetPredicate(
+                (w) => w is KubusIcon && w.glyph == KubusGlyph.save),
+            findsOneWidget);
       }
 
       semantics.dispose();
@@ -401,7 +437,7 @@ void main() {
   );
 
   testWidgets(
-    'claim, navigation, and save retain 1:2:1 on supported widths',
+    'claim follows save, share and directions on supported widths',
     (tester) async {
       final saved = SavedItemsProvider(
         repository: _LocalSavedItemsRepository(),
@@ -439,25 +475,12 @@ void main() {
         expect(navigationRect.width, greaterThanOrEqualTo(48));
         expect(claimRect.top, closeTo(navigationRect.top, 0.1));
         expect(saveRect.top, closeTo(navigationRect.top, 0.1));
-        expect(claimRect.width / saveRect.width, closeTo(1, 0.02));
-        expect(navigationRect.width / saveRect.width, closeTo(2, 0.02));
+        final share = tester.getRect(find.byTooltip('Share'));
+        expect(saveRect.right, lessThanOrEqualTo(share.left));
+        expect(share.right, lessThanOrEqualTo(navigationRect.left));
+        expect(navigationRect.right, lessThanOrEqualTo(claimRect.left));
+        expect(find.text('Navigate'), findsNothing);
 
-        final navigationLabel = find.descendant(
-          of: navigation,
-          matching: find.text('Navigate'),
-        );
-        expect(navigationLabel, findsOneWidget);
-        expect(
-          tester
-              .renderObject<RenderParagraph>(navigationLabel)
-              .didExceedMaxLines,
-          isFalse,
-          reason: '${width.toInt()}px',
-        );
-        expect(
-          find.descendant(of: claim, matching: find.text('Claim')),
-          findsNothing,
-        );
         expect(
           find.descendant(of: save, matching: find.text('Save')),
           findsNothing,
@@ -490,10 +513,50 @@ void main() {
     expect(repository.saveCalls, 1);
   });
 
+  testWidgets('cancelled institution map save emits no engagement', (
+    tester,
+  ) async {
+    AccountIdentity.setAccountKey('account-A');
+    final repository = _LocalSavedItemsRepository()
+      ..saveGate = Completer<void>();
+    final saved = SavedItemsProvider(repository: repository);
+    addTearDown(saved.dispose);
+    BackendApiService().setAuthTokenForTesting('fake.session.token');
+    var engagementEvents = 0;
+    await _pumpHost(
+      tester,
+      saved,
+      host: Center(
+        child: _InstitutionCardHost(
+          width: 390,
+          onEngagementChanged: () => engagementEvents++,
+        ),
+      ),
+    );
+
+    await tester.tap(find.byTooltip('Save institution'));
+    await repository.saveStarted.future;
+    AccountIdentity.setAccountKey('account-B');
+    AccountIdentity.notifyListenersChanged();
+    await tester.pump();
+    expect(engagementEvents, 0);
+
+    repository.saveGate!.complete();
+    await repository.saveReturned.future;
+    await tester.pumpAndSettle();
+
+    expect(engagementEvents, 0);
+    expect(saved.isInstitutionSaved('fake-inst-1'), isFalse);
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
   testWidgets('a second institution map tap applies the opposite state', (
     tester,
   ) async {
     final repository = _LocalSavedItemsRepository();
+    repository
+      ..sessionGate = Completer<void>()
+      ..saveGate = Completer<void>();
     final saved = _CountingSavedItemsProvider(repository);
     addTearDown(saved.dispose);
     BackendApiService().setAuthTokenForTesting('fake.session.token');
@@ -503,9 +566,18 @@ void main() {
       host: Center(child: _InstitutionCardHost(width: 390)),
     );
 
-    final save = find.byTooltip('Save institution');
-    await tester.tap(save);
-    await tester.tap(save);
+    await tester.tap(find.byTooltip('Save institution'));
+    await repository.sessionCheckStarted.future;
+    expect(saved.isInstitutionSaved('fake-inst-1'), isFalse);
+
+    // Both taps reach the provider before the first account check and save are
+    // released. The second request must represent the opposite desired state.
+    await tester.tap(find.byTooltip('Save institution'));
+    await saved.secondInstitutionSetStarted.future;
+    repository.sessionGate!.complete();
+    await repository.saveStarted.future;
+    repository.saveGate!.complete();
+    await Future.wait(saved.institutionMutationRequests);
     await tester.pumpAndSettle();
 
     expect(saved.isInstitutionSaved('fake-inst-1'), isFalse);

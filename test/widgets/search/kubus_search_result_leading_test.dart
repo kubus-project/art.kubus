@@ -1,3 +1,4 @@
+import 'package:art_kubus/widgets/identity/default_portrait.dart';
 import 'package:art_kubus/widgets/search/kubus_search_result.dart';
 import 'package:art_kubus/widgets/search/kubus_general_search.dart';
 import 'package:flutter/material.dart';
@@ -34,24 +35,67 @@ String? _imageUrl(WidgetTester tester) {
 
 void main() {
   testWidgets(
-    'a profile row shows initials from the display name, not the wallet',
+    'a renamed profile keeps its portrait and announces its current name',
     (tester) async {
-      await tester.pumpWidget(
-        _wrap(
-          const KubusSearchResult(
-            label: 'Maja Novak',
-            kind: KubusSearchResultKind.profile,
-            id: 'wallet_artist_maja',
-            data: <String, dynamic>{'walletAddress': 'wallet_artist_maja'},
+      for (final name in ['Maja Novak', 'Maja Kovač']) {
+        await tester.pumpWidget(
+          _wrap(
+            KubusSearchResult(
+              label: name,
+              kind: KubusSearchResultKind.profile,
+              id: 'fixture-profile',
+              data: const {
+                'walletAddress': 'fixture-wallet',
+                'userId': 'fixture-account',
+                'avatar': '/api/avatar/fixture-account',
+                'avatarSource': 'generated',
+              },
+            ),
           ),
-        ),
-      );
-      await _settle(tester);
-
-      expect(find.text('MN'), findsOneWidget);
-      expect(find.text('W'), findsNothing);
+        );
+        await tester.pumpAndSettle();
+        final tile = find.byType(DefaultPortrait);
+        final portrait = tester.widget<DefaultPortrait>(tile);
+        expect(portrait.subjectId, 'fixture-account');
+        expect(portrait.isInstitution, isFalse);
+        expect(tester.getSize(tile), const Size.square(44));
+        expect(find.byType(Image), findsNothing);
+        expect(find.bySemanticsLabel(name), findsOneWidget);
+        expect(find.byType(Text), findsNothing);
+      }
     },
   );
+
+  testWidgets('a profile without identifiers keeps the anonymous portrait',
+      (tester) async {
+    await tester.pumpWidget(_wrap(const KubusSearchResult(
+      label: 'Anonymous artist',
+      kind: KubusSearchResultKind.profile,
+    )));
+    await tester.pumpAndSettle();
+    expect(
+        tester.widget<DefaultPortrait>(find.byType(DefaultPortrait)).subjectId,
+        'anonymous');
+    expect(find.bySemanticsLabel('Anonymous artist'), findsOneWidget);
+    expect(find.byType(Image), findsNothing);
+  });
+
+  testWidgets(
+      'an institution uses its stable identity portrait when no cover exists',
+      (tester) async {
+    await tester.pumpWidget(_wrap(const KubusSearchResult(
+      label: 'Kunsthalle Beispiel',
+      kind: KubusSearchResultKind.institution,
+      id: 'institution-42',
+    )));
+    await tester.pumpAndSettle();
+
+    final portrait =
+        tester.widget<DefaultPortrait>(find.byType(DefaultPortrait));
+    expect(portrait.subjectId, 'institution-42');
+    expect(portrait.isInstitution, isTrue);
+    expect(find.byType(Image), findsNothing);
+  });
 
   testWidgets(
     'an IPFS artwork row starts on the first gateway and steps to the next',

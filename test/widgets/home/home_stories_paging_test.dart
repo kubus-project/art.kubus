@@ -1,0 +1,433 @@
+import 'dart:convert';
+
+import 'package:art_kubus/community/community_interactions.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/widgets/home/home_stories.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../support/account_session_fixture.dart';
+
+http.Response jsonResponse(Object body, [int status = 200]) => http.Response(
+      jsonEncode(body),
+      status,
+      headers: const {'content-type': 'application/json'},
+    );
+
+Map<String, dynamic> event(int index) => {
+      'id': 'event-$index',
+      'title': 'Event $index',
+      'status': 'published',
+      'scheduleStatus': 'scheduled',
+      'timeZone': 'Europe/Ljubljana',
+      'startsAt': '2099-01-01T10:00',
+    };
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late BackendApiService api;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    AccountSessionFixture.end();
+    api = BackendApiService();
+  });
+
+  tearDown(() {
+    AccountSessionFixture.end();
+    api.setHttpClient(createPlatformHttpClient());
+  });
+
+  test('Home reads every event page through the stated bound', () async {
+    final eventOffsets = <String>[];
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/events') {
+        final offset = request.url.queryParameters['offset']!;
+        eventOffsets.add(offset);
+        final rows = offset == '0' ? List.generate(100, event) : [event(100)];
+        return jsonResponse({
+          'success': true,
+          'data': {'events': rows}
+        });
+      }
+      if (request.url.path == '/api/community/posts') {
+        return jsonResponse({'success': true, 'data': []});
+      }
+      return jsonResponse({'success': true, 'data': []});
+    }));
+
+    final stories =
+        HomeStories(signedIn: false, wallet: '', backendApiService: api);
+    final page = await stories.events;
+
+    expect(page.rows, hasLength(101));
+    expect(page.hasMore, isFalse);
+    expect(eventOffsets, ['0', '100']);
+  });
+
+  test('public Home keeps the first id across event and post pages', () async {
+    final eventOffsets = <String>[];
+    final postPages = <String>[];
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/events') {
+        final offset = request.url.queryParameters['offset']!;
+        eventOffsets.add(offset);
+        final rows = offset == '0'
+            ? List.generate(100, event)
+            : [
+                {...event(0), 'title': 'Later duplicate event'},
+                event(100),
+              ];
+        return jsonResponse({
+          'success': true,
+          'data': {'events': rows}
+        });
+      }
+      if (request.url.path == '/api/community/posts') {
+        final page = request.url.queryParameters['page']!;
+        postPages.add(page);
+        final rows = page == '1'
+            ? List.generate(100, (index) => _publicPost('post-$index'))
+            : [
+                _publicPost('post-0')..['content'] = 'Later duplicate post',
+                _publicPost('post-100'),
+              ];
+        return jsonResponse({'success': true, 'data': rows});
+      }
+      return jsonResponse({'success': true, 'data': []});
+    }));
+
+    final stories =
+        HomeStories(signedIn: false, wallet: '', backendApiService: api);
+    final events = await stories.events;
+    final posts = await stories.posts;
+
+    expect(eventOffsets, ['0', '100']);
+    expect(events.rows.map((row) => row.id), hasLength(101));
+    expect(events.rows.map((row) => row.id).toSet(), hasLength(101));
+    expect(events.rows.first.id, 'event-0');
+    expect(events.rows.first.title, 'Event 0');
+    expect(events.rows.last.id, 'event-100');
+    expect(postPages, ['1', '2']);
+    expect(posts.map((row) => row.id), hasLength(101));
+    expect(posts.map((row) => row.id).toSet(), hasLength(101));
+    expect(posts.first.id, 'post-0');
+    expect(posts.first.content, 'Content post-0');
+    expect(posts.last.id, 'post-100');
+  });
+
+  test('public Home filters raw IDs and keeps first real IDs across pages',
+      () async {
+    final eventOffsets = <String>[];
+    final postPages = <String>[];
+    final debugLines = <String>[];
+    final previousDebugPrint = debugPrint;
+    debugPrint = (message, {wrapWidth}) {
+      if (message != null) debugLines.add(message);
+    };
+    addTearDown(() => debugPrint = previousDebugPrint);
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/events') {
+        final offset = request.url.queryParameters['offset']!;
+        eventOffsets.add(offset);
+        final rows = offset == '0'
+            ? List<Map<String, dynamic>>.generate(100, event)
+            : [
+                event(1),
+                {
+                  ...event(102),
+                  'title': 'Later duplicate after cancelled event',
+                },
+                event(100),
+              ];
+        if (offset == '0') {
+          rows[0] = {...rows[0], 'id': 42, 'title': 'Numeric event ID'};
+          rows[2] = {
+            ...rows[2],
+            'id': <String>['bad'],
+            'title': 'List event ID',
+          };
+          rows[3] = {
+            ...rows[3],
+            'id': 'event-102',
+            'scheduleStatus': 'cancelled',
+          };
+        } else {
+          rows[0] = {...rows[0], 'title': 'Repeated event'};
+          rows.add({...event(42), 'id': '42', 'title': 'Canonical event 42'});
+        }
+        return jsonResponse({
+          'success': true,
+          'data': {'events': rows}
+        });
+      }
+      if (request.url.path == '/api/community/posts') {
+        final page = request.url.queryParameters['page']!;
+        postPages.add(page);
+        final rows = page == '1'
+            ? List<Map<String, dynamic>>.generate(
+                100, (index) => _publicPost('post-$index'))
+            : [
+                _publicPost('post-1')..['content'] = 'Repeated post',
+                _publicPost('post-100'),
+              ];
+        if (page == '1') {
+          rows[0] = {...rows[0], 'id': '', 'content': 'First malformed post'};
+          rows[2] = {...rows[2], 'id': '', 'content': 'Second malformed post'};
+          rows[4].remove('id');
+          rows[4]['content'] = 'Missing id post';
+        }
+        return jsonResponse({'success': true, 'data': rows});
+      }
+      return jsonResponse({'success': true, 'data': []});
+    }));
+
+    final stories =
+        HomeStories(signedIn: false, wallet: '', backendApiService: api);
+    final events = await stories.events;
+    final posts = await stories.posts;
+
+    expect(eventOffsets, ['0', '100']);
+    expect(events.rows, hasLength(99));
+    expect(events.rows.every((row) => row.id.trim().isNotEmpty), isTrue);
+    final eventIds = events.rows.map((row) => row.id.trim());
+    expect(eventIds.toSet(), hasLength(99));
+    expect(events.rows.first.id, 'event-1');
+    expect(events.rows.first.title, 'Event 1');
+    expect(events.rows.any((row) => row.title == 'Repeated event'), isFalse);
+    expect(events.rows.where((row) => row.id == '42'), hasLength(1));
+    expect(events.rows.last.title, 'Canonical event 42');
+    expect(events.rows.any((row) => row.id == 'event-102'), isFalse,
+        reason: 'the first, cancelled copy reserves its real id');
+
+    expect(postPages, ['1', '2']);
+    expect(posts, hasLength(98));
+    expect(posts.every((row) => row.id.trim().isNotEmpty), isTrue);
+    final postIds = posts.map((row) => row.id.trim());
+    expect(postIds.toSet(), hasLength(98));
+    expect(posts.first.id, 'post-1');
+    expect(posts.first.content, 'Content post-1');
+    expect(posts.any((row) => row.content == 'Missing id post'), isFalse);
+    expect(posts.any((row) => row.content == 'Repeated post'), isFalse);
+    expect(posts.last.id, 'post-100');
+
+    final publicPostLogs = debugLines
+        .where((line) =>
+            line.contains('BackendApiService: community posts page 1'))
+        .toList();
+    expect(publicPostLogs, hasLength(1), reason: 'page 2 is clean');
+    expect(publicPostLogs.single, contains('dropped 3'));
+    final publicEventLogs = debugLines
+        .where((line) => line.contains('BackendApiService: Home events page 1'))
+        .toList();
+    expect(publicEventLogs, hasLength(1), reason: 'page 2 is clean');
+    expect(publicEventLogs.single, contains('dropped 2'));
+    expect(
+      debugLines.where((line) =>
+          line.contains('BackendApiService:') && line.contains('dropped')),
+      hasLength(2),
+      reason: 'each malformed page logs once and clean pages log nothing',
+    );
+  });
+
+  test(
+      'HomeStories keeps people pages and leaves private following feeds to their owner',
+      () async {
+    final followOffsets = <String>[];
+    final privateFeedRequests = <http.Request>[];
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/community/following/wallet-a') {
+        followOffsets.add(request.url.queryParameters['offset']!);
+        final start = request.url.queryParameters['offset'] == '0' ? 0 : 200;
+        final count = start == 0 ? 200 : 1;
+        return jsonResponse({
+          'success': true,
+          'data': List.generate(
+              count,
+              (index) => {
+                    'userId': 'followed-${start + index}',
+                    'displayName': 'Followed ${start + index}',
+                  }),
+        });
+      }
+      if (request.url.path == '/api/community/posts/following') {
+        privateFeedRequests.add(request);
+        return jsonResponse({'success': true, 'data': []});
+      }
+      if (request.url.path == '/api/institutions/following/events') {
+        privateFeedRequests.add(request);
+        return jsonResponse({'success': true, 'events': []});
+      }
+      if (request.url.path == '/api/community/posts') {
+        return jsonResponse({'success': true, 'data': []});
+      }
+      return jsonResponse({'success': true, 'data': []});
+    }));
+
+    AccountSessionFixture.start(accountId: 'account-a', wallet: 'wallet-a');
+    final walletStories =
+        HomeStories(signedIn: true, wallet: 'wallet-a', backendApiService: api);
+    final walletPage = await walletStories.people;
+    expect(walletPage.rows, hasLength(201));
+    expect(walletPage.hasMore, isFalse);
+    expect(followOffsets, ['0', '200']);
+
+    AccountSessionFixture.start(accountId: 'walletless-account');
+    final walletlessStories =
+        HomeStories(signedIn: true, wallet: '', backendApiService: api);
+    expect((await walletlessStories.people).rows, isEmpty);
+
+    expect(privateFeedRequests, isEmpty);
+  });
+
+  test('walletless Home follow rows still derive followed author identities',
+      () {
+    const followedAccountId = '11111111-2222-4333-8444-555555555555';
+    final post = CommunityPost(
+      id: 'followed-post',
+      authorId: followedAccountId,
+      authorWallet: '',
+      authorName: 'Followed account',
+      content: 'A post',
+      timestamp: DateTime.utc(2026, 12, 12),
+    );
+
+    final rows = homeWalletlessFollowRows([post]);
+
+    expect(rows.single['userId'], followedAccountId);
+    expect(rows.single['displayName'], 'Followed account');
+  });
+
+  test('the public programme omits events delegated to Following', () async {
+    AccountSessionFixture.start(accountId: 'viewer');
+    var privateEventReads = 0;
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/institutions/following/events') {
+        privateEventReads++;
+        return jsonResponse({'success': true, 'events': []});
+      }
+      if (request.url.path == '/api/events') {
+        return jsonResponse({
+          'success': true,
+          'data': {
+            'events': [event(1), event(3)]
+          }
+        });
+      }
+      return jsonResponse({
+        'success': true,
+        'data': [],
+        'pagination': {'nextCursor': null}
+      });
+    }));
+    final stories =
+        HomeStories(signedIn: true, wallet: '', backendApiService: api);
+    final page = await stories.events;
+    expect(page.rows.map((e) => e.id), ['event-1', 'event-3']);
+    expect(privateEventReads, 0);
+  });
+
+  test('a public event error never falls back to private Following reads',
+      () async {
+    AccountSessionFixture.start(accountId: 'viewer');
+    var privateEventReads = 0;
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/institutions/following/events') {
+        privateEventReads++;
+        return jsonResponse({'success': true, 'events': []});
+      }
+      if (request.url.path == '/api/events') {
+        return jsonResponse({'success': false}, 404);
+      }
+      return jsonResponse({
+        'success': true,
+        'data': [],
+        'pagination': {'nextCursor': null}
+      });
+    }));
+    final stories =
+        HomeStories(signedIn: true, wallet: '', backendApiService: api);
+    await expectLater(stories.events, throwsA(anything));
+    expect(privateEventReads, 0);
+  });
+
+  testWidgets('a failed Home programme read shows a part retry',
+      (tester) async {
+    var eventReads = 0;
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/events') {
+        eventReads++;
+        if (eventReads == 1) {
+          return jsonResponse({'success': false, 'error': 'unavailable'}, 404);
+        }
+        return jsonResponse({
+          'success': true,
+          'data': {
+            'events': [
+              {
+                'id': 'retried-event',
+                'title': 'Retried event',
+                'status': 'published',
+                'scheduleStatus': 'scheduled',
+                'timeZone': 'Europe/Ljubljana',
+                'startsAt': '2026-12-20T10:00:00Z',
+              }
+            ]
+          }
+        });
+      }
+      return jsonResponse({'success': true, 'data': []});
+    }));
+
+    final stories =
+        HomeStories(signedIn: false, wallet: '', backendApiService: api);
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: StatefulBuilder(
+            builder: (context, setState) => HomeProgrammeChapter(
+              stories,
+              const [],
+              () {
+                stories.retryEvents();
+                setState(() {});
+              },
+              (_) {},
+              now: DateTime.utc(2026, 12, 19, 10),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(HomeProgrammeChapter)))!;
+
+    expect(find.text(l10n.commonSomethingWentWrong), findsOneWidget);
+    expect(find.text(l10n.commonRetry), findsOneWidget);
+    expect(eventReads, 1);
+
+    await tester.tap(find.text(l10n.commonRetry));
+    await tester.pumpAndSettle();
+
+    expect(eventReads, 2);
+    expect(find.text('Retried event'), findsOneWidget);
+  });
+}
+
+Map<String, dynamic> _publicPost(String id) => {
+      'id': id,
+      'content': 'Content $id',
+      'createdAt': '2026-12-10T07:00:00Z',
+      'author': {
+        'userId': '11111111-2222-4333-8444-555555555555',
+        'displayName': 'Fixture author',
+      },
+    };

@@ -10,6 +10,7 @@ import 'package:art_kubus/screens/community/group_feed_screen.dart';
 import 'package:art_kubus/screens/desktop/community/desktop_community_screen.dart';
 import 'package:art_kubus/models/community_group.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/socket_service.dart';
 import 'package:art_kubus/widgets/community/community_composer_media_tray.dart';
 import 'package:flutter/material.dart';
@@ -217,12 +218,13 @@ void main() {
         // The harness collects render errors; restore the handler so a failing
         // expect reports instead of hanging the test.
         FlutterError.onError = prior;
-        if (surface == 'mobile' || surface == 'dialog') {
-          await tester.tap(find.byType(FloatingActionButton).first);
+        if (surface == 'mobile') {
+          // The phone Feed's "+" replaced the floating button.
+          await tester.tap(find.byTooltip(_l10n.communityFabNewPost));
+        } else if (surface == 'dialog') {
+          await tester.tap(find.byTooltip(_l10n.communityFabNewPost));
         } else if (surface == 'inline') {
-          await tester.tap(find
-              .text(_l10n.desktopCommunityComposerWhatsHappeningHint)
-              .first);
+          await tester.tap(find.text(_l10n.communityFeedComposerEntry).first);
         }
         await _settle(tester);
         if (surface == 'mobile') {
@@ -242,7 +244,7 @@ void main() {
 
       Finder postButton() => find
           .widgetWithText(
-              ElevatedButton,
+              surface == 'group' ? TextButton : ElevatedButton,
               surface == 'mobile'
                   ? _l10n.communityComposerSubmitPostButton
                   : _l10n.commonPost)
@@ -496,6 +498,32 @@ void main() {
       },
           skip: _skipUnlessMulti,
           timeout: const Timeout(Duration(seconds: 120)));
+      for (final sending in [false, true]) {
+        testWidgets(
+            'a real account switch clears open composer media sending=$sending',
+            (tester) async {
+          await openComposer(tester, 1);
+          final tray = tester
+              .widget<CommunityComposerMediaTray>(
+                  find.byType(CommunityComposerMediaTray).last)
+              .controller;
+          expect(tray.isNotEmpty, isTrue);
+          if (sending) {
+            api.holdCreate = Completer<void>();
+            await tester.tap(postButton());
+            await _settle(tester, 30);
+            expect(api.creates, hasLength(1));
+          }
+          AccountIdentity.setAccountKey('next-user');
+          AccountIdentity.notifyListenersChanged();
+          final stillVisible = tray.isNotEmpty;
+          api.holdCreate?.complete();
+          await _settle(tester);
+          expect(stillVisible, isFalse);
+          expect(tray.isNotEmpty, isFalse);
+          await flush(tester);
+        });
+      }
       testWidgets('mobile closing a draft requires explicit discard',
           (tester) async {
         await openComposer(tester, 2);
@@ -534,7 +562,7 @@ void main() {
         expect(find.text(_l10n.communityComposerTitle), findsNothing,
             reason: 'the sheet closes itself after a successful post');
 
-        await tester.tap(find.byType(FloatingActionButton).first);
+        await tester.tap(find.byTooltip(_l10n.communityFabNewPost));
         await _settle(tester);
         if (surface == 'mobile') {
           expect(find.text(_l10n.communityComposerTitle), findsOneWidget);

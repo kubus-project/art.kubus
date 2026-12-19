@@ -20,7 +20,7 @@ class KubusNearbyArtSheetExtentBounds {
 
   const KubusNearbyArtSheetExtentBounds._(this.minExtent, this.snapSizes);
 
-  static const double baselineMinExtent = 0.12;
+  static const double baselineMinExtent = 0.04;
   static const double maxExtent = 0.85;
   static const List<double> _standardDetents = <double>[0.24, 0.50];
 

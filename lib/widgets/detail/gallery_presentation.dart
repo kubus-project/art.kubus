@@ -15,7 +15,9 @@ import '../../services/backend_api_service.dart';
 import '../../utils/artwork_media_resolver.dart';
 import '../../utils/artwork_navigation.dart';
 import '../../utils/design_tokens.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_cached_image.dart';
+import '../common/kubus_square_title.dart';
 import '../glass_components.dart';
 import '../inline_loading.dart';
 
@@ -172,7 +174,18 @@ class _GalleryInherited extends InheritedNotifier<GalleryController> {
 }
 
 class GalleryPanel extends StatelessWidget {
-  const GalleryPanel({super.key, required this.fallback});
+  const GalleryPanel({
+    super.key,
+    required this.fallback,
+    this.hideWhenEmpty = false,
+    this.exhibitionDetail = false,
+  });
+
+  /// Use the exhibition's Works heading and wall without changing curation.
+  final bool exhibitionDetail;
+
+  /// Omit a confirmed empty public section while retaining curator access.
+  final bool hideWhenEmpty;
 
   final Widget fallback;
 
@@ -193,27 +206,49 @@ class GalleryPanel extends StatelessWidget {
         error.code == null) {
       return fallback;
     }
+    if (hideWhenEmpty &&
+        published != null &&
+        published.artworkIds.isEmpty &&
+        editor == null &&
+        !controller.busy &&
+        error == null) {
+      return fallback;
+    }
     final l10n = AppLocalizations.of(context)!;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: KubusSpacing.md,
-          children: [
-            Semantics(
-              header: true,
-              child: Text(l10n.galleryTitle,
-                  style: Theme.of(context).textTheme.titleLarge),
-            ),
-            if (editor != null) GalleryCurateButton(controller: controller),
-          ],
-        ),
-        const SizedBox(height: KubusSpacing.md),
+        if (hideWhenEmpty) const SizedBox(height: KubusSpacing.lg),
+        if (exhibitionDetail)
+          KubusSquareTitle(
+            title: l10n.exhibitionCreatorWorksStep,
+            headingLevel: 2,
+            slant: KubusGrid.of(context).isDesktop
+                ? KubusSlant.falling
+                : KubusSlant.rising,
+            beside: editor == null
+                ? null
+                : GalleryCurateButton(controller: controller),
+          )
+        else
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: KubusSpacing.md,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(l10n.galleryTitle,
+                    style: Theme.of(context).textTheme.titleLarge),
+              ),
+              if (editor != null) GalleryCurateButton(controller: controller),
+            ],
+          ),
+        if (!exhibitionDetail) const SizedBox(height: KubusSpacing.md),
         if (published != null)
           _GalleryGrid(
             key: ObjectKey(published),
+            exhibitionDetail: exhibitionDetail,
             layout: published.layout,
             artworkIds: published.artworkIds,
             media: media,
@@ -256,10 +291,12 @@ class _GalleryGrid extends StatefulWidget {
       {super.key,
       required this.layout,
       required this.artworkIds,
+      this.exhibitionDetail = false,
       required this.media});
 
   final GalleryLayout layout;
   final List<String> artworkIds;
+  final bool exhibitionDetail;
   final _GalleryMedia media;
 
   @override
@@ -272,7 +309,12 @@ class _GalleryGridState extends State<_GalleryGrid> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    if (widget.artworkIds.isEmpty) return Text(l10n.galleryEmpty);
+    if (widget.artworkIds.isEmpty) {
+      return Text(l10n.galleryEmpty,
+          style: widget.exhibitionDetail
+              ? KubusFamilyType.of(context).body
+              : null);
+    }
     final layout = widget.layout;
     final ids = <String>{
       if (layout.mode == GalleryMode.field &&
@@ -283,12 +325,28 @@ class _GalleryGridState extends State<_GalleryGrid> {
     }.take(_limit).toList();
     return LayoutBuilder(builder: (context, constraints) {
       final width = constraints.maxWidth;
-      final gap = KubusSpacing.md;
-      final column = width < 350 ? width : math.min(264.0, (width - gap) / 2);
+      final wall = widget.exhibitionDetail && layout.mode == GalleryMode.wall;
+      final columns = width >= 740
+          ? 4
+          : width >= 530
+              ? 3
+              : width >= 260
+                  ? 2
+                  : 1;
+      final gap = columns > 2 ? KubusSpace.s21 : KubusSpace.s13;
+      final column = wall
+          ? (width - gap * (columns - 1)) / columns
+          : width < 350
+              ? width
+              : math.min(264.0, (width - KubusSpacing.md) / 2);
       final cards = [
         for (var index = 0; index < ids.length; index++)
           _GalleryTile(
             key: ValueKey(ids[index]),
+            exhibitionDetail: widget.exhibitionDetail,
+            inset: wall && columns > 2 && layout.artworkSizes.isEmpty
+                ? index % columns * KubusSpace.s21
+                : 0,
             id: ids[index],
             media: widget.media,
             width: switch (layout.artworkSizes[ids[index]]) {
@@ -305,6 +363,11 @@ class _GalleryGridState extends State<_GalleryGrid> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           switch (layout.mode) {
+            GalleryMode.wall when wall => Wrap(
+                spacing: gap,
+                runSpacing: KubusSpace.s21,
+                children: cards,
+              ),
             GalleryMode.wall => _wrap(cards),
             GalleryMode.rooms => Column(
                 children: [
@@ -357,6 +420,8 @@ class _GalleryGridState extends State<_GalleryGrid> {
 class _GalleryTile extends StatefulWidget {
   const _GalleryTile({
     super.key,
+    required this.exhibitionDetail,
+    required this.inset,
     required this.id,
     required this.width,
     required this.describe,
@@ -364,6 +429,8 @@ class _GalleryTile extends StatefulWidget {
   });
 
   final String id;
+  final bool exhibitionDetail;
+  final double inset;
   final double width;
   final bool describe;
   final _GalleryMedia media;
@@ -391,46 +458,69 @@ class _GalleryTileState extends State<_GalleryTile> {
         final artwork = details.artwork;
         final cover = ArtworkMediaResolver.resolveCover(artwork: artwork);
         final theme = Theme.of(context);
+        final family =
+            widget.exhibitionDetail ? KubusFamilyType.of(context) : null;
         return ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: widget.width),
-          child: Material(
-            color: theme.colorScheme.surfaceContainerLow,
-            borderRadius: BorderRadius.circular(KubusRadius.md),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: () => openArtwork(context, artwork.id),
-              child: Padding(
-                padding: const EdgeInsets.all(KubusSpacing.md),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (cover != null)
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxHeight: 360),
-                        child: KubusCachedImage(
-                          imageUrl: cover,
-                          fit: BoxFit.contain,
-                          excludeFromSemantics: true,
-                        ),
-                      ),
-                    const SizedBox(height: KubusSpacing.sm),
-                    Text(artwork.title, style: theme.textTheme.titleSmall),
-                    if (artwork.artist.trim().isNotEmpty)
-                      Text(artwork.artist, style: theme.textTheme.bodySmall),
-                    if (widget.describe &&
-                        artwork.description.trim().isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: KubusSpacing.sm),
-                        child: Text(artwork.description,
-                            maxLines: 5, overflow: TextOverflow.ellipsis),
-                      ),
-                  ],
+            constraints: family == null
+                ? BoxConstraints(maxWidth: widget.width)
+                : BoxConstraints.tightFor(width: widget.width),
+            child: Padding(
+              padding: EdgeInsets.only(top: widget.inset),
+              child: Material(
+                type: family == null
+                    ? MaterialType.canvas
+                    : MaterialType.transparency,
+                color: family == null
+                    ? theme.colorScheme.surfaceContainerLow
+                    : null,
+                borderRadius: family == null
+                    ? BorderRadius.circular(KubusRadius.md)
+                    : null,
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => openArtwork(context, artwork.id),
+                  child: Padding(
+                    padding: family == null
+                        ? const EdgeInsets.all(KubusSpacing.md)
+                        : EdgeInsets.zero,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (cover != null)
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxHeight: 360),
+                            child: KubusCachedImage(
+                              imageUrl: cover,
+                              width: family == null ? null : widget.width,
+                              fit: BoxFit.contain,
+                              excludeFromSemantics: true,
+                            ),
+                          ),
+                        const SizedBox(height: KubusSpacing.sm),
+                        Text(artwork.title,
+                            style:
+                                family?.rowTitle ?? theme.textTheme.titleSmall),
+                        if (artwork.artist.trim().isNotEmpty)
+                          Text(artwork.artist,
+                              style:
+                                  family?.small ?? theme.textTheme.bodySmall),
+                        if (widget.describe &&
+                            artwork.description.trim().isNotEmpty)
+                          Padding(
+                            padding:
+                                const EdgeInsets.only(top: KubusSpacing.sm),
+                            child: Text(artwork.description,
+                                style: family?.body,
+                                maxLines: 5,
+                                overflow: TextOverflow.ellipsis),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-        );
+            ));
       },
     );
   }

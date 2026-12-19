@@ -124,34 +124,31 @@ void main() {
   });
 
   group('the profile post preview is bounded', () {
-    for (final entry in const <(ProfileSurface, Size)>[
-      (ProfileSurface.mobilePublic, Size(390, 8000)),
-      (ProfileSurface.desktopPublic, Size(1440, 6000)),
+    for (final (surface, size, expectedCount) in const [
+      (ProfileSurface.mobilePublic, Size(390, 8000), 2),
+      (ProfileSurface.desktopPublic, Size(1440, 6000), 2),
+      (ProfileSurface.communityOverlay, Size(1440, 6000), 3),
     ]) {
-      testWidgets('${entry.$1.name} shows a preview and a way to the rest',
+      testWidgets('${surface.name} shows a preview and a way to the rest',
           (tester) async {
         await pumpProfileSurface(
           tester,
-          surface: entry.$1,
+          surface: surface,
           user: ProfileFixtures.user(isArtist: true, postsCount: 47),
           posts: ProfileFixtures.posts(count: 6),
-          size: entry.$2,
+          size: size,
         );
         final l10n = l10nOf(tester);
 
         final preview = tester.widget<ProfilePostsPreviewSection>(
           find.byType(ProfilePostsPreviewSection),
         );
-        final shown = ProfilePostsPreviewSection.previewCountFor(
-          entry.$2.width,
-        );
-        expect(shown, inInclusiveRange(2, 3));
-
         // Six posts are available and 47 exist; only the preview renders.
+        // Desktop public has a narrow reading pane even on a wide viewport.
         expect(preview.posts.length, 6);
         expect(
           find.textContaining('Mural study number'),
-          findsNWidgets(shown),
+          findsNWidgets(expectedCount),
         );
 
         // And the complete history is explicitly reachable.

@@ -17,12 +17,10 @@ import '../../../providers/account_verification_provider.dart';
 import '../../../providers/collab_provider.dart';
 import '../../../providers/notification_provider.dart';
 import '../../../providers/profile_provider.dart';
-import '../../../providers/recent_activity_provider.dart';
 import '../../../providers/web3provider.dart';
 import '../../../config/config.dart';
 import '../../../models/promotion.dart';
 import '../../../models/user_persona.dart';
-import '../../../utils/activity_navigation.dart';
 import '../../../utils/app_color_utils.dart';
 import '../../../utils/creator_shell_navigation.dart';
 import '../../../utils/wallet_utils.dart';
@@ -31,7 +29,7 @@ import '../../events/exhibition_list_screen.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/widgets/verification/institution_verification_panel.dart';
 import '../../../widgets/promotion/promotion_builder_sheet.dart';
-import '../../../widgets/notifications/kubus_notifications_sheet.dart';
+import '../../home_updates_screen.dart';
 import '../../../widgets/topbar_icon.dart';
 
 class InstitutionHub extends StatefulWidget {
@@ -144,13 +142,32 @@ class _InstitutionHubState extends State<InstitutionHub> {
     final canSelfServeInstitutionPromotion =
         membership != null && membership.canAdminister;
 
+    final header = Column(
+      children: [
+        _buildInstitutionHeader(
+          canSelfServeInstitutionPromotion: canSelfServeInstitutionPromotion,
+        ),
+        if (hasInstitutionAccess) const InstitutionSelector(),
+        if (widget.showVerificationCard && !hasInstitutionAccess)
+          InstitutionVerificationPanel(
+            onRequestSent: () => verification.refresh(),
+          ),
+        _buildNavigationTabs(hasInstitutionAccess),
+      ],
+    );
     final pages = <Widget>[
       const EventManager(),
       if (AppConfig.isFeatureEnabled('exhibitions'))
-        const ExhibitionListScreen(embedded: true, canCreate: true),
+        ExhibitionListScreen(embedded: true, leadingHeader: header),
       const EventCreator(),
       const InstitutionAnalytics(),
     ];
+    final page = hasInstitutionAccess
+        ? pages[_selectedIndex]
+        : _buildLockedContent(
+            reviewPending: verification.hasOpenInstitutionRequest,
+            unavailable: verification.isUnavailable,
+          );
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -230,34 +247,14 @@ class _InstitutionHubState extends State<InstitutionHub> {
                 ),
               ],
             ),
-      body: NestedScrollView(
-        headerSliverBuilder: (BuildContext context, bool innerBoxIsScrolled) {
-          return [
-            SliverToBoxAdapter(
-              child: Column(
-                children: [
-                  _buildInstitutionHeader(
-                    canSelfServeInstitutionPromotion:
-                        canSelfServeInstitutionPromotion,
-                  ),
-                  if (hasInstitutionAccess) const InstitutionSelector(),
-                  if (widget.showVerificationCard && !hasInstitutionAccess)
-                    InstitutionVerificationPanel(
-                      onRequestSent: () => verification.refresh(),
-                    ),
-                  _buildNavigationTabs(hasInstitutionAccess),
-                ],
-              ),
+      body: page is ExhibitionListScreen
+          ? page
+          : NestedScrollView(
+              headerSliverBuilder: (_, __) => [
+                SliverToBoxAdapter(child: header),
+              ],
+              body: page,
             ),
-          ];
-        },
-        body: hasInstitutionAccess
-            ? pages[_selectedIndex]
-            : _buildLockedContent(
-                reviewPending: verification.hasOpenInstitutionRequest,
-                unavailable: verification.isUnavailable,
-              ),
-      ),
     );
   }
 
@@ -353,39 +350,9 @@ class _InstitutionHubState extends State<InstitutionHub> {
     );
   }
 
-  Future<void> _showNotifications() async {
-    final provider =
-        Provider.of<RecentActivityProvider>(context, listen: false);
-    final notificationProvider =
-        Provider.of<NotificationProvider>(context, listen: false);
-    if (provider.initialized) {
-      await provider.refresh(force: true);
-    } else {
-      await provider.initialize(force: true);
-    }
-
-    if (!mounted) return;
-
-    await showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (context) {
-        return ChangeNotifierProvider.value(
-          value: provider,
-          child: KubusNotificationsSheet(
-            unreadOnly: false,
-            onNotificationSelected: (activity) async {
-              Navigator.of(context).pop();
-              await ActivityNavigation.open(context, activity);
-            },
-          ),
-        );
-      },
-    );
-
-    if (!mounted) return;
-    await notificationProvider.markViewed();
-    provider.markAllNotificationsReadLocally();
+  Future<void> _showNotifications() {
+    openHomeUpdates(context);
+    return Future<void>.value();
   }
 
   Future<void> _openInstitutionPromotionFlow() async {

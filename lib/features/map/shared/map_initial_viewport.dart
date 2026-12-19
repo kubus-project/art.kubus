@@ -30,6 +30,17 @@ class MapInitialViewport {
   static MapInitialViewport forLocale(Locale locale) =>
       locale.languageCode.toLowerCase() == 'sl' ? slovenia : europe;
 
+  /// Stream and one-shot fixes can arrive before the first camera move
+  /// settles. Neither may replace a queued local view with the locale zoom.
+  static double? followZoom({
+    required bool following,
+    required double zoom,
+    bool deliberate = false,
+  }) {
+    if (!following && !deliberate) return null;
+    return zoom < 15 ? 15.0 : zoom;
+  }
+
   static bool shouldApplyLocaleFallback({
     required bool hasExplicitTarget,
     required bool hasWalkingIntent,

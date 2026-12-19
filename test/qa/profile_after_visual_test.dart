@@ -1,10 +1,14 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/socket_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 import '../support/profile_fixtures.dart';
 import '../support/profile_image_http_fixture.dart';
@@ -41,12 +45,67 @@ void main() {
       isVerified: true,
       coverImageUrl: coverUrl,
     );
+    const ownerBoardWorks = <Map<String, dynamic>>[
+      <String, dynamic>{
+        'id': 'owner-board-work-1',
+        'title': 'Field of Light',
+        'artistName': 'Maja Novak',
+        'relationship': 'authored',
+      },
+      <String, dynamic>{
+        'id': 'owner-board-work-2',
+        'title': 'River notes',
+        'artistName': 'Maja Novak',
+        'relationship': 'authored',
+      },
+      <String, dynamic>{
+        'id': 'owner-board-work-3',
+        'title': 'Night bridge',
+        'artistName': 'Maja Novak',
+        'relationship': 'authored',
+      },
+      <String, dynamic>{
+        'id': 'owner-board-work-4',
+        'title': 'Echo room',
+        'artistName': 'Maja Novak',
+        'relationship': 'authored',
+      },
+    ];
+    // The owner screen loads its own showcase through BackendApiService rather
+    // than the public screen's ProfileExtendedPackage constructor seam. Return
+    // the same deterministic works here so the desktop board capture paints
+    // the owner-approved work row instead of an offline empty state.
+    BackendApiService().setHttpClient(MockClient((request) async {
+      if (RegExp(r'^/api/profiles/[^/]+/artworks$')
+          .hasMatch(request.url.path)) {
+        final relationship = request.url.queryParameters['relationship'];
+        final works = relationship == 'authored'
+            ? ownerBoardWorks
+            : const <Map<String, dynamic>>[];
+        return http.Response(
+          jsonEncode(<String, Object?>{
+            'success': true,
+            'relationship': relationship,
+            'data': works,
+            'pagination': <String, Object?>{
+              'limit': 6,
+              'offset': 0,
+              'total': works.length,
+            },
+          }),
+          200,
+          headers: const <String, String>{'content-type': 'application/json'},
+        );
+      }
+      return http.Response('', 400);
+    }));
     const scenes = <({
       String locale,
       ui.Brightness brightness,
       ProfileSurface surface,
       Size size,
       double textScale,
+      bool cover,
     })>[
       (
         locale: 'en',
@@ -54,6 +113,7 @@ void main() {
         surface: ProfileSurface.mobilePublic,
         size: Size(390, 852),
         textScale: 1,
+        cover: true,
       ),
       (
         locale: 'en',
@@ -61,6 +121,7 @@ void main() {
         surface: ProfileSurface.mobileOwner,
         size: Size(390, 852),
         textScale: 1,
+        cover: true,
       ),
       (
         locale: 'sl',
@@ -68,6 +129,7 @@ void main() {
         surface: ProfileSurface.mobileOwner,
         size: Size(390, 852),
         textScale: 2,
+        cover: true,
       ),
       (
         locale: 'sl',
@@ -75,6 +137,7 @@ void main() {
         surface: ProfileSurface.mobilePublic,
         size: Size(390, 852),
         textScale: 2,
+        cover: true,
       ),
       (
         locale: 'en',
@@ -82,6 +145,7 @@ void main() {
         surface: ProfileSurface.desktopPublic,
         size: Size(1440, 1000),
         textScale: 1,
+        cover: false,
       ),
       (
         locale: 'en',
@@ -89,6 +153,15 @@ void main() {
         surface: ProfileSurface.desktopOwner,
         size: Size(1440, 1000),
         textScale: 1,
+        cover: false,
+      ),
+      (
+        locale: 'sl',
+        brightness: ui.Brightness.light,
+        surface: ProfileSurface.mobilePublic,
+        size: Size(320, 844),
+        textScale: 1,
+        cover: false,
       ),
     ];
 
@@ -105,7 +178,32 @@ void main() {
         await pumpProfileSurface(
           tester,
           surface: scene.surface,
-          user: user,
+          user: scene.surface == ProfileSurface.desktopPublic
+              ? ProfileFixtures.user(
+                  name: 'Luka Kos',
+                  username: 'lukakos',
+                  bio:
+                      'Sound and light in public rooms. Works between the river and the old town. SAMPLE',
+                  isArtist: true,
+                  isVerified: true,
+                )
+              : scene.surface == ProfileSurface.desktopOwner
+                  ? ProfileFixtures.user(
+                      id: ProfileFixtures.wallet,
+                      name: 'Maja Novak',
+                      username: 'maja_novak',
+                      bio:
+                          'Light, water and the walls that hold them. Works in public space since 2014. SAMPLE',
+                      isArtist: true,
+                    )
+                  : scene.cover
+                      ? user
+                      : ProfileFixtures.user(
+                          name: 'Ana Kovač Institute for Contemporary Muralism',
+                          username: ProfileFixtures.maxLengthUsername,
+                          isArtist: true,
+                          isVerified: true,
+                        ),
           size: scene.size,
           locale: Locale(scene.locale),
           brightness: scene.brightness == ui.Brightness.dark
@@ -114,17 +212,19 @@ void main() {
           textScale: scene.textScale,
           paintGround: true,
         );
-        final cover = find.byType(Image).first;
-        final coverWidget = tester.widget<Image>(cover);
-        await tester.runAsync(
-          () => precacheImage(coverWidget.image, tester.element(cover)),
-        );
-        await tester.pump();
-        final paintedCover = tester.renderObject<RenderImage>(
-          find.descendant(of: cover, matching: find.byType(RawImage)),
-        );
-        expect(paintedCover.image, isNotNull);
-        expect(fixture.requests, 1);
+        if (scene.cover) {
+          final cover = find.byType(Image).first;
+          final coverWidget = tester.widget<Image>(cover);
+          await tester.runAsync(
+            () => precacheImage(coverWidget.image, tester.element(cover)),
+          );
+          await tester.pump();
+          final paintedCover = tester.renderObject<RenderImage>(
+            find.descendant(of: cover, matching: find.byType(RawImage)),
+          );
+          expect(paintedCover.image, isNotNull);
+        }
+        expect(fixture.requests, scene.cover ? 1 : 0);
         final data = await tester.runAsync(() async {
           final root = tester.binding.rootElement!.renderObject!;
           final layer = root.debugLayer! as OffsetLayer;

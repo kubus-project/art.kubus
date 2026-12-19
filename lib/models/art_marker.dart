@@ -1,5 +1,8 @@
 import 'package:latlong2/latlong.dart';
 
+import 'marker_vocabulary.g.dart';
+import 'programme_flags.dart';
+import 'public_work_media.g.dart';
 import 'promotion.dart';
 import '../providers/storage_provider.dart';
 import '../utils/artwork_media_resolver.dart';
@@ -67,6 +70,12 @@ class ArtMarker {
   final bool isActive; // Published/active (draft markers are inactive)
   final PromotionMetadata promotion;
 
+  /// What the map has attached to this institution marker from the venue's
+  /// published programme. Deliberately not part of [toMap] or [fromMap] and not
+  /// derived from [metadata]: it is set only by the map's own decorator, so a
+  /// marker payload cannot claim a programme for itself.
+  final ProgrammeFlags programmeFlags;
+
   const ArtMarker({
     required this.id,
     required this.name,
@@ -98,6 +107,7 @@ class ArtMarker {
     this.isPublic = true,
     this.isActive = true,
     this.promotion = PromotionMetadata.none,
+    this.programmeFlags = ProgrammeFlags.none,
   });
 
   /// Convenience getter for map visuals
@@ -315,6 +325,7 @@ class ArtMarker {
     bool? isPublic,
     bool? isActive,
     PromotionMetadata? promotion,
+    ProgrammeFlags? programmeFlags,
   }) {
     return ArtMarker(
       id: id ?? this.id,
@@ -347,6 +358,7 @@ class ArtMarker {
       isPublic: isPublic ?? this.isPublic,
       isActive: isActive ?? this.isActive,
       promotion: promotion ?? this.promotion,
+      programmeFlags: programmeFlags ?? this.programmeFlags,
     );
   }
 
@@ -363,6 +375,12 @@ class ArtMarker {
   String toString() {
     return 'ArtMarker(id: $id, type: ${type.name}, name: $name)';
   }
+
+  static bool isGenericPublicArt(String? text) =>
+      switch (text?.trim().toLowerCase()) {
+        'public_art' || 'public-art' || 'public art' || 'publicart' => true,
+        _ => false,
+      };
 
   static ArtMarkerType parseMarkerType(
     dynamic raw, [
@@ -438,14 +456,11 @@ class ArtMarker {
         normalized.contains('gallery')) {
       return ArtMarkerType.institution;
     }
+    if (isGenericPublicArt(normalized)) return ArtMarkerType.artwork;
     if (normalized.contains('streetart') ||
         normalized.contains('street_art') ||
         normalized.contains('street-art') ||
-        normalized.contains('street art') ||
-        normalized.contains('publicart') ||
-        normalized.contains('public_art') ||
-        normalized.contains('public-art') ||
-        normalized.contains('public art')) {
+        normalized.contains('street art')) {
       return ArtMarkerType.streetArt;
     }
     if (_matchesExhibitionType(normalized)) {
@@ -491,14 +506,11 @@ class ArtMarker {
         normalized.contains('gallery')) {
       return ArtMarkerType.institution;
     }
+    if (isGenericPublicArt(normalized)) return ArtMarkerType.artwork;
     if (normalized.contains('streetart') ||
         normalized.contains('street_art') ||
         normalized.contains('street-art') ||
-        normalized.contains('street art') ||
-        normalized.contains('publicart') ||
-        normalized.contains('public_art') ||
-        normalized.contains('public-art') ||
-        normalized.contains('public art')) {
+        normalized.contains('street art')) {
       return ArtMarkerType.streetArt;
     }
     if (_matchesExhibitionType(normalized)) return ArtMarkerType.exhibition;
@@ -706,6 +718,92 @@ class ArtMarker {
       return readFromMap(Map<String, dynamic>.from(nested));
     }
     return null;
+  }
+
+  /// Read-only correction for legacy imports. A specific published category,
+  /// a review hold or a different identity always wins over the snapshot.
+  String? get publicWorkMedium => classifyPublicWorkMedium(
+        type: type,
+        category: category,
+        subjectCategory: subjectCategory,
+        metadata: metadata,
+      );
+
+  /// Transport type is still used for claims and permissions. Every visual
+  /// layer, including the filter and the small overview diamond, uses this.
+  ArtMarkerType get displayType => switch (publicWorkMedium) {
+        'sculpture' || 'painting' => ArtMarkerType.artwork,
+        'mural' => ArtMarkerType.streetArt,
+        _ => type,
+      };
+
+  static bool isSculptureCategory(String? value) =>
+      markerWorkKinds[value?.trim().toLowerCase()] == 'sculpture';
+
+  static bool hasPublicWorkReview(Map<String, dynamic>? metadata) =>
+      metadata?['mediumClassification'] != null ||
+      metadata?['curatorialRelevance'] != null;
+
+  /// Applies the existing conservative imported-medium classifier to an
+  /// artwork record as well as a map marker. Authored categories and review
+  /// metadata remain authoritative; callers should not infer from names.
+  static String? classifyPublicWorkMedium({
+    required ArtMarkerType type,
+    required String category,
+    String? subjectCategory,
+    Map<String, dynamic>? metadata,
+  }) {
+    if (type != ArtMarkerType.streetArt && type != ArtMarkerType.artwork) {
+      return null;
+    }
+    final m = metadata;
+    if (m == null) return null;
+    final sourceCategory = m['sourceCategory']?.toString();
+    bool generic(String? s) =>
+        isGenericPublicArt(s) ||
+        const {
+          '',
+          'artwork',
+          'general',
+          'street art',
+          'streetart',
+          'street_art',
+        }.contains(s?.trim().toLowerCase() ?? '');
+    final id = m['sourceId'];
+    // OSM and Wikidata also publish explicit media. Keep these out of the
+    // generic lookup, and never override a conflicting or reviewed category.
+    if (isSculptureCategory(sourceCategory) &&
+        (generic(category) || isSculptureCategory(category)) &&
+        (generic(subjectCategory) || isSculptureCategory(subjectCategory)) &&
+        !hasPublicWorkReview(m) &&
+        (m['ingestionRunId']?.toString().trim() ?? '').isNotEmpty &&
+        id is String &&
+        id.trim().isNotEmpty &&
+        const {'openstreetmap', 'wikidata'}
+            .contains(m['source']?.toString().toLowerCase())) {
+      return 'sculpture';
+    }
+    if (!isGenericPublicArt(sourceCategory) ||
+        !generic(category) ||
+        !generic(subjectCategory)) {
+      return null;
+    }
+    if (m['source']?.toString().toLowerCase() != 'wikidata' ||
+        id is! String ||
+        !id.startsWith('Q') ||
+        m['wikidataId'] != id ||
+        m['sourceUrl'] != 'https://www.wikidata.org/wiki/$id' ||
+        (m['ingestionRunId']?.toString().trim() ?? '').isEmpty ||
+        hasPublicWorkReview(m)) {
+      return 'public_art';
+    }
+    final q = int.tryParse(id.substring(1));
+    if (q != null && id == 'Q$q') {
+      for (final entry in publicWorkMedia.entries) {
+        if (entry.value.contains(q)) return entry.key;
+      }
+    }
+    return 'public_art';
   }
 
   String? get subjectType {

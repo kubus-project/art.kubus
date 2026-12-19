@@ -9,15 +9,11 @@ enum KubusLabsFeature {
     screenKey: 'dao_hub',
     route: '/governance',
     screenIcon: Icons.how_to_vote,
-    navIcon: Icons.account_balance_outlined,
-    navActiveIcon: Icons.account_balance,
   ),
   marketplace(
     screenKey: 'marketplace',
     route: '/marketplace',
     screenIcon: Icons.storefront,
-    navIcon: Icons.storefront_outlined,
-    navActiveIcon: Icons.storefront,
   ),
 
   /// kubus Node keeps its own infrastructure glyph (the Node is a server you
@@ -28,23 +24,17 @@ enum KubusLabsFeature {
     screenKey: 'kubus_node',
     route: '/kubus-node',
     screenIcon: Icons.dns,
-    navIcon: Icons.dns_outlined,
-    navActiveIcon: Icons.dns,
   );
 
   const KubusLabsFeature({
     required this.screenKey,
     required this.route,
     required this.screenIcon,
-    required this.navIcon,
-    required this.navActiveIcon,
   });
 
   final String screenKey;
   final String route;
   final IconData screenIcon;
-  final IconData navIcon;
-  final IconData navActiveIcon;
 
   bool get showLabsMarker => AppConfig.isFeatureEnabled('labs');
 

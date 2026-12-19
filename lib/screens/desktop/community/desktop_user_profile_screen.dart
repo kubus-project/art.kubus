@@ -22,7 +22,6 @@ import '../../../services/block_list_service.dart';
 import '../../../services/contextual_auth_gate.dart';
 import '../../../utils/artwork_navigation.dart';
 import '../../../utils/app_color_utils.dart';
-import '../../../utils/media_url_resolver.dart';
 import '../../../utils/profile_showcase_normalizer.dart';
 import '../../../community/community_interactions.dart';
 import '../../../providers/themeprovider.dart';
@@ -301,7 +300,10 @@ class _UserProfileScreenState extends State<UserProfileScreen>
       id: widget.userId,
     );
     final screenWidth = MediaQuery.of(context).size.width;
-    final isLarge = !isCommunityOverlay && screenWidth >= 1200;
+    final isDesktopPane = !isCommunityOverlay && screenWidth >= 1200;
+    // Frozen standalone public-profile boards use a 390 px reading pane. The
+    // host canvas does not turn that pane into a two-column content grid.
+    final isLarge = screenWidth >= 1200 && !isDesktopPane;
 
     if (isLoading) {
       return _holdProfileUrl(Scaffold(
@@ -363,127 +365,141 @@ class _UserProfileScreenState extends State<UserProfileScreen>
                 padding: EdgeInsets.fromLTRB(
                   isCommunityOverlay
                       ? KubusSpacing.xl
-                      : (isLarge ? KubusSpacing.xl : KubusSpacing.lg),
+                      : (isDesktopPane ? 20 : KubusSpacing.lg),
                   isCommunityOverlay ? KubusSpacing.lg : KubusSpacing.none,
                   isCommunityOverlay
                       ? KubusSpacing.xl
-                      : (isLarge ? KubusSpacing.xl : KubusSpacing.lg),
+                      : (isDesktopPane ? 20 : KubusSpacing.lg),
                   isCommunityOverlay ? KubusSpacing.xl : KubusSpacing.lg,
                 ),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      // Reading measure: work grids and prose stay legible
-                      // on 1920 px screens instead of stretching to 1600.
-                      maxWidth:
-                          isCommunityOverlay ? _kProfileOverlayMaxWidth : 1200,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (isCommunityOverlay)
-                          _buildOverlayHeader(l10n)
-                        else ...[
-                          const SizedBox(height: KubusSpacing.lg),
-                          _buildHeader(l10n),
-                        ],
-                        SizedBox(
-                          height: isCommunityOverlay
-                              ? KubusSpacing.md
-                              : isCanonicalPublicEntry
-                                  ? KubusSpacing.xl
+                child: Align(
+                  alignment:
+                      isDesktopPane ? Alignment.topLeft : Alignment.topCenter,
+                  child: SizedBox(
+                    width: isDesktopPane ? 350 : null,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        // Reading measure: work grids and prose stay legible
+                        // on 1920 px screens instead of stretching to 1600.
+                        maxWidth: isCommunityOverlay
+                            ? _kProfileOverlayMaxWidth
+                            : 1200,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (isCommunityOverlay)
+                            _buildOverlayHeader(l10n)
+                          else ...[
+                            SizedBox(
+                              height: isDesktopPane
+                                  ? KubusSpacing.md
                                   : KubusSpacing.lg,
-                        ),
-                        if (isCanonicalPublicEntry)
-                          _buildPublicEntryProfileHero(
-                            isArtist: isArtist,
-                            isInstitution: isInstitution,
-                            l10n: l10n,
-                            isWide: isLarge,
-                          ),
-                        if (!isCanonicalPublicEntry)
-                          _buildProfileCard(
-                            themeProvider,
-                            isArtist,
-                            isInstitution,
-                            l10n,
-                          ),
-                        // Relationship actions live inside the identity hero
-                        // on every non-canonical surface, so they are not
-                        // repeated as a band of their own here. The canonical
-                        // public-entry hero keeps its own editorial order and
-                        // still renders them explicitly.
-                        if (isCanonicalPublicEntry) ...[
-                          const SizedBox(height: KubusSpacing.md),
-                          _buildActionButtons(
-                            themeProvider,
-                            l10n,
-                            isCommunityOverlay: isCommunityOverlay,
-                          ),
-                        ],
-                        SizedBox(
-                          height: isCommunityOverlay
-                              ? KubusSpacing.lg
-                              : KubusSpacing.xl,
-                        ),
-                        if (GalleryHostScope.maybeOf(context)
-                                ?.published
-                                ?.automatic ==
-                            false)
-                          ...composeProfileSections<Widget>(
-                            order: gallerySectionOrder(
-                                    context, publicProfileSections)
-                                .where(
-                              (section) => section != ProfileSection.identity,
                             ),
-                            gap: (_, __) =>
-                                const SizedBox(height: KubusSpacing.md),
-                            build: (section) => section == ProfileSection.stats
-                                ? [
-                                    _buildStatsCards(
-                                        themeProvider, isLarge, l10n,
-                                        isCommunityOverlay: isCommunityOverlay)
-                                  ]
-                                : _contentSectionWidgets(section,
-                                    themeProvider: themeProvider,
-                                    isArtist: isArtist,
-                                    isInstitution: isInstitution,
-                                    isCanonicalPublicEntry:
-                                        isCanonicalPublicEntry,
-                                    l10n: l10n),
-                          )
-                        else ...[
+                            _buildHeader(l10n),
+                          ],
+                          SizedBox(
+                            height: isCommunityOverlay
+                                ? KubusSpacing.md
+                                : isDesktopPane
+                                    ? KubusSpacing.sm + KubusSpacing.xs
+                                    : isCanonicalPublicEntry
+                                        ? KubusSpacing.xl
+                                        : KubusSpacing.lg,
+                          ),
                           if (isCanonicalPublicEntry)
-                            _buildStatsCards(themeProvider, isLarge, l10n)
-                          else
-                            _buildStatsCards(
+                            _buildPublicEntryProfileHero(
+                              isArtist: isArtist,
+                              isInstitution: isInstitution,
+                              l10n: l10n,
+                              isWide: isLarge,
+                            ),
+                          if (!isCanonicalPublicEntry)
+                            _buildProfileCard(
                               themeProvider,
-                              isLarge,
+                              isArtist,
+                              isInstitution,
+                              l10n,
+                            ),
+                          // Relationship actions live inside the identity hero
+                          // on every non-canonical surface, so they are not
+                          // repeated as a band of their own here. The canonical
+                          // public-entry hero keeps its own editorial order and
+                          // still renders them explicitly.
+                          if (isCanonicalPublicEntry) ...[
+                            const SizedBox(height: KubusSpacing.md),
+                            _buildActionButtons(
+                              themeProvider,
                               l10n,
                               isCommunityOverlay: isCommunityOverlay,
                             ),
-                          const SizedBox(height: KubusSpacing.xl),
-                          // Wide two-column content begins at ~1200px so
-                          // intermediate desktop widths do not inherit the mobile
-                          // single-column layout.
-                          if (!isCanonicalPublicEntry && isLarge)
-                            _buildTwoColumnLayout(
-                              themeProvider: themeProvider,
-                              isArtist: isArtist,
-                              isInstitution: isInstitution,
-                              l10n: l10n,
+                          ],
+                          SizedBox(
+                            height: isCommunityOverlay
+                                ? KubusSpacing.lg
+                                : KubusSpacing.xl,
+                          ),
+                          if (GalleryHostScope.maybeOf(context)
+                                  ?.published
+                                  ?.automatic ==
+                              false)
+                            ...composeProfileSections<Widget>(
+                              order: gallerySectionOrder(
+                                      context, publicProfileSections)
+                                  .where(
+                                (section) => section != ProfileSection.identity,
+                              ),
+                              gap: (_, __) =>
+                                  const SizedBox(height: KubusSpacing.md),
+                              build: (section) =>
+                                  section == ProfileSection.stats
+                                      ? [
+                                          _buildStatsCards(
+                                              themeProvider, isLarge, l10n,
+                                              isCommunityOverlay:
+                                                  isCommunityOverlay)
+                                        ]
+                                      : _contentSectionWidgets(section,
+                                          themeProvider: themeProvider,
+                                          isArtist: isArtist,
+                                          isInstitution: isInstitution,
+                                          isCanonicalPublicEntry:
+                                              isCanonicalPublicEntry,
+                                          l10n: l10n),
                             )
-                          else
-                            _buildSingleColumnContent(
-                              themeProvider: themeProvider,
-                              isArtist: isArtist,
-                              isInstitution: isInstitution,
-                              isCanonicalPublicEntry: isCanonicalPublicEntry,
-                              l10n: l10n,
-                            ),
+                          else ...[
+                            if (isCanonicalPublicEntry)
+                              _buildStatsCards(themeProvider, isLarge, l10n)
+                            else
+                              _buildStatsCards(
+                                themeProvider,
+                                isLarge,
+                                l10n,
+                                isCommunityOverlay: isCommunityOverlay,
+                              ),
+                            const SizedBox(height: KubusSpacing.xl),
+                            // Wide two-column content begins at ~1200px so
+                            // intermediate desktop widths do not inherit the mobile
+                            // single-column layout.
+                            if (!isCanonicalPublicEntry && isLarge)
+                              _buildTwoColumnLayout(
+                                themeProvider: themeProvider,
+                                isArtist: isArtist,
+                                isInstitution: isInstitution,
+                                l10n: l10n,
+                              )
+                            else
+                              _buildSingleColumnContent(
+                                themeProvider: themeProvider,
+                                isArtist: isArtist,
+                                isInstitution: isInstitution,
+                                isCanonicalPublicEntry: isCanonicalPublicEntry,
+                                l10n: l10n,
+                              ),
+                          ],
+                          const SizedBox(height: KubusSpacing.lg),
                         ],
-                        const SizedBox(height: KubusSpacing.lg),
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -774,9 +790,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
     final profile = user!;
     final roles = KubusColorRoles.of(context);
     final placeLabel = _publicEntryPlaceLabel();
-    final coverImageUrl = MediaUrlResolver.resolveDisplayUrl(
-      profile.coverImageUrl,
-    );
+    final media = ProfileCover.visitor(profile);
     final titleStyle = KubusTextStyles.responsiveTitleStyle(
       context,
       KubusTypography.content(fontSize: 64, fontWeight: FontWeight.w700),
@@ -796,6 +810,8 @@ class _UserProfileScreenState extends State<UserProfileScreen>
               isArtist: isArtist,
               isInstitution: isInstitution,
               child: AvatarWidget(
+                subjectId: media.subjectId,
+                isInstitution: isInstitution,
                 wallet: profile.id,
                 displayName: profile.name,
                 avatarUrl: profile.profileImageUrl,
@@ -853,29 +869,15 @@ class _UserProfileScreenState extends State<UserProfileScreen>
       ],
     );
 
-    if (coverImageUrl == null || coverImageUrl.isEmpty) return identity;
+    if (!media.hasMedia) {
+      return identity;
+    }
 
-    final cover = AspectRatio(
-      aspectRatio: 0.73,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(KubusRadius.surface),
-        child: Image.network(
-          coverImageUrl,
-          fit: BoxFit.cover,
-          semanticLabel: profile.name,
-          errorBuilder: (context, error, stackTrace) => ColoredBox(
-            color: roles.surfaceRaised,
-            child: Center(
-              child: Icon(
-                Icons.image_not_supported_outlined,
-                color: roles.foregroundMuted,
-              ),
-            ),
-          ),
-        ),
-      ),
+    final cover = ProfileCoverMedia(
+      cover: media,
+      semanticLabel: profile.name,
+      imageAspectRatio: 0.73,
     );
-
     if (isWide) {
       return Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1090,10 +1092,18 @@ class _UserProfileScreenState extends State<UserProfileScreen>
     bool isInstitution,
     AppLocalizations l10n,
   ) {
-    final coverImageUrl = MediaUrlResolver.resolveDisplayUrl(
-      user!.coverImageUrl,
-    );
-    const avatarRadius = 44.0;
+    final isDesktopBoardPane = MediaQuery.sizeOf(context).width >= 1440 &&
+        DesktopProfilePresentationScope.maybeOf(context) !=
+            DesktopProfilePresentation.communityOverlay;
+    final media = ProfileCover.visitor(user!);
+    final artworksCount = _authoredArtworksUnavailable
+        ? l10n.commonNotAvailable
+        : _formatCount(
+            _authoredArtworksTotal ??
+                _authoredArtworksCounter ??
+                _artistArtworks.length,
+          );
+    final avatarRadius = isDesktopBoardPane ? 67.0 : 44.0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1104,8 +1114,6 @@ class _UserProfileScreenState extends State<UserProfileScreen>
           isVerified: user!.isVerified,
           isArtist: isArtist,
           isInstitution: isInstitution,
-          coverImageUrl: coverImageUrl,
-          coverSemanticLabel: user!.name,
           roleLabel: _profileRoleLabel(
             l10n,
             isArtist: isArtist,
@@ -1113,7 +1121,37 @@ class _UserProfileScreenState extends State<UserProfileScreen>
           ),
           density: ProfileIdentityDensity.spacious,
           avatarRadius: avatarRadius,
+          boardLayout: true,
+          publicDesktopPane: isDesktopBoardPane,
+          details: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildPracticeBlock(l10n),
+            ],
+          ),
+          summary: ProfileIdentityStatsSummary(
+            items: [
+              ProfileIdentityStat(
+                value: artworksCount,
+                label: l10n.userProfileArtworksTitle,
+              ),
+              ProfileIdentityStat(
+                value: _formatCount(user!.postsCount),
+                label: l10n.userProfilePostsStatLabel,
+              ),
+              ProfileIdentityStat(
+                value: _formatCount(user!.followersCount),
+                label: l10n.userProfileFollowersStatLabel,
+              ),
+              ProfileIdentityStat(
+                value: _formatCount(user!.followingCount),
+                label: l10n.userProfileFollowingStatLabel,
+              ),
+            ],
+          ),
           avatar: AvatarWidget(
+            subjectId: media.subjectId,
+            isInstitution: isInstitution,
             wallet: user!.id,
             displayName: user!.name,
             avatarUrl: user!.profileImageUrl,
@@ -1136,8 +1174,11 @@ class _UserProfileScreenState extends State<UserProfileScreen>
                   showMessage: user!.supportsMessaging,
                 ),
         ),
-        const SizedBox(height: KubusSpacing.lg),
-        _buildPracticeBlock(l10n),
+        const SizedBox(height: KubusSpacing.md),
+        ProfileCoverMedia(
+          cover: media,
+          semanticLabel: user!.name,
+        ),
       ],
     );
   }
@@ -1713,8 +1754,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
               displayName: user?.name,
               embedded: shellScope != null,
             );
-            // In the shell, DesktopSubScreen owns the one title and Back
-            // (shell pop); the list renders without its own app bar.
+            // The profile name heads the list. Only Back belongs to the host.
             _openDesktopShellAwareScreen(
               shellScope == null
                   ? postsScreen

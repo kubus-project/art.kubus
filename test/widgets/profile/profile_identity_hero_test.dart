@@ -463,6 +463,10 @@ void main() {
       final avatarTop = tester.getTopLeft(find.byKey(_avatarKey)).dy;
       expect(avatarTop, 198);
       expect(find.byKey(const ValueKey('profile_cover_field')), findsOneWidget);
+      expect(
+          find.byWidgetPredicate((w) =>
+              w.key.toString().contains('assets/profile_covers/artist-')),
+          findsOneWidget);
 
       // A parent refresh/rebuild keeps the authored URL and cover bounds,
       // while the shared recent-failure registry prevents another request.
@@ -508,7 +512,7 @@ void main() {
         expect(renderImage.image, isNotNull, reason: path);
         expect(
           (renderImage.image!.width, renderImage.image!.height),
-          path == 'wide.png' ? (960, 360) : (240, 960),
+          path == 'wide.png' ? (960, 360) : (480, 600),
           reason: 'decode dimensions retain the $path source aspect ratio',
         );
         expect(
@@ -588,9 +592,11 @@ void main() {
   testWidgets('the fallback cover field has no texture layer', (tester) async {
     await tester.pumpWidget(
       _harness(
-        const SizedBox(
+        SizedBox(
           height: 200,
-          child: ProfileCoverField(isArtist: true, isInstitution: false),
+          child: ProfileCoverField(
+              cover: ProfileCover(
+                  subjectId: null, isArtist: true, isInstitution: false)),
         ),
       ),
     );
