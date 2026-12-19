@@ -68,11 +68,7 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
   Future<void> _loadSettings() async {
     final walletProvider = Provider.of<WalletProvider>(context, listen: false);
     _syncWalletBackupStatus(force: true);
-    final settings = await SettingsService.loadSettings(
-      fallbackNetwork: walletProvider.currentSolanaNetwork.isNotEmpty
-          ? walletProvider.currentSolanaNetwork
-          : null,
-    );
+    final settings = await SettingsService.loadSettings();
     final hasPin = await walletProvider.hasPin();
     final biometricsSupported = await walletProvider.canUseBiometrics();
     final secureAccountStatus = await _loadSecureAccountStatus();
@@ -87,12 +83,8 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
       _dataCollection = settings.dataCollection;
       _personalizedAds = settings.personalizedAds;
       _locationTracking = settings.locationTracking;
-      _dataRetention = settings.dataRetention;
 
-      _twoFactorAuth = settings.twoFactorAuth;
-      _sessionTimeout = settings.sessionTimeout;
       _autoLockTime = settings.autoLockTime;
-      _loginNotifications = settings.loginNotifications;
       _requirePin = settings.requirePin;
       _biometricAuth = settings.biometricAuth && hasPin && biometricsSupported;
       _biometricsDeclined = settings.biometricsDeclined;
@@ -104,12 +96,10 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
       _emailNotifications = settings.emailNotifications;
       _pushNotifications = settings.pushNotifications;
       _marketingEmails = settings.marketingEmails;
-      _accountType = settings.accountType;
       _publicProfile = settings.publicProfile;
 
       _skipOnboardingForReturningUsers = settings.skipOnboarding;
 
-      _networkSelection = settings.networkSelection;
       _autoBackup = settings.autoBackup;
       _secureAccountHasEmail = secureAccountStatus['hasEmail'] == true;
       _secureAccountHasPassword = secureAccountStatus['hasPassword'] == true;
@@ -161,63 +151,26 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
       pushNotifications: _pushNotifications,
       emailNotifications: _emailNotifications,
       marketingEmails: _marketingEmails,
-      loginNotifications: _loginNotifications,
       dataCollection: _dataCollection,
       personalizedAds: _personalizedAds,
       locationTracking: _locationTracking,
-      dataRetention: _dataRetention,
-      twoFactorAuth: _twoFactorAuth,
-      sessionTimeout: _sessionTimeout,
       autoLockTime: _autoLockTime,
-      autoLockSeconds: _autoLockSecondsFromLabel(_autoLockTime),
+      autoLockSeconds:
+          SettingsService.tryAutoLockSecondsForLabel(_autoLockTime) ??
+              SettingsService.defaultAutoLockSeconds,
       requirePin: _requirePin,
       biometricAuth: _biometricAuth,
       biometricsDeclined: _biometricsDeclined,
       useBiometricsOnUnlock: _useBiometricsOnUnlock,
       privacyMode: _privacyMode,
       skipOnboarding: _skipOnboardingForReturningUsers,
-      networkSelection: _networkSelection,
       autoBackup: _autoBackup,
       profileVisibility: _profileVisibility,
       showAchievements: _showAchievements,
       showFriends: _showFriends,
       allowMessages: _allowMessages,
-      accountType: _accountType,
       publicProfile: _publicProfile,
     );
-  }
-
-  int _autoLockSecondsFromLabel(String label) {
-    switch (label.toLowerCase()) {
-      case 'immediately':
-        return -1;
-      case '10 seconds':
-        return 10;
-      case '30 seconds':
-        return 30;
-      case '1 minute':
-        return 60;
-      case '5 minutes':
-        return 5 * 60;
-      case '15 minutes':
-        return 15 * 60;
-      case '30 minutes':
-        return 30 * 60;
-      case '1 hour':
-        return 60 * 60;
-      case '3 hours':
-        return 3 * 60 * 60;
-      case '6 hours':
-        return 6 * 60 * 60;
-      case '12 hours':
-        return 12 * 60 * 60;
-      case '1 day':
-        return 24 * 60 * 60;
-      case 'never':
-        return 0;
-      default:
-        return 5 * 60;
-    }
   }
 
   List<_SettingsItem> _settingsItems(AppLocalizations l10n) => [
@@ -666,48 +619,11 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
             ),
             const SizedBox(height: KubusSpacing.lg),
 
-            // Network selection
             DesktopCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    l10n.settingsNetworkTileTitle,
-                    style: KubusTextStyles.sectionTitle.copyWith(
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 12,
-                    children: ['Mainnet', 'Devnet', 'Testnet'].map((network) {
-                      final isSelected =
-                          walletProvider.currentSolanaNetwork.toLowerCase() ==
-                              network.toLowerCase();
-                      return ChoiceChip(
-                        label: Text(network),
-                        selected: isSelected,
-                        onSelected: (selected) {
-                          if (selected) {
-                            walletProvider.switchSolanaNetwork(network);
-                            _applyState(() => _networkSelection = network);
-                            unawaited(_saveSettings());
-                          }
-                        },
-                        selectedColor:
-                            AppColorUtils.amberAccent.withValues(alpha: 0.2),
-                        labelStyle: KubusTextStyles.navLabel.copyWith(
-                          color: isSelected
-                              ? AppColorUtils.amberAccent
-                              : Theme.of(context).colorScheme.onSurface,
-                          fontWeight:
-                              isSelected ? FontWeight.w600 : FontWeight.normal,
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                ],
+              child: _buildSettingsRow(
+                l10n.settingsNetworkDevnetTitle,
+                l10n.settingsNetworkDevnetSubtitle,
+                Icons.network_check,
               ),
             ),
 

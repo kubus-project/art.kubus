@@ -11,6 +11,8 @@ import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/auth/sign_in_screen.dart';
 import 'package:art_kubus/screens/web3/wallet/connectwallet_screen.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/google_auth_service.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/auth_methods_panel_sections.dart';
 import 'package:art_kubus/widgets/google_sign_in_button.dart';
@@ -18,6 +20,8 @@ import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:art_kubus/widgets/kubus_auth_method_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -25,6 +29,7 @@ Widget _buildApp({
   required Widget child,
   ThemeMode themeMode = ThemeMode.light,
   Size size = const Size(390, 844),
+  Locale locale = const Locale('en'),
 }) {
   return MultiProvider(
     providers: [
@@ -43,7 +48,7 @@ Widget _buildApp({
       ChangeNotifierProvider<LocaleProvider>(create: (_) => LocaleProvider()),
     ],
     child: MaterialApp(
-      locale: const Locale('en'),
+      locale: locale,
       supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       themeMode: themeMode,
@@ -71,7 +76,86 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    BackendApiService().setAuthTokenForTesting(null);
+    BackendApiService().setHttpClient(
+      MockClient((_) async => http.Response('{}', 500)),
+    );
+    GoogleAuthService().setSignInOverrideForTesting(null);
   });
+
+  tearDown(() {
+    GoogleAuthService().setSignInOverrideForTesting(null);
+    BackendApiService().setAuthTokenForTesting(null);
+  });
+
+  Future<void> setAuthFailure(int statusCode, {String? errorCode}) async {
+    final body = errorCode == null ? '{}' : '{"errorCode":"$errorCode"}';
+    BackendApiService().setHttpClient(
+      MockClient((_) async => http.Response(
+            body,
+            statusCode,
+            headers: const {'content-type': 'application/json'},
+          )),
+    );
+  }
+
+  Future<void> openEmailAndSubmit(
+    WidgetTester tester,
+    AppLocalizations l10n,
+  ) async {
+    await tester.tap(find.text(l10n.authContinueWithEmail));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(0), 'person@example.test');
+    await tester.enterText(find.byType(TextField).at(1), 'password-for-test');
+    await tester.tap(find.text(l10n.authSignInWithEmail));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+
+  Future<void> openGoogleAndSubmit(
+    WidgetTester tester,
+    AppLocalizations l10n,
+  ) async {
+    GoogleAuthService().setSignInOverrideForTesting(
+      () async => GoogleAuthResult(
+        idToken: 'fake-google-token',
+        email: 'person@example.test',
+        displayName: 'Test Person',
+      ),
+    );
+    await tester.tap(find.text(l10n.authContinueWithGoogleLabel));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+
+  Future<void> submitWebGoogleResult(WidgetTester tester) async {
+    final state = tester.state(find.byType(SignInScreen)) as dynamic;
+    await state.debugHandleWebGoogleAuthResult(
+      GoogleAuthResult(
+        idToken: 'fake-google-token',
+        email: 'person@example.test',
+        displayName: 'Test Person',
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+
+  Future<AppLocalizations> pumpSignIn(
+    WidgetTester tester,
+    Locale locale,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(430, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      _buildApp(
+        child: const SignInScreen(embedded: true),
+        locale: locale,
+      ),
+    );
+    await tester.pump();
+    return AppLocalizations.of(tester.element(find.byType(SignInScreen)))!;
+  }
 
   testWidgets('Google and email methods are visible immediately',
       (tester) async {
@@ -359,4 +443,59 @@ void main() {
     expect(signInSource, contains('isFullWidth: true'));
     expect(panelSource, contains('isFullWidth: true'));
   });
+
+  for (final locale in const [Locale('en'), Locale('sl')]) {
+    testWidgets(
+        'email two-step failure shows update message in '
+        '${locale.languageCode}', (tester) async {
+      await setAuthFailure(403, errorCode: 'TWO_FACTOR_REQUIRED');
+      final l10n = await pumpSignIn(tester, locale);
+      await openEmailAndSubmit(tester, l10n);
+      expect(find.text(l10n.authTwoStepNeedsUpdate), findsOneWidget);
+    });
+
+    testWidgets(
+        'native Google two-step failure shows update message in '
+        '${locale.languageCode}', (tester) async {
+      await setAuthFailure(403, errorCode: 'TWO_FACTOR_REQUIRED');
+      final l10n = await pumpSignIn(tester, locale);
+      await openGoogleAndSubmit(tester, l10n);
+      expect(find.text(l10n.authTwoStepNeedsUpdate), findsOneWidget);
+    });
+
+    testWidgets(
+        'web Google result failure shows update message in '
+        '${locale.languageCode}', (tester) async {
+      await setAuthFailure(403, errorCode: 'TWO_FACTOR_REQUIRED');
+      final l10n = await pumpSignIn(tester, locale);
+      await submitWebGoogleResult(tester);
+      expect(find.text(l10n.authTwoStepNeedsUpdate), findsOneWidget);
+    });
+  }
+
+  for (final statusCode in [403, 401]) {
+    testWidgets('email $statusCode keeps the existing failure message',
+        (tester) async {
+      await setAuthFailure(statusCode);
+      final l10n = await pumpSignIn(tester, const Locale('en'));
+      await openEmailAndSubmit(tester, l10n);
+      expect(find.text(l10n.authEmailSignInFailed), findsOneWidget);
+    });
+
+    testWidgets('native Google $statusCode keeps the existing failure message',
+        (tester) async {
+      await setAuthFailure(statusCode);
+      final l10n = await pumpSignIn(tester, const Locale('en'));
+      await openGoogleAndSubmit(tester, l10n);
+      expect(find.text(l10n.authGoogleSignInFailed), findsOneWidget);
+    });
+
+    testWidgets('web Google $statusCode keeps the existing failure message',
+        (tester) async {
+      await setAuthFailure(statusCode);
+      final l10n = await pumpSignIn(tester, const Locale('en'));
+      await submitWebGoogleResult(tester);
+      expect(find.text(l10n.authGoogleSignInFailed), findsOneWidget);
+    });
+  }
 }

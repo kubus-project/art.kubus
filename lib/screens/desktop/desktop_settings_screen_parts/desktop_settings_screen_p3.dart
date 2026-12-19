@@ -197,15 +197,8 @@ extension _DesktopSettingsScreenStatePart3 on _DesktopSettingsScreenState {
                       _toggleRequirePin(value);
                     },
                   ),
-                  const Divider(height: 32),
-                  _buildToggleSetting(
-                    l10n.settingsTwoFactorTitle,
-                    l10n.settingsTwoFactorSubtitle,
-                    _twoFactorAuth,
-                    onChanged: (value) =>
-                        _applyState(() => _twoFactorAuth = value),
-                  ),
-                  if (_hasPin) const Divider(height: 32),
+                  if (_hasPin && _biometricsSupported)
+                    const Divider(height: 32),
                   if (_hasPin && _biometricsSupported)
                     _buildToggleSetting(
                       l10n.settingsBiometricTileTitle,
@@ -217,12 +210,14 @@ extension _DesktopSettingsScreenStatePart3 on _DesktopSettingsScreenState {
                         _toggleBiometric(value);
                       },
                     )
-                  else if (_hasPin && !_biometricsSupported)
+                  else if (_hasPin && !_biometricsSupported) ...[
+                    const Divider(height: 32),
                     _buildSettingsRow(
                       l10n.settingsBiometricTileTitle,
                       l10n.settingsBiometricUnavailableToast,
                       Icons.fingerprint,
                     ),
+                  ],
                   if (_biometricAuth && _hasPin && _biometricsSupported) ...[
                     const Divider(height: 32),
                     _buildToggleSetting(
@@ -234,23 +229,7 @@ extension _DesktopSettingsScreenStatePart3 on _DesktopSettingsScreenState {
                     ),
                   ],
                   const Divider(height: 32),
-                  _buildToggleSetting(
-                    l10n.settingsSessionTimeoutTitle,
-                    l10n.settingsSessionTimeoutSubtitle,
-                    _sessionTimeout,
-                    onChanged: (value) =>
-                        _applyState(() => _sessionTimeout = value),
-                  ),
-                  const Divider(height: 32),
                   _buildAutoLockDropdown(),
-                  const Divider(height: 32),
-                  _buildToggleSetting(
-                    l10n.settingsLoginNotificationsTitle,
-                    l10n.settingsLoginNotificationsSubtitle,
-                    _loginNotifications,
-                    onChanged: (value) =>
-                        _applyState(() => _loginNotifications = value),
-                  ),
                   const Divider(height: 32),
                   _buildToggleSetting(
                     l10n.settingsPrivacyModeTileTitle,
@@ -758,71 +737,61 @@ extension _DesktopSettingsScreenStatePart3 on _DesktopSettingsScreenState {
   Widget _buildAutoLockDropdown() {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
+    final storedSeconds =
+        SettingsService.tryAutoLockSecondsForLabel(_autoLockTime);
+    final selectedStoredLabel = storedSeconds == null ? null : _autoLockTime;
     final options = <Map<String, dynamic>>[
       {
         'storedLabel': 'Immediately',
         'displayLabel': l10n.settingsAutoLockImmediately,
-        'seconds': -1
       },
       {
         'storedLabel': '10 seconds',
         'displayLabel': l10n.settingsAutoLock10Seconds,
-        'seconds': 10
       },
       {
         'storedLabel': '30 seconds',
         'displayLabel': l10n.settingsAutoLock30Seconds,
-        'seconds': 30
       },
       {
         'storedLabel': '1 minute',
         'displayLabel': l10n.settingsAutoLock1Minute,
-        'seconds': 60
       },
       {
         'storedLabel': '5 minutes',
         'displayLabel': l10n.settingsAutoLock5Minutes,
-        'seconds': 5 * 60
       },
       {
         'storedLabel': '15 minutes',
         'displayLabel': l10n.settingsAutoLock15Minutes,
-        'seconds': 15 * 60
       },
       {
         'storedLabel': '30 minutes',
         'displayLabel': l10n.settingsAutoLock30Minutes,
-        'seconds': 30 * 60
       },
       {
         'storedLabel': '1 hour',
         'displayLabel': l10n.settingsAutoLock1Hour,
-        'seconds': 60 * 60
       },
       {
         'storedLabel': '3 hours',
         'displayLabel': l10n.settingsAutoLock3Hours,
-        'seconds': 3 * 60 * 60
       },
       {
         'storedLabel': '6 hours',
         'displayLabel': l10n.settingsAutoLock6Hours,
-        'seconds': 6 * 60 * 60
       },
       {
         'storedLabel': '12 hours',
         'displayLabel': l10n.settingsAutoLock12Hours,
-        'seconds': 12 * 60 * 60
       },
       {
         'storedLabel': '1 day',
         'displayLabel': l10n.settingsAutoLock1Day,
-        'seconds': 24 * 60 * 60
       },
       {
         'storedLabel': 'Never',
         'displayLabel': l10n.settingsAutoLockNever,
-        'seconds': 0
       },
     ];
 
@@ -851,7 +820,7 @@ extension _DesktopSettingsScreenStatePart3 on _DesktopSettingsScreenState {
         color: scheme.onSurface.withValues(alpha: 0.5),
       ),
       trailing: DropdownButton<String>(
-        value: _autoLockTime,
+        value: selectedStoredLabel,
         underline: const SizedBox.shrink(),
         dropdownColor: scheme.surface,
         items: options
@@ -868,7 +837,8 @@ extension _DesktopSettingsScreenStatePart3 on _DesktopSettingsScreenState {
           final messenger = ScaffoldMessenger.of(context);
           final gate =
               Provider.of<SecurityGateProvider>(context, listen: false);
-          final nextSeconds = _autoLockSecondsFromLabel(value);
+          final nextSeconds = SettingsService.autoLockSecondsForLabel(value);
+          if (nextSeconds == null) return;
           final stored = await SettingsService.loadSettings();
           // Lengthening the lock or switching it off needs verification;
           // shortening it does not.

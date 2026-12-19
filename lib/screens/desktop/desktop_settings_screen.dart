@@ -94,13 +94,9 @@ class _DesktopSettingsScreenState extends State<DesktopSettingsScreen>
   bool _dataCollection = true;
   bool _personalizedAds = true;
   bool _locationTracking = true;
-  String _dataRetention = '1 Year';
 
   // Security settings state
-  bool _twoFactorAuth = false;
-  bool _sessionTimeout = true;
   String _autoLockTime = '5 minutes';
-  bool _loginNotifications = true;
   bool _requirePin = false;
   bool _biometricAuth = false;
   bool _biometricsDeclined = false;
@@ -113,14 +109,12 @@ class _DesktopSettingsScreenState extends State<DesktopSettingsScreen>
   bool _emailNotifications = true;
   bool _pushNotifications = true;
   bool _marketingEmails = false;
-  String _accountType = 'Standard';
   bool _publicProfile = true;
 
   // App settings state
   bool _skipOnboardingForReturningUsers = true;
 
   // Wallet settings state
-  String _networkSelection = 'Mainnet';
   bool _autoBackup = true;
   WalletBackupStatusSnapshot _walletBackupStatus =
       const WalletBackupStatusSnapshot.pending();

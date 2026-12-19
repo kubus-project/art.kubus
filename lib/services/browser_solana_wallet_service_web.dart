@@ -11,6 +11,7 @@ import 'package:solana/encoder.dart';
 import 'package:web/web.dart' as web;
 
 import 'browser_solana_wallet_service.dart';
+import 'external_wallet_chain_state.dart';
 
 BrowserSolanaWalletService createBrowserSolanaWalletService() =>
     _BrowserSolanaWalletServiceWeb();
@@ -20,6 +21,11 @@ class _BrowserSolanaWalletServiceWeb implements BrowserSolanaWalletService {
       <String, _BrowserWalletAdapter>{};
 
   _BrowserWalletAdapter? _activeWallet;
+
+  @override
+  ExternalWalletTransactionChainState get transactionChainState =>
+      _activeWallet?.transactionChainState ??
+      ExternalWalletTransactionChainState.otherChain;
 
   @override
   Future<List<BrowserSolanaWalletDefinition>>
@@ -120,18 +126,6 @@ class _BrowserSolanaWalletServiceWeb implements BrowserSolanaWalletService {
   }) async {
     final wallet = _requireActiveWallet();
     return wallet.signTransactionBase64(
-      transactionBase64: transactionBase64,
-      chainId: chainId,
-    );
-  }
-
-  @override
-  Future<String> signAndSendTransactionBase64({
-    required String transactionBase64,
-    required String chainId,
-  }) async {
-    final wallet = _requireActiveWallet();
-    return wallet.signAndSendTransactionBase64(
       transactionBase64: transactionBase64,
       chainId: chainId,
     );
@@ -278,6 +272,7 @@ abstract class _BrowserWalletAdapter {
   BrowserSolanaWalletDefinition get definition;
   String get dedupeKey;
   int get sortPriority;
+  ExternalWalletTransactionChainState get transactionChainState;
 
   Future<BrowserSolanaWalletConnectionResult> connect({
     required String chainId,
@@ -288,11 +283,6 @@ abstract class _BrowserWalletAdapter {
   Future<String> signMessageBase64(String messageBase64);
 
   Future<String> signTransactionBase64({
-    required String transactionBase64,
-    required String chainId,
-  });
-
-  Future<String> signAndSendTransactionBase64({
     required String transactionBase64,
     required String chainId,
   });
@@ -317,6 +307,10 @@ class _InjectedPhantomWalletAdapter implements _BrowserWalletAdapter {
 
   @override
   int get sortPriority => 0;
+
+  @override
+  ExternalWalletTransactionChainState get transactionChainState =>
+      ExternalWalletTransactionChainState.notReported;
 
   @override
   Future<BrowserSolanaWalletConnectionResult> connect({
@@ -386,28 +380,6 @@ class _InjectedPhantomWalletAdapter implements _BrowserWalletAdapter {
     return base64Encode(_coerceBytes(serialized));
   }
 
-  @override
-  Future<String> signAndSendTransactionBase64({
-    required String transactionBase64,
-    required String chainId,
-  }) async {
-    final request = _buildPhantomTransactionRequest(
-      method: 'signAndSendTransaction',
-      transactionBase64: transactionBase64,
-    );
-    final result = await _awaitPromise(
-      _provider.callMethodVarArgs<JSAny?>(
-        'request'.toJS,
-        <JSAny?>[request],
-      ),
-    );
-    final signature = _readSignatureString(result);
-    if (signature == null || signature.isEmpty) {
-      throw StateError('Phantom did not return a transaction signature.');
-    }
-    return signature;
-  }
-
   JSObject _buildPhantomTransactionRequest({
     required String method,
     required String transactionBase64,
@@ -429,17 +401,23 @@ class _WalletStandardBrowserWalletAdapter implements _BrowserWalletAdapter {
   _WalletStandardBrowserWalletAdapter._(this._wallet, this.definition);
 
   final JSObject _wallet;
-  JSObject? _connectedAccount;
+  String? _pickedAccountAddress;
+  JSObject? _connectResultAccount;
+  WalletStandardAccountSnapshot? _connectResultAccountSnapshot;
+  bool _hasSeenLiveAccountList = false;
 
   @override
   final BrowserSolanaWalletDefinition definition;
 
   static const String _standardConnect = 'standard:connect';
   static const String _standardDisconnect = 'standard:disconnect';
+  static const String _standardEvents = 'standard:events';
   static const String _solanaSignMessage = 'solana:signMessage';
   static const String _solanaSignTransaction = 'solana:signTransaction';
-  static const String _solanaSignAndSendTransaction =
-      'solana:signAndSendTransaction';
+
+  JSObject? _standardEventsFeature;
+  JSFunction? _walletChangeListener;
+  JSFunction? _unsubscribeWalletChange;
 
   static _WalletStandardBrowserWalletAdapter? tryCreate(JSObject wallet) {
     final name = _readString(wallet, 'name');
@@ -488,9 +466,27 @@ class _WalletStandardBrowserWalletAdapter implements _BrowserWalletAdapter {
   }
 
   @override
+  ExternalWalletTransactionChainState get transactionChainState {
+    final resolution = _accountResolution();
+    return resolution.use == WalletStandardAccountUse.none
+        ? ExternalWalletTransactionChainState.otherChain
+        : ExternalWalletTransactionChainState.devnet;
+  }
+
+  @override
   Future<BrowserSolanaWalletConnectionResult> connect({
     required String chainId,
   }) async {
+    final replacingConnection = _pickedAccountAddress != null;
+    _unsubscribeWalletChanges();
+    if (replacingConnection) _clearPickedAccount();
+    final walletChainId = walletStandardChainIdFromCaip2ChainId(chainId);
+    if (walletChainId == null) {
+      throw StateError(
+        '${definition.name} did not expose a compatible Solana account.',
+      );
+    }
+
     final connectFeature = _getFeatureObject(_wallet, _standardConnect);
     final connectResult = await _awaitPromise(
       connectFeature.callMethodVarArgs<JSAny?>(
@@ -501,18 +497,37 @@ class _WalletStandardBrowserWalletAdapter implements _BrowserWalletAdapter {
     final accounts = _extractWalletAccounts(connectResult);
     final connectedAccounts =
         accounts.isEmpty ? _extractWalletAccounts(_wallet) : accounts;
-    final account = _pickSolanaAccount(connectedAccounts, chainId: chainId);
+    final accountIndex = walletStandardAccountIndexForWalletChain(
+      connectedAccounts.map((account) => _readStringList(account, 'chains')),
+      walletChainId: walletChainId,
+    );
+    final account =
+        accountIndex == null ? null : connectedAccounts[accountIndex];
     if (account == null) {
       throw StateError(
         '${definition.name} did not expose a compatible Solana account.',
       );
     }
 
-    _connectedAccount = account;
     final address = _readString(account, 'address');
     if (address == null || address.isEmpty) {
       throw StateError('${definition.name} returned an empty wallet address.');
     }
+    _pickedAccountAddress = address;
+    _connectResultAccount = account;
+    _connectResultAccountSnapshot = WalletStandardAccountSnapshot(
+      address: address,
+      chains: _readStringList(account, 'chains'),
+    );
+    final resolution = _accountResolution();
+    _hasSeenLiveAccountList = resolution.hasSeenLiveAccount;
+    if (resolution.use == WalletStandardAccountUse.none) {
+      _clearPickedAccount();
+      throw StateError(
+        '${definition.name} did not expose a compatible Solana account.',
+      );
+    }
+    _subscribeToWalletChanges();
 
     return BrowserSolanaWalletConnectionResult(
       address: address,
@@ -522,9 +537,10 @@ class _WalletStandardBrowserWalletAdapter implements _BrowserWalletAdapter {
 
   @override
   Future<void> disconnect() async {
+    _unsubscribeWalletChanges();
+    _clearPickedAccount();
     final features = _getObjectProperty(_wallet, 'features');
     if (features == null || !_hasObjectFeature(features, _standardDisconnect)) {
-      _connectedAccount = null;
       return;
     }
 
@@ -535,12 +551,14 @@ class _WalletStandardBrowserWalletAdapter implements _BrowserWalletAdapter {
         const <JSAny?>[],
       ),
     );
-    _connectedAccount = null;
   }
 
   @override
   Future<String> signMessageBase64(String messageBase64) async {
-    final account = _requireConnectedAccount();
+    final account = _accountForSigning();
+    if (account == null) {
+      throw StateError('${definition.name} is not connected.');
+    }
     final feature = _getFeatureObject(_wallet, _solanaSignMessage);
     final messageBytes = base64Decode(messageBase64);
     final result = await _awaitPromise(
@@ -568,7 +586,15 @@ class _WalletStandardBrowserWalletAdapter implements _BrowserWalletAdapter {
     required String transactionBase64,
     required String chainId,
   }) async {
-    final account = _requireConnectedAccount();
+    final walletChainId = walletStandardChainIdFromCaip2ChainId(chainId);
+    if (walletChainId == null) {
+      throw StateError('Unsupported Wallet Standard Solana chain.');
+    }
+
+    final account = _accountForSigning();
+    if (account == null) {
+      throw StateError('${definition.name} is not connected.');
+    }
     final feature = _getFeatureObject(_wallet, _solanaSignTransaction);
     final transactionBytes = base64Decode(transactionBase64);
     final result = await _awaitPromise(
@@ -578,7 +604,7 @@ class _WalletStandardBrowserWalletAdapter implements _BrowserWalletAdapter {
           _createJsObject(<String, JSAny?>{
             'account': account,
             'transaction': transactionBytes.toJS,
-            'chain': chainId.toJS,
+            'chain': walletChainId.toJS,
           }),
         ],
       ),
@@ -593,42 +619,114 @@ class _WalletStandardBrowserWalletAdapter implements _BrowserWalletAdapter {
     return base64Encode(signedTransaction);
   }
 
-  @override
-  Future<String> signAndSendTransactionBase64({
-    required String transactionBase64,
-    required String chainId,
-  }) async {
-    final account = _requireConnectedAccount();
-    final feature = _getFeatureObject(_wallet, _solanaSignAndSendTransaction);
-    final transactionBytes = base64Decode(transactionBase64);
-    final result = await _awaitPromise(
-      feature.callMethodVarArgs<JSAny?>(
-        'signAndSendTransaction'.toJS,
-        <JSAny?>[
-          _createJsObject(<String, JSAny?>{
-            'account': account,
-            'transaction': transactionBytes.toJS,
-            'chain': chainId.toJS,
-          }),
-        ],
-      ),
-    );
-    final outputs = _coerceJsObjectList(result);
-    if (outputs.isEmpty) {
-      throw StateError(
-        '${definition.name} did not return a transaction signature.',
+  WalletStandardAccountResolution _accountResolution() {
+    final pickedAddress = _pickedAccountAddress;
+    final connectSnapshot = _connectResultAccountSnapshot;
+    if (pickedAddress == null || connectSnapshot == null) {
+      return WalletStandardAccountResolution(
+        use: WalletStandardAccountUse.none,
+        hasSeenLiveAccount: _hasSeenLiveAccountList,
       );
     }
-    final signature = _extractBytesProperty(outputs.first, 'signature');
-    return bs58.base58.encode(signature);
+
+    final snapshots = _extractWalletAccounts(_wallet).map((account) {
+      final address = _readString(account, 'address');
+      if (address == null || address.isEmpty) return null;
+      return WalletStandardAccountSnapshot(
+        address: address,
+        chains: _readStringList(account, 'chains'),
+      );
+    }).whereType<WalletStandardAccountSnapshot>();
+    final resolution = resolveWalletStandardAccount(
+      pickedAddress: pickedAddress,
+      connectResultAccount: connectSnapshot,
+      hasSeenLiveAccount: _hasSeenLiveAccountList,
+      currentAccounts: snapshots,
+    );
+    // Remember live-list evidence only; a read never clears or replaces the
+    // picked connection. Any published list ends connect-result fallback.
+    if (resolution.hasSeenLiveAccount) {
+      _hasSeenLiveAccountList = true;
+    }
+    return resolution;
   }
 
-  JSObject _requireConnectedAccount() {
-    final account = _connectedAccount;
-    if (account == null) {
-      throw StateError('${definition.name} is not connected.');
+  JSObject? _accountForSigning() {
+    final pickedAddress = _pickedAccountAddress;
+    final connectResultAccount = _connectResultAccount;
+    final connectSnapshot = _connectResultAccountSnapshot;
+    if (pickedAddress == null ||
+        connectResultAccount == null ||
+        connectSnapshot == null) {
+      return null;
     }
-    return account;
+
+    final liveAccounts = _extractWalletAccounts(_wallet);
+    final accountsBySnapshot = <WalletStandardAccountSnapshot, JSObject>{};
+    for (final account in liveAccounts) {
+      final address = _readString(account, 'address');
+      if (address == null || address.isEmpty) continue;
+      accountsBySnapshot[WalletStandardAccountSnapshot(
+        address: address,
+        chains: _readStringList(account, 'chains'),
+      )] = account;
+    }
+    final resolution = resolveWalletStandardAccount(
+      pickedAddress: pickedAddress,
+      connectResultAccount: connectSnapshot,
+      hasSeenLiveAccount: _hasSeenLiveAccountList,
+      currentAccounts: accountsBySnapshot.keys,
+    );
+    _hasSeenLiveAccountList = resolution.hasSeenLiveAccount;
+    switch (resolution.use) {
+      case WalletStandardAccountUse.connectResult:
+        return connectResultAccount;
+      case WalletStandardAccountUse.liveAccount:
+        final snapshot = resolution.account;
+        return snapshot == null ? null : accountsBySnapshot[snapshot];
+      case WalletStandardAccountUse.none:
+        return null;
+    }
+  }
+
+  void _clearPickedAccount() {
+    _pickedAccountAddress = null;
+    _connectResultAccount = null;
+    _connectResultAccountSnapshot = null;
+    _hasSeenLiveAccountList = false;
+  }
+
+  void _subscribeToWalletChanges() {
+    final features = _getObjectProperty(_wallet, 'features');
+    final events =
+        features == null ? null : _getObjectProperty(features, _standardEvents);
+    if (events == null || !_hasFunction(events, 'on')) return;
+
+    final listener = ((JSAny? _) {
+      _accountResolution();
+    }).toJS;
+    final unsubscribe = events.callMethodVarArgs<JSAny?>(
+      'on'.toJS,
+      <JSAny?>['change'.toJS, listener],
+    );
+    _standardEventsFeature = events;
+    _walletChangeListener = listener;
+    _unsubscribeWalletChange = unsubscribe is JSFunction ? unsubscribe : null;
+  }
+
+  void _unsubscribeWalletChanges() {
+    final events = _standardEventsFeature;
+    final unsubscribe = _unsubscribeWalletChange;
+    final listener = _walletChangeListener;
+    _standardEventsFeature = null;
+    _walletChangeListener = null;
+    _unsubscribeWalletChange = null;
+    if (events == null || unsubscribe == null || listener == null) return;
+    try {
+      unsubscribe.callAsFunction(events);
+    } catch (_) {
+      // Wallet Standard event cleanup must not prevent a new connection.
+    }
   }
 }
 
@@ -706,24 +804,6 @@ List<JSObject> _extractWalletAccounts(JSAny? source) {
   return accounts.toDart.whereType<JSObject>().toList(growable: false);
 }
 
-JSObject? _pickSolanaAccount(
-  List<JSObject> accounts, {
-  required String chainId,
-}) {
-  JSObject? fallback;
-  for (final account in accounts) {
-    final chains = _readStringList(account, 'chains');
-    if (chains.contains(chainId)) {
-      return account;
-    }
-    if (fallback == null &&
-        chains.any((candidate) => candidate.startsWith('solana:'))) {
-      fallback = account;
-    }
-  }
-  return fallback;
-}
-
 String? _readProviderAddress(JSObject provider) {
   final publicKey = provider.getProperty<JSAny?>('publicKey'.toJS);
   return _stringifyPublicKey(publicKey);
@@ -795,19 +875,4 @@ Uint8List _coerceBytes(JSAny? value) {
     );
   }
   throw StateError('Expected byte array from browser wallet.');
-}
-
-String? _readSignatureString(JSAny? value) {
-  if (value is JSString) {
-    return value.toDart;
-  }
-  if (value is JSObject) {
-    for (final key in const <String>['signature', 'hash', 'txid', 'result']) {
-      final nested = value.getProperty<JSAny?>(key.toJS);
-      if (nested is JSString && nested.toDart.isNotEmpty) {
-        return nested.toDart;
-      }
-    }
-  }
-  return null;
 }

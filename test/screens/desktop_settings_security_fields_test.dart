@@ -170,12 +170,15 @@ void main() {
   });
 
   Future<void> pumpSettings(
-      WidgetTester tester, SecurityGateProvider gate) async {
+    WidgetTester tester,
+    SecurityGateProvider gate, {
+    Locale locale = const Locale('en'),
+  }) async {
     tester.view.devicePixelRatio = 1.0;
     await tester.binding.setSurfaceSize(const Size(1600, 1200));
     addTearDown(() async => tester.binding.setSurfaceSize(null));
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(_app(gate));
+    await tester.pumpWidget(_app(gate, locale: locale));
     await tester.pump();
     await tester.pump(const Duration(seconds: 2));
     await _openSecurity(tester);
@@ -256,7 +259,29 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(menuEntry(strings.settingsSecuritySettingsTileTitle));
       await tester.pumpAndSettle();
-      expect(_switchFor(strings.settingsTwoFactorTitle), findsOneWidget);
+      final removedSecurityLabels = locale.languageCode == 'sl'
+          ? const [
+              'Vrsta ra\u010duna',
+              'Simulacija vlog',
+              'Dvostopenjska avtentikacija',
+              '\u010casovna omejitev seje',
+              'Obvestila o prijavi',
+              'Hramba podatkov',
+            ]
+          : const [
+              'Account type',
+              'Role simulation',
+              'Two-factor authentication',
+              'Session timeout',
+              'Login notifications',
+              'Data retention',
+            ];
+      for (final label in removedSecurityLabels) {
+        expect(find.text(label), findsNothing, reason: '$label was removed');
+      }
+      expect(find.text('Premium'), findsNothing);
+      expect(find.text('Enterprise'), findsNothing);
+      expect(find.text(strings.settingsAutoLockTimeTitle), findsOneWidget);
       expect(tester.widget<PopupMenuButton<int>>(menu).initialValue, 3);
       expect(
         find.descendant(
@@ -278,7 +303,7 @@ void main() {
       );
       await tester.tap(find.text(strings.commonCancel));
       await tester.pumpAndSettle();
-      expect(_switchFor(strings.settingsTwoFactorTitle), findsOneWidget);
+      expect(find.text(removedSecurityLabels[2]), findsNothing);
       expect(tester.widget<PopupMenuButton<int>>(menu).initialValue, 3);
       expect(profile.heldProfile?.id, profileId);
 
@@ -309,13 +334,52 @@ void main() {
       await prefs.setBool('requirePin', false);
     });
 
-    await tester.tap(_switchFor(l10n.settingsTwoFactorTitle));
+    await tester.tap(_switchFor(l10n.settingsPrivacyModeTileTitle));
     await tester.pump(const Duration(milliseconds: 300));
 
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getBool('requirePin'), isFalse,
         reason: 'the stale screen must not restore its own requirePin');
     expect(prefs.getBool('biometricAuth'), isTrue);
+  });
+
+  for (final locale in const [Locale('en'), Locale('sl')]) {
+    testWidgets('login notice control is absent in $locale', (tester) async {
+      await pumpSettings(tester, _RefusingGate(), locale: locale);
+
+      await tester
+          .tap(find.byKey(const ValueKey('desktop_settings_sidebar_item_2')));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(
+        find.text(locale.languageCode == 'sl'
+            ? 'Obvestila o prijavi'
+            : 'Login notifications'),
+        findsNothing,
+      );
+      await tester
+          .tap(find.byKey(const ValueKey('desktop_settings_sidebar_item_4')));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(
+        find.text(
+            locale.languageCode == 'sl' ? 'Hramba podatkov' : 'Data retention'),
+        findsNothing,
+      );
+    });
+  }
+
+  testWidgets('the existing auto-lock dropdown still writes seconds',
+      (tester) async {
+    await pumpSettings(tester, _RefusingGate());
+
+    await tester.tap(find.byType(DropdownButton<String>).first);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text(l10n.settingsAutoLock1Minute).last);
+    await tester.pump(const Duration(milliseconds: 400));
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getInt('autoLockSeconds'), 60);
+    expect(prefs.getString('autoLockTime'), '1 minute');
   });
 
   testWidgets('auto-lock to Never is refused and leaves storage unchanged',

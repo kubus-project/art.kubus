@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -651,6 +651,16 @@ test('PR validation workflow wires the tiers without weakening the required chec
   assert.ok(controlAt > 0 && controlAt < mapStepAt, 'the browser harness positive control runs before the map test');
   assert.match(mapBrowser.slice(controlAt, mapStepAt), /test\/web\/basic_browser_smoke_test\.dart[\s\S]*All tests passed/);
   assert.match(mapBrowser.slice(controlAt, mapStepAt), /test\/widgets\/map\/glass\/kubus_map_platform_backdrop_mount_browser_test\.dart/);
+  // Browser-only account tests are skipped by the VM suite, so CI names each one and requires its own pass.
+  const accountAt = mapBrowser.indexOf('- name: Sign-in and wallet connection in Chrome');
+  assert.ok(accountAt > mapStepAt, 'the account browser tests run after the map test');
+  const accountStep = mapBrowser.slice(accountAt, mapBrowser.indexOf('- name: Spatial viewer page smoke in Chromium'));
+  assert.match(accountStep, /timeout-minutes:\s*10/);
+  for (const file of ['test/web/sign_in_web_google_auth_browser_test.dart', 'test/web/connectwallet_browser_wallet_ui_test.dart']) {
+    assert.ok(accountStep.includes(file), `${file} runs in Chrome`);
+    assert.ok(existsSync(resolve(repositoryRoot, file)), `${file} exists`);
+  }
+  assert.match(accountStep, /flutter test --platform chrome --reporter expanded --concurrency=1 "\$file"[\s\S]*grep -q "All tests passed"/);
   // The spatial viewer's browser proof and asset contract are wired into CI, not manual-only.
   assert.match(mapBrowser, /node scripts\/qa\/spatial_viewer_smoke\.mjs/);
   assert.match(mapBrowser, /flutter build web --release -t tool\/qa\/spatial_viewer_web_harness_main\.dart --output build\/spatial-harness/);
