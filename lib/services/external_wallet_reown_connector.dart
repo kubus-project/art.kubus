@@ -26,6 +26,10 @@ class _ReownModalConnector implements ExternalWalletModalConnector {
   BuildContext? _context;
   ReownAppKitModal? _subscribedModal;
   ExternalWalletModalCallbacks? _callbacks;
+  ReownAppKitModalSession? _lastObservedPackageSession;
+  ExternalWalletModalSession? _lastObservedSession;
+  bool _lastModalOpen = false;
+  bool _lastModalConnected = false;
 
   @override
   bool get isConnected => _modal?.isConnected ?? false;
@@ -88,7 +92,13 @@ class _ReownModalConnector implements ExternalWalletModalConnector {
 
   void _subscribe(ReownAppKitModal modal) {
     if (identical(_subscribedModal, modal)) return;
+    _subscribedModal?.removeListener(_handleModalStateChanged);
     _subscribedModal = modal;
+    _lastObservedPackageSession = modal.session;
+    _lastObservedSession = currentSession();
+    _lastModalOpen = modal.isOpen;
+    _lastModalConnected = modal.isConnected;
+    modal.addListener(_handleModalStateChanged);
     modal.onModalConnect.subscribe(_handleModalConnect);
     modal.onModalUpdate.subscribe(_handleModalConnect);
     modal.onModalDisconnect.subscribe(_handleModalDisconnect);
@@ -97,11 +107,67 @@ class _ReownModalConnector implements ExternalWalletModalConnector {
   }
 
   void _handleModalConnect(ModalConnect? event) {
+    _observeModalState();
     _callbacks?.onConnectOrUpdate();
   }
 
   void _handleModalDisconnect(ModalDisconnect? event) {
-    _callbacks?.onDisconnect(event?.topic, _modal?.isConnected ?? false);
+    // Reown computes event.topic at delayed delivery time. It can therefore
+    // identify a replacement session, so the signer must not use it to
+    // attribute the disconnect.
+    _callbacks?.onDisconnect();
+  }
+
+  void _handleModalStateChanged() {
+    _observeModalState();
+  }
+
+  void _observeModalState() {
+    final modal = _subscribedModal;
+    if (modal == null || !identical(modal, _modal)) return;
+
+    final packageSession = modal.session;
+    final session = currentSession();
+    final previousPackageSession = _lastObservedPackageSession;
+    final previousSession = _lastObservedSession;
+    final sessionEnded = previousPackageSession != null &&
+        (packageSession == null || (_lastModalConnected && !modal.isConnected));
+    final sessionReplaced = previousPackageSession != null &&
+        packageSession != null &&
+        previousSession != null &&
+        session != null &&
+        !_sameConnection(
+            previousPackageSession, previousSession, packageSession, session);
+    final modalClosedWithoutSession =
+        _lastModalOpen && !modal.isOpen && packageSession == null;
+
+    _lastObservedPackageSession = packageSession;
+    _lastObservedSession = session;
+    _lastModalOpen = modal.isOpen;
+    _lastModalConnected = modal.isConnected;
+
+    if (sessionEnded || sessionReplaced) {
+      _callbacks?.onSessionEnded();
+    }
+    if (modalClosedWithoutSession) {
+      _callbacks?.onModalClosed();
+    }
+  }
+
+  bool _sameConnection(
+    ReownAppKitModalSession previousPackageSession,
+    ExternalWalletModalSession previous,
+    ReownAppKitModalSession packageSession,
+    ExternalWalletModalSession current,
+  ) {
+    final sameIdentity = previous.sessionIdentity == current.sessionIdentity &&
+        previous.address == current.address;
+    if (identical(previousPackageSession, packageSession)) {
+      return sameIdentity;
+    }
+    // Reown copies package session objects for ordinary updates. A matching
+    // (topic-or-service, address) tuple keeps those updates in one connection.
+    return sameIdentity;
   }
 
   void _handleSessionExpire(SessionExpire? event) {
