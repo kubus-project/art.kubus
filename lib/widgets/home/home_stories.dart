@@ -310,7 +310,7 @@ class HomeFollow extends StatelessWidget {
           else if (!snapshot.hasData)
             HomeMessage(l10n.commonLoading)
           else if (rows.isEmpty)
-            HomeMessage(l10n.homeBoardFind, action: explore),
+            HomeMessage(l10n.homeFollowGuest, action: explore),
         ];
         final link = people.isNotEmpty
             ? HomeLink(l10n.homeBoardFind, more, icon: KubusGlyph.add)
