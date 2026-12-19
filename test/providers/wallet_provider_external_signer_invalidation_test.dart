@@ -5,8 +5,10 @@ import 'package:art_kubus/services/browser_solana_wallet_service.dart';
 import 'package:art_kubus/services/external_wallet_chain_state.dart';
 import 'package:art_kubus/services/external_wallet_modal_connector.dart';
 import 'package:art_kubus/services/external_wallet_signer_service.dart';
-import 'package:flutter/widgets.dart';
+import 'package:art_kubus/services/encrypted_wallet_backup_service.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/external_wallet_signer_matchers.dart';
 
@@ -63,8 +65,12 @@ class _SessionModalConnector extends ChangeNotifier
   bool _isObserving = false;
   bool clearOnNextInitialize = false;
   int initializeCalls = 0;
+  int modalBuilds = 0;
+  int sessionEndedCallbackCalls = 0;
   int openModalCalls = 0;
   String? lastDisconnectEventTopic;
+  bool handleEnvelope = false;
+  BuildContext? _initializedContext;
 
   @override
   bool get isConnected => connected;
@@ -73,21 +79,30 @@ class _SessionModalConnector extends ChangeNotifier
   bool get hasWalletSession => connected;
 
   @override
+  BuildContext? get initializedContext => _initializedContext;
+
+  @override
   Future<void> initialize(
     BuildContext context,
     ExternalWalletModalCallbacks callbacks,
   ) async {
     initializeCalls++;
-    if (clearOnNextInitialize) {
-      connected = false;
-      clearOnNextInitialize = false;
+    final storedContext = _initializedContext;
+    if (storedContext == null || !storedContext.mounted) {
+      modalBuilds++;
+      _initializedContext = context;
     }
     this.callbacks = callbacks;
+    _lastObservedSession = currentSession();
     if (!_isObserving) {
       addListener(_observeSession);
       _isObserving = true;
     }
-    _lastObservedSession = currentSession();
+    if (clearOnNextInitialize) {
+      connected = false;
+      clearOnNextInitialize = false;
+      notifyListeners();
+    }
   }
 
   @override
@@ -124,6 +139,7 @@ class _SessionModalConnector extends ChangeNotifier
         (current == null ||
             previous.address != current.address ||
             previous.sessionIdentity != current.sessionIdentity)) {
+      sessionEndedCallbackCalls++;
       callbacks?.onSessionEnded();
     }
     _lastObservedSession = current;
@@ -146,7 +162,7 @@ class _SessionModalConnector extends ChangeNotifier
   }
 
   @override
-  Future<bool> dispatchEnvelope(String uri) async => false;
+  Future<bool> dispatchEnvelope(String uri) async => handleEnvelope;
 
   @override
   String? solanaChainId() => 'solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1';
@@ -164,9 +180,48 @@ class _SessionModalConnector extends ChangeNotifier
       <String, String>{'signature': 'signature'};
 }
 
+class _PausedIdentityProvider extends WalletProvider {
+  _PausedIdentityProvider() : super(deferInit: true);
+
+  final Completer<void> identityReady = Completer<void>();
+  final Completer<void> resumeBinding = Completer<void>();
+
+  @override
+  Future<EncryptedWalletBackupDefinition?> refreshEncryptedWalletBackupStatus({
+    String? walletAddress,
+    bool notify = true,
+  }) async =>
+      null;
+
+  @override
+  Future<void> setReadOnlyWalletIdentity(
+    String address, {
+    bool persist = true,
+    bool loadData = true,
+    bool syncBackend = false,
+    int? expectedAuthEpoch,
+  }) async {
+    await super.setReadOnlyWalletIdentity(
+      address,
+      persist: persist,
+      // The race concerns the identity commit. Avoid unrelated wallet and
+      // backend reads so the test pauses at the binding boundary itself.
+      loadData: false,
+      syncBackend: syncBackend,
+      expectedAuthEpoch: expectedAuthEpoch,
+    );
+    if (!identityReady.isCompleted) identityReady.complete();
+    await resumeBinding.future;
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final signer = ExternalWalletSignerService.instance;
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
 
   tearDown(() {
     signer.resetBrowserWalletService();
@@ -295,23 +350,14 @@ void main() {
     final modal = _SessionModalConnector();
     signer.replaceModalConnectorForTesting(modal);
     late BuildContext firstContext;
-    late BuildContext secondContext;
     await tester.pumpWidget(
-      Column(
-        children: [
-          Builder(
-            builder: (value) {
-              firstContext = value;
-              return const SizedBox.shrink();
-            },
-          ),
-          Builder(
-            builder: (value) {
-              secondContext = value;
-              return const SizedBox.shrink();
-            },
-          ),
-        ],
+      MaterialApp(
+        home: Builder(
+          builder: (value) {
+            firstContext = value;
+            return const SizedBox.shrink();
+          },
+        ),
       ),
     );
     await signer.initialize(firstContext);
@@ -327,6 +373,18 @@ void main() {
     var listenerCalls = 0;
     provider.addListener(() => listenerCalls++);
 
+    await tester.pumpWidget(const SizedBox.shrink());
+    late BuildContext secondContext;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (value) {
+            secondContext = value;
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
+    );
     modal.clearOnNextInitialize = true;
     await signer.initialize(secondContext);
 
@@ -335,5 +393,136 @@ void main() {
     expect(provider.externalSignerAddress, isNull);
     expect(provider.externalWalletConnected, isFalse);
     expect(listenerCalls, 1);
+    expect(modal.sessionEndedCallbackCalls, 1);
+    expect(modal.modalBuilds, 2);
+  });
+
+  testWidgets(
+      'connect binding rejects a session that ends during identity load',
+      (tester) async {
+    final modal = _SessionModalConnector();
+    signer.replaceModalConnectorForTesting(modal);
+    late BuildContext context;
+    await tester.pumpWidget(
+      Builder(
+        builder: (value) {
+          context = value;
+          return const SizedBox.shrink();
+        },
+      ),
+    );
+
+    final provider = _PausedIdentityProvider();
+    addTearDown(provider.dispose);
+    var listenerCalls = 0;
+    provider.addListener(() => listenerCalls++);
+    final binding = provider.connectExternalWallet(
+      context,
+      preferBrowserWallet: false,
+      syncBackend: false,
+    );
+    await provider.identityReady.future;
+    expect(provider.currentWalletAddress, 'provider-wallet-address');
+    expect(provider.hasExternalSignerInvalidationListenerForTesting, isFalse);
+
+    final notificationsAtPause = listenerCalls;
+    final ended = modal.endSessionAndBroadcastDisconnect();
+    expect(signer.isConnected, isFalse);
+    expect(listenerCalls, notificationsAtPause);
+    await tester.pump(const Duration(milliseconds: 200));
+    provider.resumeBinding.complete();
+    await expectLater(binding, throwsA(externalWalletNotConnectedError));
+    await ended;
+
+    expect(provider.externalWalletConnected, isFalse);
+    expect(provider.externalSignerAddress, isNull);
+    expect(provider.hasExternalSignerInvalidationListenerForTesting, isFalse);
+    expect(signer.isConnected, isFalse);
+    expect(listenerCalls, notificationsAtPause);
+  });
+
+  testWidgets(
+      'failed old bind cannot disconnect a newer session after account replacement',
+      (tester) async {
+    final modal = _SessionModalConnector();
+    signer.replaceModalConnectorForTesting(modal);
+    late BuildContext context;
+    await tester.pumpWidget(
+      Builder(
+        builder: (value) {
+          context = value;
+          return const SizedBox.shrink();
+        },
+      ),
+    );
+
+    final provider = _PausedIdentityProvider();
+    addTearDown(provider.dispose);
+    var listenerCalls = 0;
+    provider.addListener(() => listenerCalls++);
+    final binding = provider.connectExternalWallet(
+      context,
+      preferBrowserWallet: false,
+      syncBackend: false,
+    );
+    await provider.identityReady.future;
+
+    modal.updateSession(address: 'replacement-wallet-address');
+    expect(signer.connectedAddress, isNull);
+    expect(signer.isConnected, isFalse);
+    final newer = await signer.connect(context, preferBrowserWallet: false);
+    expect(newer.address, 'replacement-wallet-address');
+    expect(signer.isConnected, isTrue);
+
+    provider.resumeBinding.complete();
+    await expectLater(binding, throwsA(externalWalletNotConnectedError));
+    expect(provider.externalWalletConnected, isFalse);
+    expect(provider.externalSignerAddress, isNull);
+    expect(provider.hasExternalSignerInvalidationListenerForTesting, isFalse);
+    expect(signer.connectedAddress, 'replacement-wallet-address');
+    expect(signer.isConnected, isTrue);
+    expect(listenerCalls, 1);
+  });
+
+  testWidgets(
+      'wallet return binding rejects a session ended during identity load',
+      (tester) async {
+    final modal = _SessionModalConnector()..handleEnvelope = true;
+    signer.replaceModalConnectorForTesting(modal);
+    late BuildContext context;
+    await tester.pumpWidget(
+      Builder(
+        builder: (value) {
+          context = value;
+          return const SizedBox.shrink();
+        },
+      ),
+    );
+    await signer.initialize(context);
+
+    final provider = _PausedIdentityProvider();
+    addTearDown(provider.dispose);
+    var listenerCalls = 0;
+    provider.addListener(() => listenerCalls++);
+    final returned = provider.dispatchExternalWalletReturn(
+      Uri.parse('artkubus://walletconnect?result=connected'),
+    );
+    await provider.identityReady.future;
+    final notificationsAtPause = listenerCalls;
+
+    final ended = modal.endSessionAndBroadcastDisconnect();
+    expect(signer.isConnected, isFalse);
+    expect(listenerCalls, notificationsAtPause);
+    await tester.pump(const Duration(milliseconds: 200));
+    provider.resumeBinding.complete();
+    await expectLater(returned, throwsA(externalWalletNotConnectedError));
+    await ended;
+
+    expect(provider.externalWalletConnected, isFalse);
+    expect(provider.externalSignerAddress, isNull);
+    expect(provider.hasExternalSignerInvalidationListenerForTesting, isFalse);
+    expect(signer.isConnected, isFalse);
+    expect(notificationsAtPause, greaterThan(0));
+    expect(listenerCalls, notificationsAtPause);
   });
 }

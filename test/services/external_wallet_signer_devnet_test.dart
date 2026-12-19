@@ -5,7 +5,7 @@ import 'package:art_kubus/services/external_wallet_chain_state.dart';
 import 'package:art_kubus/services/external_wallet_modal_connector.dart';
 import 'package:art_kubus/services/external_wallet_signer_service.dart';
 import 'package:art_kubus/config/api_keys.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/external_wallet_signer_matchers.dart';
@@ -38,8 +38,6 @@ class _ModalConnector extends ChangeNotifier
   final List<String> requests = <String>[];
   final List<String?> requestedChainIds = <String?>[];
   ExternalWalletModalCallbacks? callbacks;
-  final List<ExternalWalletModalCallbacks> callbackHistory =
-      <ExternalWalletModalCallbacks>[];
   Object? _packageSessionObject = Object();
   Object? _lastObservedPackageSessionObject;
   ExternalWalletModalSession? _lastObservedSession;
@@ -52,8 +50,13 @@ class _ModalConnector extends ChangeNotifier
   bool closeImmediatelyWhenOpening = false;
   bool clearOnNextInitialize = false;
   int initializeCalls = 0;
+  int modalBuilds = 0;
+  int sessionEndedCallbackCalls = 0;
+  bool failNextInitialization = false;
+  StateError? _initializationFailure;
   int openModalCalls = 0;
   BuildContext? lastContext;
+  BuildContext? _initializedContext;
   Completer<void>? _openModalCompletion;
   String? lastDisconnectEventTopic;
   int disconnectSessionCalls = 0;
@@ -102,6 +105,7 @@ class _ModalConnector extends ChangeNotifier
     final modalClosed = _lastModalOpen && !modalOpen && current == null;
 
     if (sessionEnded || sessionReplaced) {
+      sessionEndedCallbackCalls++;
       callbacks?.onSessionEnded();
     }
     if (modalClosed) {
@@ -131,28 +135,44 @@ class _ModalConnector extends ChangeNotifier
   bool get hasWalletSession => _packageSessionObject != null;
 
   @override
+  BuildContext? get initializedContext => _initializedContext;
+
+  @override
   Future<void> initialize(
     BuildContext context,
     ExternalWalletModalCallbacks callbacks,
   ) async {
     initializeCalls++;
-    if (lastContext != null &&
-        !identical(lastContext, context) &&
-        clearOnNextInitialize) {
-      connected = false;
-      _packageSessionObject = null;
-      clearOnNextInitialize = false;
+    final failure = _initializationFailure;
+    if (failure != null) throw failure;
+
+    final storedContext = _initializedContext;
+    if (storedContext == null || !storedContext.mounted) {
+      modalBuilds++;
+      _initializedContext = context;
     }
     lastContext = context;
     this.callbacks = callbacks;
-    callbackHistory.add(callbacks);
+    _lastObservedPackageSessionObject = _packageSessionObject;
+    _lastObservedSession = currentSession();
+    _lastModalOpen = modalOpen;
     if (!_isObserving) {
       addListener(_observeSession);
       _isObserving = true;
     }
-    _lastObservedPackageSessionObject = _packageSessionObject;
-    _lastObservedSession = currentSession();
-    _lastModalOpen = modalOpen;
+    if (clearOnNextInitialize) {
+      connected = false;
+      _packageSessionObject = null;
+      clearOnNextInitialize = false;
+      notifyListeners();
+    }
+    if (failNextInitialization) {
+      failNextInitialization = false;
+      _initializationFailure = StateError(
+        'External wallet initialization failed; restart the app to retry.',
+      );
+      throw _initializationFailure!;
+    }
   }
 
   @override
@@ -1118,6 +1138,164 @@ void main() {
     expect(reown.openModalCalls, 1);
   });
 
+  testWidgets('three screen contexts share one root modal context',
+      (tester) async {
+    final reown = _ModalConnector(
+      approvedChainIds: <String>[_devnetChainId],
+      selectedChainId: _devnetChainId,
+    );
+    signer.replaceModalConnectorForTesting(reown);
+    late BuildContext firstContext;
+    late BuildContext secondContext;
+    late BuildContext thirdContext;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Column(
+          children: [
+            Builder(
+              builder: (value) {
+                firstContext = value;
+                return const SizedBox.shrink();
+              },
+            ),
+            Builder(
+              builder: (value) {
+                secondContext = value;
+                return const SizedBox.shrink();
+              },
+            ),
+            Builder(
+              builder: (value) {
+                thirdContext = value;
+                return const SizedBox.shrink();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final root = resolveExternalWalletRootContext(firstContext);
+    expect(identical(root, resolveExternalWalletRootContext(secondContext)),
+        isTrue);
+    expect(identical(root, resolveExternalWalletRootContext(thirdContext)),
+        isTrue);
+    await signer.connect(firstContext, preferBrowserWallet: false);
+    await signer.connect(secondContext, preferBrowserWallet: false);
+    await signer.connect(thirdContext, preferBrowserWallet: false);
+
+    expect(reown.initializeCalls, 1);
+    expect(reown.modalBuilds, 1);
+  });
+
+  testWidgets('failed modal init reuses the same failure without rebuilding',
+      (tester) async {
+    final reown = _ModalConnector(
+      approvedChainIds: <String>[_devnetChainId],
+      selectedChainId: _devnetChainId,
+    )
+      ..connected = false
+      .._packageSessionObject = null
+      ..failNextInitialization = true;
+    signer.replaceModalConnectorForTesting(reown);
+    late BuildContext context;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (value) {
+            context = value;
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
+    );
+
+    Object? firstFailure;
+    try {
+      await signer.initialize(context);
+    } catch (error) {
+      firstFailure = error;
+    }
+    expect(firstFailure, isA<StateError>());
+    expect((firstFailure as StateError).message,
+        'External wallet initialization failed; restart the app to retry.');
+
+    await expectLater(signer.initialize(context), throwsA(same(firstFailure)));
+    expect(reown.initializeCalls, 2);
+    expect(reown.modalBuilds, 1);
+  });
+
+  testWidgets('adopting a waiting connection notifies listeners once',
+      (tester) async {
+    final reown = _ModalConnector(
+      approvedChainIds: <String>[_devnetChainId],
+      selectedChainId: _devnetChainId,
+    )
+      ..connected = false
+      .._packageSessionObject = null;
+    signer.replaceModalConnectorForTesting(reown);
+    late BuildContext context;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (value) {
+            context = value;
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
+    );
+    await signer.initialize(context);
+
+    var listenerCalls = 0;
+    void countListener() => listenerCalls++;
+    signer.addListener(countListener);
+    addTearDown(() => signer.removeListener(countListener));
+
+    final connection = signer.connect(context, preferBrowserWallet: false);
+    await tester.pump();
+    reown.updateSession(nextAddress: 'adopted-wallet-address');
+
+    expect((await connection).address, 'adopted-wallet-address');
+    expect(signer.connectedAddress, 'adopted-wallet-address');
+    expect(listenerCalls, 1);
+  });
+
+  testWidgets('disconnect fails a pending connection with the shared error',
+      (tester) async {
+    final reown = _ModalConnector(
+      approvedChainIds: <String>[_devnetChainId],
+      selectedChainId: _devnetChainId,
+    )
+      ..connected = false
+      .._packageSessionObject = null;
+    signer.replaceModalConnectorForTesting(reown);
+    late BuildContext context;
+    await tester.pumpWidget(
+      Builder(
+        builder: (value) {
+          context = value;
+          return const SizedBox.shrink();
+        },
+      ),
+    );
+
+    final first = signer.connect(context, preferBrowserWallet: false);
+    await tester.pump();
+    final second = signer.connect(context, preferBrowserWallet: false);
+    expect(reown.openModalCalls, 1);
+    final firstOutcome = _captureOutcome(first);
+    final secondOutcome = _captureOutcome(second);
+
+    await signer.disconnect();
+
+    final firstError = await firstOutcome;
+    expect(firstError, externalWalletNotConnectedError);
+    expect(await secondOutcome, same(firstError));
+    expect(signer.connectedAddress, isNull);
+    reown.closeModalView();
+  });
+
   testWidgets('modal close fails every joined caller once without zone errors',
       (tester) async {
     final reown = _ModalConnector(
@@ -1229,36 +1407,46 @@ void main() {
       selectedChainId: _devnetChainId,
     );
     signer.replaceModalConnectorForTesting(reown);
-    late BuildContext firstContext;
-    late BuildContext secondContext;
+    late BuildContext firstRootContext;
+    late BuildContext secondRootContext;
     await tester.pumpWidget(
-      Column(
-        children: [
-          Builder(
-            builder: (value) {
-              firstContext = value;
-              return const SizedBox.shrink();
-            },
-          ),
-          Builder(
-            builder: (value) {
-              secondContext = value;
-              return const SizedBox.shrink();
-            },
-          ),
-        ],
+      MaterialApp(
+        key: const ValueKey<String>('first-root'),
+        home: Builder(
+          builder: (value) {
+            firstRootContext = value;
+            return const SizedBox.shrink();
+          },
+        ),
       ),
     );
-    await signer.initialize(firstContext);
+    await signer.initialize(firstRootContext);
     final oldCallbacks = reown.callbacks!;
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(reown.initializedContext!.mounted, isFalse);
+    await tester.pumpWidget(
+      MaterialApp(
+        key: const ValueKey<String>('second-root'),
+        home: Builder(
+          builder: (value) {
+            secondRootContext = value;
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
+    );
     reown.clearOnNextInitialize = true;
-    await signer.initialize(secondContext);
+    await signer.initialize(secondRootContext);
     expect(signer.connectedAddress, isNull);
     expect(signer.isConnected, isFalse);
+    expect(reown.modalBuilds, 2);
+    expect(reown.sessionEndedCallbackCalls, 1);
 
     reown.connected = false;
     reown._packageSessionObject = null;
-    final pending = signer.connect(secondContext, preferBrowserWallet: false);
+    final pending =
+        signer.connect(secondRootContext, preferBrowserWallet: false);
     await tester.pump();
     oldCallbacks.onError('late replaced modal error');
     reown.updateSession(nextAddress: 'new-attempt-address');
