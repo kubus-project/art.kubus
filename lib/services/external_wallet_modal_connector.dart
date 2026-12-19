@@ -58,6 +58,10 @@ abstract class ExternalWalletModalConnector {
   /// Whether the underlying modal reports an active connection.
   bool get isConnected;
 
+  /// Whether the package still holds a session, even if it has no usable
+  /// Solana address yet.
+  bool get hasWalletSession;
+
   /// Initializes the modal for [context]. Safe to call repeatedly; the
   /// implementation re-initializes only when the context changes.
   Future<void> initialize(
