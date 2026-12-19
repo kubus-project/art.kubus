@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:art_kubus/community/community_interactions.dart';
@@ -8,7 +9,9 @@ import 'package:art_kubus/providers/main_tab_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/community/post_detail_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/home/home_following_section.dart';
 import 'package:art_kubus/widgets/home/home_flow.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
@@ -31,21 +34,16 @@ class _Following extends HomeFollowingProvider {
       : super(followingEnabled: enabled);
   final HomeFollowingState<CommunityPost> _posts;
   final HomeFollowingState<FollowedInstitutionEventDto> _events;
-  int refreshes = 0;
 
   @override
   HomeFollowingState<CommunityPost> get posts => _posts;
 
   @override
   HomeFollowingState<FollowedInstitutionEventDto> get events => _events;
-
-  @override
-  Future<void> refresh() async => refreshes++;
 }
 
 class _People extends HomeStories {
-  _People(this._make, {super.wallet = 'fixture-wallet'})
-      : super(signedIn: true);
+  _People(this._make, {super.wallet = 'fixture-wallet', super.signedIn = true});
   final Future<HomePage<Map<String, dynamic>>> Function() _make;
   // Made on first read, so a failure is never reported before the chapter
   // listens to it.
@@ -77,6 +75,7 @@ CommunityPost _post(
   String? image,
   String? type,
   CommunityPost? original,
+  String? originalPostId,
 }) =>
     CommunityPost(
       id: id,
@@ -86,7 +85,7 @@ CommunityPost _post(
       imageUrl: image,
       postType: type,
       originalPost: original,
-      originalPostId: original?.id,
+      originalPostId: originalPostId ?? original?.id,
       timestamp: DateTime.utc(2026, 12, 9),
       likeCount: 3,
     );
@@ -105,6 +104,148 @@ HomeFollowingState<FollowedInstitutionEventDto> _eventsOf(String kind) =>
       'empty' => const HomeFollowingState(HomeFollowingStatus.empty),
       _ => HomeFollowingState(HomeFollowingStatus.ready, items: [_event]),
     };
+
+enum _PeopleRead { loading, failed, empty, some, emptyWithMore }
+
+enum _TestLayout { phone, desktop }
+
+class _PanelCase {
+  const _PanelCase(this.status, this.hasItems);
+
+  final HomeFollowingStatus status;
+  final bool hasItems;
+
+  String get label => '${status.name}-${hasItems ? 'items' : 'no-items'}';
+}
+
+class _PairwiseCandidate {
+  const _PairwiseCandidate(this.values, this.pairs);
+
+  final List<int> values;
+  final Set<String> pairs;
+}
+
+List<_PanelCase> _panelCases() => [
+      for (final status in HomeFollowingStatus.values)
+        for (final hasItems in switch (status) {
+          HomeFollowingStatus.loading ||
+          HomeFollowingStatus.ready ||
+          HomeFollowingStatus.failure =>
+            const [false, true],
+          _ => const [false],
+        })
+          _PanelCase(status, hasItems),
+    ];
+
+String _pairKey(int first, int firstValue, int second, int secondValue) =>
+    '$first:$firstValue:$second:$secondValue';
+
+List<List<int>> _pairwiseCases(List<int> axisLengths) {
+  final requiredPairs = <String>{};
+  for (var first = 0; first < axisLengths.length; first++) {
+    for (var second = first + 1; second < axisLengths.length; second++) {
+      for (var firstValue = 0; firstValue < axisLengths[first]; firstValue++) {
+        for (var secondValue = 0;
+            secondValue < axisLengths[second];
+            secondValue++) {
+          requiredPairs.add(_pairKey(first, firstValue, second, secondValue));
+        }
+      }
+    }
+  }
+
+  final candidates = <_PairwiseCandidate>[];
+  final prefix = <int>[];
+  void build(int axis) {
+    if (axis == axisLengths.length) {
+      final values = List<int>.unmodifiable(prefix);
+      final pairs = <String>{};
+      for (var first = 0; first < values.length; first++) {
+        for (var second = first + 1; second < values.length; second++) {
+          pairs.add(_pairKey(first, values[first], second, values[second]));
+        }
+      }
+      candidates.add(_PairwiseCandidate(values, pairs));
+      return;
+    }
+    for (var value = 0; value < axisLengths[axis]; value++) {
+      prefix.add(value);
+      build(axis + 1);
+      prefix.removeLast();
+    }
+  }
+
+  build(0);
+  final selected = <List<int>>[];
+  while (requiredPairs.isNotEmpty) {
+    var bestIndex = -1;
+    var bestScore = 0;
+    for (var index = 0; index < candidates.length; index++) {
+      final score =
+          candidates[index].pairs.where(requiredPairs.contains).length;
+      if (score > bestScore) {
+        bestIndex = index;
+        bestScore = score;
+      }
+    }
+    if (bestIndex < 0) {
+      throw StateError('The pairwise axes have an uncovered value pair.');
+    }
+    final chosen = candidates.removeAt(bestIndex);
+    selected.add(chosen.values);
+    requiredPairs.removeAll(chosen.pairs);
+  }
+  return selected;
+}
+
+enum _ExpectedCommunityControl {
+  none,
+  filledInvitation,
+  findMore,
+  all,
+  panelInvitation,
+}
+
+_ExpectedCommunityControl _expectedCommunityControl({
+  required _PeopleRead people,
+  required _PanelCase posts,
+  required _PanelCase events,
+  required bool followingEnabled,
+  required bool walletPresent,
+}) {
+  if (people == _PeopleRead.failed) {
+    if (!followingEnabled) return _ExpectedCommunityControl.none;
+    if (posts.status == HomeFollowingStatus.empty ||
+        events.status == HomeFollowingStatus.empty) {
+      return _ExpectedCommunityControl.panelInvitation;
+    }
+    return _ExpectedCommunityControl.none;
+  }
+  if (people == _PeopleRead.loading) {
+    return !walletPresent && posts.hasItems
+        ? _ExpectedCommunityControl.findMore
+        : _ExpectedCommunityControl.none;
+  }
+  final stairHasPeople =
+      people == _PeopleRead.some || (!walletPresent && posts.hasItems);
+  if (stairHasPeople) return _ExpectedCommunityControl.findMore;
+  if (people == _PeopleRead.emptyWithMore) return _ExpectedCommunityControl.all;
+  if (posts.hasItems || events.hasItems) {
+    return _ExpectedCommunityControl.findMore;
+  }
+  return _ExpectedCommunityControl.filledInvitation;
+}
+
+bool _expectedSectionDraws({
+  required bool followingEnabled,
+  required HomeFollowingStatus posts,
+  required HomeFollowingStatus events,
+}) =>
+    followingEnabled &&
+    (posts != HomeFollowingStatus.hidden &&
+            posts != HomeFollowingStatus.guest ||
+        events != HomeFollowingStatus.hidden &&
+            events != HomeFollowingStatus.guest);
 
 Widget _app(Widget child, HomeFollowingProvider? provider) => MultiProvider(
       providers: [
@@ -125,6 +266,15 @@ Widget _app(Widget child, HomeFollowingProvider? provider) => MultiProvider(
 AppLocalizations _l10n(WidgetTester tester, Type of) =>
     AppLocalizations.of(tester.element(find.byType(of)))!;
 
+List<HomeLink> _linksIn(Widget? widget) {
+  if (widget is HomeLink) return [widget];
+  if (widget is Padding) return _linksIn(widget.child);
+  if (widget is Column) {
+    return [for (final child in widget.children) ..._linksIn(child)];
+  }
+  return const [];
+}
+
 int _communityOpeners(WidgetTester tester, Type of) {
   final l = _l10n(tester, of);
   final chapterLink = tester.widget<HomeChapter>(find.byType(HomeChapter)).link;
@@ -133,7 +283,9 @@ int _communityOpeners(WidgetTester tester, Type of) {
           .evaluate()
           .length +
       find.text(l.homeBoardFind, findRichText: true).evaluate().length +
-      (chapterLink is HomeLink && chapterLink.label == l.mapFilterAll ? 1 : 0);
+      _linksIn(chapterLink)
+          .where((link) => link.label == l.mapFilterAll)
+          .length;
 }
 
 void main() {
@@ -169,65 +321,295 @@ void main() {
   });
 
   group('one way into Community per chapter', () {
-    // Table over the people read, the posts panel and the events panel.
-    // Each row: the number of widgets that open Community. A panel's empty
-    // message carries the link only when the chapter offers none of its own.
-    final cases = <(String, String, String, int)>[
-      // people read failed: only an empty panel can carry the one link.
-      ('failed', 'empty', 'hidden', 1),
-      ('failed', 'empty', 'empty', 1),
-      ('failed', 'empty', 'some', 1),
-      ('failed', 'some', 'empty', 1),
-      ('failed', 'some', 'hidden', 0),
-      ('failed', 'some', 'some', 0),
-      // The stair's All link is the one Community route when more rows exist.
-      ('more', 'empty', 'empty', 1),
-      // people read empty: the invitation (no panel items) or Find more.
-      ('empty', 'empty', 'hidden', 1),
-      ('empty', 'empty', 'empty', 1),
-      ('empty', 'some', 'hidden', 1),
-      ('empty', 'some', 'empty', 1),
-      ('empty', 'empty', 'some', 1),
-      ('empty', 'some', 'some', 1),
-      // people some: Find more beside the stair.
-      ('some', 'empty', 'hidden', 1),
-      ('some', 'empty', 'empty', 1),
-      ('some', 'some', 'empty', 1),
-      ('some', 'some', 'some', 1),
-      ('some', 'empty', 'some', 1),
-    ];
-    for (final (people, posts, events, expected) in cases) {
-      testWidgets('people $people, posts $posts, events $events: $expected',
-          (tester) async {
-        final provider = _Following(_postsOf(posts), _eventsOf(events));
-        addTearDown(provider.dispose);
-        final stories = _People(switch (people) {
-          'failed' => () => Future.error(StateError('people unavailable')),
-          'empty' => () => Future.value(_rows(0)),
-          'more' => () => Future.value(_rows(0, hasMore: true)),
-          _ => () => Future.value(_rows(2)),
-        });
-        await tester
-            .pumpWidget(_app(HomeFollow(stories, () {}, () {}), provider));
-        await tester.pumpAndSettle();
-        expect(_communityOpeners(tester, HomeFollow), expected);
-        if (people == 'more') {
-          final l = _l10n(tester, HomeFollow);
-          final link =
-              tester.widget<HomeChapter>(find.byType(HomeChapter)).link;
-          expect((link as HomeLink).label, l.mapFilterAll);
-          expect(find.text(l.homeExploreCommunity, findRichText: true),
-              findsNothing);
+    testWidgets('covers every pair of chapter and panel contract states',
+        (tester) async {
+      final panelCases = _panelCases();
+      final axes = [
+        _PeopleRead.values.length,
+        panelCases.length,
+        panelCases.length,
+        2, // Following feature flag.
+        2, // Wallet present or absent.
+        _TestLayout.values.length,
+      ];
+      final cases = _pairwiseCases(axes);
+      expect(cases.length, lessThan(200),
+          reason: 'complete pairwise coverage keeps this matrix bounded');
+      final providers = <_Following>[];
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        for (final provider in providers) {
+          provider.dispose();
         }
-        // The same state also never shows the sentence and entries together.
-        final l = _l10n(tester, HomeFollow);
-        final entriesBelow = posts == 'some' || events == 'some';
-        if (people == 'empty' && entriesBelow) {
-          expect(
-              find.text(l.homeFollowGuest, findRichText: true), findsNothing);
-        }
+        tester.view.reset();
       });
-    }
+
+      for (final (caseIndex, row) in cases.indexed) {
+        final people = _PeopleRead.values[row[0]];
+        final posts = panelCases[row[1]];
+        final events = panelCases[row[2]];
+        final followingEnabled = row[3] == 1;
+        final walletPresent = row[4] == 1;
+        final layout = _TestLayout.values[row[5]];
+        final postState = HomeFollowingState<CommunityPost>(
+          posts.status,
+          items: posts.hasItems ? [_post('matrix-post', 'Matrix post')] : [],
+        );
+        final eventState = HomeFollowingState<FollowedInstitutionEventDto>(
+          events.status,
+          items: events.hasItems ? [_event] : [],
+        );
+        final provider =
+            _Following(postState, eventState, enabled: followingEnabled);
+        providers.add(provider);
+        final stories = _People(
+          switch (people) {
+            _PeopleRead.loading => () =>
+                Completer<HomePage<Map<String, dynamic>>>().future,
+            _PeopleRead.failed => () =>
+                Future.error(StateError('people unavailable')),
+            _PeopleRead.empty => () => Future.value(_rows(0)),
+            _PeopleRead.some => () => Future.value(_rows(2)),
+            _PeopleRead.emptyWithMore => () =>
+                Future.value(_rows(0, hasMore: true)),
+          },
+          wallet: walletPresent ? 'fixture-wallet' : '',
+        );
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = layout == _TestLayout.phone
+            ? const Size(390, 844)
+            : const Size(1440, 1000);
+        await tester.pumpWidget(_app(
+            HomeFollow(stories, () {}, () {},
+                key: ValueKey('matrix-$caseIndex')),
+            provider));
+        await tester.pump();
+        await tester.pump();
+
+        final description =
+            'case $caseIndex: people=${people.name}, posts=${posts.label}, '
+            'events=${events.label}, following=$followingEnabled, '
+            'wallet=$walletPresent, layout=${layout.name}';
+        final l10n = _l10n(tester, HomeFollow);
+        final expectedControl = _expectedCommunityControl(
+          people: people,
+          posts: posts,
+          events: events,
+          followingEnabled: followingEnabled,
+          walletPresent: walletPresent,
+        );
+        expect(_communityOpeners(tester, HomeFollow),
+            expectedControl == _ExpectedCommunityControl.none ? 0 : 1,
+            reason: '$description: '
+                'HomeLinks=${tester.widgetList<HomeLink>(find.byType(HomeLink)).map((link) => link.label).join('|')}, '
+                'chapterLinks=${_linksIn(tester.widget<HomeChapter>(find.byType(HomeChapter)).link).map((link) => link.label).join('|')}');
+        final chapter = tester.widget<HomeChapter>(find.byType(HomeChapter));
+        final chapterLinks = _linksIn(chapter.link);
+        final chapterFindMore = chapterLinks
+            .where((link) => link.label == l10n.homeBoardFind)
+            .length;
+        final chapterAll = chapterLinks
+            .where((link) => link.label == l10n.mapFilterAll)
+            .length;
+        final exploreActions = tester
+            .widgetList<HomeMessage>(find.byType(HomeMessage))
+            .map((message) => message.action)
+            .whereType<HomeLink>()
+            .where((link) => link.label == l10n.homeExploreCommunity)
+            .toList();
+        expect(chapterFindMore,
+            expectedControl == _ExpectedCommunityControl.findMore ? 1 : 0,
+            reason: description);
+        expect(chapterAll,
+            expectedControl == _ExpectedCommunityControl.all ? 1 : 0,
+            reason: description);
+        expect(
+            exploreActions,
+            hasLength(switch (expectedControl) {
+              _ExpectedCommunityControl.filledInvitation ||
+              _ExpectedCommunityControl.panelInvitation =>
+                1,
+              _ => 0,
+            }),
+            reason: description);
+        if (expectedControl == _ExpectedCommunityControl.filledInvitation) {
+          expect(exploreActions.single.ink, isTrue, reason: description);
+        } else if (expectedControl ==
+            _ExpectedCommunityControl.panelInvitation) {
+          expect(exploreActions.single.ink, isFalse, reason: description);
+        }
+
+        final anyPanelItems = posts.hasItems || events.hasItems;
+        expect(
+          find.text(l10n.homeFollowGuest, findRichText: true),
+          expectedControl == _ExpectedCommunityControl.filledInvitation
+              ? findsOneWidget
+              : findsNothing,
+          reason: description,
+        );
+        if (anyPanelItems) {
+          expect(
+              find.text(l10n.homeFollowGuest, findRichText: true), findsNothing,
+              reason: '$description: no invitation above panel items');
+        }
+        if (people == _PeopleRead.failed) {
+          final error = find.ancestor(
+            of: find.text(l10n.commonSomethingWentWrong, findRichText: true),
+            matching: find.byType(HomeMessage),
+          );
+          expect(error, findsOneWidget, reason: description);
+          expect(tester.widget<HomeMessage>(error).retry, isNotNull,
+              reason: '$description: Retry answers the failed read');
+        }
+
+        final expectedPanelDraws = _expectedSectionDraws(
+          followingEnabled: followingEnabled,
+          posts: posts.status,
+          events: events.status,
+        );
+        expect(
+          HomeFollowingSection.drawsAnything(
+              enabled: followingEnabled, posts: postState, events: eventState),
+          expectedPanelDraws,
+          reason: description,
+        );
+        final section = find.byType(HomeFollowingSection);
+        expect(section, followingEnabled ? findsOneWidget : findsNothing,
+            reason: '$description: mounted exactly when the flag is on');
+        if (followingEnabled) {
+          final size = tester.getSize(section);
+          expect(size.height, expectedPanelDraws ? greaterThan(0) : 0,
+              reason: '$description: rendered section height');
+        }
+
+        final drawnLoadingPanels = followingEnabled
+            ? [posts.status, events.status]
+                .where((status) => status == HomeFollowingStatus.loading)
+                .length
+            : 0;
+        final expectedLoadingLines = drawnLoadingPanels +
+            (people == _PeopleRead.loading && drawnLoadingPanels == 0 ? 1 : 0);
+        expect(
+          find.text(l10n.commonLoading, findRichText: true),
+          findsNWidgets(expectedLoadingLines),
+          reason: '$description: one Loading line per drawn panel and no '
+              'chapter line while a panel loads',
+        );
+        if (people == _PeopleRead.loading &&
+            followingEnabled &&
+            posts.hasItems &&
+            !walletPresent) {
+          final chapterLink =
+              tester.widget<HomeChapter>(find.byType(HomeChapter)).link;
+          expect(_linksIn(chapterLink).single.label, l10n.homeBoardFind,
+              reason: '$description: walletless feed rows fill the stair');
+        }
+      }
+    });
+
+    testWidgets('a guest sees one filled invitation and no panels',
+        (tester) async {
+      final provider = _Following(_postsOf('some'), _eventsOf('some'));
+      addTearDown(provider.dispose);
+      await tester.pumpWidget(_app(
+          HomeFollow(_People(() => Future.value(_rows(0)), signedIn: false),
+              () {}, () {}),
+          provider));
+      await tester.pumpAndSettle();
+      final l10n = _l10n(tester, HomeFollow);
+      expect(_communityOpeners(tester, HomeFollow), 1);
+      expect(find.byType(HomeFollowingSection), findsNothing);
+      expect(
+          find.text(l10n.homeFollowGuest, findRichText: true), findsOneWidget);
+      final invitation = tester.widget<HomeLink>(find.byType(HomeLink));
+      expect(invitation.label, l10n.homeExploreCommunity);
+      expect(invitation.ink, isTrue);
+    });
+
+    testWidgets('failed people read invites only the first drawn empty panel',
+        (tester) async {
+      Future<void> check({
+        required HomeFollowingState<CommunityPost> posts,
+        required HomeFollowingState<FollowedInstitutionEventDto> events,
+      }) async {
+        final provider = _Following(posts, events);
+        await tester.pumpWidget(_app(
+            HomeFollow(
+                _People(() => Future.error(StateError('people unavailable'))),
+                () {},
+                () {}),
+            provider));
+        await tester.pumpAndSettle();
+        final l10n = _l10n(tester, HomeFollow);
+        final expectedEmptyPanel = posts.status == HomeFollowingStatus.empty
+            ? l10n.desktopCommunityEmptyFollowingTitle
+            : l10n.homeBoardNoEvents;
+        final emptyMessages = tester
+            .widgetList<HomeMessage>(find.byType(HomeMessage))
+            .where((message) => {
+                  l10n.desktopCommunityEmptyFollowingTitle,
+                  l10n.homeBoardNoEvents,
+                }.contains(message.text))
+            .toList();
+        expect(
+            emptyMessages,
+            hasLength((posts.status == HomeFollowingStatus.empty ? 1 : 0) +
+                (events.status == HomeFollowingStatus.empty ? 1 : 0)));
+        final firstEmpty = emptyMessages
+            .singleWhere((message) => message.text == expectedEmptyPanel);
+        expect(firstEmpty.action?.label, l10n.homeExploreCommunity);
+        expect(firstEmpty.action?.ink, isFalse);
+        expect(
+            emptyMessages
+                .where((message) => message.text != expectedEmptyPanel)
+                .every((message) => message.action == null),
+            isTrue);
+        provider.dispose();
+      }
+
+      await check(
+        posts: const HomeFollowingState(HomeFollowingStatus.empty),
+        events: const HomeFollowingState(HomeFollowingStatus.empty),
+      );
+      await check(
+        posts: const HomeFollowingState(HomeFollowingStatus.loading),
+        events: const HomeFollowingState(HomeFollowingStatus.empty),
+      );
+    });
+
+    testWidgets('Retry stands in the chapter despite walletless feed rows',
+        (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.reset);
+      final provider = _Following(
+        HomeFollowingState(HomeFollowingStatus.ready,
+            items: [_post('failed-people-post', 'A feed row')]),
+        const HomeFollowingState(HomeFollowingStatus.hidden),
+      );
+      addTearDown(provider.dispose);
+      await tester.pumpWidget(_app(
+        HomeFollow(
+          _People(() => Future.error(StateError('people unavailable')),
+              wallet: ''),
+          () {},
+          () {},
+        ),
+        provider,
+      ));
+      await tester.pumpAndSettle();
+
+      final l10n = _l10n(tester, HomeFollow);
+      expect(_communityOpeners(tester, HomeFollow), 0);
+      expect(find.text(l10n.homeBoardFind, findRichText: true), findsNothing);
+      expect(find.text(l10n.homeExploreCommunity, findRichText: true),
+          findsNothing);
+      final retry = find.ancestor(
+        of: find.text(l10n.commonSomethingWentWrong, findRichText: true),
+        matching: find.byType(HomeMessage),
+      );
+      expect(tester.widget<HomeMessage>(retry).retry, isNotNull);
+    });
 
     testWidgets('people still loading: no link yet and one Loading per panel',
         (tester) async {
@@ -313,56 +695,40 @@ void main() {
     });
   });
 
-  group('HomeFollowingSection.drawsAnything', () {
-    const guest = HomeFollowingState<Never>(HomeFollowingStatus.guest);
-    const hidden = HomeFollowingState<Never>(HomeFollowingStatus.hidden);
-    const loading = HomeFollowingState<Never>(HomeFollowingStatus.loading);
-    const empty = HomeFollowingState<Never>(HomeFollowingStatus.empty);
-    const failure = HomeFollowingState<Never>(HomeFollowingStatus.failure);
-    final table = <(
-      String,
-      bool,
-      HomeFollowingState<Never>,
-      HomeFollowingState<Never>,
-      bool
-    )>[
-      ('flag off', false, loading, loading, false),
-      ('both guest', true, guest, guest, false),
-      ('both hidden', true, hidden, hidden, false),
-      ('guest and hidden', true, guest, hidden, false),
-      ('posts loading, events hidden', true, loading, hidden, true),
-      ('posts guest, events empty', true, guest, empty, true),
-      ('posts failure, events guest', true, failure, guest, true),
-      ('both empty', true, empty, empty, true),
-    ];
-    for (final (name, enabled, posts, events, draws) in table) {
-      test(name, () {
-        expect(
-            HomeFollowingSection.drawsAnything(
-                enabled: enabled, posts: posts, events: events),
-            draws);
-      });
-    }
-
-    testWidgets('a section that draws nothing stays mounted without a gap',
+  group('rendered no-gap contract', () {
+    testWidgets('a zero-height section adds no gap between chapter content',
         (tester) async {
-      const guestState = HomeFollowingState<Never>(HomeFollowingStatus.guest);
-      final provider = _Following(guestState, guestState);
-      addTearDown(provider.dispose);
-      await tester.pumpWidget(_app(
-          HomeFollow(
-              _People(() => Future.value(_rows(2)), wallet: ''), () {}, () {}),
-          provider));
-      await tester.pumpAndSettle();
-      expect(find.byType(HomeFollowingSection), findsOneWidget);
-      final chapterColumn = tester.widget<Column>(find
-          .ancestor(
-              of: find.byType(HomeFollowingSection),
-              matching: find.byType(Column))
-          .first);
-      expect(chapterColumn.children, hasLength(2));
-      expect(chapterColumn.children.first, isA<HomeFollowingSection>());
-      expect(chapterColumn.children.last, isA<HomeMessage>());
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.reset);
+
+      Future<double> headingToNoticeDistance(bool enabled) async {
+        const guestState = HomeFollowingState<Never>(HomeFollowingStatus.guest);
+        final provider = _Following(guestState, guestState, enabled: enabled);
+        final stories = _People(() => Future.value(_rows(2)), wallet: '');
+        await tester
+            .pumpWidget(_app(HomeFollow(stories, () {}, () {}), provider));
+        await tester.pumpAndSettle();
+        final l10n = _l10n(tester, HomeFollow);
+        final word = tester.getRect(find.byType(KubusSquareTitle).first);
+        final notice = find.ancestor(
+          of: find.text(l10n.homeFollowsPartialNotice, findRichText: true),
+          matching: find.byType(HomeMessage),
+        );
+        final distance = tester.getTopLeft(notice).dy - word.bottom;
+        if (enabled) {
+          expect(tester.getSize(find.byType(HomeFollowingSection)).height, 0);
+        } else {
+          expect(find.byType(HomeFollowingSection), findsNothing);
+        }
+        await tester.pumpWidget(const SizedBox.shrink());
+        provider.dispose();
+        return distance;
+      }
+
+      final withEmptySection = await headingToNoticeDistance(true);
+      final withoutSection = await headingToNoticeDistance(false);
+      expect(withEmptySection, closeTo(withoutSection, .001));
     });
   });
 
@@ -437,6 +803,30 @@ void main() {
       expect(find.text(l.homeFollowRepost), findsOneWidget);
       expect(find.text('My note'), findsOneWidget);
       expect(find.text('Original words'), findsNothing);
+    });
+
+    testWidgets(
+        'an unavailable original has a generic Repost line without words',
+        (tester) async {
+      final repost = _post('missing-1', '',
+          type: 'repost', originalPostId: 'deleted-original');
+      expect(repost.originalPostId, 'deleted-original');
+      expect(repost.originalPost, isNull);
+      await pump(tester, repost);
+      expect(find.text(_l10n(tester, HomeFollowingSection).homeFollowRepost),
+          findsOneWidget);
+    });
+
+    testWidgets('an unavailable original keeps the reposter words and marker',
+        (tester) async {
+      final repost = _post('missing-2', 'My words',
+          type: 'repost', originalPostId: 'hidden-original');
+      expect(repost.originalPostId, 'hidden-original');
+      expect(repost.originalPost, isNull);
+      await pump(tester, repost);
+      final l10n = _l10n(tester, HomeFollowingSection);
+      expect(find.text(l10n.homeFollowRepost), findsOneWidget);
+      expect(find.text('My words'), findsOneWidget);
     });
 
     testWidgets('a plain post has no repost line', (tester) async {
@@ -528,24 +918,19 @@ void main() {
     });
 
     testWidgets('a post without words adds no second gap', (tester) async {
-      Future<double> heightOf(CommunityPost post) async {
-        final provider = _Following(
-            HomeFollowingState(HomeFollowingStatus.ready, items: [post]),
-            const HomeFollowingState(HomeFollowingStatus.hidden));
-        addTearDown(provider.dispose);
-        await tester.pumpWidget(
-            _app(HomeFollowingSection(onOpenCommunity: () {}), provider));
-        await tester.pumpAndSettle();
-        return tester
-            .getSize(find.byKey(ValueKey('home_following_post_${post.id}')))
-            .height;
-      }
-
-      final withWords = await heightOf(_post('h1', 'Words'));
-      final withoutWords = await heightOf(_post('h2', ''));
-      // The words line is gone and so is its gap: exactly one 8 gap fewer
-      // than a post with words, never an extra one.
-      expect(withWords - withoutWords, greaterThan(8));
+      final post = _post('h2', '');
+      final provider = _Following(
+          HomeFollowingState(HomeFollowingStatus.ready, items: [post]),
+          const HomeFollowingState(HomeFollowingStatus.hidden));
+      addTearDown(provider.dispose);
+      await tester.pumpWidget(
+          _app(HomeFollowingSection(onOpenCommunity: () {}), provider));
+      await tester.pumpAndSettle();
+      final author = tester
+          .getRect(find.byKey(ValueKey('home-follow-post-author-${post.id}')));
+      final counts = tester
+          .getRect(find.byKey(ValueKey('home-follow-post-counts-${post.id}')));
+      expect(counts.top - author.bottom, KubusSpace.s8);
     });
 
     testWidgets('a long author name stays on one line', (tester) async {
@@ -586,12 +971,116 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.byType(PostDetailScreen), findsOneWidget);
-      expect(provider.refreshes, 0,
+      expect(provider.refreshCount, 0,
           reason: 'nothing is refreshed while the post page is open');
       final navigator = tester.state<NavigatorState>(find.byType(Navigator));
       navigator.pop();
       await tester.pumpAndSettle();
-      expect(provider.refreshes, 1);
+      expect(provider.refreshCount, 1);
+    });
+
+    testWidgets('return skips refresh when detail already refreshed it',
+        (tester) async {
+      final provider = _Following(
+          HomeFollowingState(HomeFollowingStatus.ready,
+              items: [_post('back-2', 'Words to refresh')]),
+          const HomeFollowingState(HomeFollowingStatus.hidden));
+      addTearDown(provider.dispose);
+      final prior = FlutterError.onError;
+      await pumpProductSurface(tester,
+          child: Scaffold(
+              body: SingleChildScrollView(
+                  child: HomeFollowingSection(onOpenCommunity: () {}))),
+          extraProviders: [
+            ChangeNotifierProvider<HomeFollowingProvider>.value(
+                value: provider),
+            ChangeNotifierProvider(create: (_) => MainTabProvider()),
+          ]);
+      FlutterError.onError = prior;
+      await tester.tap(find.text('Words to refresh'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(PostDetailScreen), findsOneWidget);
+      expect(provider.refreshCount, 0);
+
+      await provider.refresh();
+      expect(provider.refreshCount, 1,
+          reason: 'models the detail action refreshing through app state');
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+      navigator.pop();
+      await tester.pumpAndSettle();
+      expect(provider.refreshCount, 1,
+          reason: 'return must not issue a second refresh');
+    });
+  });
+
+  group('events-only Following panel', () {
+    testWidgets(
+        'keeps only the period control in its heading and closes with All',
+        (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.reset);
+      final provider = _Following(
+          const HomeFollowingState<Never>(HomeFollowingStatus.hidden),
+          HomeFollowingState(HomeFollowingStatus.ready, items: [_event]));
+      addTearDown(provider.dispose);
+      await tester.pumpWidget(
+          _app(HomeFollowingSection(onOpenCommunity: () {}), provider));
+      await tester.pumpAndSettle();
+
+      final l10n = _l10n(tester, HomeFollowingSection);
+      final heading = tester.widget<HomeHeading>(find.byType(HomeHeading));
+      expect(heading.title, l10n.homeRailEventsTitle);
+      expect(heading.press, isNull);
+      expect(heading.trailing, isA<DropdownButton<HomeFollowingEventPeriod>>());
+      expect(find.byType(DropdownButton<HomeFollowingEventPeriod>),
+          findsOneWidget);
+
+      final all = find.byType(HomeLink);
+      expect(all, findsOneWidget);
+      expect(tester.widget<HomeLink>(all).label, l10n.mapFilterAll);
+      final allRect = tester.getRect(all);
+      final eventRect = tester.getRect(find.byKey(ValueKey(_event.id)));
+      final headingRect = tester.getRect(find.byType(HomeHeading));
+      expect(allRect.top - eventRect.bottom, KubusSpace.s21);
+      expect(allRect.left, headingRect.left);
+      // The words, not only the 44 px target, stand on the panel's left edge.
+      final allWords = tester.getRect(
+          find.descendant(of: all, matching: find.text(l10n.mapFilterAll)));
+      final headingWords =
+          tester.getRect(find.text(l10n.homeRailEventsTitle).first);
+      expect(allWords.left, closeTo(headingWords.left, 0.5));
+
+      await tester.tap(all);
+      await tester.pumpAndSettle();
+      expect(find.byType(HomeFollowingListScreen), findsOneWidget);
+    });
+
+    testWidgets('both panels keep All in Posts and the Events period control',
+        (tester) async {
+      final provider = _Following(
+          HomeFollowingState(HomeFollowingStatus.ready,
+              items: [_post('both-panels-post', 'Post')]),
+          HomeFollowingState(HomeFollowingStatus.ready, items: [_event]));
+      addTearDown(provider.dispose);
+      await tester.pumpWidget(
+          _app(HomeFollowingSection(onOpenCommunity: () {}), provider));
+      await tester.pumpAndSettle();
+
+      final headings = tester.widgetList<HomeHeading>(find.byType(HomeHeading));
+      expect(headings, hasLength(2));
+      expect(headings.first.press, isNotNull);
+      expect(headings.last.press, isNull);
+      expect(headings.last.trailing,
+          isA<DropdownButton<HomeFollowingEventPeriod>>());
+      expect(find.byType(DropdownButton<HomeFollowingEventPeriod>),
+          findsOneWidget);
+      expect(find.byType(HomeLink), findsOneWidget);
+      expect(
+          find.text(_l10n(tester, HomeFollowingSection).mapFilterAll,
+              findRichText: true),
+          findsOneWidget);
     });
   });
 

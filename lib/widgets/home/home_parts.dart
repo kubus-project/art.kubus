@@ -56,11 +56,16 @@ class HomeSquare extends StatelessWidget {
 
 class HomeLink extends StatelessWidget {
   const HomeLink(this.label, this.press,
-      {super.key, this.ink = false, this.icon});
+      {super.key, this.ink = false, this.icon, this.start = false});
   final KubusGlyph? icon;
   final String label;
   final VoidCallback press;
   final bool ink;
+
+  /// A link at the right end of a heading keeps its words on the right rail.
+  /// A link that closes a panel stands on the panel's left edge: with [start]
+  /// its words begin where the 44 px target begins.
+  final bool start;
   @override
   Widget build(BuildContext context) {
     final type = KubusFamilyType.of(context);
@@ -70,7 +75,11 @@ class HomeLink extends StatelessWidget {
         child: Align(
             widthFactor: 1,
             heightFactor: 1,
-            alignment: ink ? Alignment.center : Alignment.centerRight,
+            alignment: ink
+                ? Alignment.center
+                : start
+                    ? Alignment.centerLeft
+                    : Alignment.centerRight,
             child: Text(label,
                 style: ink
                     ? type.control.copyWith(color: colors.ground)

@@ -452,10 +452,11 @@ class _PostsColumn extends StatelessWidget {
   /// desktop shell completes at push time and keeps the page beside Home.
   Future<void> _openEntry(BuildContext context, CommunityPost post) async {
     final provider = context.read<HomeFollowingProvider?>();
+    final refreshCount = provider?.refreshCount;
     final inShell = DesktopShellScope.of(context) != null;
     await _openPost(context, post);
-    if (inShell || !context.mounted) return;
-    await provider?.refresh();
+    if (inShell || !context.mounted || provider == null) return;
+    if (provider.refreshCount == refreshCount) await provider.refresh();
   }
 
   @override
@@ -559,11 +560,11 @@ class _PostEntry extends StatelessWidget {
     final original = post.postType == 'repost' ? post.originalPost : null;
     final originalLabel =
         original == null ? null : _usableAuthorLabel(original);
-    final repostLine = original == null
-        ? null
-        : originalLabel == null
+    final repostLine = post.postType == 'repost'
+        ? originalLabel == null
             ? l10n.homeFollowRepost
-            : l10n.homeFollowRepostOf(originalLabel);
+            : l10n.homeFollowRepostOf(originalLabel)
+        : null;
     // The reposter's own words when they wrote any, otherwise the original's.
     final ownWords = post.content.trim();
     final words = ownWords.isNotEmpty ? post.content : original?.content ?? '';
@@ -619,9 +620,12 @@ class _PostEntry extends StatelessWidget {
               spacing: KubusSpace.s8,
               children: [
                 if (routable)
-                  KubusFlatTap(
-                    onTap: () => openProfileIdentity(context, identity),
-                    child: author,
+                  KeyedSubtree(
+                    key: ValueKey('home-follow-post-author-${post.id}'),
+                    child: KubusFlatTap(
+                      onTap: () => openProfileIdentity(context, identity),
+                      child: author,
+                    ),
                   )
                 else
                   ExcludeSemantics(child: author),
@@ -640,7 +644,11 @@ class _PostEntry extends StatelessWidget {
                         overflow: TextOverflow.ellipsis),
                   ),
                 if (hasCounts)
-                  ExcludeSemantics(child: CommunityPostCard.counts(post)),
+                  KeyedSubtree(
+                    key: ValueKey('home-follow-post-counts-${post.id}'),
+                    child:
+                        ExcludeSemantics(child: CommunityPostCard.counts(post)),
+                  ),
               ],
             ),
           ),
@@ -724,7 +732,6 @@ class _EventsColumn extends StatelessWidget {
       children: [
         HomeHeading.panel(
           l10n.homeRailEventsTitle,
-          press: onViewAll,
           // Keep the popup owned by the list route during account changes.
           trailing: onPeriod == null
               ? null
@@ -770,6 +777,12 @@ class _EventsColumn extends StatelessWidget {
             state.status == HomeFollowingStatus.ready &&
             state.nextCursor != null)
           HomeLink(l10n.communityArtDiscoveryLoadMore, onRetry),
+        if (onViewAll != null) ...[
+          // The heading's place belongs to the choice that changes the rows;
+          // the way to the rest follows the rows it continues.
+          const SizedBox(height: KubusSpace.s21),
+          HomeLink(l10n.mapFilterAll, onViewAll!, start: true),
+        ],
       ],
     );
   }

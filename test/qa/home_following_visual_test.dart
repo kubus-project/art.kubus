@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/community_subject_provider.dart';
 import 'package:art_kubus/providers/home_following_provider.dart';
@@ -47,6 +48,7 @@ enum _Scene {
   posts,
   repost,
   events,
+  eventsOnly,
   nobody,
   venues,
   guest,
@@ -59,7 +61,8 @@ enum _Scene {
   bool get isList => this == list || this == listGuest;
   bool get isGuest => this == guest || this == listGuest;
   bool get hasPosts => const {both, posts, repost, long, list}.contains(this);
-  bool get hasEvents => const {both, events, venues, long, list}.contains(this);
+  bool get hasEvents =>
+      const {both, events, eventsOnly, venues, long, list}.contains(this);
   bool get sl => !const {posts, events, loading}.contains(this);
 }
 
@@ -92,11 +95,11 @@ class _Stories extends HomeStories {
 }
 
 class _Fixture {
-  _Fixture(this.scene);
+  _Fixture(this.scene) : following = _VisualFollowing(scene);
   final _Scene scene;
   final pending = Completer<http.Response>();
   final api = BackendApiService();
-  final following = HomeFollowingProvider(followingEnabled: true);
+  final HomeFollowingProvider following;
 
   Future<http.Response> reply(http.Request request) async {
     final events = request.url.path == '/api/institutions/following/events';
@@ -194,6 +197,17 @@ class _Fixture {
     AccountSessionFixture.end();
     api.setHttpClient(http.Client());
   }
+}
+
+class _VisualFollowing extends HomeFollowingProvider {
+  _VisualFollowing(this.scene) : super(followingEnabled: true);
+
+  final _Scene scene;
+
+  @override
+  HomeFollowingState<CommunityPost> get posts => scene == _Scene.eventsOnly
+      ? const HomeFollowingState(HomeFollowingStatus.hidden)
+      : super.posts;
 }
 
 // The same adjacent section widgets, order, spacing and desktop reading rail
@@ -389,8 +403,13 @@ void main() {
                       : scene == _Scene.error
                           ? HomeFollowingStatus.failure
                           : HomeFollowingStatus.empty;
-              expect(fixture.following.posts.status,
-                  scene.hasPosts ? HomeFollowingStatus.ready : status);
+              expect(
+                  fixture.following.posts.status,
+                  scene == _Scene.eventsOnly
+                      ? HomeFollowingStatus.hidden
+                      : scene.hasPosts
+                          ? HomeFollowingStatus.ready
+                          : status);
               expect(fixture.following.events.status,
                   scene.hasEvents ? HomeFollowingStatus.ready : status);
               if (scene.hasEvents) {
