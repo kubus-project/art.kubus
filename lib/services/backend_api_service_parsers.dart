@@ -560,7 +560,7 @@ CommunityPost _backendApiCommunityPostFromBackendJson(
   final originalPostId =
       (json['originalPostId'] ?? json['original_post_id'])?.toString();
   return CommunityPost(
-    id: json['id'] is String ? json['id'] as String : '',
+    id: json['id'] as String,
     authorIdentityData: identity,
     content: json['content'] as String,
     imageUrl: json['imageUrl'] as String? ??

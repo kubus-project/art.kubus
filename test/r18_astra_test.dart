@@ -96,12 +96,17 @@ class Api implements BackendApiService {
   bool published = false;
   @override
   Future<List<CommunityPost>> getGroupPosts(String groupId,
-      {void Function()? onDispatch, int page = 1, int limit = 50}) async {
+      {void Function()? onDispatch,
+      int page = 1,
+      int limit = 50,
+      void Function(int rawPageCount)? onRawPageCount}) async {
     onDispatch?.call();
     final first = ++groupCalls == 1;
     final includeNew = published;
     if (!first) await more.future;
-    return [if (includeNew) fresh(), row()..isLiked = !first];
+    final posts = [if (includeNew) fresh(), row()..isLiked = !first];
+    onRawPageCount?.call(posts.length);
+    return posts;
   }
 
   CommunityPost fresh() =>

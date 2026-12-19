@@ -191,21 +191,7 @@ class HomeFollowingProvider extends ChangeNotifier {
   Future<void> _loadPosts({bool firstPage = false}) => _load(
         _posts,
         (cursor) async {
-          final page =
-              await _api.getHomeFollowedPosts(limit: 20, cursor: cursor);
-          final items = page.items
-              .where((post) => post.id.trim().isNotEmpty)
-              .toList(growable: false);
-          final dropped = page.items.length - items.length;
-          if (dropped > 0) {
-            AppConfig.debugPrint(
-              'HomeFollowingProvider: followed post page dropped $dropped rows with empty ids',
-            );
-          }
-          return HomeFollowingPageDto<CommunityPost>(
-            items,
-            nextCursor: page.nextCursor,
-          );
+          return _api.getHomeFollowedPosts(limit: 20, cursor: cursor);
         },
         (post) => post.id,
         firstPage: firstPage,
@@ -217,22 +203,9 @@ class HomeFollowingProvider extends ChangeNotifier {
     return _load(
       _events,
       (cursor) async {
-        final page = await _api.getHomeFollowedInstitutionEvents(
+        return _api.getHomeFollowedInstitutionEvents(
           cursor: cursor,
           period: period,
-        );
-        final items = page.items
-            .where((event) => event.id.trim().isNotEmpty)
-            .toList(growable: false);
-        final dropped = page.items.length - items.length;
-        if (dropped > 0) {
-          AppConfig.debugPrint(
-            'HomeFollowingProvider: followed event page dropped $dropped rows with empty ids',
-          );
-        }
-        return HomeFollowingPageDto<FollowedInstitutionEventDto>(
-          items,
-          nextCursor: page.nextCursor,
         );
       },
       (event) => event.id,

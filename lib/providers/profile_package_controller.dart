@@ -615,6 +615,7 @@ class ProfilePackageController extends ChangeNotifier {
       final key = _postsAuthorKey;
       final wallet = key.wallet;
       final userId = key.userId;
+      var rawPageCount = -1;
       final fetched = (wallet == null && userId == null)
           ? const <CommunityPost>[]
           : await _backendApiService.getCommunityPosts(
@@ -622,6 +623,7 @@ class ProfilePackageController extends ChangeNotifier {
               limit: pageSize,
               authorWallet: wallet,
               authorUserId: userId,
+              onRawPageCount: (count) => rawPageCount = count,
             );
       if (!_postsSession.isCurrent(session)) return;
       final posts = _ownPostsOnly(fetched, wallet: wallet, userId: userId);
@@ -637,7 +639,7 @@ class ProfilePackageController extends ChangeNotifier {
       _postsLoading = false;
       _postsProgress = _postsProgress.afterPage(
         succeeded: true,
-        returnedCount: fetched.length,
+        returnedCount: rawPageCount < 0 ? fetched.length : rawPageCount,
         newItemCount: newFetchedCount,
         pageSize: pageSize,
         shortPageEndsList: false,
@@ -716,6 +718,7 @@ class ProfilePackageController extends ChangeNotifier {
       final key = _postsAuthorKey;
       final wallet = key.wallet;
       final userId = key.userId;
+      var rawPageCount = -1;
       final fetched = (wallet == null && userId == null)
           ? const <CommunityPost>[]
           : await _backendApiService.getCommunityPosts(
@@ -723,6 +726,7 @@ class ProfilePackageController extends ChangeNotifier {
               limit: pageSize,
               authorWallet: wallet,
               authorUserId: userId,
+              onRawPageCount: (count) => rawPageCount = count,
             );
       if (!_postsSession.isCurrent(session)) return;
       final more = _ownPostsOnly(fetched, wallet: wallet, userId: userId);
@@ -746,7 +750,7 @@ class ProfilePackageController extends ChangeNotifier {
       _currentPage = targetPage;
       _postsProgress = _postsProgress.afterPage(
         succeeded: true,
-        returnedCount: fetched.length,
+        returnedCount: rawPageCount < 0 ? fetched.length : rawPageCount,
         newItemCount: recordedFetchedCount == newFetchedCount
             ? newFetchedCount
             : recordedFetchedCount,

@@ -121,7 +121,7 @@ void main() {
     expect(posts.last.id, 'post-100');
   });
 
-  test('public Home drops id-less rows and keeps first real IDs across pages',
+  test('public Home filters raw IDs and keeps first real IDs across pages',
       () async {
     final eventOffsets = <String>[];
     final postPages = <String>[];
@@ -146,8 +146,12 @@ void main() {
                 event(100),
               ];
         if (offset == '0') {
-          rows[0] = {...rows[0], 'id': '', 'title': 'First malformed event'};
-          rows[2] = {...rows[2], 'id': '', 'title': 'Second malformed event'};
+          rows[0] = {...rows[0], 'id': 42, 'title': 'Numeric event ID'};
+          rows[2] = {
+            ...rows[2],
+            'id': <String>['bad'],
+            'title': 'List event ID',
+          };
           rows[3] = {
             ...rows[3],
             'id': 'event-102',
@@ -155,6 +159,7 @@ void main() {
           };
         } else {
           rows[0] = {...rows[0], 'title': 'Repeated event'};
+          rows.add({...event(42), 'id': '42', 'title': 'Canonical event 42'});
         }
         return jsonResponse({
           'success': true,
@@ -188,16 +193,17 @@ void main() {
     final posts = await stories.posts;
 
     expect(eventOffsets, ['0', '100']);
-    expect(events.rows, hasLength(98));
+    expect(events.rows, hasLength(99));
     expect(events.rows.every((row) => row.id.trim().isNotEmpty), isTrue);
     final eventIds = events.rows.map((row) => row.id.trim());
-    expect(eventIds.toSet(), hasLength(98));
+    expect(eventIds.toSet(), hasLength(99));
     expect(events.rows.first.id, 'event-1');
     expect(events.rows.first.title, 'Event 1');
     expect(events.rows.any((row) => row.title == 'Repeated event'), isFalse);
+    expect(events.rows.where((row) => row.id == '42'), hasLength(1));
+    expect(events.rows.last.title, 'Canonical event 42');
     expect(events.rows.any((row) => row.id == 'event-102'), isFalse,
         reason: 'the first, cancelled copy reserves its real id');
-    expect(events.rows.last.id, 'event-100');
 
     expect(postPages, ['1', '2']);
     expect(posts, hasLength(98));
@@ -211,17 +217,22 @@ void main() {
     expect(posts.last.id, 'post-100');
 
     final publicPostLogs = debugLines
-        .where((line) => line.contains('HomeStories: public post page'))
+        .where((line) =>
+            line.contains('BackendApiService: community posts page 1'))
         .toList();
-    expect(publicPostLogs, hasLength(1),
-        reason: 'a page with nothing dropped writes no line');
+    expect(publicPostLogs, hasLength(1), reason: 'page 2 is clean');
     expect(publicPostLogs.single, contains('dropped 3'));
     final publicEventLogs = debugLines
-        .where((line) => line.contains('HomeStories: public event page'))
+        .where((line) => line.contains('BackendApiService: Home events page 1'))
         .toList();
-    expect(publicEventLogs, hasLength(1),
-        reason: 'a page with nothing dropped writes no line');
+    expect(publicEventLogs, hasLength(1), reason: 'page 2 is clean');
     expect(publicEventLogs.single, contains('dropped 2'));
+    expect(
+      debugLines.where((line) =>
+          line.contains('BackendApiService:') && line.contains('dropped')),
+      hasLength(2),
+      reason: 'each malformed page logs once and clean pages log nothing',
+    );
   });
 
   test(

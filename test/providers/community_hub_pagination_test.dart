@@ -17,6 +17,7 @@ class _ScriptedCommunityApi implements BackendApiService {
   final List<int> requestedPages = <int>[];
   final List<int> requestedLimits = <int>[];
   final List<String?> requestedSearches = <String?>[];
+  final List<int?> rawPageCounts = <int?>[];
 
   Future<T> _take<T>(_ListKind requestedKind, int page, int limit) async {
     requestedPages.add(page);
@@ -50,8 +51,17 @@ class _ScriptedCommunityApi implements BackendApiService {
     void Function()? onDispatch,
     int page = 1,
     int limit = 50,
-  }) async =>
-      _take<List<CommunityPost>>(_ListKind.groupPosts, page, limit);
+    void Function(int rawPageCount)? onRawPageCount,
+  }) async {
+    final posts =
+        await _take<List<CommunityPost>>(_ListKind.groupPosts, page, limit);
+    onRawPageCount?.call(
+      page <= rawPageCounts.length
+          ? rawPageCounts[page - 1] ?? posts.length
+          : posts.length,
+    );
+    return posts;
+  }
 
   @override
   Future<List<CommunityPost>> getCommunityArtFeed({
@@ -62,8 +72,17 @@ class _ScriptedCommunityApi implements BackendApiService {
     int page = 1,
     String sort = 'hybrid',
     bool includeGeneral = false,
-  }) async =>
-      _take<List<CommunityPost>>(_ListKind.artFeed, page, limit);
+    void Function(int rawPageCount)? onRawPageCount,
+  }) async {
+    final posts =
+        await _take<List<CommunityPost>>(_ListKind.artFeed, page, limit);
+    onRawPageCount?.call(
+      page <= rawPageCounts.length
+          ? rawPageCounts[page - 1] ?? posts.length
+          : posts.length,
+    );
+    return posts;
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -460,6 +479,28 @@ void main() {
       });
     });
   }
+
+  test('group post paging uses the raw page size after transport filtering',
+      () async {
+    final harness = _harness(
+      _ListKind.groupPosts,
+      <Object>[
+        List<CommunityPost>.generate(29, (index) => _post('kept-$index')),
+        _empty(_ListKind.groupPosts),
+      ],
+    );
+    harness.api.rawPageCounts.addAll(<int?>[30, 0]);
+    addTearDown(harness.dispose);
+
+    await harness.loadFirst();
+    expect(harness.provider.groupPosts('group-1'), hasLength(29));
+    expect(harness.hasMore, isTrue,
+        reason: 'one dropped raw row does not make a full server page short');
+    await harness.loadMore();
+
+    expect(harness.api.requestedPages, <int>[1, 2]);
+    expect(harness.hasMore, isFalse);
+  });
 }
 
 Object _empty(_ListKind kind) => switch (kind) {
