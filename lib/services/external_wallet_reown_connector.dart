@@ -15,6 +15,7 @@ import 'package:reown_appkit/reown_appkit.dart';
 import '../config/api_keys.dart';
 import '../config/config.dart';
 import 'external_wallet_chain_state.dart';
+import 'external_wallet_initialization.dart';
 import 'external_wallet_modal_connector.dart';
 
 ExternalWalletModalConnector createReownConnector() => _ReownModalConnector();
@@ -24,8 +25,8 @@ class _ReownModalConnector implements ExternalWalletModalConnector {
 
   ReownAppKitModal? _modal;
   BuildContext? _context;
-  StateError? _failedInitialization;
-  StackTrace? _failedInitializationStack;
+  final ExternalWalletInitializationMemo _initializationMemo =
+      ExternalWalletInitializationMemo();
   ReownAppKitModal? _subscribedModal;
   VoidCallback? _modalStateListener;
   void Function(ModalConnect?)? _connectHandler;
@@ -54,16 +55,16 @@ class _ReownModalConnector implements ExternalWalletModalConnector {
   ) async {
     final rootContext = resolveExternalWalletRootContext(context);
     if (!rootContext.mounted) return;
-    final failedInitialization = _failedInitialization;
-    if (failedInitialization != null) {
-      Error.throwWithStackTrace(
-        failedInitialization,
-        _failedInitializationStack ?? StackTrace.current,
-      );
-    }
     final projectId = ApiKeys.walletConnectProjectId.trim();
     if (projectId.isEmpty || projectId == 'YOUR_WALLETCONNECT_PROJECT_ID') {
       throw StateError('WalletConnect project ID is not configured.');
+    }
+    if (!isValidWalletConnectProjectId(projectId)) {
+      throw StateError('WalletConnect project ID is not valid.');
+    }
+    if (_initializationMemo.hasFailure) {
+      await _initializationMemo.run(() async {});
+      return;
     }
 
     final existing = _modal;
@@ -95,64 +96,74 @@ class _ReownModalConnector implements ExternalWalletModalConnector {
         // Best effort: the old root is gone and the new core can still start.
       }
       if (!rootContext.mounted) return;
+      _initializationMemo.releaseSuccessfulModal();
     }
-    final modal = ReownAppKitModal(
-      context: rootContext,
-      projectId: projectId,
-      metadata: const PairingMetadata(
-        name: 'art.kubus',
-        description: 'Noncustodial art.kubus wallet signing',
-        url: 'https://app.kubus.site',
-        icons: ['https://app.kubus.site/app-icons/Icon-512.png'],
-        redirect: Redirect(
-          native: kExternalWalletCallbackUri,
-          universal: 'https://app.kubus.site/walletconnect',
-        ),
-      ),
-      optionalNamespaces: {
-        _solanaNamespace: RequiredNamespace(
-          chains: ReownAppKitModalNetworks.getAllSupportedNetworks(
-            namespace: _solanaNamespace,
-          ).map((network) => network.chainId).toList(),
-          methods: (NetworkUtils.defaultNetworkMethods[_solanaNamespace] ??
-                  const <String>[
-                    'solana_signMessage',
-                    'solana_signTransaction',
-                    'solana_signAllTransactions',
-                    'solana_signAndSendTransaction',
-                  ])
-              .where((method) => method != 'solana_signAndSendTransaction')
-              .toList(),
-          events: NetworkUtils.defaultNetworkEvents[_solanaNamespace] ??
-              const <String>[],
-        ),
-      },
-      logLevel: kDebugMode ? LogLevel.error : LogLevel.nothing,
-      enableAnalytics: AppConfig.enableAnalytics,
-      disconnectOnDispose: false,
-    );
+    await _initializationMemo.run(() async {
+      ReownAppKitModal? modal;
+      try {
+        modal = ReownAppKitModal(
+          context: rootContext,
+          projectId: projectId,
+          metadata: const PairingMetadata(
+            name: 'art.kubus',
+            description: 'Noncustodial art.kubus wallet signing',
+            url: 'https://app.kubus.site',
+            icons: ['https://app.kubus.site/app-icons/Icon-512.png'],
+            redirect: Redirect(
+              native: kExternalWalletCallbackUri,
+              universal: 'https://app.kubus.site/walletconnect',
+            ),
+          ),
+          optionalNamespaces: {
+            _solanaNamespace: RequiredNamespace(
+              chains: ReownAppKitModalNetworks.getAllSupportedNetworks(
+                namespace: _solanaNamespace,
+              ).map((network) => network.chainId).toList(),
+              methods: (NetworkUtils.defaultNetworkMethods[_solanaNamespace] ??
+                      const <String>[
+                        'solana_signMessage',
+                        'solana_signTransaction',
+                        'solana_signAllTransactions',
+                        'solana_signAndSendTransaction',
+                      ])
+                  .where(
+                    (method) => method != 'solana_signAndSendTransaction',
+                  )
+                  .toList(),
+              events: NetworkUtils.defaultNetworkEvents[_solanaNamespace] ??
+                  const <String>[],
+            ),
+          },
+          logLevel: kDebugMode ? LogLevel.error : LogLevel.nothing,
+          enableAnalytics: AppConfig.enableAnalytics,
+          disconnectOnDispose: false,
+        );
 
-    _modal = modal;
-    _context = rootContext;
-    _subscribe(modal, callbacks);
-    try {
-      await modal.init();
-    } catch (error, stackTrace) {
-      _unsubscribe(modal);
-      // In 1.8.3 init changes status to `initializing` before awaiting core,
-      // services and stored-session restoration. dispose() only unregisters
-      // those observers/services for `initialized`, so it cannot clean a
-      // failed init. Keep this one modal and never register a second core over
-      // its process-wide singletons; surface the same clear failure to callers.
-      _failedInitialization = StateError(
-        'External wallet initialization failed; restart the app to retry.',
-      );
-      _failedInitializationStack = stackTrace;
-      Error.throwWithStackTrace(
-        _failedInitialization!,
-        _failedInitializationStack!,
-      );
-    }
+        _modal = modal;
+        _context = rootContext;
+        _subscribe(modal, callbacks);
+        await modal.init();
+        if (modal.status != ReownAppKitModalStatus.initialized) {
+          throw StateError(
+            'Reown modal initialization returned status ${modal.status}.',
+          );
+        }
+      } catch (error, stackTrace) {
+        if (modal != null) _unsubscribe(modal);
+        _context = null;
+        // The constructor registers process-wide services before init. Keep
+        // the original cause in the debug log and expose only restart guidance.
+        AppConfig.debugPrint(
+          'ExternalWalletReownConnector.init failed: $error\n$stackTrace',
+        );
+        Error.throwWithStackTrace(
+          StateError(
+            'External wallet initialization failed; restart the app to retry.',
+          ),
+          stackTrace,
+        );
+      }
+    });
   }
 
   void _subscribe(

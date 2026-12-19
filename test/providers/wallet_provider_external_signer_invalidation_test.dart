@@ -67,7 +67,10 @@ class _SessionModalConnector extends ChangeNotifier
   int initializeCalls = 0;
   int modalBuilds = 0;
   int sessionEndedCallbackCalls = 0;
+  bool endOnNextCurrentSessionRead = false;
+  int disconnectCalls = 0;
   int openModalCalls = 0;
+  Completer<void>? openModalCompletion;
   String? lastDisconnectEventTopic;
   bool handleEnvelope = false;
   BuildContext? _initializedContext;
@@ -106,22 +109,33 @@ class _SessionModalConnector extends ChangeNotifier
   }
 
   @override
-  ExternalWalletModalSession? currentSession() => connected
-      ? ExternalWalletModalSession(
-          address: address,
-          walletName: 'Test wallet',
-          sessionIdentity: sessionIdentity,
-          topic: topic,
-        )
-      : null;
+  ExternalWalletModalSession? currentSession() {
+    if (!connected) return null;
+    final session = ExternalWalletModalSession(
+      address: address,
+      walletName: 'Test wallet',
+      sessionIdentity: sessionIdentity,
+      topic: topic,
+    );
+    if (endOnNextCurrentSessionRead) {
+      endOnNextCurrentSessionRead = false;
+      scheduleMicrotask(() {
+        connected = false;
+        notifyListeners();
+      });
+    }
+    return session;
+  }
 
   @override
   Future<void> openModalView() async {
     openModalCalls++;
+    await openModalCompletion?.future;
   }
 
   @override
   Future<void> disconnect() async {
+    disconnectCalls++;
     connected = false;
     notifyListeners();
   }
@@ -296,6 +310,89 @@ void main() {
     expect(provider.externalSignerAddress, isNull);
     expect(provider.externalSignerName, isNull);
     expect(provider.externalWalletConnected, isFalse);
+    expect(listenerCalls, 1);
+  });
+
+  testWidgets(
+      'account-link rejects a session that ends before its binding continuation',
+      (tester) async {
+    final modal = _SessionModalConnector()..connected = false;
+    signer.replaceModalConnectorForTesting(modal);
+    late BuildContext context;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (value) {
+            context = value;
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
+    );
+
+    final provider = WalletProvider(deferInit: true);
+    addTearDown(provider.dispose);
+    provider.setCurrentWalletAddressForTesting('original-wallet-address');
+    final beforeLink = provider.currentWalletAddress;
+    var listenerCalls = 0;
+    provider.addListener(() => listenerCalls++);
+    modal.openModalCompletion = Completer<void>();
+
+    final accountLink = provider.connectExternalWalletForAccountLink(context);
+    await tester.pump();
+    expect(modal.openModalCalls, 1);
+    modal.endOnNextCurrentSessionRead = true;
+    modal.updateSession(address: 'provider-wallet-address');
+    await expectLater(accountLink, throwsA(externalWalletNotConnectedError));
+    modal.openModalCompletion!.complete();
+    await tester.pump();
+
+    expect(provider.currentWalletAddress, beforeLink);
+    expect(provider.externalSignerAddress, isNull);
+    expect(provider.externalSignerName, isNull);
+    expect(provider.externalWalletConnected, isFalse);
+    expect(provider.hasExternalSignerInvalidationListenerForTesting, isFalse);
+    expect(signer.isConnected, isFalse);
+    expect(modal.disconnectCalls, 0);
+    expect(listenerCalls, 0);
+  });
+
+  testWidgets('account-link binding invalidates when its session ends later',
+      (tester) async {
+    final modal = _SessionModalConnector();
+    signer.replaceModalConnectorForTesting(modal);
+    late BuildContext context;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (value) {
+            context = value;
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
+    );
+
+    final provider = WalletProvider(deferInit: true);
+    addTearDown(provider.dispose);
+    final address = await provider.connectExternalWalletForAccountLink(context);
+    expect(address, 'provider-wallet-address');
+    expect(provider.externalWalletConnected, isTrue);
+    expect(provider.canTransact, isTrue);
+    expect(provider.hasExternalSignerInvalidationListenerForTesting, isTrue);
+
+    var listenerCalls = 0;
+    provider.addListener(() => listenerCalls++);
+    final disconnectEvent = modal.endSessionAndBroadcastDisconnect();
+    await tester.pump(const Duration(milliseconds: 200));
+    await disconnectEvent;
+
+    expect(provider.externalSignerAddress, isNull);
+    expect(provider.externalSignerName, isNull);
+    expect(provider.externalWalletConnected, isFalse);
+    expect(provider.hasExternalSignerInvalidationListenerForTesting, isFalse);
+    expect(provider.currentWalletAddress, address);
+    expect(provider.canTransact, isFalse);
     expect(listenerCalls, 1);
   });
 

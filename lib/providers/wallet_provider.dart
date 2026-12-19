@@ -2185,6 +2185,7 @@ class WalletProvider extends ChangeNotifier {
       await bindExternalSigner(
         address: result.address,
         walletName: result.walletName,
+        connectionResult: result,
         allowReplacingWalletIdentity: allowReplacingWalletIdentity,
         syncBackend: syncBackend,
       );
@@ -2206,6 +2207,7 @@ class WalletProvider extends ChangeNotifier {
   Future<void> bindExternalSigner({
     required String address,
     String? walletName,
+    ExternalWalletConnectionResult? connectionResult,
     bool allowReplacingWalletIdentity = false,
     bool syncBackend = true,
   }) async {
@@ -2214,9 +2216,11 @@ class WalletProvider extends ChangeNotifier {
       throw ArgumentError('External wallet address cannot be empty');
     }
     final externalSigner = ExternalWalletSignerService.instance;
-    if (!_isLiveExternalSigner(externalSigner, sanitized)) {
-      throw StateError('External wallet signer is not connected.');
-    }
+    _requireLiveExternalSigner(
+      externalSigner,
+      sanitized,
+      connectionResult: connectionResult,
+    );
     final current = (_currentWalletAddress ?? '').trim();
     if (current.isNotEmpty &&
         !WalletUtils.equals(current, sanitized) &&
@@ -2233,23 +2237,46 @@ class WalletProvider extends ChangeNotifier {
       );
     }
 
-    if (!_isLiveExternalSigner(externalSigner, sanitized)) {
-      throw StateError('External wallet signer is not connected.');
-    }
-    _externalSignerAddress = sanitized;
-    final label = (walletName ?? '').trim();
-    _externalSignerName = label.isEmpty ? 'External wallet' : label;
+    _storeExternalSignerBinding(
+      signer: externalSigner,
+      address: sanitized,
+      walletName: walletName,
+      connectionResult: connectionResult,
+    );
     _setPreferredWalletForIdentity(sanitized);
-    _listenForExternalSignerInvalidation();
     notifyListeners();
   }
 
-  bool _isLiveExternalSigner(
-    ExternalWalletSignerService signer,
-    String address,
-  ) {
-    return signer.isConnected &&
-        WalletUtils.equals(signer.connectedAddress, address);
+  void _requireLiveExternalSigner(
+      ExternalWalletSignerService signer, String address,
+      {ExternalWalletConnectionResult? connectionResult}) {
+    final resultMatches = connectionResult == null ||
+        (WalletUtils.equals(connectionResult.address, address) &&
+            signer.isConnectionCurrent(connectionResult));
+    if (!resultMatches ||
+        !signer.isConnected ||
+        !WalletUtils.equals(signer.connectedAddress, address)) {
+      throw StateError('External wallet signer is not connected.');
+    }
+  }
+
+  /// The only path that installs a connected external signer binding.
+  /// Identity work may await, so the exact connection is checked again here.
+  void _storeExternalSignerBinding({
+    required ExternalWalletSignerService signer,
+    required String address,
+    required String? walletName,
+    ExternalWalletConnectionResult? connectionResult,
+  }) {
+    _requireLiveExternalSigner(
+      signer,
+      address,
+      connectionResult: connectionResult,
+    );
+    _externalSignerAddress = address;
+    final label = (walletName ?? '').trim();
+    _externalSignerName = label.isEmpty ? 'External wallet' : label;
+    _listenForExternalSignerInvalidation();
   }
 
   Future<void> clearExternalSigner({bool notify = true}) async {
@@ -4364,13 +4391,23 @@ class WalletProvider extends ChangeNotifier {
   /// wallet identity prefs, never loads wallet/backend data.
   Future<String> connectExternalWalletForAccountLink(BuildContext context) {
     return _runWalletOperationForAccountLink(() async {
-      final result = await ExternalWalletSignerService.instance.connect(
-        context,
-      );
+      final signer = ExternalWalletSignerService.instance;
+      final result = await signer.connect(context);
       final address = result.address.trim();
       if (address.isEmpty) {
-        await ExternalWalletSignerService.instance.disconnect();
+        if (signer.isConnectionCurrent(result)) await signer.disconnect();
         throw StateError('External wallet did not return an address.');
+      }
+      try {
+        _storeExternalSignerBinding(
+          signer: signer,
+          address: address,
+          walletName: result.walletName,
+          connectionResult: result,
+        );
+      } catch (_) {
+        if (signer.isConnectionCurrent(result)) await signer.disconnect();
+        rethrow;
       }
       final activeSignerAddress =
           (_solanaWalletService.activePublicKey ?? '').trim();
@@ -4379,9 +4416,6 @@ class WalletProvider extends ChangeNotifier {
         _solanaWalletService.clearActiveKeyPair();
         _cachedDerivedCandidate = null;
       }
-      _externalSignerAddress = address;
-      final label = result.walletName.trim();
-      _externalSignerName = label.isEmpty ? 'External wallet' : label;
       _currentWalletAddress = address;
       SolanaWalletConnectService.instance.updateActiveWalletAddress(address);
       _clearLastError();
