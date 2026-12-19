@@ -143,6 +143,27 @@ String _field(Map<String, dynamic> row, List<String> fields) {
   return '';
 }
 
+List<Map<String, dynamic>> homeWalletlessFollowRows(
+    Iterable<CommunityPost> posts) {
+  final rows = <String, Map<String, dynamic>>{};
+  for (final post in posts) {
+    final author = post.authorIdentityData;
+    final id = (author.userId ?? author.walletSeed).trim();
+    if (id.isEmpty) continue;
+    rows.putIfAbsent(
+        id,
+        () => <String, dynamic>{
+              'userId': author.userId,
+              'walletAddress': author.walletSeed,
+              'displayName': author.label,
+              'username': author.username,
+              'avatarUrl': author.avatarUrl,
+              'isInstitution': post.authorIsInstitution,
+            });
+  }
+  return rows.values.toList(growable: false);
+}
+
 /// Normalizes the compact identity returned by the Home following endpoint
 /// through the same account/wallet rules used by full profile payloads.
 ProfileIdentityData homeFollowIdentity(
@@ -156,29 +177,27 @@ ProfileIdentityData homeFollowIdentity(
 
 class HomeProgrammeChapter extends StatelessWidget {
   const HomeProgrammeChapter(this.data, this.stair, this.retry, this.open,
-      {super.key, this.more});
+      {super.key, this.more, this.now});
   final HomeStories data;
   final List<KubusCubeItem> stair;
   final VoidCallback retry;
   final ValueChanged<KubusEvent> open;
   final VoidCallback? more;
+  final DateTime? now;
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     final following = context.watch<HomeFollowingProvider?>();
     final followingEvents = following?.events;
-    final followedEventIds =
-        followingEvents?.items.map((event) => event.id).toSet() ?? <String>{};
-    final followingEventsPending =
-        followingEvents?.status == HomeFollowingStatus.loading;
+    final followedEventIds = following?.isFollowingEnabled == true
+        ? followingEvents?.items.map((event) => event.id).toSet() ?? <String>{}
+        : <String>{};
     return FutureBuilder(
         future: data.events,
         builder: (_, snapshot) {
-          final events = followingEventsPending
-              ? <KubusEvent>[]
-              : (snapshot.data?.rows ?? <KubusEvent>[])
-                  .where((event) => !followedEventIds.contains(event.id))
-                  .toList(growable: false);
+          final events = (snapshot.data?.rows ?? <KubusEvent>[])
+              .where((event) => !followedEventIds.contains(event.id))
+              .toList(growable: false);
           final cities = events
               .map((e) => e.city)
               .whereType<String>()
@@ -196,6 +215,7 @@ class HomeProgrammeChapter extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                           HomeProgramme(events, open,
+                              now: now,
                               more: more,
                               hasMore: snapshot.data?.hasMore ?? false,
                               save: (event) => _EventSave(event)),
@@ -224,6 +244,7 @@ class HomeFollow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final followedPosts = context.watch<HomeFollowingProvider?>()?.posts;
     final explore = HomeLink(l10n.homeExploreCommunity, more, ink: true);
     if (!data.signedIn) {
       return HomeChapter(
@@ -234,7 +255,12 @@ class HomeFollow extends StatelessWidget {
     return FutureBuilder<HomePage<Map<String, dynamic>>>(
       future: data.people,
       builder: (context, snapshot) {
-        final rows = snapshot.data?.rows ?? const <Map<String, dynamic>>[];
+        var rows = snapshot.data?.rows ?? const <Map<String, dynamic>>[];
+        if (data.wallet.isEmpty &&
+            followedPosts != null &&
+            followedPosts.items.isNotEmpty) {
+          rows = homeWalletlessFollowRows(followedPosts.items);
+        }
         final people = <KubusCubeItem>[];
         for (final row in rows) {
           final name =
@@ -292,33 +318,25 @@ class HomeFeed extends StatelessWidget {
     final type = KubusFamilyType.of(context);
     final following = context.watch<HomeFollowingProvider?>();
     final followingPosts = following?.posts;
-    final followedIds =
-        followingPosts?.items.map((post) => post.id).toSet() ?? <String>{};
-    final followingPending =
-        followingPosts?.status == HomeFollowingStatus.loading;
+    final followedIds = following?.isFollowingEnabled == true
+        ? followingPosts?.items.map((post) => post.id).toSet() ?? <String>{}
+        : <String>{};
     return FutureBuilder<List<CommunityPost>>(
       future: data.posts,
       builder: (context, snapshot) {
         final allPosts = snapshot.data ?? const <CommunityPost>[];
-        final posts = followingPending
-            ? const <CommunityPost>[]
-            : allPosts
-                .where((post) => !followedIds.contains(post.id))
-                .toList(growable: false);
+        final posts = allPosts
+            .where((post) => !followedIds.contains(post.id))
+            .toList(growable: false);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: KubusSpace.s34,
           children: [
             if (snapshot.hasError)
               HomeMessage(l10n.commonSomethingWentWrong, retry: retryPosts),
-            if (followingPending && !snapshot.hasError)
-              HomeMessage(l10n.commonLoading),
             if (!snapshot.hasData && !snapshot.hasError)
               HomeMessage(l10n.commonLoading),
-            if (snapshot.hasData &&
-                !followingPending &&
-                posts.isEmpty &&
-                !snapshot.hasError)
+            if (snapshot.hasData && posts.isEmpty && !snapshot.hasError)
               HomeMessage(l10n.userProfileNoPostsTitle),
             for (final post in posts)
               KubusPressable(

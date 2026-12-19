@@ -669,6 +669,9 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
   }) {
     final filteredPosts = _filterPostsForQuery(_communityPosts);
     final hasQuery = _communitySearchQuery.isNotEmpty;
+    final showFollowingEvents = showBufferedBanner &&
+        !hasQuery &&
+        (context.watch<HomeFollowingProvider?>()?.isEventsEnabled ?? false);
     final horizontalInset = _feedHorizontalInset;
 
     if (_isLoading) {
@@ -687,8 +690,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
             ),
             child: Column(
               children: [
-                if (showBufferedBanner && !hasQuery)
-                  const FollowedInstitutionEventsFeed(),
+                if (showFollowingEvents) const FollowedInstitutionEventsFeed(),
                 Padding(
                   padding: EdgeInsets.fromLTRB(
                     _feedHorizontalInset,
@@ -748,7 +750,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
                   if (index == 0) {
                     return Column(
                       children: [
-                        if (showBufferedBanner && !hasQuery)
+                        if (showFollowingEvents)
                           const FollowedInstitutionEventsFeed(),
                         Padding(
                           padding: const EdgeInsets.only(

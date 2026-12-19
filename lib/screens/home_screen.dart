@@ -17,6 +17,7 @@ import '../providers/notification_provider.dart';
 import '../providers/recent_activity_provider.dart';
 import '../widgets/navigation/kubus_island.dart';
 import '../providers/profile_provider.dart';
+import '../providers/home_following_provider.dart';
 import '../providers/stats_provider.dart';
 import '../providers/exhibitions_provider.dart';
 import '../models/promotion.dart';
@@ -447,7 +448,9 @@ class _HomeScreenState extends State<HomeScreen> {
           () => _action('community'),
           () => _retryStoryPart(stories.retryPeople),
         ));
-    if (profile.isSignedIn) {
+    if (profile.isSignedIn &&
+        (context.watch<HomeFollowingProvider?>()?.isFollowingEnabled ??
+            false)) {
       section(
         'following',
         l.homeBoardFollowing,

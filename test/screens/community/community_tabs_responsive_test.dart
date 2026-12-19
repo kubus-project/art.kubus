@@ -20,6 +20,7 @@ import 'package:art_kubus/providers/community_art_discovery_provider.dart';
 import 'package:art_kubus/providers/community_comments_provider.dart';
 import 'package:art_kubus/providers/community_hub_provider.dart';
 import 'package:art_kubus/providers/community_interactions_provider.dart';
+import 'package:art_kubus/providers/home_following_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/providers/deferred_onboarding_provider.dart';
 import 'package:art_kubus/providers/map_deep_link_provider.dart';
@@ -45,6 +46,7 @@ import 'package:art_kubus/screens/home_updates_screen.dart';
 import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/community/community_post_caption.dart';
+import 'package:art_kubus/widgets/home/home_following_section.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/avatar_widget.dart';
 import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
@@ -273,6 +275,33 @@ void main() {
     semantics.dispose();
     await tester.pumpWidget(const SizedBox());
   });
+
+  for (final desktop in <bool>[false, true]) {
+    testWidgets(
+        'disabled Following hides the event panel on ${desktop ? "desktop" : "phone"}',
+        (tester) async {
+      final following = HomeFollowingProvider(followingEnabled: false);
+      addTearDown(following.dispose);
+      final errors = await _pumpCommunity(
+        tester,
+        size: desktop ? const Size(1440, 1000) : const Size(390, 844),
+        backend: _FakeBackend(const []),
+        signedIn: _owner(),
+        followingProvider: following,
+      );
+      await _letFeedLoad(tester);
+      final screen = desktop
+          ? find.byType(DesktopCommunityScreen)
+          : find.byType(CommunityScreen);
+      final l10n = AppLocalizations.of(tester.element(screen))!;
+      await tester.tap(find.text(l10n.communityFollowingTab));
+      await _settleTabs(tester);
+
+      expect(find.byType(FollowedInstitutionEventsFeed), findsNothing);
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+  }
 
   testWidgets('the + and the composer entry send a guest to the account gate',
       (tester) async {
@@ -5570,6 +5599,7 @@ Future<List<String>> _pumpCommunity(
   CollabProvider? collab,
   ChatProvider? chat,
   ProfileProvider? profile,
+  HomeFollowingProvider? followingProvider,
   Widget Function(Widget feed)? wrap,
   List<NavigatorObserver> observers = const <NavigatorObserver>[],
 }) async {
@@ -5606,6 +5636,9 @@ Future<List<String>> _pumpCommunity(
       if (notifications != null)
         ChangeNotifierProvider<NotificationProvider>.value(
             value: notifications),
+      if (followingProvider != null)
+        ChangeNotifierProvider<HomeFollowingProvider>.value(
+            value: followingProvider),
       ChangeNotifierProvider(create: (_) => DeferredOnboardingProvider()),
       ChangeNotifierProvider(create: (_) => PresenceProvider()),
       ChangeNotifierProvider(create: (_) => MapDeepLinkProvider()),

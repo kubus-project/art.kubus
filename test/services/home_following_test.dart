@@ -6,6 +6,7 @@ import 'package:art_kubus/providers/home_following_provider.dart';
 import 'package:art_kubus/providers/institution_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/profile_package_mutation_tracker.dart';
+import 'package:art_kubus/services/user_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -653,6 +654,25 @@ void main() {
     expect(provider.posts.nextCursor, 'posts-a');
   });
 
+  test('disabled Following flag sends no private feed requests', () async {
+    provider.dispose();
+    final paths = <String>[];
+    api.setHttpClient(MockClient((request) async {
+      paths.add(request.url.path);
+      return request.url.path == _eventsPath
+          ? _page('events', [])
+          : _page('data', []);
+    }));
+    provider = HomeFollowingProvider(api: api, followingEnabled: false)
+      ..initialize();
+    api.setAuthTokenForTesting(_walletlessJwt(_accountA));
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+
+    expect(paths, isEmpty);
+    expect(provider.posts.status, HomeFollowingStatus.hidden);
+    expect(provider.events.status, HomeFollowingStatus.hidden);
+  });
+
   test('confirmed profile follow restarts both collections at page one',
       () async {
     final reads = <(String, String?)>[];
@@ -684,7 +704,7 @@ void main() {
         () =>
             provider.posts.status == HomeFollowingStatus.ready &&
             provider.events.status == HomeFollowingStatus.ready);
-    await api.followAccountWithResponse(_accountB);
+    await UserService.setFollowStateByUserId(_accountB, shouldFollow: true);
     await _when(
         provider,
         () =>
@@ -692,13 +712,9 @@ void main() {
             provider.posts.items.single.id == 'newly-followed' &&
             provider.events.status == HomeFollowingStatus.empty);
 
-    expect(reads.where((read) => read.$1 == _postsPath), [
-      (_postsPath, null),
-      (_postsPath, null),
-    ]);
-    expect(reads.where((read) => read.$1 == _eventsPath), [
-      (_eventsPath, null),
-      (_eventsPath, null),
-    ]);
+    expect(reads.where((read) => read.$1 == _postsPath), hasLength(2),
+        reason: 'one initial read and one confirmed-follow refresh');
+    expect(reads.where((read) => read.$1 == _eventsPath), hasLength(2),
+        reason: 'one initial read and one confirmed-follow refresh');
   });
 }

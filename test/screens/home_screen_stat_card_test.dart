@@ -58,7 +58,7 @@ class _Stories extends HomeStories {
 
   @override
   Future<HomeEventsPage> get events {
-    final startsAt = DateTime.now();
+    final startsAt = DateTime.utc(2026, 12, 20, 10);
     return Future.value((
       rows: <KubusEvent>[
         for (final name in ['gallery', 'other'])
@@ -153,7 +153,8 @@ void main() {
     addTearDown(() => api.setHttpClient(createPlatformHttpClient()));
     String? id;
     await tester.pumpWidget(surface(HomeProgrammeChapter(
-        _Stories(api), const [], () {}, (event) => id = event.id)));
+        _Stories(api), const [], () {}, (event) => id = event.id,
+        now: DateTime.utc(2026, 12, 19, 10))));
     await tester.pumpAndSettle();
     expect(find.text('other'), findsOneWidget);
     final datedEvent = find.bySemanticsLabel(RegExp(r'^gallery, .*2026'));

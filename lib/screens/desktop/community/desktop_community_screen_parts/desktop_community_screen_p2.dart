@@ -244,7 +244,9 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
         list.following ? _followingSortMode : _discoverSortMode);
     final refresh = list.following ? _loadFollowingFeed : _loadDiscoverFeed;
     final query = _feedQuery.isNotEmpty;
-    final showFollowingEvents = list.following && !query;
+    final showFollowingEvents = list.following &&
+        !query &&
+        (context.watch<HomeFollowingProvider?>()?.isEventsEnabled ?? false);
     Future<void> refreshTimeline() async {
       if (!list.following) {
         await refresh();

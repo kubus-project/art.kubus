@@ -8649,14 +8649,8 @@ class BackendApiService
 
   // ==================== Follow Endpoints ====================
 
-  final _homeFollowChanges = StreamController<String>.broadcast();
-
-  /// Account key of a confirmed profile follow or unfollow.
-  Stream<String> get homeFollowChanges => _homeFollowChanges.stream;
-
   FollowMutationRecord _followMutationRecordFromResponse(
     http.Response? response, {
-    required String account,
     required bool fallbackIsFollowing,
     String? fallbackTargetWallet,
   }) {
@@ -8666,12 +8660,6 @@ class BackendApiService
       fallbackIsFollowing: fallbackIsFollowing,
       fallbackTargetWallet: fallbackTargetWallet,
     );
-    if (isSessionOfAccount(account) &&
-        !mutation.pending &&
-        !mutation.fromFallback &&
-        mutation.success != false) {
-      _homeFollowChanges.add(account);
-    }
     return mutation;
   }
 
@@ -8680,7 +8668,6 @@ class BackendApiService
   Future<FollowMutationRecord?> followUserWithResponse(
     String walletAddress,
   ) async {
-    final account = authAccountKey;
     final encoded = Uri.encodeComponent(walletAddress);
     final canonicalTarget = WalletUtils.canonical(walletAddress);
     try {
@@ -8709,7 +8696,6 @@ class BackendApiService
       }
       final mutation = _followMutationRecordFromResponse(
         response,
-        account: account,
         fallbackIsFollowing: true,
         fallbackTargetWallet: canonicalTarget,
       );
@@ -8729,7 +8715,6 @@ class BackendApiService
 
   /// Follow a walletless or wallet-bound account by its canonical users.id.
   Future<FollowMutationRecord?> followAccountWithResponse(String userId) async {
-    final account = authAccountKey;
     final targetId = userId.trim().toLowerCase();
     final encoded = Uri.encodeComponent(targetId);
     try {
@@ -8746,7 +8731,6 @@ class BackendApiService
       }
       final mutation = _followMutationRecordFromResponse(
         response,
-        account: account,
         fallbackIsFollowing: true,
       );
       if (mutation.success == false) {
@@ -8766,7 +8750,6 @@ class BackendApiService
   Future<FollowMutationRecord?> unfollowAccountWithResponse(
     String userId,
   ) async {
-    final account = authAccountKey;
     final targetId = userId.trim().toLowerCase();
     final encoded = Uri.encodeComponent(targetId);
     try {
@@ -8783,7 +8766,6 @@ class BackendApiService
       }
       final mutation = _followMutationRecordFromResponse(
         response,
-        account: account,
         fallbackIsFollowing: false,
       );
       if (mutation.success == false) {
@@ -8810,7 +8792,6 @@ class BackendApiService
   Future<FollowMutationRecord?> unfollowUserWithResponse(
     String walletAddress,
   ) async {
-    final account = authAccountKey;
     final encoded = Uri.encodeComponent(walletAddress);
     final canonicalTarget = WalletUtils.canonical(walletAddress);
     try {
@@ -8836,7 +8817,6 @@ class BackendApiService
       }
       final mutation = _followMutationRecordFromResponse(
         response,
-        account: account,
         fallbackIsFollowing: false,
         fallbackTargetWallet: canonicalTarget,
       );

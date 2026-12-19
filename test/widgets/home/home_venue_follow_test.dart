@@ -222,6 +222,11 @@ void main() {
         reason: 'the refreshed Home still places the post once');
     expect(find.text('Unique fixture event'), findsOneWidget,
         reason: 'the refreshed Home still places the event once');
+    await tester.tap(find.text('Unfollow venue'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect((events, posts), (3, 3),
+        reason: 'one confirmed unfollow refreshes each private feed once');
     await tester.pumpWidget(const SizedBox.shrink());
   });
   test('401 cannot confirm a venue action', () async {
