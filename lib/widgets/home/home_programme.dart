@@ -1,15 +1,12 @@
 import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_family_tokens.dart';
-import '../common/kubus_icon.dart';
-import '../common/kubus_pressable.dart';
 
 import 'package:intl/intl.dart';
 import 'package:timezone/timezone.dart' as tz;
 import '../../models/event.dart';
 import '../../utils/home_day_clock.dart';
 import 'home_parts.dart';
-import '../../utils/kubus_color_roles.dart';
 
 enum HomeGroup { week, opening, closing, now, past }
 
@@ -239,7 +236,6 @@ class _HomeProgrammeState extends State<HomeProgramme> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
-    final type = KubusFamilyType.of(context);
     final now = widget.now ?? DateTime.now();
     final matches = homeEventsFor(widget.events, HomeGroup.values[tab], now);
     final wide = KubusGrid.of(context).isDesktop;
@@ -289,88 +285,29 @@ class _HomeProgrammeState extends State<HomeProgramme> {
                     if (clock.hasTime && !midnight)
                       DateFormat.Hm(l.localeName).format(date)
                   ].whereType<String>().join(' · ');
-                  final stacked =
-                      MediaQuery.textScalerOf(context).scale(17) > 22;
                   return Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
-                            child: KubusPressable(
-                                label: [
-                                  event.title,
-                                  DateFormat.yMMMd(l.localeName).format(day),
-                                  detail
-                                ].join(', '),
-                                onPressed: () => widget.open(event),
-                                child: ConstrainedBox(
-                                    constraints:
-                                        const BoxConstraints(minHeight: 76),
-                                    child: Row(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          if (!stacked) ...[
-                                            SizedBox(
-                                                width: MediaQuery.textScalerOf(
-                                                        context)
-                                                    .scale(KubusSpace.s55),
-                                                child: Column(children: [
-                                                  Text(weekday,
-                                                      style: type.smallStrong),
-                                                  Text(day.day.toString(),
-                                                      style: type.numeral)
-                                                ])),
-                                            const SizedBox(
-                                                width: KubusSpace.s13)
-                                          ],
-                                          Expanded(
-                                              child: Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
-                                                  children: [
-                                                if (stacked)
-                                                  Text(
-                                                      [weekday, day.day]
-                                                          .join(' '),
-                                                      style: type.smallStrong),
-                                                Text(event.title,
-                                                    style: type.rowTitle),
-                                                Row(
-                                                    crossAxisAlignment:
-                                                        CrossAxisAlignment
-                                                            .start,
-                                                    children: [
-                                                      if (detail
-                                                          .isNotEmpty) ...[
-                                                        Padding(
-                                                            padding:
-                                                                const EdgeInsets
-                                                                    .only(
-                                                                    top: KubusSpace
-                                                                        .s8),
-                                                            child: ColoredBox(
-                                                                color: KubusColorRoles.of(
-                                                                        context)
-                                                                    .statCoral,
-                                                                child: const SizedBox
-                                                                    .square(
-                                                                    dimension:
-                                                                        13))),
-                                                        const SizedBox(
-                                                            width:
-                                                                KubusSpace.s8)
-                                                      ],
-                                                      Expanded(
-                                                          child: Text(detail,
-                                                              style:
-                                                                  type.small))
-                                                    ])
-                                              ])),
-                                          const SizedBox(width: KubusSpace.s13),
-                                          if (widget.save == null)
-                                            const KubusIcon(KubusGlyph.chevron,
-                                                size: 16, quarterTurns: 3)
-                                        ])))),
+                          child: HomeRow.programme(
+                            HomeEntry(
+                              event.title,
+                              () => widget.open(event),
+                              id: event.id,
+                              detail: [
+                                DateFormat.yMMMd(l.localeName).format(day),
+                                detail,
+                              ].join(', '),
+                            ),
+                            programme: (
+                              caption: weekday,
+                              day: day.day.toString(),
+                              year: null,
+                              detail: detail,
+                            ),
+                            arrow: widget.save == null,
+                          ),
+                        ),
                         if (widget.save != null) widget.save!(event)
                       ]);
                 })
