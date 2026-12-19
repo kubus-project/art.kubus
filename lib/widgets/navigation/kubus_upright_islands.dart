@@ -73,18 +73,23 @@ class KubusUprightIslandLayout extends StatefulWidget {
     required double nameHeight,
     required int mainCount,
     required int besideCount,
+    required double depth,
   }) =>
       _KubusUprightIslandLayoutState.debugHeightThresholds(
         nameHeight: nameHeight,
         mainCount: mainCount,
         besideCount: besideCount,
+        depth: depth,
       );
 
   @visibleForTesting
-  static double debugCompactOnlyHeight({required int mainCount}) =>
+  static double debugCompactOnlyHeight({
+    required int mainCount,
+    required double depth,
+  }) =>
       KubusIslandMetrics.cell +
       KubusIslandMetrics.uprightIcons(mainCount) +
-      KubusOffsetBlock.desktopDepth -
+      depth -
       1;
 
   @visibleForTesting
@@ -95,18 +100,25 @@ class KubusUprightIslandLayout extends StatefulWidget {
     double margin,
     double squareTop,
     double top,
+    double from,
+    double length,
+    double plateSpacing,
+    double visibleGap,
+    double depth,
     bool joined,
   }) debugPlanAt({
     required double height,
     required double nameHeight,
     required int mainCount,
     required int besideCount,
+    required double depth,
   }) =>
       _KubusUprightIslandLayoutState.debugPlanAt(
         height: height,
         nameHeight: nameHeight,
         mainCount: mainCount,
         besideCount: besideCount,
+        depth: depth,
       );
 
   @override
@@ -122,6 +134,9 @@ typedef _UprightLayoutPlan = ({
   double from,
   double free,
   double length,
+  double plateSpacing,
+  double visibleGap,
+  double depth,
   bool joined,
   bool showName,
   bool showSecond,
@@ -165,13 +180,14 @@ class _KubusUprightIslandLayoutState extends State<KubusUprightIslandLayout> {
     required double name,
     required int mainCount,
     required int besideCount,
+    required double depth,
   }) {
-    const depth = KubusOffsetBlock.desktopDepth;
     final joinedHeight = KubusIslandMetrics.cell +
         KubusIslandMetrics.uprightIcons(mainCount) +
         depth;
-    final second = KubusIslandMetrics.uprightGap +
-        KubusIslandMetrics.uprightIcons(besideCount);
+    final plateSpacing =
+        KubusIslandMetrics.uprightPlateSpacing(offsetDepth: depth);
+    final second = plateSpacing + KubusIslandMetrics.uprightIcons(besideCount);
     bool fitsApart(double air) => height >= joinedHeight + depth + 3 * air;
     final joined = !fitsApart(KubusSpace.s8);
     final pitch = height < joinedHeight
@@ -203,6 +219,9 @@ class _KubusUprightIslandLayoutState extends State<KubusUprightIslandLayout> {
       from: from,
       free: free,
       length: length,
+      plateSpacing: plateSpacing,
+      visibleGap: KubusIslandMetrics.uprightGap,
+      depth: depth,
       joined: joined,
       showName: showName,
       showSecond: showSecond,
@@ -216,16 +235,17 @@ class _KubusUprightIslandLayoutState extends State<KubusUprightIslandLayout> {
     required double nameHeight,
     required int mainCount,
     required int besideCount,
+    required double depth,
   }) {
     final bare = KubusIslandMetrics.uprightIcons(mainCount);
-    final second = KubusIslandMetrics.uprightGap +
+    final second = KubusIslandMetrics.uprightPlateSpacing(offsetDepth: depth) +
         KubusIslandMetrics.uprightIcons(besideCount);
     final limit = _familySquareTopThreshold +
         KubusFamilySquare.size.height +
         bare +
         nameHeight +
         second +
-        4 * (KubusOffsetBlock.desktopDepth + KubusSpace.s21);
+        4 * (depth + KubusSpace.s21);
     final thresholds = <double>[];
     var previous = _thresholdState(
       _plan(
@@ -233,6 +253,7 @@ class _KubusUprightIslandLayoutState extends State<KubusUprightIslandLayout> {
         name: nameHeight,
         mainCount: mainCount,
         besideCount: besideCount,
+        depth: depth,
       ),
       0,
     );
@@ -242,6 +263,7 @@ class _KubusUprightIslandLayoutState extends State<KubusUprightIslandLayout> {
         name: nameHeight,
         mainCount: mainCount,
         besideCount: besideCount,
+        depth: depth,
       );
       final current = _thresholdState(plan, height);
       if (current != previous) thresholds.add(height);
@@ -258,18 +280,25 @@ class _KubusUprightIslandLayoutState extends State<KubusUprightIslandLayout> {
     double margin,
     double squareTop,
     double top,
+    double from,
+    double length,
+    double plateSpacing,
+    double visibleGap,
+    double depth,
     bool joined,
   }) debugPlanAt({
     required double height,
     required double nameHeight,
     required int mainCount,
     required int besideCount,
+    required double depth,
   }) {
     final plan = _plan(
       height: height,
       name: nameHeight,
       mainCount: mainCount,
       besideCount: besideCount,
+      depth: depth,
     );
     return (
       showName: plan.showName,
@@ -278,6 +307,11 @@ class _KubusUprightIslandLayoutState extends State<KubusUprightIslandLayout> {
       margin: plan.margin,
       squareTop: plan.squareTop,
       top: plan.top,
+      from: plan.from,
+      length: plan.length,
+      plateSpacing: plan.plateSpacing,
+      visibleGap: plan.visibleGap,
+      depth: plan.depth,
       joined: plan.joined,
     );
   }
@@ -313,6 +347,7 @@ class _KubusUprightIslandLayoutState extends State<KubusUprightIslandLayout> {
     final viewPadding = MediaQuery.viewPaddingOf(context);
     final viewInsets = MediaQuery.viewInsetsOf(context);
     final name = _measureNameIfNeeded(context, main);
+    final depth = KubusOffsetBlock.depthOf(context);
     return Padding(
         padding: EdgeInsets.only(
           top: viewPadding.top,
@@ -326,6 +361,7 @@ class _KubusUprightIslandLayoutState extends State<KubusUprightIslandLayout> {
               name: name,
               mainCount: main.length,
               besideCount: beside.length,
+              depth: depth,
             );
             final rail = Stack(
               clipBehavior: Clip.none,
@@ -354,7 +390,7 @@ class _KubusUprightIslandLayoutState extends State<KubusUprightIslandLayout> {
                         onOpen: widget.onOpen,
                       ),
                       if (plan.showSecond) ...[
-                        const SizedBox(height: KubusIslandMetrics.uprightGap),
+                        SizedBox(height: plan.plateSpacing),
                         KubusIsland(
                           axis: Axis.vertical,
                           semanticLabel: l10n.islandGroupYours,

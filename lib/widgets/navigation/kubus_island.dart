@@ -53,8 +53,12 @@ abstract final class KubusIslandMetrics {
   /// Window width from which the island stands upright.
   static const double uprightFrom = 900;
 
-  /// Between plate edges. The upper block takes 8, leaving 13 clear.
-  static const double uprightGap = KubusSpace.s21;
+  /// Clear space between the painted plate edges.
+  static const double uprightGap = KubusSpace.s13;
+
+  /// Layout spacing that leaves [uprightGap] clear after the offset block.
+  static double uprightPlateSpacing({required double offsetDepth}) =>
+      uprightGap + offsetDepth;
 
   static double uprightIcons(int count, {double pitch = cell}) =>
       2 * edge + count * pitch;

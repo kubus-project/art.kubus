@@ -55,6 +55,74 @@ bool _same(Rect a, Rect b) =>
     (a.right - b.right).abs() <= 0.01 &&
     (a.bottom - b.bottom).abs() <= 0.01;
 
+double _labelWidth(WidgetTester tester, String label) {
+  final context = tester.element(railPlates.first);
+  final painter = TextPainter(
+    text: TextSpan(text: label, style: KubusFamilyType.of(context).smallStrong),
+    textDirection: TextDirection.ltr,
+    textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
+    maxLines: 1,
+  )..layout();
+  final width = painter.width;
+  painter.dispose();
+  return width;
+}
+
+double _paintedDepth(WidgetTester tester, Finder plate) => (tester
+        .widget<CustomPaint>(find.descendant(
+          of: plate,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is CustomPaint &&
+                widget.painter is KubusOffsetBlockPainter,
+          ),
+        ))
+        .painter! as KubusOffsetBlockPainter)
+    .depth;
+
+double _ownedDepth(WidgetTester tester) =>
+    KubusOffsetBlock.depthOf(tester.element(railPlates.first));
+
+List<KubusPlace> _selectionPlaces(WidgetTester tester) {
+  final entries = tester.widget<KubusIsland>(railPlates.first).entries;
+  final mainEntries =
+      entries.where((entry) => KubusPlace.main.contains(entry.place)).toList();
+  expect(
+    mainEntries.map((entry) => entry.place).toList(),
+    KubusPlace.main
+        .where((place) => entries.any((entry) => entry.place == place))
+        .toList(),
+  );
+  final longest = mainEntries.reduce((a, b) =>
+      _labelWidth(tester, a.label) >= _labelWidth(tester, b.label) ? a : b);
+  return [
+    ...mainEntries.map((entry) => entry.place),
+    longest.place,
+    KubusPlace.settings,
+  ];
+}
+
+Future<void> _selectPlaceForInk(
+  WidgetTester tester,
+  KubusPlace place, {
+  required bool signedIn,
+}) async {
+  final shell = railScope(tester);
+  if (place == KubusPlace.profile && !signedIn) {
+    // The guest Profile command opens sign-in outside the shell. Navigate to
+    // its mapped shell route so the guest rail can be measured in that state.
+    shell.navigateToRoute('/artist-studio');
+  } else {
+    shell.openPlace!(place);
+  }
+  if (KubusPlace.main.contains(place) && place != KubusPlace.home) {
+    // Keep the selected route in shell state while a neutral page replaces
+    // its unrelated destination body in this rail-only widget test.
+    shell.pushScreen(const SizedBox.shrink());
+  }
+  await tester.pumpAndSettle();
+}
+
 typedef _ExpectedLadderState = ({
   bool name,
   bool yours,
@@ -116,13 +184,16 @@ List<KubusPlace> _reachabilityDestinations({required bool signedIn}) => [
 
 Future<void> _switchPlaces(
   WidgetTester tester,
-  Size size,
-) async {
+  Size size, {
+  required bool signedIn,
+}) async {
   final visiblePlaces = {
     for (final plate in railPlates.evaluate())
       for (final entry in (plate.widget as KubusIsland).entries) entry.place,
   };
   final icons = {for (final p in visiblePlaces) p: _ink(tester, p)};
+  final selectionPlaces = _selectionPlaces(tester);
+  final depth = _ownedDepth(tester);
   final main = tester.getRect(railPlates.first);
   final failures = <String>{};
   void inspect(KubusPlace place) {
@@ -141,7 +212,7 @@ Future<void> _switchPlaces(
     }
     if (!_same(main, plate)) failures.add('$place plate $plate vs $main');
     final last = tester.getRect(railPlates.last);
-    if (last.bottom + KubusOffsetBlock.desktopDepth > size.height) {
+    if (last.bottom + depth > size.height) {
       failures.add('$place block below window: $last');
     }
     for (final entry in icons.entries) {
@@ -185,11 +256,12 @@ Future<void> _switchPlaces(
       .singleWhere((entry) => entry.selected)
       .place;
   inspect(initial);
-  for (final place in [KubusPlace.settings, KubusPlace.home]) {
-    railScope(tester).openPlace!(place);
-    await tester.pumpAndSettle();
+  for (final place in selectionPlaces) {
+    await _selectPlaceForInk(tester, place, signedIn: signedIn);
     inspect(place);
   }
+  await _selectPlaceForInk(tester, KubusPlace.home, signedIn: signedIn);
+  inspect(KubusPlace.home);
   expect(failures, isEmpty);
 }
 
@@ -199,6 +271,7 @@ void _expectLadderState(
   required double nameHeight,
   required int mainCount,
   required int besideCount,
+  required double depth,
   required _ExpectedLadderState expected,
 }) {
   final plan = KubusUprightIslandLayout.debugPlanAt(
@@ -206,6 +279,7 @@ void _expectLadderState(
     nameHeight: nameHeight,
     mainCount: mainCount,
     besideCount: besideCount,
+    depth: depth,
   );
   expect(plan.showName, expected.name, reason: 'planned name at $height');
   expect(plan.showSecond, expected.yours, reason: 'planned Yours at $height');
@@ -253,8 +327,7 @@ void _expectLadderState(
   } else {
     expect(
       familyGap,
-      greaterThanOrEqualTo(
-          expected.spacing + KubusOffsetBlock.desktopDepth - 0.01),
+      greaterThanOrEqualTo(expected.spacing + _ownedDepth(tester) - 0.01),
       reason: 'separated family square to rail at safe height $height',
     );
   }
@@ -262,7 +335,7 @@ void _expectLadderState(
   double? plateGap;
   if (hasYours) {
     plateGap = tester.getTopLeft(railPlates.last).dy - mainRect.bottom;
-    expect(plateGap, closeTo(21, 0.01),
+    expect(plateGap, closeTo(plan.plateSpacing, 0.01),
         reason: 'plate spacing at safe height $height');
   }
 }
@@ -305,20 +378,23 @@ Future<void> _expectOmittedDestinationsReachable(
   expect(find.byType(KubusIslandPanel), findsNothing);
 }
 
-Future<void> _expectInkStationaryAcrossPlaces(WidgetTester tester) async {
+Future<void> _expectInkStationaryAcrossPlaces(
+  WidgetTester tester, {
+  required bool signedIn,
+}) async {
   final visiblePlaces = {
     for (final plate in railPlates.evaluate())
       for (final entry in (plate.widget as KubusIsland).entries) entry.place,
   };
   final icons = {for (final place in visiblePlaces) place: _ink(tester, place)};
-  for (final place in [KubusPlace.settings, KubusPlace.home]) {
-    railScope(tester).openPlace!(place);
-    await tester.pumpAndSettle();
+  for (final place in _selectionPlaces(tester)) {
+    await _selectPlaceForInk(tester, place, signedIn: signedIn);
     for (final entry in icons.entries) {
       expect(_same(entry.value, _ink(tester, entry.key)), isTrue,
           reason: '${entry.key.name} ink stays fixed when selecting $place');
     }
   }
+  await _selectPlaceForInk(tester, KubusPlace.home, signedIn: signedIn);
 }
 
 Future<void> _testLiteralBoundaries(
@@ -338,6 +414,7 @@ Future<void> _testLiteralBoundaries(
     run: () async {
       final initial = tester.widget<KubusIsland>(railPlates.first);
       final nameHeight = initial.uprightNameHeight;
+      final depth = _ownedDepth(tester);
       expect(nameHeight, greaterThan(0));
       final available = resolveKubusPlaces(signedIn: signedIn);
       final mainCount = available.where(KubusPlace.main.contains).length;
@@ -358,6 +435,7 @@ Future<void> _testLiteralBoundaries(
             nameHeight: nameHeight,
             mainCount: mainCount,
             besideCount: besideCount,
+            depth: depth,
             expected: sample.state,
           );
           if (!sample.state.yours) {
@@ -367,7 +445,10 @@ Future<void> _testLiteralBoundaries(
               safeHeight: sample.height,
             );
           }
-          await _expectInkStationaryAcrossPlaces(tester);
+          await _expectInkStationaryAcrossPlaces(
+            tester,
+            signedIn: signedIn,
+          );
         }
       }
     },
@@ -390,6 +471,7 @@ Future<void> _testDerivedGeometrySweep(
     run: () async {
       final initial = tester.widget<KubusIsland>(railPlates.first);
       final nameHeight = initial.uprightNameHeight;
+      final depth = _ownedDepth(tester);
       final available = resolveKubusPlaces(signedIn: signedIn);
       final mainCount = available.where(KubusPlace.main.contains).length;
       final besideCount = available.where(KubusPlace.beside.contains).length;
@@ -397,6 +479,7 @@ Future<void> _testDerivedGeometrySweep(
         nameHeight: nameHeight,
         mainCount: mainCount,
         besideCount: besideCount,
+        depth: depth,
       );
       expect(derived, containsAll([304.0, 336.0, 375.0, 700.0]));
 
@@ -410,6 +493,7 @@ Future<void> _testDerivedGeometrySweep(
           nameHeight: nameHeight,
           mainCount: mainCount,
           besideCount: besideCount,
+          depth: depth,
         );
         return (
           spacing: plan.joined ? 0 : plan.margin,
@@ -431,6 +515,80 @@ Future<void> _testDerivedGeometrySweep(
   );
 }
 
+Future<void> _testAdaptiveGap(WidgetTester tester, double width) async {
+  await withRail(
+    tester,
+    size: Size(width, 700),
+    initialIndex: 0,
+    locale: const Locale('en'),
+    brightness: Brightness.light,
+    signedIn: false,
+    reducedMotion: true,
+    run: () async {
+      final mainPlate = tester.getRect(railPlates.first);
+      final secondPlate = tester.getRect(railPlates.last);
+      final depth = _ownedDepth(tester);
+      final paintedDepth = _paintedDepth(tester, railPlates.first);
+      expect(paintedDepth, depth);
+      expect(_paintedDepth(tester, railPlates.last), depth);
+      expect(depth, KubusOffsetBlock.phoneDepth);
+
+      final mainIsland = tester.widget<KubusIsland>(railPlates.first);
+      final context = tester.element(railPlates.first);
+      final nameHeight = KubusIsland.measureUprightName(
+        context,
+        mainIsland.entries,
+      );
+      final plan = KubusUprightIslandLayout.debugPlanAt(
+        height: 700,
+        nameHeight: nameHeight,
+        mainCount: mainIsland.entries.length,
+        besideCount: tester.widget<KubusIsland>(railPlates.last).entries.length,
+        depth: depth,
+      );
+
+      expect(plan.showSecond, isTrue);
+      expect(secondPlate.top - mainPlate.bottom, plan.plateSpacing);
+      expect(plan.depth, depth);
+      expect(plan.visibleGap, KubusIslandMetrics.uprightGap);
+      expect(
+        secondPlate.top - mainPlate.bottom - paintedDepth,
+        plan.visibleGap,
+      );
+      expect(mainPlate.top, plan.top);
+      expect(secondPlate.bottom - mainPlate.top, plan.length);
+      expect(plan.top, greaterThanOrEqualTo(plan.from));
+      expect(
+        plan.top + plan.length,
+        lessThanOrEqualTo(700 - plan.margin - depth),
+      );
+    },
+  );
+}
+
+Future<void> _testR35Positions(
+  WidgetTester tester, {
+  required Size size,
+  required String language,
+  required Rect mainExpected,
+  required Rect secondExpected,
+}) async {
+  await withRail(
+    tester,
+    size: size,
+    initialIndex: 0,
+    locale: Locale(language),
+    brightness: Brightness.light,
+    signedIn: false,
+    reducedMotion: true,
+    run: () async {
+      expect(_ownedDepth(tester), KubusOffsetBlock.desktopDepth);
+      expect(tester.getRect(railPlates.first), mainExpected);
+      expect(tester.getRect(railPlates.last), secondExpected);
+    },
+  );
+}
+
 void main() {
   setUpAll(QaFontLoader.ensureLoaded);
 
@@ -440,6 +598,7 @@ void main() {
         .where((place) => !places.contains(place));
     final safeHeight = KubusUprightIslandLayout.debugCompactOnlyHeight(
       mainCount: KubusPlace.main.length,
+      depth: KubusOffsetBlock.desktopDepth,
     );
     for (final destination in missing) {
       testWidgets(
@@ -449,6 +608,45 @@ void main() {
         skip: true,
       );
     }
+  }
+
+  for (final width in [900.0, 1023.0]) {
+    testWidgets('planned and painted plate gap is 13 px at $width wide',
+        (tester) => _testAdaptiveGap(tester, width));
+  }
+
+  testWidgets(
+      'R35 rail positions stay exact at 1024 by 700',
+      (tester) => _testR35Positions(
+            tester,
+            size: const Size(1024, 700),
+            language: 'en',
+            mainExpected: const Rect.fromLTRB(40, 117, 96, 365),
+            secondExpected: const Rect.fromLTRB(40, 386, 96, 586),
+          ));
+
+  for (final sample in [
+    (
+      language: 'en',
+      main: const Rect.fromLTRB(40, 163, 96, 515),
+      second: const Rect.fromLTRB(40, 536, 96, 736),
+    ),
+    (
+      language: 'sl',
+      main: const Rect.fromLTRB(40, 170, 96, 509),
+      second: const Rect.fromLTRB(40, 530, 96, 730),
+    ),
+  ]) {
+    testWidgets(
+        'R35 rail positions stay exact at 1440 by 900 '
+        '${sample.language}',
+        (tester) => _testR35Positions(
+              tester,
+              size: const Size(1440, 900),
+              language: sample.language,
+              mainExpected: sample.main,
+              secondExpected: sample.second,
+            ));
   }
 
   for (final signedIn in [false, true]) {
@@ -476,6 +674,7 @@ void main() {
                 run: () => _switchPlaces(
                   tester,
                   size,
+                  signedIn: signedIn,
                 ),
               );
             },
