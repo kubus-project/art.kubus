@@ -182,6 +182,7 @@ class CommunityHubProvider extends CommunitySession {
       {required bool loadMore, bool refresh = false}) {
     if (isDisposed) return Future<void>.value();
     final list = _threads.putIfAbsent(id, _Pages.new);
+    var rawPageCount = -1;
     return _load(
         list,
         30,
@@ -189,8 +190,14 @@ class CommunityHubProvider extends CommunitySession {
         refresh,
         '',
         (p) => p.id,
-        (page, dispatch) => _apiService.getGroupPosts(id,
-            page: page, limit: 30, onDispatch: dispatch),
+        (page, dispatch) => _apiService.getGroupPosts(
+              id,
+              page: page,
+              limit: 30,
+              onDispatch: dispatch,
+              onRawPageCount: (count) => rawPageCount = count,
+            ),
+        rawPageCount: () => rawPageCount < 0 ? null : rawPageCount,
         prepare: (posts) async {
           await _interactions?.refreshPostStates(posts, force: true);
         },
@@ -208,6 +215,7 @@ class CommunityHubProvider extends CommunitySession {
       String Function(T) id,
       Future<List<T>> Function(int, VoidCallback) fetch,
       {Future<void> Function(List<T>)? prepare,
+      int? Function()? rawPageCount,
       void Function(List<T>)? prime}) {
     if (isDisposed) return Future<void>.value();
     final first = refresh || query != list.requested;
@@ -245,6 +253,7 @@ class CommunityHubProvider extends CommunitySession {
           person = session;
         });
         if (!current()) return;
+        final returnedCount = rawPageCount?.call() ?? result.length;
         final visible = result.where((row) => !deleted(row)).toList();
         if (page > 1) {
           rows = [...list.rows];
@@ -262,7 +271,7 @@ class CommunityHubProvider extends CommunitySession {
             visible.isEmpty &&
             result.every((row) =>
                 row is CommunityPost && _deletedPostIds.contains(row.id));
-        next = result.length >= size && (rows.length > length || onlyDeleted);
+        next = returnedCount >= size && (rows.length > length || onlyDeleted);
         if (next) cursor++;
         if (prepare != null) {
           await prepare(
@@ -658,6 +667,7 @@ class CommunityHubProvider extends CommunitySession {
   }) async {
     final epoch = _accountEpoch;
     try {
+      var rawPageCount = -1;
       final incoming = await _apiService.getCommunityArtFeed(
         latitude: latitude,
         longitude: longitude,
@@ -665,6 +675,7 @@ class CommunityHubProvider extends CommunitySession {
         limit: pageSize,
         page: targetPage,
         sort: sort,
+        onRawPageCount: (count) => rawPageCount = count,
       );
       if (epoch != _accountEpoch || !_artFeedSession.isCurrent(session)) return;
 
@@ -685,7 +696,7 @@ class CommunityHubProvider extends CommunitySession {
 
       _artFeedProgress = _artFeedProgress.afterPage(
         succeeded: true,
-        returnedCount: incoming.length,
+        returnedCount: rawPageCount < 0 ? incoming.length : rawPageCount,
         newItemCount: newPostCount,
         pageSize: pageSize,
         shortPageEndsList: false,

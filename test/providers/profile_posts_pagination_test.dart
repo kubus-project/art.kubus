@@ -37,6 +37,7 @@ class _ProfilePostsApi implements BackendApiService {
     String? surface,
     String? tag,
     String? sort,
+    void Function(int rawPageCount)? onRawPageCount,
   }) async {
     requestedPages.add(page);
     if (responses.isEmpty) return <CommunityPost>[];
@@ -44,7 +45,9 @@ class _ProfilePostsApi implements BackendApiService {
     if (response is Future) response = await response;
     if (response is Error) throw response;
     if (response is Exception) throw response;
-    return response as List<CommunityPost>;
+    final posts = response as List<CommunityPost>;
+    onRawPageCount?.call(posts.length);
+    return posts;
   }
 
   @override

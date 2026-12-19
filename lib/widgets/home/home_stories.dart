@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../community/community_interactions.dart';
-import '../../config/config.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/event.dart';
 import '../../models/profile_identity_data.dart';
@@ -94,17 +93,16 @@ class HomeStories {
         limit: homeStoriesPageSize,
         offset: offset,
       );
-      final parsedEvents = raw.map(KubusEvent.fromJson).toList();
-      final missingIds =
-          parsedEvents.where((event) => event.id.trim().isEmpty).length;
-      if (missingIds > 0) {
-        AppConfig.debugPrint(
-          'HomeStories: public event page ${page + 1} dropped $missingIds rows with empty ids',
-        );
-      }
+      final validRows = filterRowsWithNonEmptyStringIds(
+        raw,
+        'Home events page ${page + 1}',
+      );
+      final parsedEvents = validRows
+          .map((row) => KubusEvent.fromJson(row as Map<String, dynamic>))
+          .toList();
       for (final event in parsedEvents) {
         final id = event.id.trim();
-        if (id.isEmpty || !seenIds.add(id)) continue;
+        if (!seenIds.add(id)) continue;
         if (homeScheduled(event)) events.add(event);
       }
       if (raw.length < homeStoriesPageSize) {
@@ -139,23 +137,22 @@ class HomeStories {
     final result = <CommunityPost>[];
     final seenIds = <String>{};
     for (var page = 1; page <= homeStoriesMaximumPages; page++) {
+      var rawPageCount = -1;
       final rows = await _api.getCommunityPosts(
         page: page,
         limit: homeStoriesPageSize,
+        onRawPageCount: (count) => rawPageCount = count,
       );
-      final missingIds = rows.where((post) => post.id.trim().isEmpty).length;
-      if (missingIds > 0) {
-        AppConfig.debugPrint(
-          'HomeStories: public post page $page dropped $missingIds rows with empty ids',
-        );
-      }
       for (final post in rows) {
         final id = post.id.trim();
-        if (id.isNotEmpty && seenIds.add(id)) {
+        if (seenIds.add(id)) {
           result.add(post);
         }
       }
-      if (rows.length < homeStoriesPageSize) return result;
+      if ((rawPageCount < 0 ? rows.length : rawPageCount) <
+          homeStoriesPageSize) {
+        return result;
+      }
     }
     return result;
   }

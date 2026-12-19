@@ -248,8 +248,7 @@ void main() {
     ]);
   });
 
-  test('Following pages drop id-less posts and events with debug counts',
-      () async {
+  test('Following drops malformed raw IDs and preserves cursors', () async {
     final debugLines = <String>[];
     final previousDebugPrint = debugPrint;
     debugPrint = (message, {wrapWidth}) {
@@ -263,20 +262,33 @@ void main() {
       if (request.url.path == _postsPath) {
         postCursors.add(cursor);
         return cursor == null
-            ? _page('data', [_post(''), _post(' '), _post('followed-post-a')],
+            ? _page(
+                'data',
+                [
+                  _post('')..['id'] = 42,
+                  _post('')..['id'] = <String>['bad'],
+                  _post('followed-post-a'),
+                ],
                 next: 'post-next')
-            : _page('data', [
-                _post(''),
-                _post('followed-post-a')..['content'] = 'Later duplicate',
-                _post('followed-post-b'),
-              ]);
+            : _page('data', [_post('followed-post-b')]);
       }
       if (request.url.path == _eventsPath) {
         eventCursors.add(cursor);
         return cursor == null
-            ? _page('events', [_event(''), _event('followed-event-a')],
+            ? _page(
+                'events',
+                [
+                  _event('')..['id'] = 42,
+                  _event('')..['id'] = <String>['bad'],
+                  _event('followed-event-a'),
+                ],
                 next: 'event-next')
-            : _page('events', [_event(' '), _event('followed-event-b')]);
+            : _page('events', [
+                _event('')
+                  ..['id'] = '42'
+                  ..['title'] = 'Canonical event 42',
+                _event('followed-event-b'),
+              ]);
       }
       throw StateError('Unexpected Following request: ${request.url}');
     }));
@@ -308,21 +320,24 @@ void main() {
     expect(provider.posts.items.first.content, 'Fixture post',
         reason: 'the first copy of a real ID remains authoritative');
     expect(provider.events.items.map((event) => event.id),
-        ['followed-event-a', 'followed-event-b']);
+        ['followed-event-a', '42', 'followed-event-b']);
+    expect(provider.events.items[1].event.title, 'Canonical event 42');
     final postLogs = debugLines
-        .where((line) =>
-            line.contains('HomeFollowingProvider: followed post page'))
+        .where((line) => line.contains('BackendApiService: following posts'))
         .toList();
-    expect(postLogs, hasLength(2));
-    expect(postLogs.first, contains('dropped 2'));
-    expect(postLogs.last, contains('dropped 1'));
+    expect(postLogs, hasLength(1), reason: 'page 2 is clean');
+    expect(postLogs.single, contains('dropped 2'));
     final eventLogs = debugLines
-        .where((line) =>
-            line.contains('HomeFollowingProvider: followed event page'))
+        .where((line) => line.contains('BackendApiService: following events'))
         .toList();
-    expect(eventLogs, hasLength(2));
-    expect(eventLogs.first, contains('dropped 1'));
-    expect(eventLogs.last, contains('dropped 1'));
+    expect(eventLogs, hasLength(1), reason: 'page 2 is clean');
+    expect(eventLogs.single, contains('dropped 2'));
+    expect(
+        debugLines.where((line) =>
+            line.contains('BackendApiService: following') &&
+            line.contains('dropped')),
+        hasLength(2),
+        reason: 'one helper line is emitted per page with dropped rows');
   });
 
   test('a previously seen cursor fails closed in the shared page provider',
