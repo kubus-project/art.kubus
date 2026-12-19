@@ -8,6 +8,7 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/profile_package_mutation_tracker.dart';
 import 'package:art_kubus/services/user_service.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -245,6 +246,83 @@ void main() {
       ('closing', 'closing'),
       ('past', null),
     ]);
+  });
+
+  test('Following pages drop id-less posts and events with debug counts',
+      () async {
+    final debugLines = <String>[];
+    final previousDebugPrint = debugPrint;
+    debugPrint = (message, {wrapWidth}) {
+      if (message != null) debugLines.add(message);
+    };
+    addTearDown(() => debugPrint = previousDebugPrint);
+    final postCursors = <String?>[];
+    final eventCursors = <String?>[];
+    api.setHttpClient(MockClient((request) async {
+      final cursor = request.url.queryParameters['cursor'];
+      if (request.url.path == _postsPath) {
+        postCursors.add(cursor);
+        return cursor == null
+            ? _page('data', [_post(''), _post(' '), _post('followed-post-a')],
+                next: 'post-next')
+            : _page('data', [
+                _post(''),
+                _post('followed-post-a')..['content'] = 'Later duplicate',
+                _post('followed-post-b'),
+              ]);
+      }
+      if (request.url.path == _eventsPath) {
+        eventCursors.add(cursor);
+        return cursor == null
+            ? _page('events', [_event(''), _event('followed-event-a')],
+                next: 'event-next')
+            : _page('events', [_event(' '), _event('followed-event-b')]);
+      }
+      throw StateError('Unexpected Following request: ${request.url}');
+    }));
+
+    api.setAuthTokenForTesting(_walletlessJwt(_accountA));
+    await _when(
+      provider,
+      () =>
+          postCursors.isNotEmpty &&
+          eventCursors.isNotEmpty &&
+          provider.posts.status != HomeFollowingStatus.loading &&
+          provider.events.status != HomeFollowingStatus.loading,
+    );
+    expect(provider.posts.status, HomeFollowingStatus.ready,
+        reason: 'post cursors: $postCursors; debug: $debugLines');
+    expect(provider.events.status, HomeFollowingStatus.ready,
+        reason: 'event cursors: $eventCursors; debug: $debugLines');
+    expect(provider.posts.items.map((post) => post.id), ['followed-post-a']);
+    expect(
+        provider.events.items.map((event) => event.id), ['followed-event-a']);
+
+    await provider.loadMorePosts();
+    await provider.loadMoreEvents();
+
+    expect(postCursors, [null, 'post-next']);
+    expect(eventCursors, [null, 'event-next']);
+    expect(provider.posts.items.map((post) => post.id),
+        ['followed-post-a', 'followed-post-b']);
+    expect(provider.posts.items.first.content, 'Fixture post',
+        reason: 'the first copy of a real ID remains authoritative');
+    expect(provider.events.items.map((event) => event.id),
+        ['followed-event-a', 'followed-event-b']);
+    final postLogs = debugLines
+        .where((line) =>
+            line.contains('HomeFollowingProvider: followed post page'))
+        .toList();
+    expect(postLogs, hasLength(2));
+    expect(postLogs.first, contains('dropped 2'));
+    expect(postLogs.last, contains('dropped 1'));
+    final eventLogs = debugLines
+        .where((line) =>
+            line.contains('HomeFollowingProvider: followed event page'))
+        .toList();
+    expect(eventLogs, hasLength(2));
+    expect(eventLogs.first, contains('dropped 1'));
+    expect(eventLogs.last, contains('dropped 1'));
   });
 
   test('a previously seen cursor fails closed in the shared page provider',

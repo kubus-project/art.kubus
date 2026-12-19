@@ -154,9 +154,6 @@ class DesktopShellScope extends InheritedWidget {
   /// Stable identity of the shell stack entry currently being hosted.
   final Object? currentScreenIdentity;
 
-  /// Whether an entry identity is still present anywhere in the shell stack.
-  final bool Function(Object identity)? containsScreen;
-
   /// Removes only the matching entry, even when another entry is above it.
   final bool Function(Object identity)? removeScreen;
 
@@ -188,7 +185,6 @@ class DesktopShellScope extends InheritedWidget {
     super.key,
     required this.pushScreen,
     this.currentScreenIdentity,
-    this.containsScreen,
     this.removeScreen,
     this.onBackHandlerChanged,
     this.isCurrentScreen,

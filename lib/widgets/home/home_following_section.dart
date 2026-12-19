@@ -107,54 +107,56 @@ class _HomeFollowingListScreenState extends State<HomeFollowingListScreen> {
     _desktopEntryIdentity =
         _desktopEmbedded ? _shellScope?.currentScreenIdentity : null;
     final next = context.read<HomeFollowingProvider>();
-    if (identical(next, _provider)) return;
-    _provider?.removeListener(_onFollowingChanged);
-    _provider = next;
-    _hadAccount = _hadAccount || _hasAccountState(next);
-    next.addListener(_onFollowingChanged);
+    if (!identical(next, _provider)) {
+      _provider?.removeListener(_onFollowingChanged);
+      _provider = next;
+      _hadAccount = _hadAccount || _hasAccountState(next);
+      next.addListener(_onFollowingChanged);
+    }
+    if (_isGuestState(next)) _scheduleGuestHandling(next);
   }
 
   void _onFollowingChanged() {
     final provider = _provider;
     if (provider == null) return;
-    final entryIdentity = _desktopEntryIdentity;
-    final shell = _shellScope;
-    if (entryIdentity != null &&
-        shell?.containsScreen?.call(entryIdentity) == false) {
-      provider.removeListener(_onFollowingChanged);
-      return;
-    }
     if (!_isGuestState(provider)) {
+      final shouldUpdate = _showGuest || _dismissed;
       _hadAccount = _hadAccount || _hasAccountState(provider);
+      _showGuest = false;
+      _dismissed = false;
+      if (shouldUpdate && mounted) setState(() {});
       return;
     }
     if (!_hadAccount || _dismissScheduled || _dismissed) return;
+    _scheduleGuestHandling(provider);
+  }
+
+  void _scheduleGuestHandling(HomeFollowingProvider provider) {
+    if (_dismissScheduled || _dismissed) return;
     _dismissScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _dismissScheduled = false;
-      if (_dismissed) return;
-      final desktopIdentity = _desktopEntryIdentity;
-      if (_desktopEmbedded && desktopIdentity == null) {
-        if (mounted) {
-          _dismissed = true;
-          setState(() => _showGuest = true);
-        }
+      if (!mounted || !identical(provider, _provider) || _dismissed) return;
+      if (!_isGuestState(provider)) {
+        _onFollowingChanged();
         return;
       }
-      if (desktopIdentity != null) {
+      if (_desktopEmbedded) {
+        final desktopIdentity = _desktopEntryIdentity;
         final shell = _shellScope;
-        final wasPresent = shell?.containsScreen?.call(desktopIdentity);
-        final removed = shell?.removeScreen?.call(desktopIdentity) ?? false;
-        if (removed || wasPresent == false) {
+        final removable = desktopIdentity != null && shell?.canPop == true;
+        final removed = removable
+            ? shell?.removeScreen?.call(desktopIdentity) ?? false
+            : false;
+        if (removed) {
           _dismissed = true;
           provider.removeListener(_onFollowingChanged);
-        } else if (mounted) {
-          _dismissed = true;
-          setState(() => _showGuest = true);
+          return;
         }
+        _dismissed = true;
+        setState(() => _showGuest = true);
         return;
       }
-      if (!mounted) return;
       final route = _phoneRoute;
       if (route != null && !route.isFirst) {
         _dismissed = true;
@@ -169,11 +171,7 @@ class _HomeFollowingListScreenState extends State<HomeFollowingListScreen> {
 
   @override
   void dispose() {
-    final identity = _desktopEntryIdentity;
-    if (identity == null ||
-        _shellScope?.containsScreen?.call(identity) != true) {
-      _provider?.removeListener(_onFollowingChanged);
-    }
+    _provider?.removeListener(_onFollowingChanged);
     super.dispose();
   }
 

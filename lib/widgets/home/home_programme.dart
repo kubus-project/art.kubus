@@ -17,6 +17,7 @@ DateTime _day(DateTime d) => DateTime.utc(d.year, d.month, d.day);
 
 bool homeScheduled(KubusEvent event) =>
     event.isPublished &&
+    event.id.trim().isNotEmpty &&
     event.title.trim().isNotEmpty &&
     (event.scheduleStatus ?? 'scheduled') == 'scheduled' &&
     event.startSchedule != null;
@@ -241,7 +242,6 @@ class _HomeProgrammeState extends State<HomeProgramme> {
     final type = KubusFamilyType.of(context);
     final now = widget.now ?? DateTime.now();
     final matches = homeEventsFor(widget.events, HomeGroup.values[tab], now);
-    final visible = matches.take(all ? matches.length : 6).toList();
     final wide = KubusGrid.of(context).isDesktop;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       HomeChoices(
@@ -262,12 +262,10 @@ class _HomeProgrammeState extends State<HomeProgramme> {
         HomeMessage(l.homeBoardNoEvents)
       else
         HomeGrid(count: wide ? 2 : 1, minimum: 255, gap: KubusSpace.s21, [
-          for (final indexed in visible.indexed)
+          for (final event in matches.take(all ? matches.length : 6))
             Builder(
-                key: ValueKey<String>(
-                    'programme:${indexed.$2.id.trim().isEmpty ? 'row-${indexed.$1}' : indexed.$2.id}'),
+                key: ValueKey<String>('programme:${event.id}'),
                 builder: (_) {
-                  final event = indexed.$2;
                   final closing = tab == HomeGroup.closing.index;
                   final clock =
                       (closing ? event.endSchedule : event.startSchedule) ??

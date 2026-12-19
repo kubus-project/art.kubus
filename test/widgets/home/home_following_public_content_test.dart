@@ -96,7 +96,7 @@ http.Response _json(Object body, {int status = 200}) => http.Response(
 Future<void> _pumpHome(
   WidgetTester tester, {
   required HomeFollowingProvider provider,
-  required _PublicStories stories,
+  required HomeStories stories,
 }) async {
   await tester.pumpWidget(
     MultiProvider(
@@ -405,6 +405,63 @@ void main() {
             matching: find.text('Creator event')),
         findsNothing);
     expect(find.text('Creator event'), findsOneWidget);
+  });
+
+  testWidgets('HomeFeed drops id-less posts before assigning row keys',
+      (tester) async {
+    var publicPostReads = 0;
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/community/posts') {
+        publicPostReads++;
+        final page = request.url.queryParameters['page'];
+        final posts = page == '1'
+            ? List<Map<String, Object?>>.generate(
+                100,
+                (index) =>
+                    _postJson('widget-post-$index', 'Widget post $index'),
+              )
+            : [
+                _postJson('widget-post-1', 'Repeated public post'),
+                _postJson('widget-post-100', 'Final public post'),
+              ];
+        if (page == '1') {
+          posts[0] = {...posts[0], 'id': '', 'content': 'First malformed'};
+          posts[2] = {...posts[2], 'id': '', 'content': 'Second malformed'};
+        }
+        return _json({
+          'success': true,
+          'data': posts,
+          'pagination': {'limit': 100, 'nextCursor': null},
+        });
+      }
+      if (request.url.path == '/api/events') {
+        return _json({
+          'success': true,
+          'data': {'events': []},
+        });
+      }
+      return _json({'success': true, 'data': []});
+    }));
+    provider = HomeFollowingProvider(api: api)..initialize();
+    final stories = HomeStories(
+      signedIn: false,
+      wallet: '',
+      backendApiService: api,
+    );
+
+    await _pumpHome(tester, provider: provider, stories: stories);
+    await tester.pumpAndSettle();
+
+    expect(publicPostReads, 2);
+    expect(find.byType(HomeFeed), findsOneWidget);
+    expect(find.text('Widget post 1'), findsOneWidget);
+    expect(find.text('Final public post'), findsOneWidget);
+    expect(find.text('Repeated public post'), findsNothing);
+    expect(find.text('First malformed'), findsNothing);
+    expect(find.text('Second malformed'), findsNothing);
+    expect(find.byKey(const ValueKey<String>('post:')), findsNothing);
+    expect(tester.takeException(), isNull,
+        reason: 'HomeFeed has no duplicate or empty post keys');
   });
 
   testWidgets(
