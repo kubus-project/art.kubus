@@ -24,6 +24,80 @@ void main() {
     expect(progress.hasMore, isFalse);
   });
 
+  test('two full pages dropped by ID may be skipped, the third ends paging',
+      () {
+    var progress = const PageProgress();
+    for (var droppedPage = 1; droppedPage <= 2; droppedPage++) {
+      progress = progress.afterPage(
+        succeeded: true,
+        returnedCount: 20,
+        newItemCount: 0,
+        droppedCount: 20,
+        pageSize: 20,
+      );
+      expect(progress.hasMore, isTrue);
+      expect(progress.consecutiveDroppedPages, droppedPage);
+    }
+
+    progress = progress.afterPage(
+      succeeded: true,
+      returnedCount: 20,
+      newItemCount: 0,
+      droppedCount: 20,
+      pageSize: 20,
+    );
+
+    expect(progress.hasMore, isFalse);
+    expect(progress.consecutiveDroppedPages, 3);
+    expect(progress.consumedCount, 60);
+  });
+
+  test('a page with a new item resets the dropped-page streak', () {
+    var progress = const PageProgress();
+    for (var droppedPage = 0; droppedPage < 2; droppedPage++) {
+      progress = progress.afterPage(
+        succeeded: true,
+        returnedCount: 20,
+        newItemCount: 0,
+        droppedCount: 20,
+        pageSize: 20,
+      );
+    }
+
+    progress = progress.afterPage(
+      succeeded: true,
+      returnedCount: 20,
+      newItemCount: 1,
+      droppedCount: 19,
+      pageSize: 20,
+    );
+    expect(progress.hasMore, isTrue);
+    expect(progress.consecutiveDroppedPages, 0);
+
+    progress = progress.afterPage(
+      succeeded: true,
+      returnedCount: 20,
+      newItemCount: 0,
+      droppedCount: 20,
+      pageSize: 20,
+    );
+    expect(progress.hasMore, isTrue);
+    expect(progress.consecutiveDroppedPages, 1);
+  });
+
+  test('a partly dropped page with no new item still ends paging', () {
+    final progress = const PageProgress().afterPage(
+      succeeded: true,
+      returnedCount: 20,
+      newItemCount: 0,
+      droppedCount: 19,
+      pageSize: 20,
+    );
+
+    expect(progress.hasMore, isFalse);
+    expect(progress.consecutiveDroppedPages, 0);
+  });
+
   test('a reached total can end a list before an empty page', () {
     final progress = const PageProgress(consumedCount: 20).afterPage(
       succeeded: true,

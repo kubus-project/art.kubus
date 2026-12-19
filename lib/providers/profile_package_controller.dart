@@ -641,6 +641,7 @@ class ProfilePackageController extends ChangeNotifier {
         succeeded: true,
         returnedCount: rawPageCount < 0 ? fetched.length : rawPageCount,
         newItemCount: newFetchedCount,
+        droppedCount: rawPageCount < 0 ? 0 : rawPageCount - fetched.length,
         pageSize: pageSize,
         shortPageEndsList: false,
       );
@@ -754,6 +755,7 @@ class ProfilePackageController extends ChangeNotifier {
         newItemCount: recordedFetchedCount == newFetchedCount
             ? newFetchedCount
             : recordedFetchedCount,
+        droppedCount: rawPageCount < 0 ? 0 : rawPageCount - fetched.length,
         pageSize: pageSize,
         shortPageEndsList: false,
       );
