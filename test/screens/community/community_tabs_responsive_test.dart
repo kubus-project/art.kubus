@@ -313,11 +313,12 @@ void main() {
 
   for (final desktop in <bool>[false, true]) {
     testWidgets(
-        'Community reuses the Home Following warm-up once on '
+        'Home and Community independently read Following posts on '
         '${desktop ? "desktop" : "phone"}', (tester) async {
       final backend = _FakeBackend([
         {..._photoPost(id: 'warm-following-post'), 'content': 'Warm Following'},
-      ]);
+      ])
+        ..followingPosts = <Map<String, dynamic>>[];
       final profile = _owner();
       final following = HomeFollowingProvider();
       addTearDown(following.dispose);
@@ -326,9 +327,20 @@ void main() {
         accountId: profile.userId ?? profile.id,
         wallet: profile.walletAddress,
       );
+      final homeReadComplete = Completer<void>();
+      void onHomeChanged() {
+        if (following.posts.status == HomeFollowingStatus.empty &&
+            following.events.status == HomeFollowingStatus.empty &&
+            !homeReadComplete.isCompleted) {
+          homeReadComplete.complete();
+        }
+      }
+
+      following.addListener(onHomeChanged);
       following.initialize();
-      await following.waitForPosts();
-      expect(following.posts.status, HomeFollowingStatus.ready);
+      await tester.runAsync(() => homeReadComplete.future);
+      following.removeListener(onHomeChanged);
+      expect(following.posts.status, HomeFollowingStatus.empty);
 
       final errors = await _pumpCommunity(
         tester,
@@ -356,8 +368,8 @@ void main() {
       expect(
         backend.postRequests
             .where((request) => request.contains('followingOnly=true')),
-        isEmpty,
-        reason: 'the Community timeline consumes the successful Home warm-up',
+        hasLength(1),
+        reason: 'Community reads its ranked Following contract independently',
       );
       expect(errors, isEmpty);
       await _closeFeed(tester);
@@ -5309,9 +5321,10 @@ void main() {
 /// What the feed asks the backend for, and what it answers. Only the community
 /// posts route answers; every other route is a 404, as in the other feed tests.
 class _FakeBackend {
-  _FakeBackend(this.posts);
+  _FakeBackend(this.posts) : followingPosts = posts;
 
   List<Map<String, dynamic>> posts;
+  List<Map<String, dynamic>> followingPosts;
   final List<String> postRequests = <String>[];
   final List<String> followingPostRequests = <String>[];
   final List<String> followingEventRequests = <String>[];
@@ -5455,8 +5468,8 @@ class _FakeBackend {
       return http.Response(
         jsonEncode({
           'success': true,
-          'data': posts,
-          'pagination': {'limit': 24, 'nextCursor': null},
+          'data': followingPosts,
+          'pagination': {'limit': 20, 'nextCursor': null},
         }),
         200,
         headers: const {'content-type': 'application/json'},

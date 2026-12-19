@@ -114,8 +114,7 @@ void main() {
       calls.add((path, cursor));
       expect(request.method, 'GET');
       expect(request.headers['authorization'], 'Bearer $token');
-      expect(request.url.queryParameters['limit'],
-          path == _postsPath ? '24' : '20');
+      expect(request.url.queryParameters['limit'], '20');
       expect(request.url.queryParameters['period'],
           path == _eventsPath ? 'thisWeek' : isNull);
       expect(request.url.queryParameters.keys,

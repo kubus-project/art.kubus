@@ -152,28 +152,14 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
     final owner = context.read<CommunityInteractionsProvider>();
     final fence = CommunitySessionFence(owner);
     final initial = !list.loaded;
-    List<CommunityPost>? warmFollowingPosts;
-    final homeFollowing =
-        list.following ? context.read<HomeFollowingProvider?>() : null;
     if (initial &&
         list.following &&
-        homeFollowing?.isFollowingEnabled == false) {
-      warmFollowingPosts = const <CommunityPost>[];
-    } else if (initial &&
-        list.following &&
-        homeFollowing?.isFollowingEnabled == true) {
-      await homeFollowing!.waitForPosts();
-      if (!mounted || !fence.isCurrent) return;
-      final posts = homeFollowing.posts;
-      if (posts.status == HomeFollowingStatus.ready ||
-          posts.status == HomeFollowingStatus.empty) {
-        warmFollowingPosts = posts.items;
-      }
+        context.read<HomeFollowingProvider?>()?.isFollowingEnabled == false) {
+      return;
     }
     await list.read(owner,
         sort: 'hybrid',
         wallet: _currentWalletAddress(),
-        initialRows: warmFollowingPosts,
         changed: () => _applyState(() {}),
         mounted: () => mounted,
         prime: context.read<CommunitySubjectProvider>().primeFromPosts);

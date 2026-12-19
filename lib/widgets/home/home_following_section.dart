@@ -83,7 +83,11 @@ class _HomeFollowingListScreenState extends State<HomeFollowingListScreen> {
   DesktopShellScope? _shellScope;
   bool _hadAccount = false;
   bool _dismissScheduled = false;
+  bool _dismissed = false;
   bool _showGuest = false;
+  ModalRoute<dynamic>? _phoneRoute;
+  bool _desktopEmbedded = false;
+  Object? _desktopEntryIdentity;
 
   bool _hasAccountState(HomeFollowingProvider provider) =>
       provider.posts.status != HomeFollowingStatus.guest &&
@@ -97,6 +101,11 @@ class _HomeFollowingListScreenState extends State<HomeFollowingListScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _phoneRoute = ModalRoute.of(context);
+    _shellScope = DesktopShellScope.of(context);
+    _desktopEmbedded = DesktopPagePresentation.maybeOf(context) != null;
+    _desktopEntryIdentity =
+        _desktopEmbedded ? _shellScope?.currentScreenIdentity : null;
     final next = context.read<HomeFollowingProvider>();
     if (identical(next, _provider)) return;
     _provider?.removeListener(_onFollowingChanged);
@@ -108,40 +117,70 @@ class _HomeFollowingListScreenState extends State<HomeFollowingListScreen> {
   void _onFollowingChanged() {
     final provider = _provider;
     if (provider == null) return;
+    final entryIdentity = _desktopEntryIdentity;
+    final shell = _shellScope;
+    if (entryIdentity != null &&
+        shell?.containsScreen?.call(entryIdentity) == false) {
+      provider.removeListener(_onFollowingChanged);
+      return;
+    }
     if (!_isGuestState(provider)) {
       _hadAccount = _hadAccount || _hasAccountState(provider);
       return;
     }
-    if (!_hadAccount || _dismissScheduled) return;
+    if (!_hadAccount || _dismissScheduled || _dismissed) return;
     _dismissScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _dismissScheduled = false;
+      if (_dismissed) return;
+      final desktopIdentity = _desktopEntryIdentity;
+      if (_desktopEmbedded && desktopIdentity == null) {
+        if (mounted) {
+          _dismissed = true;
+          setState(() => _showGuest = true);
+        }
+        return;
+      }
+      if (desktopIdentity != null) {
+        final shell = _shellScope;
+        final wasPresent = shell?.containsScreen?.call(desktopIdentity);
+        final removed = shell?.removeScreen?.call(desktopIdentity) ?? false;
+        if (removed || wasPresent == false) {
+          _dismissed = true;
+          provider.removeListener(_onFollowingChanged);
+        } else if (mounted) {
+          _dismissed = true;
+          setState(() => _showGuest = true);
+        }
+        return;
+      }
       if (!mounted) return;
-      final shell = _shellScope;
-      if (shell?.canPop == true) {
-        shell!.popScreen();
+      final route = _phoneRoute;
+      if (route != null && !route.isFirst) {
+        _dismissed = true;
+        Navigator.of(context).removeRoute(route);
+        provider.removeListener(_onFollowingChanged);
         return;
       }
-      final navigator = Navigator.of(context);
-      if (navigator.canPop()) {
-        navigator.pop();
-        return;
-      }
+      _dismissed = true;
       setState(() => _showGuest = true);
     });
   }
 
   @override
   void dispose() {
-    _provider?.removeListener(_onFollowingChanged);
+    final identity = _desktopEntryIdentity;
+    if (identity == null ||
+        _shellScope?.containsScreen?.call(identity) != true) {
+      _provider?.removeListener(_onFollowingChanged);
+    }
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final embedded = DesktopPagePresentation.maybeOf(context) != null;
-    _shellScope = DesktopShellScope.of(context);
+    final embedded = _desktopEmbedded;
     final body = SingleChildScrollView(
       padding: const EdgeInsets.all(KubusSpacing.lg),
       child: Consumer<HomeFollowingProvider>(

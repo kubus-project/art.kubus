@@ -11,6 +11,54 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../support/product_surface_harness.dart';
 
 void main() {
+  testWidgets('shell removes the exact screen entry below the current page',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final links = DeepLinkProvider();
+    addTearDown(links.dispose);
+    final prior = FlutterError.onError;
+    final errors = await pumpProductSurface(
+      tester,
+      size: const Size(1440, 900),
+      extraProviders: [ChangeNotifierProvider.value(value: links)],
+      child: const DesktopShell(),
+    );
+    FlutterError.onError = prior;
+    expect(errors, isEmpty);
+
+    var scope =
+        tester.widget<DesktopShellScope>(find.byType(DesktopShellScope));
+    scope.pushScreen(const DesktopSubScreen(
+      title: 'Following',
+      child: Text('Following entry'),
+    ));
+    await tester.pumpAndSettle();
+    final followingIdentity = tester
+        .widget<DesktopShellScope>(find.byType(DesktopShellScope))
+        .currentScreenIdentity!;
+
+    scope = tester.widget<DesktopShellScope>(find.byType(DesktopShellScope));
+    scope.pushScreen(const DesktopSubScreen(
+      title: 'Unrelated page',
+      child: Text('Upper shell entry'),
+    ));
+    await tester.pumpAndSettle();
+    scope = tester.widget<DesktopShellScope>(find.byType(DesktopShellScope));
+    final upperIdentity = scope.currentScreenIdentity!;
+
+    expect(scope.containsScreen!(followingIdentity), isTrue);
+    expect(scope.removeScreen!(followingIdentity), isTrue);
+    await tester.pumpAndSettle();
+
+    scope = tester.widget<DesktopShellScope>(find.byType(DesktopShellScope));
+    expect(scope.containsScreen!(followingIdentity), isFalse);
+    expect(scope.containsScreen!(upperIdentity), isTrue);
+    expect(scope.currentScreenIdentity, same(upperIdentity));
+    expect(find.text('Upper shell entry'), findsOneWidget);
+    expect(find.text('Following entry'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('outgoing desktop shell leaves restored venue for the new route',
       (tester) async {
     SharedPreferences.setMockInitialValues({});

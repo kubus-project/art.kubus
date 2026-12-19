@@ -33,17 +33,34 @@ const _eventId = 'event-navigation';
 
 class _Observer extends NavigatorObserver {
   MaterialPageRoute<dynamic>? latest;
+  final List<Route<dynamic>> pushed = <Route<dynamic>>[];
+  final List<Route<dynamic>> removed = <Route<dynamic>>[];
+  final List<Route<dynamic>> poppedRoutes = <Route<dynamic>>[];
   int popped = 0;
 
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    pushed.add(route);
     if (route is MaterialPageRoute<dynamic>) latest = route;
   }
 
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
     popped++;
+    poppedRoutes.add(route);
   }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    removed.add(route);
+  }
+}
+
+class _ShellEntry {
+  const _ShellEntry(this.identity, this.screen);
+
+  final Object identity;
+  final Widget screen;
 }
 
 http.Response _json(Object body) => http.Response(
@@ -64,6 +81,9 @@ void main() {
     AccountSessionFixture.end();
     _pushedScreen = null;
     _shellRoute = null;
+    _shellIdentity = null;
+    _shellEntries.clear();
+    _removedShellIdentities.clear();
     api = BackendApiService()..setAuthTokenForTesting(null);
   });
 
@@ -155,7 +175,6 @@ void main() {
     required bool desktop,
     bool phoneScroll = true,
     NavigatorObserver? observer,
-    VoidCallback? onShellPop,
   }) =>
       MultiProvider(
         providers: [
@@ -173,8 +192,15 @@ void main() {
               ? MediaQuery(
                   data: const MediaQueryData(size: Size(1440, 1000)),
                   child: DesktopShellScope(
-                    pushScreen: (screen) => _pushedScreen = screen,
-                    popScreen: onShellPop ?? () {},
+                    pushScreen: _pushShellScreen,
+                    currentScreenIdentity: _shellIdentity,
+                    containsScreen: _containsShellScreen,
+                    removeScreen: _removeShellScreen,
+                    popScreen: () {
+                      if (_shellEntries.isNotEmpty) {
+                        _removeShellScreen(_shellEntries.last.identity);
+                      }
+                    },
                     navigateToRoute: (route) => _shellRoute = route,
                     openNotifications: () {},
                     openFunctionsPanel: (_, {content}) {},
@@ -388,7 +414,6 @@ void main() {
     testWidgets('$form View all closes when the account signs out',
         (tester) async {
       await startProvider(tester);
-      var shellPops = 0;
       final observer = _Observer();
       final child = Column(
         children: [
@@ -400,18 +425,18 @@ void main() {
         child,
         desktop: desktop,
         observer: observer,
-        onShellPop: () => shellPops++,
       ));
       await tester.ensureVisible(find.text('View all'));
       await tester.tap(find.text('View all'));
       await tester.pumpAndSettle();
+      final listRoute = desktop ? null : observer.latest!;
+      final listShellIdentity = desktop ? _shellIdentity : null;
       if (desktop) {
         final pushed = _pushedScreen! as DesktopSubScreen;
         await tester.pumpWidget(
           providers(
             pushed,
             desktop: true,
-            onShellPop: () => shellPops++,
           ),
         );
       }
@@ -424,11 +449,18 @@ void main() {
       await tester.pumpAndSettle();
 
       if (desktop) {
-        expect(shellPops, 1);
+        expect(
+          _removedShellIdentities
+              .where((id) => identical(id, listShellIdentity)),
+          hasLength(1),
+        );
         await tester.pumpWidget(providers(child, desktop: true));
         expect(find.text('Home origin'), findsOneWidget);
       } else {
-        expect(observer.popped, 1);
+        expect(
+          observer.removed.where((route) => identical(route, listRoute)),
+          hasLength(1),
+        );
         expect(find.byType(HomeFollowingListScreen), findsNothing);
         expect(find.text('Home origin'), findsOneWidget);
       }
@@ -472,7 +504,6 @@ void main() {
 
     testWidgets('$form View all closes after ACCOUNT_INACTIVE', (tester) async {
       await startProvider(tester);
-      var shellPops = 0;
       final observer = _Observer();
       final child = Column(
         children: [
@@ -484,17 +515,17 @@ void main() {
         child,
         desktop: desktop,
         observer: observer,
-        onShellPop: () => shellPops++,
       ));
       await tester.ensureVisible(find.text('View all'));
       await tester.tap(find.text('View all'));
       await tester.pumpAndSettle();
+      final listRoute = desktop ? null : observer.latest!;
+      final listShellIdentity = desktop ? _shellIdentity : null;
       if (desktop) {
         await tester.pumpWidget(
           providers(
             _pushedScreen! as DesktopSubScreen,
             desktop: true,
-            onShellPop: () => shellPops++,
           ),
         );
       }
@@ -509,15 +540,257 @@ void main() {
       await tester.pumpAndSettle();
 
       if (desktop) {
-        expect(shellPops, 1);
+        expect(
+          _removedShellIdentities
+              .where((id) => identical(id, listShellIdentity)),
+          hasLength(1),
+        );
         await tester.pumpWidget(providers(child, desktop: true));
       } else {
+        expect(
+          observer.removed.where((route) => identical(route, listRoute)),
+          hasLength(1),
+        );
         expect(find.byType(HomeFollowingListScreen), findsNothing);
       }
       expect(find.text('Home origin'), findsOneWidget);
     });
   }
+
+  testWidgets('phone leaves an unrelated dialog above Following in place',
+      (tester) async {
+    await startProvider(tester);
+    final observer = _Observer();
+    final home = Column(
+      children: [
+        const Text('Home origin'),
+        HomeFollowingSection(onOpenCommunity: () {}),
+      ],
+    );
+    await tester
+        .pumpWidget(providers(home, desktop: false, observer: observer));
+    final originContext = tester.element(find.text('Home origin'));
+    await tester.ensureVisible(find.text('View all'));
+    await tester.tap(find.text('View all'));
+    await tester.pumpAndSettle();
+    final listRoute = observer.latest!;
+    final listContext = tester.element(find.byType(HomeFollowingListScreen));
+    final navigator = Navigator.of(listContext);
+    final dialogFuture = showDialog<void>(
+      context: originContext,
+      builder: (_) => const AlertDialog(title: Text('Unrelated dialog')),
+    );
+    await tester.pumpAndSettle();
+    final dialogRoute = observer.pushed.last;
+
+    AccountSessionFixture.end();
+    AccountIdentity.notifyListenersChanged();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Unrelated dialog'), findsOneWidget);
+    expect(find.byType(HomeFollowingListScreen), findsNothing);
+    expect(
+      observer.removed.where((route) => identical(route, listRoute)),
+      hasLength(1),
+    );
+    expect(observer.removed.where((route) => identical(route, dialogRoute)),
+        isEmpty);
+
+    navigator.pop();
+    await tester.pumpAndSettle();
+    await dialogFuture;
+    expect(find.text('Home origin'), findsOneWidget);
+  });
+
+  testWidgets('phone closes the Following period menu with its list',
+      (tester) async {
+    await startProvider(tester);
+    final observer = _Observer();
+    final home = Column(
+      children: [
+        const Text('Home origin'),
+        HomeFollowingSection(onOpenCommunity: () {}),
+      ],
+    );
+    await tester
+        .pumpWidget(providers(home, desktop: false, observer: observer));
+    await tester.ensureVisible(find.text('View all'));
+    await tester.tap(find.text('View all'));
+    await tester.pumpAndSettle();
+    await tester
+        .tap(find.byKey(const ValueKey<String>('following-event-period')));
+    await tester.pumpAndSettle();
+    final menuRoute = observer.pushed.last;
+    expect(menuRoute, isA<PopupRoute<dynamic>>());
+
+    AccountSessionFixture.end();
+    AccountIdentity.notifyListenersChanged();
+    await tester.pumpAndSettle();
+
+    expect(
+      [
+        ...observer.poppedRoutes,
+        ...observer.removed,
+      ].where((route) => identical(route, menuRoute)),
+      hasLength(1),
+    );
+    expect(find.byType(HomeFollowingListScreen), findsNothing);
+    expect(find.text('Home origin'), findsOneWidget);
+  });
+
+  testWidgets(
+      'phone removes Following under a pushed page and leaves that page',
+      (tester) async {
+    await startProvider(tester);
+    final observer = _Observer();
+    final home = Column(
+      children: [
+        const Text('Home origin'),
+        HomeFollowingSection(onOpenCommunity: () {}),
+      ],
+    );
+    await tester
+        .pumpWidget(providers(home, desktop: false, observer: observer));
+    await tester.ensureVisible(find.text('View all'));
+    await tester.tap(find.text('View all'));
+    await tester.pumpAndSettle();
+    final listRoute = observer.latest!;
+    final navigator = Navigator.of(
+      tester.element(find.byType(HomeFollowingListScreen)),
+    );
+    final pageFuture = navigator.push<void>(MaterialPageRoute<void>(
+      builder: (_) =>
+          const Scaffold(body: Center(child: Text('Unrelated page'))),
+    ));
+    await tester.pumpAndSettle();
+    final pageRoute = observer.latest!;
+
+    AccountSessionFixture.end();
+    AccountIdentity.notifyListenersChanged();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Unrelated page'), findsOneWidget);
+    expect(find.byType(HomeFollowingListScreen), findsNothing);
+    expect(
+      observer.removed.where((route) => identical(route, listRoute)),
+      hasLength(1),
+    );
+    expect(observer.removed.where((route) => identical(route, pageRoute)),
+        isEmpty);
+
+    navigator.pop();
+    await tester.pumpAndSettle();
+    await pageFuture;
+    expect(find.text('Home origin'), findsOneWidget);
+  });
+
+  testWidgets('desktop removes Following by identity below another sub-screen',
+      (tester) async {
+    await startProvider(tester);
+    final home = Column(
+      children: [
+        const Text('Home origin'),
+        HomeFollowingSection(onOpenCommunity: () {}),
+      ],
+    );
+    await tester.pumpWidget(providers(home, desktop: true));
+    await tester.ensureVisible(find.text('View all'));
+    await tester.tap(find.text('View all'));
+    final listIdentity = _shellIdentity!;
+    final listScreen = _pushedScreen! as DesktopSubScreen;
+    await tester.pumpWidget(providers(listScreen, desktop: true));
+    expect(find.byType(HomeFollowingListScreen), findsOneWidget);
+
+    final upperScreen = DesktopSubScreen(
+      title: 'Unrelated shell page',
+      child: const Center(child: Text('Shell page above')),
+    );
+    _pushShellScreen(upperScreen);
+    final upperIdentity = _shellIdentity!;
+    await tester.pumpWidget(providers(upperScreen, desktop: true));
+    expect(find.byType(HomeFollowingListScreen), findsNothing);
+
+    AccountSessionFixture.end();
+    AccountIdentity.notifyListenersChanged();
+    await tester.pumpAndSettle();
+
+    expect(_removedShellIdentities.where((id) => identical(id, listIdentity)),
+        hasLength(1));
+    expect(_removedShellIdentities.where((id) => identical(id, upperIdentity)),
+        isEmpty);
+    expect(_containsShellScreen(upperIdentity), isTrue);
+    expect(_shellIdentity, same(upperIdentity));
+    expect(find.text('Shell page above'), findsOneWidget);
+  });
+
+  testWidgets('simultaneous sign-out and ACCOUNT_INACTIVE removes one route',
+      (tester) async {
+    await startProvider(tester);
+    final observer = _Observer();
+    final home = Column(
+      children: [
+        const Text('Home origin'),
+        HomeFollowingSection(onOpenCommunity: () {}),
+      ],
+    );
+    await tester
+        .pumpWidget(providers(home, desktop: false, observer: observer));
+    await tester.ensureVisible(find.text('View all'));
+    await tester.tap(find.text('View all'));
+    await tester.pumpAndSettle();
+    final listRoute = observer.latest!;
+    var sawRejectedSession = false;
+    var signedOut = false;
+    void signOutOnRejection() {
+      if (provider.isSessionRejected && !signedOut) {
+        sawRejectedSession = true;
+        signedOut = true;
+        AccountSessionFixture.end();
+        AccountIdentity.notifyListenersChanged();
+      }
+    }
+
+    provider.addListener(signOutOnRejection);
+    api.setHttpClient(MockClient((_) async => http.Response(
+          '{"success":false,"code":"ACCOUNT_INACTIVE"}',
+          401,
+          headers: const {'content-type': 'application/json'},
+        )));
+    await provider.refresh();
+    await tester.pumpAndSettle();
+    provider.removeListener(signOutOnRejection);
+
+    expect(sawRejectedSession, isTrue);
+    expect(
+      observer.removed.where((route) => identical(route, listRoute)),
+      hasLength(1),
+    );
+    expect(find.text('Home origin'), findsOneWidget);
+  });
 }
 
 Widget? _pushedScreen;
 String? _shellRoute;
+Object? _shellIdentity;
+final List<_ShellEntry> _shellEntries = <_ShellEntry>[];
+final List<Object> _removedShellIdentities = <Object>[];
+
+void _pushShellScreen(Widget screen) {
+  final identity = Object();
+  _shellEntries.add(_ShellEntry(identity, screen));
+  _shellIdentity = identity;
+  _pushedScreen = screen;
+}
+
+bool _containsShellScreen(Object identity) =>
+    _shellEntries.any((entry) => identical(entry.identity, identity));
+
+bool _removeShellScreen(Object identity) {
+  final index =
+      _shellEntries.indexWhere((entry) => identical(entry.identity, identity));
+  if (index < 0) return false;
+  _shellEntries.removeAt(index);
+  _removedShellIdentities.add(identity);
+  _shellIdentity = _shellEntries.isEmpty ? null : _shellEntries.last.identity;
+  return true;
+}
