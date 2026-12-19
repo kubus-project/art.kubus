@@ -69,11 +69,16 @@ class _ModalConnector implements ExternalWalletModalConnector {
 }
 
 class _BrowserConnector implements BrowserSolanaWalletService {
-  _BrowserConnector(this.transactionChainState);
+  _BrowserConnector(
+    this.transactionChainState, {
+    this.rejectMessage = false,
+  });
 
   @override
   final ExternalWalletTransactionChainState transactionChainState;
+  final bool rejectMessage;
   final List<String> requests = <String>[];
+  int disconnectCalls = 0;
 
   @override
   Future<List<BrowserSolanaWalletDefinition>>
@@ -91,10 +96,15 @@ class _BrowserConnector implements BrowserSolanaWalletService {
       );
 
   @override
-  Future<void> disconnect() async {}
+  Future<void> disconnect() async {
+    disconnectCalls++;
+  }
 
   @override
-  Future<String> signMessageBase64(String messageBase64) async => 'signature';
+  Future<String> signMessageBase64(String messageBase64) async {
+    if (rejectMessage) throw StateError('Wallet Standard account is stale.');
+    return 'signature';
+  }
 
   @override
   Future<String> signTransactionBase64({
@@ -233,5 +243,27 @@ void main() {
     );
     expect(mainnet.requests, isEmpty,
         reason: 'mainnet must be refused before the browser wallet call');
+    expect(signer.connectedAddress, isNull);
+    expect(mainnet.disconnectCalls, 1);
+  });
+
+  test('stale Wallet Standard message signing uses the disconnect path',
+      () async {
+    final staleWallet = _BrowserConnector(
+      ExternalWalletTransactionChainState.otherChain,
+      rejectMessage: true,
+    );
+    signer.replaceBrowserWalletService(staleWallet);
+    signer.setBrowserWalletSessionForTesting(
+      address: 'wallet-test-address',
+      walletName: 'Wallet Standard',
+    );
+
+    await expectLater(
+      signer.signMessageBase64('sign-in challenge'),
+      throwsA(isA<StateError>()),
+    );
+    expect(signer.connectedAddress, isNull);
+    expect(staleWallet.disconnectCalls, 1);
   });
 }

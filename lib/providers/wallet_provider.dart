@@ -3596,7 +3596,13 @@ class WalletProvider extends ChangeNotifier {
     if (hasLocalSigner) {
       return _solanaWalletService.signMessageBase64(encoded);
     }
-    return ExternalWalletSignerService.instance.signMessageBase64(encoded);
+    final externalSigner = ExternalWalletSignerService.instance;
+    try {
+      return await externalSigner.signMessageBase64(encoded);
+    } catch (_) {
+      if (!externalSigner.isConnected) await clearExternalSigner();
+      rethrow;
+    }
   }
 
   Future<bool> ensureBackendSessionForActiveSigner({
@@ -3644,9 +3650,13 @@ class WalletProvider extends ChangeNotifier {
     if (hasLocalSigner) {
       return _solanaWalletService.signTransactionBase64(transactionBase64);
     }
-    return ExternalWalletSignerService.instance.signTransactionBase64(
-      transactionBase64,
-    );
+    final externalSigner = ExternalWalletSignerService.instance;
+    try {
+      return await externalSigner.signTransactionBase64(transactionBase64);
+    } catch (_) {
+      if (!externalSigner.isConnected) await clearExternalSigner();
+      rethrow;
+    }
   }
 
   Future<WalletTransactionSubmissionResult> swapTokens({

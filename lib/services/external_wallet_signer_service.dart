@@ -321,7 +321,15 @@ class ExternalWalletSignerService {
 
   Future<String> signMessageBase64(String messageBase64) async {
     if (_connectorMode == _ExternalWalletConnectorMode.browserInjected) {
-      return _browserWalletService.signMessageBase64(messageBase64);
+      try {
+        return await _browserWalletService.signMessageBase64(messageBase64);
+      } on StateError {
+        if (_browserWalletService.transactionChainState ==
+            ExternalWalletTransactionChainState.otherChain) {
+          await disconnect();
+        }
+        rethrow;
+      }
     }
     final connector = _requireConnectedConnector();
     final result = await connector.requestSolana(
@@ -336,8 +344,12 @@ class ExternalWalletSignerService {
 
   Future<String> signTransactionBase64(String transactionBase64) async {
     if (_connectorMode == _ExternalWalletConnectorMode.browserInjected) {
+      final chainState = _browserWalletService.transactionChainState;
+      if (chainState == ExternalWalletTransactionChainState.otherChain) {
+        await disconnect();
+      }
       _requireDevnetTransactionChain(
-        _browserWalletService.transactionChainState,
+        chainState,
       );
       return _browserWalletService.signTransactionBase64(
         transactionBase64: transactionBase64,

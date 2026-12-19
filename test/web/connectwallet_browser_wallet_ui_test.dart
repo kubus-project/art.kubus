@@ -24,6 +24,9 @@ const _walletStandardDevnetChain = 'solana:devnet';
 JSArray<JSString> _toJsStringArray(List<String> values) =>
     values.map((value) => value.toJS).toList().toJS;
 
+JSArray<JSAny?> _toJsObjectArray(Iterable<JSObject> values) =>
+    values.map<JSAny?>((value) => value).toList().toJS;
+
 class _FakeBrowserSolanaWalletService implements BrowserSolanaWalletService {
   _FakeBrowserSolanaWalletService(this.wallets);
 
@@ -81,38 +84,86 @@ Widget _buildHarness() {
   );
 }
 
-void _registerWalletStandardWallet({
-  required String name,
-  required List<String> accountChains,
-  required List<String> walletChains,
-  required List<String?> transactionChains,
+JSObject _walletStandardAccount({
+  required String address,
+  required List<String> chains,
+  required int publicKeyByte,
 }) {
-  final account = JSObject()
-    ..['address'] = 'wallet-standard-address'.toJS
-    ..['chains'] = _toJsStringArray(accountChains);
-  final connectResult = JSObject()..['accounts'] = <JSAny?>[account].toJS;
-  final connectFeature = JSObject()..['connect'] = (() => connectResult).toJS;
+  return JSObject()
+    ..['address'] = address.toJS
+    ..['publicKey'] =
+        Uint8List.fromList(List<int>.filled(32, publicKeyByte)).toJS
+    ..['chains'] = _toJsStringArray(chains)
+    ..['features'] = _toJsStringArray(const <String>[
+      'solana:signMessage',
+      'solana:signTransaction',
+    ]);
+}
+
+class _WalletStandardFixture {
+  _WalletStandardFixture(this.wallet);
+
+  final JSObject wallet;
+  List<JSObject> accounts = <JSObject>[];
+  final List<JSObject> transactionAccounts = <JSObject>[];
+  final List<String?> transactionChains = <String?>[];
+  final List<JSObject> messageAccounts = <JSObject>[];
+
+  void replaceAccounts(List<JSObject> nextAccounts) {
+    accounts = nextAccounts;
+    wallet['accounts'] = _toJsObjectArray(accounts);
+  }
+}
+
+_WalletStandardFixture _registerWalletStandardWallet({
+  required String name,
+  required List<JSObject> accounts,
+  required List<String> walletChains,
+}) {
+  final wallet = JSObject()
+    ..['name'] = name.toJS
+    ..['version'] = '1.0.0'.toJS
+    ..['chains'] = _toJsStringArray(walletChains);
+  final fixture = _WalletStandardFixture(wallet)..replaceAccounts(accounts);
+  final connectFeature = JSObject()
+    ..['version'] = '1.0.0'.toJS
+    ..['connect'] = (() {
+      final result = JSObject()
+        ..['accounts'] = _toJsObjectArray(fixture.accounts);
+      return Future<JSAny?>.value(result).toJS;
+    }).toJS;
   final signMessageFeature = JSObject()
-    ..['signMessage'] = ((JSAny? _) => <JSAny?>[].toJS).toJS;
+    ..['version'] = '1.0.0'.toJS
+    ..['signMessage'] = ((JSAny? requestValue) {
+      final request = requestValue as JSObject;
+      final account = request.getProperty<JSObject?>('account'.toJS);
+      if (account != null) fixture.messageAccounts.add(account);
+      final result = JSObject()
+        ..['signature'] = Uint8List.fromList(<int>[5, 6]).toJS;
+      return Future<JSAny?>.value(<JSAny?>[result].toJS).toJS;
+    }).toJS;
   final signTransactionFeature = JSObject()
+    ..['version'] = '1.0.0'.toJS
     ..['signTransaction'] = ((JSAny? requestValue) {
       final request = requestValue as JSObject;
-      transactionChains.add(
+      final account = request.getProperty<JSObject?>('account'.toJS);
+      if (account != null) fixture.transactionAccounts.add(account);
+      fixture.transactionChains.add(
         request.getProperty<JSString?>('chain'.toJS)?.toDart,
       );
       final result = JSObject()
         ..['signedTransaction'] = Uint8List.fromList(<int>[7, 8]).toJS;
-      return <JSAny?>[result].toJS;
+      return Future<JSAny?>.value(<JSAny?>[result].toJS).toJS;
     }).toJS;
+  final disconnectFeature = JSObject()
+    ..['version'] = '1.0.0'.toJS
+    ..['disconnect'] = (() => Future<JSAny?>.value(null).toJS).toJS;
   final features = JSObject()
     ..['standard:connect'] = connectFeature
+    ..['standard:disconnect'] = disconnectFeature
     ..['solana:signMessage'] = signMessageFeature
     ..['solana:signTransaction'] = signTransactionFeature;
-  final wallet = JSObject()
-    ..['name'] = name.toJS
-    ..['version'] = '1.0.0'.toJS
-    ..['chains'] = _toJsStringArray(walletChains)
-    ..['features'] = features;
+  wallet['features'] = features;
 
   final appReadyListener = ((web.Event event) {
     final detail =
@@ -126,6 +177,7 @@ void _registerWalletStandardWallet({
     web.window
         .removeEventListener('wallet-standard:app-ready', appReadyListener);
   });
+  return fixture;
 }
 
 void main() {
@@ -191,18 +243,26 @@ void main() {
   test(
       'Wallet Standard connects and signs with the Wallet Standard Devnet name',
       () async {
-    final transactionChains = <String?>[];
-    _registerWalletStandardWallet(
-      name: 'S1 Wallet Standard Multi Cluster',
-      accountChains: <String>[
+    final mainnetAccount = _walletStandardAccount(
+      address: 'mainnet-account-address',
+      chains: <String>[_walletStandardMainnetChain],
+      publicKeyByte: 1,
+    );
+    final multiClusterAccount = _walletStandardAccount(
+      address: 'multi-cluster-account-address',
+      chains: <String>[
         _walletStandardMainnetChain,
         _walletStandardDevnetChain,
       ],
+      publicKeyByte: 2,
+    );
+    final fixture = _registerWalletStandardWallet(
+      name: 'S1 Wallet Standard Multi Cluster',
+      accounts: <JSObject>[mainnetAccount, multiClusterAccount],
       walletChains: <String>[
         _walletStandardMainnetChain,
         _walletStandardDevnetChain,
       ],
-      transactionChains: transactionChains,
     );
     final service = createBrowserSolanaWalletService();
     final wallets = await service.discoverCompatibleWallets();
@@ -214,29 +274,129 @@ void main() {
       walletId: wallet.id,
       chainId: ApiKeys.solanaDevnetChainId,
     );
-    expect(result.address, 'wallet-standard-address');
+    expect(result.address, 'multi-cluster-account-address');
     expect(
       service.transactionChainState,
       ExternalWalletTransactionChainState.devnet,
     );
+    await service.signTransactionBase64(
+      transactionBase64: base64Encode(<int>[1, 2]),
+      chainId: ApiKeys.solanaDevnetChainId,
+    );
+    expect(fixture.transactionAccounts.single, same(multiClusterAccount));
+    expect(fixture.transactionChains, <String?>[_walletStandardDevnetChain]);
+
+    final currentMultiClusterAccount = _walletStandardAccount(
+      address: 'multi-cluster-account-address',
+      chains: <String>[
+        _walletStandardMainnetChain,
+        _walletStandardDevnetChain,
+      ],
+      publicKeyByte: 3,
+    );
+    fixture.replaceAccounts(
+        <JSObject>[mainnetAccount, currentMultiClusterAccount]);
     expect(
-      await service.signTransactionBase64(
+      service.transactionChainState,
+      ExternalWalletTransactionChainState.devnet,
+    );
+    await service.signTransactionBase64(
+      transactionBase64: base64Encode(<int>[1, 2]),
+      chainId: ApiKeys.solanaDevnetChainId,
+    );
+    expect(
+      fixture.transactionAccounts.last,
+      same(currentMultiClusterAccount),
+    );
+    expect(
+      fixture.transactionChains,
+      <String?>[_walletStandardDevnetChain, _walletStandardDevnetChain],
+    );
+    expect(
+      await service.signMessageBase64(base64Encode(<int>[9])),
+      base64Encode(<int>[5, 6]),
+    );
+    expect(fixture.messageAccounts.single, same(currentMultiClusterAccount));
+
+    fixture.replaceAccounts(<JSObject>[
+      _walletStandardAccount(
+        address: 'different-mainnet-address',
+        chains: <String>[_walletStandardMainnetChain],
+        publicKeyByte: 4,
+      ),
+    ]);
+    expect(
+      service.transactionChainState,
+      ExternalWalletTransactionChainState.otherChain,
+    );
+    await expectLater(
+      service.signTransactionBase64(
         transactionBase64: base64Encode(<int>[1, 2]),
         chainId: ApiKeys.solanaDevnetChainId,
       ),
-      base64Encode(<int>[7, 8]),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('is not connected'),
+        ),
+      ),
     );
-    expect(transactionChains, <String?>[_walletStandardDevnetChain]);
+    expect(fixture.transactionAccounts, hasLength(2));
     await service.disconnect();
+  });
+
+  test('Wallet Standard refuses a stale account before message signing',
+      () async {
+    final selectedAccount = _walletStandardAccount(
+      address: 'selected-devnet-address',
+      chains: <String>[_walletStandardDevnetChain],
+      publicKeyByte: 5,
+    );
+    final fixture = _registerWalletStandardWallet(
+      name: 'S1 Wallet Standard Account Change',
+      accounts: <JSObject>[selectedAccount],
+      walletChains: <String>[_walletStandardDevnetChain],
+    );
+    final service = createBrowserSolanaWalletService();
+    final wallet = (await service.discoverCompatibleWallets()).single;
+    await service.connect(
+      walletId: wallet.id,
+      chainId: ApiKeys.solanaDevnetChainId,
+    );
+    fixture.replaceAccounts(<JSObject>[
+      _walletStandardAccount(
+        address: 'new-mainnet-address',
+        chains: <String>[_walletStandardMainnetChain],
+        publicKeyByte: 6,
+      ),
+    ]);
+
+    await expectLater(
+      service.signMessageBase64(base64Encode(<int>[1, 2])),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('is not connected'),
+        ),
+      ),
+    );
+    expect(fixture.messageAccounts, isEmpty);
   });
 
   test('Wallet Standard mainnet-only account keeps the existing connect error',
       () async {
     _registerWalletStandardWallet(
       name: 'S1 Wallet Standard Mainnet Only',
-      accountChains: <String>[_walletStandardMainnetChain],
+      accounts: <JSObject>[
+        _walletStandardAccount(
+          address: 'mainnet-only-address',
+          chains: <String>[_walletStandardMainnetChain],
+          publicKeyByte: 7,
+        ),
+      ],
       walletChains: <String>[_walletStandardMainnetChain],
-      transactionChains: <String?>[],
     );
     final service = createBrowserSolanaWalletService();
     final wallets = await service.discoverCompatibleWallets();
@@ -247,6 +407,30 @@ void main() {
     await expectLater(
       service.connect(
         walletId: wallet.id,
+        chainId: ApiKeys.solanaDevnetChainId,
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('did not expose a compatible Solana account'),
+        ),
+      ),
+    );
+  });
+
+  test('Wallet Standard connection rejects an empty account list', () async {
+    _registerWalletStandardWallet(
+      name: 'S1 Wallet Standard Empty Accounts',
+      accounts: <JSObject>[],
+      walletChains: <String>[_walletStandardDevnetChain],
+    );
+    final service = createBrowserSolanaWalletService();
+    final wallets = await service.discoverCompatibleWallets();
+
+    await expectLater(
+      service.connect(
+        walletId: wallets.single.id,
         chainId: ApiKeys.solanaDevnetChainId,
       ),
       throwsA(
