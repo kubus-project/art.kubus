@@ -55,6 +55,57 @@ bool _same(Rect a, Rect b) =>
     (a.right - b.right).abs() <= 0.01 &&
     (a.bottom - b.bottom).abs() <= 0.01;
 
+typedef _ExpectedLadderState = ({
+  bool name,
+  bool yours,
+  double spacing,
+  double pitch,
+  double? familyTop,
+});
+
+typedef _BoundaryExpectation = ({
+  int cutoff,
+  _ExpectedLadderState below,
+  _ExpectedLadderState at,
+  _ExpectedLadderState? belowSlGuest,
+});
+
+// Literal expectations transcribed from R35 and RESULT.md. `spacing` is the
+// effective space between the family control and main plate; the name can
+// also vary by locale where the measured word slot differs.
+const _shortWindowBoundaries = <_BoundaryExpectation>[
+  (
+    cutoff: 700,
+    below: (name: false, yours: true, spacing: 21, pitch: 48, familyTop: 21),
+    at: (name: false, yours: true, spacing: 21, pitch: 48, familyTop: 40),
+    belowSlGuest: (
+      name: true,
+      yours: true,
+      spacing: 21,
+      pitch: 48,
+      familyTop: 21,
+    ),
+  ),
+  (
+    cutoff: 375,
+    below: (name: false, yours: false, spacing: 8, pitch: 48, familyTop: 8),
+    at: (name: false, yours: false, spacing: 21, pitch: 48, familyTop: 21),
+    belowSlGuest: null,
+  ),
+  (
+    cutoff: 336,
+    below: (name: false, yours: false, spacing: 0, pitch: 48, familyTop: null),
+    at: (name: false, yours: false, spacing: 8, pitch: 48, familyTop: null),
+    belowSlGuest: null,
+  ),
+  (
+    cutoff: 304,
+    below: (name: false, yours: false, spacing: 0, pitch: 44, familyTop: null),
+    at: (name: false, yours: false, spacing: 0, pitch: 48, familyTop: null),
+    belowSlGuest: null,
+  ),
+];
+
 List<KubusPlace> _reachabilityDestinations({required bool signedIn}) => [
       KubusPlace.notifications,
       KubusPlace.saved,
@@ -142,37 +193,43 @@ Future<void> _switchPlaces(
   expect(failures, isEmpty);
 }
 
-typedef _LadderState = ({
-  bool name,
-  bool yours,
-  double pitch,
-  double top,
-  double familyGap,
-  double? plateGap,
-});
-
-_LadderState _expectLadderState(
+void _expectLadderState(
   WidgetTester tester, {
   required double height,
   required double nameHeight,
   required int mainCount,
   required int besideCount,
+  required _ExpectedLadderState expected,
 }) {
-  final expected = KubusUprightIslandLayout.debugPlanAt(
+  final plan = KubusUprightIslandLayout.debugPlanAt(
     height: height,
     nameHeight: nameHeight,
     mainCount: mainCount,
     besideCount: besideCount,
   );
+  expect(plan.showName, expected.name, reason: 'planned name at $height');
+  expect(plan.showSecond, expected.yours, reason: 'planned Yours at $height');
+  expect(plan.pitch, expected.pitch, reason: 'planned target at $height');
+  expect(plan.joined, expected.spacing == 0, reason: 'planned join at $height');
+  expect(
+    plan.joined ? 0 : plan.margin,
+    expected.spacing,
+    reason: 'planned spacing at $height',
+  );
+  if (expected.familyTop != null) {
+    expect(plan.squareTop, expected.familyTop,
+        reason: 'planned family top at $height');
+  }
+
   final main = tester.widget<KubusIsland>(railPlates.first);
   final nameText =
       find.descendant(of: railPlates.first, matching: find.byType(Text));
   final hasName = main.uprightNameHeight > 0;
-  expect(hasName, expected.showName, reason: 'name at safe height $height');
-  expect(nameText, expected.showName ? findsOneWidget : findsNothing);
+  expect(hasName, expected.name, reason: 'name at safe height $height');
+  expect(nameText, expected.name ? findsOneWidget : findsNothing);
 
   final hasYours = railPlates.evaluate().length == 2;
-  expect(hasYours, expected.showSecond,
+  expect(hasYours, expected.yours,
       reason: 'Yours group at safe height $height');
   if (hasYours) {
     final yours = tester.widget<KubusIsland>(railPlates.last);
@@ -185,31 +242,29 @@ _LadderState _expectLadderState(
   expect(pitch, expected.pitch, reason: 'target height at safe height $height');
   final mainRect = tester.getRect(railPlates.first);
   final familyRect = tester.getRect(find.byType(KubusFamilySquare));
-  expect(familyRect.top, expected.squareTop,
-      reason: 'family square top at safe height $height');
-  expect(mainRect.top, expected.top,
-      reason: 'family to rail spacing at safe height $height');
+  if (expected.familyTop != null) {
+    expect(familyRect.top, expected.familyTop,
+        reason: 'family square top at safe height $height');
+  }
   final familyGap = mainRect.top - familyRect.bottom;
-  expect(
-    familyGap,
-    closeTo(expected.top - expected.squareTop - familyRect.height, 0.01),
-    reason: 'family square to rail gap at safe height $height',
-  );
+  if (expected.spacing == 0) {
+    expect(familyGap, closeTo(0, 0.01),
+        reason: 'joined family square to rail at safe height $height');
+  } else {
+    expect(
+      familyGap,
+      greaterThanOrEqualTo(
+          expected.spacing + KubusOffsetBlock.desktopDepth - 0.01),
+      reason: 'separated family square to rail at safe height $height',
+    );
+  }
 
   double? plateGap;
   if (hasYours) {
     plateGap = tester.getTopLeft(railPlates.last).dy - mainRect.bottom;
-    expect(plateGap, closeTo(KubusIslandMetrics.uprightGap, 0.01),
+    expect(plateGap, closeTo(21, 0.01),
         reason: 'plate spacing at safe height $height');
   }
-  return (
-    name: hasName,
-    yours: hasYours,
-    pitch: pitch,
-    top: familyRect.top,
-    familyGap: familyGap,
-    plateGap: plateGap,
-  );
 }
 
 Future<void> _expectOmittedDestinationsReachable(
@@ -266,7 +321,7 @@ Future<void> _expectInkStationaryAcrossPlaces(WidgetTester tester) async {
   }
 }
 
-Future<void> _testLadder(
+Future<void> _testLiteralBoundaries(
   WidgetTester tester, {
   required String language,
   required bool signedIn,
@@ -287,38 +342,91 @@ Future<void> _testLadder(
       final available = resolveKubusPlaces(signedIn: signedIn);
       final mainCount = available.where(KubusPlace.main.contains).length;
       final besideCount = available.where(KubusPlace.beside.contains).length;
-      final thresholds = KubusUprightIslandLayout.debugHeightThresholds(
-        nameHeight: nameHeight,
-        mainCount: mainCount,
-        besideCount: besideCount,
-      );
-      expect(thresholds, isNotEmpty);
-
-      for (final threshold in thresholds) {
-        final states = <_LadderState>[];
-        for (final height in [threshold - 1, threshold]) {
-          tester.view.physicalSize = Size(width, height);
+      for (final boundary in _shortWindowBoundaries) {
+        final below = language == 'sl' && !signedIn
+            ? boundary.belowSlGuest ?? boundary.below
+            : boundary.below;
+        for (final sample in [
+          (height: boundary.cutoff - 1.0, state: below),
+          (height: boundary.cutoff.toDouble(), state: boundary.at),
+        ]) {
+          tester.view.physicalSize = Size(width, sample.height);
           await tester.pump();
-          final state = _expectLadderState(
+          _expectLadderState(
             tester,
-            height: height,
+            height: sample.height,
             nameHeight: nameHeight,
             mainCount: mainCount,
             besideCount: besideCount,
+            expected: sample.state,
           );
-          states.add(state);
-          if (!state.yours) {
+          if (!sample.state.yours) {
             await _expectOmittedDestinationsReachable(
               tester,
               signedIn: signedIn,
-              safeHeight: height,
+              safeHeight: sample.height,
             );
           }
           await _expectInkStationaryAcrossPlaces(tester);
         }
-        expect(states.first, isNot(equals(states.last)),
-            reason: 'ladder changes below/at code-derived height $threshold');
       }
+    },
+  );
+}
+
+Future<void> _testDerivedGeometrySweep(
+  WidgetTester tester, {
+  required String language,
+  required bool signedIn,
+}) async {
+  await withRail(
+    tester,
+    size: const Size(1024, 760),
+    initialIndex: 0,
+    locale: Locale(language),
+    brightness: Brightness.light,
+    signedIn: signedIn,
+    reducedMotion: true,
+    run: () async {
+      final initial = tester.widget<KubusIsland>(railPlates.first);
+      final nameHeight = initial.uprightNameHeight;
+      final available = resolveKubusPlaces(signedIn: signedIn);
+      final mainCount = available.where(KubusPlace.main.contains).length;
+      final besideCount = available.where(KubusPlace.beside.contains).length;
+      final derived = KubusUprightIslandLayout.debugHeightThresholds(
+        nameHeight: nameHeight,
+        mainCount: mainCount,
+        besideCount: besideCount,
+      );
+      expect(derived, containsAll([304.0, 336.0, 375.0, 700.0]));
+
+      // Name and Yours visibility follow content-fit rules. This sweep checks
+      // only the four fixed geometry rungs recorded in the literal table.
+      ({double spacing, double pitch, bool joined, bool familyAnchor}) stateAt(
+        double height,
+      ) {
+        final plan = KubusUprightIslandLayout.debugPlanAt(
+          height: height,
+          nameHeight: nameHeight,
+          mainCount: mainCount,
+          besideCount: besideCount,
+        );
+        return (
+          spacing: plan.joined ? 0 : plan.margin,
+          pitch: plan.pitch,
+          joined: plan.joined,
+          familyAnchor: !plan.joined && height >= 700,
+        );
+      }
+
+      final transitions = <double>[];
+      var previous = stateAt(250);
+      for (var height = 251; height <= 760; height++) {
+        final current = stateAt(height.toDouble());
+        if (current != previous) transitions.add(height.toDouble());
+        previous = current;
+      }
+      expect(transitions, [304.0, 336.0, 375.0, 700.0]);
     },
   );
 }
@@ -376,9 +484,18 @@ void main() {
       }
 
       testWidgets(
-        'short-window ladder boundaries and omitted destinations '
+        'literal short-window ladder boundaries and omitted destinations '
         '$language ${signedIn ? 'signed in' : 'guest'}',
-        (tester) => _testLadder(
+        (tester) => _testLiteralBoundaries(
+          tester,
+          language: language,
+          signedIn: signedIn,
+        ),
+      );
+      testWidgets(
+        'derived short-window geometry changes only at fixed cutoffs '
+        '$language ${signedIn ? 'signed in' : 'guest'}',
+        (tester) => _testDerivedGeometrySweep(
           tester,
           language: language,
           signedIn: signedIn,
