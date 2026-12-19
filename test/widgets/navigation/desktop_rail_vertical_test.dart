@@ -397,6 +397,163 @@ Future<void> _expectInkStationaryAcrossPlaces(
   await _selectPlaceForInk(tester, KubusPlace.home, signedIn: signedIn);
 }
 
+Map<KubusPlace, Rect> _railInkBounds(WidgetTester tester) => {
+      for (final plate in railPlates.evaluate())
+        for (final entry in (plate.widget as KubusIsland).entries)
+          entry.place: _ink(tester, entry.place),
+    };
+
+List<KubusPlace> _enabledMainPlaces(
+  WidgetTester tester, {
+  required bool signedIn,
+}) =>
+    tester
+        .widget<KubusIsland>(railPlates.first)
+        .entries
+        .where((entry) =>
+            KubusPlace.main.contains(entry.place) &&
+            !entry.locked &&
+            // Guest Profile is the sign-in command; it does not select a place.
+            (signedIn || entry.place != KubusPlace.profile))
+        .map((entry) => entry.place)
+        .toList(growable: false);
+
+void _expectRailInkUnchanged(
+  WidgetTester tester,
+  Map<KubusPlace, Rect> before, {
+  required KubusPlace target,
+  required int frame,
+  required Duration elapsed,
+}) {
+  for (final entry in before.entries) {
+    final actual = _ink(tester, entry.key);
+    final delta = Rect.fromLTRB(
+      actual.left - entry.value.left,
+      actual.top - entry.value.top,
+      actual.right - entry.value.right,
+      actual.bottom - entry.value.bottom,
+    );
+    expect(
+      _same(entry.value, actual),
+      isTrue,
+      reason: 'frame $frame at ${elapsed.inMilliseconds} ms while selecting '
+          '${target.name}: ${entry.key.name} ink moved by $delta '
+          'from ${entry.value} to $actual',
+    );
+  }
+}
+
+void _expectSelectedRailName(WidgetTester tester, KubusPlace place) {
+  final island = tester.widget<KubusIsland>(railPlates.first);
+  final selected = island.entries.singleWhere((entry) => entry.selected);
+  expect(selected.place, place);
+  final name =
+      find.descendant(of: railPlates.first, matching: find.byType(Text));
+  if (island.uprightNameHeight == 0) {
+    expect(name, findsNothing);
+  } else {
+    expect(name, findsOneWidget);
+    expect(tester.widget<Text>(name).data, selected.label);
+  }
+}
+
+Future<void> _testMotionRailInkAcrossPlaceTransitions(WidgetTester tester,
+    {required bool signedIn}) async {
+  final shellContext = tester.element(find.byType(DesktopShell));
+  expect(MediaQuery.disableAnimationsOf(shellContext), isFalse);
+
+  final places = _enabledMainPlaces(tester, signedIn: signedIn);
+  expect(places, isNotEmpty);
+  var lastBounds = <KubusPlace, Rect>{};
+  const step = Duration(milliseconds: 16);
+  const maxFrames = 120;
+
+  for (final place in places) {
+    final before = _railInkBounds(tester);
+    final gesture = await tester.startGesture(tester.getCenter(_cell(place)));
+    await gesture.up();
+    // Keep the tap-driven selected route while preventing an unrelated page
+    // body (notably AR) from adding layout failures to this rail-only check.
+    railScope(tester).pushScreen(const SizedBox.shrink());
+
+    var elapsed = Duration.zero;
+    var frame = 0;
+    while (true) {
+      await tester.pump(step);
+      elapsed += step;
+      frame++;
+      _expectRailInkUnchanged(
+        tester,
+        before,
+        target: place,
+        frame: frame,
+        elapsed: elapsed,
+      );
+      _expectSelectedRailName(tester, place);
+      expect(tester.takeException(), isNull, reason: 'selecting ${place.name}');
+      if (tester.binding.transientCallbackCount == 0) break;
+      expect(
+        frame,
+        lessThan(maxFrames),
+        reason: 'transition to ${place.name} did not settle within '
+            '${(step * maxFrames).inMilliseconds} ms',
+      );
+    }
+    lastBounds = before;
+  }
+
+  // The animation frames above are sampled explicitly. Settle only after all
+  // destination transitions have been inspected.
+  await tester.pumpAndSettle();
+  _expectRailInkUnchanged(
+    tester,
+    lastBounds,
+    target: places.last,
+    frame: 0,
+    elapsed: Duration.zero,
+  );
+}
+
+Future<void> _testReducedMotionRailInkAcrossPlaceSwitches(WidgetTester tester,
+    {required bool signedIn}) async {
+  final shellContext = tester.element(find.byType(DesktopShell));
+  expect(MediaQuery.disableAnimationsOf(shellContext), isTrue);
+
+  final places = _enabledMainPlaces(tester, signedIn: signedIn);
+  expect(places, isNotEmpty);
+  var lastBounds = <KubusPlace, Rect>{};
+
+  for (final place in places) {
+    final before = _railInkBounds(tester);
+    final gesture = await tester.startGesture(tester.getCenter(_cell(place)));
+    await gesture.up();
+    railScope(tester).pushScreen(const SizedBox.shrink());
+
+    // A zero-duration pump renders the switch's first frame without advancing
+    // time. Reduced motion must expose the new selection immediately.
+    await tester.pump();
+    _expectRailInkUnchanged(
+      tester,
+      before,
+      target: place,
+      frame: 1,
+      elapsed: Duration.zero,
+    );
+    _expectSelectedRailName(tester, place);
+    expect(tester.takeException(), isNull, reason: 'selecting ${place.name}');
+    lastBounds = before;
+  }
+
+  await tester.pumpAndSettle();
+  _expectRailInkUnchanged(
+    tester,
+    lastBounds,
+    target: places.last,
+    frame: 0,
+    elapsed: Duration.zero,
+  );
+}
+
 Future<void> _testLiteralBoundaries(
   WidgetTester tester, {
   required String language,
@@ -647,6 +804,49 @@ void main() {
               mainExpected: sample.main,
               secondExpected: sample.second,
             ));
+  }
+
+  for (final signedIn in [false, true]) {
+    for (final language in ['en', 'sl']) {
+      testWidgets(
+        'R12 rail ink stays fixed through animated taps '
+        '$language ${signedIn ? 'signed in' : 'guest'}',
+        (tester) async {
+          await withRail(
+            tester,
+            size: const Size(1440, 900),
+            initialIndex: 0,
+            locale: Locale(language),
+            brightness: Brightness.light,
+            signedIn: signedIn,
+            reducedMotion: false,
+            run: () => _testMotionRailInkAcrossPlaceTransitions(
+              tester,
+              signedIn: signedIn,
+            ),
+          );
+        },
+      );
+      testWidgets(
+        'R12 reduced-motion rail switches are immediate '
+        '$language ${signedIn ? 'signed in' : 'guest'}',
+        (tester) async {
+          await withRail(
+            tester,
+            size: const Size(1440, 900),
+            initialIndex: 0,
+            locale: Locale(language),
+            brightness: Brightness.light,
+            signedIn: signedIn,
+            reducedMotion: true,
+            run: () => _testReducedMotionRailInkAcrossPlaceSwitches(
+              tester,
+              signedIn: signedIn,
+            ),
+          );
+        },
+      );
+    }
   }
 
   for (final signedIn in [false, true]) {
