@@ -12,6 +12,7 @@ import '../../services/auth_redirect_controller.dart';
 import '../../providers/deferred_onboarding_provider.dart';
 import '../../providers/wallet_provider.dart';
 import '../../services/backend_api_service.dart';
+import '../../services/auth/two_factor_required.dart';
 import '../../services/google_auth_service.dart';
 import '../../services/post_auth_coordinator.dart';
 import '../../services/public_entity_takeover_bridge.dart';
@@ -404,6 +405,12 @@ class _SignInScreenState extends State<SignInScreen> {
         );
         return;
       }
+      if (isTwoFactorRequiredError(e)) {
+        ScaffoldMessenger.of(context).showKubusSnackBar(
+          SnackBar(content: Text(l10n.authTwoStepNeedsUpdate)),
+        );
+        return;
+      }
       if (e is BackendApiRequestException && e.statusCode == 403) {
         try {
           final decoded = jsonDecode((e.body ?? '').toString());
@@ -540,7 +547,14 @@ class _SignInScreenState extends State<SignInScreen> {
           method: 'google', errorClass: e.runtimeType.toString()));
       if (!mounted) return;
       ScaffoldMessenger.of(context).showKubusSnackBar(
-          SnackBar(content: Text(l10n.authGoogleSignInFailed)));
+        SnackBar(
+          content: Text(signInFailureMessage(
+            e,
+            fallbackMessage: l10n.authGoogleSignInFailed,
+            twoStepMessage: l10n.authTwoStepNeedsUpdate,
+          )),
+        ),
+      );
     } finally {
       if (mounted) setState(() => _isGoogleSubmitting = false);
     }
@@ -605,6 +619,44 @@ class _SignInScreenState extends State<SignInScreen> {
     await _handleAuthSuccess(result, origin: _googlePostAuthOrigin);
     _setGoogleAuthDiagnostics('success');
   }
+
+  Future<void> _handleWebGoogleAuthResult(
+    GoogleAuthResult googleResult,
+  ) async {
+    if (_isGoogleSubmitting) return;
+    if (mounted) setState(() => _isGoogleSubmitting = true);
+    _setGoogleAuthDiagnostics('web_auth_event');
+    try {
+      unawaited(TelemetryService().trackSignInAttempt(method: 'google'));
+      await _completeGoogleSignIn(googleResult);
+      _setGoogleAuthDiagnostics('success');
+      unawaited(TelemetryService().trackSignInSuccess(method: 'google'));
+    } catch (error) {
+      _setGoogleAuthDiagnostics('web_error', code: _googleErrorCode(error));
+      unawaited(TelemetryService().trackSignInFailure(
+        method: 'google',
+        errorClass: error.runtimeType.toString(),
+      ));
+      if (mounted) {
+        final l10n = AppLocalizations.of(context)!;
+        ScaffoldMessenger.of(context).showKubusSnackBar(
+          SnackBar(
+            content: Text(signInFailureMessage(
+              error,
+              fallbackMessage: l10n.authGoogleSignInFailed,
+              twoStepMessage: l10n.authTwoStepNeedsUpdate,
+            )),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isGoogleSubmitting = false);
+    }
+  }
+
+  @visibleForTesting
+  Future<void> debugHandleWebGoogleAuthResult(GoogleAuthResult result) =>
+      _handleWebGoogleAuthResult(result);
 
   Future<void> _showConnectWalletFlow({
     int initialStep = 0,
@@ -847,45 +899,7 @@ class _SignInScreenState extends State<SignInScreen> {
             GoogleSignInWebButton(
               colorScheme: colorScheme,
               isLoading: _isGoogleSubmitting,
-              onAuthResult: (GoogleAuthResult googleResult) async {
-                if (_isGoogleSubmitting) {
-                  return;
-                }
-                if (mounted) {
-                  setState(() => _isGoogleSubmitting = true);
-                }
-                _setGoogleAuthDiagnostics('web_auth_event');
-                try {
-                  unawaited(
-                    TelemetryService().trackSignInAttempt(method: 'google'),
-                  );
-                  await _completeGoogleSignIn(googleResult);
-                  _setGoogleAuthDiagnostics('success');
-                  unawaited(
-                    TelemetryService().trackSignInSuccess(method: 'google'),
-                  );
-                } catch (error) {
-                  _setGoogleAuthDiagnostics(
-                    'web_error',
-                    code: _googleErrorCode(error),
-                  );
-                  unawaited(
-                    TelemetryService().trackSignInFailure(
-                      method: 'google',
-                      errorClass: error.runtimeType.toString(),
-                    ),
-                  );
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showKubusSnackBar(
-                      SnackBar(content: Text(l10n.authGoogleSignInFailed)),
-                    );
-                  }
-                } finally {
-                  if (mounted) {
-                    setState(() => _isGoogleSubmitting = false);
-                  }
-                }
-              },
+              onAuthResult: _handleWebGoogleAuthResult,
               onAuthError: (Object error) {
                 _setGoogleAuthDiagnostics(
                   'web_plugin_error',
@@ -900,7 +914,13 @@ class _SignInScreenState extends State<SignInScreen> {
                 if (!mounted) return;
                 setState(() => _isGoogleSubmitting = false);
                 ScaffoldMessenger.of(context).showKubusSnackBar(
-                  SnackBar(content: Text(l10n.authGoogleSignInFailed)),
+                  SnackBar(
+                    content: Text(signInFailureMessage(
+                      error,
+                      fallbackMessage: l10n.authGoogleSignInFailed,
+                      twoStepMessage: l10n.authTwoStepNeedsUpdate,
+                    )),
+                  ),
                 );
               },
             )

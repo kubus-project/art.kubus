@@ -9,6 +9,7 @@ import 'package:art_kubus/providers/navigation_provider.dart';
 import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/platform_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/providers/security_gate_provider.dart';
 import 'package:art_kubus/providers/stats_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
@@ -20,6 +21,7 @@ import 'package:art_kubus/services/solana_wallet_service.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/detail/shared_settings_widgets.dart';
+import 'package:art_kubus/widgets/common/kubus_family_brand.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -37,6 +39,7 @@ void main() {
     required Widget home,
     required Size size,
     Locale locale = const Locale('en'),
+    bool walletIdentity = false,
   }) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     BackendApiService().setAuthTokenForTesting(null);
@@ -65,6 +68,18 @@ void main() {
     );
     addTearDown(AccountSessionFixture.end);
     final solana = SolanaWalletService();
+    final walletProvider = WalletProvider(
+      solanaWalletService: solana,
+      deferInit: true,
+    );
+    if (walletIdentity) {
+      await walletProvider.setReadOnlyWalletIdentity(
+        'settings-hierarchy-wallet',
+        loadData: false,
+        syncBackend: false,
+      );
+    }
+    addTearDown(walletProvider.dispose);
 
     await tester.pumpWidget(MultiProvider(
       providers: [
@@ -74,16 +89,14 @@ void main() {
         ChangeNotifierProvider(
           create: (_) => Web3Provider(solanaWalletService: solana),
         ),
-        ChangeNotifierProvider(
-          create: (_) =>
-              WalletProvider(solanaWalletService: solana, deferInit: true),
-        ),
+        ChangeNotifierProvider<WalletProvider>.value(value: walletProvider),
         ChangeNotifierProvider.value(value: PlatformProvider()),
         ChangeNotifierProvider(create: (_) => GlassCapabilitiesProvider()),
         ChangeNotifierProvider(create: (_) => NotificationProvider()),
         ChangeNotifierProvider(create: (_) => NavigationProvider()),
         ChangeNotifierProvider(create: (_) => LocaleProvider()),
         ChangeNotifierProvider(create: (_) => StatsProvider()),
+        ChangeNotifierProvider(create: (_) => SecurityGateProvider()),
         ChangeNotifierProvider(
           create: (_) =>
               EmailPreferencesProvider(backendApi: BackendApiService()),
@@ -167,6 +180,24 @@ void main() {
     }
   }
 
+  void expectBrandedSubtitle(WidgetTester tester, String subtitle) {
+    final finder = find.byWidgetPredicate(
+      (widget) => widget is KubusFamilyBrandText && widget.data == subtitle,
+    );
+    expect(finder, findsOneWidget);
+    final text = tester.widget<KubusFamilyBrandText>(finder);
+    final brandRuns = <TextSpan>[];
+    KubusFamilyBrandText.span(text.data).visitChildren((span) {
+      if (span is TextSpan && span.text?.toLowerCase() == 'kubus') {
+        brandRuns.add(span);
+      }
+      return true;
+    });
+    expect(brandRuns, hasLength(1));
+    expect(brandRuns.single.style?.fontWeight, FontWeight.w800);
+    expect(brandRuns.single.style?.fontStyle, FontStyle.italic);
+  }
+
   for (final locale in const [Locale('en'), Locale('sl')]) {
     testWidgets('desktop notifications hierarchy (${locale.languageCode})',
         (tester) async {
@@ -183,6 +214,28 @@ void main() {
       }
       expectHierarchy(tester);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'phone Security tile describes its password dialog '
+        '(${locale.languageCode})', (tester) async {
+      await pumpSettings(
+        tester,
+        home: const SettingsScreen(),
+        size: const Size(430, 3400),
+        locale: locale,
+      );
+      final l10n = l10nOf(tester);
+      final tile = find.text(l10n.settingsSecuritySettingsTileTitle).first;
+      await tester.scrollUntilVisible(tile, 400);
+      await tester.pumpAndSettle();
+
+      expect(
+          find.text(l10n.settingsChangePasswordTileSubtitle), findsOneWidget);
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+      expect(
+          find.text(l10n.settingsChangePasswordTileSubtitle), findsNWidgets(2));
     });
   }
 
@@ -216,20 +269,146 @@ void main() {
     );
   });
 
-  testWidgets('mobile account management uses the same hierarchy',
+  for (final locale in const [Locale('en'), Locale('sl')]) {
+    testWidgets(
+        'mobile settings has no retired controls (${locale.languageCode})',
+        (tester) async {
+      await pumpSettings(
+        tester,
+        home: const SettingsScreen(),
+        size: const Size(430, 3400),
+        locale: locale,
+      );
+      final l10n = l10nOf(tester);
+      final removedLabels = locale.languageCode == 'sl'
+          ? const [
+              'Vrsta ra\u010duna',
+              'Simulacija vlog',
+              'Dvostopenjska avtentikacija',
+              '\u010casovna omejitev seje',
+              'Obvestila o prijavi',
+              'Hramba podatkov',
+            ]
+          : const [
+              'Account type',
+              'Role simulation',
+              'Two-factor authentication',
+              'Session timeout',
+              'Login notifications',
+              'Data retention',
+            ];
+      final accountTile =
+          find.byKey(const Key('settings_tile_account_management'));
+      await tester.scrollUntilVisible(accountTile, 400);
+      await tester.pumpAndSettle();
+      await tester.tap(accountTile);
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 120));
+      }
+
+      for (final label in removedLabels) {
+        expect(find.text(label), findsNothing, reason: '$label was removed');
+      }
+      expect(find.text('Premium'), findsNothing);
+      expect(find.text('Enterprise'), findsNothing);
+      expect(find.text(l10n.settingsAutoLockTimeTitle), findsNothing,
+          reason:
+              'the duplicate auto-lock control was removed from this sheet');
+
+      Navigator.of(tester.element(find.byType(SettingsScreen))).pop();
+      await tester.pumpAndSettle();
+      final securityTile =
+          find.text(l10n.settingsSecuritySettingsTileTitle).first;
+      await tester.scrollUntilVisible(securityTile, 400);
+      await tester.pumpAndSettle();
+      await tester.tap(securityTile);
+      await tester.pumpAndSettle();
+      for (final label in removedLabels.skip(2).take(3)) {
+        expect(find.text(label), findsNothing, reason: '$label was removed');
+      }
+      expect(find.text(l10n.settingsAutoLockTimeTitle), findsNothing,
+          reason: 'the duplicate auto-lock control was removed');
+
+      Navigator.of(tester.element(find.byType(SettingsScreen))).pop();
+      await tester.pumpAndSettle();
+      final privacyTile =
+          find.text(l10n.settingsPrivacySettingsTileTitle).first;
+      await tester.scrollUntilVisible(privacyTile, 400);
+      await tester.pumpAndSettle();
+      await tester.tap(privacyTile);
+      await tester.pumpAndSettle();
+      expect(find.text(removedLabels.last), findsNothing);
+    });
+  }
+
+  for (final locale in const [Locale('en'), Locale('sl')]) {
+    testWidgets(
+        'mobile wallet network is fixed to Devnet (${locale.languageCode})',
+        (tester) async {
+      await pumpSettings(
+        tester,
+        home: const SettingsScreen(),
+        size: const Size(430, 3400),
+        locale: locale,
+        walletIdentity: true,
+      );
+
+      final l10n = l10nOf(tester);
+      final networkTitle = find.text(l10n.settingsNetworkDevnetTitle);
+      await tester.scrollUntilVisible(networkTitle, 400);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(l10n.settingsNetworkDevnetSubtitle, findRichText: true),
+        findsOneWidget,
+      );
+      expectBrandedSubtitle(tester, l10n.settingsNetworkDevnetSubtitle);
+      expect(find.text('Mainnet'), findsNothing);
+      expect(find.text('Testnet'), findsNothing);
+    });
+  }
+
+  for (final locale in const [Locale('en'), Locale('sl')]) {
+    testWidgets(
+        'desktop wallet network is fixed to Devnet (${locale.languageCode})',
+        (tester) async {
+      await pumpSettings(
+        tester,
+        home: const DesktopSettingsScreen(),
+        size: const Size(1600, 3200),
+        locale: locale,
+      );
+
+      final l10n = l10nOf(tester);
+      expect(find.text(l10n.settingsNetworkDevnetTitle), findsWidgets);
+      expect(
+        find.text(l10n.settingsNetworkDevnetSubtitle, findRichText: true),
+        findsOneWidget,
+      );
+      expectBrandedSubtitle(tester, l10n.settingsNetworkDevnetSubtitle);
+      expect(find.text('Mainnet'), findsNothing);
+      expect(find.text('Testnet'), findsNothing);
+    });
+  }
+
+  testWidgets('mobile auto-lock remains active and stores seconds',
       (tester) async {
     await pumpSettings(
       tester,
       home: const SettingsScreen(),
       size: const Size(430, 3400),
     );
-    final tile = find.byKey(const Key('settings_tile_account_management'));
-    await tester.scrollUntilVisible(tile, 400);
+    final l10n = l10nOf(tester);
+    final autoLock = find.text(l10n.settingsAutoLockTileTitle);
+    await tester.scrollUntilVisible(autoLock, 400);
     await tester.pumpAndSettle();
-    await tester.tap(tile);
-    for (var i = 0; i < 6; i++) {
-      await tester.pump(const Duration(milliseconds: 120));
-    }
-    expectHierarchy(tester);
+    await tester.tap(autoLock);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.settingsAutoLock1Minute));
+    await tester.pumpAndSettle();
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('autoLockTime'), '1 minute');
+    expect(prefs.getInt('autoLockSeconds'), 60);
   });
 }

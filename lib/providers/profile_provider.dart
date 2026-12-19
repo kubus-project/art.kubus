@@ -784,30 +784,6 @@ class ProfileProvider extends foundation.ChangeNotifier {
     }
   }
 
-  void setRoleFlags({bool? isArtist, bool? isInstitution}) {
-    if (_disposed) return;
-    // This is a local development preview aid only. Real role authority is
-    // server-backed/DAO reviewed and must never be mutable in a release build.
-    if (!foundation.kDebugMode) return;
-    if (_currentUser == null) return;
-    var updated = _currentUser!;
-    var changed = false;
-    if (isArtist != null && isArtist != updated.isArtist) {
-      updated = updated.copyWith(isArtist: isArtist);
-      changed = true;
-    }
-    if (isInstitution != null && isInstitution != updated.isInstitution) {
-      updated = updated.copyWith(isInstitution: isInstitution);
-      changed = true;
-    }
-    if (!changed) return;
-    _currentUser = updated;
-    notifyListeners();
-    try {
-      EventBus().emitProfileUpdated(_currentUser);
-    } catch (_) {}
-  }
-
   // Initialize SharedPreferences and settings
   Future<void> initialize() async {
     if (_disposed) return;
