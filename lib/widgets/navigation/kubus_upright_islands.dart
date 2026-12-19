@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show listEquals, visibleForTesting;
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
@@ -412,19 +411,17 @@ class _KubusUprightIslandLayoutState extends State<KubusUprightIslandLayout> {
             // The viewport clips both axes while scrolling. Include the
             // painted right edge without widening the plate or shell slot.
             final width = scrolls ? constraints.maxWidth + depth : null;
-            final behavior = ScrollConfiguration.of(context);
             return OverflowBox(
               alignment: Alignment.topLeft,
               minWidth: width,
               maxWidth: width,
               child: ScrollConfiguration(
-                behavior: behavior.copyWith(
+                // The wheel, a trackpad and a finger scroll the rail, as they
+                // do every list in the app. A mouse drag does not: it would
+                // take a click whose pointer moved a few pixels.
+                behavior: ScrollConfiguration.of(context).copyWith(
                   scrollbars: false,
                   overscroll: false,
-                  dragDevices: {
-                    ...behavior.dragDevices,
-                    PointerDeviceKind.mouse
-                  },
                 ),
                 child: SingleChildScrollView(
                   primary: false,
