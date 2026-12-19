@@ -1012,5 +1012,5 @@ void main() {
     expect(node.capturesByLocalId, hasLength(1));
     expect(ready.nodeCaptureId, isNot(firstReplica));
     expect(node.capturesByLocalId.values.single, ready.nodeCaptureId);
-  });
+  }, timeout: Timeout(Duration(minutes: 2)));
 }

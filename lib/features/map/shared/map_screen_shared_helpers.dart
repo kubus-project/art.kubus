@@ -17,6 +17,7 @@ import '../../../models/map_marker_subject.dart';
 import '../../../models/task.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../services/backend_api_service.dart';
+import '../../../services/ar_service.dart';
 import '../../../services/task_service.dart';
 import '../../../utils/app_color_utils.dart';
 import '../../../utils/category_accent_color.dart';
@@ -24,6 +25,7 @@ import '../../../utils/design_tokens.dart';
 import '../../../utils/kubus_map_tokens.dart';
 import '../../../utils/maplibre_style_utils.dart';
 import '../../../widgets/common/kubus_marker_overlay_card.dart';
+import '../../../widgets/map/marker_model.dart';
 import '../../../widgets/map_marker_style_config.dart';
 import '../../../widgets/map/cards/kubus_discovery_card.dart';
 import '../../../widgets/map/discovery/kubus_discovery_path_card.dart';
@@ -635,6 +637,10 @@ class KubusMapMarkerHelpers {
       if (existing == null) return false;
       if (existing.type != marker.type) return false;
       if (existing.artworkId != marker.artworkId) return false;
+      if (MarkerModel.forMarker(existing).key !=
+          MarkerModel.forMarker(marker).key) {
+        return false;
+      }
       if (existing.position.latitude != marker.position.latitude) return false;
       if (existing.position.longitude != marker.position.longitude) {
         return false;
@@ -803,7 +809,7 @@ class KubusMapDiscoveryCardHelpers {
     double expandButtonSize = 36,
     double badgeGap = KubusSpacing.sm,
     double tasksTopGap = KubusSpacing.sm,
-    double surfaceRadius = KubusRadius.lg,
+    double surfaceRadius = 0,
     KubusDiscoveryExpansionDirection expansionDirection =
         KubusDiscoveryExpansionDirection.downward,
     bool compactWhenCollapsed = false,
@@ -883,6 +889,7 @@ class KubusMarkerOverlayHelpers {
       availableHeight: maxCardHeight,
       isCompactWidth: isCompactWidth,
       textScale: textScale,
+      cardWidth: cardWidth,
     );
 
     // The composition already fits inside [maxCardHeight] whenever that is
@@ -895,6 +902,7 @@ class KubusMarkerOverlayHelpers {
   }
 
   static String? resolveDistanceText({
+    required AppLocalizations l10n,
     required LatLng? userLocation,
     required ArtMarker marker,
     required Distance distance,
@@ -903,9 +911,9 @@ class KubusMarkerOverlayHelpers {
     final meters = distance.as(LengthUnit.Meter, userLocation, marker.position);
     if (!meters.isFinite || meters < 0) return null;
     if (meters < 1000) {
-      return '${meters.round()} m';
+      return l10n.commonDistanceM(meters.round());
     }
-    return '${(meters / 1000).toStringAsFixed(1)} km';
+    return l10n.commonDistanceKm((meters / 1000).toStringAsFixed(1));
   }
 
   /// Whether the quick card may advertise this marker as an exhibition
@@ -1051,6 +1059,8 @@ class KubusMarkerOverlayHelpers {
     required String? distanceText,
     required VoidCallback onClose,
     required VoidCallback onOpenDetails,
+    VoidCallback? onNearby,
+    int? nearbyCount,
     required List<MarkerOverlayActionSpec> actions,
     required int stackCount,
     required int stackIndex,
@@ -1059,6 +1069,7 @@ class KubusMarkerOverlayHelpers {
     VoidCallback? onPreviousStacked,
     GestureDragEndCallback? onHorizontalDragEnd,
     required double maxCardHeight,
+    double offsetBlockExtent = 6,
     FocusNode? fallbackFocusNode,
     bool escapeCloses = false,
   }) {
@@ -1070,7 +1081,19 @@ class KubusMarkerOverlayHelpers {
       exhibition: exhibition,
     );
 
+    final model = artwork?.model3DURL ??
+        (artwork?.model3DCID != null ? 'ipfs://${artwork!.model3DCID}' : null);
+    final ar = !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS) &&
+        AppConfig.isFeatureEnabled('ar') &&
+        (artwork?.arEnabled ?? false) &&
+        model != null &&
+        model.trim().isNotEmpty;
+    final institution = marker.type == ArtMarkerType.institution ||
+        actions.any((a) => a.id == 'marker_institution_save');
     return KubusMarkerOverlayCard(
+      onNearby: onNearby, nearbyCount: nearbyCount,
       marker: marker,
       artwork: artwork,
       subjectImageUrl: presentation.mediaUrl,
@@ -1088,17 +1111,39 @@ class KubusMarkerOverlayHelpers {
       linkedSubjectSubtitle: presentation.linkedSubject.subtitle,
       placeText: presentation.placeText,
       onClose: onClose,
-      onPrimaryAction: onOpenDetails,
+      onPrimaryAction: !ar
+          ? onOpenDetails
+          : () async {
+              final opened = await ARService()
+                  .launchARViewer(modelUrl: model, title: artwork?.title);
+              if (!opened && context.mounted) onOpenDetails();
+            },
       onCardTap: onOpenDetails,
       onTitleTap: onOpenDetails,
-      primaryActionIcon: primaryActionIcon(presentation.primaryTarget),
+      primaryActionIcon:
+          ar ? Icons.view_in_ar : primaryActionIcon(presentation.primaryTarget),
       // Exhibition markers open the more-info surface (desktop sidebar /
       // mobile full page) rather than a generic detail view.
-      primaryActionLabel:
-          presentation.primaryTarget == MapMarkerOverlayPrimaryTarget.exhibition
-              ? l10n.mapMarkerMoreInfo
-              : l10n.commonViewDetails,
-      actions: actions,
+      primaryActionLabel: ar
+          ? l10n.commonViewInAr
+          : institution
+              ? l10n.mapViewPlace
+              : presentation.primaryTarget ==
+                      MapMarkerOverlayPrimaryTarget.exhibition
+                  ? l10n.mapMarkerMoreInfo
+                  : l10n.commonViewDetails,
+      actions: [
+        ...actions,
+        if (!institution && actions.isNotEmpty)
+          MarkerOverlayActionSpec(
+              id: "marker_info",
+              icon: Icons.info_outline,
+              label: l10n.mapMarkerMoreInfo,
+              tooltip: l10n.mapMarkerMoreInfo,
+              isActive: false,
+              activeColor: baseColor,
+              onTap: onOpenDetails)
+      ],
       stackCount: stackCount,
       stackIndex: stackIndex,
       onNextStacked: onNextStacked,
@@ -1106,6 +1151,7 @@ class KubusMarkerOverlayHelpers {
       onSelectStackIndex: onSelectStackIndex,
       onHorizontalDragEnd: onHorizontalDragEnd,
       maxHeight: maxCardHeight,
+      offsetBlockExtent: offsetBlockExtent,
       fallbackFocusNode: fallbackFocusNode,
       onEscape: escapeCloses ? onClose : null,
     );

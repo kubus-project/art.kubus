@@ -1,85 +1,43 @@
 import 'dart:async';
-import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:geolocator/geolocator.dart';
-import '../../providers/themeprovider.dart';
-import '../../providers/web3provider.dart';
 import '../../providers/artwork_provider.dart';
-import '../../providers/promotion_provider.dart';
-import '../../providers/profile_provider.dart';
-import '../../providers/notification_provider.dart';
-import '../../providers/recent_activity_provider.dart';
 import '../../providers/community_hub_provider.dart';
-import '../../providers/navigation_provider.dart';
 import '../../providers/stats_provider.dart';
-import '../../providers/exhibitions_provider.dart';
 import '../../config/config.dart';
 import '../../models/artwork.dart';
-import '../../models/recent_activity.dart';
-import '../../models/user_persona.dart';
-import '../../models/user_profile.dart';
 import '../../models/promotion.dart';
 import '../../community/community_interactions.dart';
-import '../../widgets/app_logo.dart';
-import '../../widgets/empty_state_card.dart';
-import '../../widgets/inline_loading.dart';
-import '../../widgets/topbar_icon.dart';
-import '../../widgets/common/kubus_action_tile.dart';
-import '../../widgets/common/kubus_shadow_safe_strip.dart';
-import '../../widgets/common/kubus_stat_card.dart';
-import '../../widgets/common/kubus_screen_header.dart';
-import '../../widgets/common/kubus_family_brand.dart';
-import '../../widgets/detail/detail_shell_components.dart';
-import '../../widgets/glass_components.dart';
-import '../../widgets/home/home_discovery_intro.dart';
-import '../../widgets/home/home_promotion_rail.dart';
-import '../../widgets/profile_identity_summary.dart';
-import '../../utils/app_animations.dart';
-import '../../utils/activity_navigation.dart';
 import '../../utils/artwork_media_resolver.dart';
+import '../../utils/avatar_media.dart';
 import '../../utils/artwork_navigation.dart';
-import '../../utils/kubus_color_roles.dart';
-import '../../utils/design_tokens.dart';
-import '../../widgets/common/kubus_entity_card.dart';
-import '../../utils/home_search_destination.dart';
-import '../../utils/home_header_display_name.dart';
-import '../../utils/home_rail_creator_identity.dart';
 import '../../utils/home_activity_cards.dart';
 import '../../utils/home/home_quick_action_executor.dart';
 import '../../utils/home/home_quick_action_models.dart';
-import '../../utils/home/home_quick_action_registry.dart';
-import '../../utils/home/home_quick_action_suggestions.dart';
 import '../../utils/institution_navigation.dart';
-import '../../utils/map_navigation.dart';
 import '../../utils/user_profile_navigation.dart';
 import '../../utils/profile_identity_navigation.dart';
-import 'components/desktop_widgets.dart';
-import 'components/desktop_notifications_panel.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'desktop_shell.dart';
 import '../activity/advanced_analytics_screen.dart';
-import '../home_screen.dart' show ActivityScreen;
+import '../home_screen.dart';
 import '../events/event_detail_screen.dart';
 import '../events/exhibition_detail_screen.dart';
 import '../web3/institution/institution_analytics.dart';
 import '../../services/backend_api_service.dart';
-import '../../services/share/share_deep_link_parser.dart';
-import '../../services/share/share_types.dart';
-import '../../services/user_service.dart';
-import '../../utils/app_color_utils.dart';
 import '../../utils/artwork_authorship.dart';
 import '../../utils/creator_display_format.dart';
-import '../../utils/creator_shell_navigation.dart';
-import '../../utils/share_deep_link_navigation.dart';
 import '../../utils/wallet_utils.dart';
-import '../../widgets/support/support_section.dart';
-import '../../widgets/search/kubus_general_search.dart';
-import '../../widgets/search/kubus_search_config.dart';
-import '../../widgets/search/kubus_search_controller.dart';
 import '../../widgets/search/kubus_search_result.dart';
+import 'package:intl/intl.dart';
+import '../../models/profile_identity_data.dart';
+import '../../widgets/home/home_panels.dart';
+import '../../widgets/home/home_parts.dart';
+import '../../widgets/home/home_promotion_rail.dart';
+import '../../widgets/navigation/kubus_island.dart';
+import '../home_updates_screen.dart';
 
 @visibleForTesting
 int resolveArtworksDiscoveredCount({
@@ -94,123 +52,30 @@ int resolveArtworksDiscoveredCount({
   return localFallbackValue;
 }
 
-/// Desktop home screen with spacious layout and proper grid systems
-/// Inspired by Twitter/X feed presentation and Google Maps panels
-class DesktopHomeScreen extends StatefulWidget {
+class DesktopHomeScreen extends StatefulWidget implements KubusIslandAware {
   const DesktopHomeScreen({super.key});
 
   @override
   State<DesktopHomeScreen> createState() => _DesktopHomeScreenState();
 }
 
-class _DesktopHomeScreenState extends State<DesktopHomeScreen>
-    with TickerProviderStateMixin {
-  // Semantic colors now come from AppColorUtils - use:
-  // AppColorUtils.tealAccent, .coralAccent, .greenAccent, .amberAccent, .purpleAccent
-
-  static const double _searchBarWidth = 280;
-  static const double _floatingSearchBarWidth = 240;
-  late AnimationController _animationController;
-  late ScrollController _scrollController;
-  bool _showFloatingHeader = false;
+class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
   final BackendApiService _backendApi = BackendApiService();
-  late final KubusSearchController _searchController;
-  late FocusNode _primarySearchFocusNode;
-  late FocusNode _floatingSearchFocusNode;
   bool _isResolvingLocation = false;
   List<Map<String, dynamic>> _topArtists = const [];
   bool _topArtistsLoading = false;
   bool _topArtistsFetchFailed = false;
   bool _artFeedLoadQueued = false;
   bool _platformStatsPrefetchQueued = false;
-  String _lastDiscoveredStatsWallet = '';
-  String? _queuedDiscoveredStatsWallet;
-  String _lastHomeRailsLocaleRefresh = '';
-
-  final Map<String, ({String displayName, String? username})>
-      _resolvedCreatorIdentityByWallet =
-      <String, ({String displayName, String? username})>{};
-  final Set<String> _creatorIdentityInFlight = <String>{};
-  final Set<String> _pendingCreatorWallets = <String>{};
-  Timer? _creatorResolveDebounce;
-
   @override
   void initState() {
     super.initState();
-    _animationController = AnimationController(
-      duration: const Duration(milliseconds: 600),
-      vsync: this,
-    );
-    _scrollController = ScrollController();
-    _scrollController.addListener(_onScroll);
-    _animationController.forward();
-    _searchController = KubusSearchController(
-      config: const KubusSearchConfig(
-        scope: KubusSearchScope.home,
-        limit: 8,
-      ),
-    );
-    _primarySearchFocusNode = FocusNode();
-    _floatingSearchFocusNode = FocusNode();
-
-    // Initialize providers
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final recentActivity =
-          Provider.of<RecentActivityProvider>(context, listen: false);
-      if (!recentActivity.initialized) {
-        recentActivity.initialize();
-      }
-      final navigationProvider =
-          Provider.of<NavigationProvider>(context, listen: false);
-      navigationProvider.initialize();
-      _refreshHomeRails();
-      unawaited(_loadTopArtists());
+      if (!mounted) return;
+      _loadTopArtists();
       _loadInitialData();
     });
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
     _schedulePlatformStatsPrefetch();
-    // Loading notifies PromotionProvider synchronously; never during build.
-    if (Localizations.localeOf(context).languageCode !=
-        _lastHomeRailsLocaleRefresh) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _refreshHomeRails());
-    }
-
-    final walletAddress =
-        (context.watch<ProfileProvider>().currentUser?.walletAddress ?? '')
-            .trim();
-    if (walletAddress.isEmpty) {
-      _lastDiscoveredStatsWallet = '';
-      return;
-    }
-    if (walletAddress == _lastDiscoveredStatsWallet) return;
-    _lastDiscoveredStatsWallet = walletAddress;
-    _scheduleHomeActivityPrefetch(walletAddress);
-  }
-
-  void _refreshHomeRails({bool force = false}) {
-    if (!mounted) return;
-    final locale = Localizations.localeOf(context).languageCode;
-    final shouldForce = force || _lastHomeRailsLocaleRefresh != locale;
-    _lastHomeRailsLocaleRefresh = locale;
-    unawaited(
-      context
-          .read<PromotionProvider>()
-          .loadHomeRails(locale: locale, force: shouldForce),
-    );
-  }
-
-  Future<void> _copyWalletAddress(String walletAddress) async {
-    if (walletAddress.trim().isEmpty) return;
-    await Clipboard.setData(ClipboardData(text: walletAddress.trim()));
-    if (!mounted) return;
-    final l10n = AppLocalizations.of(context)!;
-    ScaffoldMessenger.of(context).showKubusSnackBar(
-      SnackBar(content: Text(l10n.walletHomeAddressCopiedToast)),
-    );
   }
 
   void _queueArtFeedLoad({
@@ -255,152 +120,6 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen>
         scope: 'public',
       ));
     });
-  }
-
-  void _scheduleHomeActivityPrefetch(String walletAddress) {
-    final normalizedWallet = walletAddress.trim();
-    if (normalizedWallet.isEmpty) return;
-    if (_queuedDiscoveredStatsWallet == normalizedWallet) return;
-    _queuedDiscoveredStatsWallet = normalizedWallet;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_queuedDiscoveredStatsWallet == normalizedWallet) {
-        _queuedDiscoveredStatsWallet = null;
-      }
-      if (!mounted) return;
-      final statsProvider = context.read<StatsProvider>();
-      final exhibitionsProvider = context.read<ExhibitionsProvider>();
-      unawaited(statsProvider.ensureSnapshot(
-        entityType: 'user',
-        entityId: normalizedWallet,
-        metrics: homeActivityPublicSnapshotMetrics,
-        scope: 'public',
-      ));
-      unawaited(statsProvider.ensureSnapshot(
-        entityType: 'user',
-        entityId: normalizedWallet,
-        metrics: homeActivityPrivateSnapshotMetrics,
-        scope: 'private',
-      ));
-      unawaited(exhibitionsProvider.loadExhibitions(
-        refresh: true,
-        mine: true,
-        limit: 50,
-      ));
-      final nowUtc = DateTime.now().toUtc();
-      unawaited(statsProvider.ensureSeries(
-        entityType: 'user',
-        entityId: normalizedWallet,
-        metric: 'viewsReceived',
-        bucket: 'month',
-        timeframe: 'all',
-        from: homeActivityProgramViewsFromUtc().toIso8601String(),
-        to: homeActivityProgramViewsToUtc(nowUtc).toIso8601String(),
-        groupBy: 'targetType',
-        scope: 'private',
-      ));
-    });
-  }
-
-  @override
-  void dispose() {
-    _animationController.dispose();
-    _scrollController.removeListener(_onScroll);
-    _scrollController.dispose();
-    _creatorResolveDebounce?.cancel();
-    _searchController.dispose();
-    _primarySearchFocusNode.dispose();
-    _floatingSearchFocusNode.dispose();
-    super.dispose();
-  }
-
-  void _scheduleCreatorIdentityResolution(
-    Iterable<String?> wallets, {
-    bool forceRefresh = false,
-  }) {
-    final toAdd = <String>[];
-    for (final raw in wallets) {
-      final w = WalletUtils.canonical(raw);
-      if (w.isEmpty) continue;
-      if (!WalletUtils.looksLikeWallet(w)) continue;
-      if (!forceRefresh && _resolvedCreatorIdentityByWallet.containsKey(w)) {
-        continue;
-      }
-      if (_creatorIdentityInFlight.contains(w)) continue;
-      toAdd.add(w);
-    }
-
-    if (toAdd.isEmpty) return;
-
-    _pendingCreatorWallets.addAll(toAdd);
-    _creatorResolveDebounce?.cancel();
-    _creatorResolveDebounce = Timer(const Duration(milliseconds: 90), () {
-      if (!mounted) return;
-      final batch = _pendingCreatorWallets.toList(growable: false);
-      _pendingCreatorWallets.clear();
-      unawaited(_resolveCreatorIdentities(batch, forceRefresh: forceRefresh));
-    });
-  }
-
-  Future<void> _resolveCreatorIdentities(
-    List<String> wallets, {
-    required bool forceRefresh,
-  }) async {
-    if (wallets.isEmpty) return;
-
-    final targets = <String>[];
-    for (final raw in wallets) {
-      final w = WalletUtils.canonical(raw);
-      if (w.isEmpty) continue;
-      if (!forceRefresh && _resolvedCreatorIdentityByWallet.containsKey(w)) {
-        continue;
-      }
-      if (_creatorIdentityInFlight.contains(w)) continue;
-      _creatorIdentityInFlight.add(w);
-      targets.add(w);
-    }
-    if (targets.isEmpty) return;
-
-    if (kDebugMode) {
-      debugPrint(
-          'DesktopHomeScreen: resolving creator identities for ${targets.length} wallet(s)');
-    }
-
-    final updates = <String, ({String displayName, String? username})>{};
-    try {
-      final futures = targets.map((wallet) async {
-        try {
-          final user =
-              await UserService.getUserById(wallet, forceRefresh: forceRefresh);
-          final displayName = (user?.name ?? '').trim();
-          var username = (user?.username ?? '').trim();
-          if (username.startsWith('@')) username = username.substring(1);
-          username = username.trim();
-          if (displayName.isEmpty) return;
-          updates[wallet] = (
-            displayName: displayName,
-            username: username.isEmpty ? null : username,
-          );
-        } catch (_) {}
-      });
-      await Future.wait(futures);
-    } finally {
-      for (final w in targets) {
-        _creatorIdentityInFlight.remove(w);
-      }
-    }
-
-    if (!mounted) return;
-    if (updates.isEmpty) return;
-    setState(() {
-      _resolvedCreatorIdentityByWallet.addAll(updates);
-    });
-  }
-
-  void _onScroll() {
-    final shouldShowHeader = _scrollController.offset > 100;
-    if (shouldShowHeader != _showFloatingHeader) {
-      setState(() => _showFloatingHeader = shouldShowHeader);
-    }
   }
 
   Future<void> _loadInitialData() async {
@@ -513,8 +232,8 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen>
       // Opening Home must never raise an OS location prompt: location is asked
       // for when the visitor taps my location / nearby, not by a feed loading.
       final permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.deniedForever ||
-          permission == LocationPermission.denied) {
+      if (permission != LocationPermission.always &&
+          permission != LocationPermission.whileInUse) {
         return CommunityLocation(lat: 46.05, lng: 14.50);
       }
 
@@ -534,643 +253,29 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen>
   }
 
   @override
-  Widget build(BuildContext context) {
-    final themeProvider = Provider.of<ThemeProvider>(context);
-    final animationTheme = context.animationTheme;
-    final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final screenWidth = MediaQuery.of(context).size.width;
-    final isLarge = screenWidth >= 1200;
-    final isMedium = screenWidth >= 900 && screenWidth < 1200;
-
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: Stack(
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Main content area
-              Expanded(
-                flex: isLarge ? 3 : 2,
-                child: _buildMainContent(animationTheme),
-              ),
-
-              // Right sidebar (activity feed, trending, etc.) with glass effect
-              if (isMedium || isLarge)
-                SizedBox(
-                  width: isLarge ? 380 : 320,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      border: Border(
-                        left: BorderSide(
-                          color: isDark
-                              ? Colors.white.withValues(alpha: 0.06)
-                              : scheme.outline.withValues(alpha: 0.10),
-                          width: 1,
-                        ),
-                      ),
-                    ),
-                    child: LiquidGlassPanel(
-                      padding: EdgeInsets.zero,
-                      margin: EdgeInsets.zero,
-                      borderRadius: BorderRadius.zero,
-                      blurSigma: KubusGlassEffects.blurSigmaLight,
-                      showBorder: false,
-                      backgroundColor: scheme.surface
-                          .withValues(alpha: isDark ? 0.16 : 0.10),
-                      child: _buildRightSidebar(themeProvider),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-
-          // Floating header on scroll
-          if (_showFloatingHeader)
-            _buildFloatingHeader(themeProvider, animationTheme),
-          KubusSearchResultsOverlay(
-            controller: _searchController,
-            accentColor: themeProvider.accentColor,
-            minCharsHint: AppLocalizations.of(context)!.mapSearchMinCharsHint,
-            noResultsText: AppLocalizations.of(context)!.commonNoSuggestions,
-            maxWidth: _searchBarWidth,
-            onResultTap: (result) {
-              unawaited(_handleSearchResultTap(result));
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  bool get _dashboardFirst {
-    final user = context.read<ProfileProvider>().currentUser;
-    return (user?.isArtist ?? false) || (user?.isInstitution ?? false);
-  }
-
-  Widget _buildMainContent(AppAnimationTheme animationTheme) {
-    return AnimatedBuilder(
-      animation: _animationController,
-      builder: (context, child) {
-        return FadeTransition(
-          opacity: CurvedAnimation(
-            parent: _animationController,
-            curve: animationTheme.fadeCurve,
-          ),
-          child: SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(0, 0.02),
-              end: Offset.zero,
-            ).animate(CurvedAnimation(
-              parent: _animationController,
-              curve: animationTheme.defaultCurve,
-            )),
-            child: CustomScrollView(
-              controller: _scrollController,
-              slivers: [
-                // Header
-                SliverToBoxAdapter(
-                  child: _buildHeader(),
-                ),
-
-                // Discovery-first introduction (no wallet/status content).
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(DetailSpacing.xxl, 0,
-                        DetailSpacing.xxl, DetailSpacing.xl),
-                    child: HomeDiscoveryIntro(
-                      large: true,
-                      onExploreMap: () => DesktopShellScope.of(context)
-                          ?.navigateToRoute('/explore'),
-                      onOpenCommunity: () => DesktopShellScope.of(context)
-                          ?.navigateToRoute('/community'),
-                    ),
-                  ),
-                ),
-
-                // Persona-aware hierarchy: artists/institutions get their
-                // working dashboard first (stats, quick actions, then
-                // discovery); art lovers get discovery rails first with
-                // quick actions directly after them.
-                if (_dashboardFirst) ...[
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(DetailSpacing.xxl, 0,
-                          DetailSpacing.xxl, DetailSpacing.xxl),
-                      child: Builder(builder: _buildStatsGrid),
-                    ),
-                  ),
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(DetailSpacing.xxl, 0,
-                          DetailSpacing.xxl, DetailSpacing.xxl),
-                      child: Builder(builder: _buildQuickActions),
-                    ),
-                  ),
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                          DetailSpacing.xxl, 0, DetailSpacing.xxl, 56),
-                      child: _buildHomeRails(),
-                    ),
-                  ),
-                ] else ...[
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(DetailSpacing.xxl, 0,
-                          DetailSpacing.xxl, DetailSpacing.xxl),
-                      child: _buildHomeRails(),
-                    ),
-                  ),
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(DetailSpacing.xxl, 0,
-                          DetailSpacing.xxl, DetailSpacing.xxl),
-                      child: Builder(builder: _buildQuickActions),
-                    ),
-                  ),
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                          DetailSpacing.xxl, 0, DetailSpacing.xxl, 56),
-                      child: Builder(builder: _buildStatsGrid),
-                    ),
-                  ),
-                ],
-
-                // Support / Donate
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(DetailSpacing.xxl, 0,
-                        DetailSpacing.xxl, DetailSpacing.xxl),
-                    child: const SupportSectionCard(),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildHeader() {
-    final profileProvider = Provider.of<ProfileProvider>(context);
-    final web3Provider = Provider.of<Web3Provider>(context);
-    final user = profileProvider.currentUser;
-    final themeProvider = Provider.of<ThemeProvider>(context);
-    final l10n = AppLocalizations.of(context)!;
-    // Guests are welcomed to the product rather than addressed as "there".
-    final headerDisplayName = user == null
-        ? l10n.homeGuestHeaderTitle
-        : resolveHomeHeaderDisplayName(
-            user: user,
-            fallbackLabel: l10n.homeDefaultDisplayName,
-          );
-    final isArtist = user?.isArtist ?? false;
-    final isInstitution = user?.isInstitution ?? false;
-    // Same live network pill as mobile home: label from the provider and
-    // theme-role colors instead of a hardcoded orange DEVNET badge.
-    final scheme = Theme.of(context).colorScheme;
-    final networkName = web3Provider.currentNetwork.trim();
-    final networkLabel = networkName.isEmpty
-        ? l10n.commonNotAvailableShort
-        : networkName.toUpperCase();
-    final isMainnet = networkLabel == 'MAINNET';
-    final networkColor = isMainnet ? scheme.tertiary : scheme.secondary;
-
-    return Container(
-      padding: const EdgeInsets.all(DetailSpacing.xxl),
-      child: Row(
-        children: [
-          // Left side - greeting
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  width: double.infinity,
-                  child: Row(
-                    children: [
-                      const AppLogo(width: 44, height: 44),
-                      const SizedBox(width: DetailSpacing.lg),
-                      Expanded(
-                        child: KubusGreetingIdentityBlock(
-                          greeting: _getGreeting(l10n),
-                          displayName: headerDisplayName,
-                          isArtist: isArtist,
-                          isInstitution: isInstitution,
-                          greetingStyle: DetailTypography.caption(context),
-                          displayNameStyle: KubusTextStyles.heroTitle.copyWith(
-                            color: Theme.of(context).colorScheme.onSurface,
-                          ),
-                          compact: false,
-                          footer: user != null && web3Provider.hasWalletIdentity
-                              ? Wrap(
-                                  spacing: KubusSpacing.sm,
-                                  runSpacing: KubusSpacing.xxs,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: [
-                                    Material(
-                                      color: Colors.transparent,
-                                      child: InkWell(
-                                        borderRadius: BorderRadius.circular(
-                                          KubusRadius.sm,
-                                        ),
-                                        onTap: () => _copyWalletAddress(
-                                          web3Provider.walletAddress,
-                                        ),
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: KubusSpacing.xxs,
-                                            vertical: KubusSpacing.xxs,
-                                          ),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Text(
-                                                web3Provider.formatAddress(
-                                                  web3Provider.walletAddress,
-                                                ),
-                                                style: KubusTextStyles
-                                                    .screenSubtitle
-                                                    .copyWith(
-                                                  fontFamily: 'RobotoMono',
-                                                  color: Theme.of(context)
-                                                      .colorScheme
-                                                      .onSurface
-                                                      .withValues(alpha: 0.62),
-                                                ),
-                                              ),
-                                              const SizedBox(
-                                                width: KubusSpacing.xxs,
-                                              ),
-                                              Icon(
-                                                Icons.copy_rounded,
-                                                size: KubusSpacing.md,
-                                                color: Theme.of(context)
-                                                    .colorScheme
-                                                    .onSurface
-                                                    .withValues(alpha: 0.45),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: KubusSpacing.sm,
-                                        vertical: KubusSpacing.xxs,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: networkColor.withValues(
-                                          alpha: 0.12,
-                                        ),
-                                        borderRadius: BorderRadius.circular(
-                                          KubusRadius.sm,
-                                        ),
-                                        border: KubusBorders.accentTint(
-                                          networkColor,
-                                        ),
-                                      ),
-                                      child: Text(
-                                        networkLabel,
-                                        style: KubusTypography
-                                            .textTheme.labelSmall
-                                            ?.copyWith(
-                                          fontWeight: FontWeight.w700,
-                                          color: networkColor,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                )
-                              : null,
-                          footerTopPadding: KubusSpacing.xs,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // Right side - search and actions
-          Row(
-            children: [
-              SizedBox(
-                width: _searchBarWidth,
-                child: KubusGeneralSearch(
-                  controller: _searchController,
-                  focusNode: _primarySearchFocusNode,
-                  hintText: l10n.mapSearchHint,
-                  semanticsLabel: 'desktop_home_search_input',
-                  onSubmitted: _handleSearchSubmit,
-                  autofocus: false,
-                ),
-              ),
-              const SizedBox(width: DetailSpacing.lg),
-              _buildNotificationButton(themeProvider),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildNotificationButton(ThemeProvider themeProvider) {
-    return Consumer<NotificationProvider>(
-      builder: (context, np, _) {
-        return TopBarIcon(
-          tooltip: AppLocalizations.of(context)!.commonNotifications,
-          badgeCount: np.unreadCount,
-          badgeColor: AppColorUtils.amberAccent,
-          size: KubusHeaderMetrics.actionHitArea,
-          icon: Icon(
-            Icons.notifications_outlined,
-            color: Theme.of(context).colorScheme.onSurface,
-          ),
-          onPressed: () => _showNotificationsPanel(themeProvider, np),
-        );
-      },
-    );
-  }
-
-  Widget _buildStatsGrid(BuildContext context) {
-    final artworkProvider = Provider.of<ArtworkProvider>(context);
-    final profileProvider = Provider.of<ProfileProvider>(context);
-    final activityProvider = Provider.of<RecentActivityProvider>(context);
-    final exhibitionsProvider = Provider.of<ExhibitionsProvider>(context);
-    final statsProvider = context.watch<StatsProvider>();
-    final l10n = AppLocalizations.of(context)!;
-    // The account's wallet, not the stored one: stats need a live session.
-    final walletAddress =
-        profileProvider.currentUser?.walletAddress.trim() ?? '';
-    final publicSnapshot = walletAddress.isEmpty
-        ? null
-        : statsProvider.getSnapshot(
-            entityType: 'user',
-            entityId: walletAddress,
-            metrics: homeActivityPublicSnapshotMetrics,
-            scope: 'public',
-          );
-    final publicLoading = walletAddress.isNotEmpty &&
-        statsProvider.isSnapshotLoading(
-          entityType: 'user',
-          entityId: walletAddress,
-          metrics: homeActivityPublicSnapshotMetrics,
-          scope: 'public',
-        ) &&
-        publicSnapshot == null;
-    final discoveredSnapshot = walletAddress.isEmpty
-        ? null
-        : statsProvider.getSnapshot(
-            entityType: 'user',
-            entityId: walletAddress,
-            metrics: homeActivityPrivateSnapshotMetrics,
-            scope: 'private',
-          );
-    final discoveredLoading = walletAddress.isNotEmpty &&
-        statsProvider.isSnapshotLoading(
-          entityType: 'user',
-          entityId: walletAddress,
-          metrics: homeActivityPrivateSnapshotMetrics,
-          scope: 'private',
-        ) &&
-        discoveredSnapshot == null;
-    if (walletAddress.isNotEmpty &&
-        publicSnapshot == null &&
-        discoveredSnapshot == null &&
-        !publicLoading &&
-        !discoveredLoading) {
-      _scheduleHomeActivityPrefetch(walletAddress);
-    }
-    final discoveredFromStats =
-        discoveredSnapshot?.counters['artworksDiscovered'] ?? 0;
-    final discoveredFromProfile =
-        profileProvider.currentUser?.stats?.artworksDiscovered ?? 0;
-    final discoveredFromLocal =
-        (discoveredFromStats == 0 && discoveredFromProfile == 0)
-            ? artworkProvider.artworks.where((a) => a.isDiscovered).length
-            : 0;
-
-    final discoveredCount = resolveArtworksDiscoveredCount(
-      statsCounterValue: discoveredFromStats,
-      profileCounterValue: discoveredFromProfile,
-      localFallbackValue: discoveredFromLocal,
-    );
-    final localArSessions = activityProvider.activities
-        .where((activity) => activity.category == ActivityCategory.ar)
-        .length;
-    final arSessionsFromStats = discoveredSnapshot?.counters['arSessions'] ?? 0;
-    final arSessionsCount =
-        arSessionsFromStats > 0 ? arSessionsFromStats : localArSessions;
-
-    final discoveredDisplayLoading = discoveredLoading &&
-        discoveredFromProfile == 0 &&
-        discoveredFromLocal == 0;
-    final arSessionsDisplayLoading =
-        (discoveredLoading && arSessionsFromStats == 0) ||
-            (arSessionsFromStats == 0 &&
-                localArSessions == 0 &&
-                activityProvider.isLoading &&
-                activityProvider.activities.isEmpty);
-    final nowUtc = DateTime.now().toUtc();
-    final programViewsSeries = walletAddress.isEmpty
-        ? null
-        : statsProvider.getSeries(
-            entityType: 'user',
-            entityId: walletAddress,
-            metric: 'viewsReceived',
-            bucket: 'month',
-            timeframe: 'all',
-            from: homeActivityProgramViewsFromUtc().toIso8601String(),
-            to: homeActivityProgramViewsToUtc(nowUtc).toIso8601String(),
-            groupBy: 'targetType',
-            scope: 'private',
-          );
-    final programViewsLoading = walletAddress.isNotEmpty &&
-        statsProvider.analyticsEnabled &&
-        programViewsSeries == null &&
-        statsProvider.isSeriesLoading(
-          entityType: 'user',
-          entityId: walletAddress,
-          metric: 'viewsReceived',
-          bucket: 'month',
-          timeframe: 'all',
-          from: homeActivityProgramViewsFromUtc().toIso8601String(),
-          to: homeActivityProgramViewsToUtc(nowUtc).toIso8601String(),
-          groupBy: 'targetType',
-          scope: 'private',
-        );
-
-    final cards = buildHomeActivityCards(
-      l10n: l10n,
-      roles: KubusColorRoles.of(context),
-      persona: profileProvider.userPersona,
-      isArtist: profileProvider.currentUser?.isArtist ?? false,
-      isInstitution: profileProvider.currentUser?.isInstitution ?? false,
-      source: HomeActivitySourceData(
-        publicCounters: publicSnapshot?.counters ?? const <String, int>{},
-        publicLoading: publicLoading,
-        discoveredCount: discoveredCount,
-        discoveredLoading: discoveredDisplayLoading,
-        arSessions: arSessionsCount,
-        arSessionsLoading: arSessionsDisplayLoading,
-        exhibitionsCount: exhibitionsProvider.myExhibitions.length,
-        exhibitionsLoading: exhibitionsProvider.isMyExhibitionsLoading &&
-            exhibitionsProvider.myExhibitions.isEmpty,
-        programViews: sumHomeProgramViews(programViewsSeries),
-        programViewsLoading: programViewsLoading,
-      ),
-    );
-    final sectionLoading = cards.every((card) => card.isLoading) &&
-        artworkProvider.isLoading('load_artworks');
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        DesktopSectionHeader(
-          title: l10n.desktopHomeYourActivityTitle,
-          subtitle: l10n.desktopHomeYourActivitySubtitle,
-        ),
-        const SizedBox(height: DetailSpacing.xl),
-        if (sectionLoading)
-          const Center(
-            child: Padding(
-              padding: EdgeInsets.symmetric(vertical: DetailSpacing.xl),
-              child: InlineLoading(),
-            ),
-          ),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final cardWidth = (constraints.maxWidth - 48) / 4;
-
-            return Wrap(
-              spacing: DetailSpacing.lg,
-              runSpacing: DetailSpacing.lg,
-              children: cards
-                  .map((card) => SizedBox(
-                        width: cardWidth,
-                        height: DesktopStatCard.extentOf(context),
-                        child: DesktopStatCard(
-                          label: card.label,
-                          value:
-                              card.isLoading ? '\u2026' : card.value.toString(),
-                          icon: card.icon,
-                          color: card.color,
-                          onTap: card.action == null
-                              ? null
-                              : () => _handleHomeActivityCardTap(card.action!),
-                        ),
-                      ))
-                  .toList(growable: false),
-            );
+  Widget build(BuildContext context) => HomeScreen(
+      desktop: HomeDesktopActions(
+          panels: _panels,
+          onMetric: _handleHomeActivityCardTap,
+          onActivity: _openFullActivity,
+          onNotifications: () => openHomeUpdates(context),
+          onRefresh: () {
+            _refreshPlatformStats();
+            _refreshTrendingArtFeed();
+            _refreshTopCreators();
           },
-        ),
-      ],
-    );
-  }
-
-  Widget _buildQuickActions(BuildContext context) {
-    final navigationProvider = Provider.of<NavigationProvider>(context);
-    final persona =
-        context.select<ProfileProvider, UserPersona?>((p) => p.userPersona);
-    final currentUser =
-        context.select<ProfileProvider, UserProfile?>((p) => p.currentUser);
-    final l10n = AppLocalizations.of(context)!;
-    final quickScreens = navigationProvider.getQuickActionScreens(maxItems: 12);
-    final suggestedKeys = resolveSuggestedQuickActionKeys(persona, currentUser)
-        .where(HomeQuickActionRegistry.contains)
-        .toList(growable: false);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        DesktopSectionHeader(
-          title: l10n.homeQuickActionsTitle,
-          subtitle: quickScreens.isEmpty
-              ? l10n.desktopHomeQuickActionsEmptySubtitle
-              : l10n.desktopHomeQuickActionsSubtitle,
-        ),
-        const SizedBox(height: DetailSpacing.xl),
-        if (quickScreens.isEmpty)
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              DesktopCard(
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.touch_app,
-                      color: Theme.of(context)
-                          .colorScheme
-                          .onSurface
-                          .withValues(alpha: 0.5),
-                      size: 40,
-                    ),
-                    const SizedBox(width: DetailSpacing.xl),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            l10n.desktopHomeQuickActionsEmptyTitle,
-                            style: DetailTypography.cardTitle(context),
-                          ),
-                          const SizedBox(height: DetailSpacing.xs),
-                          Text(
-                            l10n.desktopHomeQuickActionsEmptyDescription,
-                            style: DetailTypography.body(context).copyWith(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurface
-                                  .withValues(alpha: 0.6),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (suggestedKeys.isNotEmpty) ...[
-                const SizedBox(height: DetailSpacing.lg),
-                Wrap(
-                  spacing: DetailSpacing.md,
-                  runSpacing: DetailSpacing.md,
-                  children: suggestedKeys.map((key) {
-                    final def = NavigationProvider.screenDefinitions[key]!;
-                    return _buildQuickActionCard(
-                      def.labelKey.resolve(l10n),
-                      def.icon,
-                      _getScreenColor(key, Theme.of(context).colorScheme),
-                      () => _handleQuickAction(key),
-                      visitCount: 0,
-                    );
-                  }).toList(growable: false),
-                ),
-              ],
-            ],
-          )
-        else
-          KubusShadowSafeStrip(
-            gap: DetailSpacing.md,
-            children: quickScreens.map((screen) {
-              return _buildQuickActionCard(
-                screen.labelKey.resolve(l10n),
-                screen.icon,
-                _getScreenColor(screen.key, Theme.of(context).colorScheme),
-                () => _handleQuickAction(screen.key),
-                visitCount: screen.visitCount,
-              );
-            }).toList(growable: false),
-          ),
-      ],
-    );
+          onRail: _openHomeRailItem,
+          onSearch: _onSearch));
+  void _onSearch(KubusSearchResult result) {
+    if (result.position != null) {
+      final communityProvider = context.read<CommunityHubProvider>();
+      _queueArtFeedLoad(
+        lat: result.position!.latitude,
+        lng: result.position!.longitude,
+        radiusKm: communityProvider.artFeedRadiusKm,
+        limit: 50,
+      );
+    }
   }
 
   void _handleQuickAction(String screenKey) {
@@ -1191,274 +296,12 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen>
     }
   }
 
-  void _openShellTab(int index) {
-    final navigationProvider =
-        Provider.of<NavigationProvider>(context, listen: false);
-    navigationProvider.trackScreenVisit(_indexToKey(index));
-
-    // Use shell scope navigation if available, otherwise fallback to pushing new shell
-    final shellScope = DesktopShellScope.of(context);
-    if (shellScope != null) {
-      shellScope.navigateToRoute(_indexToRoute(index));
-    } else {
-      Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => DesktopShell(initialIndex: index),
-      ));
-    }
-  }
-
   void _openUserProfile(String userId, String title) {
     unawaited(UserProfileNavigation.open(
       context,
       userId: userId,
       username: title,
     ));
-  }
-
-  String _indexToRoute(int index) {
-    switch (index) {
-      case 1:
-        return '/explore';
-      case 2:
-        return '/community';
-      case 3:
-        return '/artist-studio';
-      case 4:
-        return '/institution';
-      case 5:
-        return '/governance';
-      case 6:
-        return '/marketplace';
-      default:
-        return '/home';
-    }
-  }
-
-  String _indexToKey(int index) {
-    switch (index) {
-      case 1:
-        return 'map'; // Explore
-      case 2:
-        return 'community'; // Connect
-      case 3:
-        return 'studio'; // Create
-      case 4:
-        return 'institution_hub'; // Organize
-      case 5:
-        return 'dao_hub'; // Govern
-      case 6:
-        return 'marketplace'; // Trade
-      default:
-        return 'home';
-    }
-  }
-
-  void _navigateToTab(int tabIndex) {
-    switch (tabIndex) {
-      case 2:
-        _handleQuickAction('community');
-        break;
-      case 6:
-        _handleQuickAction('marketplace');
-        break;
-      default:
-        _openShellTab(tabIndex);
-        break;
-    }
-  }
-
-  /// Get semantic color for a screen/section key (varied palette like governance/artist screens)
-  Color _getScreenColor(String key, ColorScheme scheme) {
-    final lower = key.toLowerCase();
-    if (lower == 'achievements') {
-      return KubusColorRoles.of(context).achievementGold;
-    }
-    return AppColorUtils.featureColor(
-      key,
-      scheme,
-      roles: KubusColorRoles.of(context),
-    );
-  }
-
-  Widget _buildQuickActionCard(
-    String title,
-    IconData icon,
-    Color color,
-    VoidCallback onTap, {
-    int visitCount = 0,
-  }) {
-    return KubusActionTile(
-      title: title,
-      icon: icon,
-      accent: color,
-      onTap: onTap,
-      layout: KubusActionTileLayout.inline,
-    );
-  }
-
-  Widget _buildHomeRails() {
-    return Consumer<PromotionProvider>(
-      builder: (context, promotionProvider, _) {
-        final rails = promotionProvider.homeRails
-            .map((rail) => MapEntry(rail, _renderableHomeRailItems(rail)))
-            .where((entry) => entry.value.isNotEmpty)
-            .toList(growable: false);
-        if (promotionProvider.featuredLoading &&
-            promotionProvider.homeRails.isEmpty) {
-          return const SizedBox(
-            height: 220,
-            child: Center(
-              child: InlineLoading(expand: false),
-            ),
-          );
-        }
-        if (rails.isEmpty) {
-          final l10n = AppLocalizations.of(context)!;
-          final locale = Localizations.localeOf(context).languageCode;
-          final hasError = (promotionProvider.error ?? '').trim().isNotEmpty;
-          return EmptyStateCard(
-            icon: hasError
-                ? Icons.campaign_outlined
-                : Icons.auto_awesome_mosaic_outlined,
-            title: hasError
-                ? l10n.homeRailsUnavailableTitle
-                : l10n.homeRailsWarmingTitle,
-            description: hasError
-                ? l10n.homeRailsUnavailableDescription
-                : l10n.homeRailsWarmingDescription,
-            showAction: hasError,
-            actionLabel: hasError ? l10n.commonRetry : null,
-            onAction: hasError
-                ? () {
-                    context.read<PromotionProvider>().loadHomeRails(
-                          locale: locale,
-                          force: true,
-                        );
-                  }
-                : null,
-          );
-        }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: rails
-              .map((entry) => Padding(
-                    padding: EdgeInsets.only(
-                      bottom: entry == rails.last ? 0 : DetailSpacing.xxl,
-                    ),
-                    child: _buildHomeRailSection(
-                      entry.key,
-                      entry.value,
-                    ),
-                  ))
-              .toList(growable: false),
-        );
-      },
-    );
-  }
-
-  Widget _buildHomeRailSection(
-    HomeRail rail,
-    List<HomeRailItem> items,
-  ) {
-    final l10n = AppLocalizations.of(context)!;
-    // Localized titles shared with mobile home; icon accents come from the
-    // shared HomeRailSemantics resolver instead of raw amber.
-    final title = switch (rail.entityType) {
-      PromotionEntityType.artwork => l10n.homeRailArtworksTitle,
-      PromotionEntityType.profile => l10n.homeRailArtistsTitle,
-      PromotionEntityType.institution => l10n.homeRailInstitutionsTitle,
-      PromotionEntityType.event => l10n.homeRailEventsTitle,
-      PromotionEntityType.exhibition => l10n.homeRailExhibitionsTitle,
-    };
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        DesktopSectionHeader(
-          title: title,
-        ),
-        const SizedBox(height: DetailSpacing.xl),
-        HomePromotionRailList(
-          items: items,
-          animation: _animationController,
-          animationOffset: 3,
-          height: 236,
-          cardWidth: 240,
-          cardSpacing: DetailSpacing.lg,
-          profileAvatarRadius: 34,
-          enableHover: true,
-          placeholderIconBuilder: _iconForHomeRail,
-          profileFallbackLabel:
-              AppLocalizations.of(context)!.desktopHomeCreatorFallbackName,
-          subtitleBuilder: (context, item) => _buildHomeRailCardSubtitle(item),
-          onItemTap: (item) {
-            if (_hasHomeRailDestination(item)) {
-              unawaited(_openHomeRailItem(item));
-            }
-          },
-        ),
-      ],
-    );
-  }
-
-  Widget? _buildHomeRailCardSubtitle(HomeRailItem item) {
-    // The rail card's context line reads off the media plate, so it takes the
-    // card's own on-media register rather than a surface foreground colour.
-    final baseStyle = KubusEntityCard.onMediaSubtitleStyle();
-    if (item.entityType == PromotionEntityType.artwork) {
-      final creatorIdentity = resolveArtworkHomeRailCreator(
-        item,
-        fallbackLabel: AppLocalizations.of(context)?.commonUnknownArtist ??
-            'Unknown artist',
-      );
-      if (creatorIdentity == null) return null;
-
-      // Authorship is a recorded name, not an account: plain text, no link.
-      return Text(
-        creatorIdentity.label,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: baseStyle,
-      );
-    }
-
-    final subtitle = (item.subtitle ?? '').trim();
-    if (subtitle.isEmpty) return null;
-    return Text(
-      subtitle,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: baseStyle,
-    );
-  }
-
-  IconData _iconForHomeRail(PromotionEntityType entityType) {
-    return switch (entityType) {
-      PromotionEntityType.artwork => Icons.palette_outlined,
-      PromotionEntityType.profile => Icons.person_outline,
-      PromotionEntityType.institution => Icons.apartment_outlined,
-      PromotionEntityType.event => Icons.event_outlined,
-      PromotionEntityType.exhibition => AppColorUtils.exhibitionIcon,
-    };
-  }
-
-  List<HomeRailItem> _renderableHomeRailItems(HomeRail rail) {
-    return rail.items.where(_canRenderHomeRailItem).toList(growable: false);
-  }
-
-  bool _canRenderHomeRailItem(HomeRailItem item) {
-    return item.id.trim().isNotEmpty;
-  }
-
-  bool _hasHomeRailDestination(HomeRailItem item) {
-    switch (item.entityType) {
-      case PromotionEntityType.artwork:
-      case PromotionEntityType.profile:
-      case PromotionEntityType.event:
-      case PromotionEntityType.exhibition:
-        return item.id.trim().isNotEmpty;
-      case PromotionEntityType.institution:
-        return item.id.trim().isNotEmpty;
-    }
   }
 
   Future<void> _openHomeRailItem(HomeRailItem item) async {
@@ -1493,88 +336,10 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen>
     }
   }
 
-  Widget _buildRightSidebar(ThemeProvider themeProvider) {
-    final l10n = AppLocalizations.of(context)!;
-    return ListView(
-      padding: const EdgeInsets.all(KubusSpacing.xxl),
-      children: [
-        Text(
-          l10n.homeActivityTitle,
-          style: KubusTextStyles.screenTitle.copyWith(
-            color: Theme.of(context).colorScheme.onSurface,
-          ),
-        ),
-        const SizedBox(height: DetailSpacing.xl),
-
-        // Recent activity from provider
-        _buildRecentActivitySection(themeProvider),
-        const SizedBox(height: DetailSpacing.xxl),
-
-        // Trending Art Section
-        _buildTrendingArtSection(themeProvider),
-        const SizedBox(height: DetailSpacing.xxl),
-
-        // Top Creators Section
-        _buildTopCreatorsSection(themeProvider),
-        const SizedBox(height: DetailSpacing.xxl),
-
-        // Platform Stats Section
-        _buildPlatformStatsSection(themeProvider),
-        const SizedBox(height: DetailSpacing.xl),
-      ],
-    );
-  }
-
-  Widget _buildSidebarSectionHeader({
-    required String title,
-    required VoidCallback onRefresh,
-    bool isLoading = false,
-    VoidCallback? onTitleTap,
-  }) {
-    final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final titleWidget = KubusHeaderText(
-      title: title,
-      kind: KubusHeaderKind.section,
-      titleColor: scheme.onSurface,
-    );
-
-    return Row(
-      children: [
-        Expanded(
-          child: onTitleTap == null
-              ? titleWidget
-              : InkWell(
-                  onTap: onTitleTap,
-                  borderRadius: BorderRadius.circular(DetailRadius.sm),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: DetailSpacing.xs,
-                    ),
-                    child: titleWidget,
-                  ),
-                ),
-        ),
-        IconButton(
-          tooltip: l10n.commonRefresh,
-          onPressed: isLoading ? null : onRefresh,
-          icon: Icon(
-            Icons.refresh,
-            size: KubusHeaderMetrics.actionIcon,
-            color: scheme.onSurface.withValues(alpha: 0.5),
-          ),
-        ),
-      ],
-    );
-  }
-
   void _openFullActivity() {
     final shellScope = DesktopShellScope.of(context);
     if (shellScope != null) {
-      shellScope.pushSubScreen(
-        title: AppLocalizations.of(context)!.homeActivityTitle,
-        child: const ActivityScreen(embedded: true),
-      );
+      shellScope.pushScreen(const ActivityScreen());
     } else {
       Navigator.of(context).push(
         MaterialPageRoute(builder: (_) => const ActivityScreen()),
@@ -1622,311 +387,86 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen>
     }
   }
 
-  Widget _buildTrendingArtSection(ThemeProvider themeProvider) {
-    return Consumer2<ArtworkProvider, CommunityHubProvider>(
-      builder: (context, artworkProvider, communityProvider, _) {
-        final l10n = AppLocalizations.of(context)!;
-        final feedPosts = communityProvider.artFeedPosts;
-
-        final trendingEntries = _getTrendingEntries(artworkProvider, feedPosts);
-        _scheduleCreatorIdentityResolution(
-          trendingEntries.map((e) => e.creatorWallet),
-        );
-        final isLoading = (artworkProvider.isLoading('load_artworks') ||
-                communityProvider.artFeedLoading) &&
-            trendingEntries.isEmpty;
-        final hasError = communityProvider.artFeedError != null &&
-            feedPosts.isEmpty &&
-            trendingEntries.isEmpty;
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildSidebarSectionHeader(
-              title: l10n.desktopHomeTrendingArtTitle,
-              isLoading: communityProvider.artFeedLoading,
-              onRefresh: _refreshTrendingArtFeed,
-              onTitleTap: () => _navigateToTab(6),
-            ),
-            const SizedBox(height: 12),
-            if (isLoading)
-              Center(
-                child: InlineLoading(
-                    tileSize: 4, color: themeProvider.accentColor),
-              )
-            else if (hasError)
-              DesktopCard(
-                onTap: _refreshTrendingArtFeed,
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.error_outline,
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        l10n.desktopHomeTrendingArtLoadFailed,
-                        style: KubusTextStyles.sectionSubtitle.copyWith(
-                          color: Theme.of(context).colorScheme.onSurface,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              )
-            else if (trendingEntries.isEmpty)
-              DesktopCard(
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.view_in_ar_outlined,
-                      color: Theme.of(context)
-                          .colorScheme
-                          .onSurface
-                          .withValues(alpha: 0.5),
-                    ),
-                    const SizedBox(width: DetailSpacing.md),
-                    Expanded(
-                      child: Text(
-                        l10n.desktopHomeTrendingArtEmpty,
-                        style: DetailTypography.body(context).copyWith(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .onSurface
-                              .withValues(alpha: 0.7),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              )
-            else
-              ...trendingEntries
-                  .map((entry) => _buildTrendingArtItem(entry, themeProvider)),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _trendingArtIconFallback() {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            AppColorUtils.tealAccent.withValues(alpha: 0.4),
-            AppColorUtils.tealAccent.withValues(alpha: 0.15),
-          ],
-        ),
-      ),
-      child: Center(
-        child: Icon(
-          Icons.view_in_ar,
-          color: AppColorUtils.tealAccent,
-          size: 24,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTrendingArtItem(
-      _TrendingArtEntry entry, ThemeProvider themeProvider) {
-    final l10n = AppLocalizations.of(context)!;
-    return DesktopCard(
-      onTap: () {
-        if (entry.artworkId != null && entry.artworkId!.isNotEmpty) {
-          openArtwork(context, entry.artworkId!,
-              source: 'desktop_home_trending');
-        }
-      },
-      padding: const EdgeInsets.all(DetailSpacing.md),
-      margin: const EdgeInsets.only(bottom: DetailSpacing.sm),
-      borderRadius: BorderRadius.circular(DetailRadius.md),
-      child: Row(
-        children: [
-          // Trending art shows the artwork itself; the icon box is only the
-          // fallback for entries without resolvable media.
-          ClipRRect(
-            borderRadius: BorderRadius.circular(DetailRadius.sm),
-            child: SizedBox(
-              width: 48,
-              height: 48,
-              child: (entry.imageUrl != null && entry.imageUrl!.isNotEmpty)
-                  ? Image.network(
-                      entry.imageUrl!,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => _trendingArtIconFallback(),
-                    )
-                  : _trendingArtIconFallback(),
-            ),
-          ),
-          const SizedBox(width: DetailSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
+  Widget _panels(Widget activity) => Builder(builder: (context) {
+        final l = AppLocalizations.of(context)!;
+        final art = context.watch<ArtworkProvider>();
+        final feed = context.watch<CommunityHubProvider>();
+        final entries = _getTrendingEntries(art, feed.artFeedPosts);
+        final works = [
+          for (final entry in entries)
+            if (entry.artworkId?.isNotEmpty == true)
+              HomeEntry(
                   entry.title,
-                  style: KubusTextStyles.detailCardTitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                Text(
-                  entry.subtitle ?? l10n.commonNotAvailableShort,
-                  style: KubusTextStyles.navMetaLabel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    Icons.favorite,
-                    size: 14,
-                    color: KubusColorRoles.of(context)
-                        .likeAction
-                        .withValues(alpha: 0.7),
-                  ),
-                  const SizedBox(width: DetailSpacing.xs),
-                  Text(
-                    entry.likes.toString(),
-                    style: KubusTextStyles.navMetaLabel.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
+                  () => openArtwork(context, entry.artworkId!,
+                      source: 'desktop_home_trending'),
+                  id: entry.artworkId,
+                  photo: HomePhoto(entry.imageUrl),
+                  trailing: entry.subtitle)
+        ];
+        final artists = [for (final row in _topArtists) _artist(row, l)];
+        Widget group(String title, List<HomeEntry> items, bool busy, bool error,
+            VoidCallback refresh, VoidCallback more) {
+          return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (items.isNotEmpty)
+                  HomeGallery(title, items, more: more)
+                else ...[
+                  HomeHeading(title),
+                  HomeMessage(
+                      busy
+                          ? l.commonLoading
+                          : error
+                              ? l.commonSomethingWentWrong
+                              : l.commonNotAvailable,
+                      retry: busy ? null : refresh)
                 ],
-              ),
-              if (entry.hasAR)
-                Container(
-                  margin: const EdgeInsets.only(top: DetailSpacing.xs),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: AppColorUtils.tealAccent.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(DetailRadius.xs),
-                  ),
-                  child: Text(
-                    l10n.commonArShort,
-                    style: KubusTextStyles.compactBadge.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: AppColorUtils.tealAccent,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
+              ]);
+        }
 
-  Widget _buildTopCreatorsSection(ThemeProvider themeProvider) {
-    final l10n = AppLocalizations.of(context)!;
-    final creators = _topArtists;
-    final isLoading = _topArtistsLoading && creators.isEmpty;
-    final hasError = _topArtistsFetchFailed && creators.isEmpty;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _buildSidebarSectionHeader(
-          title: l10n.desktopHomeTopCreatorsTitle,
-          isLoading: _topArtistsLoading,
-          onRefresh: _refreshTopCreators,
+        return HomePanels(
+            art: group(
+                l.homeBoardTrending,
+                works,
+                art.isLoading('load_artworks') || feed.artFeedLoading,
+                feed.artFeedError != null,
+                _refreshTrendingArtFeed,
+                () => _handleQuickAction('community')),
+            artists: group(
+                l.homeBoardTop,
+                artists,
+                _topArtistsLoading,
+                _topArtistsFetchFailed,
+                _refreshTopCreators,
+                () => _handleQuickAction('community')),
+            platform: _platform(context),
+            activity: activity);
+      });
+  HomeEntry _artist(Map<String, dynamic> row, AppLocalizations l) {
+    final identity = desktopArtistIdentity(row,
+        fallbackLabel: l.desktopHomeCreatorFallbackName);
+    final count = int.tryParse(
+        (row['artworksCount'] ?? row['artworks_count'] ?? '').toString());
+    return HomeEntry(
+        identity.label, () => openProfileIdentity(context, identity),
+        id: identity.userId ?? identity.walletSeed,
+        photo: HomeIdentityPortrait(
+          subjectId: identity.userId ?? identity.walletSeed,
+          displayName: identity.label,
+          avatarUrl: identity.avatarUrl,
+          isArtist: identity.isArtist,
+          isInstitution: identity.isInstitution,
+          isVerified: identity.isVerified,
         ),
-        const SizedBox(height: DetailSpacing.md),
-        if (isLoading)
-          Center(
-            child: InlineLoading(tileSize: 4, color: themeProvider.accentColor),
-          )
-        else if (hasError)
-          DesktopCard(
-            onTap: _refreshTopCreators,
-            child: Row(
-              children: [
-                Icon(
-                  Icons.error_outline,
-                  color: Theme.of(context).colorScheme.error,
-                ),
-                const SizedBox(width: DetailSpacing.md),
-                Expanded(
-                  child: Text(
-                    l10n.desktopHomeTopCreatorsLoadFailed,
-                    style: DetailTypography.body(context),
-                  ),
-                ),
-              ],
-            ),
-          )
-        else if (creators.isEmpty)
-          DesktopCard(
-            child: Row(
-              children: [
-                Icon(
-                  Icons.people_outline,
-                  color: Theme.of(context)
-                      .colorScheme
-                      .onSurface
-                      .withValues(alpha: 0.5),
-                ),
-                const SizedBox(width: DetailSpacing.md),
-                Expanded(
-                  child: Text(
-                    l10n.desktopHomeTopCreatorsEmpty,
-                    style: DetailTypography.body(context).copyWith(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .onSurface
-                          .withValues(alpha: 0.7),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          )
-        else
-          ...creators.map((creator) => _buildCreatorItem(creator)),
-      ],
-    );
+        coverImageUrl: resolveHomeRailIdentityCover(HomeRailItem.fromJson({
+          ...row,
+          'entityType': 'profile',
+          'title': identity.label,
+        })),
+        detail: count == null ? null : l.homeBoardWorks(count));
   }
 
-  Widget _buildCreatorItem(Map<String, dynamic> creator) {
-    final l10n = AppLocalizations.of(context)!;
-    final identity = desktopArtistIdentity(creator,
-        fallbackLabel: l10n.desktopHomeCreatorFallbackName);
-    void openArtist() => openProfileIdentity(context, identity);
-    return Semantics(
-      container: true,
-      button: true,
-      label: [identity.label, identity.handle].whereType<String>().join(' '),
-      onTap: openArtist,
-      child: ExcludeSemantics(
-        child: DesktopCard(
-          onTap: openArtist,
-          padding: const EdgeInsets.all(DetailSpacing.sm + 2),
-          margin: const EdgeInsets.only(bottom: DetailSpacing.sm),
-          borderRadius: BorderRadius.circular(DetailRadius.md),
-          child: ProfileIdentitySummary(
-            // display-only identity: the enclosing DesktopCard and Semantics
-            // open the canonical profile, so the summary has no tap of its own.
-            identity: identity,
-            layout: ProfileIdentityLayout.row,
-            avatarRadius: 20,
-            allowFabricatedFallback: false,
-            titleStyle: KubusTextStyles.detailCardTitle,
-            subtitleStyle: KubusTextStyles.navMetaLabel,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPlatformStatsSection(ThemeProvider themeProvider) {
+  Widget _platform(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
 
     final statsProvider = context.watch<StatsProvider>();
@@ -1955,508 +495,36 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen>
       metrics: metrics,
       scope: 'public',
     );
-    if (snapshot == null && !isRefreshing) {
-      _schedulePlatformStatsPrefetch();
-    }
-    final isLoading = isRefreshing && snapshot == null;
-    final hasError = statsError != null && snapshot == null;
 
-    final counters = snapshot?.counters ?? const <String, int>{};
-    final totalArtworks = counters['artworks'] ?? 0;
-    final arEnabled = counters['arEnabledArtworks'] ?? 0;
-    final posts = counters['posts'] ?? 0;
-    final groups = counters['groups'] ?? 0;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _buildSidebarSectionHeader(
-          title: l10n.desktopHomePlatformStatsTitle,
-          isLoading: isRefreshing,
-          onRefresh: _refreshPlatformStats,
-          onTitleTap: () => _navigateToTab(2),
-        ),
-        const SizedBox(height: DetailSpacing.md),
-        if (isLoading)
-          Center(
-            child: InlineLoading(tileSize: 4, color: themeProvider.accentColor),
-          )
-        else if (hasError)
-          DesktopCard(
-            onTap: _refreshPlatformStats,
-            child: Row(
-              children: [
-                Icon(
-                  Icons.error_outline,
-                  color: Theme.of(context).colorScheme.error,
-                ),
-                const SizedBox(width: DetailSpacing.md),
-                Expanded(
-                  child: Text(
-                    l10n.desktopHomePlatformStatsLoadFailed,
-                    style: DetailTypography.body(context),
-                  ),
-                ),
-              ],
-            ),
-          )
-        else
-          // Metrics, not a card of rows: each figure is its own stat tile.
-          Column(
-            children: [
-              _buildPlatformStatRow(
-                l10n.desktopHomePlatformStatsTotalArtworks,
-                totalArtworks.toString(),
-                Icons.view_in_ar,
-                AppColorUtils.tealAccent,
-              ),
-              const SizedBox(height: DetailSpacing.sm),
-              _buildPlatformStatRow(
-                l10n.desktopHomePlatformStatsArEnabled,
-                arEnabled.toString(),
-                Icons.visibility,
-                AppColorUtils.purpleAccent,
-              ),
-              const SizedBox(height: DetailSpacing.sm),
-              _buildPlatformStatRow(
-                l10n.desktopHomePlatformStatsCommunityPosts,
-                posts.toString(),
-                Icons.forum,
-                AppColorUtils.coralAccent,
-              ),
-              const SizedBox(height: DetailSpacing.sm),
-              _buildPlatformStatRow(
-                l10n.desktopHomePlatformStatsActiveGroups,
-                groups.toString(),
-                Icons.groups,
-                themeProvider.accentColor,
-              ),
-            ],
-          ),
-      ],
-    );
-  }
-
-  Widget _buildPlatformStatRow(
-      String label, String value, IconData icon, Color color) {
-    return KubusStatCard(
-      title: label,
-      value: value,
-      icon: icon,
-      accent: color,
-    );
-  }
-
-  Widget _buildRecentActivitySection(ThemeProvider themeProvider) {
-    return Consumer<RecentActivityProvider>(
-      builder: (context, activityProvider, _) {
-        final l10n = AppLocalizations.of(context)!;
-        final activities = activityProvider.activities.take(5).toList();
-        final error = activityProvider.error;
-        final isLoading = activityProvider.isLoading && activities.isEmpty;
-
-        Widget content;
-        if (isLoading) {
-          content = Center(
-            child: InlineLoading(tileSize: 4, color: themeProvider.accentColor),
-          );
-        } else if (error != null && activities.isEmpty) {
-          content = DesktopCard(
-            onTap: () => unawaited(activityProvider.refresh(force: true)),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.error_outline,
-                  color: Theme.of(context).colorScheme.error,
-                ),
-                const SizedBox(width: DetailSpacing.md),
-                Expanded(
-                  child: Text(
-                    l10n.homeUnableToLoadActivityTitle,
-                    style: DetailTypography.body(context),
-                  ),
-                ),
-              ],
-            ),
-          );
-        } else if (activities.isEmpty) {
-          content = DesktopCard(
-            child: Row(
-              children: [
-                Icon(
-                  Icons.timeline,
-                  color: Theme.of(context)
-                      .colorScheme
-                      .onSurface
-                      .withValues(alpha: 0.5),
-                ),
-                const SizedBox(width: DetailSpacing.md),
-                Expanded(
-                  child: Text(
-                    l10n.homeNoRecentActivityDescription,
-                    style: DetailTypography.body(context).copyWith(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .onSurface
-                          .withValues(alpha: 0.7),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          );
-        } else {
-          content = Column(
-            children: activities
-                .map((activity) => _buildActivityItem(activity))
-                .toList(),
-          );
-        }
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildSidebarSectionHeader(
-              title: l10n.homeRecentActivityTitle,
-              isLoading: activityProvider.isLoading,
-              onRefresh: () => unawaited(activityProvider.refresh(force: true)),
-              onTitleTap: _openFullActivity,
-            ),
-            const SizedBox(height: DetailSpacing.md),
-            content,
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _buildActivityItem(RecentActivity activity) {
-    final activityColor = _getActivityColor(activity.category);
-    return DesktopCard(
-      onTap: () => ActivityNavigation.open(context, activity),
-      padding: const EdgeInsets.all(DetailSpacing.md),
-      margin: const EdgeInsets.only(bottom: DetailSpacing.md),
-      borderRadius: BorderRadius.circular(DetailRadius.md),
-      child: Row(
-        children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: activityColor.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(DetailRadius.sm),
-            ),
-            child: Icon(
-              _getActivityIcon(activity.category),
-              color: activityColor,
-              size: 18,
-            ),
-          ),
-          const SizedBox(width: DetailSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  activity.title,
-                  style: KubusTextStyles.detailCaption.copyWith(
-                    fontWeight: FontWeight.w500,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                Text(
-                  activity.description,
-                  style: KubusTextStyles.detailCaption,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// Returns icon for activity category - delegates to centralized AppColorUtils
-  /// Returns icon for activity category - delegates to centralized AppColorUtils
-  IconData _getActivityIcon(ActivityCategory category) =>
-      AppColorUtils.activityIcon(category);
-
-  /// Get semantic color for activity/notification category - delegates to AppColorUtils
-  Color _getActivityColor(ActivityCategory category) =>
-      AppColorUtils.activityColorFor(category, Theme.of(context).colorScheme);
-
-  Widget _buildFloatingHeader(
-      ThemeProvider themeProvider, AppAnimationTheme animationTheme) {
-    final l10n = AppLocalizations.of(context)!;
-    return AnimatedPositioned(
-      duration: animationTheme.short,
-      curve: animationTheme.defaultCurve,
-      top: 0,
-      left: 0,
-      right: 0,
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: KubusSpacing.xl,
-          vertical: KubusSpacing.md,
-        ),
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.95),
-          border: Border(
-            bottom: BorderSide(
-              color:
-                  Theme.of(context).colorScheme.outline.withValues(alpha: 0.1),
-            ),
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.05),
-              blurRadius: 10,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            const AppLogo(width: 32, height: 32),
-            const SizedBox(width: 12),
-            KubusFamilyBrandText(
-              'art.kubus',
-              style: KubusTextStyles.sectionTitle.copyWith(
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
-            ),
-            const Spacer(),
-            SizedBox(
-              width: _floatingSearchBarWidth,
-              child: KubusGeneralSearch(
-                controller: _searchController,
-                focusNode: _floatingSearchFocusNode,
-                hintText: l10n.commonSearch,
-                semanticsLabel: 'desktop_home_floating_search_input',
-                onSubmitted: _handleSearchSubmit,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  String _getGreeting(AppLocalizations l10n) {
-    final hour = DateTime.now().hour;
-    if (hour < 12) return '${l10n.commonGreetingMorning},';
-    if (hour < 17) return '${l10n.commonGreetingAfternoon},';
-    return '${l10n.commonGreetingEvening},';
-  }
-
-  Future<void> _showNotificationsPanel(
-    ThemeProvider themeProvider,
-    NotificationProvider np,
-  ) async {
-    final shellScope = DesktopShellScope.of(context);
-    if (shellScope != null) {
-      // Prefer the in-sidebar notifications panel on desktop.
-      shellScope.openNotifications();
-      return;
-    }
-
-    final activityProvider = context.read<RecentActivityProvider>();
-    if (activityProvider.initialized) {
-      await activityProvider.refresh(force: true);
-    } else {
-      await activityProvider.initialize(force: true);
-    }
-
-    if (!mounted) return;
-
-    await np.markViewed();
-    if (!mounted) return;
-
-    await showKubusDialog(
-      context: context,
-      barrierColor: Colors.black26,
-      builder: (dialogContext) {
-        return Align(
-          alignment: Alignment.topRight,
-          child: Padding(
-            padding: const EdgeInsets.only(
-              top: KubusSpacing.xxl + KubusSpacing.xl,
-              right: KubusSpacing.xl,
-            ),
-            child: SizedBox(
-              width: 400,
-              height: MediaQuery.of(dialogContext).size.height * 0.72,
-              child: DesktopNotificationsPanel(
-                onClose: () => Navigator.pop(dialogContext),
-                onRefresh: () => activityProvider.refresh(force: true),
-                onMarkAllRead: () => np.markViewed(),
-                unreadOnly: true,
-                visibleLimit: 10,
-                onActivitySelected: (activity) async {
-                  Navigator.pop(dialogContext);
-                  await ActivityNavigation.open(context, activity);
-                },
-              ),
-            ),
-          ),
-        );
-      },
-    );
-
-    if (!mounted) return;
-    activityProvider.markAllReadLocally();
-  }
-
-  Future<void> _handleSearchSubmit(String value) async {
-    final results = _searchController.state.results;
-    if (value.trim().isEmpty || results.isEmpty) return;
-    await _handleSearchResultTap(results.first);
-  }
-
-  Future<void> _handleSearchResultTap(KubusSearchResult result) async {
-    _searchController.commitSelection(result.label);
-    FocusScope.of(context).unfocus();
-
-    if (result.position != null) {
-      final communityProvider = context.read<CommunityHubProvider>();
-      _queueArtFeedLoad(
-        lat: result.position!.latitude,
-        lng: result.position!.longitude,
-        radiusKm: communityProvider.artFeedRadiusKm,
-        limit: 50,
-      );
-    }
-
-    final messenger = ScaffoldMessenger.of(context);
-    final l10n = AppLocalizations.of(context);
-    void showInvalidSelection() {
-      messenger.showKubusSnackBar(
-        SnackBar(
-          content: Text(
-            l10n?.activityNavigationUnableToOpenToast ??
-                'Unable to open this item right now.',
-          ),
-        ),
-      );
-    }
-
-    final markerId = result.markerId?.trim() ?? '';
-    if (result.kind == KubusSearchResultKind.marker && markerId.isNotEmpty) {
-      await ShareDeepLinkNavigation.open(
-        context,
-        ShareDeepLinkTarget(
-          type: ShareEntityType.marker,
-          id: markerId,
-        ),
-      );
-      return;
-    }
-
-    final isMapSubjectResult =
-        result.kind == KubusSearchResultKind.institution ||
-            result.kind == KubusSearchResultKind.event ||
-            result.kind == KubusSearchResultKind.exhibition;
-    if (isMapSubjectResult && markerId.isNotEmpty && result.position == null) {
-      await ShareDeepLinkNavigation.open(
-        context,
-        ShareDeepLinkTarget(
-          type: ShareEntityType.marker,
-          id: markerId,
-        ),
-      );
-      return;
-    }
-
-    if (isMapSubjectResult && result.position != null) {
-      MapNavigation.open(
-        context,
-        center: result.position!,
-        zoom: 15,
-        autoFollow: false,
-        initialMarkerId: result.markerId,
-        initialArtworkId: result.artworkId,
-        initialSubjectId: result.subjectId,
-        initialSubjectType: result.subjectType,
-        initialTargetLabel: result.label,
-      );
-      return;
-    }
-
-    if (result.kind == KubusSearchResultKind.institution) {
-      final institutionId = result.id?.trim() ?? '';
-      final profileTargetId = InstitutionNavigation.resolveProfileTargetId(
-        institutionId: institutionId,
-        data: result.data,
-      );
-      if (institutionId.isNotEmpty || profileTargetId != null) {
-        await InstitutionNavigation.open(
-          context,
-          institutionId: institutionId,
-          profileTargetId: profileTargetId,
-          data: result.data,
-          title: result.label,
-        );
-        return;
-      }
-      if (result.position != null) {
-        MapNavigation.open(
-          context,
-          center: result.position!,
-          zoom: 15,
-          autoFollow: false,
-          initialSubjectId: institutionId.isNotEmpty ? institutionId : null,
-          initialSubjectType: 'institution',
-          initialTargetLabel: result.label,
-        );
-        return;
-      }
-    }
-
-    final destination = HomeSearchDestination.fromResult(result);
-    switch (destination.kind) {
-      case HomeSearchDestinationKind.artwork:
-        final resolvedId = destination.id?.trim() ?? '';
-        if (resolvedId.isEmpty) {
-          showInvalidSelection();
-          return;
-        }
-        await openArtwork(context, resolvedId, source: 'desktop_home_search');
-        return;
-      case HomeSearchDestinationKind.collection:
-        await CreatorShellNavigation.openCollectionDetailWorkspace(
-          context,
-          collectionId: destination.id!,
-          collectionName: result.label,
-        );
-        return;
-      case HomeSearchDestinationKind.profile:
-        final resolvedId = destination.id?.trim() ?? '';
-        if (resolvedId.isEmpty) {
-          showInvalidSelection();
-          return;
-        }
-        await UserProfileNavigation.open(context, userId: resolvedId);
-        return;
-      case HomeSearchDestinationKind.map:
-        final position = destination.position;
-        if (position == null) {
-          showInvalidSelection();
-          return;
-        }
-        MapNavigation.open(
-          context,
-          center: position,
-          zoom: 15,
-          autoFollow: false,
-        );
-        return;
-      case HomeSearchDestinationKind.none:
-        showInvalidSelection();
-        return;
-    }
+    final counts = snapshot?.counters;
+    final format = NumberFormat.decimalPattern(l10n.localeName);
+    final labels = [
+      l10n.homeBoardArtworks,
+      l10n.homeBoardReady,
+      l10n.homeBoardPosts,
+      l10n.savedItemsGroupLabel
+    ];
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      HomeHeading(l10n.homeBoardPlatform),
+      if (counts == null)
+        HomeMessage(
+            isRefreshing
+                ? l10n.commonLoading
+                : statsError == null
+                    ? l10n.commonNotAvailable
+                    : l10n.commonSomethingWentWrong,
+            retry: isRefreshing ? null : _refreshPlatformStats)
+      else
+        HomeNumbers([
+          for (final (i, k) in metrics.indexed)
+            HomeNumber(
+                counts[k] == null
+                    ? l10n.commonNotAvailableShort
+                    : format.format(counts[k]),
+                labels[i],
+                press: () => _handleQuickAction('community'))
+        ], platform: true)
+    ]);
   }
 
   List<_TrendingArtEntry> _getTrendingEntries(
@@ -2511,7 +579,7 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen>
             // The post's author shared the artwork; they are not its artist.
             subtitle: referencedArtwork?.recordedArtist ?? unknownArtist,
             likes: post.likeCount,
-            hasAR: referencedArtwork?.arEnabled ?? true,
+            hasAR: referencedArtwork?.arEnabled ?? false,
             score: boost,
             creatorWallet: wallet.isEmpty ? null : wallet,
             imageUrl: referencedArtwork == null
@@ -2569,7 +637,9 @@ List<Map<String, dynamic>> selectDesktopTopArtists(
 @visibleForTesting
 ProfileIdentityData desktopArtistIdentity(Map<String, dynamic> profile,
     {required String fallbackLabel}) {
-  final id = (profile['id'] ?? '').toString().trim();
+  final id = (profile['userId'] ?? profile['user_id'] ?? profile['id'] ?? '')
+      .toString()
+      .trim();
   final displayName = (profile['displayName'] ?? '').toString().trim();
   final username =
       CreatorDisplayFormat.normalizeUsername(profile['username']?.toString());
@@ -2582,7 +652,7 @@ ProfileIdentityData desktopArtistIdentity(Map<String, dynamic> profile,
     walletSeed: '',
     username: username,
     handle: username?.isNotEmpty == true ? '@$username' : null,
-    avatarUrl: avatar.isEmpty ? null : avatar,
+    avatarUrl: avatar.isEmpty || AvatarMedia.generated(profile) ? null : avatar,
     isArtist: true,
     isVerified: profile['isVerified'] == true,
   );

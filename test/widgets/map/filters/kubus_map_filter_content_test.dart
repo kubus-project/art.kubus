@@ -1,4 +1,6 @@
 import 'dart:ui' as ui;
+import 'package:art_kubus/widgets/common/kubus_pressable.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import 'package:art_kubus/features/map/filters/map_filter_state.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -10,14 +12,42 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  testWidgets(
+      'bundled layer drawings and stored radius stay visible in map area',
+      (tester) async {
+    await tester.pumpWidget(_FilterHarness(
+        initialState:
+            KubusMapFilterState.defaults().copyWith(nearMeRadiusKm: 1)));
+    await tester.pumpAndSettle();
+    expect(find.byType(SvgPicture), findsNWidgets(ArtMarkerType.values.length));
+    final layer = find.byKey(const ValueKey('map_filter_artwork'));
+    expect(
+        tester.getTopLeft(find.text('Artwork')).dx -
+            tester.getTopLeft(layer).dx,
+        67);
+    bool selected(String label) =>
+        tester
+            .widget<KubusPressable>(find.ancestor(
+                of: find.text(label), matching: find.byType(KubusPressable)))
+            .selected ==
+        true;
+    expect(selected('1 km'), isTrue);
+    expect(selected('5 km'), isFalse);
+    await tester.ensureVisible(find.text('5 km'));
+    await tester.tap(find.text('5 km'));
+    await tester.pump();
+    expect(selected('5 km'), isTrue);
+    expect(selected('1 km'), isFalse);
+    expect(find.byType(Slider), findsOneWidget);
+  });
+
   testWidgets('renders map area and near-me geographic scopes', (tester) async {
     await tester.pumpWidget(const _FilterHarness(initialState: null));
     await tester.pumpAndSettle();
 
-    expect(find.text('Area'), findsOneWidget);
-    expect(find.text('Discovery status'), findsOneWidget);
-    expect(find.text('Attributes'), findsOneWidget);
-    expect(find.text('Content layers'), findsOneWidget);
+    for (final title in ['Where', 'Found by you', 'Also', 'What to show']) {
+      expect(find.text(title), findsOneWidget);
+    }
     expect(find.text('Map area'), findsOneWidget);
     expect(find.text('Near me'), findsOneWidget);
     expect(find.text('Active filters: 0'), findsOneWidget);
@@ -44,17 +74,17 @@ void main() {
         findsOneWidget,
       );
 
-      await tester.tap(find.text('Discovered'));
+      await tester.tap(find.text('Found'));
       await tester.pump();
 
       expect(latest?.scope, KubusMapScope.nearMe);
       expect(latest?.discoveryStatus, KubusMapDiscoveryStatus.discovered);
 
       final allSemantics = tester.getSemantics(
-        find.byKey(const ValueKey<String>('map_filter_discovery_all')),
+        find.text('All'),
       );
       final discoveredSemantics = tester.getSemantics(
-        find.byKey(const ValueKey<String>('map_filter_discovery_discovered')),
+        find.text('Found'),
       );
       expect(
         allSemantics.flagsCollection.isSelected,
@@ -77,7 +107,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey<String>('map_filter_ar')));
+    await tester
+        .ensureVisible(find.byKey(const ValueKey('map_filter_favorites')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('map_filter_ar')));
     await tester.pump();
     await tester.tap(
       find.byKey(const ValueKey<String>('map_filter_favorites')),
@@ -92,7 +125,7 @@ void main() {
     final arSemantics = tester.getSemantics(
       find.byKey(const ValueKey<String>('map_filter_ar')),
     );
-    expect(arSemantics.flagsCollection.isToggled, ui.Tristate.isTrue);
+    expect(arSemantics.flagsCollection.isChecked, ui.CheckedState.isTrue);
   });
 
   testWidgets('near-me radius is contextual, constrained, and live', (
@@ -166,8 +199,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('1 of 9 visible'), findsOneWidget);
-    final artworkLayer = find.text('Artworks');
+    expect(find.bySemanticsLabel(RegExp('1 of 9 visible')), findsOneWidget);
+    final artworkLayer = find.byKey(const ValueKey('map_filter_artwork'));
     await tester.ensureVisible(artworkLayer);
     await tester.pump();
     await tester.tap(artworkLayer);
@@ -175,7 +208,7 @@ void main() {
 
     expect(callbackCount, 0);
     expect(latest, isNull);
-    expect(find.text('1 of 9 visible'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('1 of 9 visible')), findsOneWidget);
   });
 
   testWidgets('layer changes and reset update count without an Apply action', (
@@ -190,16 +223,16 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('9 of 9 visible'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('9 of 9 visible')), findsOneWidget);
     expect(find.text('Apply'), findsNothing);
 
-    final eventLayer = find.text('Events');
+    final eventLayer = find.byKey(const ValueKey('map_filter_event'));
     await tester.ensureVisible(eventLayer);
     await tester.pump();
     await tester.tap(eventLayer);
     await tester.pump();
     expect(latest?.visibleContentLayers.length, 8);
-    expect(find.text('8 of 9 visible'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('8 of 9 visible')), findsOneWidget);
     expect(find.text('Active filters: 1'), findsOneWidget);
     expect(
       find.byKey(const ValueKey<String>('map_filter_reset')),
@@ -212,10 +245,10 @@ void main() {
     await tester.tap(reset);
     await tester.pump();
     expect(latest?.isDefault, isTrue);
-    expect(find.text('9 of 9 visible'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('9 of 9 visible')), findsOneWidget);
     expect(
       find.byKey(const ValueKey<String>('map_filter_reset')),
-      findsNothing,
+      findsOneWidget,
     );
   });
 
@@ -231,8 +264,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.text('Content layers'), findsOneWidget);
-    final lastLayer = find.text('Misc');
+    expect(find.text('What to show'), findsOneWidget);
+    final lastLayer = find.byKey(const ValueKey('map_filter_other'));
     await tester.ensureVisible(lastLayer);
     await tester.pump();
     expect(tester.takeException(), isNull);

@@ -4,14 +4,15 @@ import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/common/kubus_screen_header.dart';
 import 'package:art_kubus/widgets/detail/profile_utility_actions.dart';
+import 'package:art_kubus/widgets/avatar_widget.dart';
+import 'package:art_kubus/widgets/detail/profile_identity_block.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/profile_screen_harness.dart';
 
-/// Wave 5A: pushed inside the desktop shell, the owner profile has ONE
-/// header row (Back, title, utilities); there is no second action-only band.
+/// Profile's identity owns the title. Utilities share the unfilled Back row.
 void main() {
   Finder utilityButtons() => find.descendant(
         of: find.byType(ProfileUtilityActions),
@@ -28,32 +29,17 @@ void main() {
       );
 
       expect(find.byType(DesktopSubScreen), findsOneWidget);
-      expect(find.byType(KubusScreenHeaderBar), findsOneWidget);
-      expect(find.text('Profile'), findsOneWidget,
-          reason: 'one visible Profile title');
-      expect(find.byIcon(Icons.arrow_back), findsOneWidget,
-          reason: 'one Back control');
-
-      // One utility toolbar, and it lives inside the header bar.
+      expect(find.byType(KubusScreenHeaderBar), findsNothing);
+      expect(find.text('Profile'), findsNothing);
+      expect(find.text('Ana Kovač'), findsOneWidget);
+      expect(find.byKey(const Key('page_back')), findsOneWidget);
       expect(find.byType(ProfileUtilityActions), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byType(KubusScreenHeaderBar),
-          matching: find.byType(ProfileUtilityActions),
-        ),
-        findsOneWidget,
-        reason: 'actions share the header ownership layer',
-      );
-
-      // Same row: the actions and the title overlap vertically.
-      final title = tester.getRect(find.text('Profile'));
+      final back = tester.getRect(find.byKey(const Key('page_back')));
       final actions = tester.getRect(find.byType(ProfileUtilityActions));
-      expect(actions.top, lessThan(title.bottom));
-      expect(actions.bottom, greaterThan(title.top));
-      expect(actions.left, greaterThan(title.right));
-
-      final header = tester.getRect(find.byType(KubusScreenHeaderBar));
-      expect(actions.bottom, lessThanOrEqualTo(header.bottom));
+      expect(back.center.dy, 30);
+      expect(actions.center.dy, back.center.dy);
+      expect(actions.left, greaterThan(back.right));
+      expect(actions.bottom, lessThanOrEqualTo(60));
       expectNoUnexpectedRenderErrors();
     });
   }
@@ -139,7 +125,7 @@ void main() {
     );
   });
 
-  testWidgets('standalone owner profile keeps its own title and utilities',
+  testWidgets('standalone owner follows desktop board geometry',
       (tester) async {
     await pumpProfileSurface(
       tester,
@@ -148,11 +134,31 @@ void main() {
     );
     expect(find.byType(DesktopSubScreen), findsNothing);
     expect(find.byIcon(Icons.arrow_back), findsNothing);
-    expect(find.text('Profile'), findsOneWidget);
+    expect(find.byType(ProfileIdentityBlock), findsOneWidget);
     expect(find.byType(ProfileUtilityActions), findsOneWidget);
-    final title = tester.getRect(find.text('Profile'));
+    final avatar = tester.getRect(find.byType(AvatarWidget));
+    final identity = tester.getRect(find.byType(ProfileIdentityBlock));
     final actions = tester.getRect(find.byType(ProfileUtilityActions));
-    expect(actions.top, lessThan(title.bottom + 24),
-        reason: 'title and utilities share the standalone header row');
+    expect(avatar.left, closeTo(155, 2));
+    expect(avatar.top, closeTo(304, 3));
+    expect(avatar.width, closeTo(209, 2));
+    expect(identity.left, closeTo(500, 2));
+    expect(identity.top, closeTo(46, 12));
+    expect(actions.top, lessThan(identity.top + 16));
+  });
+
+  testWidgets('standalone public desktop profile is a left reading pane',
+      (tester) async {
+    await pumpProfileSurface(
+      tester,
+      surface: ProfileSurface.desktopPublic,
+      size: const Size(1440, 1000),
+    );
+    final avatar = tester.getRect(find.byType(AvatarWidget));
+    final identity = tester.getRect(find.byType(ProfileIdentityBlock));
+    expect(avatar.left, closeTo(20, 2));
+    expect(avatar.top, closeTo(77, 3));
+    expect(avatar.width, closeTo(134, 2));
+    expect(identity.left, closeTo(168, 2));
   });
 }

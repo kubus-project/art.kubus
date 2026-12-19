@@ -1,6 +1,7 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_map_tokens.dart';
+import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
 import 'package:art_kubus/widgets/map/cards/kubus_discovery_card.dart';
 import 'package:art_kubus/widgets/map/discovery/kubus_discovery_path_card.dart';
 import 'package:art_kubus/widgets/map/kubus_map_chrome.dart';
@@ -32,6 +33,19 @@ Widget _wrapCard({
 }
 
 void main() {
+  testWidgets('discovery sits on a square offset with solid progress tiles',
+      (tester) async {
+    for (final expanded in [false, true]) {
+      await tester.pumpWidget(_wrapCard(expanded: expanded));
+      await tester.pumpAndSettle();
+      final path = find.byType(KubusDiscoveryPathCard);
+      expect(tester.widget<KubusDiscoveryPathCard>(path).surfaceRadius, 0);
+      expect(find.descendant(of: path, matching: find.byType(ShaderMask)),
+          findsNothing);
+      expect(find.descendant(of: path, matching: find.byType(KubusOffsetBlock)),
+          findsOneWidget);
+    }
+  });
   testWidgets('KubusDiscoveryCard renders task rows and toggle chip callbacks',
       (tester) async {
     var toggleChanged = false;
@@ -223,7 +237,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // The card paints one flat chrome surface (token fill + hairline rule).
+    // The card paints one flat chrome surface (solid fill).
     final surface = tester.widget<Container>(
       find
           .descendant(

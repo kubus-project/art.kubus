@@ -1,13 +1,21 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import '../../widgets/inline_loading.dart';
 import '../../widgets/unavailable_entity_scaffold.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:timezone/timezone.dart' as tz;
 
+import '../../config/config.dart';
 import '../../models/exhibition.dart';
 import '../../models/event.dart';
+import '../../models/institution.dart';
+import '../../models/public_venue_projection.dart';
 import '../../models/promotion.dart';
 import '../../providers/events_provider.dart';
 import '../../providers/exhibitions_provider.dart';
@@ -19,21 +27,29 @@ import '../../services/public_entity_load_outcome.dart';
 import '../../services/telemetry/telemetry_service.dart';
 import '../../screens/collab/invites_inbox_screen.dart';
 import '../../services/backend_api_service.dart'
-    show BackendApiRequestException;
+    show BackendApiRequestException, BackendApiService;
 import '../../services/share/share_service.dart';
+import '../../services/event_calendar_export.dart';
 import '../../services/share/share_types.dart';
-import '../../utils/app_color_utils.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../../utils/kubus_entity_semantics.dart';
+import '../../widgets/common/kubus_icon.dart';
+import '../../widgets/common/kubus_kind_square.dart';
+import '../../widgets/navigation/kubus_page.dart';
+import '../../widgets/navigation/kubus_island.dart';
+import '../../widgets/navigation/kubus_place.dart';
 import '../../utils/creator_shell_navigation.dart';
 import '../../utils/map_navigation.dart';
+import '../../utils/institution_navigation.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../widgets/common/kubus_cached_image.dart';
+import '../../widgets/common/programme_cover_fallback.dart';
+import '../../widgets/common/programme_source_credit.dart';
 import '../../widgets/common/kubus_family_brand.dart';
-import '../../utils/kubus_color_roles.dart';
 import '../../widgets/collaboration_panel.dart';
 import '../../widgets/promotion/promotion_builder_sheet.dart';
-import '../../widgets/common/kubus_reading_surface.dart';
 import '../../widgets/detail/detail_shell_components.dart';
-import '../../widgets/detail/subject_action_group.dart';
+import '../../widgets/detail/public_venue_map_action.dart';
 import '../../widgets/detail/poap_detail_card.dart';
 import '../../screens/desktop/desktop_shell_scope.dart';
 import '../../widgets/public_entity_takeover_ready.dart';
@@ -43,14 +59,21 @@ import '../../widgets/kubus_snackbar.dart';
 import '../../utils/design_tokens.dart';
 import '../../providers/activation_prompt_provider.dart';
 
-class EventDetailScreen extends StatefulWidget {
+class EventDetailScreen extends StatefulWidget
+    with DesktopPageHead
+    implements KubusIslandAware {
+  @override
+  bool get desktopBackOverCover => true;
+
   final String eventId;
   final KubusEvent? initialEvent;
+  final bool programmePresentation;
 
   const EventDetailScreen({
     super.key,
     required this.eventId,
     this.initialEvent,
+    this.programmePresentation = false,
   });
 
   @override
@@ -58,6 +81,10 @@ class EventDetailScreen extends StatefulWidget {
 }
 
 class _EventDetailScreenState extends State<EventDetailScreen> {
+  final _secondaryActionsKey = GlobalKey();
+  final Map<String, Future<PublicVenueProjection?>> _venueProjectionFutures =
+      {};
+
   /// Set once the event fetch has settled without an event. Only a 404 or 410
   /// is reported as removed; any other failure, and an empty result, is a
   /// retryable load failure (an outage must never read as "removed").
@@ -74,6 +101,19 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
       ActivationPromptProvider.recordEntityViewFor(context);
       unawaited(_load());
     });
+  }
+
+  Future<PublicVenueProjection?>? _venueProjectionForEvent(KubusEvent event) {
+    final id = event.hasVerifiedVenue
+        ? event.locationProvenance?.institutionId ?? event.venue?.id
+        : event.venue?.id;
+    if (id == null || !InstitutionNavigation.looksLikeInstitutionRecordId(id)) {
+      return null;
+    }
+    return _venueProjectionFutures.putIfAbsent(
+      id,
+      () => BackendApiService().getPublicVenueProjection(id),
+    );
   }
 
   Future<void> _load() async {
@@ -164,6 +204,42 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     await context.read<SavedItemsProvider>().toggleEventSaved(event.id);
   }
 
+  Future<void> _addEventToCalendar(KubusEvent event) async {
+    final content = EventCalendarExport.build(event);
+    if (content == null) return;
+    final anchor = _secondaryActionsKey.currentContext?.findRenderObject();
+    final shareOrigin = anchor is RenderBox && anchor.hasSize
+        ? anchor.localToGlobal(Offset.zero) & anchor.size
+        : null;
+    try {
+      await SharePlus.instance.share(
+        ShareParams(
+          title: AppLocalizations.of(context)!.eventAddToCalendar,
+          files: [
+            XFile.fromData(
+              utf8.encode(content),
+              mimeType: 'text/calendar; charset=utf-8',
+              name: 'event.ics',
+            ),
+          ],
+          fileNameOverrides: const ['event.ics'],
+          downloadFallbackEnabled: true,
+          sharePositionOrigin: shareOrigin,
+        ),
+      );
+    } catch (error) {
+      debugPrint('EventDetailScreen: calendar export failed: $error');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showKubusSnackBar(
+          SnackBar(
+            content:
+                Text(AppLocalizations.of(context)!.commonActionFailedToast),
+          ),
+        );
+      }
+    }
+  }
+
   Future<void> _claimEventPoap() async {
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
@@ -217,6 +293,9 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     final messenger = ScaffoldMessenger.of(context);
     final events = context.read<EventsProvider>();
     final exhibitionsProvider = context.read<ExhibitionsProvider>();
+    final isPublicEditorialEntry = widget.programmePresentation ||
+        isCanonicalPublicEntityEntry(context,
+            type: 'event', id: widget.eventId);
 
     try {
       await exhibitionsProvider.loadExhibitions(mine: true, refresh: true);
@@ -241,10 +320,12 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     final selectedIds = <String>{};
     final confirmed = await showKubusDialog<bool>(
       context: context,
+      useBackdropFilterOverride: !isPublicEditorialEntry,
       builder: (dialogContext) {
         return StatefulBuilder(
           builder: (context, setLocalState) {
             return KubusAlertDialog(
+              opaque: isPublicEditorialEntry,
               title: Text(
                 l10n.selectExhibitionsDialogTitle,
                 style: KubusTypography.inter(fontWeight: FontWeight.w700),
@@ -367,47 +448,49 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
+    final colors = KubusFamilyColors.of(context);
     final isCanonicalPublicEntry = isCanonicalPublicEntityEntry(
       context,
       type: 'event',
       id: widget.eventId,
     );
+    final isPublicEditorialEntry =
+        isCanonicalPublicEntry || widget.programmePresentation;
     final isDesktopCanonicalPublicEntry =
         DesktopShellScope.of(context)?.isCanonicalPublicEntry ?? false;
-    // Hosted in a desktop sub-screen, the shell header owns the one title and
-    // Back, so no second bar is drawn above the event.
-    final hostedInDesktopSubScreen =
-        context.findAncestorWidgetOfExactType<DesktopSubScreen>() != null;
-    final roles = KubusColorRoles.of(context);
+    final hosted = DesktopPagePresentation.maybeOf(context) != null;
     final events = context.watch<EventsProvider>();
     final isSignedIn = context.watch<ProfileProvider>().isSignedIn;
     final savedItems = context.watch<SavedItemsProvider>();
 
-    KubusEvent? loadedEvent;
-    for (final candidate in events.events) {
-      if (candidate.id == widget.eventId) {
-        loadedEvent = candidate;
-        break;
-      }
-    }
+    final loadedEvent = events.eventById(widget.eventId);
+    final confirmedAbsent = events.isEventConfirmedAbsent(widget.eventId);
     final initialEvent =
-        widget.initialEvent?.id == widget.eventId ? widget.initialEvent : null;
+        !confirmedAbsent && widget.initialEvent?.id == widget.eventId
+            ? widget.initialEvent
+            : null;
     final exactEvent = loadedEvent ?? initialEvent;
-    if (_unavailableReason != null &&
-        exactEvent == null &&
-        !events.isDetailLoading) {
+    if (confirmedAbsent ||
+        (_unavailableReason == UnavailableEntityReason.notFound &&
+            loadedEvent == null) ||
+        (_unavailableReason != null &&
+            exactEvent == null &&
+            !events.isDetailLoading)) {
       return PublicEntityTakeoverOutcome(
         type: ShareEntityType.event,
         entityId: widget.eventId,
-        outcome: _unavailableReason == UnavailableEntityReason.notFound
+        outcome: confirmedAbsent ||
+                (_unavailableReason == UnavailableEntityReason.notFound &&
+                    loadedEvent == null)
             ? PublicEntityOutcome.notFound
             : PublicEntityOutcome.failed,
         child: UnavailableEntityScaffold(
           entityLabel: l10n.mapMarkerSubjectTypeEvent,
-          reason: _unavailableReason!,
+          reason: confirmedAbsent
+              ? UnavailableEntityReason.notFound
+              : _unavailableReason!,
           canonicalPublicEntry: isCanonicalPublicEntry,
-          showAppBar: !isDesktopCanonicalPublicEntry,
+          showAppBar: !hosted && !isDesktopCanonicalPublicEntry,
           onRetry: () {
             setState(() => _unavailableReason = null);
             unawaited(_load());
@@ -420,269 +503,253 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
 
     final exhibitions = events.exhibitionsForEvent(widget.eventId);
     final exhibitionsProvider = context.watch<ExhibitionsProvider>();
-    final canPromote = _canPromoteEvent(event);
-    final canManage = _canManageEvent(event);
+    // A route preview can outlive an account change. Only the provider's
+    // current record can supply permissions for this mounted screen.
+    final canPromote = loadedEvent != null && _canPromoteEvent(loadedEvent);
+    final canManage = loadedEvent != null && _canManageEvent(loadedEvent);
     final eventPoap = events.poapStatusFor(widget.eventId);
 
-    final eventScaffold = Scaffold(
-      backgroundColor:
-          isCanonicalPublicEntry ? roles.surface : Colors.transparent,
-      appBar: isDesktopCanonicalPublicEntry || hostedInDesktopSubScreen
-          ? null
-          : AppBar(
-              backgroundColor:
-                  isCanonicalPublicEntry ? roles.surface : Colors.transparent,
-              elevation: 0,
-              // The brand bar keeps Back; the event title is the one title,
-              // in the body (as on the artwork and profile detail screens).
-              title: KubusFamilyBrandText(
-                'art.kubus',
-                style: KubusTextStyles.screenTitle,
-              ),
-              actions: const [],
-            ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1180),
-          child: Padding(
-            padding: const EdgeInsets.all(DetailSpacing.lg),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final isWide = constraints.maxWidth >= 900;
-                final hasValidCoordinates = event.lat != null &&
-                    event.lng != null &&
-                    event.lat!.isFinite &&
-                    event.lng!.isFinite &&
-                    event.lat! >= -90 &&
-                    event.lat! <= 90 &&
-                    event.lng! >= -180 &&
-                    event.lng! <= 180;
-                final mapAction = hasValidCoordinates
-                    ? DetailSecondaryAction(
-                        icon: Icons.map_outlined,
-                        label: l10n.commonOpenOnMap,
-                        onTap: () {
-                          MapNavigation.open(
+    final embedded = isDesktopCanonicalPublicEntry || hosted;
+    final appBar =
+        !embedded && (isCanonicalPublicEntry || !Navigator.canPop(context))
+            ? AppBar(
+                backgroundColor: colors.ground,
+                title: KubusFamilyBrandText('art.kubus',
+                    style: KubusTextStyles.screenTitle))
+            : null;
+    final content = IconButtonTheme(
+      data: IconButtonThemeData(
+          style: IconButton.styleFrom(
+        minimumSize: const Size.square(48),
+        foregroundColor: colors.ink,
+        shape: const RoundedRectangleBorder(),
+        visualDensity: VisualDensity.standard,
+      )),
+      child: LayoutBuilder(builder: (context, constraints) {
+        final inset = KubusIslandScope.maybeOf(context)?.uprightInset ?? 0;
+        final isWide =
+            constraints.maxWidth - inset >= KubusIslandMetrics.uprightFrom;
+        final hasValidCoordinates = event.lat != null &&
+            event.lng != null &&
+            event.lat!.isFinite &&
+            event.lng!.isFinite &&
+            event.lat! >= -90 &&
+            event.lat! <= 90 &&
+            event.lng! >= -180 &&
+            event.lng! <= 180;
+        final rawInstitutionId = event.hasVerifiedVenue
+            ? event.locationProvenance?.institutionId ?? event.venue?.id
+            : event.venue?.id;
+        final linkedInstitutionId = rawInstitutionId != null &&
+                InstitutionNavigation.looksLikeInstitutionRecordId(
+                  rawInstitutionId,
+                )
+            ? rawInstitutionId
+            : null;
+        final mapAction = event.hasVerifiedVenue &&
+                hasValidCoordinates &&
+                linkedInstitutionId == null
+            ? () => MapNavigation.open(context,
+                center: LatLng(event.lat!, event.lng!),
+                zoom: 16,
+                autoFollow: false)
+            : null;
+        final calendar =
+            isPublicEditorialEntry && EventCalendarExport.build(event) != null;
+        final type = KubusFamilyType.of(context);
+        final more = PopupMenuButton<int>(
+          key: !isWide ? _secondaryActionsKey : null,
+          tooltip: l10n.commonMore,
+          icon: const KubusIcon(KubusGlyph.more),
+          color: colors.ground,
+          elevation: 0,
+          shape: RoundedRectangleBorder(side: BorderSide(color: colors.ink)),
+          itemBuilder: (_) => [
+            if (!isWide && calendar)
+              PopupMenuItem(
+                  value: 0,
+                  child: Text(l10n.eventAddToCalendar, style: type.control)),
+            PopupMenuItem(
+                value: 1, child: Text(l10n.commonRefresh, style: type.control)),
+          ],
+          onSelected: (action) {
+            if (action == 0) {
+              unawaited(_addEventToCalendar(event));
+            } else {
+              unawaited(_load());
+            }
+          },
+        );
+        final saved = savedItems.isEventSaved(event.id);
+        final actions =
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (isWide && calendar)
+            Tooltip(
+                key: _secondaryActionsKey,
+                message: l10n.eventAddToCalendar,
+                excludeFromSemantics: true,
+                child: OutlinedButton.icon(
+                  onPressed: () => unawaited(_addEventToCalendar(event)),
+                  icon: const KubusIcon(KubusGlyph.event, size: 20),
+                  label: Text(l10n.eventAddToCalendar),
+                  style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(220, 55),
+                      shape: const RoundedRectangleBorder(),
+                      side: BorderSide(color: colors.ink, width: 2),
+                      textStyle: type.control,
+                      foregroundColor: colors.ink),
+                )),
+          Semantics(
+              label: l10n.subjectActionsSocialHeading,
+              container: true,
+              explicitChildNodes: true,
+              child: Wrap(children: [
+                Semantics(
+                    toggled: saved,
+                    child: IconButton(
+                      tooltip: saved ? l10n.commonSavedToast : l10n.commonSave,
+                      onPressed: () => unawaited(_toggleEventSaved(event)),
+                      icon: KubusIcon(KubusGlyph.save,
+                          color: saved ? colors.active : colors.ink),
+                    )),
+                IconButton(
+                    tooltip: l10n.commonShare,
+                    icon: const KubusIcon(KubusGlyph.share),
+                    onPressed: () => ShareService().showShareSheet(context,
+                        target: ShareTarget.event(
+                            eventId: event.id, title: event.title),
+                        sourceScreen: 'event_detail')),
+                IconButton(
+                    tooltip: l10n.eventDetailInvitesTooltip,
+                    icon: const KubusIcon(KubusGlyph.mail),
+                    onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                            builder: (_) => const InvitesInboxScreen()))),
+              ])),
+        ]);
+        final details = _EventDetails(
+          event: event,
+          venueProjection: _venueProjectionForEvent(event),
+          showPublicationStatus: canManage && !isCanonicalPublicEntry,
+          editorial: isPublicEditorialEntry,
+          mapAction: mapAction,
+          actions: actions,
+          more: isWide ? more : null,
+        );
+
+        final eventPoapCard = _EventPoapCard(
+          poap: eventPoap,
+          isLoading: events.isPoapLoading,
+          isClaiming: events.isPoapClaiming,
+          isSignedIn: isSignedIn,
+          onClaim: _claimEventPoap,
+        );
+
+        final exhibitionPoapSection = _LinkedExhibitionPoapSection(
+          exhibitions: exhibitions,
+          exhibitionsProvider: exhibitionsProvider,
+        );
+
+        final linkedExhibitionsSection = _LinkedExhibitionsSection(
+          exhibitions: exhibitions,
+          canManage: canManage,
+          isSyncing: events.isRelationSyncing,
+          onOpen: _openExhibition,
+          onLink: _showLinkExhibitionsDialog,
+          onCreate: _createExhibitionForEvent,
+          onUnlink: _unlinkExhibition,
+        );
+
+        final accountId = context
+            .watch<ProfileProvider>()
+            .currentUser
+            ?.accountId
+            ?.trim()
+            .toLowerCase();
+        final canEdit = loadedEvent != null &&
+            ((accountId != null &&
+                    accountId.isNotEmpty &&
+                    accountId == loadedEvent.host?.id.trim().toLowerCase()) ||
+                const {'owner', 'admin', 'publisher', 'editor'}
+                    .contains(loadedEvent.myRole?.trim().toLowerCase()));
+        final tools =
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (canPromote)
+            Tooltip(
+                message: l10n.eventDetailPromoteTooltip,
+                child: TextButton.icon(
+                    icon: const KubusIcon(KubusGlyph.chart),
+                    label: Text(l10n.eventDetailPromoteLabel),
+                    onPressed: () => _openPromotionFlow(event))),
+          if (canEdit)
+            Tooltip(
+                message: l10n.eventCreatorShellEditTitle,
+                child: TextButton.icon(
+                    icon: const KubusIcon(KubusGlyph.edit),
+                    label: Text(l10n.eventCreatorShellEditTitle),
+                    onPressed: () =>
+                        CreatorShellNavigation.openEventCreatorWorkspace(
                             context,
-                            center: LatLng(event.lat!, event.lng!),
-                            zoom: 16,
-                            autoFollow: false,
-                          );
-                        },
-                        tooltip: l10n.commonOpenOnMap,
-                      )
-                    : null;
-                final publicEntryActions = isCanonicalPublicEntry
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          SubjectActionGroup(
-                            label: l10n.subjectActionsSocialHeading,
-                            actions: [
-                              SubjectAction(
-                                icon: savedItems.isEventSaved(event.id)
-                                    ? Icons.bookmark
-                                    : Icons.bookmark_border,
-                                label: l10n.commonSave,
-                                selectedLabel: l10n.commonSavedToast,
-                                isSelected: savedItems.isEventSaved(event.id),
-                                onPressed: () =>
-                                    unawaited(_toggleEventSaved(event)),
-                              ),
-                              SubjectAction(
-                                icon: Icons.share_outlined,
-                                label: l10n.commonShare,
-                                onPressed: () {
-                                  ShareService().showShareSheet(
-                                    context,
-                                    target: ShareTarget.event(
-                                      eventId: widget.eventId,
-                                      title: event.title,
-                                    ),
-                                    sourceScreen: 'event_detail',
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                          if (mapAction != null) ...[
-                            const SizedBox(height: DetailSpacing.md),
-                            SubjectActionGroup(
-                              label: l10n.subjectActionsSpatialHeading,
-                              actions: [
-                                SubjectAction(
-                                  icon: Icons.map_outlined,
-                                  label: l10n.commonOpenOnMap,
-                                  onPressed: mapAction.onTap,
-                                ),
-                              ],
-                            ),
-                          ],
-                        ],
-                      )
-                    : null;
-                final secondaryActions = DetailSecondaryActionCluster(
-                  maxVisible: 5,
-                  actions: [
-                    if (mapAction != null && !isCanonicalPublicEntry) mapAction,
-                    if (canPromote)
-                      DetailSecondaryAction(
-                        icon: Icons.campaign_outlined,
-                        label: l10n.eventDetailPromoteLabel,
-                        onTap: () => _openPromotionFlow(event),
-                        tooltip: l10n.eventDetailPromoteTooltip,
-                      ),
-                    if (!isCanonicalPublicEntry)
-                      DetailSecondaryAction(
-                        icon: Icons.share_outlined,
-                        label: l10n.commonShare,
-                        onTap: () {
-                          ShareService().showShareSheet(
-                            context,
-                            target: ShareTarget.event(
-                              eventId: widget.eventId,
-                              title: event.title,
-                            ),
-                            sourceScreen: 'event_detail',
-                          );
-                        },
-                        tooltip: l10n.commonShare,
-                      ),
-                    DetailSecondaryAction(
-                      icon: Icons.inbox_outlined,
-                      label: l10n.eventDetailInvitesLabel,
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => const InvitesInboxScreen(),
-                          ),
-                        );
-                      },
-                      tooltip: l10n.eventDetailInvitesTooltip,
-                    ),
-                    DetailSecondaryAction(
-                      icon: Icons.refresh,
-                      label: l10n.commonRefresh,
-                      onTap: _load,
-                      tooltip: l10n.commonRefresh,
-                    ),
-                  ],
-                );
-                final details = _EventDetailsCard(
-                  event: event,
-                  exhibitionsCount: exhibitions.length,
-                  publicEntry: isCanonicalPublicEntry,
-                  publicDesktopLayout: isCanonicalPublicEntry && isWide,
-                  publicCompactEntry: isCanonicalPublicEntry && !isWide,
-                  afterOverview: publicEntryActions,
-                );
-
-                final eventPoapCard = _EventPoapCard(
-                  poap: eventPoap,
-                  isLoading: events.isPoapLoading,
-                  isClaiming: events.isPoapClaiming,
-                  isSignedIn: isSignedIn,
-                  onClaim: _claimEventPoap,
-                );
-
-                final exhibitionPoapSection = _LinkedExhibitionPoapSection(
-                  exhibitions: exhibitions,
-                  exhibitionsProvider: exhibitionsProvider,
-                );
-
-                final linkedExhibitionsSection = _LinkedExhibitionsSection(
-                  exhibitions: exhibitions,
-                  canManage: canManage,
-                  isSyncing: events.isRelationSyncing,
-                  onOpen: _openExhibition,
-                  onLink: _showLinkExhibitionsDialog,
-                  onCreate: _createExhibitionForEvent,
-                  onUnlink: _unlinkExhibition,
-                );
-
-                final collab = CollaborationPanel(
-                  entityType: 'events',
-                  entityId: widget.eventId,
-                  myRole: event.myRole,
-                );
-
-                final mainChildren = <Widget>[
-                  if (isCanonicalPublicEntry) details,
-                  if (!isCanonicalPublicEntry) ...[
-                    secondaryActions,
-                    const SizedBox(height: DetailSpacing.cardGap),
-                    details,
-                  ],
-                  if (isCanonicalPublicEntry) ...[
-                    const SizedBox(height: DetailSpacing.cardGap),
-                    secondaryActions,
-                  ],
-                  const SizedBox(height: DetailSpacing.cardGap),
-                  eventPoapCard,
-                  const SizedBox(height: DetailSpacing.cardGap),
-                  linkedExhibitionsSection,
-                  const SizedBox(height: DetailSpacing.cardGap),
-                  exhibitionPoapSection,
-                ];
-
-                if (isWide && !isCanonicalPublicEntry) {
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        flex: 8,
-                        child: ListView(
-                          children: [
-                            ...mainChildren,
-                            if (events.isDetailLoading)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 16),
-                                child: InlineLoading(
-                                  height: 4,
-                                  borderRadius: BorderRadius.circular(2),
-                                  color: scheme.primary,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: DetailSpacing.xl),
-                      Expanded(
-                        flex: 3,
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 380),
-                          child: collab,
-                        ),
-                      ),
-                    ],
-                  );
-                }
-
-                return ListView(
-                  children: [
-                    ...mainChildren,
-                    const SizedBox(height: DetailSpacing.cardGap),
-                    collab,
-                    if (events.isDetailLoading)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 16),
-                        child: InlineLoading(
-                          height: 4,
-                          borderRadius: BorderRadius.circular(2),
-                          color: scheme.primary,
-                        ),
-                      ),
-                  ],
-                );
-              },
+                            initialEvent: event))),
+          if (loadedEvent != null)
+            CollaborationPanel(
+              entityType: 'events',
+              entityId: widget.eventId,
+              myRole: loadedEvent.myRole,
             ),
+        ]);
+        final host = event.host;
+        final organizer = host == null
+            ? null
+            : Text(
+                l10n.exhibitionDetailHostedBy(
+                    host.displayName ?? host.username ?? l10n.commonUnknown),
+                style: type.rowTitle);
+        final body =
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          details,
+          const SizedBox(height: KubusSpace.s34),
+          if (isWide && organizer != null)
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(child: organizer),
+              const SizedBox(width: KubusSpace.s21),
+              Expanded(child: linkedExhibitionsSection),
+            ])
+          else ...[
+            if (organizer != null) ...[
+              organizer,
+              const SizedBox(height: KubusSpace.s34)
+            ],
+            linkedExhibitionsSection,
+          ],
+          const SizedBox(height: KubusSpace.s34),
+          eventPoapCard,
+          exhibitionPoapSection,
+          tools,
+        ]);
+        return Stack(children: [
+          KubusPage(
+            title: event.title,
+            place: KubusPlace.map,
+            embedded: embedded,
+            appBar: appBar,
+            actions: isWide ? null : more,
+            cover: _EventCover(
+                event: event,
+                availableHeight: constraints.maxHeight -
+                    (appBar?.preferredSize.height ?? 0) -
+                    MediaQuery.paddingOf(context).vertical),
+            slivers: [SliverToBoxAdapter(child: body)],
           ),
-        ),
-      ),
+          if (events.isDetailLoading)
+            Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: InlineLoading(height: 4, color: colors.active)),
+        ]);
+      }),
     );
-    final content = isCanonicalPublicEntry
-        ? eventScaffold
-        : AnimatedGradientBackground(child: eventScaffold);
     return PublicEntityTakeoverReady(
       type: ShareEntityType.event,
       entityId: exactEvent?.id ?? widget.eventId,
@@ -692,242 +759,172 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
   }
 }
 
-class _EventDetailsCard extends StatelessWidget {
-  const _EventDetailsCard({
-    required this.event,
-    required this.exhibitionsCount,
-    this.publicEntry = false,
-    this.publicDesktopLayout = false,
-    this.publicCompactEntry = false,
-    this.afterOverview,
-  });
-
+class _EventCover extends StatelessWidget {
+  const _EventCover({required this.event, required this.availableHeight});
   final KubusEvent event;
-  final int exhibitionsCount;
-  final bool publicEntry;
-  final bool publicDesktopLayout;
-  final bool publicCompactEntry;
-  final Widget? afterOverview;
+  final double availableHeight;
+  @override
+  Widget build(BuildContext context) {
+    final url = MediaUrlResolver.resolveDisplayUrl(event.coverUrl);
+    final drawing = AspectRatio(
+        aspectRatio: 2,
+        child: ProgrammeCoverFallback(
+            kind: ProgrammeCoverKind.event, recordId: event.id));
+    return KeyedSubtree(
+      key: const ValueKey<String>('public-event-cover'),
+      child: url == null || url.isEmpty
+          ? drawing
+          : ConstrainedBox(
+              constraints: BoxConstraints(
+                  maxHeight: availableHeight.clamp(80, double.infinity) * .9),
+              child: KubusCachedImage(
+                  imageUrl: url,
+                  width: double.infinity,
+                  fit: BoxFit.contain,
+                  placeholderBuilder: (_) => drawing,
+                  errorBuilder: (_, __, ___) => drawing),
+            ),
+    );
+  }
+}
 
+class _EventDetails extends StatelessWidget {
+  const _EventDetails(
+      {required this.event,
+      required this.venueProjection,
+      required this.showPublicationStatus,
+      required this.editorial,
+      required this.mapAction,
+      required this.actions,
+      required this.more});
+  final KubusEvent event;
+  final Future<PublicVenueProjection?>? venueProjection;
+  final bool showPublicationStatus;
+  final bool editorial;
+  final VoidCallback? mapAction;
+  final Widget actions;
+  final Widget? more;
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final roles = KubusColorRoles.of(context);
-    final coverUrl = MediaUrlResolver.resolveDisplayUrl(event.coverUrl);
-
-    String? dateRange;
-    if (event.startsAt != null || event.endsAt != null) {
-      final start = event.startsAt != null ? _fmtDate(event.startsAt!) : null;
-      final end = event.endsAt != null ? _fmtDate(event.endsAt!) : null;
-      dateRange = [start, end].whereType<String>().join(' • ');
-      if (dateRange.trim().isEmpty) dateRange = null;
-    }
-
-    final locationBits = <String>[];
-    if ((event.locationName ?? '').trim().isNotEmpty) {
-      locationBits.add(event.locationName!.trim());
-    }
-    if ((event.city ?? '').trim().isNotEmpty) {
-      locationBits.add(event.city!.trim());
-    }
-    if ((event.country ?? '').trim().isNotEmpty) {
-      locationBits.add(event.country!.trim());
-    }
-    final location = locationBits.isNotEmpty ? locationBits.join(', ') : null;
-    final hostLabel = event.host == null
-        ? null
-        : l10n.exhibitionDetailHostedBy(
-            event.host!.displayName ??
-                event.host!.username ??
-                l10n.commonUnknown,
-          );
-
-    // Public event entry leads with the event's own cover at compact widths;
-    // wide desktop keeps the cover composed beside the identity/context column.
-    final coverBlock = (coverUrl != null && coverUrl.isNotEmpty)
-        ? ClipRRect(
-            key: const ValueKey<String>('public-event-cover'),
-            borderRadius: BorderRadius.circular(KubusRadius.sm),
-            child: AspectRatio(
-              aspectRatio: publicDesktopLayout ? 0.73 : 16 / 9,
-              child: KubusCachedImage(
-                imageUrl: coverUrl,
-                fit: BoxFit.cover,
-                placeholderBuilder: (_) => Container(
-                  color: publicDesktopLayout
-                      ? roles.surfaceRaised
-                      : scheme.surfaceContainerHighest,
-                ),
-                errorBuilder: (_, __, ___) => Container(
-                  color: publicDesktopLayout
-                      ? roles.surfaceRaised
-                      : scheme.surfaceContainerHighest,
-                  alignment: Alignment.center,
-                  child: Icon(
-                    Icons.image_outlined,
-                    size: 46,
-                    color: publicDesktopLayout
-                        ? roles.foregroundSubtle
-                        : scheme.onSurface.withValues(alpha: 0.38),
-                  ),
-                ),
-              ),
-            ),
-          )
+    final type = KubusFamilyType.of(context);
+    final scheduleZone = event.scheduleLocation;
+    final hasZonedTime = scheduleZone != null &&
+        ((event.startsAtHasTime && event.startSchedule != null) ||
+            (event.endsAtHasTime && event.endSchedule != null));
+    final material = MaterialLocalizations.of(context);
+    final use24Hours = MediaQuery.alwaysUse24HourFormatOf(context);
+    final dateRange = [
+      for (final schedule in [event.startSchedule, event.endSchedule].nonNulls)
+        if (schedule.isInstant && scheduleZone != null)
+          _formatScheduleDate(
+              schedule.forDisplay(scheduleZone), material, use24Hours)
+        else
+          _fmtDate(schedule.forDisplay(scheduleZone)),
+    ].join(' • ');
+    final venue = event.venue;
+    final venueInstitutionId = event.hasVerifiedVenue
+        ? event.locationProvenance?.institutionId ?? venue?.id
+        : venue?.id;
+    final institutionId = venueInstitutionId != null &&
+            InstitutionNavigation.looksLikeInstitutionRecordId(
+                venueInstitutionId)
+        ? venueInstitutionId
         : null;
+    final location = [
+      venue?.name ?? event.locationName?.trim(),
+      venue?.city ?? event.city?.trim(),
+      venue?.country ?? event.country?.trim(),
+    ].whereType<String>().where((part) => part.isNotEmpty).join(', ');
+    final venueSources = event.hasVerifiedVenue
+        ? event.locationProvenance!.dataSources
+        : const <InstitutionDataSource>[];
+    final placeName = venue?.name ?? event.locationName?.trim() ?? '';
+    final placeAddress = [
+      venue?.city ?? event.city?.trim(),
+      venue?.country ?? event.country?.trim()
+    ].whereType<String>().where((part) => part.isNotEmpty).join(', ');
 
-    // Identity reads as open typography on the page; only the practical
-    // metadata sits in a calm card below it.
-    Widget buildIdentityBlock(double availableWidth) {
-      final titleStyle = publicDesktopLayout || publicCompactEntry
-          ? KubusTextStyles.responsiveTitleStyle(
-              context,
-              KubusTypography.content(
-                fontSize: publicDesktopLayout ? 64 : 40,
-                fontWeight: FontWeight.w700,
-              ),
-              availableWidth: availableWidth,
-            ).copyWith(
-              height: 1.02,
-              letterSpacing: publicDesktopLayout ? -0.65 : -0.4,
-            )
-          : null;
-      // A desktop sub-screen header above this screen already shows the event
-      // title when the sub-screen was opened with it. The body does not repeat
-      // it. A raw deep link (a different shell label) keeps the body title.
-      final subScreenTitle = context
-          .findAncestorWidgetOfExactType<DesktopSubScreen>()
-          ?.title
-          .trim();
-      final shellShowsEventTitle = subScreenTitle != null &&
-          subScreenTitle.isNotEmpty &&
-          !(DesktopShellScope.of(context)?.isCanonicalPublicEntry ?? false) &&
-          subScreenTitle == event.title.trim();
-      return DetailIdentityBlock(
-        title: event.title,
-        kicker: l10n.mapMarkerSubjectTypeEvent,
-        subtitle: hostLabel,
-        titleStyle: titleStyle,
-        showTitle: !shellShowsEventTitle,
-      );
-    }
-
-    final overviewContent = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        DetailMetadataBlock(
-          items: [
-            if (dateRange != null)
-              DetailMetaItem(icon: Icons.schedule, label: dateRange),
-            if (location != null)
-              DetailMetaItem(icon: Icons.place_outlined, label: location),
-            if (!publicEntry && (event.status ?? '').trim().isNotEmpty)
-              DetailMetaItem(
-                icon: Icons.event_available_outlined,
-                label: _labelForStatus(l10n, event.status),
-              ),
-          ],
-        ),
-        if (!publicEntry) ...[
-          const SizedBox(height: DetailSpacing.lg),
-          DetailContextCluster(
-            compact: true,
-            items: [
-              DetailContextItem(
-                icon: AppColorUtils.exhibitionIcon,
-                value: '$exhibitionsCount',
-                label: l10n.eventDetailLinkedExhibitionsLabel,
-              ),
-            ],
-          ),
-        ],
+    final scheduleLabel = l10n.eventScheduleStatus(event.scheduleStatus ?? '');
+    final hasStatus =
+        showPublicationStatus && (event.status ?? '').trim().isNotEmpty;
+    final description = event.description?.trim() ?? '';
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Row(children: [
+        Expanded(
+            child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: KubusSpace.s8,
+                children: [
+              const KubusKindSquare(kind: KubusEntityKind.event),
+              Text(l10n.mapMarkerSubjectTypeEvent, style: type.smallStrong),
+              if (scheduleLabel.isNotEmpty)
+                Text(scheduleLabel, style: type.smallStrong),
+              if (hasStatus)
+                Text(_labelForStatus(l10n, event.status), style: type.small),
+            ])),
+        if (more != null) more!,
+      ]),
+      const SizedBox(height: KubusSpace.s8),
+      Semantics(
+          key: const ValueKey<String>('public-event-title-heading'),
+          container: true,
+          header: true,
+          label: event.title,
+          child: ExcludeSemantics(
+              child: Text(event.title,
+                  key: const ValueKey<String>('public-event-title'),
+                  softWrap: true,
+                  style: type.objectTitle))),
+      if (dateRange.isNotEmpty) ...[
+        const SizedBox(height: KubusSpace.s21),
+        if (editorial)
+          _PublicEventSchedule(event: event)
+        else
+          Text(dateRange, style: type.lede),
+        if (hasZonedTime)
+          Text(l10n.eventDetailScheduleTimeZone(scheduleZone.name),
+              style: type.small),
       ],
-    );
-    final overviewCard = publicDesktopLayout
-        ? Container(
-            padding: const EdgeInsets.symmetric(vertical: DetailSpacing.md),
-            decoration: BoxDecoration(
-              border: Border(
-                top: BorderSide(color: roles.rule),
-                bottom: BorderSide(color: roles.rule),
-              ),
-            ),
-            child: overviewContent,
-          )
-        : DetailCard(
-            borderRadius: DetailRadius.md,
-            padding: DetailSpacing.editorialCardPadding,
-            child: overviewContent,
-          );
-
-    final hasDescription = (event.description ?? '').trim().isNotEmpty;
-
-    // Editorial description reads long-form on the quiet reading surface
-    // (never glass) and can expand cleanly without crowding the metadata.
-    final publicContextColumn = LayoutBuilder(
-      builder: (context, constraints) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          buildIdentityBlock(constraints.maxWidth),
-          const SizedBox(height: DetailSpacing.heroGap),
-          overviewCard,
-          if (afterOverview != null) ...[
-            const SizedBox(height: DetailSpacing.cardGap),
-            afterOverview!,
-          ],
-          if (hasDescription) ...[
-            const SizedBox(height: DetailSpacing.cardGap),
-            KubusReadingSurface(
-              padding: DetailSpacing.editorialCardPadding,
-              child: ExpandableDetailText(text: event.description!.trim()),
-            ),
-          ],
-        ],
-      ),
-    );
-
-    if (publicDesktopLayout && coverBlock != null) {
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(flex: 4, child: publicContextColumn),
-          const SizedBox(width: 56),
-          Expanded(flex: 3, child: coverBlock),
-        ],
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (coverBlock != null) ...[
-          coverBlock,
-          const SizedBox(height: DetailSpacing.heroGap),
-        ],
-        LayoutBuilder(
-          builder: (context, constraints) =>
-              buildIdentityBlock(constraints.maxWidth),
-        ),
-        const SizedBox(height: DetailSpacing.heroGap),
-        overviewCard,
-        if (afterOverview != null) ...[
-          const SizedBox(height: DetailSpacing.cardGap),
-          afterOverview!,
-        ],
-        if (hasDescription) ...[
-          const SizedBox(height: DetailSpacing.cardGap),
-          KubusReadingSurface(
-            padding: DetailSpacing.editorialCardPadding,
-            child: ExpandableDetailText(text: event.description!.trim()),
-          ),
-        ],
+      const SizedBox(height: KubusSpace.s21),
+      actions,
+      if (description.isNotEmpty) ...[
+        const SizedBox(height: KubusSpace.s21),
+        ExpandableDetailText(text: description, style: type.body),
       ],
-    );
+      if (location.isNotEmpty ||
+          mapAction != null ||
+          institutionId != null) ...[
+        const SizedBox(height: KubusSpace.s34),
+        _PublicEventPlaceRow(
+            name: placeName.isEmpty ? location : placeName,
+            address: placeAddress,
+            verified: event.hasVerifiedVenue,
+            mapAction: mapAction,
+            institutionId: institutionId,
+            projection: venueProjection,
+            itemId: event.id),
+      ],
+      ProgrammeSourceCredit(credit: event.sourceAttribution),
+      for (final source in venueSources)
+        if (source.attributionLine.isNotEmpty)
+          _EventVenueCredit(source: source),
+    ]);
   }
 
-  static String _fmtDate(DateTime dt) {
-    final d = dt.toLocal();
+  static String _formatScheduleDate(
+    DateTime local,
+    MaterialLocalizations localizations,
+    bool use24Hours,
+  ) {
+    final time = localizations.formatTimeOfDay(
+      TimeOfDay.fromDateTime(local),
+      alwaysUse24HourFormat: use24Hours,
+    );
+    return '${localizations.formatMediumDate(local)} · $time';
+  }
+
+  static String _fmtDate(DateTime d) {
     final mm = d.month.toString().padLeft(2, '0');
     final dd = d.day.toString().padLeft(2, '0');
     return '${d.year}-$mm-$dd';
@@ -940,6 +937,276 @@ class _EventDetailsCard extends StatelessWidget {
     if (value == 'draft') return l10n.commonDraft;
     return value;
   }
+}
+
+class _PublicEventSchedule extends StatelessWidget {
+  const _PublicEventSchedule({required this.event});
+
+  final KubusEvent event;
+
+  @override
+  Widget build(BuildContext context) {
+    final locale = Localizations.localeOf(context).toString();
+    final zone = event.scheduleLocation;
+    final start = event.startSchedule?.forDisplay(zone);
+    final end = event.endSchedule?.forDisplay(zone);
+    final date = start ?? end;
+    if (date == null) return const SizedBox.shrink();
+    final now = zone == null ? DateTime.now() : tz.TZDateTime.now(zone);
+    final showYear =
+        date.year != now.year || (end != null && end.year != date.year);
+
+    final timeFormat = DateFormat.Hm(locale);
+    final timeRange = [
+      if (start != null && event.startsAtHasTime) timeFormat.format(start),
+      if (end != null && event.endsAtHasTime) timeFormat.format(end),
+    ].join(' – ');
+    final endDayDiffers = start != null &&
+        end != null &&
+        (start.year != end.year ||
+            start.month != end.month ||
+            start.day != end.day);
+    final type = KubusFamilyType.of(context);
+    final wide = KubusGrid.of(context).isDesktop;
+
+    return Row(
+      key: const ValueKey<String>('public-event-schedule'),
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        SizedBox(
+          width: wide ? KubusSpace.s144 : KubusSpace.s89,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                DateFormat.E(locale).format(date),
+                key: const ValueKey<String>('public-event-weekday'),
+                style: type.small,
+              ),
+              Text(
+                DateFormat.d(locale).format(date),
+                key: const ValueKey<String>('public-event-day-number'),
+                style: wide
+                    ? type.objectTitle.copyWith(fontSize: 80)
+                    : type.numeralLarge,
+              ),
+              Text(
+                DateFormat.MMMM(locale).format(date),
+                key: const ValueKey<String>('public-event-month'),
+                style: type.small,
+              ),
+              if (showYear)
+                Text(
+                  DateFormat.y(locale).format(date),
+                  style: type.small,
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(width: DetailSpacing.lg),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: KubusSpace.s8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (timeRange.isNotEmpty)
+                  Text(
+                    timeRange,
+                    key: const ValueKey<String>('public-event-time-range'),
+                    style: type.subheading,
+                  ),
+                if (endDayDiffers)
+                  Text(
+                    (showYear
+                            ? DateFormat.yMMMd(locale)
+                            : DateFormat.MMMd(locale))
+                        .format(end),
+                    style: type.small,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _PublicEventPlaceRow extends StatelessWidget {
+  const _PublicEventPlaceRow({
+    required this.name,
+    required this.address,
+    required this.verified,
+    this.institutionId,
+    this.projection,
+    required this.itemId,
+    this.mapAction,
+  });
+
+  final String name;
+  final String address;
+  final bool verified;
+  final String? institutionId;
+  final Future<PublicVenueProjection?>? projection;
+  final String itemId;
+  final VoidCallback? mapAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final scheme = Theme.of(context).colorScheme;
+    final mapTap = mapAction;
+    return Row(
+      key: const ValueKey<String>('public-event-place'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                verified ? l10n.eventDetailVerifiedVenue(name) : name,
+                softWrap: true,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: scheme.onSurface,
+                      fontFamily: 'Sofia Sans',
+                      fontWeight: FontWeight.w700,
+                    ),
+              ),
+              if (address.isNotEmpty)
+                Text(
+                  address,
+                  softWrap: true,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                ),
+              if (institutionId != null)
+                TextButton.icon(
+                  key: const ValueKey<String>('event-open-institution'),
+                  onPressed: () => InstitutionNavigation.open(
+                    context,
+                    institutionId: institutionId!,
+                    title: name,
+                    recordOnly: true,
+                  ),
+                  icon: const KubusIcon(KubusGlyph.institution, size: 20),
+                  label: Text(AppLocalizations.of(context)!.commonInstitution),
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    alignment: Alignment.centerLeft,
+                    minimumSize: const Size(44, 44),
+                  ),
+                ),
+              if (institutionId != null && projection != null)
+                PublicVenueMapAction(
+                  institutionId: institutionId!,
+                  itemId: itemId,
+                  itemType: 'event',
+                  label: l10n.commonOpenOnMap,
+                  projection: projection!,
+                ),
+            ],
+          ),
+        ),
+        if (mapTap != null) ...[
+          const SizedBox(width: DetailSpacing.sm),
+          Tooltip(
+              message: l10n.commonOpenOnMap,
+              excludeFromSemantics: true,
+              child: FilledButton(
+                key: const ValueKey<String>('event-open-map'),
+                onPressed: mapTap,
+                style: FilledButton.styleFrom(
+                  backgroundColor: KubusFamilyColors.of(context).ink,
+                  foregroundColor: KubusFamilyColors.of(context).ground,
+                  shape: const RoundedRectangleBorder(),
+                  minimumSize: const Size(64, 48),
+                ),
+                child: KubusIcon(KubusGlyph.map,
+                    semanticLabel: l10n.commonOpenOnMap),
+              )),
+        ],
+      ],
+    );
+  }
+}
+
+class _EventVenueCredit extends StatelessWidget {
+  const _EventVenueCredit({required this.source});
+
+  final InstitutionDataSource source;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final exportUri = source.exportUri(AppConfig.baseApiUrl);
+    final suppliedExport =
+        source.exportUrl == InstitutionDataSource.openStreetMapExportPath ||
+                source.exportUrl == exportUri?.toString()
+            ? exportUri
+            : null;
+    return Padding(
+      padding: const EdgeInsets.only(top: DetailSpacing.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            source.attributionLine,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          Wrap(
+            spacing: KubusSpacing.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (source.licenseUrl != null)
+                _EventExternalLink(
+                  label: source.license ?? l10n.eventDetailVenueDataLicence,
+                  uri: Uri.parse(source.licenseUrl!),
+                )
+              else if (source.license != null)
+                Text(source.license!),
+              if (source.isOpenStreetMap && source.copyrightUrl != null)
+                _EventExternalLink(
+                  label: l10n.institutionDetailDataSourceCopyrightLink,
+                  uri: Uri.parse(source.copyrightUrl!),
+                ),
+              if (suppliedExport != null)
+                _EventExternalLink(
+                  label: l10n.institutionDetailDataSourceExportLink,
+                  uri: suppliedExport,
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EventExternalLink extends StatelessWidget {
+  const _EventExternalLink({required this.label, required this.uri});
+
+  final String label;
+  final Uri uri;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        link: true,
+        label: AppLocalizations.of(context)!
+            .institutionDetailDataSourceLinkSemantics(label),
+        child: TextButton(
+          onPressed: () =>
+              unawaited(launchUrl(uri, mode: LaunchMode.externalApplication)),
+          style: TextButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.xxs),
+            minimumSize: const Size(0, 44),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          child: Text(label),
+        ),
+      );
 }
 
 /// The event's own POAP badge — visible whenever it is configured, even when
@@ -965,19 +1232,8 @@ class _EventPoapCard extends StatelessWidget {
 
     if (poap == null) {
       if (!isLoading) return const SizedBox.shrink();
-      return const DetailCard(
-        borderRadius: DetailRadius.md,
-        padding: DetailSpacing.editorialCardPadding,
-        child: Center(
-          child: SizedBox(
-            width: 20,
-            height: 20,
-            child: InlineLoading(tileSize: 4),
-          ),
-        ),
-      );
+      return const Center(child: InlineLoading(tileSize: 4));
     }
-
     final status = poap!;
 
     String eligibilityLabel() {
@@ -1042,13 +1298,15 @@ class _EventPoapCard extends StatelessWidget {
       );
     }
 
-    return DetailCard(
-      borderRadius: DetailRadius.md,
-      padding: DetailSpacing.editorialCardPadding,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: KubusSpace.s21),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          DetailSectionLabel(label: l10n.eventDetailPoapTitle),
+          Semantics(
+              header: true,
+              child: Text(l10n.eventDetailPoapTitle,
+                  style: KubusFamilyType.of(context).subheading)),
           const SizedBox(height: DetailSpacing.md),
           PoapDetailCard(
             title: status.poap.title.trim().isNotEmpty
@@ -1107,18 +1365,18 @@ class _LinkedExhibitionsSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
 
-    return DetailCard(
-      borderRadius: DetailRadius.md,
-      padding: DetailSpacing.editorialCardPadding,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: KubusSpace.s21),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
               Expanded(
-                child: DetailSectionLabel(
-                  label: l10n.eventDetailLinkedExhibitionsTitle,
-                ),
+                child: Semantics(
+                    header: true,
+                    child: Text(l10n.eventDetailLinkedExhibitionsTitle,
+                        style: KubusFamilyType.of(context).subheading)),
               ),
               if (isSyncing)
                 const SizedBox(
@@ -1132,7 +1390,7 @@ class _LinkedExhibitionsSection extends StatelessWidget {
           if (exhibitions.isEmpty)
             Text(
               l10n.eventDetailLinkedExhibitionsEmpty,
-              style: DetailTypography.caption(context),
+              style: KubusFamilyType.of(context).small,
             )
           else
             ...exhibitions.expand((exhibition) sync* {
@@ -1148,21 +1406,32 @@ class _LinkedExhibitionsSection extends StatelessWidget {
             }),
           if (canManage) ...[
             const SizedBox(height: DetailSpacing.lg),
-            Wrap(
-              spacing: DetailSpacing.sm,
-              runSpacing: DetailSpacing.xs,
-              children: [
-                OutlinedButton.icon(
-                  onPressed: onLink,
-                  icon: const Icon(Icons.link_outlined, size: 18),
-                  label: Text(l10n.eventDetailLinkExhibition),
-                ),
-                OutlinedButton.icon(
-                  onPressed: onCreate,
-                  icon: const Icon(Icons.add_outlined, size: 18),
-                  label: Text(l10n.eventDetailCreateExhibition),
-                ),
-              ],
+            OutlinedButtonTheme(
+              data: OutlinedButtonThemeData(
+                  style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 48),
+                      shape: const RoundedRectangleBorder(),
+                      textStyle: KubusFamilyType.of(context).control,
+                      foregroundColor: KubusFamilyColors.of(context).ink,
+                      side: BorderSide(
+                          color: KubusFamilyColors.of(context).ink, width: 2))),
+              child: Wrap(
+                spacing: KubusSpace.s13,
+                runSpacing: KubusSpace.s13,
+                children: [
+                  OutlinedButton.icon(
+                    key: const ValueKey<String>('event-link-exhibitions'),
+                    onPressed: onLink,
+                    icon: const KubusIcon(KubusGlyph.link, size: 20),
+                    label: Text(l10n.eventDetailLinkExhibition),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: onCreate,
+                    icon: const KubusIcon(KubusGlyph.add, size: 20),
+                    label: Text(l10n.eventDetailCreateExhibition),
+                  ),
+                ],
+              ),
             ),
           ],
         ],
@@ -1187,7 +1456,6 @@ class _LinkedExhibitionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
     final coverUrl = MediaUrlResolver.resolveDisplayUrl(exhibition.coverUrl);
 
     String? dateRange;
@@ -1210,94 +1478,44 @@ class _LinkedExhibitionCard extends StatelessWidget {
                 ? l10n.commonDraft
                 : null);
 
-    return DetailCard(
-      borderRadius: DetailRadius.sm,
-      padding: const EdgeInsets.symmetric(
-        horizontal: DetailSpacing.lg,
-        vertical: DetailSpacing.xl,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(DetailRadius.sm),
-                child: Container(
-                  width: 64,
-                  height: 64,
-                  color: scheme.surfaceContainerHighest,
-                  child: coverUrl != null && coverUrl.isNotEmpty
-                      ? KubusCachedImage(
+    final type = KubusFamilyType.of(context);
+    final drawing = ProgrammeCoverFallback(
+        kind: ProgrammeCoverKind.exhibition, recordId: exhibition.id);
+    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Expanded(
+          child: Semantics(
+        button: true,
+        hint: l10n.eventDetailOpenExhibitionCta,
+        child: InkWell(
+            onTap: onOpen,
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SizedBox.square(
+                  dimension: 77,
+                  child: coverUrl == null || coverUrl.isEmpty
+                      ? drawing
+                      : KubusCachedImage(
                           imageUrl: coverUrl,
-                          fit: BoxFit.cover,
-                          placeholderBuilder: (_) => Icon(
-                            AppColorUtils.exhibitionIcon,
-                            color: scheme.onSurface.withValues(alpha: 0.45),
-                          ),
-                          errorBuilder: (_, __, ___) => Icon(
-                            AppColorUtils.exhibitionIcon,
-                            color: scheme.onSurface.withValues(alpha: 0.45),
-                          ),
-                        )
-                      : Icon(
-                          AppColorUtils.exhibitionIcon,
-                          color: scheme.onSurface.withValues(alpha: 0.45),
-                        ),
-                ),
-              ),
-              const SizedBox(width: DetailSpacing.md),
+                          fit: BoxFit.contain,
+                          placeholderBuilder: (_) => drawing,
+                          errorBuilder: (_, __, ___) => drawing)),
+              const SizedBox(width: KubusSpace.s13),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      exhibition.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: DetailTypography.cardTitle(context),
-                    ),
-                    const SizedBox(height: DetailSpacing.md),
-                    Wrap(
-                      spacing: DetailSpacing.md,
-                      runSpacing: DetailSpacing.sm,
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        if (dateRange != null)
-                          Text(
-                            dateRange,
-                            style: DetailTypography.caption(context),
-                          ),
-                        if (statusLabel != null)
-                          Text(
-                            statusLabel,
-                            style: DetailTypography.caption(context),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              if (canManage)
-                IconButton(
-                  tooltip: l10n.eventDetailUnlinkExhibition,
-                  onPressed: onUnlink,
-                  icon: const Icon(Icons.link_off_outlined, size: 18),
-                ),
-            ],
-          ),
-          const SizedBox(height: DetailSpacing.md),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: onOpen,
-              icon: const Icon(AppColorUtils.exhibitionIcon, size: 18),
-              label: Text(l10n.eventDetailOpenExhibitionCta),
-            ),
-          ),
-        ],
-      ),
-    );
+                    if (dateRange != null) Text(dateRange, style: type.small),
+                    if (statusLabel != null)
+                      Text(statusLabel, style: type.small),
+                    Text(exhibition.title, style: type.rowTitle),
+                  ])),
+            ])),
+      )),
+      if (canManage)
+        IconButton(
+            tooltip: l10n.eventDetailUnlinkExhibition,
+            onPressed: onUnlink,
+            icon: const KubusIcon(KubusGlyph.minus)),
+    ]);
   }
 }
 
@@ -1429,17 +1647,19 @@ class _LinkedExhibitionPoapSection extends StatelessWidget {
 
     cards.removeLast();
 
-    return DetailCard(
-      borderRadius: DetailRadius.md,
-      padding: DetailSpacing.editorialCardPadding,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: KubusSpace.s21),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          DetailSectionLabel(label: l10n.exhibitionDetailPoapTitle),
+          Semantics(
+              header: true,
+              child: Text(l10n.exhibitionDetailPoapTitle,
+                  style: KubusFamilyType.of(context).subheading)),
           const SizedBox(height: DetailSpacing.sm),
           Text(
             l10n.eventDetailPoapAggregationHint,
-            style: DetailTypography.caption(context),
+            style: KubusFamilyType.of(context).small,
           ),
           const SizedBox(height: DetailSpacing.lg),
           ...cards,

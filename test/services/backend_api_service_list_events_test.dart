@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/services/public_fallback_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -16,12 +17,16 @@ http.Response _json(Object body, [int status = 200]) => http.Response(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUp(() {
+  setUp(() async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    final fallback = PublicFallbackService();
+    await fallback.resetForTesting();
+    fallback.bindHttpClient(MockClient((_) async => http.Response('', 404)));
   });
 
-  tearDown(() {
+  tearDown(() async {
     BackendApiService().setHttpClient(createPlatformHttpClient());
+    await PublicFallbackService().resetForTesting();
   });
 
   test('listEvents only reads /api/events and returns served events untouched',
@@ -77,5 +82,84 @@ void main() {
     final events = await BackendApiService().listEvents(limit: 10);
 
     expect(events, isEmpty);
+  });
+
+  test(
+      'Home event read preserves endpoint failure while listEvents stays empty',
+      () async {
+    final api = BackendApiService();
+    api.setHttpClient(MockClient(
+        (_) async => _json({'success': false, 'error': 'not found'}, 404)));
+
+    expect(await api.listEvents(limit: 10), isEmpty);
+    await expectLater(
+      api.listEventsForHome(limit: 10),
+      throwsA(isA<BackendApiRequestException>()),
+    );
+  });
+
+  test('Home outage without an events snapshot is not reported as empty',
+      () async {
+    final api = BackendApiService();
+    const body = '{"success":false,"error":"maintenance"}';
+    api.setHttpClient(MockClient((_) async => http.Response(
+          body,
+          503,
+          headers: const <String, String>{'content-type': 'application/json'},
+        )));
+
+    expect(await api.listEvents(limit: 10), isEmpty);
+    await expectLater(
+      api.listEventsForHome(limit: 10),
+      throwsA(isA<BackendApiRequestException>()
+          .having((error) => error.statusCode, 'status', 503)
+          .having((error) => error.path, 'path', '/api/events')
+          .having((error) => error.body, 'body', body)),
+    );
+  });
+
+  test('institution programme reads the public paged relation without auth',
+      () async {
+    BackendApiService().setHttpClient(MockClient((request) async {
+      expect(request.url.path, '/api/institutions/institution-1/events');
+      expect(
+          request.url.queryParameters, {'period': 'upcoming', 'offset': '2'});
+      expect(request.headers, isNot(contains('authorization')));
+      return _json({
+        'success': true,
+        'events': [
+          {'id': 'public-event', 'title': 'Public', 'status': 'published'},
+          {'id': 'draft-event', 'title': 'Draft', 'status': 'draft'},
+        ],
+        'pagination': {'hasMore': true},
+      });
+    }));
+
+    final page = await BackendApiService().listInstitutionProgramme(
+      'institution-1',
+      offset: 2,
+    );
+    expect(page!.events.map((event) => event.id), ['public-event']);
+    expect(page.nextOffset, 4);
+  });
+
+  test('institution programme distinguishes an empty list from a 404 and 502',
+      () async {
+    final api = BackendApiService();
+    api.setHttpClient(MockClient((_) async => _json({
+          'success': true,
+          'events': [],
+          'pagination': {'hasMore': false},
+        })));
+    final empty = await api.listInstitutionProgramme('institution-1');
+    expect(empty!.events, isEmpty);
+    expect(empty.nextOffset, isNull);
+
+    api.setHttpClient(MockClient((_) async => _json({}, 404)));
+    expect(await api.listInstitutionProgramme('institution-1'), isNull);
+
+    api.setHttpClient(MockClient((_) async => _json({}, 502)));
+    await expectLater(
+        api.listInstitutionProgramme('institution-1'), throwsStateError);
   });
 }

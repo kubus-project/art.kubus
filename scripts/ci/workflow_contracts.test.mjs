@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -155,7 +155,7 @@ test('branch deployments have isolated sources, environments, and concurrency', 
   assert.match(development, /\bworkflow_dispatch:/);
   assert.match(development, /test "\$SOURCE_REF" = refs\/heads\/dev/);
   assert.doesNotMatch(development, /\bpull_request:|\bpull_request_target:/);
-  assert.match(development, /group:\s*deploy-development/);
+  assert.match(development, /group:\s*\$\{\{ inputs\.community_smoke_only && 'smoke-community-development' \|\| 'deploy-development' \}\}/);
   assert.match(development, /environment_name:\s*development-web/);
   assert.doesNotMatch(development, /production-web|branches:\s*\n\s*- master/);
   assert.doesNotMatch(development, /secrets:\s*inherit/);
@@ -165,6 +165,23 @@ test('branch deployments have isolated sources, environments, and concurrency', 
   assert.match(production, /environment_name:\s*production-web/);
   assert.doesNotMatch(production, /development-web|branches:\s*\n\s*- dev/);
   assert.doesNotMatch(production, /secrets:\s*inherit/);
+});
+
+test('the protected Community browser smoke runs separately after promotion or by itself', () => {
+  const development = workflow('deploy-development.yml');
+  const smoke = development.split('\n  community-smoke:\n')[1];
+  assert.match(development, /source:\n[^\n]*\n\s*if:\s*\$\{\{ !inputs\.community_smoke_only \}\}/);
+  assert.match(development, /build:[\s\S]*?needs: source[\s\S]*?deploy:[\s\S]*?needs: \[source, build\]/);
+  assert.match(smoke, /needs: deploy\s+if: >-\s+\$\{\{ !cancelled\(\) && github\.ref == 'refs\/heads\/dev' &&/);
+  assert.match(smoke, /github\.event_name == 'workflow_dispatch' && inputs\.community_smoke_only/);
+  assert.match(smoke, /needs\.deploy\.result == 'success' && needs\.deploy\.outputs\.promoted_sha != ''/);
+  assert.match(smoke, /environment:\s+name: development-web\s+deployment: false/);
+  assert.match(smoke, /QA_EXPECTED_DEPLOYED_SHA: \$\{\{ inputs\.community_smoke_only && inputs\.expected_deployed_sha \|\| needs\.deploy\.outputs\.promoted_sha \}\}/);
+  assert.match(smoke, /QA_EXPECTED_MAIN_SHA256: \$\{\{ needs\.deploy\.outputs\.main_sha256 \}\}/);
+  assert.match(smoke, /QA_EXPECTED_BOOTSTRAP_SHA256: \$\{\{ needs\.deploy\.outputs\.bootstrap_sha256 \}\}/);
+  assert.match(smoke, /community_development_smoke\.mjs/);
+  assert.doesNotMatch(smoke, /secrets\.SFTP_|deploy-web-artifact|storageState|trace\.zip|\/etc\/hosts/);
+  assert.match(deployAction(), /Finalize successful promotion[\s\S]*?id: promoted_dev\s*if:\s*\$\{\{ steps\.source_current\.outputs\.stale == 'false' && inputs\.logical_environment == 'development' \}\}/);
 });
 
 test('privileged deployment preserves SHA, stale-head, host, smoke, and rollback gates', () => {
@@ -634,6 +651,16 @@ test('PR validation workflow wires the tiers without weakening the required chec
   assert.ok(controlAt > 0 && controlAt < mapStepAt, 'the browser harness positive control runs before the map test');
   assert.match(mapBrowser.slice(controlAt, mapStepAt), /test\/web\/basic_browser_smoke_test\.dart[\s\S]*All tests passed/);
   assert.match(mapBrowser.slice(controlAt, mapStepAt), /test\/widgets\/map\/glass\/kubus_map_platform_backdrop_mount_browser_test\.dart/);
+  // Browser-only account tests are skipped by the VM suite, so CI names each one and requires its own pass.
+  const accountAt = mapBrowser.indexOf('- name: Sign-in and wallet connection in Chrome');
+  assert.ok(accountAt > mapStepAt, 'the account browser tests run after the map test');
+  const accountStep = mapBrowser.slice(accountAt, mapBrowser.indexOf('- name: Spatial viewer page smoke in Chromium'));
+  assert.match(accountStep, /timeout-minutes:\s*10/);
+  for (const file of ['test/web/sign_in_web_google_auth_browser_test.dart', 'test/web/connectwallet_browser_wallet_ui_test.dart']) {
+    assert.ok(accountStep.includes(file), `${file} runs in Chrome`);
+    assert.ok(existsSync(resolve(repositoryRoot, file)), `${file} exists`);
+  }
+  assert.match(accountStep, /flutter test --platform chrome --reporter expanded --concurrency=1 "\$file"[\s\S]*grep -q "All tests passed"/);
   // The spatial viewer's browser proof and asset contract are wired into CI, not manual-only.
   assert.match(mapBrowser, /node scripts\/qa\/spatial_viewer_smoke\.mjs/);
   assert.match(mapBrowser, /flutter build web --release -t tool\/qa\/spatial_viewer_web_harness_main\.dart --output build\/spatial-harness/);

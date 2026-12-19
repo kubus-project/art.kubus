@@ -62,8 +62,8 @@ commit env files, key files or dumps; test fixtures use obviously fake values.
 ## Owner product rules
 
 - web3 features (NFT, DAO, market) run on devnet only, and store builds (Play, App
-  Store) disable web3 at compile time through one build switch. Target: the code does
-  not enforce this yet.
+  Store) pass `--dart-define=KUBUS_WEB3_ENABLED=false`. The island and desktop
+  destinations honor this switch. Store packaging still needs separate proof.
 - Analytics is opt-in through a toggle in settings and never shows a prompt. Target:
   the code does not do this yet.
 - Keep the public version line at 0.8.x-alpha until the whole platform is beta quality.
@@ -132,6 +132,13 @@ or measured engineering knowledge merely to reduce a file count.
 - Regenerating localization removes the hand-kept `_supportedLocaleName` guard in
   `lib/l10n/app_localizations.dart`: put it back.
 - A test file named `*host.dart` hangs Flutter browser test suites; use `*_test.dart`.
+
+## Family shell
+
+Use `KubusPage`, `KubusIslandMetrics`, `KubusSquareTitle` and `KubusIcon` for
+family screens. Read the shared family tokens and keep the island clear.
+The family switcher uses `KubusFamilyWord` for drawn marks and sentinel's eyes.
+The following convention governs authored text.
 
 ## Official wordmark convention
 

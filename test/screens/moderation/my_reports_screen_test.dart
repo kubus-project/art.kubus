@@ -256,8 +256,8 @@ void main() {
     await _pump(
         tester, _FakeService(reports: [_report()], decisions: [_decision()]),
         locale: const Locale('sl'));
-    expect(find.text('Odločitve o vaši vsebini'), findsOneWidget);
-    expect(find.text('Prijave, ki ste jih oddali'), findsOneWidget);
+    expect(find.text('Odločitve o tvoji vsebini'), findsOneWidget);
+    expect(find.text('Tvoje oddane prijave'), findsOneWidget);
     expect(find.text('Pritoži se na odločitev'), findsOneWidget);
     expect(find.text('Zaprosi za ponovni pregled'), findsOneWidget);
     expect(find.textContaining('Vsebina odstranjena'), findsWidgets);

@@ -1,7 +1,8 @@
 import 'dart:convert';
 
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
-import 'package:art_kubus/screens/desktop/desktop_map_screen.dart';
+import 'package:art_kubus/providers/map_deep_link_provider.dart';
+import 'package:provider/provider.dart';
 import 'package:art_kubus/screens/web3/institution/institution_detail_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
@@ -100,8 +101,7 @@ void main() {
     BackendApiService().setHttpClient(createPlatformHttpClient());
   });
 
-  testWidgets(
-      'standalone (phone): the name is the app bar title and the identity plate name',
+  testWidgets('standalone phone keeps the name only in the identity plate',
       (tester) async {
     final renderErrors = await _pump(
       tester,
@@ -111,13 +111,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(renderErrors, isEmpty);
 
-    // The shared ProfileIdentityHero carries the name beside the avatar by
-    // design, so the app bar and the identity plate each show it once.
-    expect(
-      find.text(_institutionName),
-      findsNWidgets(2),
-      reason: 'the AppBar title and the hero identity name',
-    );
+    expect(find.text(_institutionName), findsOneWidget);
+    expect(tester.widget<AppBar>(find.byType(AppBar)).title, isNull);
     expect(find.byType(AppBar), findsOneWidget);
   });
 
@@ -160,9 +155,9 @@ void main() {
       of: find.byKey(const ValueKey('profile-identity-hero-cover')),
       matching: find.byType(KubusCachedImage),
     ));
-    // The avatar mounts the logo as a plain network image.
+    // A credited logo lives outside the profile picture.
     final profile = tester.widget<KubusCachedImage>(find.descendant(
-      of: find.byKey(const ValueKey('institution-profile-image')),
+      of: find.byKey(const ValueKey('institution-logo-mark')),
       matching: find.byType(KubusCachedImage),
     ));
     expect(profile.fit, BoxFit.contain);
@@ -173,7 +168,7 @@ void main() {
   });
 
   testWidgets(
-      'logo-only profile uses the logo once, as the avatar, not as hero',
+      'logo-only profile separates logo, local portrait and local cover',
       (tester) async {
     BackendApiService().setHttpClient(MockClient((request) async {
       if (request.url.path == '/api/institutions') {
@@ -206,8 +201,14 @@ void main() {
       find.descendant(of: hero, matching: find.byType(KubusCachedImage)),
       findsNothing,
     );
+    expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('institution-profile-image')),
+          matching: find.byKey(const ValueKey('default-portrait')),
+        ),
+        findsOneWidget);
     final avatar = tester.widget<KubusCachedImage>(find.descendant(
-      of: find.byKey(const ValueKey('institution-profile-image')),
+      of: find.byKey(const ValueKey('institution-logo-mark')),
       matching: find.byType(KubusCachedImage),
     ));
     expect(avatar.fit, BoxFit.contain);
@@ -218,6 +219,8 @@ void main() {
       (tester) async {
     Widget? destination;
     String? route;
+    final requests = MapDeepLinkProvider();
+    addTearDown(requests.dispose);
     await _pump(
       tester,
       size: const Size(1440, 900),
@@ -230,7 +233,10 @@ void main() {
         setFunctionsPanelContent: (_) {},
         closeFunctionsPanel: () {},
         canPop: true,
-        child: const InstitutionDetailScreen(institutionId: 'inst-1'),
+        child: ChangeNotifierProvider.value(
+          value: requests,
+          child: const InstitutionDetailScreen(institutionId: 'inst-1'),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -238,14 +244,13 @@ void main() {
         .ensureVisible(find.byKey(const ValueKey('institution-open-on-map')));
     await tester.tap(find.byKey(const ValueKey('institution-open-on-map')));
     expect(route, '/explore');
-    expect(destination, isA<DesktopSubScreen>());
-    final subScreen = destination! as DesktopSubScreen;
-    expect(subScreen.child, isA<DesktopMapScreen>());
-    final map = subScreen.child as DesktopMapScreen;
-    expect(map.initialSubjectId, 'inst-1');
-    expect(map.initialSubjectType, 'institution');
-    expect(map.initialCenter?.latitude, 46.0511);
-    expect(map.initialCenter?.longitude, 14.5051);
+    expect(destination, isNull);
+    final target = requests.takeShellRequest()!.target;
+    expect(target.subjectId, 'inst-1');
+    expect(target.subjectType, 'institution');
+    expect(target.preferredPosition?.latitude, 46.0511);
+    expect(target.preferredPosition?.longitude, 14.5051);
+    expect(requests.takeShellRequest(), isNull);
   });
 
   testWidgets('an institution without coordinates has no map action',
@@ -290,13 +295,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(renderErrors, isEmpty);
 
-    // The sub-screen header and the shared identity plate each carry the
-    // name; the body adds no second app bar.
-    expect(
-      find.text(_institutionName),
-      findsNWidgets(2),
-      reason: 'the sub-screen header and the hero identity name',
-    );
+    expect(find.text(_institutionName), findsOneWidget);
     expect(find.byType(AppBar), findsNothing);
   });
 

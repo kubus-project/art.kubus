@@ -64,8 +64,7 @@ void main() {
       expect(image.fit, BoxFit.contain);
       expect(image.semanticLabel, 'Logo of Galerija Test');
       expect(
-          tester
-              .getSize(find.byKey(const ValueKey('institution-profile-image'))),
+          tester.getSize(find.byKey(const ValueKey('institution-logo-mark'))),
           const Size(84, 84));
       expect(tester.takeException(), isNull);
     });

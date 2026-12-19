@@ -654,8 +654,11 @@ class _FakeMapLayersController implements MapLayersController {
   Future<void> addCircleLayer(
     String sourceId,
     String layerId,
-    ml.CircleLayerProperties properties,
-  ) async {}
+    ml.CircleLayerProperties properties, {
+    double? minzoom,
+    double? maxzoom,
+    dynamic filter,
+  }) async {}
 
   @override
   Future<void> addLineLayer(

@@ -52,6 +52,8 @@ class MarkerOverlayCardComposition {
     required this.estimatedHeight,
     required this.contentHeight,
     required this.compact,
+    this.coverOverhang = false,
+    this.previewTop = 0,
   });
 
   /// Reserved height of the cover media area. `0` hides the media entirely.
@@ -74,6 +76,8 @@ class MarkerOverlayCardComposition {
 
   /// True when the card renders in a narrow (phone-width) slot.
   final bool compact;
+  final bool coverOverhang;
+  final double previewTop;
 
   bool get showMedia => mediaHeight > 0;
 
@@ -101,6 +105,7 @@ class MarkerOverlayCardContentSpec {
     required this.hasByline,
     required this.secondaryActionRows,
     required this.hasPager,
+    this.isInstitution = false,
     this.hasPlace = false,
     this.attributionLines = 0,
     this.titleLines = MarkerOverlayCardMetrics.headerTitleLines,
@@ -118,13 +123,18 @@ class MarkerOverlayCardContentSpec {
   /// [attributionRows]. Defaults to one line per row when not supplied.
   final int attributionLines;
 
-  /// Title lines the header renders (1 or 2).
+  /// Title lines the header renders within the available width.
   final int titleLines;
 
   final bool hasKicker;
   final bool hasLinkedTitle;
   final bool hasLinkedSubtitle;
   final bool hasByline;
+  final bool isInstitution;
+
+  // The institution action row sits 64 px above the primary action.
+  double get boardActionGap => MarkerOverlayCardMetrics.boardActionGap(
+      isInstitution: isInstitution, hasActions: secondaryActionRows > 0);
 
   /// A one-line "where" row under the byline.
   final bool hasPlace;
@@ -138,6 +148,32 @@ class MarkerOverlayCardContentSpec {
 /// Shared constants + composition resolver for the marker quick card.
 class MarkerOverlayCardMetrics {
   const MarkerOverlayCardMetrics._();
+
+  static const double boardWidth = 348;
+  static const double boardMinimumWidth = 318;
+  static const double boardHeight = 288;
+  static double boardActionGap(
+          {required bool isInstitution, required bool hasActions}) =>
+      isInstitution && hasActions ? 16 : 0;
+  static const double boardInset = 13;
+  static const double coverWidth = 104;
+  static const double coverHeight = 134;
+  static const double coverLift = 34;
+  static const double titleStart = 133;
+  static const double titleHeight = 29;
+  static const double kindHeight = 21;
+  static const double kindGap = 8;
+  static const double pagerStart = 5;
+  static const double boardPagerWidth = 123;
+
+  static bool fitsBoardGeometry({
+    required double? cardWidth,
+    required double availableHeight,
+    required double textScale,
+  }) =>
+      (cardWidth ?? 0) >= boardMinimumWidth &&
+      _safeTextScale(textScale) <= 1.05 &&
+      availableHeight >= boardHeight;
 
   /// Card widths below this render the compact composition (fewer badges per
   /// row, a slightly tighter description budget).
@@ -164,16 +200,35 @@ class MarkerOverlayCardMetrics {
   static const double headerKickerHeight = 11.0;
   static const double headerKickerGap = KubusSpacing.xxs;
   static const double headerTitleLineHeight = 18.0;
-  static const int headerTitleLines = 2;
-  static const double headerLinkedTitleHeight = 15.0;
+  static const int headerTitleLines = 3;
+  static const double headerLinkedTitleHeight = 21.0;
   static const double headerLinkedSubtitleHeight = 28.0;
-  static const double headerBylineHeight = 15.0;
-  static const double headerPlaceHeight = 15.0;
+  static const double headerBylineHeight = 21.0;
+  static const double headerPlaceHeight = 21.0;
   static const double headerExtraGap = KubusSpacing.xs;
 
   /// Smallest touch target for any control on the card (close, actions, pager,
   /// primary). 48 is the platform minimum a thumb can hit reliably.
   static const double touchTargetHeight = 48;
+
+  /// The portrait footer has one action row. Reserve the programme control
+  /// while its data loads so it cannot push an action onto a second row.
+  static int visibleBoardActions({
+    required double width,
+    required List<double> actionWidths,
+    required bool programme,
+    required bool credits,
+  }) {
+    var room = width - (programme ? touchTargetHeight : 0);
+    final compact = width < boardWidth - 2 * boardInset;
+    final limit = math.min(compact ? 4 : 5, actionWidths.length);
+    for (var i = 0; i < limit; i++) {
+      final more = credits || i < actionWidths.length - 1;
+      room -= actionWidths[i];
+      if (room < (more ? touchTargetHeight : 0)) return i;
+    }
+    return limit;
+  }
 
   /// The close control's hit area; the header can never be shorter.
   static const double headerMinHeight = touchTargetHeight;
@@ -203,8 +258,7 @@ class MarkerOverlayCardMetrics {
   static const double badgeRunSpacing = KubusSpacing.xs;
 
   // --- Description ---
-  static const double descriptionFontSize =
-      KubusHeaderMetrics.sectionSubtitle - 1;
+  static const double descriptionFontSize = 15;
   static const double descriptionLineHeightFactor = 1.4;
   static const double descriptionLineHeight =
       descriptionFontSize * descriptionLineHeightFactor;
@@ -257,7 +311,7 @@ class MarkerOverlayCardMetrics {
   static int titleLinesFor(String title, {required bool isCompactWidth}) {
     final trimmed = title.trim();
     if (trimmed.isEmpty) return 1;
-    final charsPerLine = isCompactWidth ? 26.0 : 30.0;
+    final charsPerLine = isCompactWidth ? 18.0 : 20.0;
     final approx = (trimmed.length / charsPerLine).ceil();
     return approx.clamp(1, headerTitleLines).toInt();
   }
@@ -441,6 +495,7 @@ class MarkerOverlayCardMetrics {
     required double availableHeight,
     required bool isCompactWidth,
     required double textScale,
+    double? cardWidth,
   }) {
     final scale = _safeTextScale(textScale);
     final lineHeight = scaledDescriptionLineHeight(scale);
@@ -450,6 +505,59 @@ class MarkerOverlayCardMetrics {
     );
 
     final hasAttribution = spec.attributionRows > 0;
+
+    // At the approved width the portrait cover hangs over the card and the
+    // footer fits on two rails. Smaller viewports and enlarged text use the
+    // vertical flow so titles, credits and controls have room to reflow.
+    if (fitsBoardGeometry(
+      cardWidth: cardWidth,
+      availableHeight: availableHeight,
+      textScale: scale,
+    )) {
+      final header = boardInset +
+          kindHeight +
+          kindGap +
+          spec.titleLines * titleHeight +
+          (spec.hasByline ? kindHeight : 0) +
+          (spec.hasLinkedTitle ? headerLinkedTitleHeight + headerExtraGap : 0) +
+          (spec.hasLinkedSubtitle ? kindHeight : 0) +
+          (spec.hasPlace ? headerPlaceHeight + headerExtraGap : 0);
+      final previewTop = math.max(coverHeight - coverLift, header) + boardInset;
+      var lines = math.min(desiredLines, 2);
+      final body = badgeClusterHeight(
+        spec,
+        isCompactWidth: false,
+        textScale: scale,
+      );
+      final footer = touchTargetHeight * (1 + spec.secondaryActionRows) +
+          spec.boardActionGap;
+      double heightFor(int descriptionLines) => math.max(
+            boardHeight,
+            previewTop +
+                body +
+                (descriptionLines * lineHeight) +
+                (descriptionLines > 0 && body > 0 ? innerGap : 0) +
+                footer +
+                boardInset,
+          );
+      while (lines > 0 && heightFor(lines) > availableHeight) {
+        lines--;
+      }
+      final height = heightFor(lines);
+      if (height <= availableHeight) {
+        return MarkerOverlayCardComposition(
+          mediaHeight: coverHeight,
+          descriptionMaxLines: lines,
+          descriptionLineHeight: lineHeight,
+          showAttribution: hasAttribution,
+          estimatedHeight: height,
+          contentHeight: height,
+          compact: false,
+          coverOverhang: true,
+          previewTop: previewTop,
+        );
+      }
+    }
 
     double totalFor({
       required double mediaHeight,
@@ -622,6 +730,7 @@ class MarkerOverlayCardMetrics {
       // `_buildFooter` always collapses the secondary actions onto one row:
       // one or two keep their labels, three or more become icon-only.
       secondaryActionRows: hasSecondaryActions ? 1 : 0,
+      isInstitution: marker.type == ArtMarkerType.institution,
       hasPager: stackCount > 1,
     );
   }
@@ -637,7 +746,7 @@ int markerOverlayBadgeCount({
   String? distanceText,
   bool canPresentExhibition = false,
 }) {
-  var count = 0;
+  var count = (artwork?.arEnabled ?? false) ? 1 : 0;
   if ((distanceText ?? '').trim().isNotEmpty) count++;
   if (marker.isPromoted || (artwork?.promotion.isPromoted ?? false)) count++;
 

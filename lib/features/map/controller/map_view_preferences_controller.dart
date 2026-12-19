@@ -1,11 +1,10 @@
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../map_view_mode_prefs.dart';
 
 @immutable
 class MapViewPreferences {
-  const MapViewPreferences({this.isometricViewEnabled = false});
+  const MapViewPreferences({required this.isometricViewEnabled});
 
   final bool isometricViewEnabled;
 
@@ -25,48 +24,25 @@ class MapViewPreferences {
   int get hashCode => isometricViewEnabled.hashCode;
 }
 
-/// Persists + exposes map view mode preferences shared by mobile and desktop.
-///
-/// Uses existing `MapViewModePrefs` helpers to preserve key and feature-flag
-/// semantics.
+/// A style refresh must preserve the visitor's choice on this page.
+/// Never read or write the legacy cross-page flat-view preference.
 class MapViewPreferencesController extends ChangeNotifier {
-  MapViewPreferencesController({
-    Future<SharedPreferences> Function()? sharedPreferencesLoader,
-  }) : _sharedPreferencesLoader =
-            sharedPreferencesLoader ?? SharedPreferences.getInstance;
-
-  final Future<SharedPreferences> Function() _sharedPreferencesLoader;
-
-  MapViewPreferences _value = const MapViewPreferences();
+  MapViewPreferences _value = MapViewPreferences(
+    isometricViewEnabled: MapViewModePrefs.enabled,
+  );
   bool _hasLoaded = false;
 
   MapViewPreferences get value => _value;
   bool get hasLoaded => _hasLoaded;
 
   Future<MapViewPreferences> load() async {
-    try {
-      final prefs = await _sharedPreferencesLoader();
-      final isometricEnabled = await MapViewModePrefs.loadIsometricViewEnabled(
-        prefs,
-      );
-      final next = MapViewPreferences(isometricViewEnabled: isometricEnabled);
-      _hasLoaded = true;
-      _setValue(next);
-    } catch (_) {
-      // Best-effort; keep defaults.
-      _hasLoaded = true;
-    }
+    _hasLoaded = true;
     return _value;
   }
 
   Future<void> setIsometric(bool enabled) async {
-    _setValue(_value.copyWith(isometricViewEnabled: enabled));
-    try {
-      final prefs = await _sharedPreferencesLoader();
-      await MapViewModePrefs.persistIsometricViewEnabled(prefs, enabled);
-    } catch (_) {
-      // Best-effort persistence.
-    }
+    _setValue(_value.copyWith(
+        isometricViewEnabled: enabled && MapViewModePrefs.enabled));
   }
 
   Future<void> setIsometricEnabled(bool enabled) async {

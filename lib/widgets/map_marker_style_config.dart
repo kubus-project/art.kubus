@@ -2,8 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../utils/design_tokens.dart';
-
 enum MapMarkerInteractionState {
   idle,
   hovered,
@@ -13,6 +11,26 @@ enum MapMarkerInteractionState {
 
 @immutable
 class MapMarkerStyleConfig {
+  /// Source pixel density for the 56 px family sprite. The web bridge registers
+  /// PNG bytes with pixelRatio 1, so render at twice device density (bounded)
+  /// and compensate in the symbol-size expression. Native bridges already
+  /// apply platform image density semantics.
+  static double markerIconRasterPixelRatio(
+    double devicePixelRatio, {
+    required bool web,
+  }) {
+    final dpr = devicePixelRatio.isFinite && devicePixelRatio > 0
+        ? devicePixelRatio
+        : 1.0;
+    if (!web) return 1.0;
+    return (dpr * 2).clamp(2.0, 4.0);
+  }
+
+  /// Unlike shared icons, covers are unique per record and cannot be removed
+  /// from the style. Keep 320 RGBA images within 20 MiB (126 × 126 each).
+  static double coverRasterPixelRatio(double symbolRatio) =>
+      symbolRatio.clamp(1.0, 2.25);
+
   const MapMarkerStyleConfig({
     required this.subjectColor,
     required this.brightness,
@@ -25,25 +43,50 @@ class MapMarkerStyleConfig {
   final double zoom;
   final MapMarkerInteractionState interaction;
 
-  static const double minZoom = 3.0;
-  static const double midZoom = 15.0;
-  static const double maxZoom = 24.0;
-
-  static const double minScale = 0.5;
-  static const double midScale = 1.0;
-  static const double maxScale = 1.5;
-
   // ---------------------------------------------------------------------------
-  // Stable screen-space badge sizing
+  // Zoom-responsive badge sizing
   // ---------------------------------------------------------------------------
-  // The floating badge keeps a constant size across normal browsing zooms so it
-  // no longer continuously grows/shrinks while zooming. A single gentle step
-  // keeps badges from dominating the canvas at very far zoom-out; from
-  // [stableNearZoom] upward the size is locked.
+  // Badges scale gently with camera zoom while staying legible at the far end.
   static const double stableFarZoom = 7.0;
   static const double stableNearZoom = 11.0;
-  static const double stableFarScale = 0.82;
-  static const double stableBaseScale = 1.0;
+  static const double stableFarScale = 0.58;
+  static const double symbolBaseSizePx = 56.0;
+  static const double maxSymbolScale = 2.0;
+  // The atlas uses a 56px square, bottom-centre anchored at the map point.
+  static const double stableBaseScale = 0.72;
+  static const double stableCloseZoom = 19.0;
+  static const double stableCloseScale = 1.94;
+  static const List<(double, double)> _stops = [
+    (stableFarZoom, stableFarScale),
+    (stableNearZoom, stableBaseScale),
+    // At street scale let the object grow with its surroundings. Preserve
+    // the city overview footprint and cap the sprite at two atlas widths.
+    (14.0, 0.88),
+    (16.0, 1.4),
+    (18.0, 1.84),
+    (stableCloseZoom, stableCloseScale),
+    (21.0, maxSymbolScale),
+  ];
+
+  /// Same piecewise-linear curve as the MapLibre symbol, in screen pixels.
+  static double symbolScale(double zoom, {bool pitched = false}) =>
+      _zoomScale(zoom) * (pitched ? pitchedSymbolScale : 1);
+
+  /// The sole zoom stops used by the symbol and derived hitbox geometry.
+  static List<(double, double)> get symbolScaleStops =>
+      List<(double, double)>.unmodifiable(_stops);
+
+  static double _zoomScale(double zoom) {
+    if (zoom <= _stops.first.$1) return _stops.first.$2;
+    for (var i = 1; i < _stops.length; i++) {
+      final (end, to) = _stops[i];
+      if (zoom <= end) {
+        final (start, from) = _stops[i - 1];
+        return _lerp(from, to, (zoom - start) / (end - start));
+      }
+    }
+    return _stops.last.$2;
+  }
 
   // ---------------------------------------------------------------------------
   // Coordinate dot (precise geospatial point)
@@ -72,21 +115,13 @@ class MapMarkerStyleConfig {
   }
 
   // ---------------------------------------------------------------------------
-  // Floating badge bob (replaces the old cube spin)
+  // Grounded symbol compatibility with existing layer styles
   // ---------------------------------------------------------------------------
-  // The badge hovers above the dot (its float gap is baked into the PNG, so the
-  // symbol is anchored at its bottom). This adds a subtle vertical bob in screen
-  // pixels. icon-offset is multiplied by icon-size, and badge size is stable, so
-  // the bob stays constant across normal zooms.
   static const Duration badgeBobPeriod = Duration(milliseconds: 2600);
-  static const double badgeBobAmplitudePx = 2.5;
+  static const double badgeBobAmplitudePx = 0.0;
 
-  /// icon-offset for the floating badge given the current bob offset in pixels.
-  /// Negative Y lifts the badge further from the dot (screen up).
-  static List<Object> badgeBobOffset(double bobPx) => <Object>[0.0, bobPx];
-
-  static const double markerBodySizeAtZoom15 = 46.0;
-  static const double markerPngCanvasSizeAtZoom15 = 56.0;
+  /// The geographic anchor never moves for animation.
+  static List<Object> badgeBobOffset(double bobPx) => <Object>[0.0, 0.0];
 
   static const Duration interactionDuration = Duration(milliseconds: 140);
   static const Duration selectionPopDuration = Duration(milliseconds: 180);
@@ -95,34 +130,24 @@ class MapMarkerStyleConfig {
   static const double pressedScaleFactor = 0.97;
   static const double selectedPopScaleFactor = 1.06;
 
-  static double scaleForZoom(double zoom) {
-    if (zoom <= minZoom) return minScale;
-    if (zoom <= midZoom) {
-      return _lerp(minScale, midScale, (zoom - minZoom) / (midZoom - minZoom));
-    }
-    if (zoom <= maxZoom) {
-      return _lerp(midScale, maxScale, (zoom - midZoom) / (maxZoom - midZoom));
-    }
-    return maxScale;
-  }
-
-  /// Stable screen-space icon size expression.
+  /// Zoom-responsive screen-space icon size expression.
   ///
-  /// Unlike the previous aggressive `minScale..maxScale` interpolation across
-  /// the whole zoom range, this keeps markers at a constant size during normal
-  /// browsing zooms ([stableNearZoom] and closer) and only applies a single
-  /// gentle step-down when zoomed far out. This is what stops markers from
-  /// continuously growing/shrinking while zooming.
+  /// The slow continuous scale change makes markers read with map scale while
+  /// retaining a useful minimum at overview zooms.
   ///
   /// [multiplier] (used for interaction/entry animations) is encoded inside the
   /// stop outputs so the top-level expression input stays `['zoom']`, which
   /// MapLibre GL JS requires.
   static List<Object> iconSizeExpression({
     double constantScale = 1.0,
+    double rasterPixelRatio = 1.0,
     Object? multiplier,
   }) {
+    final ratio = rasterPixelRatio.isFinite && rasterPixelRatio > 0
+        ? rasterPixelRatio
+        : 1.0;
     Object scaled(double base) {
-      final value = base * constantScale;
+      final value = base * constantScale / ratio;
       if (multiplier == null) return value;
       return <Object>['*', value, multiplier];
     }
@@ -131,24 +156,9 @@ class MapMarkerStyleConfig {
       'interpolate',
       <Object>['linear'],
       <Object>['zoom'],
-      stableFarZoom,
-      scaled(stableFarScale),
-      stableNearZoom,
-      scaled(stableBaseScale),
+      for (final (zoom, scale) in _stops) ...[zoom, scaled(scale)],
     ];
   }
-
-  double get markerScale => scaleForZoom(zoom);
-
-  double get markerBodySizePx => markerBodySizeAtZoom15 * markerScale;
-
-  double get markerCanvasSizePx => markerPngCanvasSizeAtZoom15 * markerScale;
-
-  double get markerOverlayVerticalOffsetPx =>
-      (markerBodySizePx / 2.0) + math.min(14.0, markerBodySizePx * 0.28);
-
-  double get markerCornerRadiusPx =>
-      math.min(KubusRadius.md, markerBodySizePx * 0.28);
 
   Color get iconForegroundColor => bestForegroundOn(subjectColor, brightness);
 
@@ -172,14 +182,11 @@ class MapMarkerStyleConfig {
 
   double get selectedPopScale => selectedPopScaleFactor;
 
-  // Screen-space isometric pedestal sizing. The pedestal and badge use the
-  // same clustered GeoJSON source and stable zoom expression, so their visual
-  // relationship does not drift as the camera zooms or pitches.
-  static const double isometricPedestalScale = 0.92;
-  static const double isometricBadgeLiftPx = 42.0;
+  // The atlas and its painted details share the same scale on a tilted map.
+  static const double pitchedSymbolScale = 0.92;
+  static const double isometricBadgeLiftPx = 0.0;
 
-  static List<Object> isometricBadgeOffset(double bobPx) =>
-      <Object>[0.0, -isometricBadgeLiftPx + bobPx];
+  static List<Object> isometricBadgeOffset(double bobPx) => <Object>[0.0, 0.0];
 
   static Color bestForegroundOn(Color background, Brightness brightness) {
     final white = const Color(0xFFFFFFFF);

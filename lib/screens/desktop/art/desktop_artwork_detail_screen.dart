@@ -27,6 +27,7 @@ import '../../../services/share/share_types.dart';
 import '../../../utils/artwork_media_resolver.dart';
 import '../../../utils/artwork_location_actions.dart';
 import '../../../features/map/shared/map_screen_shared_helpers.dart';
+import '../../../features/map/detail/work_category_label.dart';
 import '../../../utils/design_tokens.dart';
 import '../../../utils/kubus_color_roles.dart';
 import '../../../widgets/artwork_gallery_view.dart';
@@ -47,23 +48,7 @@ import '../../../widgets/spatial/artwork_spatial_archive_section.dart';
 import '../../../widgets/public_entity_takeover_ready.dart';
 import '../desktop_shell_scope.dart';
 
-/// Whether the desktop shell header already shows [title] above this screen.
-///
-/// Opened in-app, the screen sits in a [DesktopSubScreen] titled with the
-/// artwork's title, so the header carries it and the body must not repeat it.
-/// A raw deep link gets a generic header label and keeps the body title. A
-/// canonical public entry shows the brand label in the header, so it keeps it
-/// too.
-bool _repeatsShellTitle(BuildContext context, String title) {
-  final host = context.findAncestorWidgetOfExactType<DesktopSubScreen>();
-  if (host == null) return false;
-  if (DesktopShellScope.of(context)?.isCanonicalPublicEntry ?? false) {
-    return false;
-  }
-  return host.title.trim() == title.trim();
-}
-
-class DesktopArtworkDetailScreen extends StatefulWidget {
+class DesktopArtworkDetailScreen extends StatefulWidget with DesktopPageHead {
   final String artworkId;
   final bool showAppBar;
   final String? attendanceMarkerId;
@@ -283,6 +268,8 @@ class _DesktopArtworkDetailScreenState
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
 
+    final showAppBar =
+        widget.showAppBar && DesktopPagePresentation.maybeOf(context) == null;
     return Consumer2<ArtworkProvider, ProfileProvider>(
       builder: (context, artworkProvider, profileProvider, child) {
         final artwork = artworkProvider.getArtworkById(widget.artworkId);
@@ -299,7 +286,7 @@ class _DesktopArtworkDetailScreenState
           return _holdEntryUrl(
             Scaffold(
               backgroundColor: scheme.surface,
-              appBar: widget.showAppBar
+              appBar: showAppBar
                   ? AppBar(
                       title: KubusHeaderText(
                         title: l10n.artDetailLoadingTitle,
@@ -317,7 +304,7 @@ class _DesktopArtworkDetailScreenState
           return _holdEntryUrl(
             Scaffold(
               backgroundColor: scheme.surface,
-              appBar: widget.showAppBar
+              appBar: showAppBar
                   ? AppBar(
                       title: KubusHeaderText(
                         title: l10n.artDetailTitle,
@@ -357,7 +344,7 @@ class _DesktopArtworkDetailScreenState
           return _holdEntryUrl(
             Scaffold(
               backgroundColor: scheme.surface,
-              appBar: widget.showAppBar
+              appBar: showAppBar
                   ? AppBar(
                       title: KubusHeaderText(
                         title: l10n.artworkNotFound,
@@ -385,10 +372,7 @@ class _DesktopArtworkDetailScreenState
               : 'artwork',
           id: widget.publicEntryId,
         );
-        final coverUrl = ArtworkMediaResolver.resolveCover(
-          artwork: artwork,
-          metadata: artwork.metadata,
-        );
+        final coverUrl = ArtworkMediaResolver.detailCover(artwork);
 
         return PublicEntityTakeoverReady(
           type: widget.publicEntityType,
@@ -397,7 +381,7 @@ class _DesktopArtworkDetailScreenState
             title: artworkDocumentTitle(artwork.title, artwork.artist),
             child: Scaffold(
               backgroundColor: scheme.surface,
-              appBar: widget.showAppBar
+              appBar: showAppBar
                   ? AppBar(
                       title: KubusHeaderText(
                         title: 'art.kubus',
@@ -526,7 +510,7 @@ class _DesktopArtworkDetailScreenState
                         },
                       ),
                     ),
-                  _buildGallerySection(artwork, coverUrl),
+                  _buildGallerySection(artwork),
                   Padding(
                     padding: const EdgeInsets.only(top: DetailSpacing.cardGap),
                     child: ArtworkSpatialArchiveSection(
@@ -617,10 +601,7 @@ class _DesktopArtworkDetailScreenState
         ),
       );
     }
-    final primaryCover = <String>[
-      if (coverUrl != null && coverUrl.trim().isNotEmpty) coverUrl.trim(),
-      ...artwork.galleryUrls.map((u) => u.trim()).where((u) => u.isNotEmpty),
-    ].firstWhere((url) => url.isNotEmpty, orElse: () => '');
+    final primaryCover = coverUrl ?? '';
 
     if (primaryCover.isEmpty) {
       return ClipRRect(
@@ -652,7 +633,7 @@ class _DesktopArtworkDetailScreenState
     );
   }
 
-  Widget _buildGallerySection(Artwork artwork, String? coverUrl) {
+  Widget _buildGallerySection(Artwork artwork) {
     final l10n = AppLocalizations.of(context)!;
     if (!artwork.canUsePublicMedia || artwork.mediaPreview != null) {
       final descriptor = artwork.mediaPreview;
@@ -695,11 +676,7 @@ class _DesktopArtworkDetailScreenState
         ),
       );
     }
-    final normalizedCover = (coverUrl ?? '').trim();
-    final urls = artwork.galleryUrls
-        .map((u) => u.trim())
-        .where((u) => u.isNotEmpty && u != normalizedCover)
-        .toList(growable: false);
+    final urls = ArtworkMediaResolver.detailGallery(artwork);
 
     if (urls.isEmpty) return const SizedBox.shrink();
 
@@ -718,6 +695,7 @@ class _DesktopArtworkDetailScreenState
                     (constraints.maxWidth / 1.9).clamp(180.0, 260.0).toDouble();
                 return ArtworkGalleryView(
                   imageUrls: urls,
+                  creditArtwork: artwork,
                   height: galleryHeight,
                   semanticLabel: _artworkImageSemanticLabel(artwork),
                 );
@@ -847,16 +825,20 @@ class _DesktopArtworkDetailScreenState
   }
 
   Widget _buildHeader(Artwork artwork) {
-    final category = artwork.category.trim();
+    final category = localizedArtworkWorkCategory(
+      l10n: AppLocalizations.of(context)!,
+      artwork: artwork,
+    );
     return LayoutBuilder(
       builder: (context, constraints) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           DetailIdentityBlock(
             title: artwork.title,
-            showTitle: !_repeatsShellTitle(context, artwork.title),
             kicker:
-                category.isNotEmpty && category != 'General' ? category : null,
+                category != null && category.isNotEmpty && category != 'General'
+                    ? category
+                    : null,
             titleStyle: KubusTextStyles.responsiveTitleStyle(
               context,
               KubusTextStyles.display.copyWith(

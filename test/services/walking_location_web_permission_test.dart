@@ -34,6 +34,35 @@ GeolocatorWalkingLocationService _service({
     );
 
 void main() {
+  test('Near verifies current permission before using a recent map fix',
+      () async {
+    var permission = LocationPermission.whileInUse;
+    var fixes = 0;
+    var prompts = 0;
+    final service = _service(
+      check: () async => permission,
+      request: () async {
+        prompts++;
+        return permission;
+      },
+      fix: () async {
+        fixes++;
+        return _fix;
+      },
+    );
+    expect((await service.nearbyPosition()).isAvailable, isTrue);
+    for (final denied in [
+      LocationPermission.deniedForever,
+      LocationPermission.denied,
+      LocationPermission.unableToDetermine
+    ]) {
+      permission = denied;
+      expect((await service.nearbyPosition()).isAvailable, isFalse);
+    }
+    expect(fixes, 1);
+    expect(prompts, 0);
+  });
+
   group('dismissed permission prompt (Firefox)', () {
     test(
       'an unanswered request ends as "not allowed", not an endless wait',

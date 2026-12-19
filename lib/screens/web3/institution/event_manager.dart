@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import '../../../widgets/inline_loading.dart';
 import 'package:provider/provider.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -21,7 +22,7 @@ import '../../../widgets/common/subject_options_sheet.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 
-class EventManager extends StatefulWidget {
+class EventManager extends StatefulWidget with DesktopPageHead {
   /// When `true` the screen wraps in a frosted glass body because the
   /// surrounding shell (e.g. [DesktopSubScreen]) already provides a header
   /// and gradient background.
@@ -396,7 +397,8 @@ class _EventManagerState extends State<EventManager>
               const SizedBox(width: KubusSpacing.xs),
               Flexible(
                 child: Text(
-                  _formatDate(event.startsAt),
+                  _formatDate(
+                      event.startSchedule?.forDisplay(event.scheduleLocation)),
                   style: KubusTextStyles.detailCaption.copyWith(
                     color: scheme.onSurface.withValues(alpha: 0.6),
                   ),
@@ -583,10 +585,10 @@ class _EventManagerState extends State<EventManager>
     final alerts = <Map<String, String>>[];
 
     for (final event in provider.events) {
-      final startsAt = event.startsAt;
+      final startsAt = event.startInstant;
       if (startsAt == null) continue;
       final diff = startsAt.difference(now);
-      if (diff.inHours >= 0 && diff.inHours <= 48) {
+      if (!diff.isNegative && diff <= const Duration(hours: 48)) {
         alerts.add({
           'message':
               l10n.eventManagerStartsSoonAlert(event.title, diff.inHours),
@@ -784,14 +786,14 @@ class _EventManagerState extends State<EventManager>
 enum _EventStatus { upcoming, active, completed }
 
 bool _eventIsUpcoming(KubusEvent event) {
-  final startsAt = event.startsAt;
+  final startsAt = event.startInstant;
   if (startsAt == null) return false;
   return DateTime.now().isBefore(startsAt);
 }
 
 bool _eventIsActive(KubusEvent event) {
-  final startsAt = event.startsAt;
-  final endsAt = event.endsAt;
+  final startsAt = event.startInstant;
+  final endsAt = event.endInstant;
   if (startsAt == null || endsAt == null) return event.isPublished;
   final now = DateTime.now();
   return now.isAfter(startsAt) && now.isBefore(endsAt);

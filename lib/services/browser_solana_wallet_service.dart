@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'browser_solana_wallet_service_stub.dart'
     if (dart.library.js_interop) 'browser_solana_wallet_service_web.dart'
     as impl;
+import 'external_wallet_chain_state.dart';
 
 enum BrowserSolanaWalletSource {
   phantomInjected,
@@ -34,6 +35,9 @@ class BrowserSolanaWalletConnectionResult {
 }
 
 abstract class BrowserSolanaWalletService {
+  /// Whether the active browser wallet can report its transaction cluster.
+  ExternalWalletTransactionChainState get transactionChainState;
+
   Future<List<BrowserSolanaWalletDefinition>> discoverCompatibleWallets();
 
   Future<BrowserSolanaWalletConnectionResult> connect({
@@ -46,11 +50,6 @@ abstract class BrowserSolanaWalletService {
   Future<String> signMessageBase64(String messageBase64);
 
   Future<String> signTransactionBase64({
-    required String transactionBase64,
-    required String chainId,
-  });
-
-  Future<String> signAndSendTransactionBase64({
     required String transactionBase64,
     required String chainId,
   });

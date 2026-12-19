@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/services/notification_handler.dart';
 import 'package:art_kubus/services/push_notification_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,15 +9,11 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test(
-    'direct-message tap preserves its conversation ID for the app route',
+    'direct-message tap opens Updates without a conversation route ID',
     () {
       final handler = NotificationHandler();
-      String? route;
-      Map<String, dynamic>? arguments;
-      handler.onNavigate = (value, params) {
-        route = value;
-        arguments = params;
-      };
+      ResolvedDestination? destination;
+      handler.onNavigate = (value) => destination = value;
 
       handler.handleNotificationPayloadForTesting(
         jsonEncode(<String, Object?>{
@@ -26,11 +23,10 @@ void main() {
         }),
       );
 
-      expect(route, '/messages');
-      expect(arguments, <String, dynamic>{
-        'conversationId': 'conversation-42',
-        'eventId': 'message-17',
-      });
+      expect(destination?.kind, AppDestination.ordinary);
+      expect(destination?.uri.path, notificationUpdatesRoutePath);
+      expect(destination?.id, isNull);
+      expect(destination?.messageEventId, isNull);
       handler.onNavigate = null;
     },
   );
@@ -54,10 +50,11 @@ void main() {
     },
   );
 
-  test('rejects oversized conversation route IDs', () {
+  test('oversized conversation IDs still open Updates without routing to them',
+      () {
     final handler = NotificationHandler();
-    final routes = <String>[];
-    handler.onNavigate = (route, _) => routes.add(route);
+    final routes = <ResolvedDestination>[];
+    handler.onNavigate = routes.add;
 
     handler.handleNotificationPayloadForTesting(
       jsonEncode(<String, Object?>{
@@ -66,7 +63,9 @@ void main() {
       }),
     );
 
-    expect(routes, isEmpty);
+    expect(routes, hasLength(1));
+    expect(routes.single.uri.path, notificationUpdatesRoutePath);
+    expect(routes.single.id, isNull);
     handler.onNavigate = null;
   });
 }

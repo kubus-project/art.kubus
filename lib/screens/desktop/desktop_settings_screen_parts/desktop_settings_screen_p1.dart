@@ -68,11 +68,7 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
   Future<void> _loadSettings() async {
     final walletProvider = Provider.of<WalletProvider>(context, listen: false);
     _syncWalletBackupStatus(force: true);
-    final settings = await SettingsService.loadSettings(
-      fallbackNetwork: walletProvider.currentSolanaNetwork.isNotEmpty
-          ? walletProvider.currentSolanaNetwork
-          : null,
-    );
+    final settings = await SettingsService.loadSettings();
     final hasPin = await walletProvider.hasPin();
     final biometricsSupported = await walletProvider.canUseBiometrics();
     final secureAccountStatus = await _loadSecureAccountStatus();
@@ -87,12 +83,8 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
       _dataCollection = settings.dataCollection;
       _personalizedAds = settings.personalizedAds;
       _locationTracking = settings.locationTracking;
-      _dataRetention = settings.dataRetention;
 
-      _twoFactorAuth = settings.twoFactorAuth;
-      _sessionTimeout = settings.sessionTimeout;
       _autoLockTime = settings.autoLockTime;
-      _loginNotifications = settings.loginNotifications;
       _requirePin = settings.requirePin;
       _biometricAuth = settings.biometricAuth && hasPin && biometricsSupported;
       _biometricsDeclined = settings.biometricsDeclined;
@@ -104,12 +96,10 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
       _emailNotifications = settings.emailNotifications;
       _pushNotifications = settings.pushNotifications;
       _marketingEmails = settings.marketingEmails;
-      _accountType = settings.accountType;
       _publicProfile = settings.publicProfile;
 
       _skipOnboardingForReturningUsers = settings.skipOnboarding;
 
-      _networkSelection = settings.networkSelection;
       _autoBackup = settings.autoBackup;
       _secureAccountHasEmail = secureAccountStatus['hasEmail'] == true;
       _secureAccountHasPassword = secureAccountStatus['hasPassword'] == true;
@@ -161,88 +151,67 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
       pushNotifications: _pushNotifications,
       emailNotifications: _emailNotifications,
       marketingEmails: _marketingEmails,
-      loginNotifications: _loginNotifications,
       dataCollection: _dataCollection,
       personalizedAds: _personalizedAds,
       locationTracking: _locationTracking,
-      dataRetention: _dataRetention,
-      twoFactorAuth: _twoFactorAuth,
-      sessionTimeout: _sessionTimeout,
       autoLockTime: _autoLockTime,
-      autoLockSeconds: _autoLockSecondsFromLabel(_autoLockTime),
+      autoLockSeconds:
+          SettingsService.tryAutoLockSecondsForLabel(_autoLockTime) ??
+              SettingsService.defaultAutoLockSeconds,
       requirePin: _requirePin,
       biometricAuth: _biometricAuth,
       biometricsDeclined: _biometricsDeclined,
       useBiometricsOnUnlock: _useBiometricsOnUnlock,
       privacyMode: _privacyMode,
       skipOnboarding: _skipOnboardingForReturningUsers,
-      networkSelection: _networkSelection,
       autoBackup: _autoBackup,
       profileVisibility: _profileVisibility,
       showAchievements: _showAchievements,
       showFriends: _showFriends,
       allowMessages: _allowMessages,
-      accountType: _accountType,
       publicProfile: _publicProfile,
     );
   }
 
-  int _autoLockSecondsFromLabel(String label) {
-    switch (label.toLowerCase()) {
-      case 'immediately':
-        return -1;
-      case '10 seconds':
-        return 10;
-      case '30 seconds':
-        return 30;
-      case '1 minute':
-        return 60;
-      case '5 minutes':
-        return 5 * 60;
-      case '15 minutes':
-        return 15 * 60;
-      case '30 minutes':
-        return 30 * 60;
-      case '1 hour':
-        return 60 * 60;
-      case '3 hours':
-        return 3 * 60 * 60;
-      case '6 hours':
-        return 6 * 60 * 60;
-      case '12 hours':
-        return 12 * 60 * 60;
-      case '1 day':
-        return 24 * 60 * 60;
-      case 'never':
-        return 0;
-      default:
-        return 5 * 60;
-    }
-  }
+  List<_SettingsItem> _settingsItems(AppLocalizations l10n) => [
+        if (AppConfig.allowsDestination('wallet'))
+          _SettingsItem(l10n.settingsWalletSectionTitle,
+              Icons.account_balance_wallet_outlined, 0),
+        if (!AppConfig.allowsDestination('wallet') &&
+            AppConfig.isFeatureEnabled('availabilityNodes'))
+          _SettingsItem(l10n.availabilityNodeNavTitle, Icons.dns_outlined, 10),
+        _SettingsItem(
+            l10n.settingsAppearanceSectionTitle, Icons.palette_outlined, 1),
+        _SettingsItem(l10n.permissionsNotificationsTitle,
+            Icons.notifications_outlined, 2),
+        _SettingsItem(
+            l10n.settingsSecuritySettingsTileTitle, Icons.security, 3),
+        _SettingsItem(
+            l10n.settingsPrivacySettingsTileTitle, Icons.lock_outline, 4),
+        _SettingsItem(
+            l10n.userProfileAchievementsTitle, Icons.emoji_events_outlined, 5),
+        if (SettingsDevControls.visible)
+          _SettingsItem(l10n.settingsPlatformFeaturesSectionTitle,
+              Icons.phone_android_outlined, 6),
+        _SettingsItem(l10n.settingsSupportDialogTitle, Icons.help_outline, 7),
+        _SettingsItem(l10n.settingsAboutSectionTitle, Icons.info_outline, 8),
+        _SettingsItem(
+            l10n.settingsDangerZoneSectionTitle, Icons.warning_outlined, 9),
+      ];
+
+  Widget _buildSettingsBackButton(AppLocalizations l10n) => IconButton(
+        onPressed: () => popDesktopShellAware(context),
+        icon: Icon(
+          Icons.arrow_back,
+          size: KubusHeaderMetrics.actionIcon,
+          color: Theme.of(context).colorScheme.onSurface,
+        ),
+        tooltip: l10n.commonBack,
+      );
 
   Widget _buildSettingsSidebar(ThemeProvider themeProvider) {
     final l10n = AppLocalizations.of(context)!;
     final errorColor = Theme.of(context).colorScheme.error;
-    final settingsItems = [
-      _SettingsItem(l10n.settingsWalletSectionTitle,
-          Icons.account_balance_wallet_outlined, 0),
-      _SettingsItem(
-          l10n.settingsAppearanceSectionTitle, Icons.palette_outlined, 1),
-      _SettingsItem(
-          l10n.permissionsNotificationsTitle, Icons.notifications_outlined, 2),
-      _SettingsItem(l10n.settingsSecuritySettingsTileTitle, Icons.security, 3),
-      _SettingsItem(
-          l10n.settingsPrivacySettingsTileTitle, Icons.lock_outline, 4),
-      _SettingsItem(
-          l10n.userProfileAchievementsTitle, Icons.emoji_events_outlined, 5),
-      _SettingsItem(l10n.settingsPlatformFeaturesSectionTitle,
-          Icons.phone_android_outlined, 6),
-      _SettingsItem(l10n.settingsSupportDialogTitle, Icons.help_outline, 7),
-      _SettingsItem(l10n.settingsAboutSectionTitle, Icons.info_outline, 8),
-      _SettingsItem(
-          l10n.settingsDangerZoneSectionTitle, Icons.warning_outlined, 9),
-    ];
-
     return ListView(
       padding: const EdgeInsets.all(KubusSpacing.lg),
       children: [
@@ -253,15 +222,7 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
               title: l10n.settingsTitle,
               compact: true,
               minHeight: KubusHeaderMetrics.actionHitArea,
-              leading: IconButton(
-                onPressed: () => popDesktopShellAware(context),
-                icon: Icon(
-                  Icons.arrow_back,
-                  size: KubusHeaderMetrics.actionIcon,
-                  color: Theme.of(context).colorScheme.onSurface,
-                ),
-                tooltip: l10n.commonBack,
-              ),
+              leading: _buildSettingsBackButton(l10n),
               padding: EdgeInsets.zero,
             ),
           ),
@@ -269,7 +230,7 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
         ],
 
         // Settings items
-        ...settingsItems
+        ..._settingsItems(l10n)
             .map((item) => _buildSettingsSidebarItem(item, themeProvider)),
 
         const SizedBox(height: KubusSpacing.xl),
@@ -304,6 +265,67 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildCompactSettingsMenu() {
+    const logoutIndex = -1;
+    final l10n = AppLocalizations.of(context)!;
+    final items = _settingsItems(l10n);
+    final selected = items.firstWhere(
+      (item) => item.index == _selectedSettingsIndex,
+    );
+    return Padding(
+      padding: const EdgeInsets.all(KubusSpacing.lg),
+      child: Row(
+        children: [
+          if (!widget.embeddedInShell) _buildSettingsBackButton(l10n),
+          Expanded(
+            child: PopupMenuButton<int>(
+              key: const ValueKey('desktop_settings_section_menu'),
+              tooltip: l10n.settingsTitle,
+              initialValue: selected.index,
+              popUpAnimationStyle: MediaQuery.disableAnimationsOf(context)
+                  ? AnimationStyle.noAnimation
+                  : null,
+              onSelected: (index) {
+                if (index == logoutIndex) {
+                  unawaited(_handleLogout());
+                } else {
+                  _applyState(() => _selectedSettingsIndex = index);
+                }
+              },
+              itemBuilder: (context) => [
+                for (final item in items)
+                  PopupMenuItem(
+                      value: item.index,
+                      child: KubusFamilyBrandText(item.title,
+                          semanticsLabel: item.title)),
+                const PopupMenuDivider(),
+                PopupMenuItem(
+                  value: logoutIndex,
+                  child: Text(
+                    l10n.settingsLogoutButton,
+                    style:
+                        TextStyle(color: Theme.of(context).colorScheme.error),
+                  ),
+                ),
+              ],
+              child: Padding(
+                padding: const EdgeInsets.all(KubusSpacing.md),
+                child: Row(
+                  children: [
+                    Expanded(
+                        child: KubusFamilyBrandText(selected.title,
+                            semanticsLabel: selected.title)),
+                    const Icon(Icons.arrow_drop_down),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -357,8 +379,9 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
                   ),
                   const SizedBox(width: KubusSpacing.md),
                   Expanded(
-                    child: Text(
+                    child: KubusFamilyBrandText(
                       item.title,
+                      semanticsLabel: item.title,
                       style: DetailTypography.body(context).copyWith(
                         color: isSelected
                             ? roles.foreground
@@ -382,6 +405,7 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
   Widget _buildMainContent(ThemeProvider themeProvider, bool isLarge) {
     return CustomScrollView(
       slivers: [
+        if (!isLarge) SliverToBoxAdapter(child: _buildCompactSettingsMenu()),
         // Header
         SliverToBoxAdapter(
           child: _buildHeader(themeProvider),
@@ -560,15 +584,27 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
       case 5:
         return _buildAchievementsSettings();
       case 6:
-        return _buildPlatformCapabilitiesSection();
+        // Developer-only page: without the control the index is not in the
+        // list, and a stale selection falls back to Appearance.
+        return SettingsDevControls.visible
+            ? _buildPlatformCapabilitiesSection()
+            : _buildAppearanceSettings(themeProvider);
       case 7:
         return _buildHelpSettings();
       case 8:
         return _buildAboutSettings();
       case 9:
         return _buildDangerZoneSettings();
+      case 10:
+        return _buildSettingsRow(
+          _availabilityNodeNavTitle(context),
+          _availabilityNodeNavSubtitle(context),
+          Icons.dns_outlined,
+          onTap: () =>
+              Navigator.of(context).pushNamed('/settings/availability-node'),
+        );
       default:
-        return _buildWalletSettings(themeProvider);
+        return _buildAppearanceSettings(themeProvider);
     }
   }
 
@@ -588,48 +624,11 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
             ),
             const SizedBox(height: KubusSpacing.lg),
 
-            // Network selection
             DesktopCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    l10n.settingsNetworkTileTitle,
-                    style: KubusTextStyles.sectionTitle.copyWith(
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 12,
-                    children: ['Mainnet', 'Devnet', 'Testnet'].map((network) {
-                      final isSelected =
-                          walletProvider.currentSolanaNetwork.toLowerCase() ==
-                              network.toLowerCase();
-                      return ChoiceChip(
-                        label: Text(network),
-                        selected: isSelected,
-                        onSelected: (selected) {
-                          if (selected) {
-                            walletProvider.switchSolanaNetwork(network);
-                            _applyState(() => _networkSelection = network);
-                            unawaited(_saveSettings());
-                          }
-                        },
-                        selectedColor:
-                            AppColorUtils.amberAccent.withValues(alpha: 0.2),
-                        labelStyle: KubusTextStyles.navLabel.copyWith(
-                          color: isSelected
-                              ? AppColorUtils.amberAccent
-                              : Theme.of(context).colorScheme.onSurface,
-                          fontWeight:
-                              isSelected ? FontWeight.w600 : FontWeight.normal,
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                ],
+              child: _buildSettingsRow(
+                l10n.settingsNetworkDevnetTitle,
+                l10n.settingsNetworkDevnetSubtitle,
+                Icons.network_check,
               ),
             ),
 

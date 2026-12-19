@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../utils/avatar_media.dart';
 import '../utils/media_url_resolver.dart';
 import '../utils/wallet_utils.dart';
 import 'event.dart' show KubusEvent;
@@ -354,7 +355,10 @@ class InstitutionDataSource {
     );
   }
 
-  static List<InstitutionDataSource> listFromJson(Object? value) {
+  static List<InstitutionDataSource> listFromJson(
+    Object? value, {
+    bool useLicenseFallback = true,
+  }) {
     if (value is! List) return const [];
     final out = <InstitutionDataSource>[];
     for (final entry in value) {
@@ -379,7 +383,7 @@ class InstitutionDataSource {
         license: InstitutionImageAttribution._cleanText(entry['license']),
         licenseUrl: isOpenStreetMap
             ? _openStreetMapLicenseUrl(entry['licenseUrl']) ??
-                openStreetMapLicenseUrl
+                (useLicenseFallback ? openStreetMapLicenseUrl : null)
             : InstitutionImageAttribution._safeAttributionUrl(
                 entry['licenseUrl']),
         copyrightUrl: isOpenStreetMap
@@ -403,11 +407,13 @@ class InstitutionDataSource {
     return List.unmodifiable(out);
   }
 
-  Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson({bool useLicenseFallback = true}) => {
         'id': id,
         'attributionLine': attributionLine,
         if (license != null) 'license': license,
-        if (effectiveLicenseUrl != null) 'licenseUrl': effectiveLicenseUrl,
+        if ((useLicenseFallback ? effectiveLicenseUrl : licenseUrl)
+            case final url?)
+          'licenseUrl': url,
         if (copyrightUrl != null) 'copyrightUrl': copyrightUrl,
         if (exportUrl != null) 'exportUrl': exportUrl,
         'sourceUrls': sourceUrls,
@@ -655,6 +661,10 @@ class Institution {
 
   /// Schema-backed logo (`institutions.logo_url`), raw reference.
   final String? logoUrl;
+
+  /// Only the institution manager's selected portrait. Editorial logos and
+  /// covers belong to separate slots and never stand in for this picture.
+  final String? avatarUrl;
   final InstitutionImageAttribution? coverAttribution;
   final InstitutionImageAttribution? logoAttribution;
   final InstitutionVisitorAccess? visitorAccess;
@@ -693,6 +703,7 @@ class Institution {
     required this.website,
     this.coverImageUrl,
     this.logoUrl,
+    this.avatarUrl,
     this.coverAttribution,
     this.logoAttribution,
     this.visitorAccess,
@@ -753,6 +764,7 @@ class Institution {
       website: json['website'],
       coverImageUrl: boundary.coverImageUrl,
       logoUrl: boundary.logoUrl,
+      avatarUrl: AvatarMedia.managerPicture(json),
       coverAttribution: _attribution(json['coverAttribution']),
       logoAttribution: _attribution(json['logoAttribution']),
       visitorAccess: InstitutionVisitorAccess.fromJson(json['visitorAccess']),
@@ -796,6 +808,7 @@ class Institution {
       'website': website,
       'coverImageUrl': coverImageUrl,
       'logoUrl': logoUrl,
+      if (avatarUrl != null) 'avatarUrl': avatarUrl,
       if (coverAttribution != null)
         'coverAttribution': coverAttribution!.toJson(),
       if (logoAttribution != null) 'logoAttribution': logoAttribution!.toJson(),
@@ -827,6 +840,7 @@ class Institution {
     String? website,
     String? coverImageUrl,
     String? logoUrl,
+    String? avatarUrl,
     InstitutionImageAttribution? coverAttribution,
     InstitutionImageAttribution? logoAttribution,
     InstitutionVisitorAccess? visitorAccess,
@@ -852,6 +866,7 @@ class Institution {
       website: website ?? this.website,
       coverImageUrl: coverImageUrl ?? this.coverImageUrl,
       logoUrl: logoUrl ?? this.logoUrl,
+      avatarUrl: avatarUrl ?? this.avatarUrl,
       coverAttribution: coverAttribution ?? this.coverAttribution,
       logoAttribution: logoAttribution ?? this.logoAttribution,
       visitorAccess: visitorAccess ?? this.visitorAccess,
@@ -896,7 +911,15 @@ class _InstitutionImageBoundary {
   const _InstitutionImageBoundary({this.coverImageUrl, this.logoUrl});
 
   static _InstitutionImageBoundary read(Map<String, dynamic> json) {
-    final legacy = json['imageUrls'];
+    // Modern responses compact nulls out of imageUrls. Once typed fields
+    // exist, the first legacy item could be the logo, never infer its slot.
+    final typed = const [
+      'coverImageUrl',
+      'cover_image_url',
+      'logoUrl',
+      'logo_url'
+    ].any(json.containsKey);
+    final legacy = typed ? null : json['imageUrls'];
     final legacyRefs = legacy is List
         ? legacy
             .whereType<String>()

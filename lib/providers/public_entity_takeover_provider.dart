@@ -161,6 +161,7 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
     Uri? entryUri,
     bool restoreDesktopShell = false,
   }) {
+    if (!AppConfig.allowsDestination(target)) return;
     _restoreDesktopShell = restoreDesktopShell;
     if (!AppConfig.isFeatureEnabled('publicFlutterTakeover')) {
       return;

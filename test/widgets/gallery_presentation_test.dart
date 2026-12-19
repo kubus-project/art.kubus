@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/gallery_presentation.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/detail/gallery_presentation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -37,6 +38,7 @@ void main() {
     required Size extent,
     required Brightness brightness,
     required Locale locale,
+    bool exhibition = false,
   }) async {
     tester.view.physicalSize = extent;
     tester.view.devicePixelRatio = 1;
@@ -51,9 +53,14 @@ void main() {
         home: Scaffold(
           body: SingleChildScrollView(
             child: GalleryHostScope(
-              type: GalleryHostType.profile,
+              type: exhibition
+                  ? GalleryHostType.exhibition
+                  : GalleryHostType.profile,
               hostId: host,
-              builder: (_) => const GalleryPanel(fallback: Text('Legacy work')),
+              builder: (_) => GalleryPanel(
+                exhibitionDetail: exhibition,
+                fallback: const Text('Legacy work'),
+              ),
             ),
           ),
         ),
@@ -146,6 +153,77 @@ void main() {
       expect(find.text('Legacy work'), findsNothing);
       expect(find.byType(GalleryCurateButton), findsNothing);
       expect(paths.where((path) => path.endsWith('/draft')), isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final width in [320.0, 390.0, 900.0]) {
+    testWidgets(
+        'exhibition wall at $width keeps the published order and media gate',
+        (tester) async {
+      final ids = [
+        for (var i = 0; i < 4; i++) 'aaaaaaaa-bbbb-4444-8111-00000000000$i'
+      ];
+      api.setHttpClient(MockClient((request) async {
+        if (request.url.path.endsWith('/gallery')) {
+          expect(request.url.path, '/api/exhibitions/$host/gallery');
+          return _json({
+            'success': true,
+            'data': {
+              'source': 'postgresql',
+              'publishedRevision': 3,
+              'layout': GalleryLayout(
+                mode: GalleryMode.wall,
+                artworkOrder: ids.reversed.toList(),
+                artworkSizes: const {},
+                leadArtworkId: null,
+                sectionOrder: const ['identity', 'program', 'artworks'],
+                hiddenSections: const [],
+              ).toJson(),
+              'items': [
+                for (final id in [...ids, denied]) {'type': 'artwork', 'id': id}
+              ],
+            }
+          });
+        }
+        final id = request.url.pathSegments.last;
+        expect(request.url.queryParameters['currentMedia'], 'true');
+        return _json({
+          'success': true,
+          'source': 'postgresql',
+          'mode': 'current-media',
+          'current': true,
+          'publicMediaAllowed': id != denied,
+          'data': {
+            'id': id,
+            'title': 'Work ${ids.indexOf(id)}',
+            'artist': 'Fixture',
+            'latitude': 46.0,
+            'longitude': 14.0
+          }
+        });
+      }));
+      await render(tester,
+          extent: Size(width, 900),
+          brightness: Brightness.light,
+          locale: const Locale('sl'),
+          exhibition: true);
+      expect(
+          tester.widget<KubusSquareTitle>(find.byType(KubusSquareTitle)).title,
+          'Dela');
+      expect(find.text('Work -1'), findsNothing);
+      expect(find.text('Legacy work'), findsNothing);
+      final offsets = [
+        for (final i in [3, 2, 1, 0]) tester.getTopLeft(find.text('Work $i'))
+      ];
+      expect(offsets[0].dx, lessThan(offsets[1].dx));
+      if (width >= 900) {
+        expect(offsets[2].dx, greaterThan(offsets[1].dx));
+        expect(offsets[3].dx, greaterThan(offsets[2].dx));
+      } else {
+        expect(offsets[2].dx, offsets[0].dx);
+        expect(offsets[2].dy, greaterThan(offsets[0].dy));
+      }
       expect(tester.takeException(), isNull);
     });
   }

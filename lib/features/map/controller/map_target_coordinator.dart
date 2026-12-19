@@ -307,41 +307,78 @@ class MapTargetCoordinator {
         if (_phase == MapTargetPhase.waitingForOverlay) return;
 
         _phase = MapTargetPhase.resolving;
-        var candidate = _resolve(intent, _loadedMarkers());
+        // A warm viewport can contain a sibling, an old position or a
+        // withdrawn pin. Artwork visits use only freshly read public pins.
+        final artworkId = intent.artworkId?.trim() ?? '';
+        var candidate =
+            artworkId.isEmpty ? _resolve(intent, _loadedMarkers()) : null;
         // A failed exact-marker lookup does not end the search: the artwork
         // relation and the coordinates may still resolve it. It is reported as
         // a transient failure only when nothing else does.
         var markerLookupFailed = false;
         if (candidate == null) {
           final fetched = <ArtMarker>[];
-          final markerId = intent.exactMarkerId?.trim() ?? '';
+          final markerId = intent.markerId;
+          var excludeHint = false;
           if (markerId.isNotEmpty) {
             final lookup = await _lookupMarker(markerId);
             if (!_isCurrent(intent, generation)) return;
             switch (lookup) {
               case PublicEntityFound<ArtMarker>(:final value):
-                fetched.add(value);
+                if (artworkId.isEmpty ||
+                    (value.id == markerId &&
+                        value.isPublic &&
+                        value.isActive &&
+                        _resolve(intent, [value]) != null)) {
+                  fetched.add(value);
+                } else {
+                  excludeHint = true;
+                }
               case PublicEntityTransientFailure<ArtMarker>():
                 markerLookupFailed = true;
               case PublicEntityNotFound<ArtMarker>():
-                break;
+                excludeHint = true;
             }
           }
 
-          final artworkId = intent.artworkId?.trim() ?? '';
-          if (artworkId.isNotEmpty) {
-            fetched.addAll(await _fetchMarkersByArtwork(artworkId));
+          // A verified exact marker already wins the artwork ranking. Avoid
+          // blocking its camera move on a second network request. A stale
+          // hint, invalid position or different relation still needs lookup.
+          if (artworkId.isNotEmpty && fetched.isEmpty) {
+            List<ArtMarker> related;
+            try {
+              related = await _fetchMarkersByArtwork(artworkId);
+            } catch (error) {
+              if (!_isCurrent(intent, generation)) return;
+              if (classifyPublicEntityLoadError<List<ArtMarker>>(error)
+                  is PublicEntityTransientFailure<List<ArtMarker>>) {
+                _finishTransientFailure(intent);
+                return;
+              }
+              related = const [];
+            }
             if (!_isCurrent(intent, generation)) return;
+            fetched.addAll(related.where((marker) =>
+                marker.isPublic &&
+                marker.isActive &&
+                marker.artworkId?.trim() == artworkId &&
+                (!excludeHint || marker.id != markerId)));
           }
 
-          if (fetched.isNotEmpty) {
-            _mergeMarkers(_dedupeValidMarkers(fetched));
+          final validated = _dedupeValidMarkers(fetched);
+          if (validated.isNotEmpty) {
+            _mergeMarkers(validated);
             if (!_isCurrent(intent, generation)) return;
           }
-          candidate = _resolve(intent, _loadedMarkers());
+          candidate = _resolve(
+            intent,
+            artworkId.isEmpty ? _loadedMarkers() : validated,
+          );
         }
 
-        if (candidate == null && intent.preferredPosition != null) {
+        if (candidate == null &&
+            artworkId.isEmpty &&
+            intent.preferredPosition != null) {
           await _loadMarkersAround(intent.preferredPosition!);
           if (!_isCurrent(intent, generation)) return;
           candidate = _resolve(intent, _loadedMarkers());

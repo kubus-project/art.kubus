@@ -1,6 +1,7 @@
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/screens/community/post_detail_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -55,15 +56,16 @@ void main() {
       );
       expect(renderErrors, isEmpty);
 
-      // The shell header owns the title and the Back control; the screen
-      // must not draw a second bar with the same title above it.
+      // The square screen title owns the heading; the shell keeps its Back
+      // control without repeating Post in plain toolbar text.
       expect(find.byType(AppBar), findsNothing);
-      expect(find.text('Post'), findsOneWidget);
-      expect(find.byIcon(Icons.arrow_back), findsOneWidget);
+      expect(find.text('Post'), findsNothing);
+      expect(find.bySemanticsLabel('Post'), findsOneWidget);
+      expect(find.byKey(const Key('page_back')), findsOneWidget);
     },
   );
 
-  testWidgets('a standalone post keeps its own bar (pane and bare pushes)',
+  testWidgets('a standalone phone post shows Back beside the author',
       (tester) async {
     final renderErrors = await _pump(
       tester,
@@ -72,8 +74,9 @@ void main() {
     );
     expect(renderErrors, isEmpty);
 
-    expect(find.byType(AppBar), findsOneWidget);
-    expect(find.text('Post'), findsOneWidget);
+    expect(find.byType(AppBar), findsNothing);
+    expect(find.byType(KubusSquareTitle), findsOneWidget);
+    expect(find.byTooltip('Back'), findsOneWidget);
     expect(find.byIcon(Icons.arrow_back), findsOneWidget);
   });
 }

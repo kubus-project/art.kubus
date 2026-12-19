@@ -1,3 +1,4 @@
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/locale_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
@@ -79,28 +80,32 @@ void main() {
           widget is Text && (widget.data ?? '').trim().toLowerCase() == 'or',
       description: 'localized "or" divider label',
     );
-    expect(orLabel, findsWidgets);
+    if (!AppConfig.enableWeb3) {
+      expect(orLabel, findsNothing);
+    } else {
+      expect(orLabel, findsWidgets);
 
-    final dividerRow = find.ancestor(
-      of: orLabel.first,
-      matching: find.byWidgetPredicate(
-        (widget) {
-          if (widget is! Row) return false;
-          final expandedCount = widget.children.whereType<Expanded>().length;
-          final hasPadding = widget.children.any((child) => child is Padding);
-          return expandedCount == 2 && hasPadding;
-        },
-        description: 'auth method divider row',
-      ),
-    );
-    expect(dividerRow, findsOneWidget);
+      final dividerRow = find.ancestor(
+        of: orLabel.first,
+        matching: find.byWidgetPredicate(
+          (widget) {
+            if (widget is! Row) return false;
+            final expandedCount = widget.children.whereType<Expanded>().length;
+            final hasPadding = widget.children.any((child) => child is Padding);
+            return expandedCount == 2 && hasPadding;
+          },
+          description: 'auth method divider row',
+        ),
+      );
+      expect(dividerRow, findsOneWidget);
 
-    final dividerRowRect = tester.getRect(dividerRow.first);
-    final dividerLabelRect = tester.getRect(orLabel.first);
-    expect(
-      (dividerLabelRect.center.dx - dividerRowRect.center.dx).abs(),
-      lessThanOrEqualTo(2.0),
-    );
+      final dividerRowRect = tester.getRect(dividerRow.first);
+      final dividerLabelRect = tester.getRect(orLabel.first);
+      expect(
+        (dividerLabelRect.center.dx - dividerRowRect.center.dx).abs(),
+        lessThanOrEqualTo(2.0),
+      );
+    }
 
     final desktopSplitRow = find.byWidgetPredicate(
       (widget) {

@@ -42,7 +42,9 @@ class ActivationCopy {
             ? l10n.activationGateLikePostTitle
             : l10n.activationGateLikeArtworkTitle;
       case PendingActionType.follow:
-        return l10n.activationGateFollowTitle;
+        return targetType == PendingActionTargetType.institution
+            ? l10n.activationGateFollowVenueTitle
+            : l10n.activationGateFollowTitle;
       case PendingActionType.comment:
         return l10n.activationGateCommentTitle;
       case PendingActionType.contribute:

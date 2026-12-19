@@ -189,10 +189,12 @@ void main() {
 
       List<String>? submitted;
       await controller.publish(
-        upload: (item) => uploadCommunityComposerMediaItemWith(
+        upload: (item, isCurrentSession) =>
+            uploadCommunityComposerMediaItemWith(
           item,
           uploadFile: uploader.call,
           postersEnabled: false,
+          isCurrentSession: isCurrentSession,
         ),
         submit: (urls) async {
           submitted = urls;
@@ -276,9 +278,11 @@ void main() {
 
       List<String>? submitted;
       await controller.publish(
-        upload: (item) => uploadCommunityComposerMediaItemWith(
+        upload: (item, isCurrentSession) =>
+            uploadCommunityComposerMediaItemWith(
           item,
           uploadFile: uploader.call,
+          isCurrentSession: isCurrentSession,
         ),
         submit: (urls) async {
           submitted = urls;
@@ -301,9 +305,11 @@ void main() {
 
       List<String>? submitted;
       await controller.publish(
-        upload: (item) => uploadCommunityComposerMediaItemWith(
+        upload: (item, isCurrentSession) =>
+            uploadCommunityComposerMediaItemWith(
           item,
           uploadFile: uploader.call,
+          isCurrentSession: isCurrentSession,
         ),
         submit: (urls) async {
           submitted = urls;

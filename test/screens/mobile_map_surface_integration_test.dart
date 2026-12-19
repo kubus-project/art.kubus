@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   late String source;
   late String controllerSource;
+  late String desktopSource;
 
   setUpAll(() {
     source = File('lib/screens/map_screen.dart')
@@ -14,26 +15,42 @@ void main() {
         File('lib/features/map/controller/kubus_map_controller.dart')
             .readAsStringSync()
             .replaceAll('\r\n', '\n');
+    desktopSource = File('lib/screens/desktop/desktop_map_screen.dart')
+        .readAsStringSync()
+        .replaceAll('\r\n', '\n');
+  });
+
+  test('desktop marker preview chooses side placement on its live anchor', () {
+    final overlay = desktopSource.substring(
+      desktopSource.indexOf('Widget _buildMarkerOverlayLayer('),
+      desktopSource.indexOf('Widget _buildMarkerOverlayPositionedCard('),
+    );
+    expect(overlay,
+        contains('anchorPreference: MapMarkerOverlayAnchorPreference.desktop'));
+    expect(
+        overlay, contains('anchorListenable: _selectedMarkerAnchorNotifier'));
+    expect(overlay, contains('KubusMarkerOverlayPlacementStrategy.centered'));
   });
 
   group('mobile map dominant-surface integration', () {
     test('projects filters and discovery directly from coordinator state', () {
+      // The former markerPreview exception let the strip hide the pin even
+      // while the card itself cleared the measured chrome rectangles.
+      expect(
+        source,
+        matches(RegExp(
+          r'final showDiscovery =\s*hasDiscovery &&\s*mapContextAllowsDiscoveryChrome\(activeSurface\);',
+        )),
+      );
       expect(source, isNot(contains('bool _filtersExpanded')));
       expect(source, isNot(contains('bool _isDiscoveryExpanded')));
       expect(
-        source,
-        contains(
-          '_mapUiStateCoordinator.value.contextSurface ==\n'
-          '              MapContextSurface.filters',
-        ),
-      );
-      expect(
-        source,
-        contains(
-          '_mapUiStateCoordinator.value.contextSurface ==\n'
-          '          MapContextSurface.discovery',
-        ),
-      );
+          source,
+          contains(
+              'final activeSurface = _mapUiStateCoordinator.value.contextSurface'));
+      expect(source, contains('activeSurface == MapContextSurface.filters'));
+      expect(source,
+          matches(RegExp(r'contextSurface ==\s*MapContextSurface.discovery')));
     });
 
     test('search results suspend and restore the dominant surface', () {
@@ -78,18 +95,23 @@ void main() {
         contains('KubusMarkerOverlayPlacementStrategy.anchored'),
       );
       final overlayStart = source.indexOf('Widget _buildMarkerOverlay(');
-      final rippleStart = source.indexOf(
-        'Widget _buildMarkerTapRipple()',
+      final cardStart = source.indexOf(
+        'Widget _buildAnchoredMarkerOverlay(',
         overlayStart,
       );
-      final overlaySource = source.substring(overlayStart, rippleStart);
+      final overlaySource = source.substring(overlayStart, cardStart);
+      expect(overlaySource, contains('MarkerSelectionDetail('));
+      expect(overlaySource, isNot(contains('toScreenLocation(')));
       expect(overlaySource, isNot(contains('bottomDocked')));
       expect(overlaySource, isNot(contains('compactMobile')));
       expect(overlaySource, contains('_selectedMarkerAnchorNotifier'));
       expect(overlaySource, contains('estimateCardHeight'));
+      expect(overlaySource,
+          contains('anchorPreference: MapMarkerOverlayAnchorPreference.phone'));
     });
 
-    test('composition is one-shot, lower-third, and walking isolated', () {
+    test('composition is one-shot and walking and follow retain the camera',
+        () {
       expect(
         controllerSource,
         contains(
@@ -102,7 +124,10 @@ void main() {
         contains('_lastCorrectedMarkerOverlayLayoutRevision'),
       );
       expect(controllerSource, contains('_markerCompositionInFlightToken'));
-      expect(source, contains('cameraReserved: _isWalkingFocusedMode'));
+      expect(source,
+          contains('cameraReserved: _isWalkingFocusedMode || _autoFollow'));
+      expect(controllerSource,
+          contains('anchorPreference: request.anchorPreference'));
       expect(
         controllerSource,
         contains('queueOverlayAnchorRefresh(force: true)'),
@@ -164,11 +189,13 @@ void main() {
         contains('MapContextSurface.nearby,\n'
             '        intent: MapSurfaceTransitionIntent.suspendCurrent'),
       );
+      expect(source, contains('await _moveNearbySheet(_nearbySheetMinExtent)'));
+      expect(source, contains('await _moveNearbySheet(target)'));
       expect(
-        source,
-        contains('_sheetController.animateTo(\n'
-            '          _nearbySheetMin'),
-      );
+          source,
+          matches(RegExp(
+              r'if \(motion.duration == Duration.zero\) \{\s*_sheetController.jumpTo\(extent\)')));
+      expect('_sheetController.animateTo('.allMatches(source), hasLength(1));
     });
 
     test('nearby minimum follows the measured natural header', () {
@@ -191,8 +218,7 @@ void main() {
       // The rail rebuilds on every Nearby extent change, and that change can
       // deactivate the search chrome in the same build pass. Its GlobalKey then
       // still resolves to a detached render object, and reading it throws
-      // ("Null check operator used on a null value" on web). Geometry must be
-      // captured post-frame and only read from fields in the builder.
+// The rail derives its height from available room without measuring peers.
       final builderStart = source.indexOf('Widget _buildPrimaryControls(');
       final builderEnd = source.indexOf(
         'void _scheduleNearbySheetGeometryMeasurement({',
@@ -201,24 +227,12 @@ void main() {
       expect(builderStart, greaterThanOrEqualTo(0));
       expect(builderEnd, greaterThan(builderStart));
       final builder = source.substring(builderStart, builderEnd);
-      expect(builder, contains('final railHeight = _measuredRailHeight;'));
+      expect(builder, contains('MapSearchRow.height(context)'));
       expect(builder, isNot(contains('_rectInMapViewport(')));
 
-      final measureStart =
-          source.indexOf('void _scheduleMobileRailMeasurement(');
-      final measureEnd =
-          source.indexOf('void _openMobileMapTools() {', measureStart);
-      expect(measureStart, greaterThanOrEqualTo(0));
-      expect(measureEnd, greaterThan(measureStart));
-      final measurement = source.substring(measureStart, measureEnd);
-      expect(
-        measurement,
-        contains('_measuredTopChromeBottom = math.max('),
-      );
-      expect(
-        measurement,
-        contains('_measuredRailHeight = railRect?.height ?? 0.0;'),
-      );
+      expect(builder, isNot(contains('findRenderObject')));
+      expect(builder, contains('valueListenable: _nearbySheetExtentNotifier'));
+      expect(builder, contains('SingleChildScrollView('));
     });
 
     test('create marker becomes dominant only after prerequisites', () {

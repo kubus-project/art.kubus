@@ -96,16 +96,6 @@ class Web3Provider extends ChangeNotifier {
     }
   }
 
-  void switchNetwork(String network) {
-    final walletProvider = _walletProvider;
-    if (walletProvider == null) {
-      _solanaService.switchNetwork(network);
-      notifyListeners();
-      return;
-    }
-    walletProvider.switchSolanaNetwork(network);
-  }
-
   Future<String> createWallet() async {
     final result = await _boundWalletProvider.createWallet();
     return result['address']!;

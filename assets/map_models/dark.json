@@ -1,0 +1,562 @@
+{
+  "artwork-far": {
+    "x": 0,
+    "y": 0
+  },
+  "artwork-1-mid": {
+    "x": 168,
+    "y": 0
+  },
+  "artwork-1-selected": {
+    "x": 336,
+    "y": 0,
+    "plane": [
+      18.47607,
+      10.66711,
+      0,
+      21.33421,
+      7.78709,
+      13.79921
+    ]
+  },
+  "artwork-1-close": {
+    "x": 504,
+    "y": 0,
+    "plane": [
+      18.47607,
+      10.66711,
+      0,
+      21.33421,
+      9.52393,
+      21.33289
+    ]
+  },
+  "artwork-sculpture-1-mid": {
+    "x": 672,
+    "y": 0
+  },
+  "artwork-sculpture-1-selected": {
+    "x": 840,
+    "y": 0
+  },
+  "artwork-installation-1-mid": {
+    "x": 1008,
+    "y": 0
+  },
+  "artwork-installation-1-selected": {
+    "x": 1176,
+    "y": 0
+  },
+  "artwork-mural-1-mid": {
+    "x": 0,
+    "y": 168
+  },
+  "artwork-mural-1-selected": {
+    "x": 168,
+    "y": 168,
+    "plane": [
+      29.35465,
+      16.94789,
+      0,
+      22.05048,
+      10.11441,
+      4.0128
+    ]
+  },
+  "artwork-mural-1-close": {
+    "x": 336,
+    "y": 168,
+    "plane": [
+      29.83421,
+      17.22476,
+      0,
+      22.41071,
+      11.55906,
+      13.06202
+    ]
+  },
+  "artwork-mosaic-1-mid": {
+    "x": 504,
+    "y": 168
+  },
+  "artwork-mosaic-1-selected": {
+    "x": 672,
+    "y": 168
+  },
+  "artwork-mosaic-2-mid": {
+    "x": 840,
+    "y": 168
+  },
+  "artwork-mosaic-2-selected": {
+    "x": 1008,
+    "y": 168
+  },
+  "artwork-mosaic-3-mid": {
+    "x": 1176,
+    "y": 168
+  },
+  "artwork-mosaic-3-selected": {
+    "x": 0,
+    "y": 336
+  },
+  "artwork-graffiti-1-mid": {
+    "x": 168,
+    "y": 336
+  },
+  "artwork-graffiti-1-selected": {
+    "x": 336,
+    "y": 336
+  },
+  "artwork-photography-1-mid": {
+    "x": 504,
+    "y": 336
+  },
+  "artwork-photography-1-selected": {
+    "x": 672,
+    "y": 336
+  },
+  "artwork-painting-1-mid": {
+    "x": 840,
+    "y": 336
+  },
+  "artwork-painting-1-selected": {
+    "x": 1008,
+    "y": 336,
+    "plane": [
+      16.41901,
+      9.47954,
+      -2.38383,
+      13.88788,
+      15.15726,
+      8.83227
+    ]
+  },
+  "artwork-painting-1-close": {
+    "x": 1176,
+    "y": 336,
+    "plane": [
+      16.41901,
+      9.47954,
+      -2.38383,
+      13.88788,
+      16.37706,
+      14.9187
+    ]
+  },
+  "artwork-painting-2-mid": {
+    "x": 0,
+    "y": 504
+  },
+  "artwork-painting-2-selected": {
+    "x": 168,
+    "y": 504,
+    "plane": [
+      20.53906,
+      11.85821,
+      -8.0724,
+      22.58615,
+      18.47673,
+      7.11119
+    ]
+  },
+  "artwork-painting-2-close": {
+    "x": 336,
+    "y": 504,
+    "plane": [
+      20.53906,
+      11.85821,
+      -8.0724,
+      22.58614,
+      19.85865,
+      14.13951
+    ]
+  },
+  "artwork-painting-3-mid": {
+    "x": 504,
+    "y": 504
+  },
+  "artwork-painting-3-selected": {
+    "x": 672,
+    "y": 504
+  },
+  "streetArt-far": {
+    "x": 840,
+    "y": 504
+  },
+  "streetArt-1-mid": {
+    "x": 1008,
+    "y": 504
+  },
+  "streetArt-1-selected": {
+    "x": 1176,
+    "y": 504,
+    "plane": [
+      29.1153,
+      16.80976,
+      0,
+      22.74262,
+      9.30768,
+      6.69766
+    ]
+  },
+  "streetArt-1-close": {
+    "x": 0,
+    "y": 672,
+    "plane": [
+      29.1153,
+      16.80976,
+      0,
+      22.74262,
+      11.04453,
+      13.60814
+    ]
+  },
+  "streetArt-sculpture-1-mid": {
+    "x": 168,
+    "y": 672
+  },
+  "streetArt-sculpture-1-selected": {
+    "x": 336,
+    "y": 672
+  },
+  "streetArt-installation-1-mid": {
+    "x": 504,
+    "y": 672
+  },
+  "streetArt-installation-1-selected": {
+    "x": 672,
+    "y": 672
+  },
+  "streetArt-mural-1-mid": {
+    "x": 840,
+    "y": 672
+  },
+  "streetArt-mural-1-selected": {
+    "x": 1008,
+    "y": 672,
+    "plane": [
+      29.35465,
+      16.94789,
+      0,
+      22.05048,
+      10.11441,
+      4.0128
+    ]
+  },
+  "streetArt-mural-1-close": {
+    "x": 1176,
+    "y": 672,
+    "plane": [
+      29.83421,
+      17.22476,
+      0,
+      22.41071,
+      11.55906,
+      13.06202
+    ]
+  },
+  "streetArt-mosaic-1-mid": {
+    "x": 0,
+    "y": 840
+  },
+  "streetArt-mosaic-1-selected": {
+    "x": 168,
+    "y": 840
+  },
+  "streetArt-mosaic-2-mid": {
+    "x": 336,
+    "y": 840
+  },
+  "streetArt-mosaic-2-selected": {
+    "x": 504,
+    "y": 840
+  },
+  "streetArt-mosaic-3-mid": {
+    "x": 672,
+    "y": 840
+  },
+  "streetArt-mosaic-3-selected": {
+    "x": 840,
+    "y": 840
+  },
+  "streetArt-graffiti-1-mid": {
+    "x": 1008,
+    "y": 840
+  },
+  "streetArt-graffiti-1-selected": {
+    "x": 1176,
+    "y": 840
+  },
+  "streetArt-photography-1-mid": {
+    "x": 0,
+    "y": 1008
+  },
+  "streetArt-photography-1-selected": {
+    "x": 168,
+    "y": 1008
+  },
+  "streetArt-painting-1-mid": {
+    "x": 336,
+    "y": 1008
+  },
+  "streetArt-painting-1-selected": {
+    "x": 504,
+    "y": 1008,
+    "plane": [
+      16.41901,
+      9.47954,
+      -2.38383,
+      13.88788,
+      15.15726,
+      8.83227
+    ]
+  },
+  "streetArt-painting-1-close": {
+    "x": 672,
+    "y": 1008,
+    "plane": [
+      16.41901,
+      9.47954,
+      -2.38383,
+      13.88788,
+      16.37706,
+      14.9187
+    ]
+  },
+  "streetArt-painting-2-mid": {
+    "x": 840,
+    "y": 1008
+  },
+  "streetArt-painting-2-selected": {
+    "x": 1008,
+    "y": 1008,
+    "plane": [
+      20.53906,
+      11.85821,
+      -8.0724,
+      22.58615,
+      18.47673,
+      7.11119
+    ]
+  },
+  "streetArt-painting-2-close": {
+    "x": 1176,
+    "y": 1008,
+    "plane": [
+      20.53906,
+      11.85821,
+      -8.0724,
+      22.58614,
+      19.85865,
+      14.13951
+    ]
+  },
+  "streetArt-painting-3-mid": {
+    "x": 0,
+    "y": 1176
+  },
+  "streetArt-painting-3-selected": {
+    "x": 168,
+    "y": 1176
+  },
+  "institution-far": {
+    "x": 336,
+    "y": 1176
+  },
+  "institution-1-mid": {
+    "x": 504,
+    "y": 1176
+  },
+  "institution-1-selected": {
+    "x": 672,
+    "y": 1176
+  },
+  "institution-2-mid": {
+    "x": 840,
+    "y": 1176
+  },
+  "institution-2-selected": {
+    "x": 1008,
+    "y": 1176
+  },
+  "institution-3-mid": {
+    "x": 1176,
+    "y": 1176
+  },
+  "institution-3-selected": {
+    "x": 0,
+    "y": 1344
+  },
+  "museum-1-mid": {
+    "x": 168,
+    "y": 1344
+  },
+  "museum-1-selected": {
+    "x": 336,
+    "y": 1344
+  },
+  "gallery-1-mid": {
+    "x": 504,
+    "y": 1344
+  },
+  "gallery-1-selected": {
+    "x": 672,
+    "y": 1344
+  },
+  "artsCentre-1-mid": {
+    "x": 840,
+    "y": 1344
+  },
+  "artsCentre-1-selected": {
+    "x": 1008,
+    "y": 1344
+  },
+  "artsCentre-2-mid": {
+    "x": 1176,
+    "y": 1344
+  },
+  "artsCentre-2-selected": {
+    "x": 0,
+    "y": 1512
+  },
+  "artsCentre-3-mid": {
+    "x": 168,
+    "y": 1512
+  },
+  "artsCentre-3-selected": {
+    "x": 336,
+    "y": 1512,
+    "plane": [
+      13.53461,
+      -7.81421,
+      0,
+      19.4693,
+      32.80309,
+      23.20982
+    ]
+  },
+  "artsCentre-3-close": {
+    "x": 504,
+    "y": 1512,
+    "plane": [
+      13.53461,
+      -7.81421,
+      0,
+      19.4693,
+      34.19376,
+      29.35112
+    ]
+  },
+  "event-far": {
+    "x": 672,
+    "y": 1512
+  },
+  "event-1-mid": {
+    "x": 840,
+    "y": 1512
+  },
+  "event-1-selected": {
+    "x": 1008,
+    "y": 1512
+  },
+  "exhibition-far": {
+    "x": 1176,
+    "y": 1512
+  },
+  "exhibition-1-mid": {
+    "x": 0,
+    "y": 1680
+  },
+  "exhibition-1-selected": {
+    "x": 168,
+    "y": 1680,
+    "plane": [
+      21.19659,
+      12.23785,
+      0,
+      16.68797,
+      24.2666,
+      7.92576
+    ]
+  },
+  "exhibition-1-close": {
+    "x": 336,
+    "y": 1680,
+    "plane": [
+      21.19658,
+      12.23785,
+      0,
+      16.68797,
+      25.9354,
+      13.2459
+    ]
+  },
+  "residency-far": {
+    "x": 504,
+    "y": 1680
+  },
+  "residency-1-mid": {
+    "x": 672,
+    "y": 1680
+  },
+  "residency-1-selected": {
+    "x": 840,
+    "y": 1680,
+    "plane": [
+      14.4956,
+      -8.36905,
+      0,
+      13.99414,
+      26.44063,
+      31.97102
+    ]
+  },
+  "residency-1-close": {
+    "x": 1008,
+    "y": 1680,
+    "plane": [
+      14.4956,
+      -8.36905,
+      0,
+      13.99414,
+      27.8812,
+      39.34007
+    ]
+  },
+  "drop-far": {
+    "x": 1176,
+    "y": 1680
+  },
+  "drop-1-mid": {
+    "x": 0,
+    "y": 1848
+  },
+  "drop-1-selected": {
+    "x": 168,
+    "y": 1848
+  },
+  "experience-far": {
+    "x": 336,
+    "y": 1848
+  },
+  "experience-1-mid": {
+    "x": 504,
+    "y": 1848
+  },
+  "experience-1-selected": {
+    "x": 672,
+    "y": 1848
+  },
+  "other-far": {
+    "x": 840,
+    "y": 1848
+  },
+  "other-1-mid": {
+    "x": 1008,
+    "y": 1848
+  },
+  "other-1-selected": {
+    "x": 1176,
+    "y": 1848
+  }
+}

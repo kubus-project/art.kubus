@@ -3,7 +3,8 @@ import 'dart:io';
 import 'package:art_kubus/features/map/navigation/walking_navigation_models.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/artwork.dart';
-import 'package:art_kubus/screens/desktop/desktop_map_screen.dart';
+import 'package:art_kubus/providers/map_deep_link_provider.dart';
+import 'package:provider/provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/utils/artwork_location_actions.dart';
 import 'package:art_kubus/utils/map_navigation.dart';
@@ -92,7 +93,6 @@ void main() {
         String? openedMarkerId;
         String? openedArtworkId;
         String? openedLabel;
-        bool? preservedDesktopBackStack;
 
         await tester.pumpWidget(
           MaterialApp(
@@ -112,7 +112,6 @@ void main() {
                       initialSubjectId,
                       initialSubjectType,
                       initialTargetLabel,
-                      preserveDesktopBackStack = false,
                     }) {
                       openedCenter = center;
                       openedZoom = zoom;
@@ -120,7 +119,6 @@ void main() {
                       openedMarkerId = initialMarkerId;
                       openedArtworkId = initialArtworkId;
                       openedLabel = initialTargetLabel;
-                      preservedDesktopBackStack = preserveDesktopBackStack;
                     },
                   );
                 },
@@ -138,7 +136,6 @@ void main() {
         expect(openedArtworkId, 'artwork-1');
         expect(openedMarkerId, 'marker-hint');
         expect(openedLabel, 'Črna mačka / 100%');
-        expect(preservedDesktopBackStack, isTrue);
       },
     );
 
@@ -268,51 +265,56 @@ void main() {
   });
 
   testWidgets(
-    'MapNavigation preserves the desktop detail stack for location actions',
+    'MapNavigation activates the main desktop map without adding another page',
     (tester) async {
       var navigateCalls = 0;
       Widget? pushedScreen;
+      final requests = MapDeepLinkProvider();
+      addTearDown(requests.dispose);
 
       await tester.pumpWidget(
-        MaterialApp(
-          locale: const Locale('en'),
-          supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          home: MediaQuery(
-            data: const MediaQueryData(size: Size(1280, 800)),
-            child: DesktopShellScope(
-              pushScreen: (screen) => pushedScreen = screen,
-              popScreen: () {},
-              navigateToRoute: (_) => navigateCalls += 1,
-              openNotifications: () {},
-              openFunctionsPanel: (_, {content}) {},
-              setFunctionsPanelContent: (_) {},
-              closeFunctionsPanel: () {},
-              canPop: true,
-              child: Builder(
-                builder: (context) => TextButton(
-                  onPressed: () => MapNavigation.open(
-                    context,
-                    center: const LatLng(46, 14),
-                    initialArtworkId: 'artwork-1',
-                    preserveDesktopBackStack: true,
+        ChangeNotifierProvider.value(
+            value: requests,
+            child: MaterialApp(
+              locale: const Locale('en'),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              home: MediaQuery(
+                data: const MediaQueryData(size: Size(1280, 800)),
+                child: DesktopShellScope(
+                  pushScreen: (screen) => pushedScreen = screen,
+                  popScreen: () {},
+                  navigateToRoute: (route) {
+                    expect(route, '/explore');
+                    navigateCalls++;
+                  },
+                  openNotifications: () {},
+                  openFunctionsPanel: (_, {content}) {},
+                  setFunctionsPanelContent: (_) {},
+                  closeFunctionsPanel: () {},
+                  canPop: true,
+                  child: Builder(
+                    builder: (context) => TextButton(
+                      onPressed: () => MapNavigation.open(
+                        context,
+                        center: const LatLng(46, 14),
+                        initialArtworkId: 'artwork-1',
+                      ),
+                      child: const Text('Open map'),
+                    ),
                   ),
-                  child: const Text('Open map'),
                 ),
               ),
-            ),
-          ),
-        ),
+            )),
       );
 
       await tester.tap(find.text('Open map'));
       await tester.pump();
 
-      expect(navigateCalls, 0);
-      expect(pushedScreen, isA<DesktopSubScreen>());
-      final mapScreen = (pushedScreen! as DesktopSubScreen).child;
-      expect(mapScreen, isA<DesktopMapScreen>());
-      expect((mapScreen as DesktopMapScreen).initialArtworkId, 'artwork-1');
+      expect(navigateCalls, 1);
+      expect(pushedScreen, isNull);
+      expect(requests.takeShellRequest()!.target.artworkId, 'artwork-1');
+      expect(requests.takeShellRequest(), isNull);
     },
   );
 

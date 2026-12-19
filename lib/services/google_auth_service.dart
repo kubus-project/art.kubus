@@ -37,6 +37,14 @@ class GoogleAuthService {
   factory GoogleAuthService() => _instance;
 
   bool _initialized = false;
+  Future<GoogleAuthResult?> Function()? _signInOverrideForTesting;
+
+  @visibleForTesting
+  void setSignInOverrideForTesting(
+    Future<GoogleAuthResult?> Function()? override,
+  ) {
+    _signInOverrideForTesting = override;
+  }
 
   static const List<String> _webServerAuthScopes = <String>[
     'openid',
@@ -146,6 +154,9 @@ class GoogleAuthService {
     if (!AppConfig.enableGoogleAuth) {
       throw Exception('Google sign-in is disabled by feature flag.');
     }
+
+    final signInOverride = _signInOverrideForTesting;
+    if (signInOverride != null) return signInOverride();
 
     final configurationError = configurationIssue();
     if (configurationError != null) {

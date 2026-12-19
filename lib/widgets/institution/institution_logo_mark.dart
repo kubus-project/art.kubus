@@ -18,11 +18,13 @@ class InstitutionLogoMark extends StatelessWidget {
     required this.imageUrl,
     required this.size,
     required this.semanticLabel,
+    this.fallback,
   });
 
   final String imageUrl;
   final double size;
   final String semanticLabel;
+  final Widget? fallback;
 
   @override
   Widget build(BuildContext context) {
@@ -30,7 +32,7 @@ class InstitutionLogoMark extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final padding = size * 0.14;
     return SizedBox(
-      key: const ValueKey<String>('institution-profile-image'),
+      key: const ValueKey<String>('institution-logo-mark'),
       width: size,
       height: size,
       child: DecoratedBox(
@@ -49,8 +51,10 @@ class InstitutionLogoMark extends StatelessWidget {
             filterQuality: FilterQuality.medium,
             skipRecentlyFailed: true,
             semanticLabel: semanticLabel,
-            placeholderBuilder: (context) => const SizedBox.shrink(),
-            errorBuilder: (context, _, __) => const SizedBox.shrink(),
+            placeholderBuilder: (context) =>
+                fallback ?? const SizedBox.shrink(),
+            errorBuilder: (context, _, __) =>
+                fallback ?? const SizedBox.shrink(),
           ),
         ),
       ),

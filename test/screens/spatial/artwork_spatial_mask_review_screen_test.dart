@@ -13,7 +13,6 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:image/image.dart' as img;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/account_session_fixture.dart';
@@ -52,15 +51,6 @@ Map<String, dynamic> _region(int index, String kind) => {
       'box': [0.1, 0.2, 0.5, 0.6]
     };
 
-/// The covered picture and its original as the backend serves them. They differ
-/// in pixel size on purpose: the original is at most 320 pixels on its long side.
-final Uint8List _coveredPicture =
-    Uint8List.fromList(img.encodeJpg(img.Image(width: 1024, height: 768)));
-final Uint8List _originalPicture =
-    Uint8List.fromList(img.encodeJpg(img.Image(width: 320, height: 240)));
-
-const _softLine = 'The original is shown at low resolution on purpose.';
-
 /// Screen rectangles of one detail view: the frame, the picture fitted into it,
 /// and the outline of area 1.
 typedef _Layout = ({Rect frame, Rect picture, Rect outline});
@@ -76,7 +66,6 @@ Map<String, dynamic> _image(
       'height': height,
       'regions': regions,
       'thumbUrl': '$_base/images/thumb/$name',
-      if (regions.isNotEmpty) 'originalUrl': '$_base/images/original/$name',
     };
 
 /// The pictures as the artist's read gives them: each address names the set it
@@ -88,8 +77,6 @@ List<Map<String, dynamic>> _pictures(
         {
           ...image,
           if (digest != null) 'thumbUrl': '${image['thumbUrl']}?set=$digest',
-          if (digest != null && image['originalUrl'] != null)
-            'originalUrl': '${image['originalUrl']}?set=$digest',
         },
     ];
 
@@ -314,21 +301,11 @@ void main() {
     await finishRoute(tester);
   }
 
-  // The detail picture of [name] in one of its two views.
-  Finder detailPicture(String name, {required bool original}) =>
-      find.byKey(ValueKey('detail-$name-$original'));
+  Finder detailPicture(String name) => find.byKey(ValueKey('detail-$name'));
 
-  FilterQuality filterOf(WidgetTester tester, String name,
-          {required bool original}) =>
-      tester
-          .widget<Image>(find.descendant(
-              of: detailPicture(name, original: original),
-              matching: find.byType(Image)))
-          .filterQuality;
-
-  // Where the frame, the picture in it and the outline of area 1 are on screen.
-  _Layout layoutOf(WidgetTester tester, String name, {required bool original}) {
-    final picture = detailPicture(name, original: original);
+  // Where the frame, the covered picture and the outline of area 1 are on screen.
+  _Layout layoutOf(WidgetTester tester, String name) {
+    final picture = detailPicture(name);
     final frame =
         find.ancestor(of: picture, matching: find.byType(AspectRatio)).first;
     final outline = find.descendant(
@@ -393,11 +370,14 @@ void main() {
 
   testWidgets('shows the owner notice at the top in English', (tester) async {
     await mount(tester);
-    expect(
-        find.text(
-            'A face stays covered unless the person shown gives permission to uncover it.'),
+    expect(find.text('Covered areas stay covered during processing.'),
         findsOneWidget);
     expect(find.text('Original'), findsNothing);
+    await openImage(tester, 'photo_00002');
+    expect(find.text('Cover this area'), findsOneWidget);
+    expect(find.text('Not a face: part of the artwork'), findsNothing);
+    expect(find.text('This person gave permission'), findsNothing);
+    expect(find.byType(TextFormField), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -435,34 +415,7 @@ void main() {
         findsOneWidget);
 
     await openImage(tester, 'photo_00002');
-    await tester.tap(find.text('Not a face: part of the artwork'));
-    await tester.pump();
-    await tester.pageBack();
-    await finishRoute(tester);
-    expect(sendButton(tester).onPressed, isNotNull);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
-
-  testWidgets(
-      'a permission choice is not complete until its attestation is ticked',
-      (tester) async {
-    await mount(tester);
-    await tickNotice(tester);
-    await openImage(tester, 'photo_00002');
-    await tester.tap(find.text('This person gave permission'));
-    await tester.pump();
-    expect(
-        find.text(
-            'I confirm that the person whose face it is gave permission.'),
-        findsOneWidget);
-    await tester.pageBack();
-    await finishRoute(tester);
-    expect(sendButton(tester).onPressed, isNull,
-        reason: 'the permission is not attested yet');
-
-    await openImage(tester, 'photo_00002');
-    await tester.tap(find
-        .text('I confirm that the person whose face it is gave permission.'));
+    await tester.tap(find.text('Cover this area'));
     await tester.pump();
     await tester.pageBack();
     await finishRoute(tester);
@@ -475,12 +428,8 @@ void main() {
     await mount(tester);
     await tickNotice(tester);
     await openImage(tester, 'photo_00002');
-    await tester.tap(find.text('This person gave permission'));
+    await tester.tap(find.text('Cover this area'));
     await tester.pump();
-    await tester.tap(find
-        .text('I confirm that the person whose face it is gave permission.'));
-    await tester.pump();
-    await tester.enterText(find.byType(TextFormField), '  the artist herself ');
     await tester.pump();
     await tester.pageBack();
     await finishRoute(tester);
@@ -502,31 +451,12 @@ void main() {
         'photo_00002': {
           'exclude': false,
           'regions': {
-            '0': {
-              'action': 'show',
-              'reason': 'consent',
-              'consentAttested': true,
-              'note': 'the artist herself',
-            },
+            '0': {'action': 'mask'},
           },
         },
       },
     });
     expect(find.byType(ArtworkSpatialMaskReviewScreen), findsNothing);
-  });
-
-  testWidgets('a not-a-face choice sends the show reason with no attestation',
-      (tester) async {
-    await mount(tester);
-    await tickNotice(tester);
-    await openImage(tester, 'photo_00002');
-    await tester.tap(find.text('Not a face: part of the artwork'));
-    await tester.pump();
-    await tester.pageBack();
-    await finishRoute(tester);
-    await confirmSend(tester);
-    final regions = (posted!['images'] as Map)['photo_00002']['regions'] as Map;
-    expect(regions['0'], {'action': 'show', 'reason': 'not_a_face'});
   });
 
   testWidgets('leaving a photo out needs no decision for its flagged area',
@@ -552,7 +482,7 @@ void main() {
     await mount(tester);
     await tickNotice(tester);
     await openImage(tester, 'photo_00002');
-    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.tap(find.text('Cover this area'));
     await tester.pump();
     await tester.pageBack();
     await finishRoute(tester);
@@ -611,7 +541,7 @@ void main() {
       (tester) async {
     await mount(tester);
     await openImage(tester, 'photo_00002');
-    expect(find.text('Choose what happens to this area.'), findsOneWidget);
+    expect(find.text('Cover this area to continue.'), findsOneWidget);
     expect(find.text('Area 1: Needs a decision'), findsOneWidget);
 
     await tester.tap(find.text('Leave this photo out'));
@@ -624,101 +554,40 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('the original view exists only for images that have areas',
-      (tester) async {
-    await mount(tester);
-    await openImage(tester, 'photo_00001');
-    expect(find.text('Original'), findsNothing);
-    expect(find.text('No covered areas in this image.'), findsOneWidget);
-    await tester.pageBack();
-    await finishRoute(tester);
-
-    await openImage(tester, 'photo_00000');
-    expect(find.text('Original'), findsOneWidget);
-    expect(find.text('Covered'), findsOneWidget);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
-
-  // A 1024 by 768 picture with one masked area; its original is 320 by 240.
+  // A 1024 by 768 covered thumbnail with one masked area.
   Future<void> mountLargeImage(WidgetTester tester) => mount(
         tester,
         set: _set(images: [
           _image('photo_00000', 'IMG_1.jpg', [_region(0, 'masked')],
               width: 1024, height: 768),
         ]),
-        imageBytes: (kind) =>
-            kind == 'original' ? _originalPicture : _coveredPicture,
       );
 
-  testWidgets(
-      'the original is scaled with medium filtering or better, and only its view says it is soft',
+  testWidgets('detail shows only the covered thumb and aligned mask',
       (tester) async {
     await mountLargeImage(tester);
     await openImage(tester, 'photo_00000');
-    expect(find.text(_softLine), findsNothing);
-    expect(filterOf(tester, 'photo_00000', original: false).index,
-        greaterThanOrEqualTo(FilterQuality.medium.index));
-
-    await tester.tap(find.text('Original'));
-    await tester.pump();
-    await settle(tester);
-    expect(find.text(_softLine), findsOneWidget);
-    expect(find.text('Original'), findsOneWidget);
+    expect(find.text('Original'), findsNothing);
+    expect(find.text('Covered'), findsNothing);
+    final layout = layoutOf(tester, 'photo_00000');
+    expect(layout.picture.left, closeTo(layout.frame.left, 0.5));
+    expect(layout.picture.top, closeTo(layout.frame.top, 0.5));
+    expect(layout.picture.width, closeTo(layout.frame.width, 0.5));
+    expect(layout.picture.height, closeTo(layout.frame.height, 0.5));
+    expect(layout.outline.left,
+        closeTo(layout.frame.left + 0.1 * layout.frame.width, 0.5));
+    expect(layout.outline.top,
+        closeTo(layout.frame.top + 0.2 * layout.frame.height, 0.5));
+    expect(layout.outline.width, closeTo(0.4 * layout.frame.width, 0.5));
+    expect(layout.outline.height, closeTo(0.4 * layout.frame.height, 0.5));
+    final pictures = requests
+        .where((request) => request.url.path.startsWith('$_base/images/'));
+    expect(pictures, isNotEmpty);
     expect(
-      find.text(
-          'A face stays covered unless the person shown gives permission to uncover it.'),
-      findsNothing,
-    );
-    expect(filterOf(tester, 'photo_00000', original: true).index,
-        greaterThanOrEqualTo(FilterQuality.medium.index));
-
-    await tester.tap(find.text('Covered'));
-    await tester.pump();
-    await settle(tester);
-    expect(find.text(_softLine), findsNothing);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
-
-  testWidgets(
-      'the outlines sit on the same part of the picture in both views, though the pictures differ in pixel size',
-      (tester) async {
-    // The two pictures really do differ in pixel size, so the test proves
-    // something: the frame is the manifest's, not the picture's.
-    expect(img.decodeJpg(_coveredPicture)!.width, 1024);
-    expect(img.decodeJpg(_originalPicture)!.width, 320);
-
-    await mountLargeImage(tester);
-    await openImage(tester, 'photo_00000');
-    final covered = layoutOf(tester, 'photo_00000', original: false);
-
-    await tester.tap(find.text('Original'));
-    await tester.pump();
-    await settle(tester);
-    final original = layoutOf(tester, 'photo_00000', original: true);
-
-    for (final layout in [covered, original]) {
-      // The picture fills the frame, and the outline is the region's fraction
-      // of that frame: 0.1 to 0.5 across, 0.2 to 0.6 down.
-      expect(layout.picture.left, closeTo(layout.frame.left, 0.5));
-      expect(layout.picture.top, closeTo(layout.frame.top, 0.5));
-      expect(layout.picture.width, closeTo(layout.frame.width, 0.5));
-      expect(layout.picture.height, closeTo(layout.frame.height, 0.5));
-      expect(layout.outline.left,
-          closeTo(layout.frame.left + 0.1 * layout.frame.width, 0.5));
-      expect(layout.outline.top,
-          closeTo(layout.frame.top + 0.2 * layout.frame.height, 0.5));
-      expect(layout.outline.width, closeTo(0.4 * layout.frame.width, 0.5));
-      expect(layout.outline.height, closeTo(0.4 * layout.frame.height, 0.5));
-    }
-    // Both views use one frame, on the same place on screen.
-    expect(original.frame.left, closeTo(covered.frame.left, 0.5));
-    expect(original.frame.top, closeTo(covered.frame.top, 0.5));
-    expect(original.frame.width, closeTo(covered.frame.width, 0.5));
-    expect(original.frame.height, closeTo(covered.frame.height, 0.5));
-    expect(original.outline.left, closeTo(covered.outline.left, 0.5));
-    expect(original.outline.top, closeTo(covered.outline.top, 0.5));
-    expect(original.outline.width, closeTo(covered.outline.width, 0.5));
-    expect(original.outline.height, closeTo(covered.outline.height, 0.5));
+        pictures.every((request) =>
+            request.url.pathSegments[request.url.pathSegments.length - 2] ==
+            'thumb'),
+        isTrue);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -768,7 +637,7 @@ void main() {
     await mount(tester, set: _set(notice: 'mask-review-notice/2'));
     expect(
         find.text(
-            'This review uses a notice that this version of the app does not show. Update the app to decide.'),
+            'This review uses a notice this app cannot follow. Update the app to decide.'),
         findsOneWidget);
     expect(find.widgetWithText(FilledButton, 'Send decisions'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -793,7 +662,7 @@ void main() {
     await mount(tester);
     await tickNotice(tester);
     await openImage(tester, 'photo_00002');
-    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.tap(find.text('Cover this area'));
     await tester.pump();
     await tester.pageBack();
     await finishRoute(tester);
@@ -822,7 +691,7 @@ void main() {
     await mount(tester);
     await tickNotice(tester);
     await openImage(tester, 'photo_00002');
-    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.tap(find.text('Cover this area'));
     await tester.pump();
     await tester.pageBack();
     await finishRoute(tester);
@@ -847,7 +716,7 @@ void main() {
     await mount(tester);
     await tickNotice(tester);
     await openImage(tester, 'photo_00002');
-    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.tap(find.text('Cover this area'));
     await tester.pump();
     await tester.pageBack();
     await finishRoute(tester);
@@ -887,7 +756,7 @@ void main() {
     await mount(tester);
     await tickNotice(tester);
     await openImage(tester, 'photo_00002');
-    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.tap(find.text('Cover this area'));
     await tester.pump();
     await tester.pageBack();
     await finishRoute(tester);
@@ -925,7 +794,7 @@ void main() {
     await mount(tester);
     await tickNotice(tester);
     await openImage(tester, 'photo_00002');
-    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.tap(find.text('Cover this area'));
     await tester.pump();
     await tester.pageBack();
     await finishRoute(tester);
@@ -959,7 +828,7 @@ void main() {
     await mount(tester);
     await tickNotice(tester);
     await openImage(tester, 'photo_00002');
-    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.tap(find.text('Cover this area'));
     await tester.pump();
     await tester.pageBack();
     await finishRoute(tester);
@@ -1012,33 +881,6 @@ void main() {
             r.url.queryParameters['set'] == _digestB),
         isNotEmpty,
         reason: 'the new set\'s pictures were asked for after the reread');
-    expect(find.text(_choicesCleared), findsOneWidget);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
-
-  // The detail view of an image shows decisions of the set it was opened on. If
-  // the Node replaces the set while it is open, the picture is refused, so the
-  // detail view closes with the decisions it shows, and the review is read again.
-  testWidgets(
-      'a picture refused for a replaced set closes the open detail view and reads the review again',
-      (tester) async {
-    laterSet = _set(manifestSha256: _digestB);
-    await mount(tester);
-    await openImage(tester, 'photo_00000');
-    expect(detailPicture('photo_00000', original: false), findsOneWidget);
-    // The Node replaces the set while the artist has the image open.
-    imageSetNow = _digestB;
-    await tester.tap(find.text('Original'));
-    await tester.pump();
-    await finishRoute(tester);
-
-    expect(detailPicture('photo_00000', original: true), findsNothing,
-        reason: 'the detail view with the dropped decisions is closed');
-    expect(
-        requests.where((r) => r.method == 'GET' && r.url.path == _base).length,
-        2,
-        reason: 'the set is read again after the refusal');
-    expect(find.byKey(const ValueKey('mask-tile-photo_00000')), findsOneWidget);
     expect(find.text(_choicesCleared), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -1229,7 +1071,7 @@ void main() {
     await mount(tester);
     await tickNotice(tester);
     await openImage(tester, 'photo_00002');
-    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.tap(find.text('Cover this area'));
     await tester.pump();
     await tester.pageBack();
     await finishRoute(tester);
@@ -1314,7 +1156,7 @@ void main() {
     await mount(tester);
     await tickNotice(tester);
     await openImage(tester, 'photo_00002');
-    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.tap(find.text('Cover this area'));
     await tester.pump();
     await tester.pageBack();
     await finishRoute(tester);
@@ -1335,9 +1177,7 @@ void main() {
   testWidgets('the Slovenian notice and actions are translated',
       (tester) async {
     await mount(tester, locale: 'sl');
-    expect(
-        find.text(
-            'Obraz ostane zakrit, dokler oseba na posnetku ne dovoli, da ga odkrijemo.'),
+    expect(find.text('Zakrita območja med obdelavo ostanejo zakrita.'),
         findsOneWidget);
     expect(find.text('Pošlji odločitve'), findsOneWidget);
     expect(find.text('Preveri zakrita območja'), findsOneWidget);
@@ -1411,7 +1251,7 @@ void main() {
     await mount(tester);
     await tickNotice(tester);
     await openImage(tester, 'photo_00002');
-    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.tap(find.text('Cover this area'));
     await tester.pump();
     await tester.pageBack();
     await finishRoute(tester);
@@ -1449,7 +1289,7 @@ void main() {
         reason: 'the review is still on screen after the refresh');
     await tickNotice(tester);
     await openImage(tester, 'photo_00002');
-    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.tap(find.text('Cover this area'));
     await tester.pump();
     await tester.pageBack();
     await finishRoute(tester);
@@ -1467,7 +1307,7 @@ void main() {
     await mount(tester);
     await tickNotice(tester);
     await openImage(tester, 'photo_00002');
-    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.tap(find.text('Cover this area'));
     await tester.pump();
     await tester.pageBack();
     await finishRoute(tester);
@@ -1697,7 +1537,7 @@ void main() {
     await mount(tester);
     await tickNotice(tester);
     await openImage(tester, 'photo_00002');
-    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.tap(find.text('Cover this area'));
     await tester.pump();
     await tester.pageBack();
     await finishRoute(tester);
@@ -1769,7 +1609,7 @@ void main() {
     await mount(tester, postGate: gate.future);
     await tickNotice(tester);
     await openImage(tester, 'photo_00002');
-    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.tap(find.text('Cover this area'));
     await tester.pump();
     await tester.pageBack();
     await finishRoute(tester);
@@ -1810,7 +1650,7 @@ void main() {
         reason: 'the decisions of the earlier read are not kept');
     await tickNotice(tester);
     await openImage(tester, 'photo_00002');
-    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.tap(find.text('Cover this area'));
     await tester.pump();
     await tester.pageBack();
     await finishRoute(tester);
@@ -1854,7 +1694,7 @@ void main() {
     await mount(tester, postGate: gate.future);
     await tickNotice(tester);
     await openImage(tester, 'photo_00002');
-    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.tap(find.text('Cover this area'));
     await tester.pump();
     await tester.pageBack();
     await finishRoute(tester);
@@ -1888,7 +1728,7 @@ void main() {
     // The send bar is not busy: a choice and the notice can be made again.
     await tickNotice(tester);
     await openImage(tester, 'photo_00002');
-    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.tap(find.text('Cover this area'));
     await tester.pump();
     await tester.pageBack();
     await finishRoute(tester);
@@ -1908,7 +1748,7 @@ void main() {
     await mount(tester, postGate: gate.future);
     await tickNotice(tester);
     await openImage(tester, 'photo_00002');
-    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.tap(find.text('Cover this area'));
     await tester.pump();
     await tester.pageBack();
     await finishRoute(tester);
@@ -1958,7 +1798,7 @@ void main() {
     await mount(tester);
     await tickNotice(tester);
     await openImage(tester, 'photo_00002');
-    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.tap(find.text('Cover this area'));
     await tester.pump();
     await tester.pageBack();
     await finishRoute(tester);
@@ -2151,7 +1991,7 @@ void main() {
     await mount(tester, postGate: gate.future);
     await tickNotice(tester);
     await openImage(tester, 'photo_00002');
-    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.tap(find.text('Cover this area'));
     await tester.pump();
     await tester.pageBack();
     await finishRoute(tester);
@@ -2186,7 +2026,7 @@ void main() {
     await mount(tester, postGate: gate.future);
     await tickNotice(tester);
     await openImage(tester, 'photo_00002');
-    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.tap(find.text('Cover this area'));
     await tester.pump();
     await tester.pageBack();
     await finishRoute(tester);

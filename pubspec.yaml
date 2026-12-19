@@ -16,7 +16,7 @@ publish_to: "none" # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 0.8.8+26112301
+version: 0.8.9+26121901
 
 environment:
   sdk: ">=3.6.0 <4.0.0"
@@ -51,6 +51,7 @@ dependencies:
   # Explicit web implementation registration hardening (release cache edge-cases).
   maplibre_gl_web: ^0.26.2
   shared_preferences: ^2.5.5
+  flutter_svg: ^2.3.0
   flutter_secure_storage: ^9.2.4
   local_auth: ^3.0.0
   geolocator: ^14.0.2
@@ -75,6 +76,7 @@ dependencies:
 
   # Notifications
   flutter_local_notifications: ^20.0.0
+  timezone: ^0.10.1
 
   # Web interop (replaces dart:html on web)
   web: ^1.1.1
@@ -172,6 +174,7 @@ dev_dependencies:
   integration_test:
     sdk: flutter
   mockito: ^5.6.4
+  share_plus_platform_interface: ^6.1.0
   xml: ^6.6.1
   # Kubus design-token enforcement (packages/kubus_lints).
   custom_lint: ^0.8.1
@@ -198,6 +201,10 @@ flutter:
     - assets/images/backgrounds/background_map_dark.png
     - assets/map_styles/kubus_light.json
     - assets/map_styles/kubus_dark.json
+    - assets/profile_covers/
+    - assets/programme_covers/
+    - assets/map_filters/
+    - assets/map_models/
     - assets/spatial_viewer/index.html
     - assets/spatial_viewer/viewer.bundle.js
     - assets/spatial_viewer/THIRD_PARTY_LICENSES.txt
@@ -274,6 +281,9 @@ flutter:
           weight: 400
         - asset: assets/fonts/product-v5/space-mono/SpaceMono-Bold.ttf
           weight: 700
+    - family: kubus squares
+      fonts:
+        - asset: assets/fonts/family/kubus-squares.ttf
     - family: Material Symbols Outlined
       fonts:
         - asset: assets/fonts/MaterialSymbolsOutlined-subset.ttf

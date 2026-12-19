@@ -7,8 +7,10 @@ import 'package:art_kubus/models/exhibition.dart';
 import 'package:art_kubus/models/profile_identity_data.dart';
 import 'package:art_kubus/providers/community_art_discovery_provider.dart';
 import 'package:art_kubus/services/account_identity.dart';
+import 'package:art_kubus/services/block_list_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 final DateTime _now = DateTime.utc(2026, 10, 11, 12);
 
@@ -49,6 +51,7 @@ class _Rig {
   _Rig({
     this.artFeedByRadius = const <double, int>{},
     this.publicPosts = 0,
+    this.publicFeed,
     this.artworks = 0,
     this.map,
     this.selected,
@@ -61,6 +64,7 @@ class _Rig {
 
   final Map<double, int> artFeedByRadius;
   final int publicPosts;
+  final List<CommunityPost>? publicFeed;
   final int artworks;
   final ArtDiscoveryLocation? map;
   final ArtDiscoveryLocation? selected;
@@ -87,6 +91,7 @@ class _Rig {
         publicPosts: ({int limit = 30}) async {
           if (failPublic) throw StateError('public down');
           return [
+            ...?publicFeed,
             for (var i = 0; i < publicPosts; i++)
               _post('pub-$i', wallet: 'p$i'),
           ];
@@ -114,11 +119,13 @@ class _Rig {
 ArtDiscoverySources _withGatedPublicPosts(
   ArtDiscoverySources base,
   Completer<void> started,
-  Completer<List<CommunityPost>> posts,
-) {
+  Completer<List<CommunityPost>> posts, {
+  void Function()? onCall,
+}) {
   return ArtDiscoverySources(
     artFeed: base.artFeed,
     publicPosts: ({int limit = 30}) {
+      onCall?.call();
       if (!started.isCompleted) started.complete();
       return posts.future;
     },
@@ -134,8 +141,72 @@ ArtDiscoverySources _withGatedPublicPosts(
   );
 }
 
+ArtDiscoverySources _withGatedArtFeed(
+  ArtDiscoverySources base,
+  Completer<void> started,
+  Completer<List<CommunityPost>> posts, {
+  void Function()? onCall,
+}) {
+  return ArtDiscoverySources(
+    artFeed: (lat, lng, radius, {int limit = 30}) {
+      onCall?.call();
+      if (!started.isCompleted) started.complete();
+      return posts.future;
+    },
+    publicPosts: base.publicPosts,
+    artworks: base.artworks,
+    exhibitions: base.exhibitions,
+    signals: base.signals,
+    selectedArea: base.selectedArea,
+    mapCenter: base.mapCenter,
+    deviceLocation: base.deviceLocation,
+    savedLocation: base.savedLocation,
+    saveLocation: base.saveLocation,
+    now: base.now,
+  );
+}
+
 void main() {
   tearDown(AccountIdentity.resetForTesting);
+
+  test(
+      'a confirmed block removes Art posts before filtering, paging and refresh',
+      () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    AccountIdentity.setAccountKey('art-viewer');
+    const author = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU';
+    const other = '9xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU';
+    final provider = CommunityArtDiscoveryProvider(pageSize: 1);
+    addTearDown(provider.dispose);
+    final sources = _Rig(publicFeed: [
+      _post('one', wallet: author),
+      _post('two', wallet: other),
+    ]).sources;
+    await provider.refresh(sources);
+    expect(provider.allItems, hasLength(2));
+    final first = provider.items.single.post!;
+    final wallet = first.authorWallet!;
+    var changed = false;
+    provider.addListener(() => changed = true);
+    await BlockListService().blockWallet(wallet);
+    addTearDown(() => BlockListService().unblockWallet(wallet));
+    expect(changed, isTrue, reason: 'an open Art tab rebuilds on confirmation');
+    void verify() {
+      expect(provider.allItems, hasLength(1));
+      expect(provider.items.single.post!.authorWallet, isNot(wallet));
+      expect(
+          provider.visibleItems((item) => item.post?.id == first.id), isEmpty);
+      expect(provider.hasMore, isFalse);
+      expect(provider.hasMoreMatching((item) => true), isFalse);
+    }
+
+    verify();
+    await provider.refresh(sources);
+    verify();
+    await BlockListService().unblockWallet(wallet);
+    await provider.refresh(sources);
+    expect(provider.allItems, hasLength(2));
+  });
 
   test('walletless account change clears and invalidates discovery feed',
       () async {
@@ -159,6 +230,62 @@ void main() {
     await pending;
     expect(provider.allItems, isEmpty);
     expect(provider.loaded, isFalse);
+  });
+
+  test('dispose invalidates discovery reads and blocks a later refresh',
+      () async {
+    final provider = CommunityArtDiscoveryProvider();
+    final started = Completer<void>();
+    final posts = Completer<List<CommunityPost>>();
+    var requests = 0;
+    final sources = _withGatedPublicPosts(
+      _Rig().sources,
+      started,
+      posts,
+      onCall: () => requests++,
+    );
+    var notifications = 0;
+    provider.addListener(() => notifications++);
+
+    final pending = provider.refresh(sources);
+    await started.future;
+    provider.dispose();
+    final notificationsAtDispose = notifications;
+    final loadingAtDispose = provider.loading;
+    final itemsAtDispose = provider.allItems;
+
+    await provider.refresh(sources);
+    expect(requests, 1);
+    posts.complete([_post('after-dispose')]);
+    await pending;
+    await Future<void>.delayed(Duration.zero);
+
+    expect(provider.allItems, same(itemsAtDispose));
+    expect(provider.loading, loadingAtDispose);
+    expect(notifications, notificationsAtDispose);
+    expect(requests, 1);
+  });
+
+  test('dispose stops radius widening after a held nearby request', () async {
+    final provider = CommunityArtDiscoveryProvider();
+    final started = Completer<void>();
+    final posts = Completer<List<CommunityPost>>();
+    var nearbyRequests = 0;
+    final sources = _withGatedArtFeed(
+      _Rig(map: _mapLocation).sources,
+      started,
+      posts,
+      onCall: () => nearbyRequests++,
+    );
+
+    final pending = provider.refresh(sources);
+    await started.future;
+    provider.dispose();
+    posts.complete(const <CommunityPost>[]);
+    await pending;
+
+    expect(nearbyRequests, 1,
+        reason: 'a stale page must not start another radius request');
   });
 
   test('same-account token refresh preserves discovery feed', () async {
@@ -443,6 +570,7 @@ void main() {
   });
 
   test('a newer refresh supersedes a slower older one', () async {
+    final slowStarted = Completer<void>();
     final slow = Completer<List<CommunityPost>>();
     var call = 0;
     final base = _Rig(publicPosts: 1).sources;
@@ -450,7 +578,11 @@ void main() {
       artFeed: base.artFeed,
       publicPosts: ({int limit = 30}) {
         call += 1;
-        return call == 1 ? slow.future : Future.value([_post('fresh')]);
+        if (call == 1) {
+          slowStarted.complete();
+          return slow.future;
+        }
+        return Future.value([_post('fresh')]);
       },
       artworks: base.artworks,
       exhibitions: base.exhibitions,
@@ -464,6 +596,7 @@ void main() {
     );
     final provider = CommunityArtDiscoveryProvider();
     final first = provider.refresh(sources);
+    await slowStarted.future;
     await provider.refresh(sources);
     slow.complete([_post('stale')]);
     await first;

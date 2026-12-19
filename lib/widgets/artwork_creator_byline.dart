@@ -8,6 +8,7 @@ import '../models/artwork.dart';
 import '../models/user.dart';
 import '../services/event_bus.dart';
 import '../services/user_service.dart';
+import '../utils/profile_handle.dart';
 import '../utils/user_identity_display.dart';
 import '../utils/wallet_utils.dart';
 import '../utils/user_profile_navigation.dart';
@@ -187,15 +188,12 @@ class _ArtworkCreatorBylineState extends State<ArtworkCreatorByline> {
               ? creator.label
               : (resolved?.name ?? creator.label))
           .trim();
-      final rawUsername = (resolved?.username ?? creator.username);
-      final username = (widget.showUsername &&
-              rawUsername != null &&
-              rawUsername.trim().isNotEmpty)
-          ? rawUsername.trim()
+      final handle = widget.showUsername
+          ? ProfileHandle.secondary(resolved?.username ?? creator.username,
+              label: primaryLabel)
           : null;
-      final combinedLabel = username == null
-          ? primaryLabel
-          : '$primaryLabel @${username.startsWith('@') ? username.substring(1) : username}';
+      final combinedLabel =
+          handle == null ? primaryLabel : '$primaryLabel $handle';
 
       if (userId != null && userId.isNotEmpty && widget.linkToProfile) {
         spans.add(

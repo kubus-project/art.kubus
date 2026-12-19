@@ -1,0 +1,652 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../../l10n/app_localizations.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../common/kubus_icon.dart';
+import '../common/kubus_pressable.dart';
+
+import 'package:shared_preferences/shared_preferences.dart';
+import '../common/kubus_cube.dart';
+import '../common/kubus_offset_block.dart';
+import '../common/kubus_square_title.dart';
+import '../navigation/kubus_island.dart';
+import 'home_parts.dart';
+
+const _homeHeaderCompactIdentityWidth = 150.0;
+const _homeHeaderSeparateIdentityWidth = 340.0;
+const _homeTitleColumnSpan = 3;
+
+class HomeHeader extends StatelessWidget {
+  const HomeHeader(
+      {super.key,
+      required this.name,
+      required this.greeting,
+      required this.photo,
+      required this.unread,
+      required this.account,
+      required this.search,
+      required this.notifications,
+      required this.settings,
+      this.role});
+  final String name, greeting;
+  final String? role;
+  final Widget photo;
+  final int unread;
+  final VoidCallback account, search, notifications, settings;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    final type = KubusFamilyType.of(context);
+    final wide = KubusGrid.of(context).isDesktop;
+    final label = [
+      if (greeting.isNotEmpty) l.homeBoardGreeting(greeting, name) else name,
+      if (role != null) role
+    ].join(', ');
+    final identity = KubusPressable(
+        label: label,
+        tooltip: label,
+        onPressed: account,
+        child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Row(children: [
+              if (!wide) SizedBox.square(dimension: 34, child: photo),
+              const SizedBox(width: KubusSpace.s13),
+              Expanded(
+                  child: Text(name,
+                      style: type.rowTitle,
+                      maxLines: wide ? 1 : 2,
+                      overflow:
+                          wide ? TextOverflow.ellipsis : TextOverflow.clip,
+                      textAlign: wide ? TextAlign.end : TextAlign.start)),
+              if (wide) ...[
+                const SizedBox(width: KubusSpace.s13),
+                SizedBox.square(dimension: 48, child: photo)
+              ]
+            ])));
+    final scaler = MediaQuery.textScalerOf(context);
+    final available = wide
+        ? _homeHeaderSeparateIdentityWidth - 80
+        : MediaQuery.sizeOf(context).width - 220;
+    final measure = TextPainter(
+        text: TextSpan(text: name, style: type.rowTitle),
+        textDirection: Directionality.of(context),
+        textScaler: scaler,
+        maxLines: 2)
+      ..layout(maxWidth: available.clamp(1.0, double.infinity));
+    final separate = measure.didExceedMaxLines;
+    measure.dispose();
+    final actions = [
+      HomeSquare(KubusGlyph.bell, l.commonNotifications, notifications,
+          unread: unread),
+      HomeSquare(KubusGlyph.settings, l.settingsTitle, settings),
+    ];
+    if (separate && !wide) {
+      return Padding(
+          padding: const EdgeInsets.fromLTRB(
+              KubusSpace.s21, KubusSpace.s8, KubusSpace.s8, KubusSpace.s8),
+          child: Column(children: [
+            identity,
+            Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+              HomeSquare(KubusGlyph.search, l.homeBoardSearch, search),
+              ...actions
+            ])
+          ]));
+    }
+    return Padding(
+        padding: wide
+            ? const EdgeInsets.symmetric(vertical: KubusSpace.s8)
+            : const EdgeInsets.fromLTRB(
+                KubusSpace.s21, KubusSpace.s8, KubusSpace.s8, KubusSpace.s8),
+        child: Row(children: [
+          if (wide) ...[
+            Expanded(
+                child: KubusPressable(
+                    label: l.homeBoardSearch,
+                    onPressed: search,
+                    child: KubusOffsetBlock(
+                        child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: KubusSpace.s13),
+                            child: ConstrainedBox(
+                                constraints:
+                                    const BoxConstraints(minHeight: 48),
+                                child: Row(children: [
+                                  const KubusIcon(KubusGlyph.search),
+                                  const SizedBox(width: KubusSpace.s13),
+                                  Expanded(
+                                      child: Text(l.homeBoardSearch,
+                                          style: type.body))
+                                ])))))),
+            const SizedBox(width: KubusSpace.s21)
+          ] else ...[
+            Expanded(child: identity),
+            HomeSquare(KubusGlyph.search, l.homeBoardSearch, search)
+          ],
+          ...actions,
+          if (wide)
+            SizedBox(
+                width: separate
+                    ? _homeHeaderSeparateIdentityWidth
+                    : _homeHeaderCompactIdentityWidth,
+                child: identity)
+        ]));
+  }
+}
+
+class HomeWallet extends StatelessWidget {
+  const HomeWallet(this.address, this.network, this.copy, {super.key});
+  final String address, network;
+  final VoidCallback copy;
+  @override
+  Widget build(BuildContext context) {
+    final type = KubusFamilyType.of(context);
+    final label =
+        AppLocalizations.of(context)!.homeBoardWallet(address, network);
+    return Align(
+        alignment: Alignment.centerLeft,
+        child: KubusPressable(
+            label: [MaterialLocalizations.of(context).copyButtonLabel, label]
+                .join(' '),
+            onPressed: copy,
+            child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Flexible(
+                      child: Text(label,
+                          style: type.small
+                              .copyWith(fontWeight: FontWeight.w800))),
+                  const SizedBox(width: KubusSpace.s8),
+                  KubusIcon(KubusGlyph.share,
+                      size: 16, color: KubusFamilyColors.of(context).secondary),
+                ]))));
+  }
+}
+
+class HomeChapter extends StatelessWidget {
+  const HomeChapter(this.title, this.child,
+      {super.key,
+      this.falls = false,
+      this.stair = const [],
+      this.link,
+      this.centered = false,
+      this.columns = 8});
+  final int columns;
+  final String title;
+  final Widget child;
+  final bool falls, centered;
+  final List<KubusCubeItem> stair;
+  final Widget? link;
+  @override
+  Widget build(BuildContext context) {
+    final grid = KubusGrid.of(context);
+    final separateLink =
+        !grid.isDesktop && MediaQuery.textScalerOf(context).scale(17) > 22;
+    final word = KubusSquareTitle(
+        title: title,
+        slant: falls ? KubusSlant.falling : KubusSlant.rising,
+        stair: stair,
+        underHighEnd: grid.isDesktop || separateLink ? null : link,
+        contentGap: grid.isDesktop ? homeNoSpacing : KubusSpace.s34,
+        gutter: grid.isDesktop ? homeNoSpacing : grid.gutter);
+    if (grid.isDesktop) {
+      return Padding(
+          padding: EdgeInsets.only(left: grid.titleX, right: grid.gutter),
+          child: Row(
+              crossAxisAlignment: centered
+                  ? CrossAxisAlignment.center
+                  : CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                    width: grid.span(_homeTitleColumnSpan),
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [word, if (link != null) link!])),
+                SizedBox(width: grid.gap),
+                Expanded(
+                    child: Align(
+                        alignment: Alignment.topLeft,
+                        child: ConstrainedBox(
+                            constraints:
+                                BoxConstraints(maxWidth: grid.span(columns)),
+                            child: child)))
+              ]));
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      word,
+      if (separateLink && link != null)
+        HomeReading(Padding(
+            padding: const EdgeInsets.only(bottom: KubusSpace.s21),
+            child: Align(alignment: Alignment.centerLeft, child: link!))),
+      HomeReading(child),
+    ]);
+  }
+}
+
+class HomeReading extends StatelessWidget {
+  const HomeReading(this.child, {super.key});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final grid = KubusGrid.of(context);
+    return Padding(
+        padding: EdgeInsets.only(left: grid.readingX, right: grid.gutter),
+        child: child);
+  }
+}
+
+class HomeTabs extends StatefulWidget {
+  const HomeTabs(
+      {super.key,
+      required this.stats,
+      required this.feed,
+      required this.community});
+  final Widget stats, feed;
+  final VoidCallback community;
+  @override
+  State<HomeTabs> createState() => _HomeTabsState();
+}
+
+class _HomeTabsState extends State<HomeTabs> {
+  int tab = 0;
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      HomeChoices([l.gallerySectionStats, l.commonFeed], tab,
+          (i) => setState(() => tab = i)),
+      const SizedBox(height: KubusSpace.s21),
+      if (tab == 0)
+        widget.stats
+      else ...[
+        widget.feed,
+        Align(
+            alignment: Alignment.centerLeft,
+            child: HomeLink(l.mobileNavCommunity, widget.community))
+      ]
+    ]);
+  }
+}
+
+typedef HomeSection = ({String id, String label, Widget child});
+
+class HomeFlow extends StatefulWidget {
+  const HomeFlow(
+      {super.key,
+      required this.header,
+      required this.sections,
+      required this.shortcuts,
+      required this.owner,
+      required this.slot,
+      required this.shortcutsTitle,
+      this.desktopRailInset,
+      this.refresh});
+
+  /// Null on the phone route, zero where the host already keeps the rail clear.
+  final double? desktopRailInset;
+  final VoidCallback? refresh;
+  final Widget header;
+  final List<HomeSection> sections, shortcuts;
+  final String owner, shortcutsTitle;
+  final String slot;
+  @override
+  State<HomeFlow> createState() => _HomeFlowState();
+}
+
+class _HomeFlowState extends State<HomeFlow> {
+  List<String> order = [], actions = [];
+  bool _arranging = false;
+  List<HomeSection>? _draftSections, _draftShortcuts;
+  String get prefix => 'home.${widget.owner}';
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(HomeFlow old) {
+    super.didUpdateWidget(old);
+    if (old.owner != widget.owner) {
+      order = [];
+      actions = [];
+      _arranging = false;
+      _draftSections = null;
+      _draftShortcuts = null;
+      _load();
+    }
+  }
+
+  Future<void> _load() async {
+    final key = prefix;
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted || prefix != key) return;
+    setState(() {
+      order = prefs.getStringList('$key.sections') ?? [];
+      actions = prefs.getStringList('$key.actions') ?? [];
+    });
+  }
+
+  List<HomeSection> sorted(List<HomeSection> rows, List<String> ids) {
+    final map = {for (final row in rows) row.id: row};
+    return [
+      for (final id in ids)
+        if (map.containsKey(id)) map.remove(id)!,
+      ...map.values
+    ];
+  }
+
+  Future<void> arrange(
+      List<HomeSection> sections, List<HomeSection> shortcuts) async {
+    final key = prefix;
+    final l = AppLocalizations.of(context)!;
+    if (widget.desktopRailInset != null) {
+      setState(() {
+        _draftSections = List<HomeSection>.of(sections);
+        _draftShortcuts = List<HomeSection>.of(shortcuts);
+        _arranging = true;
+      });
+      return;
+    }
+    final saved = await Navigator.of(context).push<bool>(MaterialPageRoute(
+        builder: (_) => _Arrange(sections, shortcuts, widget.shortcutsTitle)));
+    if (!mounted || saved != true || prefix != key) return;
+    await _saveArrangement(key, sections, shortcuts, l);
+  }
+
+  Future<void> _saveArrangement(String key, List<HomeSection> sections,
+      List<HomeSection> shortcuts, AppLocalizations l) async {
+    if (!mounted || prefix != key) return;
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted || prefix != key) return;
+    setState(() {
+      order = sections.map((e) => e.id).toList();
+      actions = shortcuts.map((e) => e.id).toList();
+    });
+    final ok = await Future.wait([
+      prefs.setStringList('$key.sections', order),
+      prefs.setStringList('$key.actions', actions)
+    ]);
+    if (mounted && ok.contains(false)) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l.commonSomethingWentWrong)));
+    }
+  }
+
+  void _cancelDesktopArrange() {
+    if (!_arranging) return;
+    setState(() {
+      _arranging = false;
+      _draftSections = null;
+      _draftShortcuts = null;
+    });
+  }
+
+  Future<void> _saveDesktopArrange() async {
+    final sections = _draftSections;
+    final shortcuts = _draftShortcuts;
+    if (!_arranging || sections == null || shortcuts == null) return;
+    final key = prefix;
+    final l = AppLocalizations.of(context)!;
+    setState(() {
+      _arranging = false;
+      _draftSections = null;
+      _draftShortcuts = null;
+    });
+    await _saveArrangement(key, sections, shortcuts, l);
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (_, box) {
+        final grid = KubusGrid.forWidth(box.maxWidth);
+        final wide = grid.isDesktop;
+        final sections = sorted(widget.sections, order);
+        final shortcuts = sorted(widget.shortcuts, actions);
+        final l = AppLocalizations.of(context)!;
+        double sectionGap(int index, String id) {
+          if (wide) return index == 0 ? KubusSpace.s55 : KubusSpace.s89;
+          if (index == 0) return KubusSpace.s13;
+          return id == 'labs' ? KubusSpace.s34 : KubusSpace.s55;
+        }
+
+        const directoryIds = <String>{
+          'profile',
+          'institution',
+          'exhibition',
+          'event',
+          'artwork',
+        };
+        final content = <Widget>[
+          if (wide) HomeReading(widget.header) else widget.header,
+        ];
+        var index = 0;
+        while (index < sections.length) {
+          final section = sections[index];
+          content.add(SizedBox(height: sectionGap(index, section.id)));
+          if (wide && directoryIds.contains(section.id)) {
+            var end = index + 1;
+            while (end < sections.length &&
+                directoryIds.contains(sections[end].id)) {
+              end++;
+            }
+            final directory = sections.sublist(index, end);
+            final children = [
+              for (final item in directory)
+                KeyedSubtree(key: ValueKey(item.id), child: item.child),
+            ];
+            content.add(children.length == 1
+                ? HomeReading(children.single)
+                : HomeReading(HomeGrid(children,
+                    count: 2,
+                    minimum: 340,
+                    // Offset the second heading by one portrait row. A
+                    // single column returns to the ordinary reading order.
+                    columnStep: KubusSpace.s55,
+                    gap: KubusSpace.s21,
+                    rowGap: KubusSpace.s34)));
+            index = end;
+            continue;
+          }
+          content.add(KeyedSubtree(
+              key: ValueKey(section.id),
+              child: section.id == widget.slot
+                  ? HomeReading(Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                          HomeHeading(widget.shortcutsTitle),
+                          for (final action in shortcuts) action.child,
+                        ]))
+                  : section.child));
+          index++;
+        }
+        if (widget.refresh != null) {
+          content.add(HomeReading(Align(
+              alignment: Alignment.centerLeft,
+              child: HomeLink(l.commonRefresh, widget.refresh!))));
+        }
+        content
+          ..add(const SizedBox(height: KubusSpace.s34))
+          ..add(HomeReading(KubusPressable(
+              key: const ValueKey<String>('home-arrange'),
+              label: l.homeBoardArrange,
+              onPressed: () => arrange(sections, shortcuts),
+              child: CustomPaint(
+                  painter:
+                      _ArrangeOutline(KubusFamilyColors.of(context).secondary),
+                  child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 55),
+                      child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const KubusIcon(KubusGlyph.edit),
+                            const SizedBox(width: KubusSpace.s8),
+                            Flexible(
+                                child: Text(l.homeBoardArrange,
+                                    style: KubusFamilyType.of(context).control))
+                          ]))))));
+
+        return ColoredBox(
+            color: KubusFamilyColors.of(context).ground,
+            child: MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(size: Size(box.maxWidth, box.maxHeight)),
+                child: Stack(children: [
+                  ListView(
+                      padding: EdgeInsets.only(
+                          top: MediaQuery.paddingOf(context).top +
+                              (wide ? KubusSpace.s34 : homeNoSpacing),
+                          bottom: wide
+                              ? KubusSpace.s89
+                              : KubusIslandMetrics.contentClearance(context)),
+                      children: [
+                        for (final section in content)
+                          _HomeSectionLifetime(
+                              key: section.key == null
+                                  ? null
+                                  : ValueKey(section.key),
+                              child: section),
+                      ]),
+                  if (_arranging &&
+                      _draftSections != null &&
+                      _draftShortcuts != null)
+                    Positioned.fill(
+                        child: Focus(
+                            autofocus: true,
+                            onKeyEvent: (_, event) {
+                              if (event is KeyDownEvent &&
+                                  event.logicalKey ==
+                                      LogicalKeyboardKey.escape) {
+                                _cancelDesktopArrange();
+                                return KeyEventResult.handled;
+                              }
+                              return KeyEventResult.ignored;
+                            },
+                            child: _Arrange(
+                              _draftSections!,
+                              _draftShortcuts!,
+                              widget.shortcutsTitle,
+                              railInset:
+                                  widget.desktopRailInset ?? homeNoSpacing,
+                              onCancel: _cancelDesktopArrange,
+                              onDone: _saveDesktopArrange,
+                            ))),
+                ])));
+      });
+}
+
+// ListView still builds the board lazily. Returning to a visited chapter
+// should not reset its already resolved futures, paging or selected day.
+class _HomeSectionLifetime extends StatefulWidget {
+  const _HomeSectionLifetime({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<_HomeSectionLifetime> createState() => _HomeSectionLifetimeState();
+}
+
+class _HomeSectionLifetimeState extends State<_HomeSectionLifetime>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
+  }
+}
+
+class _Arrange extends StatefulWidget {
+  const _Arrange(this.sections, this.shortcuts, this.title,
+      {this.onCancel, this.onDone, this.railInset = homeNoSpacing});
+  final double railInset;
+  final List<HomeSection> sections, shortcuts;
+  final String title;
+  final VoidCallback? onCancel, onDone;
+  @override
+  State<_Arrange> createState() => _ArrangeState();
+}
+
+class _ArrangeState extends State<_Arrange> {
+  Widget list(List<HomeSection> items) => ReorderableListView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      buildDefaultDragHandles: false,
+      itemCount: items.length,
+      onReorderItem: (a, b) =>
+          setState(() => items.insert(b, items.removeAt(a))),
+      itemBuilder: (_, i) => ReorderableDragStartListener(
+          key: ValueKey(items[i].id),
+          index: i,
+          child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 56),
+              child: Row(children: [
+                const KubusIcon(KubusGlyph.drag),
+                const SizedBox(width: KubusSpace.s13),
+                Expanded(
+                    child: Text(items[i].label,
+                        style: KubusFamilyType.of(context).rowTitle))
+              ]))));
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    return Scaffold(
+        backgroundColor: KubusFamilyColors.of(context).ground,
+        body: SafeArea(
+            child: ListView(
+                padding: EdgeInsets.fromLTRB(KubusSpace.s21 + widget.railInset,
+                    KubusSpace.s21, KubusSpace.s21, KubusSpace.s21),
+                children: [
+              Row(children: [
+                HomeSquare(KubusGlyph.back, l.commonBack,
+                    widget.onCancel ?? () => Navigator.pop(context)),
+                Expanded(child: HomeHeading(l.homeBoardArrange))
+              ]),
+              list(widget.sections),
+              HomeHeading(widget.title),
+              list(widget.shortcuts),
+              HomeLink(l.commonDone,
+                  widget.onDone ?? () => Navigator.pop(context, true),
+                  ink: true)
+            ])));
+  }
+}
+
+class PhoneHomeSummary extends StatelessWidget {
+  const PhoneHomeSummary(
+      {super.key,
+      required this.wallet,
+      required this.activity,
+      required this.metrics});
+  final Widget? wallet;
+  final Widget activity, metrics;
+  @override
+  Widget build(BuildContext context) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (wallet != null) ...[
+          wallet!,
+          const SizedBox(height: KubusSpace.s55)
+        ],
+        activity,
+        const SizedBox(height: KubusSpace.s21),
+        metrics
+      ]);
+}
+
+class _ArrangeOutline extends CustomPainter {
+  const _ArrangeOutline(this.color);
+  final Color color;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final pen = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+    final edge = (Path()..addRect(Offset.zero & size)).computeMetrics().first;
+    for (double i = 0; i < edge.length; i += 10) {
+      canvas.drawPath(edge.extractPath(i, i + 6), pen);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ArrangeOutline old) => old.color != color;
+}

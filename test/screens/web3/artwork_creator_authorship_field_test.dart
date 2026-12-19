@@ -101,7 +101,7 @@ void main() {
   testWidgets('Slovenian copy comes from the ARB', (tester) async {
     await pump(tester, locale: const Locale('sl'));
     expect(find.text('Umetnik / avtor'), findsWidgets);
-    expect(find.text('Pustite prazno, če avtor ni znan.'), findsOneWidget);
+    expect(find.text('Pusti prazno, če avtor ni znan.'), findsOneWidget);
   });
 
   testWidgets('typing writes the draft, and a rebuild keeps the value',

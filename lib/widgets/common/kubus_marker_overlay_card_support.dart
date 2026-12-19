@@ -1,5 +1,14 @@
 part of 'kubus_marker_overlay_card.dart';
 
+String? _workCategory(
+    ArtMarker marker, Artwork? artwork, AppLocalizations l10n) {
+  return localizedArtworkWorkCategory(
+    l10n: l10n,
+    artwork: artwork,
+    marker: marker,
+  );
+}
+
 class _CardTapArea extends StatelessWidget {
   const _CardTapArea({required this.child, required this.onTap});
 
@@ -33,32 +42,6 @@ class _OverlayIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final radius = BorderRadius.circular(KubusRadius.sm);
-
-    // Visual chrome stays compact (34px) while the actual tap target is
-    // expanded to the minimum interactive hit area.
-    final visual = buildKubusMapGlassSurface(
-      context: context,
-      kind: KubusMapGlassSurfaceKind.button,
-      borderRadius: radius,
-      tintBase: scheme.surface,
-      padding: EdgeInsets.zero,
-      border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.35)),
-      boxShadow: [
-        BoxShadow(
-          color: scheme.shadow.withValues(alpha: 0.12),
-          blurRadius: 14,
-          offset: const Offset(0, 8),
-        ),
-      ],
-      child: SizedBox(
-        width: 34,
-        height: 34,
-        child: Center(child: Icon(icon, size: 16, color: scheme.onSurface)),
-      ),
-    );
-
     return Semantics(
       label: tooltip,
       button: true,
@@ -74,11 +57,12 @@ class _OverlayIconButton extends StatelessWidget {
             color: Colors.transparent,
             child: InkWell(
               onTap: onTap,
-              borderRadius: radius,
               child: SizedBox(
                 width: MarkerOverlayCardMetrics.touchTargetHeight,
                 height: MarkerOverlayCardMetrics.touchTargetHeight,
-                child: Center(child: visual),
+                child: Center(
+                    child: KubusIcon(KubusGlyph.close,
+                        size: 18, color: KubusFamilyColors.of(context).ink)),
               ),
             ),
           ),
@@ -91,43 +75,33 @@ class _OverlayIconButton extends StatelessWidget {
 class _OverlayMetaBadge extends StatelessWidget {
   const _OverlayMetaBadge({
     required this.label,
-    required this.icon,
     required this.accent,
   });
 
   final String label;
-  final IconData icon;
   final Color accent;
 
   @override
   Widget build(BuildContext context) {
-    final fg = accent;
-
-    return buildKubusMapGlassSurface(
-      context: context,
-      kind: KubusMapGlassSurfaceKind.button,
-      borderRadius: BorderRadius.circular(999),
-      tintBase: accent.withValues(alpha: 0.09),
-      padding: const EdgeInsets.symmetric(
-        horizontal: KubusSpacing.sm - KubusSpacing.xxs,
-        vertical: KubusSpacing.xxs + 1,
-      ),
-      border: Border.all(color: accent.withValues(alpha: 0.24)),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 11, color: fg.withValues(alpha: 0.9)),
-          const SizedBox(width: KubusSpacing.xxs),
-          Text(
-            label,
-            style: KubusTypography.textTheme.labelSmall?.copyWith(
-              fontSize: KubusHeaderMetrics.sectionSubtitle - 3,
-              fontWeight: FontWeight.w600,
-              color: fg.withValues(alpha: 0.95),
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ColoredBox(color: accent, child: const SizedBox.square(dimension: 8)),
+        const SizedBox(width: KubusSpacing.xxs),
+        Flexible(
+          child: Tooltip(
+            message: label,
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: KubusFamilyType.of(context)
+                  .smallStrong
+                  .copyWith(color: KubusFamilyColors.of(context).secondary),
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -143,55 +117,58 @@ class _OverlayActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final border = spec.isActive
-        ? spec.activeColor.withValues(alpha: 0.30)
-        : scheme.outlineVariant.withValues(alpha: 0.26);
-    final fg = spec.isActive ? spec.activeColor : scheme.onSurfaceVariant;
+    final colors = KubusFamilyColors.of(context);
+    final fg = spec.id == 'marker_directions' || spec.isActive
+        ? colors.active
+        : colors.ink;
+    final glyph = switch (spec.id?.split('_').last) {
+      'like' => KubusGlyph.like,
+      'comments' => KubusGlyph.comment,
+      'save' => KubusGlyph.save,
+      'share' => KubusGlyph.share,
+      'directions' => KubusGlyph.directions,
+      'claim' => KubusGlyph.institution,
+      'info' => KubusGlyph.info,
+      _ => null
+    };
 
     final content = MouseRegion(
       cursor: spec.onTap == null
           ? SystemMouseCursors.basic
           : SystemMouseCursors.click,
-      child: buildKubusMapGlassSurface(
-        context: context,
-        kind: KubusMapGlassSurfaceKind.button,
-        borderRadius: BorderRadius.circular(KubusRadius.sm),
-        tintBase: spec.isActive
-            ? spec.activeColor.withValues(alpha: 0.14)
-            : scheme.surface.withValues(alpha: 0.15),
-        padding: const EdgeInsets.symmetric(
-          horizontal: KubusSpacing.sm - KubusSpacing.xs,
-          vertical: 0,
-        ),
-        border: Border.all(color: border),
-        onTap: spec.onTap,
-        child: SizedBox(
-          key: const ValueKey<String>('marker_overlay_secondary_action'),
-          height: MarkerOverlayCardMetrics.touchTargetHeight,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: showLabel ? MainAxisSize.max : MainAxisSize.min,
-            children: [
-              Icon(spec.icon, size: 14, color: fg),
-              if (showLabel) ...[
-                const SizedBox(width: KubusSpacing.xs),
-                Flexible(
-                  child: Text(
-                    spec.label,
-                    textAlign: TextAlign.center,
-                    style: KubusTypography.textTheme.bodyMedium?.copyWith(
-                      fontSize: KubusHeaderMetrics.sectionSubtitle - 3,
-                      fontWeight: FontWeight.w500,
-                      color: fg,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: spec.onTap,
+          child: SizedBox(
+            key: const ValueKey<String>('marker_overlay_secondary_action'),
+            height: MarkerOverlayCardMetrics.touchTargetHeight,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: showLabel ? MainAxisSize.max : MainAxisSize.min,
+              children: [
+                if (glyph != null)
+                  KubusIcon(glyph, size: 24, color: fg)
+                else
+                  Icon(spec.icon, size: 22, color: fg),
+                if (showLabel) ...[
+                  const SizedBox(width: KubusSpacing.xs),
+                  Flexible(
+                    child: Text(
+                      spec.label,
+                      textAlign: TextAlign.center,
+                      style: (spec.id == 'marker_claim' && spec.label.length > 6
+                              ? KubusFamilyType.of(context).smallStrong
+                              : KubusFamilyType.of(context).control)
+                          .copyWith(color: fg),
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
+                      softWrap: false,
                     ),
-                    overflow: TextOverflow.ellipsis,
-                    maxLines: 1,
-                    softWrap: false,
                   ),
-                ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -219,6 +196,10 @@ class _OverlayActionButton extends StatelessWidget {
       );
     }
 
+    if (spec.onTap == null && spec.semanticsLabel != null) {
+      return Semantics(
+          label: spec.semanticsLabel, excludeSemantics: true, child: content);
+    }
     Widget wrapped = content;
     if ((spec.semanticsLabel ?? '').isNotEmpty) {
       wrapped = Semantics(
@@ -249,6 +230,7 @@ class _OverlayPager extends StatelessWidget {
     required this.onPrevious,
     required this.onNext,
     required this.onSelectIndex,
+    required this.numbered,
   });
 
   final int count;
@@ -259,6 +241,7 @@ class _OverlayPager extends StatelessWidget {
   final VoidCallback? onPrevious;
   final VoidCallback? onNext;
   final ValueChanged<int>? onSelectIndex;
+  final bool numbered;
 
   Widget _buildArrow(
     BuildContext context, {
@@ -266,6 +249,7 @@ class _OverlayPager extends StatelessWidget {
     required String tooltip,
     required VoidCallback? onTap,
     required Color color,
+    double width = MarkerOverlayCardMetrics.touchTargetHeight,
   }) {
     return Semantics(
       label: tooltip,
@@ -279,14 +263,14 @@ class _OverlayPager extends StatelessWidget {
           // InkWell, not GestureDetector: pages are keyboard targets too.
           child: InkWell(
             onTap: onTap,
-            borderRadius: BorderRadius.circular(KubusRadius.sm),
             child: SizedBox(
-              width: MarkerOverlayCardMetrics.touchTargetHeight,
+              width: width,
               height: MarkerOverlayCardMetrics.touchTargetHeight,
               child: Center(
-                child: Icon(
-                  icon,
-                  size: 17,
+                child: KubusIcon(
+                  KubusGlyph.chevron,
+                  quarterTurns: icon == Icons.chevron_left ? 1 : 3,
+                  size: 16,
                   color: onTap == null ? color.withValues(alpha: 0.35) : color,
                 ),
               ),
@@ -302,63 +286,126 @@ class _OverlayPager extends StatelessWidget {
     final animationTheme = context.animationTheme;
     final materialL10n = MaterialLocalizations.of(context);
     final effectiveArrowColor = arrowColor.withValues(alpha: 0.74);
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _buildArrow(
-          context,
-          icon: Icons.chevron_left,
-          tooltip: materialL10n.previousPageTooltip,
-          onTap: onPrevious,
-          color: effectiveArrowColor,
-        ),
-        ...List.generate(count, (dotIndex) {
-          final isActive = index == dotIndex;
-          final dot = AnimatedContainer(
-            duration: animationTheme.short,
-            curve: animationTheme.defaultCurve,
-            width: isActive ? 11 : 5,
-            height: 5,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(3),
-              color: isActive
-                  ? accent.withValues(alpha: 0.92)
-                  : inactiveColor.withValues(alpha: 0.8),
+    if (numbered) {
+      final label = MaterialLocalizations.of(context).tabLabel(
+        tabIndex: index + 1,
+        tabCount: count,
+      );
+      final position = Text(
+        AppLocalizations.of(context)!.commonStepOfTotal(index + 1, count),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: KubusFamilyType.of(context).smallStrong,
+      );
+      return Material(
+        type: MaterialType.transparency,
+        child: Row(
+          children: [
+            _buildArrow(
+              context,
+              icon: Icons.chevron_left,
+              tooltip: materialL10n.previousPageTooltip,
+              onTap: onPrevious,
+              color: effectiveArrowColor,
+              width: 40,
             ),
-          );
+            SizedBox(
+              width: 43,
+              child: onSelectIndex == null
+                  ? Semantics(label: label, child: Center(child: position))
+                  : PopupMenuButton<int>(
+                      tooltip: label,
+                      shape: const RoundedRectangleBorder(),
+                      padding: EdgeInsets.zero,
+                      onSelected: onSelectIndex,
+                      itemBuilder: (context) => [
+                        for (var i = 0; i < count; i++)
+                          PopupMenuItem(
+                            value: i,
+                            child: Text(materialL10n.tabLabel(
+                              tabIndex: i + 1,
+                              tabCount: count,
+                            )),
+                          ),
+                      ],
+                      child: SizedBox(
+                        width: 43,
+                        height: MarkerOverlayCardMetrics.touchTargetHeight,
+                        child: Center(child: position),
+                      ),
+                    ),
+            ),
+            _buildArrow(
+              context,
+              icon: Icons.chevron_right,
+              tooltip: materialL10n.nextPageTooltip,
+              onTap: onNext,
+              color: effectiveArrowColor,
+              width: 40,
+            ),
+          ],
+        ),
+      );
+    }
+    return Material(
+      type: MaterialType.transparency,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildArrow(
+            context,
+            icon: Icons.chevron_left,
+            tooltip: materialL10n.previousPageTooltip,
+            onTap: onPrevious,
+            color: effectiveArrowColor,
+          ),
+          ...List.generate(count, (dotIndex) {
+            final isActive = index == dotIndex;
+            final dot = AnimatedContainer(
+              duration: animationTheme.short,
+              curve: animationTheme.defaultCurve,
+              width: isActive ? 11 : 5,
+              height: 5,
+              decoration: BoxDecoration(
+                color: isActive
+                    ? accent.withValues(alpha: 0.92)
+                    : inactiveColor.withValues(alpha: 0.8),
+              ),
+            );
 
-          return Padding(
-            padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.xxs),
-            child: onSelectIndex == null
-                ? dot
-                : Semantics(
-                    label: '${dotIndex + 1}/$count',
-                    button: true,
-                    selected: isActive,
-                    child: MouseRegion(
-                      cursor: SystemMouseCursors.click,
-                      child: InkWell(
-                        onTap: () => onSelectIndex!(dotIndex),
-                        borderRadius: BorderRadius.circular(KubusRadius.sm),
-                        child: SizedBox(
-                          width: 18,
-                          height: MarkerOverlayCardMetrics.touchTargetHeight,
-                          child: Center(child: dot),
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.xxs),
+              child: onSelectIndex == null
+                  ? dot
+                  : Semantics(
+                      label: AppLocalizations.of(context)!
+                          .commonStepOfTotal(dotIndex + 1, count),
+                      button: true,
+                      selected: isActive,
+                      child: MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: InkWell(
+                          onTap: () => onSelectIndex!(dotIndex),
+                          child: SizedBox(
+                            width: 18,
+                            height: MarkerOverlayCardMetrics.touchTargetHeight,
+                            child: Center(child: dot),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-          );
-        }),
-        _buildArrow(
-          context,
-          icon: Icons.chevron_right,
-          tooltip: materialL10n.nextPageTooltip,
-          onTap: onNext,
-          color: effectiveArrowColor,
-        ),
-      ],
+            );
+          }),
+          _buildArrow(
+            context,
+            icon: Icons.chevron_right,
+            tooltip: materialL10n.nextPageTooltip,
+            onTap: onNext,
+            color: effectiveArrowColor,
+          ),
+        ],
+      ),
     );
   }
 }
@@ -385,47 +432,37 @@ class _OverlayPrimaryButton extends StatelessWidget {
 
     return MouseRegion(
       cursor: cursor,
-      child: buildKubusMapGlassSurface(
-        context: context,
-        kind: KubusMapGlassSurfaceKind.button,
-        borderRadius: BorderRadius.circular(KubusRadius.sm),
-        tintBase: accent,
-        padding: const EdgeInsets.symmetric(
-          horizontal: KubusSpacing.sm + KubusSpacing.xxs,
-          vertical: 0,
-        ),
-        border: Border.all(color: accent.withValues(alpha: 0.45)),
-        boxShadow: [
-          BoxShadow(
-            color: accent.withValues(alpha: 0.10),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
-        onTap: onPressed,
-        child: ConstrainedBox(
-          key: const ValueKey<String>('marker_overlay_primary_action'),
-          constraints: const BoxConstraints(
-            minHeight: MarkerOverlayCardMetrics.touchTargetHeight,
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 15, color: foregroundColor),
-              const SizedBox(width: KubusSpacing.sm - KubusSpacing.xxs),
-              Flexible(
-                child: Text(
-                  label,
-                  overflow: TextOverflow.ellipsis,
-                  maxLines: 2,
-                  style: KubusTypography.textTheme.labelLarge?.copyWith(
-                    fontSize: KubusHeaderMetrics.sectionSubtitle - 1,
-                    fontWeight: FontWeight.w700,
-                    color: foregroundColor,
+      child: Material(
+        color: accent,
+        child: InkWell(
+          onTap: onPressed,
+          child: ConstrainedBox(
+            key: const ValueKey<String>('marker_overlay_primary_action'),
+            constraints: const BoxConstraints(
+              minHeight: MarkerOverlayCardMetrics.touchTargetHeight,
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                KubusIcon(
+                    icon == Icons.view_in_ar
+                        ? KubusGlyph.ar
+                        : icon == Icons.check
+                            ? KubusGlyph.check
+                            : KubusGlyph.info,
+                    size: 20,
+                    color: foregroundColor),
+                const SizedBox(width: KubusSpacing.sm - KubusSpacing.xxs),
+                Flexible(
+                  child: Text(
+                    label,
+                    style: KubusFamilyType.of(context)
+                        .control
+                        .copyWith(color: foregroundColor),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

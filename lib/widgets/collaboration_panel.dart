@@ -772,6 +772,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
                   if (canPickRole)
                     DropdownButtonFormField<String>(
                       key: ValueKey<String>('inviteRole:$_inviteRole'),
+                      isExpanded: true,
                       initialValue: _inviteRole,
                       items: [
                         DropdownMenuItem(

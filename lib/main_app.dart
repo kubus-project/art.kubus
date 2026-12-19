@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:art_kubus/services/share/share_deep_link_parser.dart';
 import 'package:art_kubus/features/map/shared/map_entry_camera.dart';
 import 'package:flutter/foundation.dart';
@@ -14,6 +16,7 @@ import 'providers/collab_provider.dart';
 import 'providers/notification_provider.dart';
 import 'providers/presence_provider.dart';
 import 'core/mobile_shell_registry.dart';
+import 'core/shell_routes.dart';
 import 'services/telemetry/telemetry_service.dart';
 import 'utils/share_deep_link_navigation.dart';
 import 'screens/home_screen.dart';
@@ -27,10 +30,12 @@ import 'screens/desktop/desktop_shell.dart';
 import 'utils/design_tokens.dart';
 import 'utils/keyboard_inset_resolver.dart';
 import 'widgets/common/kubus_family_brand.dart';
-import 'widgets/glass_components.dart';
 import 'widgets/kubus_button.dart';
 import 'utils/kubus_color_roles.dart';
-import 'widgets/navigation/kubus_mobile_navigation_bar.dart';
+import 'widgets/navigation/kubus_family_header.dart';
+import 'widgets/navigation/kubus_island.dart';
+import 'widgets/navigation/kubus_island_mount.dart';
+import 'widgets/navigation/kubus_place.dart';
 import 'widgets/mobile_shell_exit_scope.dart';
 import 'widgets/user_persona_onboarding_gate.dart';
 import 'widgets/tutorial/tutorial_overlay_controller.dart';
@@ -50,6 +55,7 @@ class _MainAppState extends State<MainApp> {
   MainTabProvider? _tabProvider;
   int _lastTelemetryIndex = -1;
   bool _didConsumeInitialDeepLink = false;
+  bool _deferInitialMapForEntityEntry = false;
   bool? _previousDesktopLayout;
 
   late final TutorialOverlayController _tutorialOverlayController;
@@ -65,6 +71,12 @@ class _MainAppState extends State<MainApp> {
   void initState() {
     super.initState();
     _tutorialOverlayController = TutorialOverlayController();
+    final pendingTarget =
+        Provider.of<DeepLinkProvider?>(context, listen: false)?.pending;
+    final initialTarget =
+        pendingTarget ?? (kIsWeb ? _currentPublicEntityTarget() : null);
+    _deferInitialMapForEntityEntry = kIsWeb &&
+        ShellRoutes.shouldDeferInitialMapForEntityEntry(initialTarget);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final index = context.read<MainTabProvider>().currentIndex;
@@ -84,14 +96,24 @@ class _MainAppState extends State<MainApp> {
 
       ShareDeepLinkTarget? target;
       try {
-        target = context.read<DeepLinkProvider>().consumePending();
+        target = Provider.of<DeepLinkProvider?>(context, listen: false)
+            ?.consumePending();
       } catch (_) {
         target = null;
       }
-      if (target == null) return;
+      if (target == null && kIsWeb && _deferInitialMapForEntityEntry) {
+        target = _currentPublicEntityTarget();
+      }
+      if (target == null) {
+        _resumeMapAfterEntityEntry();
+        return;
+      }
+      if (_deferInitialMapForEntityEntry &&
+          !ShellRoutes.shouldDeferInitialMapForEntityEntry(target)) {
+        _resumeMapAfterEntityEntry();
+      }
 
-      // ignore: discarded_futures
-      ShareDeepLinkNavigation.open(context, target);
+      unawaited(_openInitialDeepLink(target));
     });
   }
 
@@ -118,7 +140,9 @@ class _MainAppState extends State<MainApp> {
     _lastTelemetryIndex = index;
 
     // Track that this tab has been visited so the widget can be mounted.
-    _mountedTabs.add(index);
+    if (!_deferInitialMapForEntityEntry || index != 0) {
+      _mountedTabs.add(index);
+    }
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -148,22 +172,37 @@ class _MainAppState extends State<MainApp> {
       // Desktop details live inside DesktopShell. Removing that shell on a
       // breakpoint change must not leave its canonical URL showing the map.
       // Replay only the exact public entry still owning the browser pathname.
-      final entry = context.read<PublicEntityTakeoverProvider>().target;
+      final entry = Provider.of<PublicEntityTakeoverProvider?>(
+        context,
+        listen: false,
+      )?.target;
       if (entry != null && entry.path == Uri.base.path) {
         final target = const ShareDeepLinkParser().parse(
           Uri.parse(entry.browserRoute),
         );
         if (target != null) {
+          _deferInitialMapForEntityEntry =
+              kIsWeb && ShellRoutes.shouldDeferInitialMapForEntityEntry(target);
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!mounted || DesktopBreakpoints.isDesktop(context)) return;
-            // ignore: discarded_futures
-            ShareDeepLinkNavigation.open(context, target, ensureShell: false);
+            if (!mounted) return;
+            if (DesktopBreakpoints.isDesktop(context)) {
+              _resumeMapAfterEntityEntry();
+              return;
+            }
+            unawaited(
+              _openInitialDeepLink(target, ensureShell: false),
+            );
           });
+        } else {
+          _deferInitialMapForEntityEntry = false;
         }
+      } else {
+        _deferInitialMapForEntityEntry = false;
       }
     }
 
     if (useDesktopLayout) {
+      MobileShellRegistry.instance.unregister(context);
       return const DesktopShell();
     }
 
@@ -173,7 +212,9 @@ class _MainAppState extends State<MainApp> {
     final keyboardVisible = KeyboardInsetResolver.isKeyboardVisible(context);
 
     // Ensure the currently visible tab is mounted.
-    _mountedTabs.add(currentIndex);
+    if (!_deferInitialMapForEntityEntry || currentIndex != 0) {
+      _mountedTabs.add(currentIndex);
+    }
 
     final mapNeedsPlatformViewBackgroundPassthrough =
         kIsWeb && currentIndex == 0;
@@ -187,20 +228,29 @@ class _MainAppState extends State<MainApp> {
         // Keep heavy AR resources out of the tree unless the AR tab is active.
         children: _buildScreens(currentIndex),
       ),
-      bottomNavigationBar: keyboardVisible ? null : _buildBottomNavigationBar(),
+      bottomNavigationBar: keyboardVisible
+          ? null
+          : KubusPhoneIsland(
+              current: KubusPlace.main[currentIndex],
+              onMainPlace: (place) =>
+                  _handleNavTap(KubusPlace.main.indexOf(place)),
+            ),
     );
 
-    // On web, MapLibre is rendered via a platform view (MapLibre GL JS).
-    // When using the CanvasKit renderer, any full-screen Flutter-painted
-    // background can end up covering the DOM-based map surface.
-    //
-    // Keep the kubus gradient everywhere else, but let the map tab "punch
-    // through" so the web map remains visible.
+    // Keep the IndexedStack at the same depth across tabs. Inserting a
+    // background wrapper only on Home disposed the whole stack, including
+    // MapLibre. Only the paint changes for the web platform view.
     final shell = UserPersonaOnboardingGate(
       child: MobileShellExitScope(
-        child: mapNeedsPlatformViewBackgroundPassthrough
-            ? scaffold
-            : KubusProductBackground(child: scaffold),
+        child: KubusFamilyPull(
+          map: currentIndex == 0,
+          child: ColoredBox(
+            color: mapNeedsPlatformViewBackgroundPassthrough
+                ? Colors.transparent
+                : KubusColorRoles.of(context).ground,
+            child: scaffold,
+          ),
+        ),
       ),
     );
 
@@ -259,56 +309,46 @@ class _MainAppState extends State<MainApp> {
     });
   }
 
-  Widget _buildBottomNavigationBar() {
-    final l10n = AppLocalizations.of(context)!;
-    final currentIndex = context.watch<MainTabProvider>().currentIndex;
-    final unreadTotal = context.select<NotificationProvider, int>(
-      (provider) => provider.totalUnreadCount,
-    );
-    final isSignedIn = context.select<ProfileProvider, bool>(
-      (p) => p.isSignedIn,
-    );
-    return KubusMobileNavigationBar(
-      semanticLabel: l10n.mobileNavSemanticLabel,
-      selectedIndex: currentIndex,
-      onSelected: _handleNavTap,
-      destinations: [
-        KubusMobileNavigationDestination(
-          key: const Key('mobile_nav_map'),
-          icon: Icons.explore_outlined,
-          selectedIcon: Icons.explore,
-          label: l10n.mobileNavMap,
-        ),
-        KubusMobileNavigationDestination(
-          key: const Key('mobile_nav_ar'),
-          icon: Icons.view_in_ar_outlined,
-          selectedIcon: Icons.view_in_ar,
-          label: l10n.mobileNavAr,
-        ),
-        KubusMobileNavigationDestination(
-          key: const Key('mobile_nav_community'),
-          icon: Icons.people_outline,
-          selectedIcon: Icons.people,
-          label: l10n.mobileNavCommunity,
-          badgeCount: unreadTotal,
-          badgeSemanticLabel: unreadTotal > 0
-              ? l10n.mobileNavCommunityUnreadSemantics(unreadTotal)
-              : null,
-        ),
-        KubusMobileNavigationDestination(
-          key: const Key('mobile_nav_home'),
-          icon: Icons.home_outlined,
-          selectedIcon: Icons.home,
-          label: l10n.mobileNavHome,
-        ),
-        KubusMobileNavigationDestination(
-          key: const Key('mobile_nav_profile'),
-          icon: Icons.person_outline,
-          selectedIcon: Icons.person,
-          label: isSignedIn ? l10n.mobileNavProfile : l10n.mobileNavAccount,
-        ),
-      ],
-    );
+  Future<void> _openInitialDeepLink(
+    ShareDeepLinkTarget target, {
+    bool ensureShell = true,
+  }) async {
+    try {
+      await ShareDeepLinkNavigation.open(
+        context,
+        target,
+        ensureShell: ensureShell,
+      );
+    } finally {
+      _resumeMapAfterEntityEntry();
+    }
+  }
+
+  ShareDeepLinkTarget? _currentPublicEntityTarget() {
+    try {
+      final entry = Provider.of<PublicEntityTakeoverProvider?>(
+        context,
+        listen: false,
+      )?.target;
+      if (entry == null || entry.path != Uri.base.path) return null;
+      return const ShareDeepLinkParser().parse(Uri.parse(entry.browserRoute));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _resumeMapAfterEntityEntry() {
+    if (!mounted || !_deferInitialMapForEntityEntry) return;
+    final wasDeferred = _deferInitialMapForEntityEntry;
+    setState(() {
+      _deferInitialMapForEntityEntry = false;
+      if (ShellRoutes.shouldMountMapAfterEntityEntryReturn(
+        wasDeferred: wasDeferred,
+        currentTab: _tabProvider?.currentIndex ?? 0,
+      )) {
+        _mountedTabs.add(0);
+      }
+    });
   }
 
   void _handleNavTap(int index) {
@@ -446,14 +486,15 @@ class GuestAccountScreen extends StatelessWidget {
     final roles = KubusColorRoles.of(context);
     final textTheme = Theme.of(context).textTheme;
     return SafeArea(
+      bottom: false,
       child: Align(
         alignment: const Alignment(0, -0.2),
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(
+          padding: EdgeInsets.fromLTRB(
             KubusSpacing.lg,
             KubusSpacing.lg,
             KubusSpacing.lg,
-            KubusLayout.mainBottomNavBarHeight + KubusSpacing.lg,
+            KubusIslandMetrics.contentClearance(context),
           ),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 440),
@@ -504,7 +545,6 @@ class GuestAccountScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: KubusSpacing.lg),
-                Divider(height: 1, thickness: 1, color: roles.rule),
                 const SizedBox(height: KubusSpacing.xs),
                 // Language, appearance, accessibility and analytics consent
                 // apply without an account, so settings stay reachable.

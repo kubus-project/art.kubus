@@ -467,6 +467,7 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
     // A guest who starts a chat signs in and comes back to Messages, through the
     // same compose-access mechanism as New post; it is the participant scope the
     // profile message button uses.
+    final fence = CommunitySessionFence(context.read<CommunityHubProvider>());
     final allowed = await ensureCommunityComposeAccess(
       context,
       intent: CommunityComposeIntent.startChat,
@@ -475,7 +476,7 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
           .toLowerCase(),
       sourceScreen: 'desktop_community_screen',
     );
-    if (!allowed || !mounted) return;
+    if (!allowed || !mounted || !fence.isCurrent) return;
     // Show dialog to start new conversation
     showKubusDialog(
       context: context,
@@ -484,14 +485,14 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
         onStartConversation: (walletAddress) async {
           final target = walletAddress.trim();
           Navigator.of(dialogContext).pop();
-          if (target.isEmpty) return;
+          if (target.isEmpty || !fence.isCurrent) return;
 
           final chatProvider = context.read<ChatProvider>();
           final messenger = ScaffoldMessenger.of(context);
           try {
             final conv =
                 await chatProvider.createConversation('', false, [target]);
-            if (!mounted) return;
+            if (!mounted || !fence.isCurrent) return;
             if (conv != null) {
               _openConversation(conv);
               return;
@@ -503,7 +504,7 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
               ),
             );
           } catch (e) {
-            if (!mounted) return;
+            if (!mounted || !fence.isCurrent) return;
             messenger.showKubusSnackBar(
               SnackBar(
                 content: Text(AppLocalizations.of(context)!
@@ -541,160 +542,19 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
   /// Opens the inline composer once the visitor may compose. [beforeOpen] runs
   /// in the same state update, for a caller that also sets the draft category.
   Future<void> _requestComposerExpansion({VoidCallback? beforeOpen}) async {
+    final fence = CommunitySessionFence(context.read<CommunityHubProvider>());
     final allowed = await ensureCommunityComposeAccess(
       context,
       intent: CommunityComposeIntent.post,
       actionLabel: AppLocalizations.of(context)!.communityComposeAuthAction,
       sourceScreen: 'desktop_community_screen',
     );
-    if (!allowed || !mounted) return;
+    if (!allowed || !mounted || !fence.isCurrent) return;
     _applyState(() {
       beforeOpen?.call();
       _isComposerExpanded = true;
+      if (_feedScroll.hasClients) _feedScroll.jumpTo(0);
     });
-  }
-
-  Widget _buildCreatePostPrompt(ThemeProvider themeProvider) {
-    final profileProvider = Provider.of<ProfileProvider>(context);
-    final user = profileProvider.currentUser;
-    final hub = Provider.of<CommunityHubProvider>(context);
-    final animationTheme = context.animationTheme;
-
-    return AnimatedContainer(
-      duration: animationTheme.medium,
-      curve: animationTheme.emphasisCurve,
-      decoration: BoxDecoration(
-        color: themeProvider.isDarkMode
-            ? Theme.of(context).colorScheme.surfaceContainerHighest
-            : Colors.white,
-        borderRadius: BorderRadius.circular(KubusRadius.lg),
-        border: Border.all(
-          color: _isComposerExpanded
-              ? themeProvider.accentColor.withValues(alpha: 0.3)
-              : Theme.of(context).colorScheme.outline.withValues(alpha: 0.1),
-          width: _isComposerExpanded ? 1.5 : 1,
-        ),
-        boxShadow: _isComposerExpanded
-            ? [
-                BoxShadow(
-                  color: themeProvider.accentColor.withValues(alpha: 0.1),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ]
-            : [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.04),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Collapsed prompt / Header
-          Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: () => unawaited(_toggleComposerExpansion()),
-              borderRadius: BorderRadius.circular(_isComposerExpanded ? 0 : 16),
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Row(
-                  children: [
-                    KubusIdentityAvatar(
-                      avatarUrl: user?.avatar,
-                      wallet: user?.walletAddress ?? '',
-                      isArtist: user?.isArtist ?? false,
-                      isInstitution: user?.isInstitution ?? false,
-                      radius: 18,
-                      allowFabricatedFallback: true,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: AnimatedCrossFade(
-                        duration: animationTheme.short,
-                        crossFadeState: _isComposerExpanded
-                            ? CrossFadeState.showSecond
-                            : CrossFadeState.showFirst,
-                        firstChild: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 10),
-                          decoration: BoxDecoration(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .primaryContainer
-                                .withValues(alpha: 0.5),
-                            borderRadius: BorderRadius.circular(KubusRadius.xl),
-                          ),
-                          child: Text(
-                            AppLocalizations.of(context)!
-                                .desktopCommunityComposerWhatsHappeningHint,
-                            style: KubusTextStyles.sectionSubtitle.copyWith(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onPrimaryContainer
-                                  .withValues(alpha: 0.82),
-                            ),
-                          ),
-                        ),
-                        secondChild: Text(
-                          AppLocalizations.of(context)!
-                              .desktopCommunityCreatePostTitle,
-                          style: KubusTextStyles.detailCardTitle.copyWith(
-                            color: Theme.of(context).colorScheme.onSurface,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    AnimatedRotation(
-                      turns: _isComposerExpanded ? 0.5 : 0,
-                      duration: animationTheme.short,
-                      child: Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: _isComposerExpanded
-                              ? Theme.of(context)
-                                  .colorScheme
-                                  .surfaceContainerHighest
-                              : themeProvider.accentColor,
-                          borderRadius: BorderRadius.circular(KubusRadius.sm),
-                        ),
-                        child: Icon(
-                          _isComposerExpanded
-                              ? Icons.expand_less
-                              : Icons.edit_outlined,
-                          size: 16,
-                          color: _isComposerExpanded
-                              ? Theme.of(context)
-                                  .colorScheme
-                                  .onSurface
-                                  .withValues(alpha: 0.6)
-                              : Theme.of(context).colorScheme.onPrimary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-
-          // Expanded composer content
-          AnimatedCrossFade(
-            duration: animationTheme.medium,
-            sizeCurve: animationTheme.emphasisCurve,
-            crossFadeState: _isComposerExpanded
-                ? CrossFadeState.showSecond
-                : CrossFadeState.showFirst,
-            firstChild: const SizedBox.shrink(),
-            secondChild: _buildExpandedComposer(themeProvider, user, hub),
-          ),
-        ],
-      ),
-    );
   }
 
   Widget _buildExpandedComposer(
@@ -1066,6 +926,9 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
 
   Future<void> _showPostOptionsForPost(CommunityPost post) async {
     if (!mounted) return;
+    final fence = CommunitySessionFence(
+      context.read<CommunityHubProvider>(),
+    );
     final isOwner = _isCurrentUserPost(post);
 
     final action = await showCommunityPostOptionsSheet(
@@ -1073,9 +936,18 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
       post: post,
       isOwner: isOwner,
     );
-    if (!mounted || action == null) return;
+    if (!mounted || !fence.isCurrent || action == null) return;
 
     switch (action) {
+      case CommunityPostOptionsAction.block:
+        _applyState(() {
+          _discover.removeBlocked();
+          _following.removeBlocked();
+          for (final tag in _tagFeeds.values) {
+            tag.removeBlocked();
+          }
+        });
+        break;
       case CommunityPostOptionsAction.report:
         _openPostDetailWithAction(post, PostDetailInitialAction.report);
         break;
@@ -1100,26 +972,34 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
     _expandedCommentPostIds.remove(postId);
     _inlineReplyToCommentIds.remove(postId);
     _inlineCommentControllers.remove(postId)?.dispose();
-    for (final entry in _tagFeeds.entries.toList()) {
-      final updatedPosts =
-          entry.value.posts.where((post) => post.id != postId).toList();
-      if (updatedPosts.length != entry.value.posts.length) {
-        _tagFeeds[entry.key] = entry.value.copyWith(posts: updatedPosts);
-      }
+    for (final list in _tagFeeds.values) {
+      list.posts.removeWhere((post) => post.id == postId);
     }
   }
 
   Future<void> _confirmDeleteFeedPost(CommunityPost post) async {
     if (!mounted) return;
-    if (_deleteDialogOpenPostIds.contains(post.id)) return;
-    _deleteDialogOpenPostIds.add(post.id);
+    final fence = CommunitySessionFence(
+      context.read<CommunityInteractionsProvider>(),
+    );
+    final actionKey = '${fence.session}:${post.id}';
+    if (_deleteDialogOpenPostIds.contains(actionKey)) return;
+    _deleteDialogOpenPostIds.add(actionKey);
     try {
       await confirmAndDeleteCommunityPost(
         context: context,
         post: post,
         onDeleted: () {
-          if (!mounted) return;
+          if (!mounted || !fence.isCurrent) return;
+          final timeline = _tabs[_tabController.index] == 'following'
+              ? _following
+              : _discover;
+          final restartFirstLoad = timeline.loading;
           _applyState(() => _removePostFromLocalFeeds(post.id));
+          if (restartFirstLoad) {
+            timeline.reset();
+            unawaited(_loadActiveFeed());
+          }
           try {
             final hub = Provider.of<CommunityHubProvider>(
               context,
@@ -1134,7 +1014,7 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
         },
       );
     } finally {
-      _deleteDialogOpenPostIds.remove(post.id);
+      if (fence.isCurrent) _deleteDialogOpenPostIds.remove(actionKey);
     }
   }
 }

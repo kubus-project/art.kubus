@@ -10,6 +10,7 @@ class SpatialUploadDraft {
     required this.sha256,
     required this.chunkSizeBytes,
     required this.ready,
+    this.origin,
     this.lightweight,
   });
 
@@ -64,6 +65,7 @@ class SpatialUploadDraft {
       sha256: json['sha256'] as String,
       chunkSizeBytes: chunkSize,
       ready: state == 'ready',
+      origin: json['origin'] as String?,
       lightweight: lightweight,
     );
   }
@@ -81,6 +83,10 @@ class SpatialUploadDraft {
   final String sha256;
   final int chunkSizeBytes;
   final bool ready;
+
+  /// `reconstruction` requires explicit managed-processing consent; `upload`
+  /// is a prepared asset and must never inherit that permission.
+  final String? origin;
 
   /// The smaller preview companion of a candidate (SH degree 0, at most
   /// 20 MiB), or null when the candidate has none.

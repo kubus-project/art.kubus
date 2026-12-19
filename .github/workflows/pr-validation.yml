@@ -248,6 +248,14 @@ jobs:
           path: output/playwright/product-motion
           if-no-files-found: ignore
           retention-days: 3
+      - name: Retain Flutter golden comparison images on failure
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: flutter-golden-comparisons-${{ github.sha }}
+          path: test/**/failures/*.png
+          if-no-files-found: ignore
+          retention-days: 3
       - name: Community feature flag contracts in both configurations
         if: ${{ needs.changes.outputs.tier == 'full' }}
         run: |
@@ -324,6 +332,19 @@ jobs:
           export CHROME_EXECUTABLE="$(node -e "process.stdout.write(require('./scripts/qa/node_modules/playwright').chromium.executablePath())")"
           test -x "$CHROME_EXECUTABLE"
           flutter test --platform chrome --reporter expanded --concurrency=1 test/map/map_screen_web_smoke_test.dart
+      - name: Sign-in and wallet connection in Chrome
+        shell: bash
+        # The web Google button and the browser wallet list exist only in a browser build, so the VM suite
+        # skips both files. Each is run here by name and must report a pass of its own.
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          export CHROME_EXECUTABLE="$(node -e "process.stdout.write(require('./scripts/qa/node_modules/playwright').chromium.executablePath())")"
+          test -x "$CHROME_EXECUTABLE"
+          for file in test/web/sign_in_web_google_auth_browser_test.dart test/web/connectwallet_browser_wallet_ui_test.dart; do
+            flutter test --platform chrome --reporter expanded --concurrency=1 "$file" 2>&1 | tee browser-account.log
+            grep -q "All tests passed" browser-account.log
+          done
       - name: Spatial viewer page smoke in Chromium
         shell: bash
         # The bundled Spark viewer under the .htaccess CSP: boot, route order, upright transform, orbit,

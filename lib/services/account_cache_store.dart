@@ -24,6 +24,7 @@ abstract final class AccountCacheStore {
     'cache_provider_avatars_v1',
     'cache_provider_display_names_v1',
     'user_cache_v1',
+    'user_action_history',
     'profile_critical_cache_v3',
     'profile_package_cache_v1',
     'in_app_notifications',

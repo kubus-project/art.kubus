@@ -5,6 +5,9 @@ import '../models/institution.dart';
 import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
 import '../services/institution_storage.dart';
+import '../services/profile_package_mutation_tracker.dart';
+
+enum VenueFollowState { loading, followed, notFollowed, failed }
 
 class InstitutionProvider extends ChangeNotifier {
   final InstitutionStorage _storage = InstitutionStorage();
@@ -17,6 +20,39 @@ class InstitutionProvider extends ChangeNotifier {
       <String, Future<Institution?>>{};
   bool _isLoading = false;
   bool _initialized = false;
+
+  // Private to the live account. Never persist venue subscriptions with
+  // public institution records, nor apply them to linked profile counts.
+  final _subscriptions = <(String, String), VenueFollowState>{};
+
+  VenueFollowState? venueFollowState(String account, String venue) =>
+      _subscriptions[(account, venue)];
+
+  Future<void> refreshVenueFollow(String account, String venue,
+      {bool? following}) async {
+    final key = (account, venue);
+    final api = BackendApiService();
+    final epoch = _accountEpoch;
+    if (_subscriptions[key] == VenueFollowState.loading ||
+        !api.isSessionOfAccount(account) ||
+        api.hasPendingAccountSwitch) {
+      return;
+    }
+    _subscriptions[key] = VenueFollowState.loading;
+    notifyListeners();
+    try {
+      final status = await api.institutionFollowStatus(account, venue,
+          setFollowing: following);
+      if (epoch != _accountEpoch || !api.isSessionOfAccount(account)) return;
+      _subscriptions[key] =
+          status ? VenueFollowState.followed : VenueFollowState.notFollowed;
+      if (following != null) ProfilePackageMutationTracker.venueFollowChanged();
+    } catch (_) {
+      if (epoch != _accountEpoch) return;
+      _subscriptions[key] = VenueFollowState.failed;
+    }
+    notifyListeners();
+  }
 
   InstitutionProvider() {
     AccountIdentity.addListener(_handleAccountIdentityChanged);
@@ -34,6 +70,7 @@ class InstitutionProvider extends ChangeNotifier {
   void clearAccountScopedState() {
     final wasInitialized = _initialized;
     _accountEpoch += 1;
+    _subscriptions.clear();
     final epoch = _accountEpoch;
     _institutions = [];
     _events = [];
@@ -484,6 +521,7 @@ class InstitutionProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _accountEpoch++;
     AccountIdentity.removeListener(_handleAccountIdentityChanged);
     super.dispose();
   }

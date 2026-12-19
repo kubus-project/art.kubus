@@ -1,3 +1,5 @@
+import 'package:art_kubus/features/map/shared/map_overlay_sizing.dart';
+import 'package:art_kubus/features/map/shared/marker_overlay_card_metrics.dart';
 import 'package:art_kubus/utils/app_animations.dart';
 import 'package:art_kubus/utils/kubus_map_tokens.dart';
 import 'package:flutter/widgets.dart';
@@ -25,11 +27,15 @@ void main() {
       );
       expect(KubusMapMetrics.markerOverlayCardMinWidth, greaterThan(0));
       expect(
-        KubusMapMetrics.markerOverlayCardPreferredWidth,
-        inInclusiveRange(
-          KubusMapMetrics.markerOverlayCardMinWidth,
-          KubusMapMetrics.markerOverlayCardMaxWidth,
+        MapOverlaySizing.resolveCardWidth(const BoxConstraints(maxWidth: 1440)),
+        MarkerOverlayCardMetrics.boardWidth,
+      );
+      expect(
+        MapOverlaySizing.resolveCardWidth(
+          const BoxConstraints(maxWidth: 320),
+          horizontalPadding: 21,
         ),
+        278,
       );
     });
 
