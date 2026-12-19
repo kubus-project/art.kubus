@@ -1,10 +1,5 @@
-/// Package-independent guards for creating the deferred WalletConnect modal.
+/// Package-independent guard for creating the deferred WalletConnect modal.
 library;
-
-/// Matches the project ID format required by Reown AppKit 1.8.3.
-bool isValidWalletConnectProjectId(String projectId) {
-  return RegExp(r'^[0-9a-fA-F]{32}$').hasMatch(projectId.trim());
-}
 
 /// Runs a modal build and initialization once, sharing its pending result.
 ///

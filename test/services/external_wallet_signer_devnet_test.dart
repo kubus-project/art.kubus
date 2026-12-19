@@ -50,6 +50,11 @@ class _ModalConnector extends ChangeNotifier
   bool throwWhenOpening = false;
   bool closeImmediatelyWhenOpening = false;
   bool clearOnNextInitialize = false;
+
+  /// Thrown by every `initialize` while set. It stands in for the production
+  /// connector's memo, which answers a failed start the same way each time
+  /// (the memo itself is tested directly below).
+  Object? initializationError;
   int initializeCalls = 0;
   int modalBuilds = 0;
   int sessionEndedCallbackCalls = 0;
@@ -142,6 +147,8 @@ class _ModalConnector extends ChangeNotifier
     ExternalWalletModalCallbacks callbacks,
   ) async {
     initializeCalls++;
+    final error = initializationError;
+    if (error != null) throw error;
     final storedContext = _initializedContext;
     if (storedContext == null || !storedContext.mounted) {
       modalBuilds++;
@@ -1177,29 +1184,100 @@ void main() {
     expect(reown.modalBuilds, 1);
   });
 
-  test('WalletConnect project IDs match the pinned format', () {
-    expect(isValidWalletConnectProjectId('0123456789abcdefABCDEF0123456789'),
-        isTrue);
-    expect(isValidWalletConnectProjectId('0123456789abcdefABCDEF012345678'),
-        isFalse);
-    expect(isValidWalletConnectProjectId('0123456789abcdefABCDEF012345678g'),
-        isFalse);
-    expect(isValidWalletConnectProjectId(''), isFalse);
+  testWidgets('a failed modal start surfaces each time and ends a held session',
+      (tester) async {
+    final reown = _ModalConnector(
+      approvedChainIds: <String>[_devnetChainId],
+      selectedChainId: _devnetChainId,
+    );
+    signer.replaceModalConnectorForTesting(reown);
+    late BuildContext firstContext;
+    await tester.pumpWidget(
+      MaterialApp(
+        key: const ValueKey<String>('first-root'),
+        home: Builder(
+          builder: (value) {
+            firstContext = value;
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
+    );
+    await signer.connect(firstContext, preferBrowserWallet: false);
+    expect(signer.isConnected, isTrue);
+
+    // A new root navigator: the signer has to initialize again.
+    late BuildContext secondContext;
+    await tester.pumpWidget(
+      MaterialApp(
+        key: const ValueKey<String>('second-root'),
+        home: Builder(
+          builder: (value) {
+            secondContext = value;
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
+    );
+    final failure = StateError(
+      'External wallet initialization failed; restart the app to retry.',
+    );
+    reown.initializationError = failure;
+    final callsBefore = reown.initializeCalls;
+
+    await expectLater(
+      signer.initialize(secondContext),
+      throwsA(same(failure)),
+    );
+    expect(signer.isConnected, isFalse);
+    // Nothing was cached as initialized: the next call asks the connector
+    // again and gets the same answer.
+    await expectLater(
+      signer.initialize(secondContext),
+      throwsA(same(failure)),
+    );
+    expect(reown.initializeCalls, callsBefore + 2);
   });
 
-  test('production initialization memo reuses a failed build result', () async {
+  test('WalletConnect project IDs match the pinned format', () {
+    expect(
+      ApiKeys.isValidWalletConnectProjectId('0123456789abcdefABCDEF0123456789'),
+      isTrue,
+    );
+    expect(
+      ApiKeys.isValidWalletConnectProjectId('0123456789abcdefABCDEF012345678'),
+      isFalse,
+    );
+    expect(
+      ApiKeys.isValidWalletConnectProjectId('0123456789abcdefABCDEF012345678g'),
+      isFalse,
+    );
+    expect(ApiKeys.isValidWalletConnectProjectId('abc'), isFalse);
+    expect(ApiKeys.isValidWalletConnectProjectId(''), isFalse);
+    expect(
+      ApiKeys.isValidWalletConnectProjectId('YOUR_WALLETCONNECT_PROJECT_ID'),
+      isFalse,
+    );
+  });
+
+  test('initialization memo remembers a failure for the app run', () async {
     final memo = ExternalWalletInitializationMemo();
     final failure = StateError(
       'External wallet initialization failed; restart the app to retry.',
     );
     var builds = 0;
+    expect(memo.hasFailure, isFalse);
 
     final first = memo.run(() async {
       builds++;
       throw failure;
     });
     await expectLater(first, throwsA(same(failure)));
+    expect(memo.hasFailure, isTrue);
 
+    // A failed start is never released: the failed modal stays the only one.
+    memo.releaseSuccessfulModal();
+    expect(memo.hasFailure, isTrue);
     final second = memo.run(() async {
       builds++;
     });
@@ -1207,18 +1285,44 @@ void main() {
     expect(builds, 1);
   });
 
-  test('production initialization memo releases a successful modal', () async {
+  test('initialization memo shares a pending attempt', () async {
+    final memo = ExternalWalletInitializationMemo();
+    final gate = Completer<void>();
+    var builds = 0;
+
+    final first = memo.run(() async {
+      builds++;
+      await gate.future;
+    });
+    // Releasing while the attempt is pending must not open a second build.
+    memo.releaseSuccessfulModal();
+    final second = memo.run(() async {
+      builds++;
+    });
+    gate.complete();
+    await Future.wait(<Future<void>>[first, second]);
+
+    expect(builds, 1);
+    expect(memo.hasFailure, isFalse);
+  });
+
+  test('initialization memo releases a successful modal', () async {
     final memo = ExternalWalletInitializationMemo();
     var builds = 0;
 
     await memo.run(() async {
       builds++;
     });
+    // Without a release a remembered success is answered without a build.
+    await memo.run(() async {
+      builds++;
+    });
+    expect(builds, 1);
+
     memo.releaseSuccessfulModal();
     await memo.run(() async {
       builds++;
     });
-
     expect(builds, 2);
   });
 
