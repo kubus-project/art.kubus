@@ -6,6 +6,7 @@ import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_family_word.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
+import 'package:art_kubus/widgets/common/kubus_pressable.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_panel.dart';
@@ -40,6 +41,7 @@ Widget desktop({
   Set<KubusPlace> selected = const {KubusPlace.home},
   ValueChanged<KubusPlace>? onPressed,
   VoidCallback? onOpen,
+  Widget? extraControl,
 }) =>
     Scaffold(
       body: Stack(
@@ -55,8 +57,16 @@ Widget desktop({
               onOpen: onOpen ?? () {},
             ),
           ),
+          if (extraControl != null)
+            Positioned(top: 24, right: 40, child: extraControl),
         ],
       ),
+    );
+
+Rect tooltipBounds(WidgetTester tester, String label) => tester.getRect(
+      find
+          .ancestor(of: find.text(label), matching: find.byType(DecoratedBox))
+          .first,
     );
 
 /// A shell that opens the island the way the desktop shell does.
@@ -618,6 +628,159 @@ void main() {
         }
       }
     }
+
+    testWidgets(
+      'rail focus closes only the previous rail tooltip and closes on exit',
+      (tester) async {
+        const outsideLabel = 'Page control';
+        final outsideControl = Focus(
+          canRequestFocus: false,
+          descendantsAreFocusable: false,
+          child: KubusPressable(
+            key: const ValueKey('outside-tooltip-control'),
+            label: outsideLabel,
+            tooltip: outsideLabel,
+            onPressed: () {},
+            child: const SizedBox.square(
+              dimension: 48,
+              child: Icon(Icons.zoom_in),
+            ),
+          ),
+        );
+        await pumpWithIsland(
+          tester,
+          Builder(
+            builder: (context) => TooltipTheme(
+              data: TooltipTheme.of(context)
+                  .copyWith(waitDuration: Duration.zero),
+              child: desktop(extraControl: outsideControl),
+            ),
+          ),
+          size: const Size(900, 600),
+        );
+
+        final l10n = AppLocalizations.of(
+          tester.element(find.byType(KubusIsland).first),
+        )!;
+        final mapLabel = KubusPlace.map.label(l10n);
+        final arLabel = KubusPlace.ar.label(l10n);
+        final railLabels =
+            KubusPlace.values.map((place) => place.label(l10n)).toSet();
+        final railTooltips = find.byWidgetPredicate(
+          (widget) => widget is Text && railLabels.contains(widget.data),
+        );
+        final outsideRect = tester
+            .getRect(find.byKey(const ValueKey('outside-tooltip-control')));
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: outsideRect.center);
+        await mouse.moveTo(outsideRect.center);
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(find.text(outsideLabel), findsOneWidget);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab); // Family square.
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab); // Map.
+        await tester.pump();
+        expect(FocusManager.instance.primaryFocus!.rect,
+            tester.getRect(cell(KubusPlace.map)));
+        expect(find.text(outsideLabel), findsOneWidget);
+        expect(find.text(mapLabel), findsOneWidget);
+        expect(railTooltips, findsOneWidget);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab); // AR.
+        await tester.pump();
+        expect(FocusManager.instance.primaryFocus!.rect,
+            tester.getRect(cell(KubusPlace.ar)));
+        expect(find.text(outsideLabel), findsOneWidget);
+        expect(find.text(mapLabel), findsNothing);
+        expect(find.text(arLabel), findsOneWidget);
+        expect(railTooltips, findsOneWidget);
+
+        FocusManager.instance.primaryFocus!.unfocus();
+        await tester.pump();
+        expect(railTooltips, findsNothing);
+        expect(find.text(outsideLabel), findsOneWidget);
+
+        await mouse.removePointer();
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    );
+
+    test('an oversized side tooltip stays at the top of a short overlay', () {
+      final offset = KubusPressable.sideTooltipOffset(
+        const TooltipPositionContext(
+          target: Offset(45, 24),
+          targetSize: Size(48, 48),
+          tooltipSize: Size(120, 120),
+          overlaySize: Size(900, 48),
+          verticalOffset: 0,
+        ),
+      );
+
+      expect(offset, const Offset(90, 0));
+    });
+
+    testWidgets(
+      'a 200 percent side tooltip fits the 900 px overlay when it can',
+      (tester) async {
+        const label = 'Notifications at 200 percent text';
+
+        await pumpWithIsland(
+          tester,
+          Scaffold(
+            body: Stack(
+              children: [
+                Positioned(
+                  top: 80,
+                  right: 40,
+                  child: KubusPressable(
+                    key: const ValueKey('wide-tooltip-control'),
+                    label: label,
+                    tooltip: label,
+                    sideTooltip: true,
+                    onPressed: () {},
+                    child: const SizedBox.square(
+                      dimension: 48,
+                      child: Icon(Icons.more_horiz),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          size: const Size(900, 280),
+          textScale: 2,
+        );
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        final box = tooltipBounds(tester, label);
+        final overlay = const Rect.fromLTWH(0, 0, 900, 280);
+        final cellRect = tester.getRect(
+          find.byKey(const ValueKey('wide-tooltip-control')),
+        );
+        expect(box.left, greaterThanOrEqualTo(overlay.left));
+        expect(box.right, lessThanOrEqualTo(overlay.right));
+        expect(box.overlaps(cellRect), isFalse);
+
+        const target = Rect.fromLTWH(21, 116, 48, 48);
+        final fallback = KubusPressable.sideTooltipOffset(
+          const TooltipPositionContext(
+            target: Offset(45, 140),
+            targetSize: Size(48, 48),
+            tooltipSize: Size(1000, 240),
+            overlaySize: Size(900, 280),
+            verticalOffset: 0,
+          ),
+        );
+        expect(
+          Rect.fromLTWH(fallback.dx, fallback.dy, 1000, 240).overlaps(target),
+          isFalse,
+        );
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    );
 
     testWidgets('a right click opens everything', (tester) async {
       var opened = 0;
