@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/features/map/tutorial/map_tutorial_coordinator.dart';
 import 'package:art_kubus/widgets/tutorial/interactive_tutorial_overlay.dart';
@@ -68,6 +70,28 @@ void main() {
         prefs.getBool(PreferenceKeys.mapOnboardingMobileSeenV2),
         isNot(isTrue),
       );
+    });
+
+    test('owner exit discards a pending tutorial start after disposal',
+        () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final prefs = await SharedPreferences.getInstance();
+      final pendingPreferences = Completer<SharedPreferences>();
+      final coordinator = MapTutorialCoordinator(
+        seenPreferenceKey: PreferenceKeys.mapOnboardingDesktopSeenV2,
+        sharedPreferencesLoader: () => pendingPreferences.future,
+      );
+      coordinator.configure(
+        bindings: <MapTutorialStepBinding>[_binding(id: 'map')],
+      );
+
+      final pendingStart = coordinator.maybeStart();
+      coordinator.deactivateForOwnerExit(reason: 'leave-map');
+      coordinator.dispose();
+      pendingPreferences.complete(prefs);
+      await pendingStart;
+
+      expect(coordinator.state.show, isFalse);
     });
 
     test('dismiss still persists seen', () async {

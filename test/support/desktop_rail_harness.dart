@@ -64,7 +64,9 @@ Future<void> withRail(
     extraProviders: [
       ChangeNotifierProvider(create: (_) => ActivationPromptProvider()),
       ChangeNotifierProvider(create: (_) => DeepLinkProvider()),
-      ChangeNotifierProvider(create: (_) => PlatformProvider()),
+      ChangeNotifierProvider<PlatformProvider>.value(
+        value: PlatformProvider(),
+      ),
       qaEmailPreferences(),
       if (signedIn) qaWalletProvider(),
       if (signedIn && allRolesAndEnabledDestinations)
