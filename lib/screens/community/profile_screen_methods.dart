@@ -1307,20 +1307,25 @@ class _ArtworksBottomSheet extends StatelessWidget {
                                                     overflow:
                                                         TextOverflow.ellipsis,
                                                   ),
-                                                  const SizedBox(
-                                                      height: KubusSpacing.xxs),
-                                                  Text(
-                                                    l10n.userProfileLikesLabel(
-                                                        artwork.likesCount),
-                                                    style:
-                                                        KubusTypography.inter(
-                                                      fontSize: 12,
-                                                      color: theme
-                                                          .colorScheme.onSurface
-                                                          .withValues(
-                                                              alpha: 0.6),
+                                                  if (artwork
+                                                          .reportedLikesCount !=
+                                                      null) ...[
+                                                    const SizedBox(
+                                                        height:
+                                                            KubusSpacing.xxs),
+                                                    Text(
+                                                      l10n.userProfileLikesLabel(
+                                                          artwork.likesCount),
+                                                      style:
+                                                          KubusTypography.inter(
+                                                        fontSize: 12,
+                                                        color: theme.colorScheme
+                                                            .onSurface
+                                                            .withValues(
+                                                                alpha: 0.6),
+                                                      ),
                                                     ),
-                                                  ),
+                                                  ],
                                                 ],
                                               ),
                                             ),

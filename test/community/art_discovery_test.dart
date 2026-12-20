@@ -58,6 +58,7 @@ Artwork _art(
   double lng = 0,
   bool liked = false,
   int likes = 0,
+  bool hasCreatedAt = true,
 }) =>
     Artwork(
       id: id,
@@ -68,6 +69,7 @@ Artwork _art(
       position: LatLng(lat, lng),
       rewards: 0,
       createdAt: _now.subtract(age),
+      hasCreatedAt: hasCreatedAt,
       isLikedByCurrentUser: liked,
       likesCount: likes,
     );
@@ -453,6 +455,15 @@ void main() {
     });
   });
 
+  test('an unknown artwork date is not new and ranks after known dates', () {
+    final known = _art('known-date', age: const Duration(days: 100));
+    final unknown = _art('unknown-date', hasCreatedAt: false);
+    final items = _rank(ArtDiscoveryCandidates(artworks: [unknown, known]));
+    expect(items.map((item) => item.id), ['known-date', 'unknown-date']);
+    final unknownItem = items.last;
+    expect(unknownItem.createdAt, isNull);
+    expect(unknownItem.reason, ArtDiscoveryReason.forYou);
+  });
   test('haversine matches a known distance', () {
     final km = ArtDiscoveryRanker.haversineKm(
       const LatLng(46.0569, 14.5058),

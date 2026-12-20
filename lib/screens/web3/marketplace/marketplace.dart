@@ -937,10 +937,12 @@ class _MarketplaceState extends State<Marketplace>
                       l10n.marketplaceTokenIdLabel,
                       l10n.marketplaceTokenNumberLabel(collectible.tokenId),
                     ),
-                    _buildDetailRow(
-                      l10n.marketplaceMintedLabel,
-                      _formatDate(collectible.mintedAt),
-                    ),
+                    if (collectible.mintedAt != null)
+                      if (collectible.mintedAt != null)
+                        _buildDetailRow(
+                          l10n.marketplaceMintedLabel,
+                          _formatDate(collectible.mintedAt!),
+                        ),
                     if (collectibleValue != null)
                       _buildDetailRow(
                         _displayValueLabel(collectibleValue, l10n),

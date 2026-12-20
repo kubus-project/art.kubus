@@ -162,7 +162,7 @@ void main() {
       expect(messages[ArtworkEditorialHoldKind.withdrawn],
           contains('editor withdrew'));
       expect(messages[ArtworkEditorialHoldKind.inReview],
-          contains('waiting for editorial review'));
+          contains('awaiting review'));
       for (final kind in ArtworkEditorialHoldKind.values) {
         expect(message(sl, kind), isNot(messages[kind]));
       }

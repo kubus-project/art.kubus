@@ -52,6 +52,19 @@ int resolveArtworksDiscoveredCount({
   return localFallbackValue;
 }
 
+@visibleForTesting
+double desktopArtworkTrendingScore(Artwork artwork, {required DateTime now}) {
+  final engagement = (artwork.reportedLikesCount ?? 0) * 2 +
+      (artwork.reportedViewsCount ?? 0) +
+      (artwork.reportedDiscoveryCount ?? 0) * 1.5 +
+      (artwork.reportedRatingsCount == null
+          ? 0
+          : (artwork.averageRating ?? 0) * 10);
+  if (!artwork.hasCreatedAt) return engagement;
+  final recencyDays = now.difference(artwork.createdAt).inDays.clamp(0, 30);
+  return engagement * (1 + (30 - recencyDays) / 30);
+}
+
 class DesktopHomeScreen extends StatefulWidget implements KubusIslandAware {
   const DesktopHomeScreen({super.key});
 
@@ -545,7 +558,7 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
         title: art.title,
         // The artwork's recorded author; the uploader is not the artist.
         subtitle: art.recordedArtist ?? unknownArtist,
-        likes: art.likesCount,
+        likes: art.reportedLikesCount,
         hasAR: art.arEnabled,
         score: _trendingScore(art),
         creatorWallet: wallet.isEmpty ? null : wallet,
@@ -596,16 +609,8 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
     return entries.take(5).toList();
   }
 
-  double _trendingScore(Artwork artwork) {
-    final recencyDays =
-        DateTime.now().difference(artwork.createdAt).inDays.clamp(0, 30);
-    final recencyBoost = 1 + (30 - recencyDays) / 30;
-    return (artwork.likesCount * 2 +
-            artwork.viewsCount +
-            artwork.discoveryCount * 1.5 +
-            (artwork.averageRating ?? 0) * 10) *
-        recencyBoost;
-  }
+  double _trendingScore(Artwork artwork) =>
+      desktopArtworkTrendingScore(artwork, now: DateTime.now());
 
   double _communityEngagementScore(CommunityPost post) {
     final recencyDays =
@@ -663,7 +668,7 @@ class _TrendingArtEntry {
   final String? artworkId;
   final String title;
   final String? subtitle;
-  final int likes;
+  final int? likes;
   final bool hasAR;
   final double score;
   final String? creatorWallet;
