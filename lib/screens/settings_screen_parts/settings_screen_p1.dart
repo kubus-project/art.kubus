@@ -4,37 +4,14 @@ part of '../settings_screen.dart';
 // private state access is intact. setState is routed through
 // the State's _applyState shim.
 extension _SettingsScreenStatePart1 on _SettingsScreenState {
-  List<_ProfileVisibilityOption> _profileVisibilityOptions(
-      AppLocalizations l10n) {
-    return [
-      _ProfileVisibilityOption(
-        value: 'Public',
-        label: l10n.settingsProfileVisibilityPublicLabel,
-        description: l10n.settingsProfileVisibilityPublicDescription,
-      ),
-      _ProfileVisibilityOption(
-        value: 'Private',
-        label: l10n.settingsProfileVisibilityPrivateLabel,
-        description: l10n.settingsProfileVisibilityPrivateDescription,
-      ),
-      _ProfileVisibilityOption(
-        value: 'Friends Only',
-        label: l10n.settingsProfileVisibilityFriendsOnlyLabel,
-        description: l10n.settingsProfileVisibilityFriendsOnlyDescription,
-      ),
-    ];
-  }
-
   void _configureAnimations(AppAnimationTheme animationTheme) {
     _fadeAnimation = CurvedAnimation(
       parent: _animationController,
       curve: animationTheme.fadeCurve,
     );
 
-    _slideAnimation = Tween<Offset>(
-      begin: const Offset(0, 0.06),
-      end: Offset.zero,
-    ).animate(
+    _slideAnimation =
+        Tween<Offset>(begin: const Offset(0, 0.06), end: Offset.zero).animate(
       CurvedAnimation(
         parent: _animationController,
         curve: animationTheme.defaultCurve,
@@ -188,82 +165,77 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
     final themeProvider = Provider.of<ThemeProvider>(context);
     final scheme = Theme.of(context).colorScheme;
 
-    return _buildSection(
-      l10n.settingsAppearanceSectionTitle,
-      [
-        _buildThemeModeTile(l10n, themeProvider),
-        const SizedBox(height: 12),
-        _buildAccentColorTile(l10n, themeProvider),
-        const SizedBox(height: 12),
-        _buildReduceEffectsTile(scheme),
-      ],
-    );
+    return _buildSection(l10n.settingsAppearanceSectionTitle, [
+      _buildThemeModeTile(l10n, themeProvider),
+      const SizedBox(height: 12),
+      _buildAccentColorTile(l10n, themeProvider),
+      const SizedBox(height: 12),
+      _buildReduceEffectsTile(scheme),
+    ]);
   }
 
   Widget _buildLanguageSection(AppLocalizations l10n) {
     final localeProvider = context.watch<LocaleProvider>();
 
-    return _buildSection(
-      l10n.settingsLanguageTitle,
-      [
-        _buildSettingsPanel(
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      l10n.settingsLanguageTitle,
-                      style: KubusTypography.inter(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: Theme.of(context).colorScheme.onSurface,
-                      ),
+    return _buildSection(l10n.settingsLanguageTitle, [
+      _buildSettingsPanel(
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.settingsLanguageTitle,
+                    style: KubusTypography.inter(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: Theme.of(context).colorScheme.onSurface,
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      l10n.settingsLanguageDescription,
-                      style: KubusTypography.inter(
-                        fontSize: 14,
-                        color: Theme.of(context)
-                            .colorScheme
-                            .onSurface
-                            .withValues(alpha: 0.6),
-                      ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    l10n.settingsLanguageDescription,
+                    style: KubusTypography.inter(
+                      fontSize: 14,
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.onSurface.withValues(alpha: 0.6),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 16),
-              DropdownButtonHideUnderline(
-                child: DropdownButton<String>(
-                  value: localeProvider.languageCode,
-                  items: [
-                    DropdownMenuItem(
-                      value: 'sl',
-                      child: Text(l10n.languageSlovenian),
-                    ),
-                    DropdownMenuItem(
-                      value: 'en',
-                      child: Text(l10n.languageEnglish),
-                    ),
-                  ],
-                  onChanged: (value) {
-                    if (value == null) return;
-                    unawaited(localeProvider.setLanguageCode(value));
-                  },
-                ),
+            ),
+            const SizedBox(width: 16),
+            DropdownButtonHideUnderline(
+              child: DropdownButton<String>(
+                value: localeProvider.languageCode,
+                items: [
+                  DropdownMenuItem(
+                    value: 'sl',
+                    child: Text(l10n.languageSlovenian),
+                  ),
+                  DropdownMenuItem(
+                    value: 'en',
+                    child: Text(l10n.languageEnglish),
+                  ),
+                ],
+                onChanged: (value) {
+                  if (value == null) return;
+                  unawaited(localeProvider.setLanguageCode(value));
+                },
               ),
-            ],
-          ),
+            ),
+          ],
         ),
-      ],
-    );
+      ),
+    ]);
   }
 
   Widget _buildThemeModeTile(
-      AppLocalizations l10n, ThemeProvider themeProvider) {
+    AppLocalizations l10n,
+    ThemeProvider themeProvider,
+  ) {
     final scheme = Theme.of(context).colorScheme;
     return _buildSettingsPanel(
       child: Column(
@@ -271,11 +243,7 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
         children: [
           Row(
             children: [
-              Icon(
-                Icons.brightness_6,
-                color: scheme.tertiary,
-                size: 20,
-              ),
+              Icon(Icons.brightness_6, color: scheme.tertiary, size: 20),
               const SizedBox(width: 12),
               Text(
                 l10n.settingsThemeModeTitle,
@@ -362,8 +330,12 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
   }
 
   Widget _buildThemeOption(
-      String label, IconData icon, ThemeMode mode, ThemeProvider themeProvider,
-      {bool isSmallScreen = false}) {
+    String label,
+    IconData icon,
+    ThemeMode mode,
+    ThemeProvider themeProvider, {
+    bool isSmallScreen = false,
+  }) {
     final isSelected = themeProvider.themeMode == mode;
     final scheme = Theme.of(context).colorScheme;
     final themeColor = scheme.tertiary;
@@ -381,9 +353,7 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
               ? themeColor.withValues(alpha: 0.1)
               : Colors.transparent,
           borderRadius: BorderRadius.circular(KubusRadius.sm),
-          border: Border.all(
-            color: isSelected ? themeColor : scheme.outline,
-          ),
+          border: Border.all(color: isSelected ? themeColor : scheme.outline),
         ),
         child: isSmallScreen
             ? Row(
@@ -438,7 +408,9 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
   }
 
   Widget _buildAccentColorTile(
-      AppLocalizations l10n, ThemeProvider themeProvider) {
+    AppLocalizations l10n,
+    ThemeProvider themeProvider,
+  ) {
     final scheme = Theme.of(context).colorScheme;
     return _buildSettingsPanel(
       child: Column(
@@ -478,7 +450,8 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
                     border: isSelected
                         ? Border.all(
                             color: Theme.of(context).colorScheme.onPrimary,
-                            width: 3)
+                            width: 3,
+                          )
                         : null,
                     boxShadow: isSelected
                         ? [
@@ -491,9 +464,11 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
                         : null,
                   ),
                   child: isSelected
-                      ? Icon(Icons.check,
+                      ? Icon(
+                          Icons.check,
                           color: Theme.of(context).colorScheme.onPrimary,
-                          size: 20)
+                          size: 20,
+                        )
                       : null,
                 ),
               );
@@ -512,11 +487,7 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
     return _buildSettingsPanel(
       child: Row(
         children: [
-          Icon(
-            Icons.blur_off,
-            color: scheme.tertiary,
-            size: 20,
-          ),
+          Icon(Icons.blur_off, color: scheme.tertiary, size: 20),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -533,9 +504,13 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
                 const SizedBox(height: 4),
                 Text(
                   autoDetected
-                      ? AppLocalizations.of(context)!
+                      ? AppLocalizations.of(
+                          context,
+                        )!
                           .settingsReduceEffectsAutoSubtitle
-                      : AppLocalizations.of(context)!
+                      : AppLocalizations.of(
+                          context,
+                        )!
                           .settingsReduceEffectsSubtitle,
                   style: KubusTypography.inter(
                     fontSize: 13,
@@ -552,13 +527,16 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
                 : (value) {
                     glassProv.setReduceEffects(value);
                   },
-            activeTrackColor: Provider.of<ThemeProvider>(context, listen: false)
-                .accentColor
-                .withValues(alpha: 0.5),
+            activeTrackColor: Provider.of<ThemeProvider>(
+              context,
+              listen: false,
+            ).accentColor.withValues(alpha: 0.5),
             thumbColor: WidgetStateProperty.resolveWith((states) {
               if (states.contains(WidgetState.selected)) {
-                return Provider.of<ThemeProvider>(context, listen: false)
-                    .accentColor;
+                return Provider.of<ThemeProvider>(
+                  context,
+                  listen: false,
+                ).accentColor;
               }
               return null;
             }),
@@ -571,93 +549,92 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
   Widget _buildPlatformCapabilitiesSection(AppLocalizations l10n) {
     return Consumer<PlatformProvider>(
       builder: (context, platformProvider, child) {
-        return _buildSection(
-          l10n.settingsPlatformFeaturesSectionTitle,
-          [
-            _buildSettingsPanel(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        platformProvider.isMobile
-                            ? Icons.phone_android
-                            : platformProvider.isDesktop
-                                ? Icons.computer
-                                : Icons.web,
-                        color: Theme.of(context).colorScheme.secondary,
-                        size: 20,
-                      ),
-                      const SizedBox(width: 12),
-                      Text(
-                        l10n.settingsRunningOnPlatform(
-                          platformProvider.currentPlatform
-                              .toString()
-                              .split('.')
-                              .last,
-                        ),
-                        style: KubusTypography.inter(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                          color: Theme.of(context).colorScheme.onSurface,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    l10n.settingsAvailableFeaturesLabel,
-                    style: KubusTypography.inter(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: Theme.of(context).colorScheme.outline,
+        return _buildSection(l10n.settingsPlatformFeaturesSectionTitle, [
+          _buildSettingsPanel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      platformProvider.isMobile
+                          ? Icons.phone_android
+                          : platformProvider.isDesktop
+                              ? Icons.computer
+                              : Icons.web,
+                      color: Theme.of(context).colorScheme.secondary,
+                      size: 20,
                     ),
+                    const SizedBox(width: 12),
+                    Text(
+                      l10n.settingsRunningOnPlatform(
+                        platformProvider.currentPlatform
+                            .toString()
+                            .split('.')
+                            .last,
+                      ),
+                      style: KubusTypography.inter(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: Theme.of(context).colorScheme.onSurface,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  l10n.settingsAvailableFeaturesLabel,
+                  style: KubusTypography.inter(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: Theme.of(context).colorScheme.outline,
                   ),
-                  const SizedBox(height: 12),
-                  ...platformProvider.capabilities.entries.map(
-                    (entry) => Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Row(
-                        children: [
-                          Icon(
-                            entry.value ? Icons.check_circle : Icons.cancel,
-                            color: entry.value
-                                ? Theme.of(context).colorScheme.secondary
-                                : Theme.of(context).colorScheme.error,
-                            size: 16,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              _getCapabilityDisplayName(l10n, entry.key),
-                              style: KubusTypography.inter(
-                                fontSize: 14,
-                                color: entry.value
-                                    ? Colors.white
-                                    : Theme.of(context)
-                                        .colorScheme
-                                        .onSurface
-                                        .withValues(alpha: 0.5),
-                              ),
+                ),
+                const SizedBox(height: 12),
+                ...platformProvider.capabilities.entries.map(
+                  (entry) => Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      children: [
+                        Icon(
+                          entry.value ? Icons.check_circle : Icons.cancel,
+                          color: entry.value
+                              ? Theme.of(context).colorScheme.secondary
+                              : Theme.of(context).colorScheme.error,
+                          size: 16,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            _getCapabilityDisplayName(l10n, entry.key),
+                            style: KubusTypography.inter(
+                              fontSize: 14,
+                              color: entry.value
+                                  ? Colors.white
+                                  : Theme.of(context)
+                                      .colorScheme
+                                      .onSurface
+                                      .withValues(alpha: 0.5),
                             ),
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-            const SettingsDeveloperSection(),
-          ],
-        );
+          ),
+          const SettingsDeveloperSection(),
+        ]);
       },
     );
   }
 
   String _getCapabilityDisplayName(
-      AppLocalizations l10n, PlatformCapability capability) {
+    AppLocalizations l10n,
+    PlatformCapability capability,
+  ) {
     switch (capability) {
       case PlatformCapability.camera:
         return l10n.settingsCapabilityCamera;
@@ -684,8 +661,20 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
     }
   }
 
+  Widget _buildDeviceNotificationsRow(AppLocalizations l10n) {
+    return _buildPreferenceRow(
+      l10n.settingsPushNotificationsTitle,
+      l10n.settingsPushNotificationsSubtitle,
+      _pushNotifications,
+      (value) => unawaited(_togglePushNotifications(value)),
+      enabled: !_pushNotificationsUpdating,
+      switchKey: const Key('settings_device_notifications'),
+    );
+  }
+
   Widget _buildProfileSection(AppLocalizations l10n) {
     final emailPreferencesProvider = context.watch<EmailPreferencesProvider>();
+    final profileProvider = context.watch<ProfileProvider>();
     final managedEmailEnabled =
         emailPreferencesProvider.preferences.marketingProductUpdates ||
             emailPreferencesProvider.preferences.marketingNewsletter ||
@@ -696,91 +685,85 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
             emailPreferencesProvider.preferences.activityArtistHub ||
             emailPreferencesProvider.preferences.activityInstitutionHub ||
             emailPreferencesProvider.preferences.activityPromotion;
-    final emailNotificationsState = emailPreferencesProvider.canManage
-        ? (managedEmailEnabled ? l10n.commonOn : l10n.commonOff)
-        : (_emailNotifications ? l10n.commonOn : l10n.commonOff);
-    return _buildSection(
-      l10n.settingsProfileSectionTitle,
-      [
-        _buildSettingsTile(
-          l10n.settingsProfileVisibilityTileTitle,
-          l10n.settingsCurrentlyValue(_profileVisibility),
-          Icons.visibility,
-          onTap: () {
-            _showProfileVisibilityDialog();
-          },
-        ),
+    final emailNotificationsSummary = emailPreferencesProvider.initialized &&
+            emailPreferencesProvider.canManage
+        ? l10n.settingsAccountSummary(
+            managedEmailEnabled ? l10n.commonOn : l10n.commonOff,
+          )
+        : '';
+    final legacyPrivacyNoticeDue =
+        profileProvider.confirmedPrivateProfile == false &&
+            _legacyPrivateProfileChoice;
+    return _buildSection(l10n.settingsProfileSectionTitle, [
+      if (profileProvider.isSignedIn)
         _buildSettingsTile(
           l10n.settingsPrivacySettingsTileTitle,
-          l10n.settingsPrivacySummary(
-            _dataCollection ? l10n.commonEnabled : l10n.commonDisabled,
-            _personalizedAds ? l10n.commonEnabled : l10n.commonDisabled,
-          ),
+          legacyPrivacyNoticeDue
+              ? l10n.settingsLegacyPrivateProfileRowSubtitle
+              : l10n.settingsPrivacySettingsTileSubtitle,
           Icons.privacy_tip,
           tileKey: const Key('settings_tile_privacy_settings'),
-          onTap: () {
-            _showPrivacySettingsDialog();
-          },
+          onTap: _showPrivacySettingsDialog,
         ),
+      if (AppConfig.enableEmailAuth &&
+          profileProvider.accountSignInMethod == AuthSignInMethod.email)
         _buildSettingsTile(
-          l10n.settingsSecuritySettingsTileTitle,
-          l10n.settingsChangePasswordTileSubtitle,
-          Icons.security,
-          onTap: () {
-            _showSecuritySettingsDialog();
-          },
+          l10n.settingsPasswordResetTileTitle,
+          l10n.settingsPasswordResetTileSubtitle,
+          Icons.email_outlined,
+          tileKey: const Key('settings_password_reset'),
+          onTap: _openPasswordResetFlow,
         ),
-        _buildSettingsTile(
-          l10n.authSecureAccountTitle,
-          _secureAccountSubtitle(l10n),
-          Icons.lock_outline,
-          status: const EmailVerificationStatusBadge(
-            dense: true,
-            alignment: Alignment.centerRight,
-          ),
-          onTap: () async {
-            await Navigator.of(context).pushNamed('/secure-account');
-            if (!mounted) return;
-            await _loadSecureAccountStatus();
-          },
+      _buildSettingsTile(
+        l10n.authSecureAccountTitle,
+        _secureAccountSubtitle(l10n),
+        Icons.lock_outline,
+        status: const EmailVerificationStatusBadge(
+          dense: true,
+          alignment: Alignment.centerRight,
         ),
-        _buildSettingsTile(
-          l10n.settingsEditProfileTileTitle,
-          l10n.settingsEditProfileTileSubtitle,
-          Icons.person_outline,
-          onTap: () async {
-            final result = await Navigator.push(
+        onTap: () async {
+          await Navigator.of(context).pushNamed('/secure-account');
+          if (!mounted) return;
+          await _loadSecureAccountStatus();
+        },
+      ),
+      _buildSettingsTile(
+        l10n.settingsEditProfileTileTitle,
+        l10n.settingsEditProfileTileSubtitle,
+        Icons.person_outline,
+        onTap: () async {
+          final result = await Navigator.push(
+            context,
+            MaterialPageRoute(builder: (context) => const ProfileEditScreen()),
+          );
+          // Reload profile if changes were saved
+          if (result == true && mounted) {
+            final profileProvider = Provider.of<ProfileProvider>(
               context,
-              MaterialPageRoute(
-                builder: (context) => const ProfileEditScreen(),
-              ),
+              listen: false,
             );
-            // Reload profile if changes were saved
-            if (result == true && mounted) {
-              final profileProvider =
-                  Provider.of<ProfileProvider>(context, listen: false);
-              final walletProvider =
-                  Provider.of<WalletProvider>(context, listen: false);
-              final walletAddress =
-                  (walletProvider.currentWalletAddress ?? '').trim();
-              if (walletProvider.hasWalletIdentity &&
-                  walletAddress.isNotEmpty) {
-                await profileProvider.loadProfile(walletAddress);
-              }
+            final walletProvider = Provider.of<WalletProvider>(
+              context,
+              listen: false,
+            );
+            final walletAddress =
+                (walletProvider.currentWalletAddress ?? '').trim();
+            if (walletProvider.hasWalletIdentity && walletAddress.isNotEmpty) {
+              await profileProvider.loadProfile(walletAddress);
             }
-          },
-        ),
+          }
+        },
+      ),
+      if (profileProvider.isSignedIn)
         _buildSettingsTile(
           l10n.settingsAccountManagementTileTitle,
-          l10n.settingsAccountSummary(emailNotificationsState),
+          emailNotificationsSummary,
           Icons.manage_accounts,
           tileKey: const Key('settings_tile_account_management'),
-          onTap: () {
-            _showAccountManagementDialog();
-          },
+          onTap: _showAccountManagementDialog,
         ),
-      ],
-    );
+    ]);
   }
 
   Widget _buildWalletSection(AppLocalizations l10n) {
@@ -792,99 +775,95 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
     );
     final scheme = Theme.of(context).colorScheme;
     final walletStatusLabel = access.settingsStatusSummary(l10n);
-    return _buildSection(
-      l10n.settingsWalletSectionTitle,
-      [
+    return _buildSection(l10n.settingsWalletSectionTitle, [
+      _buildSettingsTile(
+        l10n.settingsWalletConnectionTileTitle,
+        walletStatusLabel,
+        Icons.link,
+        tileKey: const Key('settings_tile_wallet_connection'),
+        onTap: () async {
+          if (walletProvider.isReadOnlySession) {
+            await _handleReadOnlyWalletReconnect(walletProvider);
+            return;
+          }
+          if (walletProvider.hasWalletIdentity) {
+            unawaited(walletProvider.disconnectWallet());
+          } else {
+            unawaited(
+              WalletActionGuard.ensureSignerAccess(
+                context: context,
+                profileProvider: profileProvider,
+                walletProvider: walletProvider,
+                returnRoute: '/settings',
+              ),
+            );
+          }
+        },
+        status: walletProvider.hasWalletIdentity
+            ? Icon(
+                walletProvider.isReadOnlySession
+                    ? Icons.visibility
+                    : Icons.check_circle,
+                color: AppColorUtils.amberAccent,
+              )
+            : Icon(Icons.error_outline, color: scheme.error),
+      ),
+      _buildSettingsTile(
+        l10n.settingsNetworkDevnetTitle,
+        l10n.settingsNetworkDevnetSubtitle,
+        Icons.network_check,
+      ),
+      _buildSettingsTile(
+        l10n.settingsTransactionHistoryTileTitle,
+        l10n.settingsTransactionHistoryTileSubtitle,
+        Icons.history,
+        onTap: () => _showTransactionHistoryDialog(),
+      ),
+      if (AppConfig.isFeatureEnabled('availabilityNodes'))
         _buildSettingsTile(
-          l10n.settingsWalletConnectionTileTitle,
-          walletStatusLabel,
-          Icons.link,
-          tileKey: const Key('settings_tile_wallet_connection'),
-          onTap: () async {
-            if (walletProvider.isReadOnlySession) {
-              await _handleReadOnlyWalletReconnect(walletProvider);
-              return;
-            }
-            if (walletProvider.hasWalletIdentity) {
-              unawaited(walletProvider.disconnectWallet());
-            } else {
-              unawaited(
-                WalletActionGuard.ensureSignerAccess(
+          _availabilityNodeNavTitle(context),
+          _availabilityNodeNavSubtitle(context),
+          Icons.dns_outlined,
+          onTap: () =>
+              Navigator.of(context).pushNamed('/wallet/availability-node'),
+        ),
+      _buildSettingsTile(
+        l10n.settingsBackupSettingsTileTitle,
+        _walletBackupSummary(l10n),
+        Icons.backup,
+        onTap: () {
+          unawaited(_showBackupDialog());
+        },
+      ),
+      _buildSettingsTile(
+        l10n.settingsExportRecoveryPhraseTileTitle,
+        l10n.settingsExportRecoveryPhraseTileSubtitle,
+        Icons.warning_amber_rounded,
+        onTap: _showRecoveryWarningDialog,
+      ),
+      _buildSettingsTile(
+        l10n.settingsImportWalletTileTitle,
+        l10n.settingsImportWalletTileSubtitle,
+        Icons.upload_file,
+        onTap: _showImportWarningDialog,
+      ),
+      const SizedBox(height: KubusSpacing.sm),
+      WalletCustodyStatusPanel(
+        authority: walletProvider.authority,
+        compact: true,
+        onRestoreSigner: walletProvider.authority.canRestoreFromEncryptedBackup
+            ? () => unawaited(_handleReadOnlyWalletReconnect(walletProvider))
+            : null,
+        onConnectExternalWallet: !walletProvider.authority.canTransact
+            ? () => WalletActionGuard.ensureSignerAccess(
                   context: context,
                   profileProvider: profileProvider,
                   walletProvider: walletProvider,
                   returnRoute: '/settings',
-                ),
-              );
-            }
-          },
-          status: walletProvider.hasWalletIdentity
-              ? Icon(
-                  walletProvider.isReadOnlySession
-                      ? Icons.visibility
-                      : Icons.check_circle,
-                  color: AppColorUtils.amberAccent,
                 )
-              : Icon(Icons.error_outline, color: scheme.error),
-        ),
-        _buildSettingsTile(
-          l10n.settingsNetworkDevnetTitle,
-          l10n.settingsNetworkDevnetSubtitle,
-          Icons.network_check,
-        ),
-        _buildSettingsTile(
-          l10n.settingsTransactionHistoryTileTitle,
-          l10n.settingsTransactionHistoryTileSubtitle,
-          Icons.history,
-          onTap: () => _showTransactionHistoryDialog(),
-        ),
-        if (AppConfig.isFeatureEnabled('availabilityNodes'))
-          _buildSettingsTile(
-            _availabilityNodeNavTitle(context),
-            _availabilityNodeNavSubtitle(context),
-            Icons.dns_outlined,
-            onTap: () =>
-                Navigator.of(context).pushNamed('/wallet/availability-node'),
-          ),
-        _buildSettingsTile(
-          l10n.settingsBackupSettingsTileTitle,
-          _walletBackupSummary(l10n),
-          Icons.backup,
-          onTap: () {
-            unawaited(_showBackupDialog());
-          },
-        ),
-        _buildSettingsTile(
-          l10n.settingsExportRecoveryPhraseTileTitle,
-          l10n.settingsExportRecoveryPhraseTileSubtitle,
-          Icons.warning_amber_rounded,
-          onTap: _showRecoveryWarningDialog,
-        ),
-        _buildSettingsTile(
-          l10n.settingsImportWalletTileTitle,
-          l10n.settingsImportWalletTileSubtitle,
-          Icons.upload_file,
-          onTap: _showImportWarningDialog,
-        ),
-        const SizedBox(height: KubusSpacing.sm),
-        WalletCustodyStatusPanel(
-          authority: walletProvider.authority,
-          compact: true,
-          onRestoreSigner: walletProvider
-                  .authority.canRestoreFromEncryptedBackup
-              ? () => unawaited(_handleReadOnlyWalletReconnect(walletProvider))
-              : null,
-          onConnectExternalWallet: !walletProvider.authority.canTransact
-              ? () => WalletActionGuard.ensureSignerAccess(
-                    context: context,
-                    profileProvider: profileProvider,
-                    walletProvider: walletProvider,
-                    returnRoute: '/settings',
-                  )
-              : null,
-        ),
-      ],
-    );
+            : null,
+      ),
+    ]);
   }
 
   String _availabilityNodeNavTitle(BuildContext context) {
@@ -897,87 +876,62 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
 
   Widget _buildSecuritySection(AppLocalizations l10n) {
     final canShowBiometricsToggle = _hasPin && _biometricsSupported;
-    return _buildSection(
-      l10n.settingsSecurityPrivacySectionTitle,
-      [
-        _buildSettingsTile(
-          l10n.settingsSetPinTileTitle,
-          l10n.settingsSetPinTileSubtitle,
-          Icons.pin,
-          trailing: Switch(
-            value: _requirePin,
-            onChanged: (value) {
-              unawaited(_toggleRequirePin(value));
-            },
-            activeThumbColor: KubusColorRoles.of(context).active,
-          ),
-          onTap: () {
-            unawaited(_showSetPinDialog());
+    return _buildSection(l10n.settingsSecurityPrivacySectionTitle, [
+      _buildSettingsTile(
+        l10n.settingsSetPinTileTitle,
+        l10n.settingsSetPinTileSubtitle,
+        Icons.pin,
+        trailing: Switch(
+          value: _requirePin,
+          onChanged: (value) {
+            unawaited(_toggleRequirePin(value));
           },
+          activeThumbColor: KubusColorRoles.of(context).active,
         ),
-        if (canShowBiometricsToggle)
-          _buildSettingsTile(
-            l10n.settingsBiometricTileTitle,
-            l10n.settingsBiometricTileSubtitle,
-            Icons.fingerprint,
-            trailing: Switch(
-              value: _biometricAuth,
-              onChanged: (value) {
-                unawaited(_toggleBiometric(value));
-              },
-              activeThumbColor: KubusColorRoles.of(context).active,
-            ),
-          )
-        else if (_hasPin && !_biometricsSupported)
-          _buildSettingsTile(
-            l10n.settingsBiometricTileTitle,
-            l10n.settingsBiometricUnavailableToast,
-            Icons.fingerprint,
-          ),
-        if (_biometricAuth && canShowBiometricsToggle)
-          _buildSettingsTile(
-            l10n.settingsUseBiometricsOnUnlockTitle,
-            l10n.settingsUseBiometricsOnUnlockSubtitle,
-            Icons.lock_outline,
-            trailing: Switch(
-              value: _useBiometricsOnUnlock,
-              onChanged: (value) {
-                final gate = context.read<SecurityGateProvider>();
-                _applyState(() => _useBiometricsOnUnlock = value);
-                unawaited(
-                    _saveAllSettings().then((_) => gate.reloadSettings()));
-              },
-              activeThumbColor: KubusColorRoles.of(context).active,
-            ),
-          ),
+        onTap: () {
+          unawaited(_showSetPinDialog());
+        },
+      ),
+      if (canShowBiometricsToggle)
         _buildSettingsTile(
-          l10n.settingsAutoLockTileTitle,
-          l10n.settingsAutoLockTileSubtitle,
-          Icons.lock_clock,
-          onTap: () => _showAutoLockDialog(),
-        ),
-        _buildSettingsTile(
-          l10n.settingsPrivacyModeTileTitle,
-          l10n.settingsPrivacyModeTileSubtitle,
-          Icons.visibility_off,
+          l10n.settingsBiometricTileTitle,
+          l10n.settingsBiometricTileSubtitle,
+          Icons.fingerprint,
           trailing: Switch(
-            value: _privacyMode,
+            value: _biometricAuth,
             onChanged: (value) {
-              _applyState(() {
-                _privacyMode = value;
-              });
-              _saveAllSettings();
+              unawaited(_toggleBiometric(value));
+            },
+            activeThumbColor: KubusColorRoles.of(context).active,
+          ),
+        )
+      else if (_hasPin && !_biometricsSupported)
+        _buildSettingsTile(
+          l10n.settingsBiometricTileTitle,
+          l10n.settingsBiometricUnavailableToast,
+          Icons.fingerprint,
+        ),
+      if (_biometricAuth && canShowBiometricsToggle)
+        _buildSettingsTile(
+          l10n.settingsUseBiometricsOnUnlockTitle,
+          l10n.settingsUseBiometricsOnUnlockSubtitle,
+          Icons.lock_outline,
+          trailing: Switch(
+            value: _useBiometricsOnUnlock,
+            onChanged: (value) {
+              final gate = context.read<SecurityGateProvider>();
+              _applyState(() => _useBiometricsOnUnlock = value);
+              unawaited(_saveAllSettings().then((_) => gate.reloadSettings()));
             },
             activeThumbColor: KubusColorRoles.of(context).active,
           ),
         ),
-        _buildSettingsTile(
-          l10n.settingsClearCacheTileTitle,
-          l10n.settingsClearCacheTileSubtitle,
-          Icons.clear_all,
-          onTap: () => _showClearCacheDialog(),
-        ),
-      ],
-    );
+      _buildSettingsTile(
+        l10n.settingsAutoLockTileTitle,
+        l10n.settingsAutoLockTileSubtitle,
+        Icons.lock_clock,
+        onTap: () => _showAutoLockDialog(),
+      ),
+    ]);
   }
 }

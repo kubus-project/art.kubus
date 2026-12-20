@@ -24,7 +24,9 @@ import '../models/user_profile.dart';
 import '../models/wallet.dart';
 import '../utils/design_tokens.dart';
 import '../utils/kubus_color_roles.dart';
+import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
+import '../services/device_notification_preference.dart';
 import '../services/push_notification_service.dart';
 import '../services/security/pin_management.dart';
 import '../services/settings_service.dart';
@@ -41,6 +43,7 @@ import '../widgets/detail/shared_settings_widgets.dart';
 import 'onboarding/onboarding_flow_screen.dart';
 import 'web3/wallet/connectwallet_screen.dart';
 import 'community/profile_edit_screen.dart';
+import 'auth/forgot_password_screen.dart';
 import '../widgets/identity/kubus_identity_avatar.dart';
 import '../widgets/empty_state_card.dart';
 import '../widgets/debug/settings_developer_section.dart';
@@ -86,29 +89,34 @@ class _SettingsScreenState extends State<SettingsScreen>
   late Animation<Offset> _slideAnimation;
   bool _didAnimateEntrance = false;
 
-  // Profile settings state
-  String _profileVisibility = 'Public';
-
-  // Privacy settings state
-  bool _dataCollection = true;
-  bool _personalizedAds = true;
-  bool _locationTracking = true;
-
   // Security settings state
   String _autoLockTime = '5 minutes';
   bool _requirePin = false;
   bool _biometricAuth = false;
   bool _biometricsDeclined = false;
   bool _useBiometricsOnUnlock = true;
-  bool _privacyMode = false;
   bool _hasPin = false;
   bool _biometricsSupported = false;
 
   // Account settings state
-  bool _emailNotifications = true;
   bool _pushNotifications = true;
+  bool _pushNotificationsUpdating = false;
   bool _marketingEmails = false;
-  bool _publicProfile = true;
+
+  /// Accounts the device's earlier private choice is settled for; null when
+  /// there is no such choice.
+  Set<String>? _legacyPrivateChoiceResolvedFor;
+  bool get _legacyPrivateProfileChoice =>
+      _legacyPrivateChoiceResolvedFor
+          ?.contains(BackendApiService().authAccountKey) ==
+      false;
+
+  void _markLegacyPrivateChoiceResolved(String accountKey) => _applyState(
+        () => _legacyPrivateChoiceResolvedFor = <String>{
+          ...?_legacyPrivateChoiceResolvedFor,
+          accountKey,
+        },
+      );
 
   // App settings state
   bool _skipOnboardingForReturningUsers = true;
@@ -121,11 +129,9 @@ class _SettingsScreenState extends State<SettingsScreen>
       WalletBackupStatusTracker();
 
   // Profile interaction settings
-  bool _showAchievements = true;
-  bool _showFriends = true;
-  bool _allowMessages = true;
   bool _secureAccountHasEmail = false;
   bool _secureAccountHasPassword = false;
+  String? _secureAccountEmail;
 
   @override
   void initState() {
@@ -197,7 +203,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                         delegate: SliverChildListDelegate([
                           if (isSignedIn) ...[
                             _buildSettingsGroupHeading(
-                                l10n.settingsGroupAccount),
+                              l10n.settingsGroupAccount,
+                            ),
                             _buildUserSection(l10n),
                             const SizedBox(height: 24),
                             _buildProfileSection(l10n),
@@ -206,7 +213,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                             const SizedBox(height: 40),
                           ],
                           _buildSettingsGroupHeading(
-                              l10n.settingsGroupExperience),
+                            l10n.settingsGroupExperience,
+                          ),
+                          _buildDeviceNotificationsRow(l10n),
                           _buildThemeSection(l10n),
                           const SizedBox(height: 24),
                           _buildLanguageSection(l10n),
@@ -220,11 +229,13 @@ class _SettingsScreenState extends State<SettingsScreen>
                                 isSignedIn || hasWalletAccountContext,
                             devControls: SettingsDevControls.visible,
                             wallet: AppConfig.allowsDestination('wallet'),
-                            availabilityNodes:
-                                AppConfig.isFeatureEnabled('availabilityNodes'),
+                            availabilityNodes: AppConfig.isFeatureEnabled(
+                              'availabilityNodes',
+                            ),
                           )) ...[
                             _buildSettingsGroupHeading(
-                                l10n.settingsGroupInfrastructure),
+                              l10n.settingsGroupInfrastructure,
+                            ),
                             if (SettingsDevControls.visible) ...[
                               _buildPlatformCapabilitiesSection(l10n),
                               const SizedBox(height: 24),
@@ -232,13 +243,15 @@ class _SettingsScreenState extends State<SettingsScreen>
                             if (AppConfig.allowsDestination('wallet'))
                               _buildWalletSection(l10n)
                             else if (AppConfig.isFeatureEnabled(
-                                'availabilityNodes'))
+                              'availabilityNodes',
+                            ))
                               _buildSettingsTile(
                                 _availabilityNodeNavTitle(context),
                                 _availabilityNodeNavSubtitle(context),
                                 Icons.dns_outlined,
-                                onTap: () => Navigator.of(context)
-                                    .pushNamed('/settings/availability-node'),
+                                onTap: () => Navigator.of(
+                                  context,
+                                ).pushNamed('/settings/availability-node'),
                               ),
                             const SizedBox(height: 40),
                           ],
@@ -258,16 +271,4 @@ class _SettingsScreenState extends State<SettingsScreen>
       ),
     );
   }
-}
-
-class _ProfileVisibilityOption {
-  final String value;
-  final String label;
-  final String description;
-
-  const _ProfileVisibilityOption({
-    required this.value,
-    required this.label,
-    required this.description,
-  });
 }
