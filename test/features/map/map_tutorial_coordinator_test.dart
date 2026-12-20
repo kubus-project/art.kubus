@@ -94,6 +94,43 @@ void main() {
       expect(coordinator.state.show, isFalse);
     });
 
+    test('owner generation rejects a stale preferences completion', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final prefs = await SharedPreferences.getInstance();
+      final oldOwnerPreferences = Completer<SharedPreferences>();
+      final currentOwnerPreferences = Completer<SharedPreferences>();
+      var loaderCalls = 0;
+      final coordinator = MapTutorialCoordinator(
+        seenPreferenceKey: PreferenceKeys.mapOnboardingDesktopSeenV2,
+        sharedPreferencesLoader: () => ++loaderCalls == 1
+            ? oldOwnerPreferences.future
+            : currentOwnerPreferences.future,
+      );
+      coordinator.configure(
+        bindings: <MapTutorialStepBinding>[_binding(id: 'map')],
+      );
+
+      final oldOwnerStart = coordinator.maybeStart();
+      expect(loaderCalls, 1);
+      coordinator.deactivateForOwnerExit(reason: 'leave-map');
+      final currentOwnerStart = coordinator.maybeStart();
+      expect(loaderCalls, 2);
+
+      oldOwnerPreferences.complete(prefs);
+      await oldOwnerStart;
+      expect(
+        coordinator.state.show,
+        isFalse,
+        reason: 'the previous owner preferences read must not start the new '
+            'owner tutorial before its preferences read completes',
+      );
+
+      currentOwnerPreferences.complete(prefs);
+      await currentOwnerStart;
+      expect(coordinator.state.show, isTrue);
+      coordinator.dispose();
+    });
+
     test('dismiss still persists seen', () async {
       SharedPreferences.setMockInitialValues(<String, Object>{});
       final coordinator = MapTutorialCoordinator(

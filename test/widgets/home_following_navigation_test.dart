@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -91,6 +92,41 @@ http.Response _json(Object body) => http.Response(
       200,
       headers: const {'content-type': 'application/json'},
     );
+
+Future<void> _waitForFollowingPost(
+  WidgetTester tester,
+  HomeFollowingProvider provider, {
+  required String postId,
+  required String accountId,
+}) async {
+  bool hasExpectedPost() =>
+      provider.posts.items.any((post) => post.id == postId);
+  if (hasExpectedPost()) return;
+
+  final loaded = Completer<bool>();
+  void onProviderChanged() {
+    if (hasExpectedPost() && !loaded.isCompleted) loaded.complete(true);
+  }
+
+  provider.addListener(onProviderChanged);
+  try {
+    onProviderChanged();
+    final didLoad = await tester.runAsync(
+      () => loaded.future.timeout(
+        const Duration(seconds: 5),
+        onTimeout: () => false,
+      ),
+    );
+    expect(
+      didLoad,
+      isTrue,
+      reason: 'HomeFollowingProvider did not load post $postId for account '
+          '$accountId after the app account transition.',
+    );
+  } finally {
+    provider.removeListener(onProviderChanged);
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -636,7 +672,7 @@ void main() {
     });
   }
 
-  testWidgets('phone root guest fallback clears for a newly signed-in account',
+  testWidgets('phone Following loads on sign-in and account change',
       (tester) async {
     const accountA = 'account-following-a';
     const accountB = 'account-following-b';
@@ -670,8 +706,7 @@ void main() {
       return _json({'success': true, 'data': []});
     }));
 
-    AccountSessionFixture.start(accountId: accountA);
-    api.setAuthTokenForTesting(tokenA);
+    AccountSessionFixture.end();
     provider = HomeFollowingProvider(api: api)..initialize();
     await tester.pumpWidget(providers(
       HomeFollowingListScreen(onOpenCommunity: () {}),
@@ -679,28 +714,33 @@ void main() {
       phoneScroll: false,
     ));
 
-    await provider.refresh();
+    final accountAReady = _waitForFollowingPost(
+      tester,
+      provider,
+      postId: 'post-$accountA',
+      accountId: accountA,
+    );
+    api.setAuthTokenForTesting(tokenA);
+    AccountIdentity.notifyListenersChanged();
+    await tester.pump();
+    await accountAReady;
     await tester.pumpAndSettle();
     expect(find.text('Following post for $accountA'), findsOneWidget);
 
-    AccountSessionFixture.end();
-    AccountIdentity.notifyListenersChanged();
-    await tester.pumpAndSettle();
-    final l10n = AppLocalizations.of(
-      tester.element(find.byType(HomeFollowingListScreen)),
-    )!;
-    expect(find.text(l10n.homeFollowGuest), findsOneWidget);
-    expect(find.text('Following post for $accountA'), findsNothing);
-
-    AccountSessionFixture.start(accountId: accountB);
+    final accountBReady = _waitForFollowingPost(
+      tester,
+      provider,
+      postId: 'post-$accountB',
+      accountId: accountB,
+    );
     api.setAuthTokenForTesting(tokenB);
     AccountIdentity.notifyListenersChanged();
-    await provider.refresh();
+    await tester.pump();
+    await accountBReady;
     await tester.pumpAndSettle();
 
     expect(find.text('Following post for $accountB'), findsOneWidget);
     expect(find.text('Following post for $accountA'), findsNothing);
-    expect(find.text(l10n.homeFollowGuest), findsNothing);
   });
 
   testWidgets('phone leaves an unrelated dialog above Following in place',

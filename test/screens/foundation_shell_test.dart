@@ -62,6 +62,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../helpers/secure_storage_absent.dart';
 import '../support/account_session_fixture.dart';
 import '../support/product_surface_harness.dart';
+import '../support/qa_platform_provider.dart';
 import '../support/qa_font_loader.dart';
 import '../support/signed_in_profile.dart';
 
@@ -96,7 +97,9 @@ Future<List<String>> showSurface(WidgetTester t, Widget child,
       locale: Locale(lang),
       extraProviders: [
         ChangeNotifierProvider(create: (_) => EmailPreferencesProvider()),
-        ChangeNotifierProvider.value(value: PlatformProvider()),
+        ChangeNotifierProvider<PlatformProvider>.value(
+          value: qaPlatformProvider(),
+        ),
         ChangeNotifierProvider(create: (_) => SecurityGateProvider()),
         ChangeNotifierProvider(
             create: (_) => SupportCenterProvider(supportEnabled: true)),
