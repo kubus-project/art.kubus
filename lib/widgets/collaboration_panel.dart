@@ -30,6 +30,7 @@ class CollaborationPanel extends StatefulWidget {
   /// Inside a section that already names it (a creator management rail):
   /// no card and no own title, only the refresh control and the content.
   final bool embedded;
+  final void Function(Route<dynamic>?)? onOwnedRouteOpened;
 
   const CollaborationPanel({
     super.key,
@@ -37,6 +38,7 @@ class CollaborationPanel extends StatefulWidget {
     required this.entityId,
     this.myRole,
     this.embedded = false,
+    this.onOwnedRouteOpened,
   });
 
   @override
@@ -197,6 +199,11 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
       scheduleWallets,
       forceRefresh: scheduleForceRefresh,
     );
+  }
+
+  (bool, String?) _accountSession() {
+    final profile = context.read<ProfileProvider>();
+    return (profile.isSignedIn == true, profile.currentUser?.id);
   }
 
   int? _rank(String? role) {
@@ -370,6 +377,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
   }
 
   Future<void> _sendInvite() async {
+    final session = _accountSession();
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
     final scheme = Theme.of(context).colorScheme;
@@ -428,7 +436,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
         invitedIdentifier: identifier,
         role: _canAssignRole(myRole, _inviteRole) ? _inviteRole : 'viewer',
       );
-      if (!mounted) return;
+      if (!mounted || session != _accountSession()) return;
       setState(() {
         _inviteController.clear();
         _suggestions = <_ProfileSuggestion>[];
@@ -441,6 +449,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
         ),
       );
     } catch (_) {
+      if (!mounted || session != _accountSession()) return;
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(l10n.collabPanelInviteFailed),
@@ -451,6 +460,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
   }
 
   Future<void> _updateMemberRole(CollabMember member, String newRole) async {
+    final session = _accountSession();
     final l10n = AppLocalizations.of(context)!;
     final collab = context.read<CollabProvider>();
     final profile = context.read<ProfileProvider>();
@@ -471,16 +481,18 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
         memberUserId: member.userId,
         role: newRole,
       );
-      if (!mounted) return;
+      if (!mounted || session != _accountSession()) return;
       messenger.showKubusSnackBar(
           SnackBar(content: Text(l10n.collabPanelRoleUpdated)));
     } catch (_) {
+      if (!mounted || session != _accountSession()) return;
       messenger.showKubusSnackBar(
           SnackBar(content: Text(l10n.collabPanelRoleUpdateFailed)));
     }
   }
 
   Future<void> _removeMember(CollabMember member) async {
+    final session = _accountSession();
     final l10n = AppLocalizations.of(context)!;
     final collab = context.read<CollabProvider>();
     final profile = context.read<ProfileProvider>();
@@ -490,19 +502,23 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
     if (!_canManageMembers(myRole)) return;
 
     final messenger = ScaffoldMessenger.of(context);
+    final displayName = (member.user?.displayName ?? '').trim();
+    final username = (member.user?.username ?? '').trim();
+    final name = displayName.isNotEmpty ? displayName : username;
 
     final ok = await showKubusDialog<bool>(
       context: context,
       builder: (ctx) {
+        widget.onOwnedRouteOpened?.call(ModalRoute.of(ctx));
         final l10n = AppLocalizations.of(ctx)!;
         return KubusAlertDialog(
           size: KubusDialogSize.compact,
           title: Text(l10n.collabPanelRemoveConfirmTitle),
-          content: Text(l10n.collabPanelRemoveConfirmBody(
-            member.user?.displayName ??
-                member.user?.username ??
-                l10n.collabPanelGenericUser,
-          )),
+          content: Text(
+            name.isEmpty
+                ? l10n.workRemoveUnnamed
+                : l10n.collabPanelRemoveConfirmBody(name),
+          ),
           actions: [
             TextButton(
                 onPressed: () => Navigator.of(ctx).pop(false),
@@ -515,7 +531,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
       },
     );
 
-    if (ok != true) return;
+    if (ok != true || !mounted || session != _accountSession()) return;
 
     try {
       await collab.removeCollaborator(
@@ -523,9 +539,11 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
         entityId: widget.entityId,
         memberUserId: member.userId,
       );
+      if (!mounted || session != _accountSession()) return;
       messenger
           .showKubusSnackBar(SnackBar(content: Text(l10n.collabPanelRemoved)));
     } catch (_) {
+      if (!mounted || session != _accountSession()) return;
       messenger.showKubusSnackBar(
           SnackBar(content: Text(l10n.collabPanelRemoveFailed)));
     }
@@ -845,7 +863,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
     final resolved = wallet.isNotEmpty ? _resolvedUsersByWallet[wallet] : null;
 
     final formatted = CreatorDisplayFormat.format(
-      fallbackLabel: 'Collaborator',
+      fallbackLabel: l10n.workCollaborator,
       displayName: resolved?.name ?? user?.displayName,
       username: resolved?.username ?? user?.username,
       wallet: wallet,

@@ -21,8 +21,12 @@ void main() {
         {'url': url, 'author': 'Side photographer'}
       ],
     );
-    await tester.pumpWidget(_app(ArtworkProvenanceSection(artwork: artwork)));
-    expect(find.text('Side photographer'), findsOneWidget);
+    await tester.pumpWidget(_app(ArtworkProvenanceSection(
+      artwork: artwork,
+      galleryIndex: 0,
+      compact: true,
+    )));
+    expect(find.text('Photo by Side photographer'), findsOneWidget);
     expect(find.textContaining('Old'), findsNothing);
     expect(find.text('https://source.test/old'), findsNothing);
   });

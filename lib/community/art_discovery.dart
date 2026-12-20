@@ -101,7 +101,7 @@ class ArtDiscoveryItem {
   final String id;
   final ArtDiscoveryReason reason;
   final double score;
-  final DateTime createdAt;
+  final DateTime? createdAt;
 
   /// Distance from the discovery area; only set when the entry has its own
   /// coordinates and a located area exists.
@@ -314,11 +314,12 @@ abstract final class ArtDiscoveryRanker {
     final inRadius = distance != null && distance <= radiusKm;
     final nearby =
         distance != null && distance <= radiusKm && distance <= nearbyMaxKm;
-    final isNew = now.difference(artwork.createdAt) <= newArtworkWindow &&
+    final isNew = artwork.hasCreatedAt &&
+        now.difference(artwork.createdAt) <= newArtworkWindow &&
         !artwork.createdAt.isAfter(now.add(const Duration(days: 1)));
 
-    var score = _recency(artwork.createdAt, now) +
-        _engagement(artwork.likesCount, artwork.commentsCount);
+    var score = (artwork.hasCreatedAt ? _recency(artwork.createdAt, now) : 0) +
+        _engagement(artwork.reportedLikesCount, artwork.reportedCommentsCount);
     if (followed) score += followedBoost;
     if (saved) score += savedBoost;
     if (inRadius) score += _proximity(distance, radiusKm);
@@ -336,7 +337,7 @@ abstract final class ArtDiscoveryRanker {
       id: artwork.id,
       reason: reason,
       score: score,
-      createdAt: artwork.createdAt,
+      createdAt: artwork.hasCreatedAt ? artwork.createdAt : null,
       distanceKm: inRadius ? distance : null,
       authorKey: _authorKey(artwork.walletAddress),
       artworkRefId: artwork.id,
@@ -401,8 +402,9 @@ abstract final class ArtDiscoveryRanker {
     return recencyMax * math.pow(0.5, ageDays / recencyHalfLifeDays);
   }
 
-  static double _engagement(int likes, int comments) {
-    final raw = math.log(1 + math.max(0, likes) + 2 * math.max(0, comments));
+  static double _engagement(int? likes, int? comments) {
+    final raw =
+        math.log(1 + math.max(0, likes ?? 0) + 2 * math.max(0, comments ?? 0));
     return math.min(engagementMax, 2 * raw);
   }
 
@@ -462,7 +464,13 @@ abstract final class ArtDiscoveryRanker {
       ..sort((a, b) {
         final byScore = b.score.compareTo(a.score);
         if (byScore != 0) return byScore;
-        final byDate = b.createdAt.compareTo(a.createdAt);
+        if (a.createdAt == null && b.createdAt != null) return 1;
+        if (a.createdAt != null && b.createdAt == null) return -1;
+        final aDate = a.createdAt;
+        final bDate = b.createdAt;
+        if (aDate == null) return bDate == null ? a.key.compareTo(b.key) : 1;
+        if (bDate == null) return -1;
+        final byDate = bDate.compareTo(aDate);
         if (byDate != 0) return byDate;
         return a.key.compareTo(b.key);
       });

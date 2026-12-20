@@ -30,17 +30,21 @@ class StreetArtClaimsDialog extends StatefulWidget {
     required ArtMarker marker,
     required bool isMarkerOwner,
     bool canUseDaoReviewActions = false,
+    void Function(Route<dynamic>?)? onRouteOpened,
   }) {
     return showKubusDialog<void>(
       context: context,
       transitionDuration: MediaQuery.of(context).disableAnimations
           ? Duration.zero
           : const Duration(milliseconds: 220),
-      builder: (_) => StreetArtClaimsDialog(
-        marker: marker,
-        isMarkerOwner: isMarkerOwner,
-        canUseDaoReviewActions: canUseDaoReviewActions,
-      ),
+      builder: (dialogContext) {
+        onRouteOpened?.call(ModalRoute.of(dialogContext));
+        return StreetArtClaimsDialog(
+          marker: marker,
+          isMarkerOwner: isMarkerOwner,
+          canUseDaoReviewActions: canUseDaoReviewActions,
+        );
+      },
     );
   }
 

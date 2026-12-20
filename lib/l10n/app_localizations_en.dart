@@ -851,7 +851,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get pushArchiveObjectCreatingTitle => 'Creating digital edition...';
+  String get pushArchiveObjectCreatingTitle => 'Creating digital edition…';
 
   @override
   String pushArchiveObjectCreatingBody(Object artworkTitle) {
@@ -5543,8 +5543,8 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '# discoveries',
-      one: '# discovery',
+      other: '$count discoveries',
+      one: '$count discovery',
     );
     return '$_temp0';
   }
@@ -8491,8 +8491,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get artDetailTitle => 'Artwork';
 
   @override
-  String get artDetailLoadFailedMessage =>
-      'Failed to load artwork details. Please try again.';
+  String get artDetailLoadFailedMessage => 'We couldn’t load this artwork.';
 
   @override
   String get artDetailArStatusReady => 'AR: Ready';
@@ -9215,7 +9214,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String artistGalleryDeletedToast(Object title) {
-    return '$title deleted';
+    return '“$title” deleted.';
   }
 
   @override
@@ -9227,7 +9226,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String artistGalleryDeleteConfirmBody(Object title) {
-    return 'Are you sure you want to delete \"$title\"? This action cannot be undone.';
+    return 'Delete “$title”? You can’t undo this.';
   }
 
   @override
@@ -9819,7 +9818,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String collabPanelRemoveConfirmBody(Object name) {
-    return 'This will revoke access for $name.';
+    return '$name will lose access.';
   }
 
   @override
@@ -20101,15 +20100,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get artworkPublishHeldWithdrawn =>
-      'An editor withdrew this artwork. Only an editorial decision can restore it.';
+      'An editor withdrew this artwork. Only the editorial team can restore it.';
 
   @override
   String get artworkPublishHeldInReview =>
-      'This artwork is waiting for editorial review. It can be published once it is approved.';
+      'This artwork is awaiting review. You can publish it once it’s approved.';
 
   @override
   String get artworkPublishHeldGeneric =>
-      'This artwork is on editorial hold and cannot be published yet.';
+      'You can’t publish this work until the editorial team lifts the hold.';
 
   @override
   String get publicLinksCity => 'City';
@@ -21290,4 +21289,263 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mapMarkerPlace => 'Place';
+
+  @override
+  String get workUnavailable => 'This artwork isn’t available.';
+
+  @override
+  String get workShareUnavailable =>
+      'This work is not public, so it has no link to share.';
+
+  @override
+  String get workEditionUnavailable => 'This digital edition isn’t available.';
+
+  @override
+  String get workArtistUnknown => 'Artist unknown';
+
+  @override
+  String get workAdded => 'Added';
+
+  @override
+  String workAddedOn(String date) {
+    return 'Added $date';
+  }
+
+  @override
+  String get workRating => 'Rating';
+
+  @override
+  String workRatingSpoken(String average, int count) {
+    return 'Average $average · Ratings $count';
+  }
+
+  @override
+  String get workTags => 'Tags';
+
+  @override
+  String get workNoPhoto => 'No photo yet';
+
+  @override
+  String get workPhoto => 'Photo';
+
+  @override
+  String get workPhotoFailed => 'The photo didn’t load.';
+
+  @override
+  String workPhotoOf(String title) {
+    return 'Photo of “$title”';
+  }
+
+  @override
+  String workPhotoPosition(String photo, int index, int total) {
+    return '$photo, $index of $total';
+  }
+
+  @override
+  String get workPhotoOpen => 'Open photo';
+
+  @override
+  String workPhotoOpenAt(int index, int total) {
+    return 'Open photo $index of $total';
+  }
+
+  @override
+  String workPhotoViewing(String photo) {
+    return '$photo in full screen';
+  }
+
+  @override
+  String get workPhotoPrevious => 'Previous photo';
+
+  @override
+  String get workPhotoNext => 'Next photo';
+
+  @override
+  String get workPhotoZoomIn => 'Zoom in';
+
+  @override
+  String get workPhotoZoomOut => 'Zoom out';
+
+  @override
+  String get workPhotoFit => 'Fit whole photo';
+
+  @override
+  String workPhotoCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count photos',
+      one: '$count photo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String workPhotoBy(String name) {
+    return 'Photo by $name';
+  }
+
+  @override
+  String workPhotoVia(String name, String source) {
+    return 'Photo $name · $source';
+  }
+
+  @override
+  String get workPhotoLicence => 'Licence';
+
+  @override
+  String get workPhotoCredit => 'Credit';
+
+  @override
+  String get workPhotoSource => 'Source';
+
+  @override
+  String workOpenExternal(String label) {
+    return 'Open $label in another app';
+  }
+
+  @override
+  String get workOpenFailed => 'The link didn’t open.';
+
+  @override
+  String get workUnlike => 'Remove like';
+
+  @override
+  String get workUnsave => 'Remove from saved items';
+
+  @override
+  String get workTalk => 'Talk';
+
+  @override
+  String get workJoin => 'Sign in to comment';
+
+  @override
+  String get workPrompt => 'What caught your eye?';
+
+  @override
+  String workReplyTo(String author) {
+    return 'Reply to $author';
+  }
+
+  @override
+  String workReplying(String author) {
+    return 'Replying to $author';
+  }
+
+  @override
+  String get workCancelReply => 'Cancel reply';
+
+  @override
+  String get workAddComment => 'Add comment';
+
+  @override
+  String get workPostComment => 'Post comment';
+
+  @override
+  String get workPosted => 'Comment posted.';
+
+  @override
+  String get workSignInForLike => 'Sign in to like this comment.';
+
+  @override
+  String get workARReady => 'AR is ready';
+
+  @override
+  String get workARDraft => 'AR draft';
+
+  @override
+  String get workARAttention => 'AR needs attention';
+
+  @override
+  String get workARNone => 'AR isn’t set up yet';
+
+  @override
+  String get workARHint => 'Scan the marker to see the work in AR.';
+
+  @override
+  String get workScan => 'Scan in AR';
+
+  @override
+  String get workScanner => 'Open scanner';
+
+  @override
+  String get workARSetup => 'Finish AR setup';
+
+  @override
+  String get workVisit => 'Confirm visit';
+
+  @override
+  String get workVisitBusy => 'Confirming your visit…';
+
+  @override
+  String get workVisitAlready => 'Visit already recorded';
+
+  @override
+  String get workVisitConfirmed => 'Visit recorded.';
+
+  @override
+  String get workVisitCloser => 'Move closer to confirm your visit.';
+
+  @override
+  String get workVisitFailed => 'We couldn’t confirm your visit. Try again.';
+
+  @override
+  String get workVisitSignIn => 'Sign in to confirm your visit.';
+
+  @override
+  String get workRecordHint => 'This attendance record is linked to the work.';
+
+  @override
+  String workRecordFrom(String date) {
+    return 'Available from $date';
+  }
+
+  @override
+  String workRecordTo(String date) {
+    return 'Available until $date';
+  }
+
+  @override
+  String workRecordRange(String start, String end) {
+    return 'Available $start – $end';
+  }
+
+  @override
+  String get workRecordEvent => 'Event ID';
+
+  @override
+  String get workRecordOpen => 'Open attendance record';
+
+  @override
+  String get workClaim => 'Street art claims';
+
+  @override
+  String get workCollaborators => 'Collaborators';
+
+  @override
+  String get workCollaborator => 'Collaborator';
+
+  @override
+  String get workRemoveUnnamed => 'This person will lose access.';
+
+  @override
+  String get workEditionTest => 'This edition uses the devnet test network.';
+
+  @override
+  String get workEditionNumber => 'Check the number in this field.';
+
+  @override
+  String get workEditionFailed => 'The digital edition couldn’t be created.';
+
+  @override
+  String get workVisitHint =>
+      'When you confirm, we keep a record of your visit.';
+
+  @override
+  String get workPhotoScope => 'These credits apply to the photograph.';
+
+  @override
+  String workDirectionsTitle(String title) {
+    return 'Directions to $title';
+  }
 }
