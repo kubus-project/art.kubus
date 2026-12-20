@@ -17,6 +17,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../helpers/secure_storage_absent.dart';
 import 'product_surface_harness.dart';
 import 'product_v5_qa_fixtures.dart';
+import 'qa_platform_provider.dart';
 
 const railCapture = Key('rail_capture');
 
@@ -38,6 +39,7 @@ Future<void> withRail(
   bool signedIn = true,
   bool allRolesAndEnabledDestinations = false,
   bool reducedMotion = true,
+  double textScale = 1.0,
 }) async {
   installEmptySecureStorage();
   SharedPreferences.setMockInitialValues({});
@@ -55,6 +57,7 @@ Future<void> withRail(
     size: size,
     locale: locale,
     brightness: brightness,
+    textScale: textScale,
     signedInProfile: signedIn
         ? qaOwner(
             isArtist: allRolesAndEnabledDestinations,
@@ -64,7 +67,9 @@ Future<void> withRail(
     extraProviders: [
       ChangeNotifierProvider(create: (_) => ActivationPromptProvider()),
       ChangeNotifierProvider(create: (_) => DeepLinkProvider()),
-      ChangeNotifierProvider(create: (_) => PlatformProvider()),
+      ChangeNotifierProvider<PlatformProvider>.value(
+        value: qaPlatformProvider(),
+      ),
       qaEmailPreferences(),
       if (signedIn) qaWalletProvider(),
       if (signedIn && allRolesAndEnabledDestinations)

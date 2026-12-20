@@ -107,9 +107,8 @@ class KubusIslandScope extends InheritedWidget {
       old.uprightInset != uprightInset;
 }
 
-/// The island at rest: a solid ink plate on the offset block. The current place
-/// shows its icon and name, the others their icon, with the name as tooltip and
-/// spoken name.
+/// The upright island highlights the current icon. Only the phone pairs it
+/// with a written name. Every cell has a tooltip and one spoken label.
 ///
 /// Holding any place, or a right click, opens everything ([onOpen]). The shell
 /// also opens it when the current place is pressed, so holding is never the
@@ -122,7 +121,6 @@ class KubusIsland extends StatelessWidget {
     required this.onOpen,
     required this.semanticLabel,
     this.axis = Axis.horizontal,
-    this.uprightNameHeight = 0,
     this.uprightPitch = KubusIslandMetrics.cell,
   });
 
@@ -134,9 +132,6 @@ class KubusIsland extends StatelessWidget {
   final String semanticLabel;
   final Axis axis;
 
-  /// A single caption shared by the five places. Zero on the second plate
-  /// and when the window only has room for icons.
-  final double uprightNameHeight;
   final double uprightPitch;
 
   static const double _icon = 24;
@@ -163,53 +158,15 @@ class KubusIsland extends StatelessWidget {
     return width;
   }
 
-  /// Measure once for both placement and painting, irrespective of selection.
-  static double measureUprightName(
-    BuildContext context,
-    List<KubusIslandEntry> entries,
-  ) =>
-      entries
-          .map((entry) => _nameWidth(context, entry.label))
-          .reduce(math.max) +
-      2 * KubusSpace.s13;
-
-  Widget _label(BuildContext context, KubusIslandEntry entry, {Color? color}) =>
-      Text(
+  Widget _label(BuildContext context, KubusIslandEntry entry) => Text(
         entry.label,
         maxLines: 1,
         softWrap: false,
         textScaler: _scaler(context),
         style: _nameStyle(context).copyWith(
-          color: color,
           decoration: TextDecoration.none,
         ),
       );
-
-  Widget _uprightName(BuildContext context, Color color) {
-    final selected = entries.where((entry) => entry.selected).firstOrNull;
-    // The name remains tappable without a second spoken name or Tab stop.
-    return SizedBox(
-      width: KubusIslandMetrics.cell,
-      height: uprightNameHeight,
-      child: selected == null
-          ? null
-          : ExcludeSemantics(
-              child: MouseRegion(
-                cursor: SystemMouseCursors.click,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => onPressed(selected.place),
-                  child: Center(
-                    child: RotatedBox(
-                      quarterTurns: 3,
-                      child: _label(context, selected, color: color),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -238,8 +195,6 @@ class KubusIsland extends StatelessWidget {
                       upright
                           ? _cell(context, entry, height: uprightPitch)
                           : _phoneCell(context, entry, constraints.maxWidth),
-                    if (upright && uprightNameHeight > 0)
-                      _uprightName(context, colors.ground),
                   ],
                 ),
               ),
@@ -304,6 +259,7 @@ class KubusIsland extends StatelessWidget {
           key: entry.key,
           label: entry.semanticLabel,
           tooltip: entry.label,
+          sideTooltip: axis == Axis.vertical,
           selected: entry.selected,
           onPressed: () => onPressed(entry.place),
           onHold: onOpen,

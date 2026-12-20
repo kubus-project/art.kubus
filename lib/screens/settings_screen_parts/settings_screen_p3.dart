@@ -18,11 +18,7 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
   SettingsState _buildSettingsState() {
     return SettingsState(
       pushNotifications: _pushNotifications,
-      emailNotifications: _emailNotifications,
       marketingEmails: _marketingEmails,
-      dataCollection: _dataCollection,
-      personalizedAds: _personalizedAds,
-      locationTracking: _locationTracking,
       autoLockTime: _autoLockTime,
       autoLockSeconds:
           SettingsService.tryAutoLockSecondsForLabel(_autoLockTime) ??
@@ -31,42 +27,71 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
       biometricAuth: _biometricAuth,
       biometricsDeclined: _biometricsDeclined,
       useBiometricsOnUnlock: _useBiometricsOnUnlock,
-      privacyMode: _privacyMode,
       skipOnboarding: _skipOnboardingForReturningUsers,
       autoBackup: _autoBackup,
-      profileVisibility: _profileVisibility,
-      showAchievements: _showAchievements,
-      showFriends: _showFriends,
-      allowMessages: _allowMessages,
-      publicProfile: _publicProfile,
     );
   }
 
   Future<void> _togglePushNotifications(bool value) async {
     final l10n = AppLocalizations.of(context)!;
-    final notificationProvider =
-        Provider.of<NotificationProvider>(context, listen: false);
-    if (value) {
-      final granted = await PushNotificationService().requestPermission();
-      if (!granted) {
-        if (mounted) {
-          _applyState(() => _pushNotifications = false);
-          ScaffoldMessenger.of(context).showKubusSnackBar(
-            SnackBar(
-                content: Text(l10n.settingsEnableNotificationsInSystemToast)),
-          );
+    if (_pushNotificationsUpdating) return;
+    final previous = _pushNotifications;
+    final notificationProvider = Provider.of<NotificationProvider>(
+      context,
+      listen: false,
+    );
+    _applyState(() {
+      _pushNotificationsUpdating = true;
+      _pushNotifications = value;
+    });
+    try {
+      if (value) {
+        final granted = await PushNotificationService().requestPermission();
+        if (!granted) {
+          await SettingsService.setPushNotificationsEnabled(false);
+          if (mounted) {
+            _applyState(() => _pushNotifications = false);
+            ScaffoldMessenger.of(context).showKubusSnackBar(
+              SnackBar(
+                content: Text(l10n.settingsEnableNotificationsInSystemToast),
+              ),
+            );
+          }
+          await _saveAllSettings();
+          return;
         }
-        await _saveAllSettings();
-        return;
+        await SettingsService.setPushNotificationsEnabled(true);
+        await notificationProvider.initialize(force: true);
+      } else {
+        await SettingsService.setPushNotificationsEnabled(false);
+        await PushNotificationService().cancelAllNotifications();
+        notificationProvider.reset();
       }
-      await notificationProvider.initialize(force: true);
-    } else {
-      await PushNotificationService().cancelAllNotifications();
-      notificationProvider.reset();
+      if (!mounted) return;
+      _applyState(() => _pushNotifications = value);
+      await _saveAllSettings();
+    } catch (_) {
+      if (mounted) {
+        _applyState(() => _pushNotifications = previous);
+        ScaffoldMessenger.of(context).showKubusSnackBar(
+          SnackBar(
+            content: Text(l10n.commonActionFailedToast),
+            backgroundColor: Theme.of(context).colorScheme.error,
+          ),
+        );
+      }
+      try {
+        await SettingsService.setPushNotificationsEnabled(previous);
+      } catch (_) {
+        // Not restored: the switch says what the alert gate will do.
+        final stored = await isDeviceNotificationEnabled();
+        if (mounted) _applyState(() => _pushNotifications = stored);
+      }
+    } finally {
+      if (mounted) {
+        _applyState(() => _pushNotificationsUpdating = false);
+      }
     }
-    if (!mounted) return;
-    _applyState(() => _pushNotifications = value);
-    await _saveAllSettings();
   }
 
   Future<void> _handleLogout() async {
@@ -74,70 +99,135 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
     final walletProvider = Provider.of<WalletProvider>(context, listen: false);
     // A walletless account has no wallet to disconnect; the copy must not say so.
     final hasWallet = walletProvider.hasWalletIdentity;
-    final confirmed = await showKubusDialog<bool>(
-      context: context,
-      builder: (dialogContext) => KubusAlertDialog(
-        size: KubusDialogSize.compact,
-        backgroundColor: Theme.of(dialogContext).colorScheme.surface,
-        title: Text(
-          l10n.settingsLogoutDialogTitle,
-          style: KubusTypography.inter(
-            color: Theme.of(dialogContext).colorScheme.onSurface,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        content: Text(
-          hasWallet
-              ? l10n.settingsLogoutDialogBody
-              : l10n.settingsLogoutDialogBodyAccountOnly,
-          style: KubusTypography.inter(
-            color: Theme.of(dialogContext).colorScheme.onSurface,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(
-              l10n.commonCancel,
-              style: KubusTypography.inter(
-                color: Theme.of(dialogContext).colorScheme.outline,
-              ),
-            ),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Theme.of(dialogContext).colorScheme.error,
-              foregroundColor: Theme.of(dialogContext).colorScheme.onError,
-            ),
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(l10n.settingsLogoutButton),
-          ),
-        ],
-      ),
-    );
+    var isLoggingOut = false;
+    Route<dynamic>? dialogRoute;
+    NavigatorState? dialogNavigator;
 
-    if (confirmed != true || !mounted) return;
-
-    final notificationProvider =
-        Provider.of<NotificationProvider>(context, listen: false);
-    final profileProvider =
-        Provider.of<ProfileProvider>(context, listen: false);
-    final browserSessionRevoked = await SettingsService.logout(
-      walletProvider: walletProvider,
-      backendApi: BackendApiService(),
-      notificationProvider: notificationProvider,
-      profileProvider: profileProvider,
-      savedItemsProvider:
-          Provider.of<SavedItemsProvider>(context, listen: false),
-    );
-
-    if (!mounted) return;
-    if (!browserSessionRevoked) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.settingsBrowserLogoutPending)),
-      );
+    void closeDialog() {
+      final route = dialogRoute;
+      final navigator = dialogNavigator;
+      if (route != null && route.isActive && navigator != null) {
+        navigator.removeRoute(route);
+      }
     }
-    _restartToOnboarding();
+
+    await showKubusDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        dialogRoute = ModalRoute.of(dialogContext);
+        dialogNavigator = Navigator.of(dialogContext);
+        return StatefulBuilder(
+          builder: (dialogContext, setDialogState) => PopScope(
+            canPop: !isLoggingOut,
+            child: KubusAlertDialog(
+              size: KubusDialogSize.compact,
+              backgroundColor: Theme.of(dialogContext).colorScheme.surface,
+              title: Text(
+                l10n.settingsLogoutDialogTitle,
+                style: KubusTypography.inter(
+                  color: Theme.of(dialogContext).colorScheme.onSurface,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    hasWallet
+                        ? l10n.settingsLogoutDialogBody
+                        : l10n.settingsLogoutDialogBodyAccountOnly,
+                    style: KubusTypography.inter(
+                      color: Theme.of(dialogContext).colorScheme.onSurface,
+                    ),
+                  ),
+                  if (isLoggingOut) ...[
+                    const SizedBox(height: KubusSpacing.md),
+                    Semantics(
+                      liveRegion: true,
+                      label: l10n.settingsPreferenceSaving,
+                      child: const InlineLoading(
+                        height: 2,
+                        borderRadius: BorderRadius.all(Radius.circular(2)),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed:
+                      isLoggingOut ? null : () => Navigator.pop(dialogContext),
+                  child: Text(
+                    l10n.commonCancel,
+                    style: KubusTypography.inter(
+                      color: Theme.of(dialogContext).colorScheme.outline,
+                    ),
+                  ),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Theme.of(dialogContext).colorScheme.error,
+                    foregroundColor:
+                        Theme.of(dialogContext).colorScheme.onError,
+                  ),
+                  onPressed: isLoggingOut
+                      ? null
+                      : () async {
+                          setDialogState(() => isLoggingOut = true);
+                          final messenger = ScaffoldMessenger.of(context);
+                          final notificationProvider =
+                              Provider.of<NotificationProvider>(
+                            context,
+                            listen: false,
+                          );
+                          final profileProvider = Provider.of<ProfileProvider>(
+                            context,
+                            listen: false,
+                          );
+                          try {
+                            final browserSessionRevoked =
+                                await SettingsService.logout(
+                              walletProvider: walletProvider,
+                              backendApi: BackendApiService(),
+                              notificationProvider: notificationProvider,
+                              profileProvider: profileProvider,
+                              savedItemsProvider:
+                                  Provider.of<SavedItemsProvider>(
+                                context,
+                                listen: false,
+                              ),
+                            );
+                            if (!mounted || !dialogContext.mounted) return;
+                            closeDialog();
+                            if (!browserSessionRevoked) {
+                              messenger.showKubusSnackBar(
+                                SnackBar(
+                                  content:
+                                      Text(l10n.settingsBrowserLogoutPending),
+                                ),
+                              );
+                            }
+                            _restartToOnboarding();
+                          } catch (_) {
+                            if (!mounted || !dialogContext.mounted) return;
+                            closeDialog();
+                            messenger.showKubusSnackBar(
+                              SnackBar(
+                                content: Text(l10n.commonActionFailedToast),
+                                backgroundColor:
+                                    Theme.of(context).colorScheme.error,
+                              ),
+                            );
+                          }
+                        },
+                  child: Text(l10n.settingsLogoutButton),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
   void _restartToOnboarding() {
@@ -165,7 +255,8 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
     if (!force && !_walletBackupTracker.needsResolve(inputs)) return;
     final token = _walletBackupTracker.begin(inputs);
     _applyState(
-        () => _walletBackupStatus = const WalletBackupStatusSnapshot.pending());
+      () => _walletBackupStatus = const WalletBackupStatusSnapshot.pending(),
+    );
     final resolved = hasAccountContext
         ? WalletBackupStatusResolver.resolve(
             walletProvider: walletProvider,
@@ -185,31 +276,34 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
   Future<void> _loadAllSettings() async {
     final walletProvider = Provider.of<WalletProvider>(context, listen: false);
     final isSignedIn = context.read<ProfileProvider>().isSignedIn;
+    final legacyChoiceResolvedFor =
+        await SettingsService.legacyPrivateProfileResolvedAccounts();
+    if (!mounted) return;
+    _applyState(
+      () => _legacyPrivateChoiceResolvedFor = legacyChoiceResolvedFor,
+    );
     _syncWalletBackupStatus(force: true);
-    final settings = await SettingsService.loadSettings();
-    final hasPin = isSignedIn ? await walletProvider.hasPin() : false;
-    final biometricsSupported =
-        isSignedIn ? await walletProvider.canUseBiometrics() : false;
     final secureAccountStatus = isSignedIn
         ? await _loadSecureAccountStatus()
         : const <String, dynamic>{};
+    final hasPin = isSignedIn ? await walletProvider.hasPin() : false;
+    final biometricsSupported =
+        isSignedIn ? await walletProvider.canUseBiometrics() : false;
+    // The security checks above may outlive a settings change. Read the
+    // persisted values immediately before applying this initial snapshot.
+    final settings = await SettingsService.loadSettings();
     if (!mounted) return;
 
     _applyState(() {
       _pushNotifications = settings.pushNotifications;
-      _emailNotifications = settings.emailNotifications;
       _marketingEmails = settings.marketingEmails;
-
-      _dataCollection = settings.dataCollection;
-      _personalizedAds = settings.personalizedAds;
-      _locationTracking = settings.locationTracking;
+      _legacyPrivateChoiceResolvedFor = legacyChoiceResolvedFor;
 
       _autoLockTime = settings.autoLockTime;
       _requirePin = settings.requirePin;
       _biometricAuth = settings.biometricAuth && hasPin && biometricsSupported;
       _biometricsDeclined = settings.biometricsDeclined;
       _useBiometricsOnUnlock = settings.useBiometricsOnUnlock;
-      _privacyMode = settings.privacyMode;
       _hasPin = hasPin;
       _biometricsSupported = biometricsSupported;
 
@@ -217,13 +311,11 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
 
       _autoBackup = settings.autoBackup;
 
-      _profileVisibility = settings.profileVisibility;
-      _showAchievements = settings.showAchievements;
-      _showFriends = settings.showFriends;
-      _allowMessages = settings.allowMessages;
-      _publicProfile = settings.publicProfile;
       _secureAccountHasEmail = secureAccountStatus['hasEmail'] == true;
       _secureAccountHasPassword = secureAccountStatus['hasPassword'] == true;
+      _secureAccountEmail = secureAccountStatus['hasEmail'] == true
+          ? secureAccountStatus['email']?.toString()
+          : null;
     });
   }
 
@@ -246,6 +338,8 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
         _applyState(() {
           _secureAccountHasEmail = status['hasEmail'] == true;
           _secureAccountHasPassword = status['hasPassword'] == true;
+          _secureAccountEmail =
+              status['hasEmail'] == true ? status['email']?.toString() : null;
         });
       }
       return status;
@@ -255,14 +349,12 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
         _applyState(() {
           _secureAccountHasEmail = status['hasEmail'] == true;
           _secureAccountHasPassword = status['hasPassword'] == true;
+          _secureAccountEmail =
+              status['hasEmail'] == true ? status['email']?.toString() : null;
         });
       }
       return status;
     }
-  }
-
-  Future<void> _saveProfileVisibility(String visibility) async {
-    await SettingsService.saveProfileVisibility(visibility);
   }
 
   // Wallet dialog methods
@@ -292,10 +384,9 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
                       l10n.settingsRecentTransactionsTitle,
                       style: KubusTypography.inter(
                         fontSize: 14,
-                        color: Theme.of(context)
-                            .colorScheme
-                            .onSurface
-                            .withValues(alpha: 0.7),
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.onSurface.withValues(alpha: 0.7),
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -348,9 +439,7 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.primaryContainer,
         borderRadius: BorderRadius.circular(KubusRadius.sm),
-        border: Border.all(
-          color: Theme.of(context).colorScheme.outline,
-        ),
+        border: Border.all(color: Theme.of(context).colorScheme.outline),
       ),
       child: Row(
         children: [
@@ -395,20 +484,18 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
                   ),
                   style: KubusTypography.inter(
                     fontSize: 10,
-                    color: Theme.of(context)
-                        .colorScheme
-                        .onSurface
-                        .withValues(alpha: 0.6),
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.onSurface.withValues(alpha: 0.6),
                   ),
                 ),
                 Text(
                   timestamp,
                   style: KubusTypography.inter(
                     fontSize: 9,
-                    color: Theme.of(context)
-                        .colorScheme
-                        .onSurface
-                        .withValues(alpha: 0.5),
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.onSurface.withValues(alpha: 0.5),
                   ),
                 ),
               ],
@@ -471,19 +558,17 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
             Text(
               '\u00A9 2026 kubus',
               style: KubusTypography.inter(
-                color: Theme.of(context)
-                    .colorScheme
-                    .onSurface
-                    .withValues(alpha: 0.7),
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: 0.7),
               ),
             ),
             Text(
               l10n.settingsAllRightsReserved,
               style: KubusTypography.inter(
-                color: Theme.of(context)
-                    .colorScheme
-                    .onSurface
-                    .withValues(alpha: 0.7),
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: 0.7),
               ),
             ),
           ],
@@ -580,9 +665,9 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
   }
 
   void _showSupportDialog() {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const SupportCenterScreen()),
-    );
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const SupportCenterScreen()));
   }
 
   void _showLicensesDialog() {
@@ -591,88 +676,6 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
       context: context,
       applicationName: l10n.appTitle,
       applicationVersion: AppInfo.version,
-    );
-  }
-
-  void _showRateAppDialog() {
-    final l10n = AppLocalizations.of(context)!;
-    showKubusDialog(
-      context: context,
-      builder: (context) => KubusAlertDialog(
-        backgroundColor: Theme.of(context).colorScheme.surface,
-        title: Text(
-          l10n.settingsRateAppDialogTitle,
-          style: KubusTypography.inter(
-            color: Theme.of(context).colorScheme.onSurface,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              l10n.settingsRateAppDialogBodyTitle,
-              style: KubusTypography.inter(
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              l10n.settingsRateAppDialogBodySubtitle,
-              style: KubusTypography.inter(
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.star,
-                    color: Provider.of<ThemeProvider>(context).accentColor,
-                    size: 30),
-                Icon(Icons.star,
-                    color: Provider.of<ThemeProvider>(context).accentColor,
-                    size: 30),
-                Icon(Icons.star,
-                    color: Provider.of<ThemeProvider>(context).accentColor,
-                    size: 30),
-                Icon(Icons.star,
-                    color: Provider.of<ThemeProvider>(context).accentColor,
-                    size: 30),
-                Icon(Icons.star,
-                    color: Provider.of<ThemeProvider>(context).accentColor,
-                    size: 30),
-              ],
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(
-              l10n.settingsMaybeLaterButton,
-              style: KubusTypography.inter(
-                color: Theme.of(context).colorScheme.outline,
-              ),
-            ),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor:
-                  Provider.of<ThemeProvider>(context, listen: false)
-                      .accentColor,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () {
-              Navigator.pop(context);
-              ScaffoldMessenger.of(context).showKubusSnackBar(
-                SnackBar(content: Text(l10n.settingsOpeningAppStoreToast)),
-              );
-            },
-            child: Text(l10n.settingsRateNowButton),
-          ),
-        ],
-      ),
     );
   }
 
@@ -754,362 +757,416 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
     );
   }
 
-  Widget _buildVisibilityOptionTile({
-    required BuildContext context,
-    required _ProfileVisibilityOption option,
-    required Color accentColor,
-    required bool isSelected,
-    required VoidCallback onTap,
-  }) {
-    final theme = Theme.of(context);
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(KubusRadius.lg),
-      child: AnimatedContainer(
-        duration: context.animationTheme.short,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? theme.colorScheme.primaryContainer.withValues(alpha: 0.6)
-              : theme.cardColor,
-          borderRadius: BorderRadius.circular(KubusRadius.lg),
-          border: Border.all(
-            color: isSelected ? accentColor : theme.colorScheme.outlineVariant,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: theme.colorScheme.shadow.withValues(alpha: 0.05),
-              blurRadius: 12,
-              offset: const Offset(0, 6),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            AnimatedContainer(
-              duration: context.animationTheme.short,
-              width: 20,
-              height: 20,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: isSelected ? accentColor : theme.colorScheme.outline,
-                  width: 2,
-                ),
-              ),
-              child: AnimatedContainer(
-                duration: context.animationTheme.short,
-                margin: const EdgeInsets.all(3),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: isSelected ? accentColor : Colors.transparent,
-                ),
-              ),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    option.label,
-                    style: KubusTypography.inter(
-                      fontWeight: FontWeight.w600,
-                      color: theme.colorScheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    option.description,
-                    style: KubusTypography.inter(
-                      fontSize: 13,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (isSelected)
-              Icon(
-                Icons.check_circle,
-                color: accentColor,
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // Profile Settings Dialog Methods
-  void _showProfileVisibilityDialog() {
+  Future<void> _showPrivacySettingsDialog() async {
     final l10n = AppLocalizations.of(context)!;
-    String selectedVisibility = _profileVisibility;
-    final accentColor =
-        Provider.of<ThemeProvider>(context, listen: false).accentColor;
-    final visibilityOptions = _profileVisibilityOptions(l10n);
+    final profileProvider = context.read<ProfileProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+    final errorColor = Theme.of(context).colorScheme.error;
+    final accountKey = BackendApiService().authAccountKey;
 
-    showKubusDialog(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (innerContext, setDialogState) => KubusAlertDialog(
-          backgroundColor: Theme.of(innerContext).colorScheme.surface,
-          title: Text(
-            l10n.settingsProfileVisibilityDialogTitle,
-            style: KubusTypography.inter(
-              color: Theme.of(innerContext).colorScheme.onSurface,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: visibilityOptions
-                .map(
-                  (option) => Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: _buildVisibilityOptionTile(
-                      context: innerContext,
-                      option: option,
-                      accentColor: accentColor,
-                      isSelected: option.value == selectedVisibility,
-                      onTap: () => setDialogState(
-                          () => selectedVisibility = option.value),
-                    ),
-                  ),
-                )
-                .toList(),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: Text(
-                l10n.commonCancel,
-                style: KubusTypography.inter(
-                  color: Theme.of(innerContext).colorScheme.outline,
-                ),
-              ),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: accentColor,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: () async {
-                final navigator = Navigator.of(dialogContext);
-                final displayVisibility = visibilityOptions
-                    .firstWhere(
-                      (opt) => opt.value == selectedVisibility,
-                      orElse: () => _ProfileVisibilityOption(
-                        value: selectedVisibility,
-                        label: selectedVisibility,
-                        description: '',
-                      ),
-                    )
-                    .label;
-                _applyState(() {
-                  _profileVisibility = selectedVisibility;
-                });
-                await _saveProfileVisibility(selectedVisibility);
-                if (!mounted) return;
-                navigator.pop();
-                ScaffoldMessenger.of(context).showKubusSnackBar(
-                  SnackBar(
-                      content: Text(l10n.settingsProfileVisibilitySetToast(
-                          displayVisibility))),
-                );
-              },
-              child: Text(l10n.commonSave),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _showPrivacySettingsDialog() {
-    final l10n = AppLocalizations.of(context)!;
-    final profileProvider =
-        Provider.of<ProfileProvider>(context, listen: false);
+    bool isCurrentSession() =>
+        mounted &&
+        SettingsService.isCurrentAccountProfileSession(
+          profileProvider,
+          accountKey: accountKey,
+        );
+    if (!isCurrentSession()) return;
     final initialPrefs = profileProvider.preferences;
+    var hasLegacyPrivateChoice =
+        await SettingsService.hasLegacyPrivateProfileChoiceForSession(
+      profileProvider,
+      accountKey: accountKey,
+    );
+    if (!isCurrentSession()) return;
+    if (hasLegacyPrivateChoice &&
+        profileProvider.confirmedPrivateProfile == true) {
+      final cleared =
+          await SettingsService.resolveLegacyPrivateProfileChoiceForSession(
+        profileProvider,
+        accountKey: accountKey,
+        expectedPrivate: true,
+      );
+      if (!isCurrentSession()) return;
+      if (cleared) {
+        hasLegacyPrivateChoice = false;
+        _markLegacyPrivateChoiceResolved(accountKey);
+      }
+    }
 
-    bool privateProfile = initialPrefs.privacy.toLowerCase() == 'private';
+    bool privateProfile = initialPrefs.isPrivate;
     bool showActivityStatus = initialPrefs.showActivityStatus;
     bool showAchievements = initialPrefs.showAchievements;
     bool shareLastVisitedLocation = initialPrefs.shareLastVisitedLocation;
     bool showCollection = initialPrefs.showCollection;
     bool allowMessages = initialPrefs.allowMessages;
-    bool showFriends = _showFriends;
+    int pendingWrites = 0;
+    Route<dynamic>? dialogRoute;
+    NavigatorState? dialogNavigator;
+    StateSetter? refreshDialog;
 
-    showKubusDialog(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (innerContext, setDialogState) => KubusAlertDialog(
-          backgroundColor: Theme.of(innerContext).colorScheme.surface,
-          title: Text(
-            l10n.settingsPrivacySettingsDialogTitle,
-            style: KubusTypography.inter(
-              color: Theme.of(innerContext).colorScheme.onSurface,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          content: SizedBox(
-            width: double.maxFinite,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _buildSwitchTile(
-                    l10n.settingsPrivacyDataCollectionTitle,
-                    l10n.settingsPrivacyDataCollectionSubtitle,
-                    _dataCollection,
-                    (value) => setDialogState(() => _dataCollection = value),
+    void syncDialogWithProfile() {
+      if (isCurrentSession()) {
+        refreshDialog?.call(() {});
+        return;
+      }
+      final route = dialogRoute;
+      final navigator = dialogNavigator;
+      if (route != null && route.isActive && navigator != null) {
+        navigator.removeRoute(route);
+      }
+    }
+
+    profileProvider.addListener(syncDialogWithProfile);
+    // Announced when another sign-in starts, before its profile arrives.
+    AccountIdentity.addListener(syncDialogWithProfile);
+
+    try {
+      if (!mounted) return;
+      await showKubusDialog(
+        context: context,
+        builder: (dialogContext) {
+          dialogRoute = ModalRoute.of(dialogContext);
+          dialogNavigator = Navigator.of(dialogContext);
+          return StatefulBuilder(
+            builder: (innerContext, setDialogState) {
+              refreshDialog = setDialogState;
+              final controlsDisabled = pendingWrites > 0 ||
+                  profileProvider.isLoading ||
+                  profileProvider.isSavingPreferences;
+              Future<bool> changePreference({
+                required void Function() apply,
+                required void Function() rollback,
+                required Future<bool> Function() save,
+                bool resolvesLegacyVisibility = false,
+              }) async {
+                if (pendingWrites > 0 ||
+                    profileProvider.isLoading ||
+                    profileProvider.isSavingPreferences) {
+                  return false;
+                }
+                if (!isCurrentSession()) return false;
+                setDialogState(() {
+                  pendingWrites += 1;
+                  apply();
+                });
+                try {
+                  final saved = await save();
+                  if (!mounted ||
+                      !dialogContext.mounted ||
+                      !isCurrentSession()) {
+                    return false;
+                  }
+                  if (saved &&
+                      resolvesLegacyVisibility &&
+                      hasLegacyPrivateChoice &&
+                      profileProvider.confirmedPrivateProfile != null) {
+                    final cleared = await SettingsService
+                        .resolveLegacyPrivateProfileChoiceForSession(
+                      profileProvider,
+                      accountKey: accountKey,
+                      expectedPrivate: profileProvider.confirmedPrivateProfile!,
+                    );
+                    if (!mounted ||
+                        !dialogContext.mounted ||
+                        !isCurrentSession()) {
+                      return false;
+                    }
+                    if (cleared) {
+                      setDialogState(() => hasLegacyPrivateChoice = false);
+                      _markLegacyPrivateChoiceResolved(accountKey);
+                    }
+                  }
+                  if (!saved) setDialogState(rollback);
+                  messenger.showKubusSnackBar(
+                    SnackBar(
+                      content: Text(
+                        saved
+                            ? l10n.settingsPreferenceUpdatedToast
+                            : l10n.settingsPreferenceUpdateFailedToast,
+                      ),
+                      backgroundColor: saved ? null : errorColor,
+                    ),
+                  );
+                  return saved;
+                } finally {
+                  if (pendingWrites > 0) pendingWrites -= 1;
+                  if (mounted && dialogContext.mounted && isCurrentSession()) {
+                    setDialogState(() {});
+                  }
+                }
+              }
+
+              return KubusAlertDialog(
+                backgroundColor: Theme.of(innerContext).colorScheme.surface,
+                title: Text(
+                  l10n.settingsPrivacySettingsDialogTitle,
+                  style: KubusTypography.inter(
+                    color: Theme.of(innerContext).colorScheme.onSurface,
+                    fontWeight: FontWeight.bold,
                   ),
-                  _buildSwitchTile(
-                    l10n.settingsPrivacyPersonalizedAdsTitle,
-                    l10n.settingsPrivacyPersonalizedAdsSubtitle,
-                    _personalizedAds,
-                    (value) => setDialogState(() => _personalizedAds = value),
+                ),
+                content: SizedBox(
+                  width: double.maxFinite,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (controlsDisabled)
+                          Semantics(
+                            liveRegion: true,
+                            label: l10n.settingsPreferenceSaving,
+                            child: const InlineLoading(
+                              height: 2,
+                              borderRadius:
+                                  BorderRadius.all(Radius.circular(2)),
+                            ),
+                          ),
+                        if (profileProvider.isSignedIn) ...[
+                          const SizedBox(height: KubusSpacing.sm),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              l10n.settingsProfilePrivacySectionTitle,
+                              style: KubusTypography.inter(
+                                fontWeight: FontWeight.w600,
+                                color: Theme.of(innerContext)
+                                    .colorScheme
+                                    .onSurface,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: KubusSpacing.sm),
+                          if (hasLegacyPrivateChoice &&
+                              profileProvider.confirmedPrivateProfile == false)
+                            MaterialBanner(
+                              leading: Icon(
+                                Icons.info_outline,
+                                color:
+                                    Theme.of(innerContext).colorScheme.primary,
+                              ),
+                              content:
+                                  Text(l10n.settingsLegacyPrivateProfileNotice),
+                              forceActionsBelow: true,
+                              actions: [
+                                TextButton(
+                                  onPressed: controlsDisabled ||
+                                          profileProvider
+                                                  .confirmedPrivateProfile !=
+                                              false
+                                      ? null
+                                      : () => unawaited(
+                                            changePreference(
+                                              apply: () =>
+                                                  privateProfile = true,
+                                              rollback: () =>
+                                                  privateProfile = false,
+                                              save: () => profileProvider
+                                                  .updatePreferences(
+                                                privateProfile: true,
+                                                rollbackOnFailure: true,
+                                              ),
+                                              resolvesLegacyVisibility: true,
+                                            ),
+                                          ),
+                                  child: Text(
+                                    l10n.settingsLegacyPrivateProfileMakePrivateButton,
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: controlsDisabled ||
+                                          profileProvider
+                                                  .confirmedPrivateProfile !=
+                                              false
+                                      ? null
+                                      : () async {
+                                          final cleared = await SettingsService
+                                              .resolveLegacyPrivateProfileChoiceForSession(
+                                            profileProvider,
+                                            accountKey: accountKey,
+                                            expectedPrivate: false,
+                                          );
+                                          if (!isCurrentSession() ||
+                                              !dialogContext.mounted) {
+                                            return;
+                                          }
+                                          if (!cleared) {
+                                            messenger.showKubusSnackBar(
+                                              SnackBar(
+                                                content: Text(l10n
+                                                    .settingsPreferenceUpdateFailedToast),
+                                                backgroundColor: errorColor,
+                                              ),
+                                            );
+                                            return;
+                                          }
+                                          setDialogState(
+                                            () =>
+                                                hasLegacyPrivateChoice = false,
+                                          );
+                                          _markLegacyPrivateChoiceResolved(
+                                              accountKey);
+                                        },
+                                  child: Text(
+                                    l10n.settingsLegacyPrivateProfileKeepPublicButton,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          if (hasLegacyPrivateChoice &&
+                              profileProvider.confirmedPrivateProfile == false)
+                            const SizedBox(height: KubusSpacing.sm),
+                          _buildSwitchTile(
+                            l10n.settingsPrivateProfileTitle,
+                            l10n.settingsPrivateProfileSubtitle,
+                            privateProfile,
+                            (value) => unawaited(
+                              changePreference(
+                                apply: () => privateProfile = value,
+                                rollback: () => privateProfile = !value,
+                                save: () => profileProvider.updatePreferences(
+                                  privateProfile: value,
+                                  rollbackOnFailure: true,
+                                ),
+                                resolvesLegacyVisibility: true,
+                              ),
+                            ),
+                            enabled: !controlsDisabled,
+                            tileKey:
+                                const Key('settings_privacy_private_profile'),
+                          ),
+                          _buildSwitchTile(
+                            l10n.settingsShowActivityStatusTitle,
+                            l10n.settingsShowActivityStatusSubtitle,
+                            showActivityStatus,
+                            (value) {
+                              final previous = showActivityStatus;
+                              final previousShare = shareLastVisitedLocation;
+                              unawaited(
+                                changePreference(
+                                  apply: () {
+                                    showActivityStatus = value;
+                                    if (!value) {
+                                      shareLastVisitedLocation = false;
+                                    }
+                                  },
+                                  rollback: () {
+                                    showActivityStatus = previous;
+                                    shareLastVisitedLocation = previousShare;
+                                  },
+                                  save: () => profileProvider.updatePreferences(
+                                    showActivityStatus: value,
+                                    shareLastVisitedLocation: value
+                                        ? shareLastVisitedLocation
+                                        : false,
+                                    rollbackOnFailure: true,
+                                  ),
+                                ),
+                              );
+                            },
+                            enabled: !controlsDisabled,
+                            tileKey: const Key(
+                              'settings_privacy_show_activity_status',
+                            ),
+                          ),
+                          _buildSwitchTile(
+                            l10n.settingsShareLastVisitedLocationTitle,
+                            l10n.settingsShareLastVisitedLocationSubtitle,
+                            shareLastVisitedLocation,
+                            (value) => unawaited(
+                              changePreference(
+                                apply: () => shareLastVisitedLocation = value,
+                                rollback: () =>
+                                    shareLastVisitedLocation = !value,
+                                save: () => profileProvider.updatePreferences(
+                                  shareLastVisitedLocation: value,
+                                  rollbackOnFailure: true,
+                                ),
+                              ),
+                            ),
+                            enabled: !controlsDisabled && showActivityStatus,
+                            tileKey: const Key(
+                              'settings_privacy_share_last_visited_location',
+                            ),
+                          ),
+                          _buildSwitchTile(
+                            l10n.settingsShowCollectionTitle,
+                            l10n.settingsShowCollectionSubtitle,
+                            showCollection,
+                            (value) => unawaited(
+                              changePreference(
+                                apply: () => showCollection = value,
+                                rollback: () => showCollection = !value,
+                                save: () => profileProvider.updatePreferences(
+                                  showCollection: value,
+                                  rollbackOnFailure: true,
+                                ),
+                              ),
+                            ),
+                            enabled: !controlsDisabled,
+                            tileKey:
+                                const Key('settings_privacy_show_collection'),
+                          ),
+                          _buildSwitchTile(
+                            l10n.desktopSettingsShowAchievementsTitle,
+                            l10n.desktopSettingsShowAchievementsSubtitle,
+                            showAchievements,
+                            (value) => unawaited(
+                              changePreference(
+                                apply: () => showAchievements = value,
+                                rollback: () => showAchievements = !value,
+                                save: () => profileProvider.updatePreferences(
+                                  showAchievements: value,
+                                  rollbackOnFailure: true,
+                                ),
+                              ),
+                            ),
+                            enabled: !controlsDisabled,
+                            tileKey: const Key(
+                              'settings_privacy_show_achievements',
+                            ),
+                          ),
+                          _buildSwitchTile(
+                            l10n.settingsAllowMessagesTitle,
+                            l10n.settingsAllowMessagesSubtitle,
+                            allowMessages,
+                            (value) => unawaited(
+                              changePreference(
+                                apply: () => allowMessages = value,
+                                rollback: () => allowMessages = !value,
+                                save: () => profileProvider.updatePreferences(
+                                  allowMessages: value,
+                                  rollbackOnFailure: true,
+                                ),
+                              ),
+                            ),
+                            enabled: !controlsDisabled,
+                            tileKey:
+                                const Key('settings_privacy_allow_messages'),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
-                  _buildSwitchTile(
-                    l10n.settingsPrivacyLocationTrackingTitle,
-                    l10n.settingsPrivacyLocationTrackingSubtitle,
-                    _locationTracking,
-                    (value) => setDialogState(() => _locationTracking = value),
-                  ),
-                  const SizedBox(height: 24),
-                  Align(
-                    alignment: Alignment.centerLeft,
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialogContext),
                     child: Text(
-                      l10n.settingsProfilePrivacySectionTitle,
+                      l10n.commonClose,
                       style: KubusTypography.inter(
-                        fontWeight: FontWeight.w600,
-                        color: Theme.of(innerContext).colorScheme.onSurface,
+                        color: Theme.of(innerContext).colorScheme.outline,
                       ),
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  _buildSwitchTile(
-                    l10n.settingsPrivateProfileTitle,
-                    l10n.settingsPrivateProfileSubtitle,
-                    privateProfile,
-                    (value) => setDialogState(() => privateProfile = value),
-                    tileKey: const Key('settings_privacy_private_profile'),
-                  ),
-                  _buildSwitchTile(
-                    l10n.settingsShowActivityStatusTitle,
-                    l10n.settingsShowActivityStatusSubtitle,
-                    showActivityStatus,
-                    (value) => setDialogState(() {
-                      showActivityStatus = value;
-                      if (!value) shareLastVisitedLocation = false;
-                    }),
-                    tileKey: const Key('settings_privacy_show_activity_status'),
-                  ),
-                  _buildSwitchTile(
-                    l10n.settingsShareLastVisitedLocationTitle,
-                    l10n.settingsShareLastVisitedLocationSubtitle,
-                    shareLastVisitedLocation,
-                    (value) =>
-                        setDialogState(() => shareLastVisitedLocation = value),
-                    enabled: showActivityStatus,
-                    tileKey: const Key(
-                        'settings_privacy_share_last_visited_location'),
-                  ),
-                  _buildSwitchTile(
-                    l10n.settingsShowCollectionTitle,
-                    l10n.settingsShowCollectionSubtitle,
-                    showCollection,
-                    (value) => setDialogState(() => showCollection = value),
-                    tileKey: const Key('settings_privacy_show_collection'),
-                  ),
-                  _buildSwitchTile(
-                    l10n.desktopSettingsShowAchievementsTitle,
-                    l10n.desktopSettingsShowAchievementsSubtitle,
-                    showAchievements,
-                    (value) => setDialogState(() => showAchievements = value),
-                    tileKey: const Key('settings_privacy_show_achievements'),
-                  ),
-                  _buildSwitchTile(
-                    l10n.desktopSettingsShowFriendsTitle,
-                    l10n.desktopSettingsShowFriendsSubtitle,
-                    showFriends,
-                    (value) => setDialogState(() => showFriends = value),
-                    tileKey: const Key('settings_privacy_show_friends'),
-                  ),
-                  _buildSwitchTile(
-                    l10n.settingsAllowMessagesTitle,
-                    l10n.settingsAllowMessagesSubtitle,
-                    allowMessages,
-                    (value) => setDialogState(() => allowMessages = value),
-                    tileKey: const Key('settings_privacy_allow_messages'),
-                  ),
                 ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: Text(
-                l10n.commonCancel,
-                style: KubusTypography.inter(
-                  color: Theme.of(innerContext).colorScheme.outline,
-                ),
-              ),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor:
-                    Provider.of<ThemeProvider>(context, listen: false)
-                        .accentColor,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: () async {
-                final navigator = Navigator.of(dialogContext);
-                _applyState(() {
-                  _allowMessages = allowMessages;
-                  _publicProfile = !privateProfile;
-                  _showAchievements = showAchievements;
-                  _showFriends = showFriends;
-                });
-                await profileProvider.updatePreferences(
-                  privateProfile: privateProfile,
-                  showActivityStatus: showActivityStatus,
-                  showAchievements: showAchievements,
-                  shareLastVisitedLocation: shareLastVisitedLocation,
-                  showCollection: showCollection,
-                  allowMessages: allowMessages,
-                );
-                await _saveAllSettings();
-                if (!mounted) return;
-                navigator.pop();
-                final preferenceSyncFailed =
-                    profileProvider.preferencesSaveError != null;
-                ScaffoldMessenger.of(context).showKubusSnackBar(
-                  SnackBar(
-                    content: Text(
-                      preferenceSyncFailed
-                          ? l10n.commonActionFailedToast
-                          : l10n.settingsPrivacySettingsUpdatedToast,
-                    ),
-                    backgroundColor: preferenceSyncFailed
-                        ? Theme.of(context).colorScheme.error
-                        : null,
-                    action: preferenceSyncFailed
-                        ? SnackBarAction(
-                            label: l10n.commonRetry,
-                            onPressed: () {
-                              unawaited(profileProvider.retryPreferenceSync());
-                            },
-                          )
-                        : null,
-                  ),
-                );
-              },
-              child: Text(l10n.commonSave),
-            ),
-          ],
-        ),
-      ),
-    );
+              );
+            },
+          );
+        },
+      );
+    } finally {
+      profileProvider.removeListener(syncDialogWithProfile);
+      AccountIdentity.removeListener(syncDialogWithProfile);
+    }
   }
 }

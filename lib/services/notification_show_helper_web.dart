@@ -3,7 +3,9 @@ import 'dart:js_interop';
 
 import 'package:web/web.dart' as web;
 
+import 'device_notification_preference.dart';
 import 'notification_direct_target.dart';
+import 'notification_show_gate.dart';
 
 /// [path] only when it resolves to this site's own origin.
 String? _sameOriginPath(String? path) {
@@ -30,6 +32,7 @@ void _openOnClick(web.Notification notification, String? targetPath) {
 
 Future<void> showNotification(String title, String body,
     [Map<String, dynamic>? data]) async {
+  if (!await isDeviceNotificationEnabled()) return;
   try {
     // An alert with no row in Updates opens its own target; the service
     // worker reads `clickPath` from the same data.
@@ -41,41 +44,30 @@ Future<void> showNotification(String title, String body,
       data: data == null ? null : jsonEncode(notificationWebData(data)).toJS,
     );
 
-    // If permission not granted, attempt to request it
-    if (web.Notification.permission != 'granted') {
-      final statusAny =
-          await (web.Notification.requestPermission() as JSPromise<JSAny?>)
-              .toDart;
-      final status = (statusAny as JSString?)?.toDart;
-      if (status != 'granted') return;
-    }
-
-    // Prefer service worker registration so notification persists even if tab is closed
-    try {
-      final swContainer = web.window.navigator.serviceWorker;
-      final registration = await swContainer
+    await showWebNotificationWithRechecks<web.ServiceWorkerRegistration>(
+      isEnabled: isDeviceNotificationEnabled,
+      ensurePermission: () async {
+        if (web.Notification.permission == 'granted') return true;
+        final statusAny =
+            await (web.Notification.requestPermission() as JSPromise<JSAny?>)
+                .toDart;
+        return (statusAny as JSString?)?.toDart == 'granted';
+      },
+      register: () => web.window.navigator.serviceWorker
           .register('/notification-click/worker.js'.toJS)
-          .toDart;
-      await (registration.showNotification(title, options)).toDart;
-      return;
-    } catch (_) {
-      // ignore and fallback to in-page Notification
-    }
-
-    // Fallback to in-page Notification
-    try {
-      final notification = web.Notification(title, options);
-      _openOnClick(notification, targetPath);
-      return;
-    } catch (_) {
-      // ignore and fall back to title-only notification below
-    }
-
-    // Some bindings/environments may not accept options; use title-only.
-    try {
-      final notification = web.Notification(title);
-      _openOnClick(notification, targetPath);
-    } catch (_) {}
+          .toDart,
+      showRegistered: (registration) async {
+        await (registration.showNotification(title, options)).toDart;
+      },
+      showWithOptions: () async {
+        final notification = web.Notification(title, options);
+        _openOnClick(notification, targetPath);
+      },
+      showTitleOnly: () async {
+        final notification = web.Notification(title);
+        _openOnClick(notification, targetPath);
+      },
+    );
   } catch (_) {
     // ignore errors
   }

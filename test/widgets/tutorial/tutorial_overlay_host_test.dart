@@ -21,6 +21,41 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(
+      'TutorialOverlayController skips a deferred notification after disposal',
+      (tester) async {
+    final controller = TutorialOverlayController();
+    var notifications = 0;
+    controller.addListener(() => notifications += 1);
+    final errors = <String>[];
+    final previousOnError = FlutterError.onError;
+    FlutterError.onError = (details) => errors.add(details.exceptionAsString());
+
+    try {
+      await tester.pumpWidget(
+        _buildApp(
+          Builder(
+            builder: (_) {
+              controller.notifyListeners();
+              controller.dispose();
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      );
+
+      expect(notifications, 0);
+      expect(
+        errors,
+        isEmpty,
+        reason: 'the post-frame callback ran after controller disposal: '
+            '${errors.join('\n')}',
+      );
+    } finally {
+      FlutterError.onError = previousOnError;
+    }
+  });
+
+  testWidgets(
       'TutorialOverlayHost does not block taps with no tutorial visible',
       (tester) async {
     var tapCount = 0;

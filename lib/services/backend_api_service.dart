@@ -1113,6 +1113,12 @@ class BackendApiService
   }
 
   @visibleForTesting
+  void refreshAuthSessionForTesting(String token) {
+    _authSessionEpoch += 1;
+    setAuthTokenForTesting(token);
+  }
+
+  @visibleForTesting
   Duration? get lastMultipartTimeoutForTesting =>
       _lastMultipartTimeoutForTesting;
 
