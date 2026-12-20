@@ -1499,6 +1499,76 @@ void main() {
       expect(find.byType(Tooltip), findsOneWidget);
     }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
+    for (final change in ['loses its name', 'is disabled', 'is removed']) {
+      testWidgets('a hovered cell that $change hands over to the focused one',
+          (tester) async {
+        var changed = false;
+        late StateSetter rebuild;
+        final focus = FocusNode();
+        addTearDown(focus.dispose);
+        Widget control(String name, {String? tooltip, bool enabled = true}) =>
+            KubusPressable(
+              key: ValueKey(name),
+              focusNode: name == 'Focused' ? focus : null,
+              label: name,
+              tooltip: tooltip,
+              sideTooltip: true,
+              onPressed: enabled ? () {} : null,
+              child: const SizedBox.square(dimension: 48),
+            );
+        await pumpWithIsland(
+          tester,
+          Center(
+            child: KubusIslandSideTooltipHost(
+              child: StatefulBuilder(builder: (context, setState) {
+                rebuild = setState;
+                return TooltipTheme(
+                  data: const TooltipThemeData(waitDuration: Duration.zero),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    control('Focused', tooltip: 'Focused'),
+                    if (!changed || change != 'is removed')
+                      control(
+                        'Hovered',
+                        tooltip: changed && change == 'loses its name'
+                            ? null
+                            : 'Hovered',
+                        enabled: !changed || change != 'is disabled',
+                      ),
+                  ]),
+                );
+              }),
+            ),
+          ),
+          size: const Size(400, 300),
+        );
+        FocusManager.instance.highlightStrategy =
+            FocusHighlightStrategy.alwaysTraditional;
+        addTearDown(() => FocusManager.instance.highlightStrategy =
+            FocusHighlightStrategy.automatic);
+        focus.requestFocus();
+        await tester.pump();
+        await tester.pump();
+        expect(find.text('Focused'), findsOneWidget);
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        addTearDown(mouse.removePointer);
+        await mouse.addPointer(location: Offset.zero);
+        await mouse
+            .moveTo(tester.getCenter(find.byKey(const ValueKey('Hovered'))));
+        await tester.pump();
+        expect(find.text('Hovered'), findsOneWidget);
+        expect(find.text('Focused'), findsNothing);
+
+        rebuild(() => changed = true);
+        await tester.pump();
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        expect(find.text('Hovered'), findsNothing);
+        expect(find.text('Focused'), findsOneWidget);
+        await tester.pumpAndSettle();
+        expect(find.text('Focused'), findsOneWidget);
+      }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+    }
+
     testWidgets('pointer exit uses the configured reverse fade',
         (tester) async {
       await pumpWithIsland(
