@@ -20,6 +20,7 @@ import 'package:art_kubus/widgets/common/kubus_pressable.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -841,13 +842,58 @@ void main() {
     });
     testWidgets('a collaborator role fits its menu in large text $size',
         (tester) async {
-      for (final role in ['viewer', 'publisher']) {
+      // The opened menu is a route of its own: it takes the device's text size.
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      for (final role in [
+        'viewer',
+        'publisher',
+        'VIEWER',
+        'owner',
+        'reviewer'
+      ]) {
         final provider = SampleProvider()
-          ..collaborators = [CollabMember(userId: '', role: role)];
+          ..collaborators = [CollabMember(userId: 'ana', role: role)];
         await showWork(tester, size, sample: provider, scale: 2, sl: true);
+        final l10n =
+            AppLocalizations.of(tester.element(find.byType(Scaffold).first))!;
         await press(tester, 'team');
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: role);
+        final menu = find.byKey(const ValueKey<String>('memberRole:ana'));
+        expect(
+            find.descendant(
+                of: menu,
+                matching: find.text(switch (role) {
+                  'publisher' => l10n.collabRolePublisher,
+                  'owner' => l10n.commonOwner,
+                  'reviewer' => 'reviewer',
+                  _ => l10n.collabRoleViewer,
+                })),
+            findsOneWidget,
+            reason: role);
+        if (role != 'publisher') continue;
+        await tester.ensureVisible(menu);
+        await tester.pumpAndSettle();
+        await tester.tap(menu);
+        await tester.pumpAndSettle();
+        expect(find.text(l10n.collabRoleAdmin), findsOneWidget,
+            reason: 'the menu is open');
+        for (final label in [
+          l10n.collabRoleViewer,
+          l10n.collabRoleCurator,
+          l10n.collabRoleEditor,
+          l10n.collabRolePublisher,
+          l10n.collabRoleAdmin,
+        ]) {
+          final option = find.text(label).last;
+          final text = tester.renderObject<RenderParagraph>(
+              find.descendant(of: option, matching: find.byType(RichText)));
+          expect(text.size.width,
+              greaterThanOrEqualTo(text.getMaxIntrinsicWidth(double.infinity)),
+              reason: '$label is cut off');
+        }
+        expect(tester.takeException(), isNull);
       }
     });
     testWidgets('account switch closes the opened edit route $size',

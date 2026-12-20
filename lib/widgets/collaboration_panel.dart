@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'inline_loading.dart';
@@ -858,6 +859,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
     required String? myRole,
   }) {
     final l10n = AppLocalizations.of(context)!;
+    final currentRole = member.role.trim().toLowerCase();
     final user = member.user;
     final wallet = WalletUtils.canonical(user?.walletAddress ?? member.userId);
     final resolved = wallet.isNotEmpty ? _resolvedUsersByWallet[wallet] : null;
@@ -957,37 +959,45 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
           if (canManageMembers)
             SizedBox(
               width: 150,
-              child: DropdownButtonFormField<String>(
-                key: ValueKey<String>(
-                    'memberRole:${member.userId}:${member.role}'),
-                // The closed menu keeps to its box: a long role or large text
-                // ends in an ellipsis instead of running over the edge.
-                isExpanded: true,
-                initialValue: member.role,
-                items: [
-                  for (final role in const [
-                    'viewer',
-                    'curator',
-                    'editor',
-                    'publisher',
-                    'admin',
-                  ])
-                    DropdownMenuItem(
-                        value: role,
-                        child: Text(_roleLabel(role),
-                            maxLines: 1, overflow: TextOverflow.ellipsis)),
-                ],
-                onChanged: (v) {
-                  if (v == null) return;
-                  unawaited(_updateMemberRole(member, v));
-                },
+              child: InputDecorator(
                 decoration: InputDecoration(
-                  labelText: AppLocalizations.of(context)!.collabRoleLabel,
+                  labelText: l10n.collabRoleLabel,
                   filled: true,
                   fillColor: scheme.surface.withValues(alpha: 0.2),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(KubusRadius.md),
                     borderSide: BorderSide.none,
+                  ),
+                ),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    key: ValueKey<String>('memberRole:${member.userId}'),
+                    isDense: true,
+                    // Closed, the menu keeps to its box and a long role ends in
+                    // an ellipsis. Opened, it grows with the text size so that
+                    // every role can be read in full.
+                    isExpanded: true,
+                    menuWidth: math.min(
+                      MediaQuery.textScalerOf(context).scale(150),
+                      MediaQuery.sizeOf(context).width - 2 * KubusSpacing.md,
+                    ),
+                    // A role this list does not offer is named, never blank.
+                    value: _assignableRoles.contains(currentRole)
+                        ? currentRole
+                        : null,
+                    hint: _closedRole(member.role),
+                    selectedItemBuilder: (_) => [
+                      for (final role in _assignableRoles) _closedRole(role),
+                    ],
+                    items: [
+                      for (final role in _assignableRoles)
+                        DropdownMenuItem(
+                            value: role, child: Text(_roleLabel(role))),
+                    ],
+                    onChanged: (v) {
+                      if (v == null || v == currentRole) return;
+                      unawaited(_updateMemberRole(member, v));
+                    },
                   ),
                 ),
               ),
@@ -1013,6 +1023,17 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
     );
   }
 
+  static const List<String> _assignableRoles = <String>[
+    'viewer',
+    'curator',
+    'editor',
+    'publisher',
+    'admin',
+  ];
+
+  Widget _closedRole(String role) =>
+      Text(_roleLabel(role), maxLines: 1, overflow: TextOverflow.ellipsis);
+
   String _roleLabel(String raw) {
     final l10n = AppLocalizations.of(context)!;
     final r = raw.trim().toLowerCase();
@@ -1030,8 +1051,10 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
       case 'curator':
         return l10n.collabRoleCurator;
       case 'viewer':
-      default:
         return l10n.collabRoleViewer;
+      default:
+        // Never passed off as a role it is not.
+        return raw.trim();
     }
   }
 }
