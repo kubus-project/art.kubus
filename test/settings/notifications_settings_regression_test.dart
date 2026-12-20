@@ -16,7 +16,7 @@ import 'package:art_kubus/screens/settings_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/device_notification_preference.dart';
 import 'package:art_kubus/services/settings_service.dart';
-import 'package:art_kubus/widgets/detail/shared_settings_widgets.dart';
+import '../support/settings_navigation.dart';
 import 'package:art_kubus/services/solana_wallet_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -274,11 +274,12 @@ void main() {
     await tester.tap(accountManagementTile);
     await pumpFrames(tester, count: 6);
 
-    expect(find.text('Account management'), findsWidgets);
+    expect(
+        find.byKey(const Key('settings_detail_notifications')), findsWidgets);
     expect(find.text('Promotion activity'), findsOneWidget);
     expect(find.text('Promotion notifications'), findsOneWidget);
     await tester.tap(
-      find.byKey(const Key('settings_account_management_close')),
+      find.byKey(const Key('page_back')),
     );
     await pumpFrames(tester, count: 6);
 
@@ -294,16 +295,17 @@ void main() {
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
+    await openSetting(tester, 'settings_tile_account_management');
     final deviceSwitch = find.byKey(const Key('settings_device_notifications'));
     await tester.ensureVisible(deviceSwitch);
-    final visibleDeviceToggle = tester.widget<Switch>(deviceSwitch);
+    final visibleDeviceToggle = tester.widget<SettingsCheck>(deviceSwitch);
     expect(visibleDeviceToggle.value, isTrue);
     expect(visibleDeviceToggle.onChanged, isNotNull);
     visibleDeviceToggle.onChanged!(false);
     await pumpFrames(tester, count: 8);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getBool('pushNotifications'), isFalse);
-    expect(tester.widget<Switch>(deviceSwitch).value, isFalse);
+    expect(tester.widget<SettingsCheck>(deviceSwitch).value, isFalse);
 
     expect(
       calls.where((call) => call.method == 'cancelAll'),
@@ -394,28 +396,35 @@ void main() {
 
         final Finder deviceSwitch;
         if (mobile) {
+          await openSetting(
+              tester,
+              find
+                      .byKey(const Key('settings_tile_account_management'))
+                      .evaluate()
+                      .isEmpty
+                  ? 'settings_row_data'
+                  : 'settings_tile_account_management');
           deviceSwitch = find.byKey(const Key('settings_device_notifications'));
         } else {
-          await tester.tap(
-            find.byKey(const ValueKey('desktop_settings_sidebar_item_2')),
-          );
-          await pumpFrames(tester);
-          final row = find.ancestor(
-            of: find.text(l10n.settingsPushNotificationsTitle),
-            matching: find.byType(SharedSettingsToggleRow),
-          );
-          deviceSwitch =
-              find.descendant(of: row, matching: find.byType(Switch));
+          await openSetting(
+              tester,
+              find
+                      .byKey(const Key('desktop_settings_sidebar_item_2'))
+                      .evaluate()
+                      .isEmpty
+                  ? 'settings_category_data'
+                  : 'desktop_settings_sidebar_item_2');
+          deviceSwitch = settingsCheck(l10n.settingsPushNotificationsTitle);
         }
         await tester.ensureVisible(deviceSwitch);
-        final toggle = tester.widget<Switch>(deviceSwitch);
+        final toggle = tester.widget<SettingsCheck>(deviceSwitch);
         expect(toggle.value, isTrue);
         toggle.onChanged!(false);
         await pumpFrames(tester, count: 8);
 
         expect(await isDeviceNotificationEnabled(), !stuckOff);
-        expect(tester.widget<Switch>(deviceSwitch).value, !stuckOff);
-        expect(tester.widget<Switch>(deviceSwitch).onChanged, isNotNull);
+        expect(tester.widget<SettingsCheck>(deviceSwitch).value, !stuckOff);
+        expect(tester.widget<SettingsCheck>(deviceSwitch).onChanged, isNotNull);
         expect(find.text(l10n.commonActionFailedToast), findsOneWidget);
         expect(
           calls.where((call) => call.method == 'cancelAll'),

@@ -1,3 +1,4 @@
+import '../support/settings_navigation.dart';
 import 'dart:convert';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -643,6 +644,7 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(seconds: 2));
+      await openWalletSettings(tester);
       await tester.scrollUntilVisible(
         find.text('No wallet linked to this account'),
         250,
@@ -671,6 +673,7 @@ void main() {
       await tester.pumpWidget(_buildSettingsApp(walletProvider));
       await tester.pump();
       await tester.pump(const Duration(seconds: 2));
+      await openWalletSettings(tester);
       await tester.scrollUntilVisible(
         find.text('Checking wallet status…'),
         250,
@@ -696,6 +699,7 @@ void main() {
       await tester.pumpWidget(_buildSettingsApp(walletProvider));
       await tester.pump();
       await tester.pump(const Duration(seconds: 2));
+      await openWalletSettings(tester);
       const restoreCopy =
           'Encrypted backup available to restore signing on this device';
       await tester.scrollUntilVisible(
@@ -722,6 +726,7 @@ void main() {
       await tester.pumpWidget(_buildSettingsApp(walletProvider));
       await tester.pump();
       await tester.pump(const Duration(seconds: 2));
+      await openWalletSettings(tester);
       await tester.scrollUntilVisible(
         find.text('Read-only wallet session on this device'),
         250,
@@ -756,6 +761,7 @@ void main() {
     await tester.pumpWidget(_buildSettingsApp(walletProvider));
     await tester.pump();
     await tester.pump(const Duration(seconds: 2));
+    await openWalletSettings(tester);
 
     await tester.scrollUntilVisible(
       find.text('Backup protection'),
@@ -797,6 +803,7 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(seconds: 2));
+    await openWalletSettings(tester);
 
     expect(find.text('No backup protection configured yet'), findsOneWidget);
 
@@ -811,6 +818,7 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(seconds: 2));
+    await openWalletSettings(tester);
 
     expect(
       find.text('Encrypted server backup configured'),
@@ -849,6 +857,7 @@ void main() {
       await tester.pumpWidget(_buildSettingsApp(walletProvider));
       await tester.pump();
       await tester.pump(const Duration(seconds: 2));
+      await openWalletSettings(tester);
       await tester.scrollUntilVisible(
         find.text(checkingCopy),
         250,
@@ -887,6 +896,7 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(seconds: 2));
+      await openWalletSettings(tester);
       await tester.scrollUntilVisible(
         find.text(checkingCopy),
         250,
@@ -930,6 +940,7 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(seconds: 2));
+      await openWalletSettings(tester);
       await tester.scrollUntilVisible(
         find.text(restoreCopy),
         250,
@@ -980,6 +991,7 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(seconds: 2));
+      await openWalletSettings(tester);
       expect(find.text(restoreCopy), findsOneWidget);
 
       AccountSessionFixture.start(
@@ -1018,6 +1030,7 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(seconds: 2));
+      await openWalletSettings(tester);
       expect(find.text(walletlessCopy), findsNothing);
       expect(find.text('No wallet connected yet'), findsNothing);
 
@@ -1062,7 +1075,8 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(seconds: 2));
 
-      // The mobile list is lazy: scroll to whichever wallet-row copy is shown.
+      await openWalletSettings(
+          tester); // The mobile list is lazy: scroll to whichever wallet-row copy is shown.
       await tester.scrollUntilVisible(
         find.byWidgetPredicate(
           (widget) =>
@@ -1091,6 +1105,7 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(seconds: 2));
+      await openWalletSettings(tester);
 
       expect(profileProvider.isSignedIn, isFalse);
       await tester.scrollUntilVisible(
@@ -1131,23 +1146,21 @@ void main() {
             locale: Locale(language)));
         await tester.pump();
         await tester.pump(const Duration(seconds: 2));
+        await openWalletSettings(tester);
         final title = language == 'en'
             ? 'Request a copy of my data'
             : 'Zahtevaj kopijo svojih podatkov';
-        if (desktop) {
-          final section =
-              find.text(language == 'en' ? 'Danger zone' : 'Nevarno območje');
-          await tester.scrollUntilVisible(section, 200,
-              scrollable: find.byType(Scrollable).first);
-          await tester.ensureVisible(section);
-          await tester.tap(section);
-          await tester.pump(const Duration(seconds: 1));
-        }
+
         await tester.scrollUntilVisible(find.text(title), 300,
             scrollable: find.byType(Scrollable).last);
         await tester.ensureVisible(find.text(title).first);
         await tester.pump();
         await tester.tap(find.text(title).first);
+        if (desktop) {
+          await tester.pump(const Duration(milliseconds: 300));
+          await tester
+              .tap(find.text(language == 'en' ? 'Continue' : 'Nadaljuj'));
+        }
         await tester.pump(const Duration(seconds: 1));
         expect(find.textContaining('support@kubus.site'), findsOneWidget);
         expect(

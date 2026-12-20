@@ -349,8 +349,7 @@ List<_Case> _cases() => [
           AdvancedAnalyticsScreen(statType: 'Engagement', embedded: true),
           label: 'Analytics'),
       const _Case(
-          'settings', 'Settings', DesktopSettingsScreen(embeddedInShell: true),
-          strip: true),
+          'settings', 'Settings', DesktopSettingsScreen(embeddedInShell: true)),
       const _Case('history', 'View history', ViewHistoryScreen(embedded: true),
           strip: true),
       const _Case('achievements', 'Achievements', AchievementsPage(),
@@ -590,16 +589,19 @@ const _covers = {
   'collection'
 };
 
+/// The pages whose Back stands on the rail: the artwork page and Settings.
+bool _railBack(Widget page) =>
+    page is ArtDetailScreen ||
+    page is DesktopArtworkDetailScreen ||
+    page is DesktopSettingsScreen;
+
 void _backSquare(WidgetTester tester) {
   final host = find.byType(DesktopSubScreen);
   final x = tester.getTopLeft(host).dx;
   final back = find.byTooltip('Back');
   expect(back, findsOneWidget);
   final detail = find
-          .descendant(
-              of: host,
-              matching: find.byWidgetPredicate((w) =>
-                  w is ArtDetailScreen || w is DesktopArtworkDetailScreen))
+          .descendant(of: host, matching: find.byWidgetPredicate(_railBack))
           .evaluate()
           .isNotEmpty &&
       tester
@@ -669,15 +671,13 @@ Future<void> _capture(WidgetTester tester, String name) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  test('the keyed sub-screen uses the rail Back only for artwork details', () {
+  test('the keyed sub-screen uses the rail Back only for artwork and Settings',
+      () {
     for (final sample in _cases()) {
       final hosted = KeyedSubtree(
           key: ObjectKey(sample),
           child: DesktopSubScreen(title: sample.title, child: sample.page));
-      expect(
-          DesktopShellFrame.usesRailBack(hosted),
-          sample.page is DesktopArtworkDetailScreen ||
-              sample.page is ArtDetailScreen,
+      expect(DesktopShellFrame.usesRailBack(hosted), _railBack(sample.page),
           reason: sample.name);
     }
   });
@@ -716,13 +716,8 @@ void main() {
           expect(presentation.isCanonicalPublicEntry, isFalse);
           expect(presentation.onBack, isNotNull);
           _backSquare(tester);
-          expect(
-              tester.getTopLeft(find.byWidget(sample.page)).dy,
-              _covers.contains(sample.name) ||
-                      sample.page is ArtDetailScreen ||
-                      sample.page is DesktopArtworkDetailScreen
-                  ? 0
-                  : 60);
+          expect(tester.getTopLeft(find.byWidget(sample.page)).dy,
+              _covers.contains(sample.name) || _railBack(sample.page) ? 0 : 60);
           if (_covers.contains(sample.name)) {
             _expectClearCorner(tester, sample.page);
           }

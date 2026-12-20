@@ -125,6 +125,8 @@ class OptionalAnalyticsConsent extends ChangeNotifier {
     return granted;
   }
 
+  bool get choiceStored => !_unpersistedWithdrawal && _revision != null;
+
   Future<void> setGranted(bool value) {
     final family = _familyContextGetter();
     final operationGeneration = ++_generation;

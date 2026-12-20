@@ -131,6 +131,45 @@ void main() {
     });
   }
 
+  for (final (size, ratio) in <(double, double)>[
+    (16, 1),
+    (20, 1),
+    (24, 1),
+    (24, 2.625),
+  ]) {
+    test('every drawing stands in the middle at $size px on a $ratio screen',
+        () async {
+      final side = (size * ratio).ceil();
+      for (final glyph in KubusGlyph.values) {
+        final recorder = ui.PictureRecorder();
+        KubusGlyphPainter(
+          glyph: glyph,
+          color: const Color(0xFF11181B),
+          pixelRatio: ratio,
+        ).paint(Canvas(recorder)..scale(ratio), Size.square(size));
+        final picture = recorder.endRecording();
+        final image = await picture.toImage(side, side);
+        final data =
+            await image.toByteData(format: ui.ImageByteFormat.rawStraightRgba);
+        image.dispose();
+        picture.dispose();
+        var left = side, top = side, right = 0, bottom = 0;
+        for (var y = 0; y < side; y++) {
+          for (var x = 0; x < side; x++) {
+            if (data!.getUint8((y * side + x) * 4 + 3) == 0) continue;
+            if (x < left) left = x;
+            if (x + 1 > right) right = x + 1;
+            if (y < top) top = y;
+            if (y + 1 > bottom) bottom = y + 1;
+          }
+        }
+        final middle = size * ratio / 2;
+        expect((left + right) / 2, closeTo(middle, 0.5), reason: glyph.name);
+        expect((top + bottom) / 2, closeTo(middle, 0.5), reason: glyph.name);
+      }
+    });
+  }
+
   testWidgets('a chevron turned three quarters points to the right',
       (tester) async {
     tester.view.devicePixelRatio = 1;

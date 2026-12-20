@@ -10,9 +10,7 @@ import '../providers/wallet_provider.dart';
 import '../services/account_closure_coordinator.dart';
 import '../services/backend_api_service.dart';
 import '../services/settings_service.dart';
-import '../utils/design_tokens.dart';
-import 'glass_components.dart';
-import 'inline_loading.dart';
+import 'settings_confirmation.dart';
 import 'kubus_snackbar.dart';
 
 /// Test seam. When set, [confirmAndCloseAccount] uses this coordinator.
@@ -127,54 +125,28 @@ Future<void> confirmAndCloseAccount(BuildContext context) async {
     }
   }
 
-  final agreed = await showKubusDialog<bool>(
-    context: context,
-    builder: (dialogContext) {
-      final scheme = Theme.of(dialogContext).colorScheme;
-      return KubusAlertDialog(
-        size: KubusDialogSize.compact,
-        backgroundColor: scheme.surface,
-        title: Text(
-          l10n.settingsDeleteAccountDialogTitle,
-          style: KubusTypography.inter(
-            color: scheme.onSurface,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        content: Text(
-          l10n.settingsDeleteAccountDialogBody,
-          style: KubusTypography.inter(color: scheme.onSurface),
-        ),
-        actions: [
-          TextButton(
-            autofocus: true,
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(
-              l10n.commonCancel,
-              style: KubusTypography.inter(color: scheme.outline),
-            ),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: scheme.error,
-              foregroundColor: scheme.onError,
-            ),
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(l10n.commonContinue),
-          ),
-        ],
-      );
-    },
-  );
-  if (agreed != true || !context.mounted) return;
-
-  await showKubusDialog<void>(
-    context: context,
-    barrierDismissible: false,
-    builder: (_) => _AccountClosureConfirmDialog(
+  final api = BackendApiService();
+  final key = api.authAccountKey;
+  final agreed = await showSettingsConfirmation<bool>(
+      context,
+      (ctx) => SettingsConfirmation(
+          title: l10n.settingsDeleteAccountDialogTitle,
+          body: l10n.settingsDeleteAccountDialogBody,
+          confirm: l10n.commonContinue,
+          onConfirm: () => Navigator.pop(ctx, true)));
+  if (agreed != true ||
+      !context.mounted ||
+      api.hasPendingAccountSwitch ||
+      api.authAccountKey != key) {
+    return;
+  }
+  await showSettingsConfirmation<void>(
+    context,
+    (_) => _AccountClosureConfirmDialog(
       coordinator: coordinator,
       onOutcome: applyOutcome,
     ),
+    dismissible: false,
   );
 }
 
@@ -212,73 +184,13 @@ class _AccountClosureConfirmDialogState
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    return PopScope(
-      canPop: !_busy,
-      child: Semantics(
-        scopesRoute: true,
-        namesRoute: true,
-        explicitChildNodes: true,
-        label: l10n.settingsFinalConfirmationTitle,
-        child: KubusAlertDialog(
-          size: KubusDialogSize.compact,
-          backgroundColor: scheme.surface,
-          title: Semantics(
-            header: true,
-            child: Text(
-              l10n.settingsFinalConfirmationTitle,
-              style: KubusTypography.inter(
-                color: scheme.onSurface,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-          content: _busy
-              ? Semantics(
-                  liveRegion: true,
-                  child: Row(
-                    children: [
-                      const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: InlineLoading(
-                          width: 20,
-                          height: 20,
-                          tileSize: 6,
-                        ),
-                      ),
-                      const SizedBox(width: KubusSpacing.md),
-                      Expanded(
-                        child: Text(
-                          l10n.settingsDeleteAccountBusy,
-                          style: KubusTypography.inter(color: scheme.onSurface),
-                        ),
-                      ),
-                    ],
-                  ),
-                )
-              : Text(
-                  l10n.settingsDeleteAccountFinalConfirmationBody,
-                  style: KubusTypography.inter(color: scheme.onSurface),
-                ),
-          actions: [
-            TextButton(
-              onPressed: _busy ? null : () => Navigator.of(context).pop(),
-              child: Text(
-                l10n.commonCancel,
-                style: KubusTypography.inter(color: scheme.outline),
-              ),
-            ),
-            TextButton(
-              onPressed: _busy ? null : _confirm,
-              child: Text(
-                l10n.settingsRequestDeletionButton,
-                style: KubusTypography.inter(color: scheme.error),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+    return SettingsConfirmation(
+        title: l10n.settingsFinalConfirmationTitle,
+        body: _busy
+            ? l10n.settingsDeleteAccountBusy
+            : l10n.settingsDeleteAccountFinalConfirmationBody,
+        confirm: l10n.settingsRequestDeletionButton,
+        onConfirm: _confirm,
+        busy: _busy);
   }
 }

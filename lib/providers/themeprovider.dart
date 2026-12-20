@@ -106,33 +106,44 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
     }
   }
 
-  // Save theme preferences to storage
-  Future<void> _saveThemePreferences() async {
+  Future<void> _storeChoice(String key, int value) async {
+    final prefs = await SharedPreferences.getInstance();
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setInt(_themeKey, _themeMode.index);
-      await prefs.setInt(_accentColorKey, _accentColor.toARGB32());
+      if (!await prefs.setInt(key, value)) {
+        throw StateError('Theme choice not stored');
+      }
+    } catch (_) {
+      await prefs.reload();
+      rethrow;
+    }
+  }
+
+  /// Uses [mode] and remembers it. A device that refuses to remember still gets
+  /// it for this visit, unless [mustStore]: then the mode stays and the refusal
+  /// is thrown.
+  Future<void> setThemeMode(ThemeMode mode, {bool mustStore = false}) async {
+    if (mode == _themeMode) return;
+    try {
+      await _storeChoice(_themeKey, mode.index);
     } catch (e) {
-      debugPrint('Error saving theme preferences: $e');
+      if (mustStore) rethrow;
+      debugPrint('Theme mode not stored: $e');
     }
+    _themeMode = mode;
+    notifyListeners();
   }
 
-  // Set theme mode
-  Future<void> setThemeMode(ThemeMode themeMode) async {
-    if (_themeMode != themeMode) {
-      _themeMode = themeMode;
-      await _saveThemePreferences();
-      notifyListeners();
+  /// As [setThemeMode], for the accent colour.
+  Future<void> setAccentColor(Color color, {bool mustStore = false}) async {
+    if (color == _accentColor) return;
+    try {
+      await _storeChoice(_accentColorKey, color.toARGB32());
+    } catch (e) {
+      if (mustStore) rethrow;
+      debugPrint('Accent colour not stored: $e');
     }
-  }
-
-  // Set accent color
-  Future<void> setAccentColor(Color color) async {
-    if (_accentColor != color) {
-      _accentColor = color;
-      await _saveThemePreferences();
-      notifyListeners();
-    }
+    _accentColor = color;
+    notifyListeners();
   }
 
   // Toggle between light and dark mode

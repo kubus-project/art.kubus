@@ -1237,7 +1237,6 @@
   "permissionsPhotosBenefit4": "Keep your collection accessible",
   "settingsTitle": "Settings",
   "settingsLanguageTitle": "Language",
-  "settingsLanguageDescription": "Choose the app language",
   "languageSlovenian": "Slovene",
   "languageEnglish": "English",
   "commonOn": "On",
@@ -1246,7 +1245,6 @@
   "commonDisabled": "Disabled",
   "commonAvailable": "Available",
   "commonNotAvailable": "Not available",
-  "settingsGuestUserName": "Guest user",
   "desktopSettingsProfileSectionSubtitle": "Update your profile information visible to other users",
   "desktopSettingsDisplayNameLabel": "Display name",
   "desktopSettingsDisplayNameHint": "Enter your name",
@@ -1258,23 +1256,16 @@
   "desktopSettingsWebsiteHint": "https://",
   "desktopSettingsLocationLabel": "Location",
   "desktopSettingsLocationHint": "City, Country",
-  "desktopSettingsWalletSectionSubtitle": "Manage wallet access, recovery and ownership tools.",
   "desktopSettingsViewWalletButton": "View wallet",
-  "desktopSettingsSecuritySectionTitle": "Security",
-  "desktopSettingsDisconnectWalletTileTitle": "Disconnect wallet",
-  "desktopSettingsDisconnectWalletTileSubtitle": "Disconnect this device from your account wallet",
   "desktopSettingsDisconnectWalletDialogTitle": "Disconnect wallet",
   "desktopSettingsDisconnectWalletDialogBody": "Disconnect your wallet from this device? You can reconnect anytime.",
   "desktopSettingsWalletDisconnectedToast": "Wallet disconnected",
   "desktopSettingsDisconnectButton": "Disconnect",
   "desktopSettingsExportingDataToast": "Exporting data…",
   "desktopSettingsPlatformSubtitle": "Check which capabilities are available on this device",
-  "desktopSettingsAppearanceSubtitle": "Customize the look and feel",
   "desktopSettingsShowAchievementsTitle": "Show achievements",
-  "desktopSettingsShowAchievementsSubtitle": "Display your achievements on your profile",
   "desktopSettingsAllowMessagesTitle": "Allow messages",
   "desktopSettingsAllowMessagesSubtitle": "Allow others to message you",
-  "desktopSettingsDangerZoneSubtitle": "Irreversible actions that require caution",
   "desktopSettingsAchievementsTitle": "Achievements & recognition",
   "desktopSettingsAchievementsSubtitle": "Track milestones and signals of participation without presenting them as financial incentives",
   "desktopSettingsAchievementsStatArtworksDiscovered": "Artworks discovered",
@@ -1292,8 +1283,6 @@
   "desktopSettingsAchievementEventExplorerDescription": "Attend 5 art events",
   "desktopSettingsAchievementNftCreatorTitle": "First digital edition",
   "desktopSettingsAchievementNftCreatorDescription": "Create your first digital edition",
-  "desktopSettingsHelpSupportTitle": "Help & support",
-  "desktopSettingsHelpSupportSubtitle": "Get help and find answers to common questions",
   "desktopSettingsFaqTileTitle": "FAQ",
   "desktopSettingsFaqTileSubtitle": "Frequently asked questions",
   "desktopSettingsContactSupportTileSubtitle": "Get help from our team",
@@ -1312,9 +1301,7 @@
   "desktopSettingsFeatureCommunityDescription": "Connect with artists, institutions, and art lovers",
   "desktopSettingsFeatureInstitutionsTitle": "Institutions",
   "desktopSettingsFeatureInstitutionsDescription": "Partner with galleries and museums",
-  "desktopSettingsLegalSectionTitle": "Legal",
   "settingsNoWalletConnected": "No wallet connected",
-  "settingsAppearanceSectionTitle": "Appearance",
   "settingsReduceEffectsTitle": "Reduce effects",
   "settingsReduceEffectsSubtitle": "Disable blur, animations and other effects",
   "settingsReduceEffectsAutoSubtitle": "Automatically enabled for this device",
@@ -1322,7 +1309,6 @@
   "settingsThemeModeLight": "Light",
   "settingsThemeModeDark": "Dark",
   "settingsThemeModeSystem": "System",
-  "settingsAccentColorTitle": "Accent color",
   "settingsPlatformFeaturesSectionTitle": "Platform features",
   "settingsRunningOnPlatform": "Running on {platform}",
   "@settingsRunningOnPlatform": {
@@ -1347,7 +1333,6 @@
   "settingsCapabilityOrientation": "Device orientation",
   "settingsCapabilityBackground": "Background processing",
   "settingsProfileSectionTitle": "Profile settings",
-  "settingsPrivacySettingsTileTitle": "Privacy settings",
   "settingsSecuritySettingsTileTitle": "Security settings",
   "settingsEditProfileTileTitle": "Edit profile",
   "settingsEditProfileTileSubtitle": "Update your username, bio, and avatar",
@@ -1406,7 +1391,6 @@
   "settingsBackupStatusReadOnly": "Read-only wallet session on this device",
   "settingsBackupStatusEncryptedBackupRestoreAvailable": "Encrypted backup available to restore signing on this device",
   "settingsExportRecoveryPhraseTileTitle": "Export recovery phrase",
-  "settingsExportRecoveryPhraseTileSubtitle": "Back up your wallet (sensitive)",
   "settingsImportWalletTileTitle": "Import existing wallet (advanced)",
   "settingsImportWalletTileSubtitle": "Use a recovery phrase you already have",
   "settingsSecurityPrivacySectionTitle": "Security & privacy",
@@ -1417,7 +1401,6 @@
   "settingsRequirePinTileTitle": "Require PIN",
   "settingsRequirePinTileSubtitle": "Require PIN to unlock the app",
   "settingsSetPinTileTitle": "Set app PIN",
-  "settingsSetPinTileSubtitle": "Protect the app with a numeric PIN",
   "settingsAutoLockTileTitle": "Auto-lock",
   "settingsAutoLockTileSubtitle": "Lock app after inactivity",
   "settingsDataAnalyticsSectionTitle": "Data & analytics",
@@ -1441,16 +1424,13 @@
   "settingsAboutLicensesTileTitle": "Open source licenses",
   "settingsAboutLicensesTileSubtitle": "View third-party licenses",
   "settingsDangerZoneSectionTitle": "Danger zone",
-  "settingsLogoutTileTitle": "Log out",
+  "settingsLogoutTileTitle": "Sign out",
   "settingsLogoutTileSubtitle": "Sign out and clear this device session",
-  "settingsResetAppTileTitle": "Reset app",
-  "settingsResetAppTileSubtitle": "Clear all data and settings",
+  "settingsResetAppTileTitle": "Reset the app",
   "settingsDeleteAccountTileTitle": "Delete account",
-  "settingsDeleteAccountTileSubtitle": "Permanently delete your account",
   "settingsConnectWalletFirstToast": "Please connect your wallet first",
   "settingsBackupWalletDialogTitle": "Back up recovery phrase",
   "settingsBackupWalletDialogIntro": "This will reveal your recovery phrase. Anyone who sees it can control this wallet.",
-  "settingsSecurityWarningTitle": "Security warning",
   "settingsSecurityWarningBullets": "• Make sure you are in a private place\n• Never share your recovery phrase or recovery password\n• Store them separately and safely offline",
   "settingsConnectOrCreateWalletFirstToast": "Connect or create a wallet first.",
   "settingsAutoLockImmediately": "Immediately",
@@ -1493,7 +1473,6 @@
   "settingsPinSetFailedToast": "Failed to set PIN",
   "settingsPinInvalidFormatError": "A PIN must be 4 to 12 digits",
   "settingsPinClearFailedToast": "Could not remove the PIN",
-  "settingsResetButton": "Reset",
   "settingsExportDataDialogTitle": "Download a copy of my data",
   "settingsExportDataDialogBody": "Creates one file with the data this account holds: profile, posts, comments, collections, artworks, saved items, notifications, messages you sent, support requests and upload records. Passwords, sign-in tokens and staff notes are not included. For anything else, contact support@kubus.site.",
   "settingsDataExportedToast": "Data exported: {count} categories",
@@ -1503,13 +1482,13 @@
     }
   },
   "settingsExportButton": "Open request form",
-  "settingsResetAppDialogTitle": "Reset app",
-  "settingsResetAppDialogBody": "This will clear app data and settings on this device. It disconnects the wallet session here, but it does not delete the wallet itself.",
+  "settingsResetAppDialogTitle": "Reset the app?",
+  "settingsResetAppDialogBody": "You’ll be signed out on this device. The app will clear your settings on this device and restart setup.",
   "settingsAppResetSuccessToast": "App data was reset on this device.",
-  "settingsDeleteAccountDialogTitle": "Delete account",
-  "settingsDeleteAccountDialogBody": "Closing your account ends your access. Some data may require further review or be retained. Your wallet remains yours and can be restored with its recovery phrase.",
-  "settingsFinalConfirmationTitle": "Final confirmation",
-  "settingsDeleteAccountFinalConfirmationBody": "Are you absolutely sure you want to delete your account? This action cannot be undone.",
+  "settingsDeleteAccountDialogTitle": "Delete your account?",
+  "settingsDeleteAccountDialogBody": "You’ll lose access when we accept your request. We may need to review or keep some data.",
+  "settingsFinalConfirmationTitle": "Send the deletion request?",
+  "settingsDeleteAccountFinalConfirmationBody": "Once your account is closed, you can’t reopen it.",
   "settingsDeleteAccountBackendFailedToast": "Closure could not be confirmed. Check its status before trying again.",
   "settingsDeleteAccountBusy": "Deleting your account. This can take a moment.",
   "settingsDeleteAccountPendingToast": "Account closure is being processed. You have been signed out. Its status is shown here.",
@@ -1517,7 +1496,7 @@
   "settingsDeleteAccountRefusedToast": "The server declined the closure. Nothing was deleted and you are still signed in. You can try again.",
   "settingsAccountDeletedToast": "Account closure requested. Some data may require further review or be retained.",
   "settingsEnableNotificationsInSystemToast": "Enable notifications in system settings to receive alerts.",
-  "settingsLogoutDialogTitle": "Log out",
+  "settingsLogoutDialogTitle": "Sign out on this device?",
   "settingsLogoutDialogBody": "Disconnect your wallet and clear your session on this device?",
   "settingsLogoutDialogBodyAccountOnly": "Clear your session on this device?",
   "settingsLogoutButton": "Log out",
@@ -1556,22 +1535,15 @@
     }
   },
   "settingsAllRightsReserved": "All rights reserved.",
-  "settingsCopyright": "© {year} kubus",
-  "@settingsCopyright": {
-    "placeholders": {
-      "year": {}
-    }
-  },
   "settingsTermsDialogTitle": "Terms of service",
   "settingsTermsDialogBody": "By using art.kubus, you agree to these terms:\n\n1. art.kubus is an open art platform and research-development prototype.\n2. You are responsible for protecting any wallet, recovery phrase, and recovery passwords you choose to use.\n3. Wallet-based actions can be final and irreversible.\n4. Discovery, community participation, and public cultural access should be used responsibly.\n5. If you hold rights in something shown here, or you appear in it, you can ask us to remove it: write to support@kubus.site (any content, no account needed) or use the report control on a post or profile. It costs nothing and needs no legal action. A person reads each notice, we may hide the content while we review it, and we tell you what we decided.\n6. We may update these terms over time.\n\nFor the complete terms, visit our website.",
   "settingsPrivacyPolicyDialogTitle": "Privacy policy",
-  "settingsPrivacyPolicyDialogBody": "Your privacy matters to us:\n\n• We only collect personal data when it is needed, with your consent or on another legal basis set out in the full policy\n• Your wallet keys and recovery phrase stay under your control\n• We may collect anonymous usage statistics to improve the app\n• We do not sell your data. We share it only with service providers that process it for us and with authorities where the law requires it\n• You can disable analytics in Privacy settings\n• A takedown notice holds your name, contact details and explanation. Moderators and support staff read it. The providers that run our email and servers process it on our behalf. The person concerned sees our decision and reasons, not who you are or what you wrote, unless disclosure is necessary to deal with a counter-notice or the law requires it. We keep it as long as needed to handle it, any appeal and any later claim about the same content; no fixed period is set yet\n\nFor our complete privacy policy, visit our website.",
+  "settingsPrivacyPolicyDialogBody": "Your privacy matters to us:\n\n• We only collect personal data when it is needed, with your consent or on another legal basis set out in the full policy\n• Your wallet keys and recovery phrase stay under your control\n• We may collect anonymous usage statistics to improve the app\n• We do not sell your data. We share it only with service providers that process it for us and with authorities where the law requires it\n• You can turn analytics off in Settings, under Data and storage\n• A takedown notice holds your name, contact details and explanation. Moderators and support staff read it. The providers that run our email and servers process it on our behalf. The person concerned sees our decision and reasons, not who you are or what you wrote, unless disclosure is necessary to deal with a counter-notice or the law requires it. We keep it as long as needed to handle it, any appeal and any later claim about the same content; no fixed period is set yet\n\nFor our complete privacy policy, visit our website.",
   "settingsLegalOpenFullTerms": "Read full terms",
   "settingsLegalOpenFullPrivacy": "Read full privacy policy",
   "settingsLegalOpenTakedown": "How notice and takedown works",
   "settingsLegalOpenFailed": "Could not open {url}",
   "@settingsLegalOpenFailed": {"placeholders": {"url": {"type": "String"}}},
-  "settingsSupportDialogTitle": "Support",
   "settingsSupportDialogBody": "Need help? Choose an option:",
   "settingsOpeningFaqToast": "Opening FAQ…",
   "settingsViewFaqButton": "View FAQ",
@@ -1580,7 +1552,6 @@
   "settingsLicensesDialogTitle": "Open source licenses",
   "settingsLicensesDialogBody": "This app uses the following open source libraries:\n\n• Flutter SDK (BSD License)\n• Material Design Icons (Apache 2.0)\n• SharedPreferences (BSD License)\n• HTTP (BSD License)\n• Path Provider (BSD License)\n\nFull license texts are available in the app repository.",
   "settingsPrivacySettingsDialogTitle": "Privacy settings",
-  "settingsSecuritySettingsDialogTitle": "Security settings",
   "settingsAutoLockTimeTitle": "Auto-lock time",
   "settingsAutoLockTimeSubtitle": "Lock app after inactivity",
   "settingsAccountManagementDialogTitle": "Account management",
@@ -1595,7 +1566,7 @@
   "settingsPreferenceUpdatedToast": "Setting updated.",
   "settingsPreferenceUpdateFailedToast": "Could not save this setting. Try again.",
   "settingsAppResetSessionPendingToast": "App data was reset on this device. Browser sign-out is still pending.",
-  "settingsRequestDeletionButton": "Request account deletion",
+  "settingsRequestDeletionButton": "Request deletion",
   "settingsOpenWalletBackupProtectionButton": "Open wallet backup protection",
   "settingsPushNotificationsTitle": "Device notifications",
   "settingsPushNotificationsSubtitle": "Show alerts on this device. Turning this off stops new alerts here and clears the scheduled ones. Your notifications stay in the app.",
@@ -1653,13 +1624,13 @@
   "settingsProfilePrivacySectionTitle": "Profile privacy",
   "settingsPrivateProfileTitle": "Private profile",
   "settingsPrivateProfileSubtitle": "Only approved followers can see your posts",
-  "settingsShowActivityStatusTitle": "Show activity status",
+  "settingsShowActivityStatusTitle": "Show when you’re online",
   "settingsShowActivityStatusSubtitle": "Let others see when you're online",
-  "settingsShareLastVisitedLocationTitle": "Share last visited location",
+  "settingsShareLastVisitedLocationTitle": "Share the last place you visited",
   "settingsShareLastVisitedLocationSubtitle": "Let others see what you last visited",
   "settingsShowCollectionTitle": "Show digital editions",
   "settingsShowCollectionSubtitle": "Show your digital editions publicly on your profile",
-  "settingsAllowMessagesTitle": "Allow messages",
+  "settingsAllowMessagesTitle": "Allow direct messages",
   "settingsAllowMessagesSubtitle": "Receive direct messages from others",
   "commonStepOfTotal": "{current} of {total}",
   "@commonStepOfTotal": {
@@ -8033,7 +8004,6 @@
   "communityComposerAlreadyCommitted": "Your post may already be published. Your draft is kept. Check your feed before clearing it or starting a new post.",
   "communityComposerCheckFeed": "Check feed",
   "supportCenterTitle": "Help & support",
-  "supportCenterEntrySubtitle": "FAQ, contact support, bug reports and your requests",
   "supportCenterSectionsLabel": "Help sections",
   "supportCenterSectionFaq": "FAQ",
   "supportCenterSectionContact": "Contact support",
@@ -9839,5 +9809,185 @@
         "type": "String"
       }
     }
+  },
+  "settingsPageSearch": "Search settings",
+  "@settingsPageSearch": {
+    "description": "Settings page."
+  },
+  "settingsPageMe": "My account",
+  "@settingsPageMe": {
+    "description": "Settings page."
+  },
+  "settingsPageSecurity": "Sign-in and security",
+  "@settingsPageSecurity": {
+    "description": "Settings page."
+  },
+  "settingsPagePrivacy": "Privacy and location",
+  "@settingsPagePrivacy": {
+    "description": "Settings page."
+  },
+  "settingsPagePrivate": "Private",
+  "@settingsPagePrivate": {
+    "description": "Settings page."
+  },
+  "settingsPageProgress": "{count} of {total}",
+  "@settingsPageProgress": {
+    "description": "Settings page.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsPageLooks": "Language and appearance",
+  "@settingsPageLooks": {
+    "description": "Settings page."
+  },
+  "settingsPageData": "Data and storage",
+  "@settingsPageData": {
+    "description": "Settings page."
+  },
+  "settingsPageAbout": "About and support",
+  "@settingsPageAbout": {
+    "description": "Settings page."
+  },
+  "settingsPageExit": "Sign out, reset or delete",
+  "@settingsPageExit": {
+    "description": "Settings page."
+  },
+  "settingsPageWorks": "Artworks",
+  "@settingsPageWorks": {
+    "description": "Settings page."
+  },
+  "settingsPageVerified": "Email confirmed",
+  "@settingsPageVerified": {
+    "description": "Settings page."
+  },
+  "settingsPageGuest": "Guest",
+  "@settingsPageGuest": {
+    "description": "Settings page."
+  },
+  "settingsPageDevice": "On this device",
+  "@settingsPageDevice": {
+    "description": "Settings page."
+  },
+  "settingsPageIntro": "Choose how the app looks and what you share on this device.",
+  "@settingsPageIntro": {
+    "description": "Settings page."
+  },
+  "settingsPageEn": "English",
+  "@settingsPageEn": {
+    "description": "Settings page."
+  },
+  "settingsPageSl": "Slovenščina",
+  "@settingsPageSl": {
+    "description": "Settings page."
+  },
+  "settingsPageTheme": "Theme",
+  "@settingsPageTheme": {
+    "description": "Settings page."
+  },
+  "settingsPageAccent": "Accent colour",
+  "@settingsPageAccent": {
+    "description": "Settings page."
+  },
+  "settingsPageBlue": "Blue",
+  "@settingsPageBlue": {
+    "description": "Settings page."
+  },
+  "settingsPageChoose": "Choose the app language on this device.",
+  "@settingsPageChoose": {
+    "description": "Settings page."
+  },
+  "settingsPageInvite": "Sign in to edit your profile and choose which notifications you get.",
+  "@settingsPageInvite": {
+    "description": "Settings page."
+  },
+  "settingsPageSignin": "Sign in",
+  "@settingsPageSignin": {
+    "description": "Settings page."
+  },
+  "settingsPagePrivacyTitle": "Privacy",
+  "@settingsPagePrivacyTitle": {
+    "description": "Settings page."
+  },
+  "settingsPageSave": "Changes are saved automatically.",
+  "@settingsPageSave": {
+    "description": "Settings page."
+  },
+  "settingsPageOnProfile": "On your profile",
+  "@settingsPageOnProfile": {
+    "description": "Settings page."
+  },
+  "settingsPagePrivateHelp": "Turn this off to make your profile public.",
+  "@settingsPagePrivateHelp": {
+    "description": "Settings page."
+  },
+  "settingsPageLastHelp": "Turning off your online status turns this off too.",
+  "@settingsPageLastHelp": {
+    "description": "Settings page."
+  },
+  "settingsPageAllowHelp": "Your notification settings stay the same.",
+  "@settingsPageAllowHelp": {
+    "description": "Settings page."
+  },
+  "settingsPageConfirmIntro": "You’ll confirm each action first.",
+  "@settingsPageConfirmIntro": {
+    "description": "Settings page."
+  },
+  "settingsPageReview": "Request permanent closure of your account.",
+  "@settingsPageReview": {
+    "description": "Settings page."
+  },
+  "settingsPageCacheQ": "Clear the cache?",
+  "@settingsPageCacheQ": {
+    "description": "Settings page."
+  },
+  "settingsPageCacheA": "Only temporary files will be removed.",
+  "@settingsPageCacheA": {
+    "description": "Settings page."
+  },
+  "settingsPageClear": "Clear cache",
+  "@settingsPageClear": {
+    "description": "Settings page."
+  },
+  "settingsPagePublic": "Public",
+  "@settingsPagePublic": {
+    "description": "Settings page."
+  },
+  "settingsPageDeepBlue": "Deep blue",
+  "@settingsPageDeepBlue": {
+    "description": "Settings page."
+  },
+  "settingsPageSteel": "Steel blue",
+  "@settingsPageSteel": {
+    "description": "Settings page."
+  },
+  "settingsPageForest": "Forest green",
+  "@settingsPageForest": {
+    "description": "Settings page."
+  },
+  "settingsPageOxblood": "Oxblood",
+  "@settingsPageOxblood": {
+    "description": "Settings page."
+  },
+  "settingsPageAmber": "Amber gold",
+  "@settingsPageAmber": {
+    "description": "Settings page."
+  },
+  "settingsPageTerra": "Terracotta",
+  "@settingsPageTerra": {
+    "description": "Settings page."
+  },
+  "settingsPageSlate": "Slate",
+  "@settingsPageSlate": {
+    "description": "Settings page."
+  },
+  "settingsPageIndigo": "Indigo",
+  "@settingsPageIndigo": {
+    "description": "Settings page."
   }
 }

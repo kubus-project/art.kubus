@@ -20,6 +20,12 @@ class _KubusArtworkCacheManager {
   );
 }
 
+/// Removes only temporary display images. Downloaded records and preferences stay.
+Future<void> clearTemporaryArtworkImages() async {
+  await _KubusArtworkCacheManager.instance.emptyCache();
+  PaintingBinding.instance.imageCache.clear();
+}
+
 Future<void> prefetchDiskCachedArtworkImage(String url) async {
   final resolved = MediaUrlResolver.resolveDisplayUrl(url);
   if (resolved == null) return;

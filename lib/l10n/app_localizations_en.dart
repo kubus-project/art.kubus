@@ -2846,9 +2846,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsLanguageTitle => 'Language';
 
   @override
-  String get settingsLanguageDescription => 'Choose the app language';
-
-  @override
   String get languageSlovenian => 'Slovene';
 
   @override
@@ -2871,9 +2868,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get commonNotAvailable => 'Not available';
-
-  @override
-  String get settingsGuestUserName => 'Guest user';
 
   @override
   String get desktopSettingsProfileSectionSubtitle =>
@@ -2910,21 +2904,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get desktopSettingsLocationHint => 'City, Country';
 
   @override
-  String get desktopSettingsWalletSectionSubtitle =>
-      'Manage wallet access, recovery and ownership tools.';
-
-  @override
   String get desktopSettingsViewWalletButton => 'View wallet';
-
-  @override
-  String get desktopSettingsSecuritySectionTitle => 'Security';
-
-  @override
-  String get desktopSettingsDisconnectWalletTileTitle => 'Disconnect wallet';
-
-  @override
-  String get desktopSettingsDisconnectWalletTileSubtitle =>
-      'Disconnect this device from your account wallet';
 
   @override
   String get desktopSettingsDisconnectWalletDialogTitle => 'Disconnect wallet';
@@ -2947,14 +2927,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Check which capabilities are available on this device';
 
   @override
-  String get desktopSettingsAppearanceSubtitle => 'Customize the look and feel';
-
-  @override
   String get desktopSettingsShowAchievementsTitle => 'Show achievements';
-
-  @override
-  String get desktopSettingsShowAchievementsSubtitle =>
-      'Display your achievements on your profile';
 
   @override
   String get desktopSettingsAllowMessagesTitle => 'Allow messages';
@@ -2962,10 +2935,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get desktopSettingsAllowMessagesSubtitle =>
       'Allow others to message you';
-
-  @override
-  String get desktopSettingsDangerZoneSubtitle =>
-      'Irreversible actions that require caution';
 
   @override
   String get desktopSettingsAchievementsTitle => 'Achievements & recognition';
@@ -3026,13 +2995,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get desktopSettingsAchievementNftCreatorDescription =>
       'Create your first digital edition';
-
-  @override
-  String get desktopSettingsHelpSupportTitle => 'Help & support';
-
-  @override
-  String get desktopSettingsHelpSupportSubtitle =>
-      'Get help and find answers to common questions';
 
   @override
   String get desktopSettingsFaqTileTitle => 'FAQ';
@@ -3098,13 +3060,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Partner with galleries and museums';
 
   @override
-  String get desktopSettingsLegalSectionTitle => 'Legal';
-
-  @override
   String get settingsNoWalletConnected => 'No wallet connected';
-
-  @override
-  String get settingsAppearanceSectionTitle => 'Appearance';
 
   @override
   String get settingsReduceEffectsTitle => 'Reduce effects';
@@ -3128,9 +3084,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsThemeModeSystem => 'System';
-
-  @override
-  String get settingsAccentColorTitle => 'Accent color';
 
   @override
   String get settingsPlatformFeaturesSectionTitle => 'Platform features';
@@ -3192,9 +3145,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsProfileSectionTitle => 'Profile settings';
-
-  @override
-  String get settingsPrivacySettingsTileTitle => 'Privacy settings';
 
   @override
   String get settingsSecuritySettingsTileTitle => 'Security settings';
@@ -3344,10 +3294,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsExportRecoveryPhraseTileTitle => 'Export recovery phrase';
 
   @override
-  String get settingsExportRecoveryPhraseTileSubtitle =>
-      'Back up your wallet (sensitive)';
-
-  @override
   String get settingsImportWalletTileTitle =>
       'Import existing wallet (advanced)';
 
@@ -3379,9 +3325,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsSetPinTileTitle => 'Set app PIN';
-
-  @override
-  String get settingsSetPinTileSubtitle => 'Protect the app with a numeric PIN';
 
   @override
   String get settingsAutoLockTileTitle => 'Auto-lock';
@@ -3455,24 +3398,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsDangerZoneSectionTitle => 'Danger zone';
 
   @override
-  String get settingsLogoutTileTitle => 'Log out';
+  String get settingsLogoutTileTitle => 'Sign out';
 
   @override
   String get settingsLogoutTileSubtitle =>
       'Sign out and clear this device session';
 
   @override
-  String get settingsResetAppTileTitle => 'Reset app';
-
-  @override
-  String get settingsResetAppTileSubtitle => 'Clear all data and settings';
+  String get settingsResetAppTileTitle => 'Reset the app';
 
   @override
   String get settingsDeleteAccountTileTitle => 'Delete account';
-
-  @override
-  String get settingsDeleteAccountTileSubtitle =>
-      'Permanently delete your account';
 
   @override
   String get settingsConnectWalletFirstToast =>
@@ -3484,9 +3420,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsBackupWalletDialogIntro =>
       'This will reveal your recovery phrase. Anyone who sees it can control this wallet.';
-
-  @override
-  String get settingsSecurityWarningTitle => 'Security warning';
 
   @override
   String get settingsSecurityWarningBullets =>
@@ -3610,9 +3543,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsPinClearFailedToast => 'Could not remove the PIN';
 
   @override
-  String get settingsResetButton => 'Reset';
-
-  @override
   String get settingsExportDataDialogTitle => 'Download a copy of my data';
 
   @override
@@ -3628,29 +3558,29 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsExportButton => 'Open request form';
 
   @override
-  String get settingsResetAppDialogTitle => 'Reset app';
+  String get settingsResetAppDialogTitle => 'Reset the app?';
 
   @override
   String get settingsResetAppDialogBody =>
-      'This will clear app data and settings on this device. It disconnects the wallet session here, but it does not delete the wallet itself.';
+      'You’ll be signed out on this device. The app will clear your settings on this device and restart setup.';
 
   @override
   String get settingsAppResetSuccessToast =>
       'App data was reset on this device.';
 
   @override
-  String get settingsDeleteAccountDialogTitle => 'Delete account';
+  String get settingsDeleteAccountDialogTitle => 'Delete your account?';
 
   @override
   String get settingsDeleteAccountDialogBody =>
-      'Closing your account ends your access. Some data may require further review or be retained. Your wallet remains yours and can be restored with its recovery phrase.';
+      'You’ll lose access when we accept your request. We may need to review or keep some data.';
 
   @override
-  String get settingsFinalConfirmationTitle => 'Final confirmation';
+  String get settingsFinalConfirmationTitle => 'Send the deletion request?';
 
   @override
   String get settingsDeleteAccountFinalConfirmationBody =>
-      'Are you absolutely sure you want to delete your account? This action cannot be undone.';
+      'Once your account is closed, you can’t reopen it.';
 
   @override
   String get settingsDeleteAccountBackendFailedToast =>
@@ -3681,7 +3611,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Enable notifications in system settings to receive alerts.';
 
   @override
-  String get settingsLogoutDialogTitle => 'Log out';
+  String get settingsLogoutDialogTitle => 'Sign out on this device?';
 
   @override
   String get settingsLogoutDialogBody =>
@@ -3753,11 +3683,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsAllRightsReserved => 'All rights reserved.';
 
   @override
-  String settingsCopyright(Object year) {
-    return '© $year kubus';
-  }
-
-  @override
   String get settingsTermsDialogTitle => 'Terms of service';
 
   @override
@@ -3769,7 +3694,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsPrivacyPolicyDialogBody =>
-      'Your privacy matters to us:\n\n• We only collect personal data when it is needed, with your consent or on another legal basis set out in the full policy\n• Your wallet keys and recovery phrase stay under your control\n• We may collect anonymous usage statistics to improve the app\n• We do not sell your data. We share it only with service providers that process it for us and with authorities where the law requires it\n• You can disable analytics in Privacy settings\n• A takedown notice holds your name, contact details and explanation. Moderators and support staff read it. The providers that run our email and servers process it on our behalf. The person concerned sees our decision and reasons, not who you are or what you wrote, unless disclosure is necessary to deal with a counter-notice or the law requires it. We keep it as long as needed to handle it, any appeal and any later claim about the same content; no fixed period is set yet\n\nFor our complete privacy policy, visit our website.';
+      'Your privacy matters to us:\n\n• We only collect personal data when it is needed, with your consent or on another legal basis set out in the full policy\n• Your wallet keys and recovery phrase stay under your control\n• We may collect anonymous usage statistics to improve the app\n• We do not sell your data. We share it only with service providers that process it for us and with authorities where the law requires it\n• You can turn analytics off in Settings, under Data and storage\n• A takedown notice holds your name, contact details and explanation. Moderators and support staff read it. The providers that run our email and servers process it on our behalf. The person concerned sees our decision and reasons, not who you are or what you wrote, unless disclosure is necessary to deal with a counter-notice or the law requires it. We keep it as long as needed to handle it, any appeal and any later claim about the same content; no fixed period is set yet\n\nFor our complete privacy policy, visit our website.';
 
   @override
   String get settingsLegalOpenFullTerms => 'Read full terms';
@@ -3784,9 +3709,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String settingsLegalOpenFailed(String url) {
     return 'Could not open $url';
   }
-
-  @override
-  String get settingsSupportDialogTitle => 'Support';
 
   @override
   String get settingsSupportDialogBody => 'Need help? Choose an option:';
@@ -3812,9 +3734,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsPrivacySettingsDialogTitle => 'Privacy settings';
-
-  @override
-  String get settingsSecuritySettingsDialogTitle => 'Security settings';
 
   @override
   String get settingsAutoLockTimeTitle => 'Auto-lock time';
@@ -3865,7 +3784,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'App data was reset on this device. Browser sign-out is still pending.';
 
   @override
-  String get settingsRequestDeletionButton => 'Request account deletion';
+  String get settingsRequestDeletionButton => 'Request deletion';
 
   @override
   String get settingsOpenWalletBackupProtectionButton =>
@@ -4077,7 +3996,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Only approved followers can see your posts';
 
   @override
-  String get settingsShowActivityStatusTitle => 'Show activity status';
+  String get settingsShowActivityStatusTitle => 'Show when you’re online';
 
   @override
   String get settingsShowActivityStatusSubtitle =>
@@ -4085,7 +4004,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsShareLastVisitedLocationTitle =>
-      'Share last visited location';
+      'Share the last place you visited';
 
   @override
   String get settingsShareLastVisitedLocationSubtitle =>
@@ -4099,7 +4018,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Show your digital editions publicly on your profile';
 
   @override
-  String get settingsAllowMessagesTitle => 'Allow messages';
+  String get settingsAllowMessagesTitle => 'Allow direct messages';
 
   @override
   String get settingsAllowMessagesSubtitle =>
@@ -18509,10 +18428,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get supportCenterTitle => 'Help & support';
 
   @override
-  String get supportCenterEntrySubtitle =>
-      'FAQ, contact support, bug reports and your requests';
-
-  @override
   String get supportCenterSectionsLabel => 'Help sections';
 
   @override
@@ -21373,4 +21288,140 @@ class AppLocalizationsEn extends AppLocalizations {
   String workDirectionsTitle(String title) {
     return 'Directions to $title';
   }
+
+  @override
+  String get settingsPageSearch => 'Search settings';
+
+  @override
+  String get settingsPageMe => 'My account';
+
+  @override
+  String get settingsPageSecurity => 'Sign-in and security';
+
+  @override
+  String get settingsPagePrivacy => 'Privacy and location';
+
+  @override
+  String get settingsPagePrivate => 'Private';
+
+  @override
+  String settingsPageProgress(int count, int total) {
+    return '$count of $total';
+  }
+
+  @override
+  String get settingsPageLooks => 'Language and appearance';
+
+  @override
+  String get settingsPageData => 'Data and storage';
+
+  @override
+  String get settingsPageAbout => 'About and support';
+
+  @override
+  String get settingsPageExit => 'Sign out, reset or delete';
+
+  @override
+  String get settingsPageWorks => 'Artworks';
+
+  @override
+  String get settingsPageVerified => 'Email confirmed';
+
+  @override
+  String get settingsPageGuest => 'Guest';
+
+  @override
+  String get settingsPageDevice => 'On this device';
+
+  @override
+  String get settingsPageIntro =>
+      'Choose how the app looks and what you share on this device.';
+
+  @override
+  String get settingsPageEn => 'English';
+
+  @override
+  String get settingsPageSl => 'Slovenščina';
+
+  @override
+  String get settingsPageTheme => 'Theme';
+
+  @override
+  String get settingsPageAccent => 'Accent colour';
+
+  @override
+  String get settingsPageBlue => 'Blue';
+
+  @override
+  String get settingsPageChoose => 'Choose the app language on this device.';
+
+  @override
+  String get settingsPageInvite =>
+      'Sign in to edit your profile and choose which notifications you get.';
+
+  @override
+  String get settingsPageSignin => 'Sign in';
+
+  @override
+  String get settingsPagePrivacyTitle => 'Privacy';
+
+  @override
+  String get settingsPageSave => 'Changes are saved automatically.';
+
+  @override
+  String get settingsPageOnProfile => 'On your profile';
+
+  @override
+  String get settingsPagePrivateHelp =>
+      'Turn this off to make your profile public.';
+
+  @override
+  String get settingsPageLastHelp =>
+      'Turning off your online status turns this off too.';
+
+  @override
+  String get settingsPageAllowHelp =>
+      'Your notification settings stay the same.';
+
+  @override
+  String get settingsPageConfirmIntro => 'You’ll confirm each action first.';
+
+  @override
+  String get settingsPageReview => 'Request permanent closure of your account.';
+
+  @override
+  String get settingsPageCacheQ => 'Clear the cache?';
+
+  @override
+  String get settingsPageCacheA => 'Only temporary files will be removed.';
+
+  @override
+  String get settingsPageClear => 'Clear cache';
+
+  @override
+  String get settingsPagePublic => 'Public';
+
+  @override
+  String get settingsPageDeepBlue => 'Deep blue';
+
+  @override
+  String get settingsPageSteel => 'Steel blue';
+
+  @override
+  String get settingsPageForest => 'Forest green';
+
+  @override
+  String get settingsPageOxblood => 'Oxblood';
+
+  @override
+  String get settingsPageAmber => 'Amber gold';
+
+  @override
+  String get settingsPageTerra => 'Terracotta';
+
+  @override
+  String get settingsPageSlate => 'Slate';
+
+  @override
+  String get settingsPageIndigo => 'Indigo';
 }

@@ -1,210 +1,6 @@
 part of '../settings_screen.dart';
 
-// Extracted from settings_screen.dart (godfile split). Same library:
-// private state access is intact. setState is routed through
-// the State's _applyState shim.
 extension _SettingsScreenStatePart2 on _SettingsScreenState {
-  Widget _buildPrivacySection(AppLocalizations l10n) {
-    final configProvider = context.watch<ConfigProvider>();
-    return _buildSection(l10n.settingsDataAnalyticsSectionTitle, [
-      // Mock Data toggle removed - backend controls via USE_MOCK_DATA env variable
-      _buildSettingsTile(
-        l10n.settingsAnalyticsTileTitle,
-        l10n.settingsAnalyticsTileSubtitle,
-        Icons.analytics,
-        trailing: Switch(
-          value: configProvider.enableAnalytics,
-          onChanged: configProvider.setEnableAnalytics,
-          activeThumbColor: KubusColorRoles.of(context).active,
-        ),
-      ),
-      if (SettingsDevControls.visible)
-        _buildSettingsTile(
-          l10n.settingsSkipOnboardingTileTitle,
-          l10n.settingsSkipOnboardingTileSubtitle,
-          Icons.fast_forward,
-          trailing: Switch(
-            value: _skipOnboardingForReturningUsers,
-            onChanged: (value) {
-              _applyState(() {
-                _skipOnboardingForReturningUsers = value;
-              });
-              _saveAllSettings();
-            },
-            activeThumbColor: KubusColorRoles.of(context).active,
-          ),
-        ),
-      _buildSettingsTile(
-        l10n.settingsDataExportTileTitle,
-        l10n.settingsDataExportTileSubtitle,
-        Icons.mail_outline,
-        onTap: () => _showDataExportDialog(),
-      ),
-      _buildSettingsTile(
-        l10n.moderationScreenTitle,
-        l10n.moderationEntrySubtitle,
-        Icons.flag_outlined,
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => const MyReportsScreen()),
-        ),
-      ),
-    ]);
-  }
-
-  Widget _buildAboutSection(AppLocalizations l10n) {
-    return _buildSection(l10n.settingsAboutSectionTitle, [
-      _buildSettingsTile(
-        l10n.settingsAboutVersionTileTitle,
-        AppInfo.version,
-        Icons.app_registration,
-        onTap: () => _showVersionDialog(),
-      ),
-      _buildSettingsTile(
-        l10n.settingsAboutTermsTileTitle,
-        l10n.settingsAboutTermsTileSubtitle,
-        Icons.description,
-        onTap: () => _showTermsDialog(),
-      ),
-      _buildSettingsTile(
-        l10n.settingsAboutPrivacyTileTitle,
-        l10n.settingsAboutPrivacyTileSubtitle,
-        Icons.privacy_tip,
-        onTap: () => _showPrivacyPolicyDialog(),
-      ),
-      _buildSettingsTile(
-        l10n.settingsAboutSupportTileTitle,
-        l10n.settingsAboutSupportTileSubtitle,
-        Icons.help,
-        onTap: () => _showSupportDialog(),
-      ),
-      _buildSettingsTile(
-        l10n.settingsAboutLicensesTileTitle,
-        l10n.settingsAboutLicensesTileSubtitle,
-        Icons.code,
-        onTap: () => _showLicensesDialog(),
-      ),
-    ]);
-  }
-
-  Widget _buildDangerZone(AppLocalizations l10n) {
-    return _buildSection(l10n.settingsDangerZoneSectionTitle, [
-      _buildSettingsTile(
-        l10n.settingsLogoutTileTitle,
-        l10n.settingsLogoutTileSubtitle,
-        Icons.logout,
-        onTap: _handleLogout,
-        isDestructive: true,
-      ),
-      _buildSettingsTile(
-        l10n.settingsResetAppTileTitle,
-        l10n.settingsResetAppTileSubtitle,
-        Icons.refresh,
-        onTap: () => _showResetDialog(),
-        isDestructive: true,
-      ),
-      _buildSettingsTile(
-        l10n.settingsDeleteAccountTileTitle,
-        l10n.settingsDeleteAccountTileSubtitle,
-        Icons.delete_forever,
-        onTap: () => _showDeleteAccountDialog(),
-        isDestructive: true,
-      ),
-    ]);
-  }
-
-  Widget _buildSection(String title, List<Widget> children) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SharedSectionHeader(title: title, padding: EdgeInsets.zero),
-        const SizedBox(height: 16),
-        ...children,
-      ],
-    );
-  }
-
-  /// Flat settings surface: settings are ordinary product UI, never glass.
-  Widget _buildSettingsPanel({
-    required Widget child,
-    EdgeInsetsGeometry padding = const EdgeInsets.all(KubusSpacing.md),
-    BorderRadius? borderRadius,
-    Color? tintBase,
-  }) {
-    final roles = KubusColorRoles.of(context);
-    return Container(
-      padding: padding,
-      decoration: BoxDecoration(
-        color: tintBase ?? roles.surface,
-        borderRadius:
-            borderRadius ?? BorderRadius.circular(KubusRadius.surface),
-        border: Border.all(color: roles.rule, width: KubusSizes.hairline),
-      ),
-      child: child,
-    );
-  }
-
-  /// One settings row. A row that goes somewhere or does something is a
-  /// destination ([SharedSettingsDestinationTile]); a row that carries its
-  /// own control ([trailing]: a switch or a dropdown) or states a fact is a
-  /// flat form-control row.
-  Widget _buildSettingsTile(
-    String title,
-    String subtitle,
-    IconData icon, {
-    VoidCallback? onTap,
-    Widget? trailing,
-    Widget? status,
-    bool isDestructive = false,
-    Key? tileKey,
-  }) {
-    assert(
-      status == null || (onTap != null && trailing == null),
-      'A status belongs to a destination tile (onTap, no trailing control).',
-    );
-    if (onTap != null && trailing == null) {
-      return SharedSettingsDestinationTile(
-        key: tileKey,
-        title: title,
-        subtitle: subtitle,
-        icon: icon,
-        onTap: onTap,
-        isDestructive: isDestructive,
-        status: status,
-      );
-    }
-    final roles = KubusColorRoles.of(context);
-    final textTheme = Theme.of(context).textTheme;
-    final tint = roles.surface;
-    return Container(
-      margin: const EdgeInsets.only(bottom: KubusSpacing.sm),
-      child: _buildSettingsPanel(
-        tintBase: tint,
-        padding: EdgeInsets.zero,
-        child: SharedSettingsRowTile(
-          tileKey: tileKey,
-          title: title,
-          subtitle: subtitle,
-          icon: icon,
-          onTap: onTap,
-          trailing: trailing,
-          isDestructive: isDestructive,
-          showChevron: false,
-          showLeadingIcon: false,
-          backgroundColor: tint,
-          borderColor: Colors.transparent,
-          titleStyle: textTheme.titleSmall?.copyWith(
-            fontWeight: FontWeight.w600,
-            color: isDestructive ? roles.destructive : roles.foreground,
-          ),
-          subtitleStyle: textTheme.bodySmall?.copyWith(
-            color: roles.foregroundMuted,
-            height: 1.35,
-          ),
-        ),
-      ),
-    );
-  }
-
   Future<void> _showBackupDialog() async {
     final l10n = AppLocalizations.of(context)!;
     final walletProvider = Provider.of<WalletProvider>(context, listen: false);
@@ -219,6 +15,7 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
   }
 
   Future<void> _navigateToRecoveryReveal(WalletProvider walletProvider) async {
+    final generation = _generation;
     final l10n = AppLocalizations.of(context)!;
     final hasWallet = walletProvider.wallet != null ||
         (walletProvider.currentWalletAddress ?? '').isNotEmpty;
@@ -231,11 +28,12 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
     await Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => const WalletBackupProtectionScreen()),
     );
-    if (!mounted) return;
-    await _loadAllSettings();
+    if (!mounted || !_stillCurrent(generation)) return;
+    await _loadAllSettings(_generation);
   }
 
   void _showAutoLockDialog() {
+    final generation = _generation;
     final l10n = AppLocalizations.of(context)!;
 
     final options = <Map<String, dynamic>>[
@@ -254,9 +52,10 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
       {'label': 'Never', 'display': l10n.settingsAutoLockNever},
     ];
 
-    showKubusDialog(
+    _accountDialog(
       context: context,
       builder: (context) => KubusAlertDialog(
+        shape: const RoundedRectangleBorder(),
         backgroundColor: Theme.of(context).colorScheme.surface,
         title: Text(
           l10n.settingsAutoLockTimerDialogTitle,
@@ -279,13 +78,7 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
                 ),
               ),
               trailing: isSelected
-                  ? Icon(
-                      Icons.check,
-                      color: Provider.of<ThemeProvider>(
-                        context,
-                        listen: false,
-                      ).accentColor,
-                    )
+                  ? KubusIcon(KubusGlyph.check, color: colors.active)
                   : null,
               onTap: () async {
                 final navigator = Navigator.of(context);
@@ -311,6 +104,7 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
                   );
                   return;
                 }
+                if (!mounted || !_stillCurrent(generation)) return;
                 final readBack = await SettingsService.updateStoredSettings(
                   (current) => current.copyWith(
                     autoLockTime: label,
@@ -318,7 +112,7 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
                   ),
                 );
                 await gate.reloadSettings();
-                if (!mounted) return;
+                if (!mounted || !_stillCurrent(generation)) return;
                 if (readBack.autoLockSeconds != nextSeconds) {
                   messenger.showKubusSnackBar(
                     SnackBar(content: Text(l10n.securityHubActionFailed)),
@@ -329,6 +123,10 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
                 _applyState(() {
                   _autoLockTime = label;
                 });
+                if (!context.mounted ||
+                    ModalRoute.of(context)?.isCurrent != true) {
+                  return;
+                }
                 navigator.pop();
                 messenger.showKubusSnackBar(
                   SnackBar(
@@ -346,6 +144,7 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
   }
 
   Future<void> _toggleBiometric(bool value) async {
+    final generation = _generation;
     final l10n = AppLocalizations.of(context)!;
     final walletProvider = Provider.of<WalletProvider>(context, listen: false);
     final gate = context.read<SecurityGateProvider>();
@@ -363,6 +162,7 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
     }
     if (value) {
       final hasPin = await walletProvider.hasPin();
+      if (!mounted || !_stillCurrent(generation)) return;
       if (!hasPin) {
         if (mounted) {
           ScaffoldMessenger.of(context).showKubusSnackBar(
@@ -379,6 +179,7 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
         return;
       }
       final canUse = await walletProvider.canUseBiometrics();
+      if (!mounted || !_stillCurrent(generation)) return;
       if (!canUse) {
         if (mounted) {
           ScaffoldMessenger.of(context).showKubusSnackBar(
@@ -396,6 +197,7 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
       final ok = await walletProvider.authenticateWithBiometrics(
         localizedReason: l10n.biometricIdentityPromptReason,
       );
+      if (!mounted || !_stillCurrent(generation)) return;
       if (!ok) {
         if (mounted) {
           ScaffoldMessenger.of(context).showKubusSnackBar(
@@ -410,6 +212,7 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
         return;
       }
     }
+    if (!mounted || !_stillCurrent(generation)) return;
     final stored = await SettingsService.updateStoredSettings(
       (current) => current.copyWith(
         biometricAuth: value,
@@ -418,7 +221,7 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
       ),
     );
     await gate.reloadSettings();
-    if (!mounted) return;
+    if (!mounted || !_stillCurrent(generation)) return;
     if (stored.biometricAuth != value) {
       ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(content: Text(l10n.securityHubActionFailed)),
@@ -431,24 +234,23 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
       if (!value) {
         _useBiometricsOnUnlock = true;
       }
-      if (value) {
-        _biometricsDeclined = false;
-      }
     });
   }
 
   Future<void> _toggleRequirePin(bool value) async {
+    final generation = _generation;
     final l10n = AppLocalizations.of(context)!;
     final walletProvider = Provider.of<WalletProvider>(context, listen: false);
     final gate = context.read<SecurityGateProvider>();
 
     if (value) {
       final hasPin = await walletProvider.hasPin();
+      if (!mounted || !_stillCurrent(generation)) return;
       if (!hasPin) {
         await _showSetPinDialog();
       }
       final nowHasPin = await walletProvider.hasPin();
-      if (!mounted) return;
+      if (!mounted || !_stillCurrent(generation)) return;
       if (!nowHasPin) {
         ScaffoldMessenger.of(context).showKubusSnackBar(
           SnackBar(content: Text(l10n.settingsPinSetFailedToast)),
@@ -460,10 +262,11 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
         await gate.reloadSettings();
         return;
       }
+      if (!mounted || !_stillCurrent(generation)) return;
       final stored = await SettingsService.updateStoredSettings(
         (current) => current.copyWith(requirePin: true),
       );
-      if (!mounted) return;
+      if (!mounted || !_stillCurrent(generation)) return;
       if (!stored.requirePin) {
         ScaffoldMessenger.of(context).showKubusSnackBar(
           SnackBar(content: Text(l10n.securityHubActionFailed)),
@@ -480,15 +283,16 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
     // Only a local PIN or biometric check may switch the requirement off; a
     // sign-in that resolves an already-pending token lock proves nothing.
     if (!await gate.requireSensitiveActionVerification()) {
-      if (!mounted) return;
+      if (!mounted || !_stillCurrent(generation)) return;
       _applyState(() => _requirePin = true);
       return;
     }
 
+    if (!mounted || !_stillCurrent(generation)) return;
     final stored = await SettingsService.updateStoredSettings(
       (current) => current.copyWith(requirePin: false),
     );
-    if (!mounted) return;
+    if (!mounted || !_stillCurrent(generation)) return;
     if (stored.requirePin) {
       _applyState(() => _requirePin = true);
       ScaffoldMessenger.of(context).showKubusSnackBar(
@@ -503,14 +307,15 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
 
   void _showRecoveryWarningDialog() {
     final l10n = AppLocalizations.of(context)!;
-    showKubusDialog(
+    _accountDialog(
       context: context,
       builder: (context) => KubusAlertDialog(
+        shape: const RoundedRectangleBorder(),
         backgroundColor: Theme.of(context).colorScheme.surface,
         title: Row(
           children: [
-            Icon(
-              Icons.shield_outlined,
+            KubusIcon(
+              KubusGlyph.shield,
               color: Theme.of(context).colorScheme.error,
             ),
             const SizedBox(width: 8),
@@ -533,10 +338,19 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
               ),
             ),
             const SizedBox(height: 12),
+            Text(
+              l10n.settingsSecurityWarningBullets,
+              style: KubusTypography.inter(
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: 0.8),
+              ),
+            ),
+            const SizedBox(height: 12),
             Row(
               children: [
-                Icon(
-                  Icons.lock_outline,
+                KubusIcon(
+                  KubusGlyph.lock,
                   color: Theme.of(context).colorScheme.primary,
                 ),
                 const SizedBox(width: 8),
@@ -577,14 +391,15 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
 
   void _showImportWarningDialog() {
     final l10n = AppLocalizations.of(context)!;
-    showKubusDialog(
+    _accountDialog(
       context: context,
       builder: (context) => KubusAlertDialog(
+        shape: const RoundedRectangleBorder(),
         backgroundColor: Theme.of(context).colorScheme.surface,
         title: Row(
           children: [
-            Icon(
-              Icons.report_gmailerrorred,
+            KubusIcon(
+              KubusGlyph.warning,
               color: Theme.of(context).colorScheme.error,
             ),
             const SizedBox(width: 8),
@@ -609,8 +424,8 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
             const SizedBox(height: 12),
             Row(
               children: [
-                Icon(
-                  Icons.privacy_tip_outlined,
+                KubusIcon(
+                  KubusGlyph.shield,
                   color: Theme.of(context).colorScheme.primary,
                 ),
                 const SizedBox(width: 8),
@@ -650,15 +465,16 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
   }
 
   Future<void> _showSetPinDialog() async {
+    final generation = _generation;
     final l10n = AppLocalizations.of(context)!;
     final walletProvider = Provider.of<WalletProvider>(context, listen: false);
     final gate = context.read<SecurityGateProvider>();
-    final pinController = TextEditingController();
-    final confirmController = TextEditingController();
-
-    await showKubusDialog(
+    var enteredPin = '';
+    var confirmation = '';
+    await _accountDialog(
       context: context,
       builder: (context) => KubusAlertDialog(
+        shape: const RoundedRectangleBorder(),
         backgroundColor: Theme.of(context).colorScheme.surface,
         title: Text(
           l10n.settingsSetPinDialogTitle,
@@ -671,14 +487,14 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
-              controller: pinController,
+              onChanged: (v) => enteredPin = v,
               obscureText: true,
               keyboardType: TextInputType.number,
               decoration: InputDecoration(labelText: l10n.commonPinLabel),
             ),
             const SizedBox(height: 8),
             TextField(
-              controller: confirmController,
+              onChanged: (v) => confirmation = v,
               obscureText: true,
               keyboardType: TextInputType.number,
               decoration: InputDecoration(
@@ -707,7 +523,7 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
                 wallet: walletProvider,
                 gate: gate,
               ).removePin();
-              if (!mounted) return;
+              if (!mounted || !_stillCurrent(generation)) return;
               if (result.outcome == PinManagementOutcome.authenticationFailed) {
                 return;
               }
@@ -723,6 +539,10 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
                 _useBiometricsOnUnlock = true;
                 _hasPin = false;
               });
+              if (!context.mounted ||
+                  ModalRoute.of(context)?.isCurrent != true) {
+                return;
+              }
               navigator.pop();
               messenger.showKubusSnackBar(
                 SnackBar(content: Text(l10n.settingsPinClearedToast)),
@@ -745,13 +565,13 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
             onPressed: () async {
               final navigator = Navigator.of(context);
               final messenger = ScaffoldMessenger.of(context);
-              final pin = pinController.text.trim();
-              final confirm = confirmController.text.trim();
+              final pin = enteredPin.trim();
+              final confirm = confirmation.trim();
               final result = await PinManagement(
                 wallet: walletProvider,
                 gate: gate,
               ).setOrReplacePin(pin, confirm);
-              if (!mounted) return;
+              if (!mounted || !_stillCurrent(generation)) return;
               if (!result.isSuccess) {
                 final message = switch (result.outcome) {
                   PinManagementOutcome.invalid => switch (result.issue) {
@@ -768,15 +588,20 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
                 return;
               }
               final hasPin = await walletProvider.hasPin();
+              if (!mounted || !_stillCurrent(generation)) return;
               final biometricsSupported =
                   await walletProvider.canUseBiometrics();
               final settings = await SettingsService.loadSettings();
-              if (!mounted) return;
+              if (!mounted || !_stillCurrent(generation)) return;
               _applyState(() {
                 _hasPin = hasPin;
                 _requirePin = settings.requirePin;
                 _biometricsSupported = biometricsSupported;
               });
+              if (!context.mounted ||
+                  ModalRoute.of(context)?.isCurrent != true) {
+                return;
+              }
               navigator.pop();
               messenger.showKubusSnackBar(
                 SnackBar(content: Text(l10n.settingsPinSetSuccessToast)),
@@ -796,143 +621,5 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
 
   void _showDataExportDialog() {
     showAccountDataExportDialog(context);
-  }
-
-  void _showResetDialog() {
-    final l10n = AppLocalizations.of(context)!;
-    final errorColor = Theme.of(context).colorScheme.error;
-    var isResetting = false;
-    Route<dynamic>? dialogRoute;
-    NavigatorState? dialogNavigator;
-
-    void closeDialog() {
-      final route = dialogRoute;
-      final navigator = dialogNavigator;
-      if (route != null && route.isActive && navigator != null) {
-        navigator.removeRoute(route);
-      }
-    }
-
-    showKubusDialog(
-      context: context,
-      builder: (dialogContext) {
-        dialogRoute = ModalRoute.of(dialogContext);
-        dialogNavigator = Navigator.of(dialogContext);
-        return StatefulBuilder(
-          builder: (dialogContext, setDialogState) => PopScope(
-            canPop: !isResetting,
-            child: KubusAlertDialog(
-              size: KubusDialogSize.compact,
-              backgroundColor: Theme.of(dialogContext).colorScheme.surface,
-              title: Text(
-                l10n.settingsResetAppDialogTitle,
-                style: KubusTypography.inter(
-                  color: Theme.of(dialogContext).colorScheme.onSurface,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    l10n.settingsResetAppDialogBody,
-                    style: KubusTypography.inter(
-                      color: Theme.of(dialogContext).colorScheme.onSurface,
-                    ),
-                  ),
-                  if (isResetting) ...[
-                    const SizedBox(height: KubusSpacing.md),
-                    Semantics(
-                      liveRegion: true,
-                      label: l10n.settingsPreferenceSaving,
-                      child: const InlineLoading(
-                        height: 2,
-                        borderRadius: BorderRadius.all(Radius.circular(2)),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed:
-                      isResetting ? null : () => Navigator.pop(dialogContext),
-                  child: Text(
-                    l10n.commonCancel,
-                    style: KubusTypography.inter(
-                      color: Theme.of(dialogContext).colorScheme.outline,
-                    ),
-                  ),
-                ),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.red,
-                    foregroundColor: Colors.white,
-                  ),
-                  onPressed: isResetting
-                      ? null
-                      : () async {
-                          setDialogState(() => isResetting = true);
-                          final messenger = ScaffoldMessenger.of(context);
-                          final walletProvider = Provider.of<WalletProvider>(
-                            context,
-                            listen: false,
-                          );
-                          final notificationProvider =
-                              Provider.of<NotificationProvider>(
-                            context,
-                            listen: false,
-                          );
-                          final profileProvider = Provider.of<ProfileProvider>(
-                            context,
-                            listen: false,
-                          );
-                          try {
-                            final browserSessionRevoked =
-                                await SettingsService.resetApp(
-                              walletProvider: walletProvider,
-                              backendApi: BackendApiService(),
-                              notificationProvider: notificationProvider,
-                              profileProvider: profileProvider,
-                            );
-                            if (!mounted || !dialogContext.mounted) return;
-                            closeDialog();
-                            _restartToOnboarding();
-                            messenger.showKubusSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  browserSessionRevoked
-                                      ? l10n.settingsAppResetSuccessToast
-                                      : l10n
-                                          .settingsAppResetSessionPendingToast,
-                                ),
-                                duration: const Duration(seconds: 3),
-                              ),
-                            );
-                          } catch (_) {
-                            if (!mounted || !dialogContext.mounted) return;
-                            closeDialog();
-                            messenger.showKubusSnackBar(
-                              SnackBar(
-                                content: Text(l10n.commonActionFailedToast),
-                                backgroundColor: errorColor,
-                              ),
-                            );
-                          }
-                        },
-                  child: Text(l10n.settingsResetButton),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  /// Account closure runs through the shared flow in widgets/account_closure_flow.dart.
-  void _showDeleteAccountDialog() {
-    unawaited(confirmAndCloseAccount(context));
   }
 }

@@ -4893,12 +4893,6 @@ abstract class AppLocalizations {
   /// **'Language'**
   String get settingsLanguageTitle;
 
-  /// No description provided for @settingsLanguageDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose the app language'**
-  String get settingsLanguageDescription;
-
   /// No description provided for @languageSlovenian.
   ///
   /// In en, this message translates to:
@@ -4946,12 +4940,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Not available'**
   String get commonNotAvailable;
-
-  /// No description provided for @settingsGuestUserName.
-  ///
-  /// In en, this message translates to:
-  /// **'Guest user'**
-  String get settingsGuestUserName;
 
   /// No description provided for @desktopSettingsProfileSectionSubtitle.
   ///
@@ -5019,35 +5007,11 @@ abstract class AppLocalizations {
   /// **'City, Country'**
   String get desktopSettingsLocationHint;
 
-  /// No description provided for @desktopSettingsWalletSectionSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Manage wallet access, recovery and ownership tools.'**
-  String get desktopSettingsWalletSectionSubtitle;
-
   /// No description provided for @desktopSettingsViewWalletButton.
   ///
   /// In en, this message translates to:
   /// **'View wallet'**
   String get desktopSettingsViewWalletButton;
-
-  /// No description provided for @desktopSettingsSecuritySectionTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Security'**
-  String get desktopSettingsSecuritySectionTitle;
-
-  /// No description provided for @desktopSettingsDisconnectWalletTileTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Disconnect wallet'**
-  String get desktopSettingsDisconnectWalletTileTitle;
-
-  /// No description provided for @desktopSettingsDisconnectWalletTileSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Disconnect this device from your account wallet'**
-  String get desktopSettingsDisconnectWalletTileSubtitle;
 
   /// No description provided for @desktopSettingsDisconnectWalletDialogTitle.
   ///
@@ -5085,23 +5049,11 @@ abstract class AppLocalizations {
   /// **'Check which capabilities are available on this device'**
   String get desktopSettingsPlatformSubtitle;
 
-  /// No description provided for @desktopSettingsAppearanceSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Customize the look and feel'**
-  String get desktopSettingsAppearanceSubtitle;
-
   /// No description provided for @desktopSettingsShowAchievementsTitle.
   ///
   /// In en, this message translates to:
   /// **'Show achievements'**
   String get desktopSettingsShowAchievementsTitle;
-
-  /// No description provided for @desktopSettingsShowAchievementsSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Display your achievements on your profile'**
-  String get desktopSettingsShowAchievementsSubtitle;
 
   /// No description provided for @desktopSettingsAllowMessagesTitle.
   ///
@@ -5114,12 +5066,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Allow others to message you'**
   String get desktopSettingsAllowMessagesSubtitle;
-
-  /// No description provided for @desktopSettingsDangerZoneSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Irreversible actions that require caution'**
-  String get desktopSettingsDangerZoneSubtitle;
 
   /// No description provided for @desktopSettingsAchievementsTitle.
   ///
@@ -5222,18 +5168,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Create your first digital edition'**
   String get desktopSettingsAchievementNftCreatorDescription;
-
-  /// No description provided for @desktopSettingsHelpSupportTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Help & support'**
-  String get desktopSettingsHelpSupportTitle;
-
-  /// No description provided for @desktopSettingsHelpSupportSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Get help and find answers to common questions'**
-  String get desktopSettingsHelpSupportSubtitle;
 
   /// No description provided for @desktopSettingsFaqTileTitle.
   ///
@@ -5343,23 +5277,11 @@ abstract class AppLocalizations {
   /// **'Partner with galleries and museums'**
   String get desktopSettingsFeatureInstitutionsDescription;
 
-  /// No description provided for @desktopSettingsLegalSectionTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Legal'**
-  String get desktopSettingsLegalSectionTitle;
-
   /// No description provided for @settingsNoWalletConnected.
   ///
   /// In en, this message translates to:
   /// **'No wallet connected'**
   String get settingsNoWalletConnected;
-
-  /// No description provided for @settingsAppearanceSectionTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Appearance'**
-  String get settingsAppearanceSectionTitle;
 
   /// No description provided for @settingsReduceEffectsTitle.
   ///
@@ -5402,12 +5324,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'System'**
   String get settingsThemeModeSystem;
-
-  /// No description provided for @settingsAccentColorTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Accent color'**
-  String get settingsAccentColorTitle;
 
   /// No description provided for @settingsPlatformFeaturesSectionTitle.
   ///
@@ -5522,12 +5438,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Profile settings'**
   String get settingsProfileSectionTitle;
-
-  /// No description provided for @settingsPrivacySettingsTileTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Privacy settings'**
-  String get settingsPrivacySettingsTileTitle;
 
   /// No description provided for @settingsSecuritySettingsTileTitle.
   ///
@@ -5776,12 +5686,6 @@ abstract class AppLocalizations {
   /// **'Export recovery phrase'**
   String get settingsExportRecoveryPhraseTileTitle;
 
-  /// No description provided for @settingsExportRecoveryPhraseTileSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Back up your wallet (sensitive)'**
-  String get settingsExportRecoveryPhraseTileSubtitle;
-
   /// No description provided for @settingsImportWalletTileTitle.
   ///
   /// In en, this message translates to:
@@ -5841,12 +5745,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Set app PIN'**
   String get settingsSetPinTileTitle;
-
-  /// No description provided for @settingsSetPinTileSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Protect the app with a numeric PIN'**
-  String get settingsSetPinTileSubtitle;
 
   /// No description provided for @settingsAutoLockTileTitle.
   ///
@@ -5989,7 +5887,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsLogoutTileTitle.
   ///
   /// In en, this message translates to:
-  /// **'Log out'**
+  /// **'Sign out'**
   String get settingsLogoutTileTitle;
 
   /// No description provided for @settingsLogoutTileSubtitle.
@@ -6001,26 +5899,14 @@ abstract class AppLocalizations {
   /// No description provided for @settingsResetAppTileTitle.
   ///
   /// In en, this message translates to:
-  /// **'Reset app'**
+  /// **'Reset the app'**
   String get settingsResetAppTileTitle;
-
-  /// No description provided for @settingsResetAppTileSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Clear all data and settings'**
-  String get settingsResetAppTileSubtitle;
 
   /// No description provided for @settingsDeleteAccountTileTitle.
   ///
   /// In en, this message translates to:
   /// **'Delete account'**
   String get settingsDeleteAccountTileTitle;
-
-  /// No description provided for @settingsDeleteAccountTileSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Permanently delete your account'**
-  String get settingsDeleteAccountTileSubtitle;
 
   /// No description provided for @settingsConnectWalletFirstToast.
   ///
@@ -6039,12 +5925,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This will reveal your recovery phrase. Anyone who sees it can control this wallet.'**
   String get settingsBackupWalletDialogIntro;
-
-  /// No description provided for @settingsSecurityWarningTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Security warning'**
-  String get settingsSecurityWarningTitle;
 
   /// No description provided for @settingsSecurityWarningBullets.
   ///
@@ -6268,12 +6148,6 @@ abstract class AppLocalizations {
   /// **'Could not remove the PIN'**
   String get settingsPinClearFailedToast;
 
-  /// No description provided for @settingsResetButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Reset'**
-  String get settingsResetButton;
-
   /// No description provided for @settingsExportDataDialogTitle.
   ///
   /// In en, this message translates to:
@@ -6301,13 +6175,13 @@ abstract class AppLocalizations {
   /// No description provided for @settingsResetAppDialogTitle.
   ///
   /// In en, this message translates to:
-  /// **'Reset app'**
+  /// **'Reset the app?'**
   String get settingsResetAppDialogTitle;
 
   /// No description provided for @settingsResetAppDialogBody.
   ///
   /// In en, this message translates to:
-  /// **'This will clear app data and settings on this device. It disconnects the wallet session here, but it does not delete the wallet itself.'**
+  /// **'You’ll be signed out on this device. The app will clear your settings on this device and restart setup.'**
   String get settingsResetAppDialogBody;
 
   /// No description provided for @settingsAppResetSuccessToast.
@@ -6319,25 +6193,25 @@ abstract class AppLocalizations {
   /// No description provided for @settingsDeleteAccountDialogTitle.
   ///
   /// In en, this message translates to:
-  /// **'Delete account'**
+  /// **'Delete your account?'**
   String get settingsDeleteAccountDialogTitle;
 
   /// No description provided for @settingsDeleteAccountDialogBody.
   ///
   /// In en, this message translates to:
-  /// **'Closing your account ends your access. Some data may require further review or be retained. Your wallet remains yours and can be restored with its recovery phrase.'**
+  /// **'You’ll lose access when we accept your request. We may need to review or keep some data.'**
   String get settingsDeleteAccountDialogBody;
 
   /// No description provided for @settingsFinalConfirmationTitle.
   ///
   /// In en, this message translates to:
-  /// **'Final confirmation'**
+  /// **'Send the deletion request?'**
   String get settingsFinalConfirmationTitle;
 
   /// No description provided for @settingsDeleteAccountFinalConfirmationBody.
   ///
   /// In en, this message translates to:
-  /// **'Are you absolutely sure you want to delete your account? This action cannot be undone.'**
+  /// **'Once your account is closed, you can’t reopen it.'**
   String get settingsDeleteAccountFinalConfirmationBody;
 
   /// No description provided for @settingsDeleteAccountBackendFailedToast.
@@ -6385,7 +6259,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsLogoutDialogTitle.
   ///
   /// In en, this message translates to:
-  /// **'Log out'**
+  /// **'Sign out on this device?'**
   String get settingsLogoutDialogTitle;
 
   /// No description provided for @settingsLogoutDialogBody.
@@ -6502,12 +6376,6 @@ abstract class AppLocalizations {
   /// **'All rights reserved.'**
   String get settingsAllRightsReserved;
 
-  /// No description provided for @settingsCopyright.
-  ///
-  /// In en, this message translates to:
-  /// **'© {year} kubus'**
-  String settingsCopyright(Object year);
-
   /// No description provided for @settingsTermsDialogTitle.
   ///
   /// In en, this message translates to:
@@ -6529,7 +6397,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsPrivacyPolicyDialogBody.
   ///
   /// In en, this message translates to:
-  /// **'Your privacy matters to us:\n\n• We only collect personal data when it is needed, with your consent or on another legal basis set out in the full policy\n• Your wallet keys and recovery phrase stay under your control\n• We may collect anonymous usage statistics to improve the app\n• We do not sell your data. We share it only with service providers that process it for us and with authorities where the law requires it\n• You can disable analytics in Privacy settings\n• A takedown notice holds your name, contact details and explanation. Moderators and support staff read it. The providers that run our email and servers process it on our behalf. The person concerned sees our decision and reasons, not who you are or what you wrote, unless disclosure is necessary to deal with a counter-notice or the law requires it. We keep it as long as needed to handle it, any appeal and any later claim about the same content; no fixed period is set yet\n\nFor our complete privacy policy, visit our website.'**
+  /// **'Your privacy matters to us:\n\n• We only collect personal data when it is needed, with your consent or on another legal basis set out in the full policy\n• Your wallet keys and recovery phrase stay under your control\n• We may collect anonymous usage statistics to improve the app\n• We do not sell your data. We share it only with service providers that process it for us and with authorities where the law requires it\n• You can turn analytics off in Settings, under Data and storage\n• A takedown notice holds your name, contact details and explanation. Moderators and support staff read it. The providers that run our email and servers process it on our behalf. The person concerned sees our decision and reasons, not who you are or what you wrote, unless disclosure is necessary to deal with a counter-notice or the law requires it. We keep it as long as needed to handle it, any appeal and any later claim about the same content; no fixed period is set yet\n\nFor our complete privacy policy, visit our website.'**
   String get settingsPrivacyPolicyDialogBody;
 
   /// No description provided for @settingsLegalOpenFullTerms.
@@ -6555,12 +6423,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not open {url}'**
   String settingsLegalOpenFailed(String url);
-
-  /// No description provided for @settingsSupportDialogTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Support'**
-  String get settingsSupportDialogTitle;
 
   /// No description provided for @settingsSupportDialogBody.
   ///
@@ -6609,12 +6471,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Privacy settings'**
   String get settingsPrivacySettingsDialogTitle;
-
-  /// No description provided for @settingsSecuritySettingsDialogTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Security settings'**
-  String get settingsSecuritySettingsDialogTitle;
 
   /// No description provided for @settingsAutoLockTimeTitle.
   ///
@@ -6703,7 +6559,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsRequestDeletionButton.
   ///
   /// In en, this message translates to:
-  /// **'Request account deletion'**
+  /// **'Request deletion'**
   String get settingsRequestDeletionButton;
 
   /// No description provided for @settingsOpenWalletBackupProtectionButton.
@@ -7051,7 +6907,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsShowActivityStatusTitle.
   ///
   /// In en, this message translates to:
-  /// **'Show activity status'**
+  /// **'Show when you’re online'**
   String get settingsShowActivityStatusTitle;
 
   /// No description provided for @settingsShowActivityStatusSubtitle.
@@ -7063,7 +6919,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsShareLastVisitedLocationTitle.
   ///
   /// In en, this message translates to:
-  /// **'Share last visited location'**
+  /// **'Share the last place you visited'**
   String get settingsShareLastVisitedLocationTitle;
 
   /// No description provided for @settingsShareLastVisitedLocationSubtitle.
@@ -7087,7 +6943,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsAllowMessagesTitle.
   ///
   /// In en, this message translates to:
-  /// **'Allow messages'**
+  /// **'Allow direct messages'**
   String get settingsAllowMessagesTitle;
 
   /// No description provided for @settingsAllowMessagesSubtitle.
@@ -31863,12 +31719,6 @@ abstract class AppLocalizations {
   /// **'Help & support'**
   String get supportCenterTitle;
 
-  /// No description provided for @supportCenterEntrySubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'FAQ, contact support, bug reports and your requests'**
-  String get supportCenterEntrySubtitle;
-
   /// No description provided for @supportCenterSectionsLabel.
   ///
   /// In en, this message translates to:
@@ -36686,6 +36536,264 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Directions to {title}'**
   String workDirectionsTitle(String title);
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Search settings'**
+  String get settingsPageSearch;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'My account'**
+  String get settingsPageMe;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign-in and security'**
+  String get settingsPageSecurity;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy and location'**
+  String get settingsPagePrivacy;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Private'**
+  String get settingsPagePrivate;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} of {total}'**
+  String settingsPageProgress(int count, int total);
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Language and appearance'**
+  String get settingsPageLooks;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Data and storage'**
+  String get settingsPageData;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'About and support'**
+  String get settingsPageAbout;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out, reset or delete'**
+  String get settingsPageExit;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Artworks'**
+  String get settingsPageWorks;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Email confirmed'**
+  String get settingsPageVerified;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Guest'**
+  String get settingsPageGuest;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'On this device'**
+  String get settingsPageDevice;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose how the app looks and what you share on this device.'**
+  String get settingsPageIntro;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'English'**
+  String get settingsPageEn;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Slovenščina'**
+  String get settingsPageSl;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Theme'**
+  String get settingsPageTheme;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Accent colour'**
+  String get settingsPageAccent;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Blue'**
+  String get settingsPageBlue;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the app language on this device.'**
+  String get settingsPageChoose;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to edit your profile and choose which notifications you get.'**
+  String get settingsPageInvite;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in'**
+  String get settingsPageSignin;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy'**
+  String get settingsPagePrivacyTitle;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes are saved automatically.'**
+  String get settingsPageSave;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'On your profile'**
+  String get settingsPageOnProfile;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn this off to make your profile public.'**
+  String get settingsPagePrivateHelp;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Turning off your online status turns this off too.'**
+  String get settingsPageLastHelp;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notification settings stay the same.'**
+  String get settingsPageAllowHelp;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'You’ll confirm each action first.'**
+  String get settingsPageConfirmIntro;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Request permanent closure of your account.'**
+  String get settingsPageReview;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear the cache?'**
+  String get settingsPageCacheQ;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Only temporary files will be removed.'**
+  String get settingsPageCacheA;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear cache'**
+  String get settingsPageClear;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Public'**
+  String get settingsPagePublic;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Deep blue'**
+  String get settingsPageDeepBlue;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Steel blue'**
+  String get settingsPageSteel;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Forest green'**
+  String get settingsPageForest;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Oxblood'**
+  String get settingsPageOxblood;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Amber gold'**
+  String get settingsPageAmber;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Terracotta'**
+  String get settingsPageTerra;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Slate'**
+  String get settingsPageSlate;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Indigo'**
+  String get settingsPageIndigo;
 }
 
 class _AppLocalizationsDelegate

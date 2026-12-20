@@ -1,3 +1,5 @@
+import '../../support/settings_navigation.dart';
+import 'package:art_kubus/widgets/settings_confirmation.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -271,7 +273,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 2));
 
-    await tester.tap(find.text(l10n.settingsLogoutButton).first);
+    await openSetting(tester, 'settings_category_exit');
+    await tester.tap(find.text(l10n.commonContinue));
     await tester.pump(const Duration(milliseconds: 400));
   }
 
@@ -292,13 +295,14 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 2));
 
+    await openSetting(tester, 'settings_row_exit');
     final tile = find.text(l10n.settingsLogoutTileTitle);
     await tester.scrollUntilVisible(
       tile,
       300,
       scrollable: find
           .descendant(
-            of: find.byType(CustomScrollView),
+            of: find.byType(SingleChildScrollView),
             matching: find.byType(Scrollable),
           )
           .first,
@@ -375,8 +379,8 @@ void main() {
         }
 
         final confirm = find.widgetWithText(
-          ElevatedButton,
-          l10n.settingsLogoutButton,
+          TextButton,
+          l10n.settingsLogoutTileTitle,
         );
         await tester.tap(confirm);
         for (var i = 0; i < 50 && wallet.disconnectCalls == 0; i += 1) {
@@ -384,9 +388,9 @@ void main() {
         }
         expect(wallet.disconnectCalls, 1);
 
-        final dialog = find.byType(KubusAlertDialog);
+        final dialog = find.byType(SettingsConfirmation);
         expect(dialog, findsOneWidget);
-        expect(tester.widget<ElevatedButton>(confirm).onPressed, isNull);
+        expect(tester.widget<TextButton>(confirm).onPressed, isNull);
         expect(
           tester
               .widget<TextButton>(
@@ -397,7 +401,7 @@ void main() {
         expect(
           tester
               .widget<PopScope>(
-                  find.ancestor(of: dialog, matching: find.byType(PopScope)))
+                  find.descendant(of: dialog, matching: find.byType(PopScope)))
               .canPop,
           isFalse,
         );
@@ -432,8 +436,9 @@ void main() {
     );
     await tester.pump(const Duration(seconds: 2));
 
+    await openWalletSettings(tester);
     final disconnectTile =
-        find.byKey(const Key('desktop_settings_wallet_disconnect'));
+        find.byKey(const Key('settings_tile_wallet_connection'));
     await tester.tap(disconnectTile);
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text(l10n.commonCancel));
@@ -462,8 +467,9 @@ void main() {
     );
     await tester.pump(const Duration(seconds: 2));
 
+    await openWalletSettings(tester);
     await tester.tap(
-      find.byKey(const Key('desktop_settings_wallet_disconnect')),
+      find.byKey(const Key('settings_tile_wallet_connection')),
     );
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text(l10n.desktopSettingsDisconnectButton));
@@ -547,24 +553,16 @@ void main() {
           ),
         );
         await tester.pump(const Duration(seconds: 2));
-        if (mobile) {
-          final tile = find.text(l10n.settingsResetAppTileTitle);
-          await tester.scrollUntilVisible(tile, 300);
-          await tester.ensureVisible(tile);
-          await tester.pumpAndSettle();
-          await tester.tap(tile);
-        } else {
-          await tester.tap(
-            find.byKey(const ValueKey('desktop_settings_sidebar_item_9')),
-          );
+        await openSetting(
+            tester, mobile ? 'settings_row_exit' : 'settings_category_exit');
+        await openSetting(tester, 'settings_row_reset');
+        if (!mobile) {
+          await tester.tap(find.text(l10n.commonContinue));
           await tester.pump(const Duration(milliseconds: 300));
-          final tile = find.text(l10n.settingsResetAppTileTitle);
-          await tester.ensureVisible(tile);
-          await tester.tap(tile);
         }
-        await tester.pump(const Duration(milliseconds: 300));
-        final resetButton = find.text(l10n.settingsResetButton);
-        final resetDialog = find.byType(KubusAlertDialog);
+        final resetButton =
+            find.widgetWithText(TextButton, l10n.settingsResetAppTileTitle);
+        final resetDialog = find.byType(SettingsConfirmation);
         expect(resetButton, findsOneWidget);
         expect(resetDialog, findsOneWidget);
         await tester.ensureVisible(resetButton);
@@ -572,11 +570,11 @@ void main() {
         await logoutStarted.future;
         await tester.pump();
         final resetConfirm = find.widgetWithText(
-          ElevatedButton,
-          l10n.settingsResetButton,
+          TextButton,
+          l10n.settingsResetAppTileTitle,
         );
         expect(resetDialog, findsOneWidget);
-        expect(tester.widget<ElevatedButton>(resetConfirm).onPressed, isNull);
+        expect(tester.widget<TextButton>(resetConfirm).onPressed, isNull);
         expect(
           tester
               .widget<TextButton>(

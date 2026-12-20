@@ -572,10 +572,12 @@ void _expectRailInkUnchanged(
 }
 
 void _expectHighlight(WidgetTester tester, KubusPlace place) {
-  final island = tester.widget<KubusIsland>(railPlates.first);
-  expect(island.entries.singleWhere((e) => e.selected).place, place);
+  final entries = tester
+      .widgetList<KubusIsland>(railPlates)
+      .expand((plate) => plate.entries);
+  expect(entries.singleWhere((e) => e.selected).place, place);
   final colors = KubusFamilyColors.of(tester.element(railPlates.first));
-  for (final entry in island.entries) {
+  for (final entry in entries) {
     final target = _cell(entry.place);
     final selected = entry.place == place;
     final fill = tester.widget<ColoredBox>(
@@ -846,6 +848,74 @@ Future<void> _testGuestPositions(
 
 void main() {
   setUpAll(QaFontLoader.ensureLoaded);
+  for (final origin in [KubusPlace.home, KubusPlace.profile]) {
+    testWidgets(
+        'Settings alone is selected above ${origin.name}, restored on Back',
+        (tester) async {
+      await withRail(tester,
+          size: const Size(1440, 900),
+          locale: const Locale('en'),
+          brightness: Brightness.light, run: () async {
+        await _selectPlaceForInk(tester, origin, signedIn: true);
+        _expectHighlight(tester, origin);
+        await _selectPlaceForInk(tester, KubusPlace.settings, signedIn: true);
+        _expectHighlight(tester, KubusPlace.settings);
+        await tester.tap(find.byType(KubusBackSquare));
+        await tester.pumpAndSettle();
+        _expectHighlight(tester, origin);
+      });
+    });
+  }
+
+  for (final (width, left) in [(1440.0, 155.083), (2400.0, 635.083)]) {
+    testWidgets('in the shell Settings stands where it is drawn at $width',
+        (tester) async {
+      await withRail(tester,
+          size: Size(width, 900),
+          locale: const Locale('en'),
+          brightness: Brightness.light, run: () async {
+        await _selectPlaceForInk(tester, KubusPlace.settings, signedIn: true);
+        expect(tester.getTopLeft(find.byKey(const Key('settings_search'))).dx,
+            closeTo(left, 0.01));
+        expect(find.byType(KubusBackSquare), findsOneWidget);
+        expect(find.byTooltip('Back'), findsOneWidget);
+      });
+    });
+  }
+
+  testWidgets('beside the rail one Back goes up a step, then leaves Settings',
+      (tester) async {
+    await withRail(tester,
+        size: const Size(960, 900),
+        locale: const Locale('en'),
+        brightness: Brightness.light, run: () async {
+      await _selectPlaceForInk(tester, KubusPlace.home, signedIn: true);
+      await _selectPlaceForInk(tester, KubusPlace.settings, signedIn: true);
+      final row = find.byKey(const Key('settings_row_looks'));
+      await tester.ensureVisible(row);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(row, findsNothing);
+      expect(find.byKey(const Key('page_back')), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(row, findsOneWidget, reason: 'Escape goes up one step');
+      await tester.ensureVisible(row);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(KubusBackSquare));
+      await tester.pumpAndSettle();
+      expect(row, findsOneWidget);
+      _expectHighlight(tester, KubusPlace.settings);
+      await tester.tap(find.byType(KubusBackSquare));
+      await tester.pumpAndSettle();
+      expect(row, findsNothing);
+      _expectHighlight(tester, KubusPlace.home);
+      // Nothing of the closed page waits for another Back.
+      expect(railScope(tester).canPop, isFalse);
+      expect(railScope(tester).backHandlerCountForTesting, 0);
+    });
+  });
 
   for (final height in [..._scrollHeights, 280.0]) {
     testWidgets('compact rail paint stays inside $height safe pixels',
