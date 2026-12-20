@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -91,6 +92,41 @@ http.Response _json(Object body) => http.Response(
       200,
       headers: const {'content-type': 'application/json'},
     );
+
+Future<void> _waitForFollowingPost(
+  WidgetTester tester,
+  HomeFollowingProvider provider, {
+  required String postId,
+  required String accountId,
+}) async {
+  bool hasExpectedPost() =>
+      provider.posts.items.any((post) => post.id == postId);
+  if (hasExpectedPost()) return;
+
+  final loaded = Completer<bool>();
+  void onProviderChanged() {
+    if (hasExpectedPost() && !loaded.isCompleted) loaded.complete(true);
+  }
+
+  provider.addListener(onProviderChanged);
+  try {
+    onProviderChanged();
+    final didLoad = await tester.runAsync(
+      () => loaded.future.timeout(
+        const Duration(seconds: 5),
+        onTimeout: () => false,
+      ),
+    );
+    expect(
+      didLoad,
+      isTrue,
+      reason: 'HomeFollowingProvider did not load post $postId for account '
+          '$accountId after the app account transition.',
+    );
+  } finally {
+    provider.removeListener(onProviderChanged);
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -636,8 +672,11 @@ void main() {
     });
   }
 
-  testWidgets('phone root guest fallback clears for a newly signed-in account',
-      (tester) async {
+  Future<({String accountA, String accountB, String tokenA, String tokenB})>
+      pumpFollowingAccountFixture(
+    WidgetTester tester, {
+    bool initiallySignedInAsA = false,
+  }) async {
     const accountA = 'account-following-a';
     const accountB = 'account-following-b';
     final tokenA = AccountSessionFixture.jwt(accountId: accountA);
@@ -670,45 +709,121 @@ void main() {
       return _json({'success': true, 'data': []});
     }));
 
-    AccountSessionFixture.start(accountId: accountA);
-    api.setAuthTokenForTesting(tokenA);
+    AccountSessionFixture.end();
+    api.setAuthTokenForTesting(initiallySignedInAsA ? tokenA : null);
     provider = HomeFollowingProvider(api: api)..initialize();
     await tester.pumpWidget(providers(
       HomeFollowingListScreen(onOpenCommunity: () {}),
       desktop: false,
       phoneScroll: false,
     ));
+    return (
+      accountA: accountA,
+      accountB: accountB,
+      tokenA: tokenA,
+      tokenB: tokenB,
+    );
+  }
 
-    Future<void> waitForPost(String content) async {
-      for (var attempt = 0; attempt < 150; attempt++) {
-        if (provider.posts.items.any((post) => post.content == content)) return;
-        await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 20)));
-        await tester.pump();
-      }
-    }
-
-    await waitForPost('Following post for $accountA');
-    await tester.pumpAndSettle();
-    expect(find.text('Following post for $accountA'), findsOneWidget);
-
-    AccountSessionFixture.end();
-    AccountIdentity.notifyListenersChanged();
-    await tester.pumpAndSettle();
+  testWidgets('phone Following loads on sign-in and account change',
+      (tester) async {
+    final accounts = await pumpFollowingAccountFixture(tester);
     final l10n = AppLocalizations.of(
       tester.element(find.byType(HomeFollowingListScreen)),
     )!;
     expect(find.text(l10n.homeFollowGuest), findsOneWidget);
-    expect(find.text('Following post for $accountA'), findsNothing);
 
-    AccountSessionFixture.start(accountId: accountB);
-    api.setAuthTokenForTesting(tokenB);
+    final accountAReady = _waitForFollowingPost(
+      tester,
+      provider,
+      postId: 'post-${accounts.accountA}',
+      accountId: accounts.accountA,
+    );
+    api.setAuthTokenForTesting(accounts.tokenA);
     AccountIdentity.notifyListenersChanged();
-    await waitForPost('Following post for $accountB');
+    await tester.pump();
+    await accountAReady;
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Following post for ${accounts.accountA}'),
+      findsOneWidget,
+    );
+    expect(find.text(l10n.homeFollowGuest), findsNothing);
+
+    final accountBReady = _waitForFollowingPost(
+      tester,
+      provider,
+      postId: 'post-${accounts.accountB}',
+      accountId: accounts.accountB,
+    );
+    api.setAuthTokenForTesting(accounts.tokenB);
+    AccountIdentity.notifyListenersChanged();
+    await tester.pump();
+    await accountBReady;
     await tester.pumpAndSettle();
 
-    expect(find.text('Following post for $accountB'), findsOneWidget);
-    expect(find.text('Following post for $accountA'), findsNothing);
+    expect(
+      find.text('Following post for ${accounts.accountB}'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Following post for ${accounts.accountA}'),
+      findsNothing,
+    );
+  });
+
+  testWidgets('phone Following clears on sign-out before another account',
+      (tester) async {
+    final accounts = await pumpFollowingAccountFixture(
+      tester,
+      initiallySignedInAsA: true,
+    );
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(HomeFollowingListScreen)),
+    )!;
+    await _waitForFollowingPost(
+      tester,
+      provider,
+      postId: 'post-${accounts.accountA}',
+      accountId: accounts.accountA,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Following post for ${accounts.accountA}'),
+      findsOneWidget,
+    );
+    expect(find.text(l10n.homeFollowGuest), findsNothing);
+
+    api.setAuthTokenForTesting(null);
+    AccountIdentity.notifyListenersChanged();
+    await tester.pumpAndSettle();
+
+    expect(find.text(l10n.homeFollowGuest), findsOneWidget);
+    expect(
+      find.text('Following post for ${accounts.accountA}'),
+      findsNothing,
+    );
+
+    final accountBReady = _waitForFollowingPost(
+      tester,
+      provider,
+      postId: 'post-${accounts.accountB}',
+      accountId: accounts.accountB,
+    );
+    api.setAuthTokenForTesting(accounts.tokenB);
+    AccountIdentity.notifyListenersChanged();
+    await tester.pump();
+    await accountBReady;
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Following post for ${accounts.accountB}'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Following post for ${accounts.accountA}'),
+      findsNothing,
+    );
     expect(find.text(l10n.homeFollowGuest), findsNothing);
   });
 

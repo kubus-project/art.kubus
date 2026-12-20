@@ -81,6 +81,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../support/product_surface_harness.dart';
 import '../../support/product_v5_qa_fixtures.dart';
 import '../../support/profile_fixtures.dart';
+import '../../support/qa_platform_provider.dart';
 import '../../support/qa_font_loader.dart';
 import '../../support/semantics_tree.dart';
 import '../../support/verification_fixtures.dart';
@@ -445,7 +446,9 @@ Future<void> _pump(WidgetTester tester, double width, Widget child,
         ChangeNotifierProvider(create: (_) => AnalyticsFiltersProvider()),
         ChangeNotifierProvider(create: (_) => ArtworkArConfigProvider()),
         ChangeNotifierProvider(create: (_) => MarkerManagementProvider()),
-        ChangeNotifierProvider(create: (_) => PlatformProvider()),
+        ChangeNotifierProvider<PlatformProvider>.value(
+          value: qaPlatformProvider(),
+        ),
         ChangeNotifierProvider(create: (_) => PortfolioProvider()),
         ChangeNotifierProvider<ArtworkProvider>(
             create: (_) =>

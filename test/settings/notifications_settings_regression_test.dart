@@ -30,6 +30,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import '../support/account_session_fixture.dart';
+import '../support/qa_platform_provider.dart';
 
 class _FalsePushPreferenceStore extends InMemorySharedPreferencesStore {
   _FalsePushPreferenceStore()
@@ -172,7 +173,7 @@ void main() {
       solanaWalletService: solana,
       deferInit: true,
     );
-    final platformProvider = PlatformProvider();
+    final platformProvider = qaPlatformProvider();
     final notificationProvider = NotificationProvider();
     final navigationProvider = NavigationProvider();
     final localeProvider = LocaleProvider();
@@ -243,7 +244,7 @@ void main() {
       solanaWalletService: solana,
       deferInit: true,
     );
-    final platformProvider = PlatformProvider();
+    final platformProvider = qaPlatformProvider();
     final notificationProvider = NotificationProvider();
     final navigationProvider = NavigationProvider();
     final localeProvider = LocaleProvider();
@@ -362,7 +363,7 @@ void main() {
               solanaWalletService: solana,
               deferInit: true,
             ),
-            platformProvider: PlatformProvider(),
+            platformProvider: qaPlatformProvider(),
             notificationProvider: NotificationProvider(),
             navigationProvider: NavigationProvider(),
             localeProvider: LocaleProvider(),

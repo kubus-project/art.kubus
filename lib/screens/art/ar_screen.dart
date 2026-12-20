@@ -8,10 +8,10 @@ import 'package:flutter/material.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import '../../config/config.dart';
 import '../../widgets/inline_loading.dart';
+import 'ar_loading_overlay.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../utils/app_animations.dart';
 import '../../widgets/app_loading.dart';
-import '../../utils/app_color_utils.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../widgets/kubus_button.dart';
@@ -175,22 +175,18 @@ class _CameraHandoffSurface extends StatelessWidget {
   Widget build(BuildContext context) {
     return ColoredBox(
       color: Colors.black,
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const AppLoading(),
-            const SizedBox(height: KubusSpacing.md),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              style: KubusTypography.inter(
-                color: Colors.white70,
-                fontSize: 14,
-              ),
+      child: ArLoadingLayout(
+        drawing: const AppLoading(),
+        drawingStatusSpacing: KubusSpacing.md,
+        statusLines: [
+          ArLoadingStatusLine(
+            text: label,
+            style: KubusTypography.inter(
+              color: Colors.white70,
+              fontSize: 14,
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -1248,37 +1244,7 @@ class _ARScreenState extends State<ARScreen>
   }
 
   Widget _buildLoadingOverlay() {
-    final l10n = AppLocalizations.of(context)!;
-    return Container(
-      color: Colors.transparent,
-      child: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const AppLoading(),
-            const SizedBox(height: KubusSpacing.lg),
-            Text(
-              l10n.arInitializingTitle,
-              style: KubusTypography.inter(
-                color: AppColorUtils.cyanAccent,
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              _isARReady ? l10n.arReadyStatus : l10n.arSettingUpStatus,
-              style: KubusTypography.inter(
-                color: Theme.of(
-                  context,
-                ).colorScheme.onSurface.withValues(alpha: 0.7),
-                fontSize: 14,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+    return ArLoadingOverlay(isARReady: _isARReady);
   }
 
   // Helper method to place selected artwork in AR

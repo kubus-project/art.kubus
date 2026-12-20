@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/features/map/tutorial/map_tutorial_coordinator.dart';
 import 'package:art_kubus/widgets/tutorial/interactive_tutorial_overlay.dart';
@@ -68,6 +70,65 @@ void main() {
         prefs.getBool(PreferenceKeys.mapOnboardingMobileSeenV2),
         isNot(isTrue),
       );
+    });
+
+    test('owner exit discards a pending tutorial start after disposal',
+        () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final prefs = await SharedPreferences.getInstance();
+      final pendingPreferences = Completer<SharedPreferences>();
+      final coordinator = MapTutorialCoordinator(
+        seenPreferenceKey: PreferenceKeys.mapOnboardingDesktopSeenV2,
+        sharedPreferencesLoader: () => pendingPreferences.future,
+      );
+      coordinator.configure(
+        bindings: <MapTutorialStepBinding>[_binding(id: 'map')],
+      );
+
+      final pendingStart = coordinator.maybeStart();
+      coordinator.deactivateForOwnerExit(reason: 'leave-map');
+      coordinator.dispose();
+      pendingPreferences.complete(prefs);
+      await pendingStart;
+
+      expect(coordinator.state.show, isFalse);
+    });
+
+    test('owner generation rejects a stale preferences completion', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final prefs = await SharedPreferences.getInstance();
+      final oldOwnerPreferences = Completer<SharedPreferences>();
+      final currentOwnerPreferences = Completer<SharedPreferences>();
+      var loaderCalls = 0;
+      final coordinator = MapTutorialCoordinator(
+        seenPreferenceKey: PreferenceKeys.mapOnboardingDesktopSeenV2,
+        sharedPreferencesLoader: () => ++loaderCalls == 1
+            ? oldOwnerPreferences.future
+            : currentOwnerPreferences.future,
+      );
+      coordinator.configure(
+        bindings: <MapTutorialStepBinding>[_binding(id: 'map')],
+      );
+
+      final oldOwnerStart = coordinator.maybeStart();
+      expect(loaderCalls, 1);
+      coordinator.deactivateForOwnerExit(reason: 'leave-map');
+      final currentOwnerStart = coordinator.maybeStart();
+      expect(loaderCalls, 2);
+
+      oldOwnerPreferences.complete(prefs);
+      await oldOwnerStart;
+      expect(
+        coordinator.state.show,
+        isFalse,
+        reason: 'the previous owner preferences read must not start the new '
+            'owner tutorial before its preferences read completes',
+      );
+
+      currentOwnerPreferences.complete(prefs);
+      await currentOwnerStart;
+      expect(coordinator.state.show, isTrue);
+      coordinator.dispose();
     });
 
     test('dismiss still persists seen', () async {

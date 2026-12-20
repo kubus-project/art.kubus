@@ -83,20 +83,28 @@ stand on `KubusOffsetBlock`, 6 px down and right on phones and 8 px on desktop.
 ### Navigation
 
 `KubusIsland` keeps Map, AR, Community, Home and Profile in tab order.
-Use 48 px targets, a 4 px inner edge and a 56 px plate. Below 360 px the
-four icon cells are 44 px wide. The named cell takes the remaining width.
+Use 48 px targets, a 4 px inner edge and a 56 px plate. On phones show
+the current icon and name together. Below 360 px the four icon cells are
+44 px wide. The named cell takes the remaining width.
 Keep the 15 px, weight 800 label and drop its icon if the pair will not fit
 with 6 px side padding. Leave at least 8 px outside the plate and block.
 Keep the phone plate
 centred 21 px above the bottom or 8 px above the gesture area, whichever is
 higher. Hide it for the keyboard. Use `KubusIslandMetrics.slot` for tools and
 sheets and `contentClearance` for lists. The last item ends 34 px above the
-plate and at least 89 px above the bottom. Desktop uses the upright pair at
-x 40 and reserves space for both blocks. Short windows retain all destinations
-through the open island.
+plate and at least 89 px above the bottom.
 
-Show the current icon and name together. Other places have tooltips and spoken
-names. Unread uses an 8 px light-theme active blue square in both themes
+On desktop, reserve space for both blocks and align the upright pair with
+the open panel at x 40 from 1024 px wide and x 21 below that.
+Highlight the current icon. Keep the upright rail icon-only at
+every height and in every language. Show each name in the family tooltip to
+the right of its cell on hover and immediately on keyboard focus. Give each
+target one spoken name and expose its selected state. Keep the five positions
+fixed when switching places. Short windows omit the second plate, then
+tighten spacing and use 44 px targets. Scroll below the minimum height and
+keep all destinations available through the open island.
+
+Unread uses an 8 px light-theme active blue square in both themes
 with a 2 px plate-colour ring. Include the count in the accessible name and
 open panel. Hold, right-click, use the context-menu key or Shift+F10 on any
 cell to open all places. Enter activates the place, returning from a secondary

@@ -27,6 +27,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../support/qa_platform_provider.dart';
 
 class _Wallet extends WalletProvider {
   _Wallet({this.walletLinked = true}) : super(deferInit: true);
@@ -81,8 +82,8 @@ Widget _app(
       ),
       ChangeNotifierProvider<WalletProvider>.value(value: wallet),
       ChangeNotifierProvider<Web3Provider>.value(value: web3Provider),
-      ChangeNotifierProvider<PlatformProvider>(
-        create: (_) => PlatformProvider(),
+      ChangeNotifierProvider<PlatformProvider>.value(
+        value: qaPlatformProvider(),
       ),
       ChangeNotifierProvider<ProfileProvider>(
         create: (_) => ProfileProvider()

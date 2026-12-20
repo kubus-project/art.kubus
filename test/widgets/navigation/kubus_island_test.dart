@@ -6,9 +6,11 @@ import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_family_word.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
+import 'package:art_kubus/widgets/common/kubus_pressable.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_panel.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island_side_tooltip_mount.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:art_kubus/widgets/navigation/kubus_upright_islands.dart';
 import 'package:flutter/gestures.dart';
@@ -40,6 +42,7 @@ Widget desktop({
   Set<KubusPlace> selected = const {KubusPlace.home},
   ValueChanged<KubusPlace>? onPressed,
   VoidCallback? onOpen,
+  Widget? extraControl,
 }) =>
     Scaffold(
       body: Stack(
@@ -55,8 +58,30 @@ Widget desktop({
               onOpen: onOpen ?? () {},
             ),
           ),
+          if (extraControl != null)
+            Positioned(top: 24, right: 40, child: extraControl),
         ],
       ),
+    );
+
+Widget sideTooltipCell(
+  String id, {
+  FocusNode? focusNode,
+}) =>
+    KubusPressable(
+      key: ValueKey('side-cell-$id'),
+      label: id,
+      tooltip: id,
+      sideTooltip: true,
+      focusNode: focusNode,
+      onPressed: () {},
+      child: const SizedBox.square(dimension: 48, child: Icon(Icons.circle)),
+    );
+
+Rect tooltipBounds(WidgetTester tester, String label) => tester.getRect(
+      find
+          .ancestor(of: find.text(label), matching: find.byType(DecoratedBox))
+          .first,
     );
 
 /// A shell that opens the island the way the desktop shell does.
@@ -395,36 +420,77 @@ void main() {
         expect(panel.contains(tester.getCenter(eyes)), isTrue);
       });
     }
+
+    testWidgets(
+        'ordinary controls and phone cells keep the Material tooltip and speak their name once',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+
+      await pumpWithIsland(
+        tester,
+        KubusPressable(
+          key: const ValueKey('ordinary-tooltip-control'),
+          label: 'Zoom in',
+          tooltip: 'Zoom in',
+          onPressed: () {},
+          child: const SizedBox.square(dimension: 48, child: Icon(Icons.add)),
+        ),
+        size: const Size(390, 844),
+      );
+      final ordinaryTooltip = tester.widget<Tooltip>(
+        find.descendant(
+          of: find.byKey(const ValueKey('ordinary-tooltip-control')),
+          matching: find.byType(Tooltip),
+        ),
+      );
+      expect(ordinaryTooltip.message, 'Zoom in');
+      expect(ordinaryTooltip.ignorePointer, isNull);
+      expect(ordinaryTooltip.excludeFromSemantics, isTrue);
+      expect(ordinaryTooltip.positionDelegate, isNull);
+      final ordinary = tester
+          .getSemantics(find.byKey(const ValueKey('ordinary-tooltip-control')));
+      expect(ordinary.label, 'Zoom in');
+      expect(ordinary.tooltip, isEmpty);
+
+      await pumpWithIsland(tester, phone(), size: const Size(390, 844));
+      final phoneTooltip = tester.widget<Tooltip>(
+        find.descendant(
+          of: cell(KubusPlace.map),
+          matching: find.byType(Tooltip),
+        ),
+      );
+      expect(phoneTooltip.message, 'Map');
+      expect(phoneTooltip.ignorePointer, isNull);
+      expect(phoneTooltip.excludeFromSemantics, isTrue);
+      expect(phoneTooltip.positionDelegate, isNull);
+      final map = tester.getSemantics(cell(KubusPlace.map));
+      expect(map.label, 'Map');
+      expect(map.tooltip, isEmpty);
+      semantics.dispose();
+    });
   });
 
   group('on desktop', () {
     const size = Size(1440, 900);
 
     for (final locale in const [Locale('en'), Locale('sl')]) {
-      testWidgets(
-          'one upright name slot fits the longest label at scale in $locale',
+      testWidgets('upright places stay icon-only at scale in $locale',
           (tester) async {
         final profile = signedInProfile(accountId: 'user-a');
         final pressed = <KubusPlace>[];
-        double? reserved;
-        var longest = 0.0;
         for (final place in KubusPlace.main) {
           await pumpWithIsland(
               tester, desktop(selected: {place}, onPressed: pressed.add),
               size: size, profile: profile, locale: locale, textScale: 2);
           expect(tester.getSize(cell(place)), const Size.square(48));
           final plate = find.byType(KubusIsland).first;
-          final label = find.descendant(of: plate, matching: find.byType(Text));
-          final width = tester.getSize(label).width;
-          if (width > longest) longest = width;
-          final slot = tester.getBottomLeft(plate).dy -
-              4 -
-              tester.getBottomLeft(cell(KubusPlace.profile)).dy;
-          reserved ??= slot;
-          expect(slot, reserved);
-          await tester.tap(label);
+          expect(
+              find.descendant(
+                  of: find.byType(KubusIsland), matching: find.byType(Text)),
+              findsNothing);
+          expect(tester.getSize(plate), const Size(56, 248));
+          await tester.tap(cell(place));
         }
-        expect(reserved, longest.ceilToDouble() + 2 * 13);
         expect(pressed, KubusPlace.main);
       });
     }
@@ -478,18 +544,9 @@ void main() {
       expect(second.top - first.bottom, 21);
       expect(second.height, 8 + beside.length * 48);
       expect((first.top + second.bottom) / 2, closeTo(450, 0.5));
-      // The name of the current place is written upwards.
-      final name = tester.renderObject<RenderParagraph>(find.text('Home'));
-      expect(name.text.style?.decoration, TextDecoration.none);
-      expect(
-        find.ancestor(
-          of: find.text('Home'),
-          matching: find.byWidgetPredicate(
-            (widget) => widget is RotatedBox && widget.quarterTurns == 3,
-          ),
-        ),
-        findsOneWidget,
-      );
+      expect(first.height, 248);
+      expect(find.descendant(of: islands, matching: find.byType(Text)),
+          findsNothing);
     });
 
     testWidgets('every place is a named button, the bell and the gear too',
@@ -535,15 +592,1129 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('a pointer over an icon reads its name', (tester) async {
-      await pumpWithIsland(tester, desktop(), size: size);
+    for (final locale in const [Locale('en'), Locale('sl')]) {
+      for (final signedIn in [false, true]) {
+        for (final keyboard in [true, false]) {
+          final input = keyboard ? 'focus' : 'hover';
+          testWidgets(
+              'rail $input tooltip in $locale ${signedIn ? 'signed in' : 'guest'}',
+              (tester) async {
+            const delay = Duration(milliseconds: 400);
+            await pumpWithIsland(tester, Builder(builder: (context) {
+              return TooltipTheme(
+                data: TooltipTheme.of(context).copyWith(waitDuration: delay),
+                child: desktop(),
+              );
+            }),
+                size: size,
+                locale: locale,
+                brightness: signedIn ? Brightness.dark : Brightness.light,
+                profile:
+                    signedIn ? signedInProfile(accountId: 'user-a') : null);
+            final entries = tester
+                .widgetList<KubusIsland>(find.byType(KubusIsland))
+                .expand((island) => island.entries)
+                .toList();
+            expect(entries.map((entry) => entry.place), [
+              ...KubusPlace.main,
+              ...beside.where((p) => signedIn || p != KubusPlace.invites)
+            ]);
+            final l10n = AppLocalizations.of(
+                tester.element(find.byType(KubusIsland).first))!;
+            TestGesture? mouse;
+            if (keyboard) {
+              await tester.sendKeyEvent(LogicalKeyboardKey.tab); // Family
+              await tester.pump();
+            } else {
+              mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+              await mouse.addPointer(location: Offset.zero);
+              addTearDown(mouse.removePointer);
+            }
+            for (final entry in entries) {
+              final target = cell(entry.place);
+              final rect = tester.getRect(target);
+              final label = !signedIn && entry.place == KubusPlace.profile
+                  ? l10n.commonSignIn
+                  : entry.place.label(l10n);
+              final tip = find.text(label);
+              if (keyboard) {
+                await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+                await tester.pump();
+                expect(FocusManager.instance.primaryFocus!.rect, rect);
+                expect(tip, findsOneWidget,
+                    reason: 'immediate focus on $label');
+              } else {
+                await mouse!.moveTo(rect.center);
+                const tick = Duration(milliseconds: 1);
+                await tester.pump(delay - tick);
+                expect(tip, findsNothing);
+                await tester.pump(tick);
+                expect(tip, findsOneWidget);
+              }
+              await tester.pumpAndSettle();
+              expect(tip, findsOneWidget);
+              final node = tester.getSemantics(target);
+              expect(node.label, entry.semanticLabel);
+              expect(node.tooltip, isEmpty);
+              expect(
+                find.semantics.byPredicate(
+                    (n) => n.label == label || n.label == entry.semanticLabel),
+                findsOne,
+                reason: 'One spoken name even with the tooltip open',
+              );
+              expect(
+                  node.flagsCollection.isSelected,
+                  entry.place == KubusPlace.home
+                      ? ui.Tristate.isTrue
+                      : ui.Tristate.isFalse);
+              final box = tester.getRect(find
+                  .ancestor(of: tip, matching: find.byType(DecoratedBox))
+                  .first);
+              expect(box.left, rect.right + 21);
+              expect(box.center.dy, closeTo(rect.center.dy, 0.01));
+              expect(find.byWidgetPredicate((w) => w is Text && w.data != null),
+                  findsOneWidget,
+                  reason: 'Only the current tooltip is visible');
+              if (!keyboard) {
+                await mouse!.moveTo(Offset.zero);
+                await tester.pump(const Duration(milliseconds: 200));
+                await tester.pumpAndSettle();
+                expect(tip, findsNothing);
+              }
+            }
+            if (keyboard) {
+              await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+              await tester.pumpAndSettle();
+              expect(find.text(entries.last.label), findsNothing);
+            }
+          }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+        }
+      }
+    }
+
+    testWidgets(
+      'rail focus closes only the previous rail tooltip and closes on exit',
+      (tester) async {
+        const outsideLabel = 'Page control';
+        final outsideControl = Focus(
+          canRequestFocus: false,
+          descendantsAreFocusable: false,
+          child: KubusPressable(
+            key: const ValueKey('outside-tooltip-control'),
+            label: outsideLabel,
+            tooltip: outsideLabel,
+            onPressed: () {},
+            child: const SizedBox.square(
+              dimension: 48,
+              child: Icon(Icons.zoom_in),
+            ),
+          ),
+        );
+        await pumpWithIsland(
+          tester,
+          Builder(
+            builder: (context) => TooltipTheme(
+              data: TooltipTheme.of(context)
+                  .copyWith(waitDuration: Duration.zero),
+              child: desktop(extraControl: outsideControl),
+            ),
+          ),
+          size: const Size(900, 600),
+        );
+
+        final l10n = AppLocalizations.of(
+          tester.element(find.byType(KubusIsland).first),
+        )!;
+        final mapLabel = KubusPlace.map.label(l10n);
+        final arLabel = KubusPlace.ar.label(l10n);
+        final railLabels =
+            KubusPlace.values.map((place) => place.label(l10n)).toSet();
+        final railTooltips = find.byWidgetPredicate(
+          (widget) => widget is Text && railLabels.contains(widget.data),
+        );
+        final outsideRect = tester
+            .getRect(find.byKey(const ValueKey('outside-tooltip-control')));
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: outsideRect.center);
+        await mouse.moveTo(outsideRect.center);
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(find.text(outsideLabel), findsOneWidget);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab); // Family square.
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab); // Map.
+        await tester.pump();
+        expect(FocusManager.instance.primaryFocus!.rect,
+            tester.getRect(cell(KubusPlace.map)));
+        expect(find.text(outsideLabel), findsOneWidget);
+        expect(find.text(mapLabel), findsOneWidget);
+        expect(railTooltips, findsOneWidget);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab); // AR.
+        await tester.pump();
+        expect(FocusManager.instance.primaryFocus!.rect,
+            tester.getRect(cell(KubusPlace.ar)));
+        expect(find.text(outsideLabel), findsOneWidget);
+        expect(find.text(mapLabel), findsNothing);
+        expect(find.text(arLabel), findsOneWidget);
+        expect(railTooltips, findsOneWidget);
+
+        FocusManager.instance.primaryFocus!.unfocus();
+        await tester.pump();
+        expect(railTooltips, findsNothing);
+        expect(find.text(outsideLabel), findsOneWidget);
+
+        await mouse.removePointer();
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    );
+
+    testWidgets(
+      'a focused rail control survives a touch tap that closes its tooltip',
+      (tester) async {
+        KubusPlace? pressed;
+        await pumpWithIsland(
+          tester,
+          desktop(onPressed: (place) => pressed = place),
+          size: const Size(1440, 900),
+          locale: const Locale('en'),
+        );
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab); // Family.
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab); // Map.
+        await tester.pump();
+        final target = cell(KubusPlace.map);
+        final recognizer = find.descendant(
+          of: target,
+          matching: find.byType(GestureDetector),
+        );
+        final before = tester.element(recognizer);
+        expect(find.text('Map'), findsOneWidget);
+
+        final touch = await tester.startGesture(
+          tester.getCenter(target),
+          kind: PointerDeviceKind.touch,
+        );
+        await tester.pump();
+        final duringPress = tester.element(recognizer);
+        await touch.up();
+        await tester.pumpAndSettle();
+
+        expect(pressed, KubusPlace.map);
+        expect(find.text('Map'), findsNothing);
+        expect(identical(before, duringPress), isTrue);
+        expect(identical(before, tester.element(recognizer)), isTrue);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    );
+
+    testWidgets(
+      'a focused rail control survives a touch hold that opens the places panel',
+      (tester) async {
+        var opened = 0;
+        await pumpWithIsland(
+          tester,
+          desktop(onOpen: () => opened++),
+          size: const Size(1440, 900),
+          locale: const Locale('en'),
+        );
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab); // Family.
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab); // Map.
+        await tester.pump();
+        final target = cell(KubusPlace.map);
+        final recognizer = find.descendant(
+          of: target,
+          matching: find.byType(GestureDetector),
+        );
+        final before = tester.element(recognizer);
+
+        final touch = await tester.startGesture(
+          tester.getCenter(target),
+          kind: PointerDeviceKind.touch,
+        );
+        await tester.pump(const Duration(milliseconds: 600));
+        final afterHold = tester.element(recognizer);
+        await touch.up();
+        await tester.pumpAndSettle();
+
+        expect(opened, 1);
+        expect(find.text('Map'), findsNothing);
+        expect(identical(before, afterHold), isTrue);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    );
+
+    testWidgets(
+      'the latest hover or focus owns the only visible rail tooltip',
+      (tester) async {
+        const delay = Duration(milliseconds: 400);
+        await pumpWithIsland(
+          tester,
+          Builder(
+            builder: (context) => TooltipTheme(
+              data: TooltipTheme.of(context).copyWith(waitDuration: delay),
+              child: desktop(),
+            ),
+          ),
+          size: const Size(1440, 900),
+          locale: const Locale('en'),
+        );
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        addTearDown(mouse.removePointer);
+        await mouse.addPointer(location: Offset.zero);
+        await mouse.moveTo(tester.getCenter(cell(KubusPlace.community)));
+        await tester.pump(delay);
+        expect(find.text('Community'), findsOneWidget);
+
+        // Family, Map, AR. The pointer remains over Community throughout.
+        for (var i = 0; i < 3; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+        }
+        expect(FocusManager.instance.primaryFocus!.rect,
+            tester.getRect(cell(KubusPlace.ar)));
+        expect(find.text('Community'), findsNothing);
+        expect(find.text('AR'), findsOneWidget);
+        expect(
+          find.byWidgetPredicate(
+              (widget) => widget is Text && widget.data != null),
+          findsOneWidget,
+        );
+
+        await mouse.moveTo(Offset.zero);
+        await tester.pump(const Duration(milliseconds: 120));
+        expect(find.text('AR'), findsOneWidget);
+        FocusManager.instance.primaryFocus!.unfocus();
+        await tester.pumpAndSettle();
+        expect(find.text('AR'), findsNothing);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    );
+
+    testWidgets(
+        'disposing a rail host immediately removes its overlay and both timers',
+        (tester) async {
+      await pumpWithIsland(
+        tester,
+        desktop(),
+        size: const Size(1440, 900),
+        locale: const Locale('en'),
+      );
+      final visibleHost = tester.state<KubusIslandSideTooltipHostState>(
+        find.byType(KubusIslandSideTooltipHost),
+      );
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(tester.getCenter(cell(KubusPlace.community)));
+      await tester.pump();
+      expect(find.text('Community'), findsOneWidget);
+      expect(visibleHost.debugHasOverlayChild, isTrue);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      expect(find.text('Community'), findsNothing);
+      expect(find.byType(OverlayPortal), findsNothing);
+      expect(visibleHost.debugHasOverlayChild, isFalse);
+      expect(visibleHost.debugHasPendingHover, isFalse);
+      expect(visibleHost.debugHasExitTimer, isFalse);
+      expect(tester.takeException(), isNull);
+      await mouse.removePointer();
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+    testWidgets('disposing a pending rail hover cancels it immediately',
+        (tester) async {
+      const delay = Duration(seconds: 5);
+      await pumpWithIsland(
+        tester,
+        Builder(
+          builder: (context) => TooltipTheme(
+            data: TooltipTheme.of(context).copyWith(waitDuration: delay),
+            child: desktop(),
+          ),
+        ),
+        size: const Size(1440, 900),
+        locale: const Locale('en'),
+      );
+      final host = tester.state<KubusIslandSideTooltipHostState>(
+        find.byType(KubusIslandSideTooltipHost),
+      );
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(tester.getCenter(cell(KubusPlace.community)));
+      await tester.pump();
+      expect(host.debugHasPendingHover, isTrue);
+      expect(host.debugHasOverlayChild, isFalse);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      expect(host.debugHasPendingHover, isFalse);
+      expect(host.debugHasExitTimer, isFalse);
+      expect(host.debugHasOverlayChild, isFalse);
+      expect(find.byType(OverlayPortal), findsNothing);
+      expect(tester.takeException(), isNull);
+      await mouse.removePointer();
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+    testWidgets(
+      'escape, context menu and route changes dismiss side tooltips',
+      (tester) async {
+        await pumpWithIsland(
+          tester,
+          desktop(),
+          size: const Size(1440, 900),
+          locale: const Locale('en'),
+        );
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        addTearDown(mouse.removePointer);
+        await mouse.addPointer(location: Offset.zero);
+
+        Future<void> hoverCommunity() async {
+          await mouse.moveTo(tester.getCenter(cell(KubusPlace.community)));
+          await tester.pump();
+          expect(find.text('Community'), findsOneWidget);
+        }
+
+        await hoverCommunity();
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(find.text('Community'), findsNothing);
+
+        await mouse.moveTo(Offset.zero);
+        await tester.pump(const Duration(milliseconds: 150));
+        await hoverCommunity();
+        await tester.sendKeyEvent(LogicalKeyboardKey.contextMenu);
+        await tester.pumpAndSettle();
+        expect(find.text('Community'), findsNothing);
+
+        await mouse.moveTo(Offset.zero);
+        await tester.pump(const Duration(milliseconds: 150));
+        await hoverCommunity();
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.f10);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.f10);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.pumpAndSettle();
+        expect(find.text('Community'), findsNothing);
+
+        await mouse.moveTo(Offset.zero);
+        await tester.pump(const Duration(milliseconds: 150));
+        await hoverCommunity();
+        final context = tester.element(cell(KubusPlace.home));
+        final navigator = Navigator.of(context);
+        navigator.push<void>(
+          DialogRoute<void>(
+            context: context,
+            builder: (_) => const AlertDialog(content: Text('Dialog')),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Community'), findsNothing);
+        navigator.pop();
+        await tester.pumpAndSettle();
+        expect(find.text('Community'), findsNothing);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    );
+
+    testWidgets('right click hides the side tooltip as it opens the panel',
+        (tester) async {
+      var opened = 0;
+      await pumpWithIsland(
+        tester,
+        desktop(onOpen: () => opened++),
+        size: const Size(1440, 900),
+        locale: const Locale('en'),
+      );
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       addTearDown(mouse.removePointer);
-      await mouse.moveTo(tester.getCenter(cell(KubusPlace.settings)));
-      await tester.pump(const Duration(seconds: 2));
-      expect(find.text('Settings'), findsOneWidget);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(tester.getCenter(cell(KubusPlace.map)));
+      await tester.pump();
+      expect(find.text('Map'), findsOneWidget);
+
+      await tester.tap(
+        cell(KubusPlace.map),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await tester.pumpAndSettle();
+      expect(opened, 1);
+      expect(find.text('Map'), findsNothing);
+      await mouse.moveTo(Offset.zero);
+      await tester.pump(const Duration(milliseconds: 150));
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+    testWidgets('side tooltip geometry and style match the committed baseline',
+        (tester) async {
+      await pumpWithIsland(
+        tester,
+        desktop(),
+        size: const Size(1440, 900),
+        locale: const Locale('en'),
+      );
+      final tooltipHost = find.byType(KubusIslandSideTooltipHost);
+      expect(tooltipHost, findsOneWidget);
+      expect(
+        find.descendant(
+          of: tooltipHost,
+          matching:
+              find.byKey(const ValueKey('kubus-island-side-tooltip-portal')),
+        ),
+        findsOneWidget,
+        reason: 'the rail owns one OverlayPortal for all its cells',
+      );
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(tester.getCenter(cell(KubusPlace.community)));
+      await tester.pump();
+      expect(
+        find.descendant(
+          of: tooltipHost,
+          matching:
+              find.byKey(const ValueKey('kubus-island-side-tooltip-fade')),
+        ),
+        findsOneWidget,
+        reason: 'all rail cells use one shared fade animation',
+      );
+      final communityBox = tooltipBounds(tester, 'Community');
+      final communityStyle = tester
+          .renderObject<RenderParagraph>(find.text('Community'))
+          .text
+          .style;
+      const expectedStyle = TextStyle(
+        color: Color.fromARGB(255, 244, 245, 242),
+        fontFamily: 'Sofia Sans',
+        fontSize: 15,
+        fontWeight: FontWeight.w700,
+        height: 1.4,
+      );
+      expect(communityBox.left, 113);
+      expect(communityBox.top, 324);
+      expect(communityBox.right, closeTo(205.9, 0.02));
+      expect(communityBox.bottom, 354);
+      expect(communityStyle, expectedStyle);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab); // Family.
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab); // Map.
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab); // AR.
+      await tester.pump();
+      final arBox = tooltipBounds(tester, 'AR');
+      final arStyle =
+          tester.renderObject<RenderParagraph>(find.text('AR')).text.style;
+      expect(arBox.left, 113);
+      expect(arBox.top, 276);
+      expect(arBox.right, closeTo(147, 0.001));
+      expect(arBox.bottom, closeTo(306, 0.001));
+      expect(arStyle, expectedStyle);
+      await mouse.moveTo(Offset.zero);
+      await tester.pump(const Duration(milliseconds: 200));
+      await mouse.removePointer();
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+    test('an oversized side tooltip stays at the top of a short overlay', () {
+      final offset = KubusPressable.sideTooltipOffset(
+        const TooltipPositionContext(
+          target: Offset(45, 24),
+          targetSize: Size(48, 48),
+          tooltipSize: Size(120, 120),
+          overlaySize: Size(900, 48),
+          verticalOffset: 0,
+        ),
+      );
+
+      expect(offset, const Offset(90, 0));
     });
+
+    testWidgets(
+      'a 200 percent side tooltip fits the 900 px overlay when it can',
+      (tester) async {
+        const label = 'Notifications at 200 percent text';
+
+        await pumpWithIsland(
+          tester,
+          Scaffold(
+            body: Stack(
+              children: [
+                Positioned(
+                  top: 80,
+                  right: 40,
+                  child: KubusIslandSideTooltipHost(
+                    child: KubusPressable(
+                      key: const ValueKey('wide-tooltip-control'),
+                      label: label,
+                      tooltip: label,
+                      sideTooltip: true,
+                      onPressed: () {},
+                      child: const SizedBox.square(
+                        dimension: 48,
+                        child: Icon(Icons.more_horiz),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          size: const Size(900, 280),
+          textScale: 2,
+        );
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        final box = tooltipBounds(tester, label);
+        final overlay = const Rect.fromLTWH(0, 0, 900, 280);
+        final cellRect = tester.getRect(
+          find.byKey(const ValueKey('wide-tooltip-control')),
+        );
+        expect(box.left, greaterThanOrEqualTo(overlay.left));
+        expect(box.right, lessThanOrEqualTo(overlay.right));
+        expect(box.overlaps(cellRect), isFalse);
+
+        const target = Rect.fromLTWH(21, 116, 48, 48);
+        final fallback = KubusPressable.sideTooltipOffset(
+          const TooltipPositionContext(
+            target: Offset(45, 140),
+            targetSize: Size(48, 48),
+            tooltipSize: Size(1000, 240),
+            overlaySize: Size(900, 280),
+            verticalOffset: 0,
+          ),
+        );
+        expect(
+          Rect.fromLTWH(fallback.dx, fallback.dy, 1000, 240).overlaps(target),
+          isFalse,
+        );
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    );
+
+    testWidgets('a pending hover survives another cell blur and disposal',
+        (tester) async {
+      const delay = Duration(milliseconds: 300);
+      final focusA = FocusNode(debugLabel: 'side tooltip A');
+      addTearDown(focusA.dispose);
+      FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.alwaysTraditional;
+      addTearDown(() => FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.automatic);
+
+      await pumpWithIsland(
+        tester,
+        Builder(
+          builder: (context) => TooltipTheme(
+            data: TooltipTheme.of(context).copyWith(waitDuration: delay),
+            child: KubusIslandSideTooltipHost(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  sideTooltipCell('A', focusNode: focusA),
+                  sideTooltipCell('B')
+                ],
+              ),
+            ),
+          ),
+        ),
+        size: const Size(400, 300),
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(find.text('A'), findsOneWidget);
+
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse
+          .moveTo(tester.getCenter(find.byKey(const ValueKey('side-cell-B'))));
+      await tester.pump();
+      final host = tester.state<KubusIslandSideTooltipHostState>(
+        find.byType(KubusIslandSideTooltipHost),
+      );
+      expect(host.debugHasPendingHover, isTrue);
+      focusA.unfocus();
+      await tester.pump();
+      expect(host.debugHasPendingHover, isTrue);
+      await tester.pump(delay);
+      expect(find.text('B'), findsOneWidget);
+      await mouse.removePointer();
+
+      bool keepA = true;
+      late StateSetter rebuild;
+      await pumpWithIsland(
+        tester,
+        Builder(
+          builder: (context) => TooltipTheme(
+            data: TooltipTheme.of(context).copyWith(waitDuration: delay),
+            child: StatefulBuilder(
+              builder: (context, setState) {
+                rebuild = setState;
+                return KubusIslandSideTooltipHost(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      sideTooltipCell('B'),
+                      if (keepA) sideTooltipCell('A'),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+        size: const Size(400, 300),
+      );
+      final mouse2 = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse2.removePointer);
+      await mouse2.addPointer(location: Offset.zero);
+      await mouse2
+          .moveTo(tester.getCenter(find.byKey(const ValueKey('side-cell-B'))));
+      await tester.pump();
+      final pendingHost = tester.state<KubusIslandSideTooltipHostState>(
+        find.byType(KubusIslandSideTooltipHost),
+      );
+      expect(pendingHost.debugHasPendingHover, isTrue);
+      rebuild(() => keepA = false);
+      await tester.pump();
+      expect(pendingHost.debugHasPendingHover, isTrue);
+      await tester.pump(delay);
+      expect(find.text('B'), findsOneWidget);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+    testWidgets(
+        'side tooltip glyphs use the ambient 100, 130 and 200 percent scale',
+        (tester) async {
+      for (final scale in [1.0, 1.3, 2.0]) {
+        await pumpWithIsland(
+          tester,
+          desktop(),
+          size: const Size(1440, 900),
+          textScale: scale,
+        );
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: Offset.zero);
+        await mouse.moveTo(tester.getCenter(cell(KubusPlace.community)));
+        await tester.pump();
+        final paragraph = tester.renderObject<RenderParagraph>(
+          find.text('Community'),
+        );
+        expect(paragraph.textScaler.scale(15), closeTo(15 * scale, 0.01));
+        await mouse.removePointer();
+      }
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+    testWidgets('side tooltip follows a scrolling cell and hides it off rail',
+        (tester) async {
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      final theme = Builder(
+        builder: (context) => TooltipTheme(
+          data: TooltipTheme.of(context)
+              .copyWith(exitDuration: const Duration(hours: 1)),
+          child: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 240,
+                height: 100,
+                child: KubusIslandSideTooltipHost(
+                  child: SingleChildScrollView(
+                    controller: scroll,
+                    child: Column(
+                      children: [
+                        for (final id in ['A', 'B', 'C', 'D', 'E'])
+                          sideTooltipCell('scroll-$id'),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await pumpWithIsland(tester, theme, size: const Size(400, 300));
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      final target = find.byKey(const ValueKey('side-cell-scroll-B'));
+      await mouse.moveTo(tester.getCenter(target));
+      await tester.pump();
+      final initialTarget = tester.getRect(target);
+      expect(tooltipBounds(tester, 'scroll-B').center.dy,
+          closeTo(initialTarget.center.dy, 0.01));
+      await mouse.moveTo(const Offset(350, 260));
+      await tester.pump();
+
+      scroll.jumpTo(24);
+      await tester.pump();
+      await tester.pump();
+      final movedTarget = tester.getRect(target);
+      expect(
+          movedTarget.center.dy, closeTo(initialTarget.center.dy - 24, 0.01));
+      expect(tooltipBounds(tester, 'scroll-B').center.dy,
+          closeTo(movedTarget.center.dy, 0.01));
+
+      scroll.jumpTo(140);
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('scroll-B'), findsNothing);
+      await mouse.removePointer();
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+    testWidgets('side tooltip follows a resized and moved rail plate',
+        (tester) async {
+      double top = 20;
+      late StateSetter reposition;
+      final child = StatefulBuilder(
+        builder: (context, setState) {
+          reposition = setState;
+          return Scaffold(
+            body: Stack(
+              children: [
+                Positioned(
+                  top: top,
+                  right: 40,
+                  child: TooltipTheme(
+                    data: TooltipTheme.of(context)
+                        .copyWith(exitDuration: const Duration(hours: 1)),
+                    child: KubusIslandSideTooltipHost(
+                      child: sideTooltipCell('move'),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+      await pumpWithIsland(tester, child, size: const Size(390, 300));
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(
+          tester.getCenter(find.byKey(const ValueKey('side-cell-move'))));
+      await tester.pump();
+      final initial = tooltipBounds(tester, 'move');
+      final initialTarget =
+          tester.getRect(find.byKey(const ValueKey('side-cell-move')));
+      await mouse.moveTo(const Offset(10, 290));
+      await tester.pump();
+
+      tester.view.physicalSize = const Size(500, 400);
+      await tester.pump();
+      await tester.pump();
+      final resized = tooltipBounds(tester, 'move');
+      final resizedTarget =
+          tester.getRect(find.byKey(const ValueKey('side-cell-move')));
+      expect(resizedTarget.left - initialTarget.left, closeTo(110, 0.1));
+      expect(resized.left, isNot(initial.left));
+      expect(resized.left, greaterThanOrEqualTo(0));
+      expect(resized.right, lessThanOrEqualTo(500));
+      expect(resized.center.dy, closeTo(resizedTarget.center.dy, 0.01));
+
+      reposition(() => top = 80);
+      await tester.pump();
+      await tester.pump();
+      final moved = tooltipBounds(tester, 'move');
+      expect(
+        moved.center.dy,
+        closeTo(
+          tester
+              .getRect(find.byKey(const ValueKey('side-cell-move')))
+              .center
+              .dy,
+          0.01,
+        ),
+      );
+      await mouse.removePointer();
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+    testWidgets(
+        'tooltip text updates and removal do not mutate a portal in build',
+        (tester) async {
+      String? tooltip = 'Before';
+      var side = true;
+      late StateSetter rebuild;
+      final child = StatefulBuilder(
+        builder: (context, setState) {
+          rebuild = setState;
+          return TooltipTheme(
+            data: TooltipTheme.of(context).copyWith(
+              waitDuration: Duration.zero,
+              exitDuration: const Duration(hours: 1),
+            ),
+            child: Scaffold(
+              body: Center(
+                child: KubusIslandSideTooltipHost(
+                  child: KubusPressable(
+                    key: const ValueKey('changing-tooltip-control'),
+                    label: 'Changing tooltip',
+                    tooltip: tooltip,
+                    sideTooltip: side,
+                    onPressed: () {},
+                    child: const SizedBox.square(
+                      dimension: 48,
+                      child: Icon(Icons.info_outline),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      );
+      await pumpWithIsland(tester, child, size: const Size(400, 300));
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: Offset.zero);
+      final target = find.byKey(const ValueKey('changing-tooltip-control'));
+      await mouse.moveTo(tester.getCenter(target));
+      await tester.pump();
+      expect(find.text('Before'), findsOneWidget);
+
+      rebuild(() => tooltip = 'Updated');
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Before'), findsNothing);
+      expect(find.text('Updated'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      rebuild(() => tooltip = null);
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Updated'), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      rebuild(() {
+        tooltip = 'Material fallback';
+        side = true;
+      });
+      await tester.pump();
+      await mouse.moveTo(const Offset(10, 290));
+      await tester.pump();
+      await mouse.moveTo(tester.getCenter(target));
+      await tester.pump();
+      expect(find.text('Material fallback'), findsOneWidget);
+      rebuild(() => side = false);
+      await tester.pump();
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(Tooltip), findsOneWidget);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+    for (final change in ['loses its name', 'is disabled', 'is removed']) {
+      testWidgets('a hovered cell that $change hands over to the focused one',
+          (tester) async {
+        var changed = false;
+        late StateSetter rebuild;
+        final focus = FocusNode();
+        addTearDown(focus.dispose);
+        Widget control(String name, {String? tooltip, bool enabled = true}) =>
+            KubusPressable(
+              key: ValueKey(name),
+              focusNode: name == 'Focused' ? focus : null,
+              label: name,
+              tooltip: tooltip,
+              sideTooltip: true,
+              onPressed: enabled ? () {} : null,
+              child: const SizedBox.square(dimension: 48),
+            );
+        await pumpWithIsland(
+          tester,
+          Center(
+            child: KubusIslandSideTooltipHost(
+              child: StatefulBuilder(builder: (context, setState) {
+                rebuild = setState;
+                return TooltipTheme(
+                  data: const TooltipThemeData(waitDuration: Duration.zero),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    control('Focused', tooltip: 'Focused'),
+                    if (!changed || change != 'is removed')
+                      control(
+                        'Hovered',
+                        tooltip: changed && change == 'loses its name'
+                            ? null
+                            : 'Hovered',
+                        enabled: !changed || change != 'is disabled',
+                      ),
+                  ]),
+                );
+              }),
+            ),
+          ),
+          size: const Size(400, 300),
+        );
+        FocusManager.instance.highlightStrategy =
+            FocusHighlightStrategy.alwaysTraditional;
+        addTearDown(() => FocusManager.instance.highlightStrategy =
+            FocusHighlightStrategy.automatic);
+        focus.requestFocus();
+        await tester.pump();
+        await tester.pump();
+        expect(find.text('Focused'), findsOneWidget);
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        addTearDown(mouse.removePointer);
+        await mouse.addPointer(location: Offset.zero);
+        await mouse
+            .moveTo(tester.getCenter(find.byKey(const ValueKey('Hovered'))));
+        await tester.pump();
+        expect(find.text('Hovered'), findsOneWidget);
+        expect(find.text('Focused'), findsNothing);
+
+        rebuild(() => changed = true);
+        await tester.pump();
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        expect(find.text('Hovered'), findsNothing);
+        expect(find.text('Focused'), findsOneWidget);
+        await tester.pumpAndSettle();
+        expect(find.text('Focused'), findsOneWidget);
+      }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+    }
+
+    testWidgets('pointer exit uses the configured reverse fade',
+        (tester) async {
+      await pumpWithIsland(
+        tester,
+        Builder(
+          builder: (context) => TooltipTheme(
+            data: TooltipTheme.of(context).copyWith(
+              waitDuration: Duration.zero,
+              exitDuration: const Duration(milliseconds: 100),
+            ),
+            child: Scaffold(
+              body: Center(
+                child: KubusIslandSideTooltipHost(
+                  child: sideTooltipCell('fade'),
+                ),
+              ),
+            ),
+          ),
+        ),
+        size: const Size(400, 300),
+        reducedMotion: false,
+      );
+      final host = tester.state<KubusIslandSideTooltipHostState>(
+        find.byType(KubusIslandSideTooltipHost),
+      );
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(
+          tester.getCenter(find.byKey(const ValueKey('side-cell-fade'))));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(host.debugAnimationValue, closeTo(1, 0.001));
+
+      tester.binding.focusManager.primaryFocus?.unfocus();
+      await tester.pump();
+      await mouse.moveTo(const Offset(10, 290));
+      await tester.pump();
+      expect(host.debugHasExitTimer, isTrue);
+      await tester.pump(const Duration(milliseconds: 101));
+      expect(host.debugHasExitTimer, isFalse);
+      await tester.pump(const Duration(milliseconds: 25));
+      expect(host.debugAnimationValue, greaterThan(0));
+      expect(host.debugAnimationValue, lessThan(1));
+      expect(find.text('fade'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+      expect(host.debugAnimationValue, 0);
+      expect(find.text('fade'), findsNothing);
+      await mouse.removePointer();
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+    for (final (route, wait) in const [
+      ('keyboard focus comes and goes', Duration.zero),
+      ('keyboard focus goes', Duration.zero),
+      ('the next cell is only brushed', Duration(milliseconds: 300)),
+      ('the next cell is removed', Duration(milliseconds: 300)),
+    ]) {
+      testWidgets('a name the pointer has left never stays when $route',
+          (tester) async {
+        final focusB = FocusNode(debugLabel: 'side tooltip B');
+        addTearDown(focusB.dispose);
+        FocusManager.instance.highlightStrategy =
+            FocusHighlightStrategy.alwaysTraditional;
+        addTearDown(() => FocusManager.instance.highlightStrategy =
+            FocusHighlightStrategy.automatic);
+        var keepB = true;
+        late StateSetter rebuild;
+        await pumpWithIsland(
+          tester,
+          Builder(
+            builder: (context) => TooltipTheme(
+              data: TooltipTheme.of(context).copyWith(
+                waitDuration: wait,
+                exitDuration: const Duration(milliseconds: 100),
+              ),
+              child: StatefulBuilder(
+                builder: (context, setState) {
+                  rebuild = setState;
+                  return KubusIslandSideTooltipHost(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        sideTooltipCell('A'),
+                        if (keepB) sideTooltipCell('B', focusNode: focusB),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+          size: const Size(400, 300),
+        );
+        final host = tester.state<KubusIslandSideTooltipHostState>(
+          find.byType(KubusIslandSideTooltipHost),
+        );
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        addTearDown(mouse.removePointer);
+        await mouse.addPointer(location: const Offset(390, 290));
+        final a = tester.getCenter(find.byKey(const ValueKey('side-cell-A')));
+        final b = tester.getCenter(find.byKey(const ValueKey('side-cell-B')));
+        await mouse.moveTo(a);
+        await tester.pump(wait);
+        await tester.pump();
+        expect(find.text('A'), findsOneWidget);
+
+        switch (route) {
+          case 'keyboard focus comes and goes':
+            await mouse.moveTo(const Offset(390, 290));
+            await tester.pump(const Duration(milliseconds: 20));
+            focusB.requestFocus();
+            await tester.pump();
+            await tester.pump();
+            expect(find.text('B'), findsOneWidget);
+            await tester.pump(const Duration(milliseconds: 200));
+            focusB.unfocus();
+          case 'keyboard focus goes':
+            focusB.requestFocus();
+            await tester.pump();
+            await tester.pump();
+            expect(find.text('B'), findsOneWidget);
+            await mouse.moveTo(const Offset(390, 290));
+            await tester.pump(const Duration(milliseconds: 20));
+            focusB.unfocus();
+          case 'the next cell is only brushed':
+            await mouse.moveTo(b);
+            await tester.pump(const Duration(milliseconds: 20));
+            expect(host.debugHasPendingHover, isTrue);
+            expect(find.text('A'), findsOneWidget);
+            await mouse.moveTo(const Offset(390, 290));
+          case 'the next cell is removed':
+            await mouse.moveTo(b);
+            await tester.pump(const Duration(milliseconds: 20));
+            expect(host.debugHasPendingHover, isTrue);
+            rebuild(() => keepB = false);
+        }
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 101));
+        await tester.pumpAndSettle();
+        expect(find.text('A'), findsNothing);
+        expect(find.text('B'), findsNothing);
+        expect(host.debugHasOverlayChild, isFalse);
+        expect(host.debugHasExitTimer, isFalse);
+        expect(tester.takeException(), isNull);
+      }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+    }
 
     testWidgets('a right click opens everything', (tester) async {
       var opened = 0;
@@ -568,13 +1739,12 @@ void main() {
       expect(pressed, KubusPlace.profile);
     });
 
-    testWidgets('a low window drops the name, then the second island',
-        (tester) async {
-      for (final (height, islands, name) in const [
-        (900.0, 2, true),
-        (700.0, 2, false),
-        (560.0, 1, true),
-        (420.0, 1, false),
+    testWidgets('a low window drops the second island', (tester) async {
+      for (final (height, islands) in const [
+        (900.0, 2),
+        (700.0, 2),
+        (560.0, 1),
+        (420.0, 1),
       ]) {
         await pumpWithIsland(
           tester,
@@ -584,8 +1754,7 @@ void main() {
         );
         expect(find.byType(KubusIsland), findsNWidgets(islands),
             reason: '$height');
-        expect(find.text('Community'), name ? findsOneWidget : findsNothing,
-            reason: '$height');
+        expect(find.text('Community'), findsNothing, reason: '$height');
         final last = tester.getRect(find.byType(KubusIsland).last);
         expect(last.bottom, lessThanOrEqualTo(height - 21));
         expect(
