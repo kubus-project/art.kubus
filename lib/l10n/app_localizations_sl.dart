@@ -2971,13 +2971,6 @@ class AppLocalizationsSl extends AppLocalizations {
   String get desktopSettingsAppearanceSubtitle => 'Prilagodi videz aplikacije';
 
   @override
-  String get desktopSettingsShowFriendsTitle => 'Prikaži prijatelje';
-
-  @override
-  String get desktopSettingsShowFriendsSubtitle =>
-      'Na profilu prikaži seznam prijateljev';
-
-  @override
   String get desktopSettingsShowAchievementsTitle => 'Prikaži dosežke';
 
   @override
@@ -3224,41 +3217,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get settingsProfileSectionTitle => 'Nastavitve profila';
 
   @override
-  String get settingsProfileVisibilityPublicLabel => 'Javno';
-
-  @override
-  String get settingsProfileVisibilityPublicDescription =>
-      'Tvoj profil lahko vidi vsak';
-
-  @override
-  String get settingsProfileVisibilityPrivateLabel => 'Zasebno';
-
-  @override
-  String get settingsProfileVisibilityPrivateDescription =>
-      'Tvoj profil vidiš samo ti';
-
-  @override
-  String get settingsProfileVisibilityFriendsOnlyLabel => 'Samo prijatelji';
-
-  @override
-  String get settingsProfileVisibilityFriendsOnlyDescription =>
-      'Tvoj profil lahko vidijo samo prijatelji';
-
-  @override
-  String get settingsProfileVisibilityTileTitle => 'Vidnost profila';
-
-  @override
-  String settingsCurrentlyValue(Object value) {
-    return 'Trenutno: $value';
-  }
-
-  @override
   String get settingsPrivacySettingsTileTitle => 'Nastavitve zasebnosti';
-
-  @override
-  String settingsPrivacySummary(Object dataState, Object adsState) {
-    return 'Podatki: $dataState, oglasi: $adsState';
-  }
 
   @override
   String get settingsSecuritySettingsTileTitle => 'Varnostne nastavitve';
@@ -3461,18 +3420,6 @@ class AppLocalizationsSl extends AppLocalizations {
       'Zakleni aplikacijo po neaktivnosti';
 
   @override
-  String get settingsPrivacyModeTileTitle => 'Način zasebnosti';
-
-  @override
-  String get settingsPrivacyModeTileSubtitle => 'Skrij občutljive informacije';
-
-  @override
-  String get settingsClearCacheTileTitle => 'Počisti predpomnilnik';
-
-  @override
-  String get settingsClearCacheTileSubtitle => 'Odstrani začasne datoteke';
-
-  @override
   String get settingsDataAnalyticsSectionTitle => 'Podatki in analitika';
 
   @override
@@ -3480,13 +3427,6 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsAnalyticsTileSubtitle => 'Pomagaj izboljšati aplikacijo';
-
-  @override
-  String get settingsCrashReportingTileTitle => 'Poročanje o zrušitvah';
-
-  @override
-  String get settingsCrashReportingTileSubtitle =>
-      'Samodejno pošlji poročila o zrušitvah';
 
   @override
   String get settingsSkipOnboardingTileTitle => 'Preskoči uvod';
@@ -3501,14 +3441,6 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get settingsDataExportTileSubtitle =>
       'Za kopijo podatkov se obrni na podporo';
-
-  @override
-  String get settingsResetPermissionFlagsTileTitle =>
-      'Ponastavi zastavice dovoljenj';
-
-  @override
-  String get settingsResetPermissionFlagsTileSubtitle =>
-      'Počisti shranjene pozive za dovoljenja/storitve';
 
   @override
   String get settingsAboutSectionTitle => 'O aplikaciji';
@@ -3548,12 +3480,6 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsAboutLicensesTileSubtitle => 'Ogled licenc tretjih oseb';
-
-  @override
-  String get settingsAboutRateTileTitle => 'Oceni aplikacijo';
-
-  @override
-  String get settingsAboutRateTileSubtitle => 'Oceni nas v trgovini';
 
   @override
   String get settingsDangerZoneSectionTitle => 'Nevarno območje';
@@ -3717,31 +3643,6 @@ class AppLocalizationsSl extends AppLocalizations {
   String get settingsPinClearFailedToast => 'PIN-a ni bilo mogoče odstraniti';
 
   @override
-  String get settingsClearCacheDialogTitle => 'Počisti predpomnilnik';
-
-  @override
-  String get settingsClearCacheDialogBody =>
-      'To bo počistilo začasne datoteke in lahko izboljša delovanje.';
-
-  @override
-  String get settingsCacheClearedToast => 'Predpomnilnik je uspešno počiščen';
-
-  @override
-  String get settingsClearButton => 'Počisti';
-
-  @override
-  String get settingsResetPermissionFlagsDialogTitle =>
-      'Ponastavi zastavice dovoljenj';
-
-  @override
-  String get settingsResetPermissionFlagsDialogBody =>
-      'To bo počistilo shranjene zastavice pozivov za dovoljenja in storitve. Uporabi, če želiš ponovno sprožiti pozive za dovoljenja.';
-
-  @override
-  String get settingsPermissionFlagsResetToast =>
-      'Zastavice dovoljenj so ponastavljene';
-
-  @override
   String get settingsResetButton => 'Ponastavi';
 
   @override
@@ -3768,7 +3669,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsAppResetSuccessToast =>
-      'Aplikacija je uspešno ponastavljena. Prosim, znova jo zaženi.';
+      'Podatki aplikacije so ponastavljeni v tej napravi.';
 
   @override
   String get settingsDeleteAccountDialogTitle => 'Izbriši račun';
@@ -3785,11 +3686,8 @@ class AppLocalizationsSl extends AppLocalizations {
       'Si res prepričan/a, da želiš izbrisati račun? Tega dejanja ni mogoče razveljaviti.';
 
   @override
-  String get settingsConfirmButton => 'Potrdi';
-
-  @override
   String get settingsDeleteAccountBackendFailedToast =>
-      'Zaprtja ni bilo mogoče potrditi. Pred ponovnim poskusom preverite stanje.';
+      'Zaprtja ni bilo mogoče potrditi. Pred ponovnim poskusom preveri stanje.';
 
   @override
   String get settingsDeleteAccountBusy =>
@@ -3805,14 +3703,11 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsDeleteAccountRefusedToast =>
-      'Strežnik zaprtja računa ni sprejel. Nič ni bilo izbrisano, še vedno ste prijavljeni. Lahko poskusite znova.';
+      'Strežnik zaprtja računa ni sprejel. Nič ni bilo izbrisano in tvoja prijava še velja. Lahko poskusiš znova.';
 
   @override
   String get settingsAccountDeletedToast =>
       'Zaprtje računa je bilo zahtevano. Nekateri podatki lahko zahtevajo dodaten pregled ali se še hranijo.';
-
-  @override
-  String get settingsDeleteForeverButton => 'Izbriši za vedno';
 
   @override
   String get settingsEnableNotificationsInSystemToast =>
@@ -3951,103 +3846,10 @@ class AppLocalizationsSl extends AppLocalizations {
       'Ta aplikacija uporablja naslednje odprtokodne knjižnice:\n\n• Flutter SDK (BSD licenca)\n• Material Design Icons (Apache 2.0)\n• SharedPreferences (BSD licenca)\n• HTTP (BSD licenca)\n• Path Provider (BSD licenca)\n\nCelotna besedila licenc so na voljo v repozitoriju aplikacije.';
 
   @override
-  String get settingsRateAppDialogTitle => 'Oceni art.kubus';
-
-  @override
-  String get settingsRateAppDialogBodyTitle => 'Ti je aplikacija všeč?';
-
-  @override
-  String get settingsRateAppDialogBodySubtitle =>
-      'Prosim, oceni nas v trgovini z aplikacijami!';
-
-  @override
-  String get settingsMaybeLaterButton => 'Mogoče pozneje';
-
-  @override
-  String get settingsOpeningAppStoreToast => 'Odpiram trgovino…';
-
-  @override
-  String get settingsRateNowButton => 'Oceni zdaj';
-
-  @override
-  String get settingsChangePasswordDialogTitle => 'Spremeni geslo';
-
-  @override
-  String get settingsCurrentPasswordLabel => 'Trenutno geslo';
-
-  @override
-  String get settingsNewPasswordLabel => 'Novo geslo';
-
-  @override
-  String get settingsConfirmNewPasswordLabel => 'Potrdi novo geslo';
-
-  @override
-  String get settingsPasswordUpdatedToast => 'Geslo je uspešno posodobljeno';
-
-  @override
-  String get settingsUpdateButton => 'Posodobi';
-
-  @override
-  String get settingsDeactivateAccountDialogTitle => 'Deaktiviraj račun';
-
-  @override
-  String get settingsDeactivateAccountDialogBodyTitle =>
-      'Si prepričan/a, da želiš deaktivirati račun?';
-
-  @override
-  String get settingsDeactivateAccountDialogBodySubtitle =>
-      'Kasneje ga lahko znova aktiviraš, ko se prijaviš.';
-
-  @override
-  String get settingsAccountDeactivatedToast => 'Račun je deaktiviran';
-
-  @override
-  String get settingsDeactivateButton => 'Deaktiviraj';
-
-  @override
-  String get settingsProfileVisibilityDialogTitle => 'Vidnost profila';
-
-  @override
-  String settingsProfileVisibilitySetToast(Object value) {
-    return 'Vidnost profila nastavljena na $value';
-  }
-
-  @override
   String get settingsPrivacySettingsDialogTitle => 'Nastavitve zasebnosti';
 
   @override
-  String get settingsPrivacyDataCollectionTitle => 'Zbiranje podatkov';
-
-  @override
-  String get settingsPrivacyDataCollectionSubtitle =>
-      'Dovoli zbiranje podatkov o uporabi';
-
-  @override
-  String get settingsPrivacyPersonalizedAdsTitle => 'Personalizirani oglasi';
-
-  @override
-  String get settingsPrivacyPersonalizedAdsSubtitle =>
-      'Prikaži oglase glede na interese';
-
-  @override
-  String get settingsPrivacyLocationTrackingTitle => 'Sledenje lokaciji';
-
-  @override
-  String get settingsPrivacyLocationTrackingSubtitle =>
-      'Dovoli funkcije na podlagi lokacije';
-
-  @override
-  String get settingsPrivacySettingsUpdatedToast =>
-      'Nastavitve zasebnosti posodobljene';
-
-  @override
   String get settingsSecuritySettingsDialogTitle => 'Varnostne nastavitve';
-
-  @override
-  String get settingsChangePasswordTileTitle => 'Spremeni geslo';
-
-  @override
-  String get settingsChangePasswordTileSubtitle => 'Posodobi geslo računa';
 
   @override
   String get settingsAutoLockTimeTitle => 'Čas samodejnega zaklepa';
@@ -4060,26 +3862,65 @@ class AppLocalizationsSl extends AppLocalizations {
   String get settingsAccountManagementDialogTitle => 'Upravljanje računa';
 
   @override
-  String get settingsEmailNotificationsTitle => 'E-poštna obvestila';
+  String get settingsPasswordResetTileTitle => 'Ponastavi geslo po e-pošti';
 
   @override
-  String get settingsEmailNotificationsSubtitle =>
-      'Prejemaj posodobitve prek e-pošte';
+  String get settingsPasswordResetTileSubtitle =>
+      'Odpre obrazec, kamor vpišeš svoj e-poštni naslov, da prejmeš povezavo za ponastavitev gesla.';
 
   @override
-  String get settingsPushNotificationsTitle => 'Potisna obvestila';
+  String get settingsPrivacySettingsTileSubtitle =>
+      'Izberi, kaj je vidno na profilu in kdo ti lahko piše.';
 
   @override
-  String get settingsPushNotificationsSubtitle => 'Obvestila na napravi';
+  String get settingsLegacyPrivateProfileRowSubtitle =>
+      'Preveri prejšnjo izbiro zasebnega profila v tej napravi.';
 
   @override
-  String get settingsMarketingEmailsTitle => 'Marketinška e-pošta';
+  String get settingsLegacyPrivateProfileNotice =>
+      'V tej napravi je bila že izbrana možnost zasebnega profila, vendar ni prišla do tvojega računa. Tvoj profil je javen.';
 
   @override
-  String get settingsMarketingEmailsSubtitle => 'Prejemaj promocijsko vsebino';
+  String get settingsLegacyPrivateProfileMakePrivateButton =>
+      'Naredi ga zasebnega';
+
+  @override
+  String get settingsLegacyPrivateProfileKeepPublicButton => 'Naj ostane javen';
+
+  @override
+  String get settingsPreferenceSaving => 'Shranjujem tvojo spremembo …';
+
+  @override
+  String get settingsPreferenceUpdatedToast => 'Nastavitev je posodobljena.';
+
+  @override
+  String get settingsPreferenceUpdateFailedToast =>
+      'Nastavitve ni bilo mogoče shraniti. Poskusi znova.';
+
+  @override
+  String get settingsAppResetSessionPendingToast =>
+      'Podatki aplikacije so ponastavljeni v tej napravi. Odjava iz brskalnika še ni končana.';
+
+  @override
+  String get settingsRequestDeletionButton => 'Zahtevaj izbris računa';
+
+  @override
+  String get settingsOpenWalletBackupProtectionButton =>
+      'Odpri zaščito varnostne kopije denarnice';
+
+  @override
+  String get settingsPushNotificationsTitle => 'Obvestila na tej napravi';
+
+  @override
+  String get settingsPushNotificationsSubtitle =>
+      'Prikazuj obvestila v tej napravi. Ko to izklopiš, se nova obvestila tukaj ne prikazujejo več, načrtovana pa se izbrišejo. V aplikaciji obvestila ostanejo.';
 
   @override
   String get settingsEmailPreferencesSectionTitle => 'Nastavitve e-pošte';
+
+  @override
+  String get settingsEmailPreferencesLoadFailed =>
+      'Nastavitev e-pošte ni bilo mogoče naložiti.';
 
   @override
   String get settingsEmailPreferencesTransactionalNote =>
@@ -4207,10 +4048,6 @@ class AppLocalizationsSl extends AppLocalizations {
       'Potisna obvestila in obvestila v aplikaciji na tej napravi';
 
   @override
-  String get settingsEmailPreferencesUpdateFailedToast =>
-      'Nastavitev e-pošte ni bilo mogoče posodobiti. Poskusi znova.';
-
-  @override
   String get settingsInAppNotificationsMasterTitle =>
       'Vsa obvestila aplikacije';
 
@@ -4270,13 +4107,6 @@ class AppLocalizationsSl extends AppLocalizations {
       'Obvestila v aplikaciji za izide promocij in prihajajoče mejnike kampanj.';
 
   @override
-  String get settingsPublicProfileTitle => 'Javni profil';
-
-  @override
-  String get settingsPublicProfileSubtitle =>
-      'Dovoli drugim, da najdejo tvoj profil';
-
-  @override
   String get settingsProfilePrivacySectionTitle => 'Zasebnost profila';
 
   @override
@@ -4314,16 +4144,6 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get settingsAllowMessagesSubtitle =>
       'Prejemaj neposredna sporočila od drugih';
-
-  @override
-  String get settingsDeactivateAccountTileTitle => 'Deaktiviraj račun';
-
-  @override
-  String get settingsDeactivateAccountTileSubtitle => 'Začasno onemogoči račun';
-
-  @override
-  String get settingsAccountSettingsUpdatedToast =>
-      'Nastavitve računa posodobljene';
 
   @override
   String commonStepOfTotal(Object current, Object total) {
@@ -14016,6 +13836,10 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get profileEditProfileUpdatedToast => 'Profil uspešno posodobljen!';
+
+  @override
+  String get profileEditPrivacySaveFailedToast =>
+      'Profil je shranjen, nastavitev zasebnosti pa ne. Poskusi znova v Nastavitvah.';
 
   @override
   String get profileEditErrorToast => 'Nekaj je šlo narobe. Poskusi znova.';

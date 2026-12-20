@@ -199,6 +199,10 @@ void main() {
           'lib/providers/profile_provider.dart',
           // Reads that email from the owner for the custody panel.
           'lib/widgets/wallet_custody_status_panel.dart',
+          // Reads the live owner email for the desktop security section.
+          'lib/screens/desktop/desktop_settings_screen_parts/desktop_settings_screen_p1.dart',
+          // Reads the live owner email for the phone security section.
+          'lib/screens/settings_screen_parts/settings_screen_p4.dart',
         },
       ),
       isEmpty,

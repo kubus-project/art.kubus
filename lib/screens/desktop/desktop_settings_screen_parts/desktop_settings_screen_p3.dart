@@ -8,10 +8,93 @@ extension _DesktopSettingsScreenStatePart3 on _DesktopSettingsScreenState {
     final l10n = AppLocalizations.of(context)!;
     final profileProvider = Provider.of<ProfileProvider>(context);
     final prefs = profileProvider.preferences;
-    final bool privateProfile = prefs.privacy.toLowerCase() == 'private';
+    final bool privateProfile = prefs.isPrivate;
+    final messenger = ScaffoldMessenger.of(context);
+    final errorColor = Theme.of(context).colorScheme.error;
+    final accountKey = BackendApiService().authAccountKey;
+    bool isCurrentPrivacySession() =>
+        mounted &&
+        SettingsService.isCurrentAccountProfileSession(
+          profileProvider,
+          accountKey: accountKey,
+        );
+
+    Future<void> saveProfilePreference(
+      Future<bool> Function() save, {
+      bool resolvesLegacyVisibility = false,
+    }) async {
+      if (_isSavingPrivacyPreference) return;
+      if (!isCurrentPrivacySession()) return;
+      _applyState(() => _savingPrivacyAccountKey = accountKey);
+      try {
+        final saved = await save();
+        bool isCurrentSession() => isCurrentPrivacySession();
+        if (!isCurrentSession()) return;
+        if (saved &&
+            resolvesLegacyVisibility &&
+            _legacyPrivateProfileChoice &&
+            profileProvider.confirmedPrivateProfile != null) {
+          final cleared =
+              await SettingsService.resolveLegacyPrivateProfileChoiceForSession(
+            profileProvider,
+            accountKey: accountKey,
+            expectedPrivate: profileProvider.confirmedPrivateProfile!,
+          );
+          if (!isCurrentSession()) return;
+          if (cleared) {
+            _markLegacyPrivateChoiceResolved(accountKey);
+          }
+        }
+        messenger.showKubusSnackBar(
+          SnackBar(
+            content: Text(
+              saved
+                  ? l10n.settingsPreferenceUpdatedToast
+                  : l10n.settingsPreferenceUpdateFailedToast,
+            ),
+            backgroundColor: saved ? null : errorColor,
+          ),
+        );
+      } finally {
+        if (mounted && _savingPrivacyAccountKey == accountKey) {
+          _applyState(() => _savingPrivacyAccountKey = null);
+        }
+      }
+    }
+
+    void resolveLegacyChoiceOfPrivateAccount() {
+      if (!_legacyPrivateProfileChoice ||
+          _clearingLegacyPrivateProfileChoice ||
+          !isCurrentPrivacySession() ||
+          profileProvider.confirmedPrivateProfile != true) {
+        return;
+      }
+      _clearingLegacyPrivateProfileChoice = true;
+      unawaited(() async {
+        try {
+          final cleared =
+              await SettingsService.resolveLegacyPrivateProfileChoiceForSession(
+            profileProvider,
+            accountKey: accountKey,
+            expectedPrivate: true,
+          );
+          if (cleared && isCurrentPrivacySession()) {
+            _markLegacyPrivateChoiceResolved(accountKey);
+          }
+        } catch (_) {
+          // Keep the notice hidden while the server account is private.
+        } finally {
+          if (mounted) _clearingLegacyPrivateProfileChoice = false;
+        }
+      }());
+    }
+
+    resolveLegacyChoiceOfPrivateAccount();
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.xl),
-      child: Column(
+      child: SingleChildScrollView(
+          child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
@@ -24,98 +107,230 @@ extension _DesktopSettingsScreenStatePart3 on _DesktopSettingsScreenState {
           DesktopCard(
             child: Column(
               children: [
-                _buildToggleSetting(
-                  l10n.settingsPrivateProfileTitle,
-                  l10n.settingsPrivateProfileSubtitle,
-                  privateProfile,
-                  saveAfterToggle: false,
-                  onChanged: (value) =>
-                      profileProvider.updatePreferences(privateProfile: value),
-                  switchKey:
-                      const Key('desktop_settings_privacy_private_profile'),
-                ),
-                const Divider(height: 32),
-                _buildToggleSetting(
-                  l10n.settingsShowActivityStatusTitle,
-                  l10n.settingsShowActivityStatusSubtitle,
-                  prefs.showActivityStatus,
-                  saveAfterToggle: false,
-                  onChanged: (value) => profileProvider.updatePreferences(
-                    showActivityStatus: value,
-                    shareLastVisitedLocation:
-                        value ? prefs.shareLastVisitedLocation : false,
+                if (profileProvider.isLoading ||
+                    profileProvider.hasPendingPreferenceSync)
+                  Semantics(
+                    liveRegion: true,
+                    label: l10n.settingsPreferenceSaving,
+                    child: const InlineLoading(
+                      height: 2,
+                      borderRadius: BorderRadius.all(Radius.circular(2)),
+                    ),
                   ),
-                  switchKey: const Key(
-                      'desktop_settings_privacy_show_activity_status'),
-                ),
-                const Divider(height: 32),
-                _buildToggleSetting(
-                  l10n.settingsShareLastVisitedLocationTitle,
-                  l10n.settingsShareLastVisitedLocationSubtitle,
-                  prefs.shareLastVisitedLocation,
-                  saveAfterToggle: false,
-                  onChanged: (value) => profileProvider.updatePreferences(
-                      shareLastVisitedLocation: value),
-                  enabled: prefs.showActivityStatus,
-                  switchKey: const Key(
-                      'desktop_settings_privacy_share_last_visited_location'),
-                ),
-                const Divider(height: 32),
-                _buildToggleSetting(
-                  l10n.settingsShowCollectionTitle,
-                  l10n.settingsShowCollectionSubtitle,
-                  prefs.showCollection,
-                  saveAfterToggle: false,
-                  onChanged: (value) =>
-                      profileProvider.updatePreferences(showCollection: value),
-                  switchKey:
-                      const Key('desktop_settings_privacy_show_collection'),
-                ),
-                const Divider(height: 32),
-                _buildToggleSetting(
-                  l10n.settingsAllowMessagesTitle,
-                  l10n.settingsAllowMessagesSubtitle,
-                  prefs.allowMessages,
-                  saveAfterToggle: false,
-                  onChanged: (value) =>
-                      profileProvider.updatePreferences(allowMessages: value),
-                  switchKey:
-                      const Key('desktop_settings_privacy_allow_messages'),
-                ),
-                const Divider(height: 32),
-                _buildToggleSetting(
-                  l10n.desktopSettingsShowFriendsTitle,
-                  l10n.desktopSettingsShowFriendsSubtitle,
-                  _showFriends,
-                  onChanged: (value) => _applyState(() => _showFriends = value),
-                ),
-                const Divider(height: 32),
-                _buildToggleSetting(
-                  l10n.desktopSettingsShowAchievementsTitle,
-                  l10n.desktopSettingsShowAchievementsSubtitle,
-                  _showAchievements,
-                  onChanged: (value) {
-                    _applyState(() => _showAchievements = value);
-                    unawaited(
-                      profileProvider.updatePreferences(
-                          showAchievements: value),
-                    );
-                  },
-                ),
+                if (profileProvider.isSignedIn) ...[
+                  if (isCurrentPrivacySession() &&
+                      _legacyPrivateProfileChoice &&
+                      profileProvider.confirmedPrivateProfile == false)
+                    MaterialBanner(
+                      leading: Icon(
+                        Icons.info_outline,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                      content: Text(l10n.settingsLegacyPrivateProfileNotice),
+                      forceActionsBelow: true,
+                      actions: [
+                        TextButton(
+                          onPressed: profileProvider.isLoading ||
+                                  profileProvider.isSavingPreferences ||
+                                  _isSavingPrivacyPreference ||
+                                  _accountIsChanging
+                              ? null
+                              : () => unawaited(
+                                    saveProfilePreference(
+                                      () => profileProvider.updatePreferences(
+                                        privateProfile: true,
+                                        rollbackOnFailure: true,
+                                      ),
+                                      resolvesLegacyVisibility: true,
+                                    ),
+                                  ),
+                          child: Text(
+                            l10n.settingsLegacyPrivateProfileMakePrivateButton,
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: profileProvider.isLoading ||
+                                  _isSavingPrivacyPreference ||
+                                  _accountIsChanging ||
+                                  profileProvider.confirmedPrivateProfile !=
+                                      false
+                              ? null
+                              : () async {
+                                  if (_isSavingPrivacyPreference) return;
+                                  final cleared = await SettingsService
+                                      .resolveLegacyPrivateProfileChoiceForSession(
+                                    profileProvider,
+                                    accountKey: accountKey,
+                                    expectedPrivate: false,
+                                  );
+                                  if (!isCurrentPrivacySession()) return;
+                                  if (!cleared) {
+                                    messenger.showKubusSnackBar(
+                                      SnackBar(
+                                        content: Text(l10n
+                                            .settingsPreferenceUpdateFailedToast),
+                                        backgroundColor: errorColor,
+                                      ),
+                                    );
+                                    return;
+                                  }
+                                  _markLegacyPrivateChoiceResolved(accountKey);
+                                },
+                          child: Text(
+                            l10n.settingsLegacyPrivateProfileKeepPublicButton,
+                          ),
+                        ),
+                      ],
+                    ),
+                  if (isCurrentPrivacySession() &&
+                      _legacyPrivateProfileChoice &&
+                      profileProvider.confirmedPrivateProfile == false)
+                    const SizedBox(height: KubusSpacing.sm),
+                  _buildToggleSetting(
+                    l10n.settingsPrivateProfileTitle,
+                    l10n.settingsPrivateProfileSubtitle,
+                    privateProfile,
+                    saveAfterToggle: false,
+                    onChanged: (value) {
+                      if (_isSavingPrivacyPreference) return;
+                      unawaited(saveProfilePreference(
+                        () => profileProvider.updatePreferences(
+                          privateProfile: value,
+                          rollbackOnFailure: true,
+                        ),
+                        resolvesLegacyVisibility: true,
+                      ));
+                    },
+                    enabled: !profileProvider.isSavingPreferences &&
+                        !profileProvider.isLoading &&
+                        !_isSavingPrivacyPreference &&
+                        !_accountIsChanging,
+                    switchKey: const Key(
+                      'desktop_settings_privacy_private_profile',
+                    ),
+                  ),
+                  const Divider(height: 32),
+                  _buildToggleSetting(
+                    l10n.settingsShowActivityStatusTitle,
+                    l10n.settingsShowActivityStatusSubtitle,
+                    prefs.showActivityStatus,
+                    saveAfterToggle: false,
+                    onChanged: (value) {
+                      if (_isSavingPrivacyPreference) return;
+                      unawaited(saveProfilePreference(
+                        () => profileProvider.updatePreferences(
+                          showActivityStatus: value,
+                          shareLastVisitedLocation:
+                              value ? prefs.shareLastVisitedLocation : false,
+                          rollbackOnFailure: true,
+                        ),
+                      ));
+                    },
+                    enabled: !profileProvider.isSavingPreferences &&
+                        !profileProvider.isLoading &&
+                        !_isSavingPrivacyPreference &&
+                        !_accountIsChanging,
+                    switchKey: const Key(
+                      'desktop_settings_privacy_show_activity_status',
+                    ),
+                  ),
+                  const Divider(height: 32),
+                  _buildToggleSetting(
+                    l10n.settingsShareLastVisitedLocationTitle,
+                    l10n.settingsShareLastVisitedLocationSubtitle,
+                    prefs.shareLastVisitedLocation,
+                    saveAfterToggle: false,
+                    onChanged: (value) {
+                      if (_isSavingPrivacyPreference) return;
+                      unawaited(saveProfilePreference(
+                        () => profileProvider.updatePreferences(
+                          shareLastVisitedLocation: value,
+                          rollbackOnFailure: true,
+                        ),
+                      ));
+                    },
+                    enabled: !profileProvider.isSavingPreferences &&
+                        !profileProvider.isLoading &&
+                        !_isSavingPrivacyPreference &&
+                        !_accountIsChanging &&
+                        prefs.showActivityStatus,
+                    switchKey: const Key(
+                      'desktop_settings_privacy_share_last_visited_location',
+                    ),
+                  ),
+                  const Divider(height: 32),
+                  _buildToggleSetting(
+                    l10n.settingsShowCollectionTitle,
+                    l10n.settingsShowCollectionSubtitle,
+                    prefs.showCollection,
+                    saveAfterToggle: false,
+                    onChanged: (value) {
+                      if (_isSavingPrivacyPreference) return;
+                      unawaited(saveProfilePreference(
+                        () => profileProvider.updatePreferences(
+                          showCollection: value,
+                          rollbackOnFailure: true,
+                        ),
+                      ));
+                    },
+                    enabled: !profileProvider.isSavingPreferences &&
+                        !profileProvider.isLoading &&
+                        !_isSavingPrivacyPreference &&
+                        !_accountIsChanging,
+                    switchKey: const Key(
+                      'desktop_settings_privacy_show_collection',
+                    ),
+                  ),
+                  const Divider(height: 32),
+                  _buildToggleSetting(
+                    l10n.settingsAllowMessagesTitle,
+                    l10n.settingsAllowMessagesSubtitle,
+                    prefs.allowMessages,
+                    saveAfterToggle: false,
+                    onChanged: (value) {
+                      if (_isSavingPrivacyPreference) return;
+                      unawaited(saveProfilePreference(
+                        () => profileProvider.updatePreferences(
+                          allowMessages: value,
+                          rollbackOnFailure: true,
+                        ),
+                      ));
+                    },
+                    enabled: !profileProvider.isSavingPreferences &&
+                        !profileProvider.isLoading &&
+                        !_isSavingPrivacyPreference &&
+                        !_accountIsChanging,
+                    switchKey: const Key(
+                      'desktop_settings_privacy_allow_messages',
+                    ),
+                  ),
+                  const Divider(height: 32),
+                  _buildToggleSetting(
+                    l10n.desktopSettingsShowAchievementsTitle,
+                    l10n.desktopSettingsShowAchievementsSubtitle,
+                    prefs.showAchievements,
+                    onChanged: (value) {
+                      if (_isSavingPrivacyPreference) return;
+                      unawaited(saveProfilePreference(
+                        () => profileProvider.updatePreferences(
+                          showAchievements: value,
+                          rollbackOnFailure: true,
+                        ),
+                      ));
+                    },
+                    enabled: !profileProvider.isSavingPreferences &&
+                        !profileProvider.isLoading &&
+                        !_isSavingPrivacyPreference &&
+                        !_accountIsChanging,
+                  ),
+                  const Divider(height: 32),
+                ],
                 const Divider(height: 32),
                 _buildToggleSetting(
                   l10n.settingsAnalyticsTileTitle,
                   l10n.settingsAnalyticsTileSubtitle,
                   context.watch<ConfigProvider>().enableAnalytics,
                   onChanged: context.read<ConfigProvider>().setEnableAnalytics,
-                ),
-                const Divider(height: 32),
-                _buildToggleSetting(
-                  l10n.settingsCrashReportingTileTitle,
-                  l10n.settingsCrashReportingTileSubtitle,
-                  context.watch<ConfigProvider>().enableCrashReporting,
-                  onChanged:
-                      context.read<ConfigProvider>().setEnableCrashReporting,
                 ),
                 if (SettingsDevControls.visible) ...[
                   const Divider(height: 32),
@@ -124,19 +339,21 @@ extension _DesktopSettingsScreenStatePart3 on _DesktopSettingsScreenState {
                     l10n.settingsSkipOnboardingTileSubtitle,
                     _skipOnboardingForReturningUsers,
                     onChanged: (value) => _applyState(
-                        () => _skipOnboardingForReturningUsers = value),
+                      () => _skipOnboardingForReturningUsers = value,
+                    ),
                   ),
                 ],
               ],
             ),
           ),
         ],
-      ),
+      )),
     );
   }
 
   Widget _buildSecuritySettings(ThemeProvider themeProvider) {
     final l10n = AppLocalizations.of(context)!;
+    final profileProvider = context.watch<ProfileProvider>();
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.xl),
       child: SingleChildScrollView(
@@ -172,12 +389,15 @@ extension _DesktopSettingsScreenStatePart3 on _DesktopSettingsScreenState {
               },
             ),
             const SizedBox(height: KubusSpacing.sm),
-            _buildSettingsRow(
-              l10n.settingsChangePasswordTileTitle,
-              l10n.settingsChangePasswordTileSubtitle,
-              Icons.lock_outline,
-              onTap: _showChangePasswordDialog,
-            ),
+            if (AppConfig.enableEmailAuth &&
+                profileProvider.accountSignInMethod == AuthSignInMethod.email)
+              _buildSettingsRow(
+                l10n.settingsPasswordResetTileTitle,
+                l10n.settingsPasswordResetTileSubtitle,
+                Icons.email_outlined,
+                tileKey: const Key('desktop_settings_password_reset'),
+                onTap: _openPasswordResetFlow,
+              ),
             const SizedBox(height: KubusSpacing.sm),
             _buildSettingsRow(
               l10n.settingsSetPinTileTitle,
@@ -232,14 +452,6 @@ extension _DesktopSettingsScreenStatePart3 on _DesktopSettingsScreenState {
                   ],
                   const Divider(height: 32),
                   _buildAutoLockDropdown(),
-                  const Divider(height: 32),
-                  _buildToggleSetting(
-                    l10n.settingsPrivacyModeTileTitle,
-                    l10n.settingsPrivacyModeTileSubtitle,
-                    _privacyMode,
-                    onChanged: (value) =>
-                        _applyState(() => _privacyMode = value),
-                  ),
                 ],
               ),
             ),
@@ -270,7 +482,8 @@ extension _DesktopSettingsScreenStatePart3 on _DesktopSettingsScreenState {
         }
 
         int currentProgressFor(
-            achievement_svc.AchievementDefinition achievement) {
+          achievement_svc.AchievementDefinition achievement,
+        ) {
           return progressById[achievement.id]?.currentProgress ?? 0;
         }
 
@@ -535,31 +748,36 @@ extension _DesktopSettingsScreenStatePart3 on _DesktopSettingsScreenState {
           const SizedBox(height: KubusSpacing.md),
 
           _buildFeatureItem(
-              Icons.view_in_ar,
-              l10n.desktopSettingsFeatureArDiscoveryTitle,
-              l10n.desktopSettingsFeatureArDiscoveryDescription),
+            Icons.view_in_ar,
+            l10n.desktopSettingsFeatureArDiscoveryTitle,
+            l10n.desktopSettingsFeatureArDiscoveryDescription,
+          ),
           const SizedBox(height: KubusSpacing.md),
           if (AppConfig.allowsDestination('web3')) ...[
             _buildFeatureItem(
-                Icons.account_balance_wallet,
-                l10n.desktopSettingsFeatureWeb3IntegrationTitle,
-                l10n.desktopSettingsFeatureWeb3IntegrationDescription),
+              Icons.account_balance_wallet,
+              l10n.desktopSettingsFeatureWeb3IntegrationTitle,
+              l10n.desktopSettingsFeatureWeb3IntegrationDescription,
+            ),
             const SizedBox(height: KubusSpacing.md),
             _buildFeatureItem(
-                Icons.auto_awesome,
-                l10n.desktopSettingsFeatureNftMintingTitle,
-                l10n.desktopSettingsFeatureNftMintingDescription),
+              Icons.auto_awesome,
+              l10n.desktopSettingsFeatureNftMintingTitle,
+              l10n.desktopSettingsFeatureNftMintingDescription,
+            ),
             const SizedBox(height: KubusSpacing.md),
           ],
           _buildFeatureItem(
-              Icons.groups,
-              l10n.desktopSettingsFeatureCommunityTitle,
-              l10n.desktopSettingsFeatureCommunityDescription),
+            Icons.groups,
+            l10n.desktopSettingsFeatureCommunityTitle,
+            l10n.desktopSettingsFeatureCommunityDescription,
+          ),
           const SizedBox(height: KubusSpacing.md),
           _buildFeatureItem(
-              Icons.museum,
-              l10n.desktopSettingsFeatureInstitutionsTitle,
-              l10n.desktopSettingsFeatureInstitutionsDescription),
+            Icons.museum,
+            l10n.desktopSettingsFeatureInstitutionsTitle,
+            l10n.desktopSettingsFeatureInstitutionsDescription,
+          ),
 
           const SizedBox(height: KubusSpacing.xl),
 
@@ -595,15 +813,6 @@ extension _DesktopSettingsScreenStatePart3 on _DesktopSettingsScreenState {
             onTap: _showLicensesDialog,
           ),
 
-          const SizedBox(height: 32),
-
-          _buildSettingsRow(
-            l10n.settingsAboutRateTileTitle,
-            l10n.settingsAboutRateTileSubtitle,
-            Icons.star,
-            onTap: _showRateAppDialog,
-          ),
-
           const SizedBox(height: KubusSpacing.xl),
 
           // Copyright
@@ -611,10 +820,9 @@ extension _DesktopSettingsScreenStatePart3 on _DesktopSettingsScreenState {
             child: Text(
               '\u00A9 2026 kubus \u2022 ${l10n.settingsAllRightsReserved}',
               style: KubusTextStyles.navMetaLabel.copyWith(
-                color: Theme.of(context)
-                    .colorScheme
-                    .onSurface
-                    .withValues(alpha: 0.5),
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: 0.5),
               ),
             ),
           ),
@@ -739,8 +947,9 @@ extension _DesktopSettingsScreenStatePart3 on _DesktopSettingsScreenState {
   Widget _buildAutoLockDropdown() {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
-    final storedSeconds =
-        SettingsService.tryAutoLockSecondsForLabel(_autoLockTime);
+    final storedSeconds = SettingsService.tryAutoLockSecondsForLabel(
+      _autoLockTime,
+    );
     final selectedStoredLabel = storedSeconds == null ? null : _autoLockTime;
     final options = <Map<String, dynamic>>[
       {
@@ -755,10 +964,7 @@ extension _DesktopSettingsScreenStatePart3 on _DesktopSettingsScreenState {
         'storedLabel': '30 seconds',
         'displayLabel': l10n.settingsAutoLock30Seconds,
       },
-      {
-        'storedLabel': '1 minute',
-        'displayLabel': l10n.settingsAutoLock1Minute,
-      },
+      {'storedLabel': '1 minute', 'displayLabel': l10n.settingsAutoLock1Minute},
       {
         'storedLabel': '5 minutes',
         'displayLabel': l10n.settingsAutoLock5Minutes,
@@ -771,30 +977,12 @@ extension _DesktopSettingsScreenStatePart3 on _DesktopSettingsScreenState {
         'storedLabel': '30 minutes',
         'displayLabel': l10n.settingsAutoLock30Minutes,
       },
-      {
-        'storedLabel': '1 hour',
-        'displayLabel': l10n.settingsAutoLock1Hour,
-      },
-      {
-        'storedLabel': '3 hours',
-        'displayLabel': l10n.settingsAutoLock3Hours,
-      },
-      {
-        'storedLabel': '6 hours',
-        'displayLabel': l10n.settingsAutoLock6Hours,
-      },
-      {
-        'storedLabel': '12 hours',
-        'displayLabel': l10n.settingsAutoLock12Hours,
-      },
-      {
-        'storedLabel': '1 day',
-        'displayLabel': l10n.settingsAutoLock1Day,
-      },
-      {
-        'storedLabel': 'Never',
-        'displayLabel': l10n.settingsAutoLockNever,
-      },
+      {'storedLabel': '1 hour', 'displayLabel': l10n.settingsAutoLock1Hour},
+      {'storedLabel': '3 hours', 'displayLabel': l10n.settingsAutoLock3Hours},
+      {'storedLabel': '6 hours', 'displayLabel': l10n.settingsAutoLock6Hours},
+      {'storedLabel': '12 hours', 'displayLabel': l10n.settingsAutoLock12Hours},
+      {'storedLabel': '1 day', 'displayLabel': l10n.settingsAutoLock1Day},
+      {'storedLabel': 'Never', 'displayLabel': l10n.settingsAutoLockNever},
     ];
 
     String displayLabelForStored(String storedLabel) {
@@ -837,15 +1025,19 @@ extension _DesktopSettingsScreenStatePart3 on _DesktopSettingsScreenState {
           if (value == null) return;
           final l10n = AppLocalizations.of(context)!;
           final messenger = ScaffoldMessenger.of(context);
-          final gate =
-              Provider.of<SecurityGateProvider>(context, listen: false);
+          final gate = Provider.of<SecurityGateProvider>(
+            context,
+            listen: false,
+          );
           final nextSeconds = SettingsService.autoLockSecondsForLabel(value);
           if (nextSeconds == null) return;
           final stored = await SettingsService.loadSettings();
           // Lengthening the lock or switching it off needs verification;
           // shortening it does not.
           if (SettingsService.isAutoLockLoosening(
-                  stored.autoLockSeconds, nextSeconds) &&
+                stored.autoLockSeconds,
+                nextSeconds,
+              ) &&
               !await gate.requireSensitiveActionVerification()) {
             messenger.showKubusSnackBar(
               SnackBar(content: Text(l10n.securityHubAuthenticationFailed)),

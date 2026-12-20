@@ -22,8 +22,10 @@ import '../../providers/saved_items_provider.dart';
 import '../../models/email_preferences.dart';
 import '../../models/achievement_progress.dart';
 import '../../models/user_profile.dart';
+import '../../services/account_identity.dart';
 import '../../services/achievement_service.dart' as achievement_svc;
 import '../../services/backend_api_service.dart';
+import '../../services/device_notification_preference.dart';
 import '../../services/push_notification_service.dart';
 import '../../services/security/pin_management.dart';
 import '../../services/settings_service.dart';
@@ -43,10 +45,10 @@ import 'desktop_shell_scope.dart';
 import '../web3/wallet/wallet_backup_protection_screen.dart';
 import '../web3/achievements/achievements_page.dart';
 import '../auth/secure_account_screen.dart';
+import '../auth/forgot_password_screen.dart';
 import '../onboarding/onboarding_flow_screen.dart';
 import '../../../config/config.dart';
 import '../../providers/locale_provider.dart';
-import '../../utils/app_color_utils.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../widgets/common/kubus_screen_header.dart';
 import '../../widgets/common/kubus_family_brand.dart';
@@ -66,10 +68,7 @@ part 'desktop_settings_screen_parts/desktop_settings_screen_p3.dart';
 /// Desktop profile and settings screen
 /// Clean dashboard layout with account info and settings
 class DesktopSettingsScreen extends StatefulWidget {
-  const DesktopSettingsScreen({
-    super.key,
-    this.embeddedInShell = false,
-  });
+  const DesktopSettingsScreen({super.key, this.embeddedInShell = false});
 
   final bool embeddedInShell;
 
@@ -88,29 +87,50 @@ class _DesktopSettingsScreenState extends State<DesktopSettingsScreen>
 
   int _selectedSettingsIndex = AppConfig.allowsDestination('wallet') ? 0 : 1;
 
-  // Profile settings state
-  String _profileVisibility = 'Public';
-
-  // Privacy settings state
-  bool _dataCollection = true;
-  bool _personalizedAds = true;
-  bool _locationTracking = true;
-
   // Security settings state
   String _autoLockTime = '5 minutes';
   bool _requirePin = false;
   bool _biometricAuth = false;
   bool _biometricsDeclined = false;
   bool _useBiometricsOnUnlock = true;
-  bool _privacyMode = false;
   bool _hasPin = false;
   bool _biometricsSupported = false;
 
   // Account settings state
-  bool _emailNotifications = true;
   bool _pushNotifications = true;
+  bool _pushNotificationsUpdating = false;
   bool _marketingEmails = false;
-  bool _publicProfile = true;
+
+  /// Accounts the device's earlier private choice is settled for; null when
+  /// there is no such choice.
+  Set<String>? _legacyPrivateChoiceResolvedFor;
+  bool get _legacyPrivateProfileChoice =>
+      _legacyPrivateChoiceResolvedFor
+          ?.contains(BackendApiService().authAccountKey) ==
+      false;
+
+  void _markLegacyPrivateChoiceResolved(String accountKey) => _applyState(
+        () => _legacyPrivateChoiceResolvedFor = <String>{
+          ...?_legacyPrivateChoiceResolvedFor,
+          accountKey,
+        },
+      );
+  bool _clearingLegacyPrivateProfileChoice = false;
+
+  /// The account whose privacy choice is being saved. A save still under way
+  /// when another account signs in never holds that account's switches.
+  String? _savingPrivacyAccountKey;
+  bool get _isSavingPrivacyPreference =>
+      _savingPrivacyAccountKey != null &&
+      _savingPrivacyAccountKey == BackendApiService().authAccountKey;
+
+  /// Another account's sign-in is being stored. The pages still show the
+  /// account that is leaving, so its switches take no more changes.
+  bool get _accountIsChanging => BackendApiService().hasPendingAccountSwitch;
+
+  void _handleAccountIdentityChanged() {
+    if (mounted) _applyState(() {});
+  }
 
   // App settings state
   bool _skipOnboardingForReturningUsers = true;
@@ -123,11 +143,9 @@ class _DesktopSettingsScreenState extends State<DesktopSettingsScreen>
       WalletBackupStatusTracker();
 
   // Profile interaction settings
-  bool _showAchievements = true;
-  bool _showFriends = true;
-  bool _allowMessages = true;
   bool _secureAccountHasEmail = false;
   bool _secureAccountHasPassword = false;
+  String? _secureAccountEmail;
 
   @override
   void initState() {
@@ -138,6 +156,7 @@ class _DesktopSettingsScreenState extends State<DesktopSettingsScreen>
     );
     _tabController = TabController(length: 11, vsync: this);
     _animationController.forward();
+    AccountIdentity.addListener(_handleAccountIdentityChanged);
     _loadSettings();
   }
 
@@ -154,6 +173,7 @@ class _DesktopSettingsScreenState extends State<DesktopSettingsScreen>
 
   @override
   void dispose() {
+    AccountIdentity.removeListener(_handleAccountIdentityChanged);
     _animationController.dispose();
     _tabController.dispose();
     super.dispose();
@@ -185,16 +205,12 @@ class _DesktopSettingsScreenState extends State<DesktopSettingsScreen>
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       color: roles.surface,
-                      border: Border(
-                        right: KubusBorders.hairlineSide(context),
-                      ),
+                      border: Border(right: KubusBorders.hairlineSide(context)),
                     ),
                     child: _buildSettingsSidebar(themeProvider),
                   ),
                 ),
-              Expanded(
-                child: _buildMainContent(themeProvider, isLarge),
-              ),
+              Expanded(child: _buildMainContent(themeProvider, isLarge)),
             ],
           ),
         );

@@ -2950,13 +2950,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get desktopSettingsAppearanceSubtitle => 'Customize the look and feel';
 
   @override
-  String get desktopSettingsShowFriendsTitle => 'Show friends';
-
-  @override
-  String get desktopSettingsShowFriendsSubtitle =>
-      'Display your friends list on your profile';
-
-  @override
   String get desktopSettingsShowAchievementsTitle => 'Show achievements';
 
   @override
@@ -3201,41 +3194,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsProfileSectionTitle => 'Profile settings';
 
   @override
-  String get settingsProfileVisibilityPublicLabel => 'Public';
-
-  @override
-  String get settingsProfileVisibilityPublicDescription =>
-      'Anyone can see your profile';
-
-  @override
-  String get settingsProfileVisibilityPrivateLabel => 'Private';
-
-  @override
-  String get settingsProfileVisibilityPrivateDescription =>
-      'Only you can see your profile';
-
-  @override
-  String get settingsProfileVisibilityFriendsOnlyLabel => 'Friends only';
-
-  @override
-  String get settingsProfileVisibilityFriendsOnlyDescription =>
-      'Only friends can see your profile';
-
-  @override
-  String get settingsProfileVisibilityTileTitle => 'Profile visibility';
-
-  @override
-  String settingsCurrentlyValue(Object value) {
-    return 'Currently: $value';
-  }
-
-  @override
   String get settingsPrivacySettingsTileTitle => 'Privacy settings';
-
-  @override
-  String settingsPrivacySummary(Object dataState, Object adsState) {
-    return 'Data: $dataState, Ads: $adsState';
-  }
 
   @override
   String get settingsSecuritySettingsTileTitle => 'Security settings';
@@ -3431,18 +3390,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsAutoLockTileSubtitle => 'Lock app after inactivity';
 
   @override
-  String get settingsPrivacyModeTileTitle => 'Privacy mode';
-
-  @override
-  String get settingsPrivacyModeTileSubtitle => 'Hide sensitive information';
-
-  @override
-  String get settingsClearCacheTileTitle => 'Clear cache';
-
-  @override
-  String get settingsClearCacheTileSubtitle => 'Remove temporary files';
-
-  @override
   String get settingsDataAnalyticsSectionTitle => 'Data & analytics';
 
   @override
@@ -3450,13 +3397,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsAnalyticsTileSubtitle => 'Help improve the app';
-
-  @override
-  String get settingsCrashReportingTileTitle => 'Crash reporting';
-
-  @override
-  String get settingsCrashReportingTileSubtitle =>
-      'Send crash reports automatically';
 
   @override
   String get settingsSkipOnboardingTileTitle => 'Skip onboarding';
@@ -3471,13 +3411,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsDataExportTileSubtitle =>
       'Contact support to request a copy';
-
-  @override
-  String get settingsResetPermissionFlagsTileTitle => 'Reset permission flags';
-
-  @override
-  String get settingsResetPermissionFlagsTileSubtitle =>
-      'Clear saved permission/service prompts';
 
   @override
   String get settingsAboutSectionTitle => 'About';
@@ -3517,12 +3450,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsAboutLicensesTileSubtitle => 'View third-party licenses';
-
-  @override
-  String get settingsAboutRateTileTitle => 'Rate app';
-
-  @override
-  String get settingsAboutRateTileSubtitle => 'Rate us on the app store';
 
   @override
   String get settingsDangerZoneSectionTitle => 'Danger zone';
@@ -3683,30 +3610,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsPinClearFailedToast => 'Could not remove the PIN';
 
   @override
-  String get settingsClearCacheDialogTitle => 'Clear cache';
-
-  @override
-  String get settingsClearCacheDialogBody =>
-      'This will clear temporary files and may improve performance.';
-
-  @override
-  String get settingsCacheClearedToast => 'Cache cleared successfully';
-
-  @override
-  String get settingsClearButton => 'Clear';
-
-  @override
-  String get settingsResetPermissionFlagsDialogTitle =>
-      'Reset permission flags';
-
-  @override
-  String get settingsResetPermissionFlagsDialogBody =>
-      'This will clear the app\'s stored permission and service request flags. Use this to re-trigger permission prompts if needed.';
-
-  @override
-  String get settingsPermissionFlagsResetToast => 'Permission flags reset';
-
-  @override
   String get settingsResetButton => 'Reset';
 
   @override
@@ -3733,7 +3636,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsAppResetSuccessToast =>
-      'App reset successfully. Please restart the app.';
+      'App data was reset on this device.';
 
   @override
   String get settingsDeleteAccountDialogTitle => 'Delete account';
@@ -3748,9 +3651,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsDeleteAccountFinalConfirmationBody =>
       'Are you absolutely sure you want to delete your account? This action cannot be undone.';
-
-  @override
-  String get settingsConfirmButton => 'Confirm';
 
   @override
   String get settingsDeleteAccountBackendFailedToast =>
@@ -3775,9 +3675,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsAccountDeletedToast =>
       'Account closure requested. Some data may require further review or be retained.';
-
-  @override
-  String get settingsDeleteForeverButton => 'Delete forever';
 
   @override
   String get settingsEnableNotificationsInSystemToast =>
@@ -3914,103 +3811,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'This app uses the following open source libraries:\n\n• Flutter SDK (BSD License)\n• Material Design Icons (Apache 2.0)\n• SharedPreferences (BSD License)\n• HTTP (BSD License)\n• Path Provider (BSD License)\n\nFull license texts are available in the app repository.';
 
   @override
-  String get settingsRateAppDialogTitle => 'Rate art.kubus';
-
-  @override
-  String get settingsRateAppDialogBodyTitle => 'Enjoying the app?';
-
-  @override
-  String get settingsRateAppDialogBodySubtitle =>
-      'Please consider rating us on the app store!';
-
-  @override
-  String get settingsMaybeLaterButton => 'Maybe later';
-
-  @override
-  String get settingsOpeningAppStoreToast => 'Opening app store…';
-
-  @override
-  String get settingsRateNowButton => 'Rate now';
-
-  @override
-  String get settingsChangePasswordDialogTitle => 'Change password';
-
-  @override
-  String get settingsCurrentPasswordLabel => 'Current password';
-
-  @override
-  String get settingsNewPasswordLabel => 'New password';
-
-  @override
-  String get settingsConfirmNewPasswordLabel => 'Confirm new password';
-
-  @override
-  String get settingsPasswordUpdatedToast => 'Password updated successfully';
-
-  @override
-  String get settingsUpdateButton => 'Update';
-
-  @override
-  String get settingsDeactivateAccountDialogTitle => 'Deactivate account';
-
-  @override
-  String get settingsDeactivateAccountDialogBodyTitle =>
-      'Are you sure you want to deactivate your account?';
-
-  @override
-  String get settingsDeactivateAccountDialogBodySubtitle =>
-      'You can reactivate it later by logging in.';
-
-  @override
-  String get settingsAccountDeactivatedToast => 'Account deactivated';
-
-  @override
-  String get settingsDeactivateButton => 'Deactivate';
-
-  @override
-  String get settingsProfileVisibilityDialogTitle => 'Profile visibility';
-
-  @override
-  String settingsProfileVisibilitySetToast(Object value) {
-    return 'Profile visibility set to $value';
-  }
-
-  @override
   String get settingsPrivacySettingsDialogTitle => 'Privacy settings';
 
   @override
-  String get settingsPrivacyDataCollectionTitle => 'Data collection';
-
-  @override
-  String get settingsPrivacyDataCollectionSubtitle =>
-      'Allow app to collect usage data';
-
-  @override
-  String get settingsPrivacyPersonalizedAdsTitle => 'Personalized ads';
-
-  @override
-  String get settingsPrivacyPersonalizedAdsSubtitle =>
-      'Show ads based on your interests';
-
-  @override
-  String get settingsPrivacyLocationTrackingTitle => 'Location tracking';
-
-  @override
-  String get settingsPrivacyLocationTrackingSubtitle =>
-      'Allow location-based features';
-
-  @override
-  String get settingsPrivacySettingsUpdatedToast => 'Privacy settings updated';
-
-  @override
   String get settingsSecuritySettingsDialogTitle => 'Security settings';
-
-  @override
-  String get settingsChangePasswordTileTitle => 'Change password';
-
-  @override
-  String get settingsChangePasswordTileSubtitle =>
-      'Update your account password';
 
   @override
   String get settingsAutoLockTimeTitle => 'Auto-lock time';
@@ -4022,26 +3826,64 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsAccountManagementDialogTitle => 'Account management';
 
   @override
-  String get settingsEmailNotificationsTitle => 'Email notifications';
+  String get settingsPasswordResetTileTitle => 'Reset password by email';
 
   @override
-  String get settingsEmailNotificationsSubtitle => 'Receive updates via email';
+  String get settingsPasswordResetTileSubtitle =>
+      'Opens a form. Send your email address there to get a password reset link.';
 
   @override
-  String get settingsPushNotificationsTitle => 'Push notifications';
+  String get settingsPrivacySettingsTileSubtitle =>
+      'Choose what appears on your profile and who can contact you.';
+
+  @override
+  String get settingsLegacyPrivateProfileRowSubtitle =>
+      'Review the private profile choice you made earlier on this device.';
+
+  @override
+  String get settingsLegacyPrivateProfileNotice =>
+      'You chose a private profile on this device before, but that choice never reached your account. Your profile is public.';
+
+  @override
+  String get settingsLegacyPrivateProfileMakePrivateButton => 'Make it private';
+
+  @override
+  String get settingsLegacyPrivateProfileKeepPublicButton => 'Keep it public';
+
+  @override
+  String get settingsPreferenceSaving => 'Saving your change…';
+
+  @override
+  String get settingsPreferenceUpdatedToast => 'Setting updated.';
+
+  @override
+  String get settingsPreferenceUpdateFailedToast =>
+      'Could not save this setting. Try again.';
+
+  @override
+  String get settingsAppResetSessionPendingToast =>
+      'App data was reset on this device. Browser sign-out is still pending.';
+
+  @override
+  String get settingsRequestDeletionButton => 'Request account deletion';
+
+  @override
+  String get settingsOpenWalletBackupProtectionButton =>
+      'Open wallet backup protection';
+
+  @override
+  String get settingsPushNotificationsTitle => 'Device notifications';
 
   @override
   String get settingsPushNotificationsSubtitle =>
-      'Get notifications on your device';
-
-  @override
-  String get settingsMarketingEmailsTitle => 'Marketing emails';
-
-  @override
-  String get settingsMarketingEmailsSubtitle => 'Receive promotional content';
+      'Show alerts on this device. Turning this off stops new alerts here and clears the scheduled ones. Your notifications stay in the app.';
 
   @override
   String get settingsEmailPreferencesSectionTitle => 'Email preferences';
+
+  @override
+  String get settingsEmailPreferencesLoadFailed =>
+      'Your email settings could not be loaded.';
 
   @override
   String get settingsEmailPreferencesTransactionalNote =>
@@ -4165,10 +4007,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Push and in-app alerts on this device';
 
   @override
-  String get settingsEmailPreferencesUpdateFailedToast =>
-      'Could not update email preferences. Please try again.';
-
-  @override
   String get settingsInAppNotificationsMasterTitle => 'All app notifications';
 
   @override
@@ -4229,13 +4067,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'In-app notifications for promotion outcomes and upcoming campaign milestones.';
 
   @override
-  String get settingsPublicProfileTitle => 'Public profile';
-
-  @override
-  String get settingsPublicProfileSubtitle =>
-      'Allow others to find your profile';
-
-  @override
   String get settingsProfilePrivacySectionTitle => 'Profile privacy';
 
   @override
@@ -4273,16 +4104,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsAllowMessagesSubtitle =>
       'Receive direct messages from others';
-
-  @override
-  String get settingsDeactivateAccountTileTitle => 'Deactivate account';
-
-  @override
-  String get settingsDeactivateAccountTileSubtitle =>
-      'Temporarily disable your account';
-
-  @override
-  String get settingsAccountSettingsUpdatedToast => 'Account settings updated';
 
   @override
   String commonStepOfTotal(Object current, Object total) {
@@ -13868,6 +13689,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get profileEditProfileUpdatedToast => 'Profile updated successfully!';
+
+  @override
+  String get profileEditPrivacySaveFailedToast =>
+      'Your profile was saved, but the privacy setting was not. Try again in Settings.';
 
   @override
   String get profileEditErrorToast => 'Something went wrong. Please try again.';
