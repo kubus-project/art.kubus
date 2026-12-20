@@ -25,6 +25,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../support/account_session_fixture.dart';
+import '../support/qa_platform_provider.dart';
 
 // testWidgets only takes a boolean skip, so include its reason in the test name.
 void _testWidgetsWithSkipReason(
@@ -151,7 +152,9 @@ void main() {
           create: (_) => Web3Provider(solanaWalletService: solana),
         ),
         ChangeNotifierProvider<WalletProvider>.value(value: walletProvider),
-        ChangeNotifierProvider.value(value: PlatformProvider()),
+        ChangeNotifierProvider<PlatformProvider>.value(
+          value: qaPlatformProvider(),
+        ),
         ChangeNotifierProvider(create: (_) => GlassCapabilitiesProvider()),
         ChangeNotifierProvider(create: (_) => NotificationProvider()),
         ChangeNotifierProvider(create: (_) => NavigationProvider()),

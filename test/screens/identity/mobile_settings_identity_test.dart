@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../support/forced_sign_out_fixture.dart';
 import '../../support/product_surface_harness.dart';
 import '../../support/product_v5_qa_fixtures.dart';
+import '../../support/qa_platform_provider.dart';
 import 'identity_test_wallets.dart';
 
 /// Mobile Settings already gates its account panel on a live session; this
@@ -23,8 +24,9 @@ void main() {
 
   List<SingleChildWidget> providers(String wallet) => [
         ...heldWalletProviders(wallet),
-        ChangeNotifierProvider<PlatformProvider>(
-            create: (_) => PlatformProvider()),
+        ChangeNotifierProvider<PlatformProvider>.value(
+          value: qaPlatformProvider(),
+        ),
         ChangeNotifierProvider<SecurityGateProvider>(
             create: (_) => SecurityGateProvider()),
         ChangeNotifierProvider<EmailPreferencesProvider>(

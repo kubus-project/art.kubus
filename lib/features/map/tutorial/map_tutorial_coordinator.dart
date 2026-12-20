@@ -68,6 +68,8 @@ class MapTutorialCoordinator extends ChangeNotifier
   List<String> _resolvedStepIds = const <String>[];
   bool _startRequested = false;
   bool _startInFlight = false;
+  bool _disposed = false;
+  int _ownerGeneration = 0;
   Timer? _startRetryTimer;
   Timer? _visibleReconfigureRetryTimer;
   int _startRetryAttempts = 0;
@@ -94,6 +96,7 @@ class MapTutorialCoordinator extends ChangeNotifier
   int get currentIndex => index;
 
   void configure({required List<MapTutorialStepBinding> bindings}) {
+    if (_disposed) return;
     final currentSignature = _bindingSignature(_bindings);
     final nextSignature = _bindingSignature(bindings);
     _bindings = bindings;
@@ -181,6 +184,7 @@ class MapTutorialCoordinator extends ChangeNotifier
   }
 
   Future<void> maybeStart() async {
+    if (_disposed) return;
     _debugLog(
       'maybeStart: requested show=${_state.show} '
       'steps=${_resolvedSteps.length} index=${_state.index}',
@@ -199,8 +203,14 @@ class MapTutorialCoordinator extends ChangeNotifier
     if (_startInFlight) return;
     _cancelStartRetry();
     _startInFlight = true;
+    final ownerGeneration = _ownerGeneration;
     try {
       final prefs = await _sharedPreferencesLoader();
+      if (_disposed ||
+          ownerGeneration != _ownerGeneration ||
+          !_startRequested) {
+        return;
+      }
       final seen = prefs.getBool(seenPreferenceKey) ?? false;
       if (seen) {
         _debugLog('maybeStart: already seen');
@@ -224,7 +234,9 @@ class MapTutorialCoordinator extends ChangeNotifier
     } catch (_) {
       // Best-effort.
     } finally {
-      _startInFlight = false;
+      if (!_disposed && ownerGeneration == _ownerGeneration) {
+        _startInFlight = false;
+      }
     }
   }
 
@@ -291,12 +303,14 @@ class MapTutorialCoordinator extends ChangeNotifier
 
   @override
   void deactivateForOwnerExit({String reason = 'owner-exit'}) {
+    _ownerGeneration += 1;
     _debugLog(
       'deactivateForOwnerExit: reason=$reason '
       'show=${_state.show} steps=${_resolvedSteps.length} '
       'index=${_state.index} persistedSeen=false',
     );
     _startRequested = false;
+    _startInFlight = false;
     _cancelStartRetry();
     _visibleReconfigureRetryTimer?.cancel();
     _visibleReconfigureRetryTimer = null;
@@ -409,6 +423,7 @@ class MapTutorialCoordinator extends ChangeNotifier
   }
 
   void _setState(MapTutorialState next) {
+    if (_disposed) return;
     if (next.show == _state.show &&
         next.index == _state.index &&
         next.stepCount == _state.stepCount) {
@@ -431,6 +446,10 @@ class MapTutorialCoordinator extends ChangeNotifier
 
   @override
   void dispose() {
+    _disposed = true;
+    _ownerGeneration += 1;
+    _startRequested = false;
+    _startInFlight = false;
     _cancelStartRetry();
     _visibleReconfigureRetryTimer?.cancel();
     _visibleReconfigureRetryTimer = null;
