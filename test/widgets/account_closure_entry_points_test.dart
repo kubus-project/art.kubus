@@ -32,6 +32,7 @@ import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../support/account_session_fixture.dart';
+import '../support/qa_platform_provider.dart';
 
 const _closureRouteText = 'closure-status-route';
 
@@ -72,8 +73,8 @@ Widget _app(Widget home) {
       ),
       ChangeNotifierProvider<WalletProvider>.value(value: wallet),
       ChangeNotifierProvider<Web3Provider>.value(value: web3Provider),
-      ChangeNotifierProvider<PlatformProvider>(
-        create: (_) => PlatformProvider(),
+      ChangeNotifierProvider<PlatformProvider>.value(
+        value: qaPlatformProvider(),
       ),
       ChangeNotifierProvider<ProfileProvider>(
         create: (_) => ProfileProvider()

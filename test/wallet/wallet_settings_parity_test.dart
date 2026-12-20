@@ -31,6 +31,7 @@ import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../helpers/secure_storage_absent.dart';
+import '../support/qa_platform_provider.dart';
 
 String _buildWalletToken(String walletAddress) {
   final header = base64Url
@@ -104,7 +105,7 @@ Future<
 
   final web3Provider = Web3Provider(solanaWalletService: solanaWalletService)
     ..bindWalletProvider(walletProvider);
-  final platformProvider = PlatformProvider();
+  final platformProvider = qaPlatformProvider();
   final notificationProvider = NotificationProvider();
   final navigationProvider = NavigationProvider();
   final localeProvider = LocaleProvider();
@@ -160,7 +161,9 @@ Widget _wrapWithApp({
       ChangeNotifierProvider(create: (_) => profileProvider),
       ChangeNotifierProvider(create: (_) => walletProvider),
       ChangeNotifierProvider(create: (_) => web3Provider),
-      ChangeNotifierProvider(create: (_) => platformProvider),
+      ChangeNotifierProvider<PlatformProvider>.value(
+        value: platformProvider,
+      ),
       ChangeNotifierProvider(create: (_) => notificationProvider),
       ChangeNotifierProvider(create: (_) => navigationProvider),
       ChangeNotifierProvider(create: (_) => localeProvider),
