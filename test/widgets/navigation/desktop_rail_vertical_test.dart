@@ -13,6 +13,7 @@ import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
 import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_panel.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island_side_tooltip_host.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:art_kubus/widgets/navigation/kubus_upright_islands.dart';
 import 'package:flutter/gestures.dart';
@@ -436,7 +437,7 @@ Future<void> _testCompactTab(WidgetTester tester, double height) async {
     if (target == _square) continue;
     await tester.pumpAndSettle();
     final tip = find.descendant(
-      of: target,
+      of: find.byType(KubusIslandSideTooltipHost),
       matching: find.byWidgetPredicate((w) => w is Text && w.data != null),
     );
     final box = tester.getRect(

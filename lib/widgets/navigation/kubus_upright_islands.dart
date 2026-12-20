@@ -7,6 +7,7 @@ import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_offset_block.dart';
 import 'kubus_family_header.dart';
 import 'kubus_island.dart';
+import 'kubus_island_side_tooltip_host.dart';
 import 'kubus_island_entries.dart';
 import 'kubus_place.dart';
 
@@ -179,22 +180,24 @@ class KubusUprightIslandLayout extends StatelessWidget {
             // The viewport clips both axes while scrolling. Include the
             // painted right edge without widening the plate or shell slot.
             final width = scrolls ? constraints.maxWidth + depth : null;
-            return OverflowBox(
-              alignment: Alignment.topLeft,
-              minWidth: width,
-              maxWidth: width,
-              child: ScrollConfiguration(
-                // The wheel, a trackpad and a finger scroll the rail, as they
-                // do every list in the app. A mouse drag does not: it would
-                // take a click whose pointer moved a few pixels.
-                behavior: ScrollConfiguration.of(context).copyWith(
-                  scrollbars: false,
-                  overscroll: false,
-                ),
-                child: SingleChildScrollView(
-                  primary: false,
-                  clipBehavior: Clip.hardEdge,
-                  child: SizedBox(height: plan.contentHeight, child: rail),
+            return KubusIslandSideTooltipHost(
+              child: OverflowBox(
+                alignment: Alignment.topLeft,
+                minWidth: width,
+                maxWidth: width,
+                child: ScrollConfiguration(
+                  // The wheel, a trackpad and a finger scroll the rail, as they
+                  // do every list in the app. A mouse drag does not: it would
+                  // take a click whose pointer moved a few pixels.
+                  behavior: ScrollConfiguration.of(context).copyWith(
+                    scrollbars: false,
+                    overscroll: false,
+                  ),
+                  child: SingleChildScrollView(
+                    primary: false,
+                    clipBehavior: Clip.hardEdge,
+                    child: SizedBox(height: plan.contentHeight, child: rail),
+                  ),
                 ),
               ),
             );
