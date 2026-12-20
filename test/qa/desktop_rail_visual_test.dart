@@ -6,6 +6,7 @@ import 'package:art_kubus/screens/desktop/desktop_shell.dart';
 import 'package:art_kubus/screens/events/event_detail_screen.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_panel.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island_side_tooltip_host.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -143,8 +144,10 @@ void main() {
         }
         await tester.pump(const Duration(milliseconds: 500));
         await tester.pumpAndSettle();
-        final tip =
-            find.descendant(of: target, matching: find.text(entry.label));
+        final tip = find.descendant(
+          of: find.byType(KubusIslandSideTooltipHost),
+          matching: find.text(entry.label),
+        );
         expect(tip, findsOneWidget);
         debugPrint(
             '$name cell=${tester.getRect(target)} tooltip=${tester.getRect(tip)}');
