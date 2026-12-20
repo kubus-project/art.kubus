@@ -3727,7 +3727,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsDeleteAccountBackendFailedToast =>
-      'Zaprtja ni bilo mogoče potrditi. Pred ponovnim poskusom preverite stanje.';
+      'Zaprtja ni bilo mogoče potrditi. Pred ponovnim poskusom preveri stanje.';
 
   @override
   String get settingsDeleteAccountBusy =>
@@ -3743,7 +3743,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsDeleteAccountRefusedToast =>
-      'Strežnik zaprtja računa ni sprejel. Nič ni bilo izbrisano, še vedno ste prijavljeni. Lahko poskusite znova.';
+      'Strežnik zaprtja računa ni sprejel. Nič ni bilo izbrisano in tvoja prijava še velja. Lahko poskusiš znova.';
 
   @override
   String get settingsAccountDeletedToast =>

@@ -163,7 +163,15 @@ extension _DesktopSettingsScreenStatePart3 on _DesktopSettingsScreenState {
                                     accountKey: accountKey,
                                     expectedPrivate: false,
                                   );
-                                  if (!cleared || !isCurrentPrivacySession()) {
+                                  if (!isCurrentPrivacySession()) return;
+                                  if (!cleared) {
+                                    messenger.showKubusSnackBar(
+                                      SnackBar(
+                                        content: Text(l10n
+                                            .settingsPreferenceUpdateFailedToast),
+                                        backgroundColor: errorColor,
+                                      ),
+                                    );
                                     return;
                                   }
                                   _markLegacyPrivateChoiceResolved(accountKey);

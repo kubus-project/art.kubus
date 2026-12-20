@@ -27,12 +27,15 @@ import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/solana_wallet_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:url_launcher_platform_interface/link.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
@@ -199,6 +202,27 @@ Widget _wrapWithApp({
       home: home,
     ),
   );
+}
+
+/// Refuses to store the answer to the earlier private choice, either with a
+/// plain "no" or with an error, until [refuses] is switched off.
+class _RefusingAnswerStore extends InMemorySharedPreferencesStore {
+  _RefusingAnswerStore({required this.throws})
+      : super.withData(
+          <String, Object>{'flutter.profileVisibility': 'friends'},
+        );
+
+  final bool throws;
+  bool refuses = true;
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async {
+    if (refuses && key == 'flutter.profileVisibilityResolvedAccounts') {
+      if (throws) throw PlatformException(code: 'storage-full');
+      return false;
+    }
+    return super.setValue(valueType, key, value);
+  }
 }
 
 /// The accounts for which the device's earlier private choice is settled.
@@ -808,6 +832,67 @@ void main() {
         }
         expect(
             find.text(l10n.settingsLegacyPrivateProfileNotice), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  for (final (mobile, throws) in <(bool, bool)>[
+    (true, true),
+    (true, false),
+    (false, true),
+    (false, false),
+  ]) {
+    testWidgets(
+      '${mobile ? 'phone' : 'desktop'} says so when the answer to the earlier '
+      'choice ${throws ? 'fails to store' : 'is not stored'}, and keeps asking',
+      (tester) async {
+        await pumpSettingsHome(
+          tester,
+          mobile ? const SettingsScreen() : const DesktopSettingsScreen(),
+          mobile ? const Size(1200, 900) : const Size(1600, 1200),
+          initialPreferences: <String, Object>{'profileVisibility': 'friends'},
+        );
+        await tester.pump(const Duration(seconds: 1));
+        if (mobile) {
+          final tile = find.byKey(const Key('settings_tile_privacy_settings'));
+          await tester.ensureVisible(tile);
+          await tester.tap(tile);
+        } else {
+          await tester.tap(
+            find.byKey(const ValueKey('desktop_settings_sidebar_item_4')),
+          );
+        }
+        await tester.pump(const Duration(milliseconds: 300));
+        final l10n = AppLocalizations.of(
+          tester.element(mobile
+              ? find.byType(SettingsScreen)
+              : find.byType(DesktopSettingsScreen)),
+        )!;
+        final store = _RefusingAnswerStore(throws: throws);
+        SharedPreferencesStorePlatform.instance = store;
+        final prefs = await SharedPreferences.getInstance();
+        final keepPublic =
+            find.text(l10n.settingsLegacyPrivateProfileKeepPublicButton);
+        await tester.ensureVisible(keepPublic);
+        await tester.tap(keepPublic);
+        await tester.pump(const Duration(milliseconds: 400));
+
+        expect(
+          find.text(l10n.settingsPreferenceUpdateFailedToast),
+          findsOneWidget,
+        );
+        expect(
+            find.text(l10n.settingsLegacyPrivateProfileNotice), findsOneWidget);
+        expect(_settledAccounts(prefs), isEmpty,
+            reason: 'an answer that was not stored does not count');
+
+        store.refuses = false;
+        await tester.tap(keepPublic);
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(
+            find.text(l10n.settingsLegacyPrivateProfileNotice), findsNothing);
+        expect(_settledAccounts(prefs), <String>['privacy-settings-profile']);
         expect(tester.takeException(), isNull);
       },
     );

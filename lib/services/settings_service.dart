@@ -99,21 +99,33 @@ class SettingsService {
 
   static Future<void> setPushNotificationsEnabled(bool enabled) async {
     final prefs = await SharedPreferences.getInstance();
+    // The alert gate reads this value, so it has to be the stored one.
+    final stored = await _storeOrTakeBack(
+      prefs,
+      () => prefs.setBool('pushNotifications', enabled),
+    );
+    if (!stored) {
+      throw StateError('Could not store the device notification preference.');
+    }
+  }
+
+  /// SharedPreferences changes its cache before the write: after a write that
+  /// was not stored, this takes back the values that really are.
+  static Future<bool> _storeOrTakeBack(
+    SharedPreferences prefs,
+    Future<bool> Function() write,
+  ) async {
     var stored = false;
     try {
-      stored = await prefs.setBool('pushNotifications', enabled);
+      stored = await write();
     } finally {
       if (!stored) {
-        // setBool changes its cache before the write: take back the value that
-        // is really stored, which the alert gate reads.
         try {
           await prefs.reload();
         } catch (_) {}
       }
     }
-    if (!stored) {
-      throw StateError('Could not store the device notification preference.');
-    }
+    return stored;
   }
 
   static const String _legacyChoiceResolvedAccountsKey =
@@ -183,9 +195,12 @@ class SettingsService {
       final resolved = await legacyPrivateProfileResolvedAccounts();
       if (!isCurrent()) return false;
       if (resolved == null || resolved.contains(accountKey)) return true;
-      return prefs.setStringList(
-        _legacyChoiceResolvedAccountsKey,
-        <String>[...resolved, accountKey],
+      return await _storeOrTakeBack(
+        prefs,
+        () => prefs.setStringList(
+          _legacyChoiceResolvedAccountsKey,
+          <String>[...resolved, accountKey],
+        ),
       );
     } catch (_) {
       return false;

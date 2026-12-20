@@ -985,9 +985,18 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
                                             accountKey: accountKey,
                                             expectedPrivate: false,
                                           );
-                                          if (!cleared ||
-                                              !isCurrentSession() ||
+                                          if (!isCurrentSession() ||
                                               !dialogContext.mounted) {
+                                            return;
+                                          }
+                                          if (!cleared) {
+                                            messenger.showKubusSnackBar(
+                                              SnackBar(
+                                                content: Text(l10n
+                                                    .settingsPreferenceUpdateFailedToast),
+                                                backgroundColor: errorColor,
+                                              ),
+                                            );
                                             return;
                                           }
                                           setDialogState(
