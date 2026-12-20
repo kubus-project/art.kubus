@@ -105,7 +105,7 @@ abstract class AppLocalizations {
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[
     Locale('en'),
-    Locale('sl')
+    Locale('sl'),
   ];
 
   /// No description provided for @homeBoardPeople.
@@ -719,7 +719,9 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Digital editions of {artworkTitle} by {artistName}'**
   String archiveObjectSeriesDefaultDescription(
-      Object artworkTitle, Object artistName);
+    Object artworkTitle,
+    Object artistName,
+  );
 
   /// No description provided for @archiveObjectSeriesCreateFailed.
   ///
@@ -768,7 +770,11 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Achievement unlocked\n{title}{extra}\n+{amount} {currency} recognition'**
   String communityAchievementUnlockedToast(
-      Object title, Object extra, Object amount, Object currency);
+    Object title,
+    Object extra,
+    Object amount,
+    Object currency,
+  );
 
   /// No description provided for @communityViewAchievementsAction.
   ///
@@ -871,7 +877,9 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Digital edition {status} for {title}'**
   String recentActivityArchiveObjectStatusDescription(
-      Object status, Object title);
+    Object status,
+    Object title,
+  );
 
   /// No description provided for @recentActivityFallbackArtworkTitle.
   ///
@@ -1010,7 +1018,10 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{name} placed a bid of {amount} for “{title}”'**
   String recentActivityAuctionBidPlacedDescription(
-      Object name, Object amount, Object title);
+    Object name,
+    Object amount,
+    Object title,
+  );
 
   /// No description provided for @recentActivityAuctionOutbidDescription.
   ///
@@ -1041,14 +1052,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{name} invited you to collaborate on “{title}”'**
   String recentActivityCollaborationInvitedDescription(
-      Object name, Object title);
+    Object name,
+    Object title,
+  );
 
   /// No description provided for @recentActivityCollaborationContributionDescription.
   ///
   /// In en, this message translates to:
   /// **'{name} contributed to “{title}”'**
   String recentActivityCollaborationContributionDescription(
-      Object name, Object title);
+    Object name,
+    Object title,
+  );
 
   /// No description provided for @recentActivityCollaborationCompletedDescription.
   ///
@@ -1067,7 +1082,9 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{name} invited you to help manage “{title}”'**
   String recentActivityCollaborationInviteDescription(
-      Object name, Object title);
+    Object name,
+    Object title,
+  );
 
   /// No description provided for @recentActivityChallengeTitle.
   ///
@@ -1086,7 +1103,10 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Progress on the challenge “{title}”: {progress}/{total}'**
   String recentActivityChallengeProgressDescription(
-      Object title, Object progress, Object total);
+    Object title,
+    Object progress,
+    Object total,
+  );
 
   /// No description provided for @recentActivityChallengeCompletedDescription.
   ///
@@ -1129,14 +1149,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{name} placed a bid of {amount}.'**
   String recentActivityAuctionBidPlacedWithoutTitleDescription(
-      Object name, Object amount);
+    Object name,
+    Object amount,
+  );
 
   /// No description provided for @recentActivityAuctionBidPlacedWithoutAmountDescription.
   ///
   /// In en, this message translates to:
   /// **'{name} placed a new bid for “{title}”.'**
   String recentActivityAuctionBidPlacedWithoutAmountDescription(
-      Object name, Object title);
+    Object name,
+    Object title,
+  );
 
   /// No description provided for @recentActivityAuctionBidPlacedWithoutDetailsDescription.
   ///
@@ -1173,7 +1197,8 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{name} contributed to a project.'**
   String recentActivityCollaborationContributionWithoutTitleDescription(
-      Object name);
+    Object name,
+  );
 
   /// No description provided for @recentActivityCollaborationCompletedWithoutTitleDescription.
   ///
@@ -1192,7 +1217,9 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Challenge progress: {progress}/{total}.'**
   String recentActivityChallengeProgressWithoutTitleDescription(
-      Object progress, Object total);
+    Object progress,
+    Object total,
+  );
 
   /// No description provided for @recentActivityChallengeProgressWithoutCountsDescription.
   ///
@@ -1289,21 +1316,27 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{name} shared your post: {excerpt}'**
   String notificationCommunityShareWithPostTextBody(
-      Object name, Object excerpt);
+    Object name,
+    Object excerpt,
+  );
 
   /// No description provided for @notificationCommunityRepostWithPostTextBody.
   ///
   /// In en, this message translates to:
   /// **'{name} reposted your post: {excerpt}'**
   String notificationCommunityRepostWithPostTextBody(
-      Object name, Object excerpt);
+    Object name,
+    Object excerpt,
+  );
 
   /// No description provided for @notificationCommunityMentionWithPostTextBody.
   ///
   /// In en, this message translates to:
   /// **'{name} mentioned you in a post: {excerpt}'**
   String notificationCommunityMentionWithPostTextBody(
-      Object name, Object excerpt);
+    Object name,
+    Object excerpt,
+  );
 
   /// No description provided for @notificationCommunityShareTitle.
   ///
@@ -5091,18 +5124,6 @@ abstract class AppLocalizations {
   /// **'Customize the look and feel'**
   String get desktopSettingsAppearanceSubtitle;
 
-  /// No description provided for @desktopSettingsShowFriendsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Show friends'**
-  String get desktopSettingsShowFriendsTitle;
-
-  /// No description provided for @desktopSettingsShowFriendsSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Display your friends list on your profile'**
-  String get desktopSettingsShowFriendsSubtitle;
-
   /// No description provided for @desktopSettingsShowAchievementsTitle.
   ///
   /// In en, this message translates to:
@@ -5535,65 +5556,11 @@ abstract class AppLocalizations {
   /// **'Profile settings'**
   String get settingsProfileSectionTitle;
 
-  /// No description provided for @settingsProfileVisibilityPublicLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Public'**
-  String get settingsProfileVisibilityPublicLabel;
-
-  /// No description provided for @settingsProfileVisibilityPublicDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Anyone can see your profile'**
-  String get settingsProfileVisibilityPublicDescription;
-
-  /// No description provided for @settingsProfileVisibilityPrivateLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Private'**
-  String get settingsProfileVisibilityPrivateLabel;
-
-  /// No description provided for @settingsProfileVisibilityPrivateDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Only you can see your profile'**
-  String get settingsProfileVisibilityPrivateDescription;
-
-  /// No description provided for @settingsProfileVisibilityFriendsOnlyLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Friends only'**
-  String get settingsProfileVisibilityFriendsOnlyLabel;
-
-  /// No description provided for @settingsProfileVisibilityFriendsOnlyDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Only friends can see your profile'**
-  String get settingsProfileVisibilityFriendsOnlyDescription;
-
-  /// No description provided for @settingsProfileVisibilityTileTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Profile visibility'**
-  String get settingsProfileVisibilityTileTitle;
-
-  /// No description provided for @settingsCurrentlyValue.
-  ///
-  /// In en, this message translates to:
-  /// **'Currently: {value}'**
-  String settingsCurrentlyValue(Object value);
-
   /// No description provided for @settingsPrivacySettingsTileTitle.
   ///
   /// In en, this message translates to:
   /// **'Privacy settings'**
   String get settingsPrivacySettingsTileTitle;
-
-  /// No description provided for @settingsPrivacySummary.
-  ///
-  /// In en, this message translates to:
-  /// **'Data: {dataState}, Ads: {adsState}'**
-  String settingsPrivacySummary(Object dataState, Object adsState);
 
   /// No description provided for @settingsSecuritySettingsTileTitle.
   ///
@@ -5702,7 +5669,10 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Account: {accountStatus} · Wallet: {walletStatus} · Access: {signerStatus}'**
   String walletSessionStatusSummary(
-      Object accountStatus, Object walletStatus, Object signerStatus);
+    Object accountStatus,
+    Object walletStatus,
+    Object signerStatus,
+  );
 
   /// No description provided for @walletActionSignInRequiredToast.
   ///
@@ -5926,30 +5896,6 @@ abstract class AppLocalizations {
   /// **'Lock app after inactivity'**
   String get settingsAutoLockTileSubtitle;
 
-  /// No description provided for @settingsPrivacyModeTileTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Privacy mode'**
-  String get settingsPrivacyModeTileTitle;
-
-  /// No description provided for @settingsPrivacyModeTileSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Hide sensitive information'**
-  String get settingsPrivacyModeTileSubtitle;
-
-  /// No description provided for @settingsClearCacheTileTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Clear cache'**
-  String get settingsClearCacheTileTitle;
-
-  /// No description provided for @settingsClearCacheTileSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Remove temporary files'**
-  String get settingsClearCacheTileSubtitle;
-
   /// No description provided for @settingsDataAnalyticsSectionTitle.
   ///
   /// In en, this message translates to:
@@ -5967,18 +5913,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Help improve the app'**
   String get settingsAnalyticsTileSubtitle;
-
-  /// No description provided for @settingsCrashReportingTileTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Crash reporting'**
-  String get settingsCrashReportingTileTitle;
-
-  /// No description provided for @settingsCrashReportingTileSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Send crash reports automatically'**
-  String get settingsCrashReportingTileSubtitle;
 
   /// No description provided for @settingsSkipOnboardingTileTitle.
   ///
@@ -6003,18 +5937,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Contact support to request a copy'**
   String get settingsDataExportTileSubtitle;
-
-  /// No description provided for @settingsResetPermissionFlagsTileTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Reset permission flags'**
-  String get settingsResetPermissionFlagsTileTitle;
-
-  /// No description provided for @settingsResetPermissionFlagsTileSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Clear saved permission/service prompts'**
-  String get settingsResetPermissionFlagsTileSubtitle;
 
   /// No description provided for @settingsAboutSectionTitle.
   ///
@@ -6093,18 +6015,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'View third-party licenses'**
   String get settingsAboutLicensesTileSubtitle;
-
-  /// No description provided for @settingsAboutRateTileTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Rate app'**
-  String get settingsAboutRateTileTitle;
-
-  /// No description provided for @settingsAboutRateTileSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Rate us on the app store'**
-  String get settingsAboutRateTileSubtitle;
 
   /// No description provided for @settingsDangerZoneSectionTitle.
   ///
@@ -6394,48 +6304,6 @@ abstract class AppLocalizations {
   /// **'Could not remove the PIN'**
   String get settingsPinClearFailedToast;
 
-  /// No description provided for @settingsClearCacheDialogTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Clear cache'**
-  String get settingsClearCacheDialogTitle;
-
-  /// No description provided for @settingsClearCacheDialogBody.
-  ///
-  /// In en, this message translates to:
-  /// **'This will clear temporary files and may improve performance.'**
-  String get settingsClearCacheDialogBody;
-
-  /// No description provided for @settingsCacheClearedToast.
-  ///
-  /// In en, this message translates to:
-  /// **'Cache cleared successfully'**
-  String get settingsCacheClearedToast;
-
-  /// No description provided for @settingsClearButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Clear'**
-  String get settingsClearButton;
-
-  /// No description provided for @settingsResetPermissionFlagsDialogTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Reset permission flags'**
-  String get settingsResetPermissionFlagsDialogTitle;
-
-  /// No description provided for @settingsResetPermissionFlagsDialogBody.
-  ///
-  /// In en, this message translates to:
-  /// **'This will clear the app\'s stored permission and service request flags. Use this to re-trigger permission prompts if needed.'**
-  String get settingsResetPermissionFlagsDialogBody;
-
-  /// No description provided for @settingsPermissionFlagsResetToast.
-  ///
-  /// In en, this message translates to:
-  /// **'Permission flags reset'**
-  String get settingsPermissionFlagsResetToast;
-
   /// No description provided for @settingsResetButton.
   ///
   /// In en, this message translates to:
@@ -6481,7 +6349,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsAppResetSuccessToast.
   ///
   /// In en, this message translates to:
-  /// **'App reset successfully. Please restart the app.'**
+  /// **'App data was reset on this device.'**
   String get settingsAppResetSuccessToast;
 
   /// No description provided for @settingsDeleteAccountDialogTitle.
@@ -6507,12 +6375,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Are you absolutely sure you want to delete your account? This action cannot be undone.'**
   String get settingsDeleteAccountFinalConfirmationBody;
-
-  /// No description provided for @settingsConfirmButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Confirm'**
-  String get settingsConfirmButton;
 
   /// No description provided for @settingsDeleteAccountBackendFailedToast.
   ///
@@ -6549,12 +6411,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Account closure requested. Some data may require further review or be retained.'**
   String get settingsAccountDeletedToast;
-
-  /// No description provided for @settingsDeleteForeverButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Delete forever'**
-  String get settingsDeleteForeverButton;
 
   /// No description provided for @settingsEnableNotificationsInSystemToast.
   ///
@@ -6784,185 +6640,17 @@ abstract class AppLocalizations {
   /// **'This app uses the following open source libraries:\n\n• Flutter SDK (BSD License)\n• Material Design Icons (Apache 2.0)\n• SharedPreferences (BSD License)\n• HTTP (BSD License)\n• Path Provider (BSD License)\n\nFull license texts are available in the app repository.'**
   String get settingsLicensesDialogBody;
 
-  /// No description provided for @settingsRateAppDialogTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Rate art.kubus'**
-  String get settingsRateAppDialogTitle;
-
-  /// No description provided for @settingsRateAppDialogBodyTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Enjoying the app?'**
-  String get settingsRateAppDialogBodyTitle;
-
-  /// No description provided for @settingsRateAppDialogBodySubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Please consider rating us on the app store!'**
-  String get settingsRateAppDialogBodySubtitle;
-
-  /// No description provided for @settingsMaybeLaterButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Maybe later'**
-  String get settingsMaybeLaterButton;
-
-  /// No description provided for @settingsOpeningAppStoreToast.
-  ///
-  /// In en, this message translates to:
-  /// **'Opening app store…'**
-  String get settingsOpeningAppStoreToast;
-
-  /// No description provided for @settingsRateNowButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Rate now'**
-  String get settingsRateNowButton;
-
-  /// No description provided for @settingsChangePasswordDialogTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Change password'**
-  String get settingsChangePasswordDialogTitle;
-
-  /// No description provided for @settingsCurrentPasswordLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Current password'**
-  String get settingsCurrentPasswordLabel;
-
-  /// No description provided for @settingsNewPasswordLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'New password'**
-  String get settingsNewPasswordLabel;
-
-  /// No description provided for @settingsConfirmNewPasswordLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Confirm new password'**
-  String get settingsConfirmNewPasswordLabel;
-
-  /// No description provided for @settingsPasswordUpdatedToast.
-  ///
-  /// In en, this message translates to:
-  /// **'Password updated successfully'**
-  String get settingsPasswordUpdatedToast;
-
-  /// No description provided for @settingsUpdateButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Update'**
-  String get settingsUpdateButton;
-
-  /// No description provided for @settingsDeactivateAccountDialogTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Deactivate account'**
-  String get settingsDeactivateAccountDialogTitle;
-
-  /// No description provided for @settingsDeactivateAccountDialogBodyTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Are you sure you want to deactivate your account?'**
-  String get settingsDeactivateAccountDialogBodyTitle;
-
-  /// No description provided for @settingsDeactivateAccountDialogBodySubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'You can reactivate it later by logging in.'**
-  String get settingsDeactivateAccountDialogBodySubtitle;
-
-  /// No description provided for @settingsAccountDeactivatedToast.
-  ///
-  /// In en, this message translates to:
-  /// **'Account deactivated'**
-  String get settingsAccountDeactivatedToast;
-
-  /// No description provided for @settingsDeactivateButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Deactivate'**
-  String get settingsDeactivateButton;
-
-  /// No description provided for @settingsProfileVisibilityDialogTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Profile visibility'**
-  String get settingsProfileVisibilityDialogTitle;
-
-  /// No description provided for @settingsProfileVisibilitySetToast.
-  ///
-  /// In en, this message translates to:
-  /// **'Profile visibility set to {value}'**
-  String settingsProfileVisibilitySetToast(Object value);
-
   /// No description provided for @settingsPrivacySettingsDialogTitle.
   ///
   /// In en, this message translates to:
   /// **'Privacy settings'**
   String get settingsPrivacySettingsDialogTitle;
 
-  /// No description provided for @settingsPrivacyDataCollectionTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Data collection'**
-  String get settingsPrivacyDataCollectionTitle;
-
-  /// No description provided for @settingsPrivacyDataCollectionSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Allow app to collect usage data'**
-  String get settingsPrivacyDataCollectionSubtitle;
-
-  /// No description provided for @settingsPrivacyPersonalizedAdsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Personalized ads'**
-  String get settingsPrivacyPersonalizedAdsTitle;
-
-  /// No description provided for @settingsPrivacyPersonalizedAdsSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Show ads based on your interests'**
-  String get settingsPrivacyPersonalizedAdsSubtitle;
-
-  /// No description provided for @settingsPrivacyLocationTrackingTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Location tracking'**
-  String get settingsPrivacyLocationTrackingTitle;
-
-  /// No description provided for @settingsPrivacyLocationTrackingSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Allow location-based features'**
-  String get settingsPrivacyLocationTrackingSubtitle;
-
-  /// No description provided for @settingsPrivacySettingsUpdatedToast.
-  ///
-  /// In en, this message translates to:
-  /// **'Privacy settings updated'**
-  String get settingsPrivacySettingsUpdatedToast;
-
   /// No description provided for @settingsSecuritySettingsDialogTitle.
   ///
   /// In en, this message translates to:
   /// **'Security settings'**
   String get settingsSecuritySettingsDialogTitle;
-
-  /// No description provided for @settingsChangePasswordTileTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Change password'**
-  String get settingsChangePasswordTileTitle;
-
-  /// No description provided for @settingsChangePasswordTileSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Update your account password'**
-  String get settingsChangePasswordTileSubtitle;
 
   /// No description provided for @settingsAutoLockTimeTitle.
   ///
@@ -6982,47 +6670,97 @@ abstract class AppLocalizations {
   /// **'Account management'**
   String get settingsAccountManagementDialogTitle;
 
-  /// No description provided for @settingsEmailNotificationsTitle.
+  /// No description provided for @settingsPasswordResetTileTitle.
   ///
   /// In en, this message translates to:
-  /// **'Email notifications'**
-  String get settingsEmailNotificationsTitle;
+  /// **'Reset password by email'**
+  String get settingsPasswordResetTileTitle;
 
-  /// No description provided for @settingsEmailNotificationsSubtitle.
+  /// No description provided for @settingsPasswordResetTileSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Receive updates via email'**
-  String get settingsEmailNotificationsSubtitle;
+  /// **'Opens a form. Send your email address there to get a password reset link.'**
+  String get settingsPasswordResetTileSubtitle;
+
+  /// No description provided for @settingsPrivacySettingsTileSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose what appears on your profile and who can contact you.'**
+  String get settingsPrivacySettingsTileSubtitle;
+
+  /// No description provided for @settingsLegacyPrivateProfileRowSubtitle.
+  ///
+  /// **'Review the private profile choice you made earlier on this device.'**
+  String get settingsLegacyPrivateProfileRowSubtitle;
+
+  /// No description provided for @settingsLegacyPrivateProfileNotice.
+  String get settingsLegacyPrivateProfileNotice;
+
+  /// No description provided for @settingsLegacyPrivateProfileMakePrivateButton.
+  String get settingsLegacyPrivateProfileMakePrivateButton;
+
+  /// No description provided for @settingsLegacyPrivateProfileKeepPublicButton.
+  String get settingsLegacyPrivateProfileKeepPublicButton;
+
+  /// No description provided for @settingsPreferenceSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving your change…'**
+  String get settingsPreferenceSaving;
+
+  /// No description provided for @settingsPreferenceUpdatedToast.
+  ///
+  /// In en, this message translates to:
+  /// **'Setting updated.'**
+  String get settingsPreferenceUpdatedToast;
+
+  /// No description provided for @settingsPreferenceUpdateFailedToast.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save this setting. Try again.'**
+  String get settingsPreferenceUpdateFailedToast;
+
+  /// No description provided for @settingsAppResetSessionPendingToast.
+  ///
+  /// In en, this message translates to:
+  /// **'App data was reset on this device. Browser sign-out is still pending.'**
+  String get settingsAppResetSessionPendingToast;
+
+  /// No description provided for @settingsRequestDeletionButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Request account deletion'**
+  String get settingsRequestDeletionButton;
+
+  /// No description provided for @settingsOpenWalletBackupProtectionButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Open wallet backup protection'**
+  String get settingsOpenWalletBackupProtectionButton;
 
   /// No description provided for @settingsPushNotificationsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Push notifications'**
+  /// **'Device notifications'**
   String get settingsPushNotificationsTitle;
 
   /// No description provided for @settingsPushNotificationsSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Get notifications on your device'**
+  /// **'Turning on requests permission and refreshes notifications on this device. Turning off clears scheduled alerts here; it does not change remote subscriptions or system permission.'**
   String get settingsPushNotificationsSubtitle;
-
-  /// No description provided for @settingsMarketingEmailsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Marketing emails'**
-  String get settingsMarketingEmailsTitle;
-
-  /// No description provided for @settingsMarketingEmailsSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Receive promotional content'**
-  String get settingsMarketingEmailsSubtitle;
 
   /// No description provided for @settingsEmailPreferencesSectionTitle.
   ///
   /// In en, this message translates to:
   /// **'Email preferences'**
   String get settingsEmailPreferencesSectionTitle;
+
+  /// No description provided for @settingsEmailPreferencesLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Your email settings could not be loaded.'**
+  String get settingsEmailPreferencesLoadFailed;
 
   /// No description provided for @settingsEmailPreferencesTransactionalNote.
   ///
@@ -7222,12 +6960,6 @@ abstract class AppLocalizations {
   /// **'Push and in-app alerts on this device'**
   String get settingsAppNotificationsSectionSubtitle;
 
-  /// No description provided for @settingsEmailPreferencesUpdateFailedToast.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not update email preferences. Please try again.'**
-  String get settingsEmailPreferencesUpdateFailedToast;
-
   /// No description provided for @settingsInAppNotificationsMasterTitle.
   ///
   /// In en, this message translates to:
@@ -7324,18 +7056,6 @@ abstract class AppLocalizations {
   /// **'In-app notifications for promotion outcomes and upcoming campaign milestones.'**
   String get settingsInAppNotificationsPromotionSubtitle;
 
-  /// No description provided for @settingsPublicProfileTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Public profile'**
-  String get settingsPublicProfileTitle;
-
-  /// No description provided for @settingsPublicProfileSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Allow others to find your profile'**
-  String get settingsPublicProfileSubtitle;
-
   /// No description provided for @settingsProfilePrivacySectionTitle.
   ///
   /// In en, this message translates to:
@@ -7401,24 +7121,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Receive direct messages from others'**
   String get settingsAllowMessagesSubtitle;
-
-  /// No description provided for @settingsDeactivateAccountTileTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Deactivate account'**
-  String get settingsDeactivateAccountTileTitle;
-
-  /// No description provided for @settingsDeactivateAccountTileSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Temporarily disable your account'**
-  String get settingsDeactivateAccountTileSubtitle;
-
-  /// No description provided for @settingsAccountSettingsUpdatedToast.
-  ///
-  /// In en, this message translates to:
-  /// **'Account settings updated'**
-  String get settingsAccountSettingsUpdatedToast;
 
   /// No description provided for @commonStepOfTotal.
   ///
@@ -14205,7 +13907,10 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{token} · {amount} · {date}'**
   String receiveTokenSidebarTransferSubtitle(
-      Object token, Object amount, Object date);
+    Object token,
+    Object amount,
+    Object date,
+  );
 
   /// No description provided for @sendTokenTitle.
   ///
@@ -14302,7 +14007,10 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{token} · {amount} · {date}'**
   String sendTokenSidebarRecipientSubtitle(
-      Object token, Object amount, Object date);
+    Object token,
+    Object amount,
+    Object date,
+  );
 
   /// No description provided for @sendTokenSidebarSummaryTitle.
   ///
@@ -14477,7 +14185,10 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{amount} {token} submitted. Tx: {signature}'**
   String sendTokenSendSuccessWithSignatureToast(
-      Object amount, Object token, Object signature);
+    Object amount,
+    Object token,
+    Object signature,
+  );
 
   /// No description provided for @sendTokenSendFailedToast.
   ///
@@ -17460,7 +17171,9 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open details for {title}, token {tokenId}'**
   String marketplaceOpenCollectibleDetailsSemantic(
-      Object title, Object tokenId);
+    Object title,
+    Object tokenId,
+  );
 
   /// No description provided for @marketplaceShareTooltip.
   ///
@@ -18073,7 +17786,9 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Are you sure you want to delegate your {votingPower} voting power to {delegateName}?'**
   String daoDelegateVotingPowerDialogBody(
-      Object votingPower, Object delegateName);
+    Object votingPower,
+    Object delegateName,
+  );
 
   /// No description provided for @daoDelegationBenefitsTitle.
   ///
@@ -22046,7 +21761,10 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{lastActivity}. {prfLabel}. {recoveryMaterial}.'**
   String securityHubPasskeyStatusSummary(
-      Object lastActivity, Object prfLabel, Object recoveryMaterial);
+    Object lastActivity,
+    Object prfLabel,
+    Object recoveryMaterial,
+  );
 
   /// No description provided for @securityHubPasskeyCounts.
   ///
@@ -22515,7 +22233,10 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Swap submitted: {fromToken} ? {toToken}. Tx: {signature}'**
   String walletSwapSubmittedToastWithSignature(
-      Object fromToken, Object toToken, Object signature);
+    Object fromToken,
+    Object toToken,
+    Object signature,
+  );
 
   /// No description provided for @walletTransactionConfirmationsLabel.
   ///
@@ -24040,6 +23761,9 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Profile updated successfully!'**
   String get profileEditProfileUpdatedToast;
+
+  /// No description provided for @profileEditPrivacySaveFailedToast.
+  String get profileEditPrivacySaveFailedToast;
 
   /// No description provided for @profileEditErrorToast.
   ///
@@ -26218,7 +25942,9 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Activity was recorded on {activeBuckets} of {totalBuckets} buckets.'**
   String analyticsRecommendationConsistencyDescription(
-      Object activeBuckets, Object totalBuckets);
+    Object activeBuckets,
+    Object totalBuckets,
+  );
 
   /// No description provided for @analyticsRecommendationReverseDecline.
   ///
@@ -26543,7 +26269,9 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{totalVotes} votes · {supportPct}% support'**
   String daoProposalVotesSupportSummaryLabel(
-      Object totalVotes, Object supportPct);
+    Object totalVotes,
+    Object supportPct,
+  );
 
   /// No description provided for @commonSearchHint.
   ///
@@ -28968,7 +28696,10 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{activeBuckets} of {totalBuckets} intervals recorded {metric}.'**
   String analyticsInsightActivePatternDescription(
-      Object activeBuckets, Object totalBuckets, Object metric);
+    Object activeBuckets,
+    Object totalBuckets,
+    Object metric,
+  );
 
   /// No description provided for @analyticsInsightPeakTitle.
   ///
@@ -32005,7 +31736,11 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{source}: {amount} {currency}. {state}'**
   String marketplaceListingValueSemantic(
-      String source, String amount, String currency, String state);
+    String source,
+    String amount,
+    String currency,
+    String state,
+  );
 
   /// No description provided for @promotionBuilderSwitchNetwork.
   ///
@@ -35456,7 +35191,9 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The review covers both variants: full quality ({fullSize}) and lightweight preview ({lightweightSize}).'**
   String spatialReviewVariantsConfirmed(
-      String fullSize, String lightweightSize);
+    String fullSize,
+    String lightweightSize,
+  );
 
   /// No description provided for @spatialPilotNodeExplanation.
   ///
@@ -35703,7 +35440,10 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{buyerName} offered {amount} SOL for “{artworkTitle}”.'**
   String pushTradeOfferReceivedBody(
-      Object buyerName, Object amount, Object artworkTitle);
+    Object buyerName,
+    Object amount,
+    Object artworkTitle,
+  );
 
   /// No description provided for @pushAchievementUnlockedTitle.
   ///
@@ -35716,7 +35456,10 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{title}: {description} (+{rewardTokens} KUB8)'**
   String pushAchievementUnlockedBody(
-      Object title, Object description, Object rewardTokens);
+    Object title,
+    Object description,
+    Object rewardTokens,
+  );
 
   /// No description provided for @pushCollectionAddedTitle.
   ///
@@ -35795,14 +35538,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{collaboratorName} invited you to work on “{projectTitle}”.'**
   String pushCollaborationInvitedBody(
-      Object collaboratorName, Object projectTitle);
+    Object collaboratorName,
+    Object projectTitle,
+  );
 
   /// No description provided for @pushCollaborationContributionBody.
   ///
   /// In en, this message translates to:
   /// **'{collaboratorName} contributed to “{projectTitle}”.'**
   String pushCollaborationContributionBody(
-      Object collaboratorName, Object projectTitle);
+    Object collaboratorName,
+    Object projectTitle,
+  );
 
   /// No description provided for @pushCollaborationCompletedBody.
   ///
@@ -35827,7 +35574,9 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{inviterName} invited you to help manage “{entityTitle}” (exhibition).'**
   String pushCollabInviteNamedExhibitionBody(
-      Object inviterName, Object entityTitle);
+    Object inviterName,
+    Object entityTitle,
+  );
 
   /// No description provided for @pushCollabInviteNamedItemBody.
   ///
@@ -36595,8 +36344,9 @@ AppLocalizations lookupAppLocalizations(Locale locale) {
   }
 
   throw FlutterError(
-      'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
-      'an issue with the localizations generation tool. Please file an issue '
-      'on GitHub with a reproducible sample app and the gen-l10n configuration '
-      'that was used.');
+    'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
+    'an issue with the localizations generation tool. Please file an issue '
+    'on GitHub with a reproducible sample app and the gen-l10n configuration '
+    'that was used.',
+  );
 }

@@ -23,18 +23,14 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
     final shellScope = DesktopShellScope.of(context);
     if (shellScope != null) {
       shellScope.pushScreen(
-        WalletBackupProtectionScreen(
-          onBackupStateChanged: _loadSettings,
-        ),
+        WalletBackupProtectionScreen(onBackupStateChanged: _loadSettings),
       );
       return;
     }
 
     await Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => const WalletBackupProtectionScreen(),
-      ),
+      MaterialPageRoute(builder: (_) => const WalletBackupProtectionScreen()),
     );
     if (!mounted) return;
     await _loadSettings();
@@ -45,8 +41,10 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
   /// superseded resolve is ignored. [force] re-resolves regardless.
   void _syncWalletBackupStatus({bool force = false}) {
     final walletProvider = Provider.of<WalletProvider>(context, listen: false);
-    final isSignedIn =
-        Provider.of<ProfileProvider>(context, listen: false).isSignedIn;
+    final isSignedIn = Provider.of<ProfileProvider>(
+      context,
+      listen: false,
+    ).isSignedIn;
     final inputs = WalletBackupStatusInputs.of(
       walletProvider,
       profileSignedIn: isSignedIn,
@@ -54,7 +52,8 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
     if (!force && !_walletBackupTracker.needsResolve(inputs)) return;
     final token = _walletBackupTracker.begin(inputs);
     _applyState(
-        () => _walletBackupStatus = const WalletBackupStatusSnapshot.pending());
+      () => _walletBackupStatus = const WalletBackupStatusSnapshot.pending(),
+    );
     WalletBackupStatusResolver.resolve(
       walletProvider: walletProvider,
       isSignedIn: isSignedIn,
@@ -68,41 +67,41 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
   Future<void> _loadSettings() async {
     final walletProvider = Provider.of<WalletProvider>(context, listen: false);
     _syncWalletBackupStatus(force: true);
-    final settings = await SettingsService.loadSettings();
+    final legacyChoiceResolvedFor =
+        await SettingsService.legacyPrivateProfileResolvedAccounts();
+    if (!mounted) return;
+    _applyState(
+      () => _legacyPrivateChoiceResolvedFor = legacyChoiceResolvedFor,
+    );
     final hasPin = await walletProvider.hasPin();
     final biometricsSupported = await walletProvider.canUseBiometrics();
     final secureAccountStatus = await _loadSecureAccountStatus();
+    // The account checks above may outlive a settings change. Read the
+    // persisted values immediately before applying this initial snapshot.
+    final settings = await SettingsService.loadSettings();
     if (!mounted) return;
 
     _applyState(() {
-      _profileVisibility = settings.profileVisibility;
-      _showAchievements = settings.showAchievements;
-      _showFriends = settings.showFriends;
-      _allowMessages = settings.allowMessages;
-
-      _dataCollection = settings.dataCollection;
-      _personalizedAds = settings.personalizedAds;
-      _locationTracking = settings.locationTracking;
-
       _autoLockTime = settings.autoLockTime;
       _requirePin = settings.requirePin;
       _biometricAuth = settings.biometricAuth && hasPin && biometricsSupported;
       _biometricsDeclined = settings.biometricsDeclined;
       _useBiometricsOnUnlock = settings.useBiometricsOnUnlock;
-      _privacyMode = settings.privacyMode;
       _hasPin = hasPin;
       _biometricsSupported = biometricsSupported;
 
-      _emailNotifications = settings.emailNotifications;
       _pushNotifications = settings.pushNotifications;
       _marketingEmails = settings.marketingEmails;
-      _publicProfile = settings.publicProfile;
+      _legacyPrivateChoiceResolvedFor = legacyChoiceResolvedFor;
 
       _skipOnboardingForReturningUsers = settings.skipOnboarding;
 
       _autoBackup = settings.autoBackup;
       _secureAccountHasEmail = secureAccountStatus['hasEmail'] == true;
       _secureAccountHasPassword = secureAccountStatus['hasPassword'] == true;
+      _secureAccountEmail = secureAccountStatus['hasEmail'] == true
+          ? secureAccountStatus['email']?.toString()
+          : null;
     });
   }
 
@@ -123,6 +122,8 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
         _applyState(() {
           _secureAccountHasEmail = status['hasEmail'] == true;
           _secureAccountHasPassword = status['hasPassword'] == true;
+          _secureAccountEmail =
+              status['hasEmail'] == true ? status['email']?.toString() : null;
         });
       }
       return status;
@@ -132,6 +133,8 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
         _applyState(() {
           _secureAccountHasEmail = status['hasEmail'] == true;
           _secureAccountHasPassword = status['hasPassword'] == true;
+          _secureAccountEmail =
+              status['hasEmail'] == true ? status['email']?.toString() : null;
         });
       }
       return status;
@@ -149,11 +152,7 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
   SettingsState _buildSettingsState() {
     return SettingsState(
       pushNotifications: _pushNotifications,
-      emailNotifications: _emailNotifications,
       marketingEmails: _marketingEmails,
-      dataCollection: _dataCollection,
-      personalizedAds: _personalizedAds,
-      locationTracking: _locationTracking,
       autoLockTime: _autoLockTime,
       autoLockSeconds:
           SettingsService.tryAutoLockSecondsForLabel(_autoLockTime) ??
@@ -162,41 +161,53 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
       biometricAuth: _biometricAuth,
       biometricsDeclined: _biometricsDeclined,
       useBiometricsOnUnlock: _useBiometricsOnUnlock,
-      privacyMode: _privacyMode,
       skipOnboarding: _skipOnboardingForReturningUsers,
       autoBackup: _autoBackup,
-      profileVisibility: _profileVisibility,
-      showAchievements: _showAchievements,
-      showFriends: _showFriends,
-      allowMessages: _allowMessages,
-      publicProfile: _publicProfile,
     );
   }
 
   List<_SettingsItem> _settingsItems(AppLocalizations l10n) => [
         if (AppConfig.allowsDestination('wallet'))
-          _SettingsItem(l10n.settingsWalletSectionTitle,
-              Icons.account_balance_wallet_outlined, 0),
+          _SettingsItem(
+            l10n.settingsWalletSectionTitle,
+            Icons.account_balance_wallet_outlined,
+            0,
+          ),
         if (!AppConfig.allowsDestination('wallet') &&
             AppConfig.isFeatureEnabled('availabilityNodes'))
           _SettingsItem(l10n.availabilityNodeNavTitle, Icons.dns_outlined, 10),
         _SettingsItem(
-            l10n.settingsAppearanceSectionTitle, Icons.palette_outlined, 1),
-        _SettingsItem(l10n.permissionsNotificationsTitle,
-            Icons.notifications_outlined, 2),
+          l10n.settingsAppearanceSectionTitle,
+          Icons.palette_outlined,
+          1,
+        ),
+        _SettingsItem(
+          l10n.permissionsNotificationsTitle,
+          Icons.notifications_outlined,
+          2,
+        ),
         _SettingsItem(
             l10n.settingsSecuritySettingsTileTitle, Icons.security, 3),
         _SettingsItem(
             l10n.settingsPrivacySettingsTileTitle, Icons.lock_outline, 4),
         _SettingsItem(
-            l10n.userProfileAchievementsTitle, Icons.emoji_events_outlined, 5),
+          l10n.userProfileAchievementsTitle,
+          Icons.emoji_events_outlined,
+          5,
+        ),
         if (SettingsDevControls.visible)
-          _SettingsItem(l10n.settingsPlatformFeaturesSectionTitle,
-              Icons.phone_android_outlined, 6),
+          _SettingsItem(
+            l10n.settingsPlatformFeaturesSectionTitle,
+            Icons.phone_android_outlined,
+            6,
+          ),
         _SettingsItem(l10n.settingsSupportDialogTitle, Icons.help_outline, 7),
         _SettingsItem(l10n.settingsAboutSectionTitle, Icons.info_outline, 8),
         _SettingsItem(
-            l10n.settingsDangerZoneSectionTitle, Icons.warning_outlined, 9),
+          l10n.settingsDangerZoneSectionTitle,
+          Icons.warning_outlined,
+          9,
+        ),
       ];
 
   Widget _buildSettingsBackButton(AppLocalizations l10n) => IconButton(
@@ -230,8 +241,9 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
         ],
 
         // Settings items
-        ..._settingsItems(l10n)
-            .map((item) => _buildSettingsSidebarItem(item, themeProvider)),
+        ..._settingsItems(
+          l10n,
+        ).map((item) => _buildSettingsSidebarItem(item, themeProvider)),
 
         const SizedBox(height: KubusSpacing.xl),
         const Divider(),
@@ -292,22 +304,26 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
                 if (index == logoutIndex) {
                   unawaited(_handleLogout());
                 } else {
-                  _applyState(() => _selectedSettingsIndex = index);
+                  _selectSettingsPage(index);
                 }
               },
               itemBuilder: (context) => [
                 for (final item in items)
                   PopupMenuItem(
-                      value: item.index,
-                      child: KubusFamilyBrandText(item.title,
-                          semanticsLabel: item.title)),
+                    value: item.index,
+                    child: KubusFamilyBrandText(
+                      item.title,
+                      semanticsLabel: item.title,
+                    ),
+                  ),
                 const PopupMenuDivider(),
                 PopupMenuItem(
                   value: logoutIndex,
                   child: Text(
                     l10n.settingsLogoutButton,
-                    style:
-                        TextStyle(color: Theme.of(context).colorScheme.error),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
                   ),
                 ),
               ],
@@ -316,8 +332,11 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
                 child: Row(
                   children: [
                     Expanded(
-                        child: KubusFamilyBrandText(selected.title,
-                            semanticsLabel: selected.title)),
+                      child: KubusFamilyBrandText(
+                        selected.title,
+                        semanticsLabel: selected.title,
+                      ),
+                    ),
                     const Icon(Icons.arrow_drop_down),
                   ],
                 ),
@@ -333,7 +352,9 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
   /// a restrained teal wash and a weight change. Only the Danger Zone keeps
   /// the destructive red, because that is what it is.
   Widget _buildSettingsSidebarItem(
-      _SettingsItem item, ThemeProvider themeProvider) {
+    _SettingsItem item,
+    ThemeProvider themeProvider,
+  ) {
     final isSelected = _selectedSettingsIndex == item.index;
     final roles = KubusColorRoles.of(context);
     final isDanger = item.index == 9;
@@ -346,7 +367,7 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
         color: Colors.transparent,
         child: InkWell(
           onTap: () {
-            _applyState(() => _selectedSettingsIndex = item.index);
+            _selectSettingsPage(item.index);
           },
           borderRadius: radius,
           hoverColor: roles.active.withValues(alpha: 0.06),
@@ -407,14 +428,10 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
       slivers: [
         if (!isLarge) SliverToBoxAdapter(child: _buildCompactSettingsMenu()),
         // Header
-        SliverToBoxAdapter(
-          child: _buildHeader(themeProvider),
-        ),
+        SliverToBoxAdapter(child: _buildHeader(themeProvider)),
 
         // Content based on selected setting
-        SliverFillRemaining(
-          child: _buildSelectedContent(themeProvider),
-        ),
+        SliverFillRemaining(child: _buildSelectedContent(themeProvider)),
       ],
     );
   }
@@ -521,16 +538,20 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
                             const SizedBox(height: KubusSpacing.md),
                             Row(
                               children: [
-                                _buildProfileStat(l10n.userProfileArtworksTitle,
-                                    displayCount(artworks)),
+                                _buildProfileStat(
+                                  l10n.userProfileArtworksTitle,
+                                  displayCount(artworks),
+                                ),
                                 const SizedBox(width: KubusSpacing.xl),
                                 _buildProfileStat(
-                                    l10n.userProfileFollowersStatLabel,
-                                    displayCount(followers)),
+                                  l10n.userProfileFollowersStatLabel,
+                                  displayCount(followers),
+                                ),
                                 const SizedBox(width: KubusSpacing.xl),
                                 _buildProfileStat(
-                                    l10n.userProfileFollowingStatLabel,
-                                    displayCount(following)),
+                                  l10n.userProfileFollowingStatLabel,
+                                  displayCount(following),
+                                ),
                               ],
                             ),
                           ],
@@ -554,9 +575,7 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
       children: [
         Text(
           value,
-          style: KubusTextStyles.statValue.copyWith(
-            color: roles.foreground,
-          ),
+          style: KubusTextStyles.statValue.copyWith(color: roles.foreground),
         ),
         const SizedBox(height: KubusSpacing.xs),
         Text(
@@ -605,6 +624,19 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
         );
       default:
         return _buildAppearanceSettings(themeProvider);
+    }
+  }
+
+  void _selectSettingsPage(int index) {
+    final previousIndex = _selectedSettingsIndex;
+    _applyState(() => _selectedSettingsIndex = index);
+    if (index == 2 && previousIndex != 2) {
+      final emailPreferences = context.read<EmailPreferencesProvider>();
+      if (emailPreferences.canManage &&
+          !emailPreferences.initialized &&
+          !emailPreferences.isLoading) {
+        unawaited(emailPreferences.initialize());
+      }
     }
   }
 
@@ -664,8 +696,9 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
                   _availabilityNodeNavTitle(context),
                   _availabilityNodeNavSubtitle(context),
                   Icons.dns_outlined,
-                  onTap: () => Navigator.of(context)
-                      .pushNamed('/wallet/availability-node'),
+                  onTap: () => Navigator.of(
+                    context,
+                  ).pushNamed('/wallet/availability-node'),
                 ),
               ],
               const SizedBox(height: KubusSpacing.sm),
@@ -729,8 +762,10 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
         ),
         title: Row(
           children: [
-            Icon(Icons.warning_amber,
-                color: Theme.of(context).colorScheme.error),
+            Icon(
+              Icons.warning_amber,
+              color: Theme.of(context).colorScheme.error,
+            ),
             const SizedBox(width: KubusSpacing.sm),
             Text(
               l10n.settingsSecurityWarningTitle,
@@ -747,20 +782,18 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
             Text(
               l10n.settingsExportRecoveryPhraseDialogBody,
               style: KubusTextStyles.detailBody.copyWith(
-                color: Theme.of(context)
-                    .colorScheme
-                    .onSurface
-                    .withValues(alpha: 0.8),
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: 0.8),
               ),
             ),
             const SizedBox(height: KubusSpacing.sm),
             Text(
               l10n.settingsSecurityWarningBullets,
               style: KubusTextStyles.detailCaption.copyWith(
-                color: Theme.of(context)
-                    .colorScheme
-                    .onSurface
-                    .withValues(alpha: 0.6),
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: 0.6),
               ),
             ),
           ],
@@ -776,12 +809,13 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
               unawaited(_openWalletBackupProtection());
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor:
-                  Provider.of<ThemeProvider>(context, listen: false)
-                      .accentColor,
+              backgroundColor: Provider.of<ThemeProvider>(
+                context,
+                listen: false,
+              ).accentColor,
               foregroundColor: Colors.white,
             ),
-            child: Text(l10n.commonContinue),
+            child: Text(l10n.settingsOpenWalletBackupProtectionButton),
           ),
         ],
       ),
@@ -791,50 +825,111 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
   void _showDisconnectConfirmation() {
     final l10n = AppLocalizations.of(context)!;
     final errorColor = Theme.of(context).colorScheme.error;
+    var isDisconnecting = false;
+    Route<dynamic>? dialogRoute;
+    NavigatorState? dialogNavigator;
+
+    void closeDialog() {
+      final route = dialogRoute;
+      final navigator = dialogNavigator;
+      if (route != null && route.isActive && navigator != null) {
+        navigator.removeRoute(route);
+      }
+    }
+
     showKubusDialog(
       context: context,
-      builder: (context) => KubusAlertDialog(
-        size: KubusDialogSize.compact,
-        backgroundColor: Theme.of(context).colorScheme.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(KubusRadius.xl),
-        ),
-        title: Text(
-          l10n.desktopSettingsDisconnectWalletDialogTitle,
-          style: KubusTextStyles.sheetTitle,
-        ),
-        content: Text(
-          l10n.desktopSettingsDisconnectWalletDialogBody,
-          style: KubusTextStyles.detailBody.copyWith(
-            color:
-                Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.8),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(l10n.commonCancel),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.pop(context);
-              unawaited(
-                Provider.of<WalletProvider>(context, listen: false)
-                    .disconnectWallet(),
-              );
-              ScaffoldMessenger.of(context).showKubusSnackBar(
-                SnackBar(
-                    content: Text(l10n.desktopSettingsWalletDisconnectedToast)),
-              );
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: errorColor,
-              foregroundColor: Colors.white,
+      builder: (dialogContext) {
+        dialogRoute = ModalRoute.of(dialogContext);
+        dialogNavigator = Navigator.of(dialogContext);
+        return StatefulBuilder(
+          builder: (dialogContext, setDialogState) => PopScope(
+            canPop: !isDisconnecting,
+            child: KubusAlertDialog(
+              size: KubusDialogSize.compact,
+              backgroundColor: Theme.of(dialogContext).colorScheme.surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(KubusRadius.xl),
+              ),
+              title: Text(
+                l10n.desktopSettingsDisconnectWalletDialogTitle,
+                style: KubusTextStyles.sheetTitle,
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    l10n.desktopSettingsDisconnectWalletDialogBody,
+                    style: KubusTextStyles.detailBody.copyWith(
+                      color: Theme.of(dialogContext)
+                          .colorScheme
+                          .onSurface
+                          .withValues(alpha: 0.8),
+                    ),
+                  ),
+                  if (isDisconnecting) ...[
+                    const SizedBox(height: KubusSpacing.md),
+                    Semantics(
+                      liveRegion: true,
+                      label: l10n.settingsPreferenceSaving,
+                      child: const InlineLoading(
+                        height: 2,
+                        borderRadius: BorderRadius.all(Radius.circular(2)),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isDisconnecting
+                      ? null
+                      : () => Navigator.pop(dialogContext),
+                  child: Text(l10n.commonCancel),
+                ),
+                ElevatedButton(
+                  onPressed: isDisconnecting
+                      ? null
+                      : () async {
+                          setDialogState(() => isDisconnecting = true);
+                          final messenger = ScaffoldMessenger.of(context);
+                          final walletProvider = Provider.of<WalletProvider>(
+                            context,
+                            listen: false,
+                          );
+                          try {
+                            await walletProvider.disconnectWallet();
+                            if (!mounted || !dialogContext.mounted) return;
+                            closeDialog();
+                            messenger.showKubusSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  l10n.desktopSettingsWalletDisconnectedToast,
+                                ),
+                              ),
+                            );
+                          } catch (_) {
+                            if (!mounted || !dialogContext.mounted) return;
+                            closeDialog();
+                            messenger.showKubusSnackBar(
+                              SnackBar(
+                                content: Text(l10n.commonActionFailedToast),
+                                backgroundColor: errorColor,
+                              ),
+                            );
+                          }
+                        },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: errorColor,
+                    foregroundColor: Colors.white,
+                  ),
+                  child: Text(l10n.desktopSettingsDisconnectButton),
+                ),
+              ],
             ),
-            child: Text(l10n.desktopSettingsDisconnectButton),
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -877,27 +972,26 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
             KubusFamilyBrandText(
               l10n.settingsCopyright(DateTime.now().year),
               style: KubusTextStyles.sectionSubtitle.copyWith(
-                color: Theme.of(context)
-                    .colorScheme
-                    .onSurface
-                    .withValues(alpha: 0.7),
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: 0.7),
               ),
             ),
             Text(
               l10n.settingsAllRightsReserved,
               style: KubusTextStyles.sectionSubtitle.copyWith(
-                color: Theme.of(context)
-                    .colorScheme
-                    .onSurface
-                    .withValues(alpha: 0.7),
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: 0.7),
               ),
             ),
           ],
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(l10n.commonClose)),
+            onPressed: () => Navigator.pop(context),
+            child: Text(l10n.commonClose),
+          ),
         ],
       ),
     );
@@ -919,14 +1013,17 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
           child: Text(
             l10n.settingsTermsDialogBody,
             style: KubusTextStyles.detailBody.copyWith(
-                height: 1.5, color: Theme.of(context).colorScheme.onSurface),
+              height: 1.5,
+              color: Theme.of(context).colorScheme.onSurface,
+            ),
           ),
         ),
         actions: [
           const LegalDocumentLinkAction(document: LegalDocument.termsOfUse),
           TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(l10n.commonClose)),
+            onPressed: () => Navigator.pop(context),
+            child: Text(l10n.commonClose),
+          ),
         ],
       ),
     );
@@ -948,23 +1045,26 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
           child: Text(
             l10n.settingsPrivacyPolicyDialogBody,
             style: KubusTextStyles.detailBody.copyWith(
-                height: 1.5, color: Theme.of(context).colorScheme.onSurface),
+              height: 1.5,
+              color: Theme.of(context).colorScheme.onSurface,
+            ),
           ),
         ),
         actions: [
           const LegalDocumentLinkAction(document: LegalDocument.privacyPolicy),
           TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(l10n.commonClose)),
+            onPressed: () => Navigator.pop(context),
+            child: Text(l10n.commonClose),
+          ),
         ],
       ),
     );
   }
 
   void _showSupportDialog() {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const SupportCenterScreen()),
-    );
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const SupportCenterScreen()));
   }
 
   void _showLicensesDialog() {
@@ -976,178 +1076,143 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
     );
   }
 
-  void _showRateAppDialog() {
-    final l10n = AppLocalizations.of(context)!;
-    showKubusDialog(
-      context: context,
-      builder: (context) => KubusAlertDialog(
-        backgroundColor: Theme.of(context).colorScheme.surface,
-        title: Text(
-          l10n.settingsRateAppDialogTitle,
-          style: KubusTextStyles.sheetTitle.copyWith(
-            color: Theme.of(context).colorScheme.onSurface,
-          ),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              l10n.settingsRateAppDialogBodyTitle,
-              style: KubusTextStyles.sectionTitle.copyWith(
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              l10n.settingsRateAppDialogBodySubtitle,
-              style: KubusTextStyles.detailBody.copyWith(
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(l10n.settingsMaybeLaterButton)),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.primary,
-                foregroundColor: Theme.of(context).colorScheme.onPrimary),
-            onPressed: () {
-              Navigator.pop(context);
-              ScaffoldMessenger.of(context).showKubusSnackBar(
-                  SnackBar(content: Text(l10n.settingsOpeningAppStoreToast)));
-            },
-            child: Text(l10n.settingsRateNowButton),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showChangePasswordDialog() {
-    final l10n = AppLocalizations.of(context)!;
-    showKubusDialog(
-      context: context,
-      builder: (dialogContext) => KubusAlertDialog(
-        backgroundColor: Theme.of(dialogContext).colorScheme.surface,
-        title: Text(
-          l10n.settingsChangePasswordDialogTitle,
-          style: KubusTextStyles.sheetTitle.copyWith(
-            color: Theme.of(dialogContext).colorScheme.onSurface,
-          ),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              obscureText: true,
-              decoration: InputDecoration(
-                labelText: l10n.settingsCurrentPasswordLabel,
-                border: OutlineInputBorder(),
-              ),
-            ),
-            SizedBox(height: 16),
-            TextField(
-              obscureText: true,
-              decoration: InputDecoration(
-                labelText: l10n.settingsNewPasswordLabel,
-                border: OutlineInputBorder(),
-              ),
-            ),
-            SizedBox(height: 16),
-            TextField(
-              obscureText: true,
-              decoration: InputDecoration(
-                labelText: l10n.settingsConfirmNewPasswordLabel,
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: Text(
-              l10n.commonCancel,
-              style: KubusTextStyles.navLabel.copyWith(
-                color: Theme.of(dialogContext).colorScheme.outline,
-              ),
-            ),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColorUtils.indigoAccent,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () {
-              Navigator.pop(dialogContext);
-              ScaffoldMessenger.of(context).showKubusSnackBar(
-                SnackBar(content: Text(l10n.settingsPasswordUpdatedToast)),
-              );
-            },
-            child: Text(l10n.settingsUpdateButton),
-          ),
-        ],
-      ),
-    );
+  void _openPasswordResetFlow() {
+    final shellScope = DesktopShellScope.of(context);
+    final initialEmail =
+        _secureAccountEmail ?? context.read<ProfileProvider>().accountEmail;
+    final screen = ForgotPasswordScreen(initialEmail: initialEmail);
+    if (shellScope != null) {
+      shellScope.pushScreen(screen);
+      return;
+    }
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
   }
 
   void _showResetDialog() {
     final l10n = AppLocalizations.of(context)!;
+    final errorColor = Theme.of(context).colorScheme.error;
+    var isResetting = false;
+    Route<dynamic>? dialogRoute;
+    NavigatorState? dialogNavigator;
+
+    void closeDialog() {
+      final route = dialogRoute;
+      final navigator = dialogNavigator;
+      if (route != null && route.isActive && navigator != null) {
+        navigator.removeRoute(route);
+      }
+    }
+
     showKubusDialog(
       context: context,
-      builder: (context) => KubusAlertDialog(
-        size: KubusDialogSize.compact,
-        backgroundColor: Theme.of(context).colorScheme.surface,
-        title: Text(
-          l10n.settingsResetAppDialogTitle,
-          style: KubusTextStyles.sheetTitle.copyWith(
-            color: Theme.of(context).colorScheme.onSurface,
-          ),
-        ),
-        content: Text(
-          l10n.settingsResetAppDialogBody,
-          style: KubusTextStyles.detailBody.copyWith(
-            color: Theme.of(context).colorScheme.onSurface,
-          ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(l10n.commonCancel)),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-              foregroundColor: Theme.of(context).colorScheme.onError,
+      builder: (dialogContext) {
+        dialogRoute = ModalRoute.of(dialogContext);
+        dialogNavigator = Navigator.of(dialogContext);
+        return StatefulBuilder(
+          builder: (dialogContext, setDialogState) => PopScope(
+            canPop: !isResetting,
+            child: KubusAlertDialog(
+              size: KubusDialogSize.compact,
+              backgroundColor: Theme.of(dialogContext).colorScheme.surface,
+              title: Text(
+                l10n.settingsResetAppDialogTitle,
+                style: KubusTextStyles.sheetTitle.copyWith(
+                  color: Theme.of(dialogContext).colorScheme.onSurface,
+                ),
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.settingsResetAppDialogBody,
+                    style: KubusTextStyles.detailBody.copyWith(
+                      color: Theme.of(dialogContext).colorScheme.onSurface,
+                    ),
+                  ),
+                  if (isResetting) ...[
+                    const SizedBox(height: KubusSpacing.md),
+                    Semantics(
+                      liveRegion: true,
+                      label: l10n.settingsPreferenceSaving,
+                      child: const InlineLoading(
+                        height: 2,
+                        borderRadius: BorderRadius.all(Radius.circular(2)),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed:
+                      isResetting ? null : () => Navigator.pop(dialogContext),
+                  child: Text(l10n.commonCancel),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: errorColor,
+                    foregroundColor:
+                        Theme.of(dialogContext).colorScheme.onError,
+                  ),
+                  onPressed: isResetting
+                      ? null
+                      : () async {
+                          setDialogState(() => isResetting = true);
+                          final messenger = ScaffoldMessenger.of(context);
+                          final walletProvider = Provider.of<WalletProvider>(
+                            context,
+                            listen: false,
+                          );
+                          final notificationProvider =
+                              Provider.of<NotificationProvider>(
+                            context,
+                            listen: false,
+                          );
+                          final profileProvider = Provider.of<ProfileProvider>(
+                            context,
+                            listen: false,
+                          );
+                          try {
+                            final browserSessionRevoked =
+                                await SettingsService.resetApp(
+                              walletProvider: walletProvider,
+                              backendApi: BackendApiService(),
+                              notificationProvider: notificationProvider,
+                              profileProvider: profileProvider,
+                            );
+                            if (!mounted || !dialogContext.mounted) return;
+                            closeDialog();
+                            _restartToOnboarding();
+                            messenger.showKubusSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  browserSessionRevoked
+                                      ? l10n.settingsAppResetSuccessToast
+                                      : l10n
+                                          .settingsAppResetSessionPendingToast,
+                                ),
+                                duration: const Duration(seconds: 3),
+                              ),
+                            );
+                          } catch (_) {
+                            if (!mounted || !dialogContext.mounted) return;
+                            closeDialog();
+                            messenger.showKubusSnackBar(
+                              SnackBar(
+                                content: Text(l10n.commonActionFailedToast),
+                                backgroundColor: errorColor,
+                              ),
+                            );
+                          }
+                        },
+                  child: Text(l10n.settingsResetButton),
+                ),
+              ],
             ),
-            onPressed: () async {
-              final navigator = Navigator.of(context);
-              final messenger = ScaffoldMessenger.of(context);
-              final walletProvider =
-                  Provider.of<WalletProvider>(context, listen: false);
-              final notificationProvider =
-                  Provider.of<NotificationProvider>(context, listen: false);
-              final profileProvider =
-                  Provider.of<ProfileProvider>(context, listen: false);
-              await SettingsService.resetApp(
-                walletProvider: walletProvider,
-                backendApi: BackendApiService(),
-                notificationProvider: notificationProvider,
-                profileProvider: profileProvider,
-              );
-              navigator.pop();
-              messenger.showKubusSnackBar(SnackBar(
-                  content: Text(l10n.settingsAppResetSuccessToast),
-                  duration: const Duration(seconds: 3)));
-              _restartToOnboarding();
-            },
-            child: Text(l10n.settingsResetButton),
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 

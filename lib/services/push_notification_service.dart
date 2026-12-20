@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart'
 import 'notification_direct_target.dart';
 import 'notification_helper.dart';
 import 'notification_show_helper.dart' as webshow;
+import 'device_notification_preference.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -35,6 +36,23 @@ class PushNotificationService {
 
   AppLocalizations get _l10n =>
       _languageCode == 'sl' ? AppLocalizationsSl() : AppLocalizationsEn();
+
+  Future<void> _showLocalNotification({
+    required int id,
+    String? title,
+    String? body,
+    NotificationDetails? notificationDetails,
+    String? payload,
+  }) async {
+    if (!await isDeviceNotificationEnabled()) return;
+    await _flutterLocalNotificationsPlugin.show(
+      id: id,
+      title: title,
+      body: body,
+      notificationDetails: notificationDetails,
+      payload: payload,
+    );
+  }
 
   /// Push copy follows the selected app language, which is bound centrally by
   /// RecentActivityProvider from LocaleProvider.
@@ -379,7 +397,7 @@ class PushNotificationService {
       'actionUrl': 'app://artwork/${marker.artworkId}',
     });
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: marker.id.hashCode,
       title: copy.title,
       body: copy.body,
@@ -453,7 +471,7 @@ class PushNotificationService {
       }
     }
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: postId.hashCode,
       title: copy.title,
       body: copy.body,
@@ -527,7 +545,7 @@ class PushNotificationService {
         presentSound: true,
       ),
     );
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: eventId.hashCode,
       title: title,
       body: preview,
@@ -603,7 +621,7 @@ class PushNotificationService {
       'actionUrl': 'app://artwork/$artworkId',
     });
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: artworkId.hashCode,
       title: copy.title,
       body: copy.body,
@@ -676,7 +694,7 @@ class PushNotificationService {
       'actionUrl': 'app://rewards',
     });
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: DateTime.now().millisecondsSinceEpoch,
       title: title,
       body: copy.body,
@@ -771,7 +789,7 @@ class PushNotificationService {
       if (localOnly) notificationDirectTargetKey: true,
     });
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: artworkId.hashCode + status.hashCode,
       title: copy.title,
       body: copy.body,
@@ -866,7 +884,7 @@ class PushNotificationService {
       if (localOnly) notificationDirectTargetKey: true,
     });
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: tradeId.hashCode,
       title: copy.title,
       body: copy.body,
@@ -934,7 +952,7 @@ class PushNotificationService {
       'actionUrl': 'app://achievement/$achievementId',
     });
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: achievementId.hashCode,
       title: copy.title,
       body: copy.body,
@@ -1010,7 +1028,7 @@ class PushNotificationService {
       }
     }
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: '$postId-$type-${DateTime.now().millisecondsSinceEpoch}'.hashCode,
       title: title,
       body: body,
@@ -1765,7 +1783,7 @@ class PushNotificationService {
       'actionUrl': 'app://user/$userId',
     });
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: userId.hashCode,
       title: copy.title,
       body: copy.body,
@@ -1840,7 +1858,7 @@ class PushNotificationService {
       'actionUrl': 'app://collections',
     });
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: DateTime.now().millisecondsSinceEpoch,
       title: copy.title,
       body: copy.body,
@@ -1897,7 +1915,7 @@ class PushNotificationService {
       if (actionUrl != null) 'actionUrl': actionUrl,
     });
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: DateTime.now().millisecondsSinceEpoch,
       title: title,
       body: message,
@@ -1993,7 +2011,7 @@ class PushNotificationService {
       'actionUrl': 'app://auction/$auctionId',
     };
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: auctionId.hashCode,
       title: copy.title,
       body: copy.body,
@@ -2083,7 +2101,7 @@ class PushNotificationService {
       'actionUrl': 'app://project/$projectId',
     };
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: projectId.hashCode,
       title: copy.title,
       body: copy.body,
@@ -2169,7 +2187,7 @@ class PushNotificationService {
       iOS: iosDetails,
     );
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: inviteId.hashCode,
       title: copy.title,
       body: copy.body,
@@ -2258,7 +2276,7 @@ class PushNotificationService {
       'actionUrl': 'app://ar_event/$eventId',
     };
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: eventId.hashCode,
       title: copy.title,
       body: copy.body,
@@ -2352,7 +2370,7 @@ class PushNotificationService {
       'actionUrl': 'app://challenge/$challengeId',
     };
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: challengeId.hashCode,
       title: copy.title,
       body: copy.body,
@@ -2443,7 +2461,7 @@ class PushNotificationService {
       'actionUrl': 'app://staking',
     };
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: DateTime.now().millisecondsSinceEpoch,
       title: copy.title,
       body: copy.body,

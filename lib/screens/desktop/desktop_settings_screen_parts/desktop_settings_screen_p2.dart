@@ -8,105 +8,6 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
     showAccountDataExportDialog(context);
   }
 
-  void _showClearCacheDialog() {
-    final l10n = AppLocalizations.of(context)!;
-    showKubusDialog(
-      context: context,
-      builder: (context) => KubusAlertDialog(
-        size: KubusDialogSize.compact,
-        backgroundColor: Theme.of(context).colorScheme.surface,
-        title: Text(
-          l10n.settingsClearCacheDialogTitle,
-          style: KubusTextStyles.sheetTitle.copyWith(
-            color: Theme.of(context).colorScheme.onSurface,
-          ),
-        ),
-        content: Text(
-          l10n.settingsClearCacheDialogBody,
-          style: KubusTextStyles.detailBody.copyWith(
-            color: Theme.of(context).colorScheme.onSurface,
-          ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(l10n.commonCancel)),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-                backgroundColor:
-                    Provider.of<ThemeProvider>(context, listen: false)
-                        .accentColor,
-                foregroundColor: Colors.white),
-            onPressed: () async {
-              final navigator = Navigator.of(context);
-              final messenger = ScaffoldMessenger.of(context);
-              await SettingsService.clearNonCriticalCaches();
-              if (!mounted) return;
-              navigator.pop();
-              messenger.showKubusSnackBar(
-                  SnackBar(content: Text(l10n.settingsCacheClearedToast)));
-            },
-            child: Text(l10n.settingsClearButton),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showResetPermissionFlagsDialog() {
-    final l10n = AppLocalizations.of(context)!;
-    final messenger = ScaffoldMessenger.of(context);
-    showKubusDialog(
-      context: context,
-      builder: (dialogContext) => KubusAlertDialog(
-        size: KubusDialogSize.compact,
-        backgroundColor: Theme.of(dialogContext).colorScheme.surface,
-        title: Text(
-          l10n.settingsResetPermissionFlagsDialogTitle,
-          style: KubusTextStyles.sheetTitle.copyWith(
-            fontWeight: FontWeight.bold,
-            color: Theme.of(dialogContext).colorScheme.onSurface,
-          ),
-        ),
-        content: Text(
-          l10n.settingsResetPermissionFlagsDialogBody,
-          style: KubusTextStyles.detailBody.copyWith(
-            color: Theme.of(dialogContext).colorScheme.onSurface,
-          ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: Text(l10n.commonCancel)),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor:
-                  Provider.of<ThemeProvider>(dialogContext, listen: false)
-                      .accentColor,
-              foregroundColor: Theme.of(dialogContext).colorScheme.onPrimary,
-            ),
-            onPressed: () async {
-              Navigator.pop(dialogContext);
-              await _resetPermissionFlags();
-              if (!mounted) return;
-              messenger.showKubusSnackBar(SnackBar(
-                  content: Text(l10n.settingsPermissionFlagsResetToast)));
-            },
-            child: Text(l10n.settingsResetButton),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _resetPermissionFlags() async {
-    try {
-      await SettingsService.resetPermissionFlags();
-    } catch (e) {
-      debugPrint('Failed to reset permission flags: $e');
-    }
-  }
-
   Widget _buildPlatformCapabilitiesSection() {
     final l10n = AppLocalizations.of(context)!;
     return Consumer<PlatformProvider>(
@@ -145,8 +46,9 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
                                 _getCapabilityDisplayName(l10n, capability),
                                 style: KubusTextStyles.sectionTitle.copyWith(
                                   fontSize: KubusHeaderMetrics.screenSubtitle,
-                                  color:
-                                      Theme.of(context).colorScheme.onSurface,
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurface,
                                 ),
                               ),
                               Text(
@@ -175,7 +77,9 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
   }
 
   String _getCapabilityDisplayName(
-      AppLocalizations l10n, PlatformCapability capability) {
+    AppLocalizations l10n,
+    PlatformCapability capability,
+  ) {
     switch (capability) {
       case PlatformCapability.camera:
         return l10n.settingsCapabilityCamera;
@@ -204,29 +108,63 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
 
   Future<void> _togglePushNotifications(bool value) async {
     final l10n = AppLocalizations.of(context)!;
-    final notificationProvider =
-        Provider.of<NotificationProvider>(context, listen: false);
-    if (value) {
-      final granted = await PushNotificationService().requestPermission();
-      if (!granted) {
-        if (mounted) {
-          _applyState(() => _pushNotifications = false);
-          ScaffoldMessenger.of(context).showKubusSnackBar(
-            SnackBar(
-                content: Text(l10n.settingsEnableNotificationsInSystemToast)),
-          );
+    if (_pushNotificationsUpdating) return;
+    final previous = _pushNotifications;
+    final notificationProvider = Provider.of<NotificationProvider>(
+      context,
+      listen: false,
+    );
+    _applyState(() {
+      _pushNotificationsUpdating = true;
+      _pushNotifications = value;
+    });
+    try {
+      if (value) {
+        final granted = await PushNotificationService().requestPermission();
+        if (!granted) {
+          await SettingsService.setPushNotificationsEnabled(false);
+          if (mounted) {
+            _applyState(() => _pushNotifications = false);
+            ScaffoldMessenger.of(context).showKubusSnackBar(
+              SnackBar(
+                content: Text(l10n.settingsEnableNotificationsInSystemToast),
+              ),
+            );
+          }
+          await _saveSettings();
+          return;
         }
-        await _saveSettings();
-        return;
+        await SettingsService.setPushNotificationsEnabled(true);
+        await notificationProvider.initialize(force: true);
+      } else {
+        await SettingsService.setPushNotificationsEnabled(false);
+        await PushNotificationService().cancelAllNotifications();
+        notificationProvider.reset();
       }
-      await notificationProvider.initialize(force: true);
-    } else {
-      await PushNotificationService().cancelAllNotifications();
-      notificationProvider.reset();
+      if (!mounted) return;
+      await _saveSettings();
+    } catch (_) {
+      if (mounted) {
+        _applyState(() => _pushNotifications = previous);
+        ScaffoldMessenger.of(context).showKubusSnackBar(
+          SnackBar(
+            content: Text(l10n.commonActionFailedToast),
+            backgroundColor: Theme.of(context).colorScheme.error,
+          ),
+        );
+      }
+      try {
+        await SettingsService.setPushNotificationsEnabled(previous);
+      } catch (_) {
+        // Not restored: the switch says what the alert gate will do.
+        final stored = await isDeviceNotificationEnabled();
+        if (mounted) _applyState(() => _pushNotifications = stored);
+      }
+    } finally {
+      if (mounted) {
+        _applyState(() => _pushNotificationsUpdating = false);
+      }
     }
-    if (!mounted) return;
-    _applyState(() => _pushNotifications = value);
-    await _saveSettings();
   }
 
   Future<void> _toggleBiometric(bool value) async {
@@ -256,7 +194,8 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
           );
         }
         await SettingsService.updateStoredSettings(
-            (current) => current.copyWith(biometricAuth: false));
+          (current) => current.copyWith(biometricAuth: false),
+        );
         await gate.reloadSettings();
         return;
       }
@@ -269,7 +208,8 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
           );
         }
         await SettingsService.updateStoredSettings(
-            (current) => current.copyWith(biometricAuth: false));
+          (current) => current.copyWith(biometricAuth: false),
+        );
         await gate.reloadSettings();
         return;
       }
@@ -284,7 +224,8 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
           );
         }
         await SettingsService.updateStoredSettings(
-            (current) => current.copyWith(biometricAuth: false));
+          (current) => current.copyWith(biometricAuth: false),
+        );
         await gate.reloadSettings();
         return;
       }
@@ -335,12 +276,14 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
         );
         _applyState(() => _requirePin = false);
         await SettingsService.updateStoredSettings(
-            (current) => current.copyWith(requirePin: false));
+          (current) => current.copyWith(requirePin: false),
+        );
         await gate.reloadSettings();
         return;
       }
       final stored = await SettingsService.updateStoredSettings(
-          (current) => current.copyWith(requirePin: true));
+        (current) => current.copyWith(requirePin: true),
+      );
       if (!mounted) return;
       if (!stored.requirePin) {
         ScaffoldMessenger.of(context).showKubusSnackBar(
@@ -363,7 +306,8 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
     }
 
     final stored = await SettingsService.updateStoredSettings(
-        (current) => current.copyWith(requirePin: false));
+      (current) => current.copyWith(requirePin: false),
+    );
     if (!mounted) return;
     if (stored.requirePin) {
       _applyState(() => _requirePin = true);
@@ -402,9 +346,7 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
               controller: pinController,
               obscureText: true,
               keyboardType: TextInputType.number,
-              decoration: InputDecoration(
-                labelText: l10n.commonPinLabel,
-              ),
+              decoration: InputDecoration(labelText: l10n.commonPinLabel),
             ),
             const SizedBox(height: 8),
             TextField(
@@ -442,7 +384,8 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
               }
               if (!result.isSuccess) {
                 messenger.showKubusSnackBar(
-                    SnackBar(content: Text(l10n.settingsPinClearFailedToast)));
+                  SnackBar(content: Text(l10n.settingsPinClearFailedToast)),
+                );
                 return;
               }
               _applyState(() {
@@ -453,7 +396,8 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
               });
               navigator.pop();
               messenger.showKubusSnackBar(
-                  SnackBar(content: Text(l10n.settingsPinClearedToast)));
+                SnackBar(content: Text(l10n.settingsPinClearedToast)),
+              );
             },
             child: Text(
               l10n.settingsClearPinButton,
@@ -464,7 +408,8 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-                backgroundColor: themeProvider.accentColor),
+              backgroundColor: themeProvider.accentColor,
+            ),
             onPressed: () async {
               final navigator = Navigator.of(context);
               final messenger = ScaffoldMessenger.of(context);
@@ -502,7 +447,8 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
               });
               navigator.pop();
               messenger.showKubusSnackBar(
-                  SnackBar(content: Text(l10n.settingsPinSetSuccessToast)));
+                SnackBar(content: Text(l10n.settingsPinSetSuccessToast)),
+              );
             },
             child: Text(
               l10n.commonSave,
@@ -521,69 +467,135 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
     final walletProvider = Provider.of<WalletProvider>(context, listen: false);
     // A walletless account has no wallet to disconnect; the copy must not say so.
     final hasWallet = walletProvider.hasWalletIdentity;
-    final confirmed = await showKubusDialog<bool>(
-      context: context,
-      builder: (dialogContext) => KubusAlertDialog(
-        size: KubusDialogSize.compact,
-        backgroundColor: Theme.of(dialogContext).colorScheme.surface,
-        title: Text(
-          l10n.settingsLogoutDialogTitle,
-          style: KubusTextStyles.sheetTitle.copyWith(
-            fontWeight: FontWeight.bold,
-            color: Theme.of(dialogContext).colorScheme.onSurface,
-          ),
-        ),
-        content: Text(
-          hasWallet
-              ? l10n.settingsLogoutDialogBody
-              : l10n.settingsLogoutDialogBodyAccountOnly,
-          style: KubusTextStyles.detailBody.copyWith(
-            color: Theme.of(dialogContext).colorScheme.onSurface,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(
-              l10n.commonCancel,
-              style: KubusTextStyles.navLabel.copyWith(
-                color: Theme.of(dialogContext).colorScheme.outline,
-              ),
-            ),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Theme.of(dialogContext).colorScheme.error,
-              foregroundColor: Theme.of(dialogContext).colorScheme.onError,
-            ),
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(l10n.settingsLogoutButton),
-          ),
-        ],
-      ),
-    );
+    var isLoggingOut = false;
+    Route<dynamic>? dialogRoute;
+    NavigatorState? dialogNavigator;
 
-    if (confirmed != true || !mounted) return;
-    final notificationProvider =
-        Provider.of<NotificationProvider>(context, listen: false);
-    final profileProvider =
-        Provider.of<ProfileProvider>(context, listen: false);
-    final browserSessionRevoked = await SettingsService.logout(
-      walletProvider: walletProvider,
-      backendApi: BackendApiService(),
-      notificationProvider: notificationProvider,
-      profileProvider: profileProvider,
-      savedItemsProvider:
-          Provider.of<SavedItemsProvider>(context, listen: false),
-    );
-
-    if (!mounted) return;
-    if (!browserSessionRevoked) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.settingsBrowserLogoutPending)),
-      );
+    void closeDialog() {
+      final route = dialogRoute;
+      final navigator = dialogNavigator;
+      if (route != null && route.isActive && navigator != null) {
+        navigator.removeRoute(route);
+      }
     }
-    _restartToOnboarding();
+
+    await showKubusDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        dialogRoute = ModalRoute.of(dialogContext);
+        dialogNavigator = Navigator.of(dialogContext);
+        return StatefulBuilder(
+          builder: (dialogContext, setDialogState) => PopScope(
+            canPop: !isLoggingOut,
+            child: KubusAlertDialog(
+              size: KubusDialogSize.compact,
+              backgroundColor: Theme.of(dialogContext).colorScheme.surface,
+              title: Text(
+                l10n.settingsLogoutDialogTitle,
+                style: KubusTextStyles.sheetTitle.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: Theme.of(dialogContext).colorScheme.onSurface,
+                ),
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    hasWallet
+                        ? l10n.settingsLogoutDialogBody
+                        : l10n.settingsLogoutDialogBodyAccountOnly,
+                    style: KubusTextStyles.detailBody.copyWith(
+                      color: Theme.of(dialogContext).colorScheme.onSurface,
+                    ),
+                  ),
+                  if (isLoggingOut) ...[
+                    const SizedBox(height: KubusSpacing.md),
+                    Semantics(
+                      liveRegion: true,
+                      label: l10n.settingsPreferenceSaving,
+                      child: const InlineLoading(
+                        height: 2,
+                        borderRadius: BorderRadius.all(Radius.circular(2)),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed:
+                      isLoggingOut ? null : () => Navigator.pop(dialogContext),
+                  child: Text(
+                    l10n.commonCancel,
+                    style: KubusTextStyles.navLabel.copyWith(
+                      color: Theme.of(dialogContext).colorScheme.outline,
+                    ),
+                  ),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Theme.of(dialogContext).colorScheme.error,
+                    foregroundColor:
+                        Theme.of(dialogContext).colorScheme.onError,
+                  ),
+                  onPressed: isLoggingOut
+                      ? null
+                      : () async {
+                          setDialogState(() => isLoggingOut = true);
+                          final messenger = ScaffoldMessenger.of(context);
+                          final notificationProvider =
+                              Provider.of<NotificationProvider>(
+                            context,
+                            listen: false,
+                          );
+                          final profileProvider = Provider.of<ProfileProvider>(
+                            context,
+                            listen: false,
+                          );
+                          try {
+                            final browserSessionRevoked =
+                                await SettingsService.logout(
+                              walletProvider: walletProvider,
+                              backendApi: BackendApiService(),
+                              notificationProvider: notificationProvider,
+                              profileProvider: profileProvider,
+                              savedItemsProvider:
+                                  Provider.of<SavedItemsProvider>(
+                                context,
+                                listen: false,
+                              ),
+                            );
+                            if (!mounted || !dialogContext.mounted) return;
+                            closeDialog();
+                            if (!browserSessionRevoked) {
+                              messenger.showKubusSnackBar(
+                                SnackBar(
+                                  content:
+                                      Text(l10n.settingsBrowserLogoutPending),
+                                ),
+                              );
+                            }
+                            _restartToOnboarding();
+                          } catch (_) {
+                            if (!mounted || !dialogContext.mounted) return;
+                            closeDialog();
+                            messenger.showKubusSnackBar(
+                              SnackBar(
+                                content: Text(l10n.commonActionFailedToast),
+                                backgroundColor:
+                                    Theme.of(context).colorScheme.error,
+                              ),
+                            );
+                          }
+                        },
+                  child: Text(l10n.settingsLogoutButton),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
   void _restartToOnboarding() {
@@ -607,23 +619,6 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
               titleColor: Theme.of(context).colorScheme.error,
             ),
             const SizedBox(height: KubusSpacing.lg),
-            _buildSettingsRow(
-              l10n.settingsClearCacheTileTitle,
-              l10n.settingsClearCacheTileSubtitle,
-              Icons.delete_outline,
-              isDestructive: true,
-              onTap: _showClearCacheDialog,
-            ),
-            if (SettingsDevControls.visible) ...[
-              const SizedBox(height: 12),
-              _buildSettingsRow(
-                l10n.settingsResetPermissionFlagsTileTitle,
-                l10n.settingsResetPermissionFlagsTileSubtitle,
-                Icons.location_off,
-                isDestructive: true,
-                onTap: _showResetPermissionFlagsDialog,
-              ),
-            ],
             const SizedBox(height: 12),
             _buildSettingsRow(
               l10n.settingsDataExportTileTitle,
@@ -638,7 +633,8 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
               Icons.flag_outlined,
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
-                    builder: (_) => const MyReportsScreen()),
+                  builder: (_) => const MyReportsScreen(),
+                ),
               ),
             ),
             const SizedBox(height: 12),
@@ -693,25 +689,31 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
                 Row(
                   children: [
                     _buildThemeModeOption(
-                        l10n.settingsThemeModeLight,
-                        Icons.light_mode,
-                        !themeProvider.isDarkMode &&
-                            !themeProvider.isSystemMode, () {
-                      themeProvider.setThemeMode(ThemeMode.light);
-                    }),
+                      l10n.settingsThemeModeLight,
+                      Icons.light_mode,
+                      !themeProvider.isDarkMode && !themeProvider.isSystemMode,
+                      () {
+                        themeProvider.setThemeMode(ThemeMode.light);
+                      },
+                    ),
                     const SizedBox(width: 12),
                     _buildThemeModeOption(
-                        l10n.settingsThemeModeDark,
-                        Icons.dark_mode,
-                        themeProvider.isDarkMode && !themeProvider.isSystemMode,
-                        () {
-                      themeProvider.setThemeMode(ThemeMode.dark);
-                    }),
+                      l10n.settingsThemeModeDark,
+                      Icons.dark_mode,
+                      themeProvider.isDarkMode && !themeProvider.isSystemMode,
+                      () {
+                        themeProvider.setThemeMode(ThemeMode.dark);
+                      },
+                    ),
                     const SizedBox(width: 12),
-                    _buildThemeModeOption(l10n.settingsThemeModeSystem,
-                        Icons.settings_suggest, themeProvider.isSystemMode, () {
-                      themeProvider.setThemeMode(ThemeMode.system);
-                    }),
+                    _buildThemeModeOption(
+                      l10n.settingsThemeModeSystem,
+                      Icons.settings_suggest,
+                      themeProvider.isSystemMode,
+                      () {
+                        themeProvider.setThemeMode(ThemeMode.system);
+                      },
+                    ),
                   ],
                 ),
               ],
@@ -756,14 +758,18 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
                           boxShadow: isSelected
                               ? [
                                   BoxShadow(
-                                      color: color.withValues(alpha: 0.5),
-                                      blurRadius: 8)
+                                    color: color.withValues(alpha: 0.5),
+                                    blurRadius: 8,
+                                  ),
                                 ]
                               : null,
                         ),
                         child: isSelected
-                            ? const Icon(Icons.check,
-                                color: Colors.white, size: 20)
+                            ? const Icon(
+                                Icons.check,
+                                color: Colors.white,
+                                size: 20,
+                              )
                             : null,
                       ),
                     );
@@ -789,14 +795,14 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
                         ),
                       ),
                       const SizedBox(
-                          height: KubusSpacing.sm - KubusSpacing.xxs),
+                        height: KubusSpacing.sm - KubusSpacing.xxs,
+                      ),
                       Text(
                         l10n.settingsLanguageDescription,
                         style: KubusTextStyles.sectionSubtitle.copyWith(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .onSurface
-                              .withValues(alpha: 0.6),
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.onSurface.withValues(alpha: 0.6),
                         ),
                       ),
                     ],
@@ -849,7 +855,9 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            AppLocalizations.of(context)!
+                            AppLocalizations.of(
+                              context,
+                            )!
                                 .settingsReduceEffectsTitle,
                             style: KubusTextStyles.sectionTitle.copyWith(
                               color: Theme.of(context).colorScheme.onSurface,
@@ -858,15 +866,18 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
                           const SizedBox(height: KubusSpacing.xs),
                           Text(
                             autoDetected
-                                ? AppLocalizations.of(context)!
+                                ? AppLocalizations.of(
+                                    context,
+                                  )!
                                     .settingsReduceEffectsAutoSubtitle
-                                : AppLocalizations.of(context)!
+                                : AppLocalizations.of(
+                                    context,
+                                  )!
                                     .settingsReduceEffectsSubtitle,
                             style: KubusTextStyles.detailCaption.copyWith(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurface
-                                  .withValues(alpha: 0.6),
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurface.withValues(alpha: 0.6),
                             ),
                           ),
                         ],
@@ -877,15 +888,16 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
                       onChanged: (value) {
                         glassProv.setReduceEffects(value);
                       },
-                      activeTrackColor:
-                          Provider.of<ThemeProvider>(context, listen: false)
-                              .accentColor
-                              .withValues(alpha: 0.5),
+                      activeTrackColor: Provider.of<ThemeProvider>(
+                        context,
+                        listen: false,
+                      ).accentColor.withValues(alpha: 0.5),
                       thumbColor: WidgetStateProperty.resolveWith((states) {
                         if (states.contains(WidgetState.selected)) {
-                          return Provider.of<ThemeProvider>(context,
-                                  listen: false)
-                              .accentColor;
+                          return Provider.of<ThemeProvider>(
+                            context,
+                            listen: false,
+                          ).accentColor;
                         }
                         return null;
                       }),
@@ -901,7 +913,11 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
   }
 
   Widget _buildThemeModeOption(
-      String label, IconData icon, bool isSelected, VoidCallback onTap) {
+    String label,
+    IconData icon,
+    bool isSelected,
+    VoidCallback onTap,
+  ) {
     final scheme = Theme.of(context).colorScheme;
     final themeColor = scheme.tertiary;
 
@@ -955,12 +971,27 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
     final profileProvider = context.watch<ProfileProvider>();
     final notificationPreferences =
         profileProvider.preferences.notificationPreferences;
+    final accountKey = BackendApiService().authAccountKey;
+    final messenger = ScaffoldMessenger.of(context);
+    final errorColor = Theme.of(context).colorScheme.error;
+    bool isCurrentSession() =>
+        mounted &&
+        SettingsService.isCurrentAccountProfileSession(
+          profileProvider,
+          accountKey: accountKey,
+        );
+
     Future<void> persistEmailPreferences(EmailPreferences next) async {
       final ok = await emailPreferencesProvider.updatePreferences(next);
-      if (!ok && mounted) {
-        ScaffoldMessenger.of(context).showKubusSnackBar(
+      if (isCurrentSession()) {
+        messenger.showKubusSnackBar(
           SnackBar(
-            content: Text(l10n.settingsEmailPreferencesUpdateFailedToast),
+            content: Text(
+              ok
+                  ? l10n.settingsPreferenceUpdatedToast
+                  : l10n.settingsPreferenceUpdateFailedToast,
+            ),
+            backgroundColor: ok ? null : errorColor,
           ),
         );
       }
@@ -969,12 +1000,25 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
     Future<void> persistNotificationPreferences(
       NotificationPreferenceSettings next,
     ) async {
-      await profileProvider.updateNotificationPreferences(next);
+      final saved = await profileProvider.updateNotificationPreferences(
+        next,
+        rollbackOnFailure: true,
+      );
+      if (!isCurrentSession()) return;
+      messenger.showKubusSnackBar(
+        SnackBar(
+          content: Text(
+            saved
+                ? l10n.settingsPreferenceUpdatedToast
+                : l10n.settingsPreferenceUpdateFailedToast,
+          ),
+          backgroundColor: saved ? null : errorColor,
+        ),
+      );
     }
 
     final roles = KubusColorRoles.of(context);
-    final canEditEmail = emailPreferencesProvider.canManage &&
-        !emailPreferencesProvider.isUpdating;
+    final canEditEmail = emailPreferencesProvider.canEdit;
     final email = emailPreferencesProvider.preferences;
 
     Widget emailToggle(
@@ -1004,7 +1048,9 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
         subtitle,
         value,
         saveAfterToggle: false,
-        enabled: notificationPreferences.enabled,
+        enabled: notificationPreferences.enabled &&
+            !profileProvider.isSavingPreferences &&
+            !_accountIsChanging,
         onChanged: (value) =>
             unawaited(persistNotificationPreferences(next(value))),
       );
@@ -1026,124 +1072,144 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
               ),
             ),
             const SizedBox(height: KubusSpacing.lg),
-            DesktopCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SharedSettingsSectionHeader(
-                    title: l10n.settingsEmailPreferencesSectionTitle,
-                    subtitle: AppConfig.allowsDestination(AppDestination.wallet)
-                        ? l10n.settingsEmailPreferencesTransactionalNote
-                        : l10n.settingsStoreSecurityNote,
-                  ),
-                  if (emailPreferencesProvider.isLoading) ...[
-                    const SizedBox(height: KubusSpacing.sm + KubusSpacing.xs),
-                    InlineLoading(
-                      height: 2,
-                      borderRadius: BorderRadius.circular(2),
-                      color: roles.active,
+            if (profileProvider.isSignedIn) ...[
+              DesktopCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SharedSettingsSectionHeader(
+                      title: l10n.settingsEmailPreferencesSectionTitle,
+                      subtitle:
+                          AppConfig.allowsDestination(AppDestination.wallet)
+                              ? l10n.settingsEmailPreferencesTransactionalNote
+                              : l10n.settingsStoreSecurityNote,
                     ),
-                  ],
-                  const SizedBox(height: KubusSpacing.xl),
-                  SharedSettingsGroup(
-                    label: l10n.settingsEmailGroupMarketing,
-                    children: [
-                      emailToggle(
-                        l10n.settingsEmailPreferencesProductUpdatesTitle,
-                        l10n.settingsEmailPreferencesProductUpdatesSubtitle,
-                        email.marketingProductUpdates,
-                        (v) => email.copyWith(marketingProductUpdates: v),
+                    if (emailPreferencesProvider.isLoading) ...[
+                      const SizedBox(height: KubusSpacing.sm + KubusSpacing.xs),
+                      InlineLoading(
+                        height: 2,
+                        borderRadius: BorderRadius.circular(2),
+                        color: roles.active,
                       ),
-                      emailToggle(
-                        l10n.settingsEmailPreferencesNewsletterTitle,
-                        l10n.settingsEmailPreferencesNewsletterSubtitle,
-                        email.marketingNewsletter,
-                        (v) => email.copyWith(marketingNewsletter: v),
-                      ),
-                      emailToggle(
-                        l10n.settingsEmailPreferencesCommunityDigestTitle,
-                        l10n.settingsEmailPreferencesCommunityDigestSubtitle,
-                        email.marketingCommunityDigest,
-                        (v) => email.copyWith(marketingCommunityDigest: v),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: KubusSpacing.xxl),
-                  SharedSettingsGroup(
-                    label: l10n.settingsEmailGroupActivity,
-                    children: [
-                      emailToggle(
-                        l10n.settingsEmailPreferencesActivityArtTitle,
-                        l10n.settingsEmailPreferencesActivityArtSubtitle,
-                        email.activityArt,
-                        (v) => email.copyWith(activityArt: v),
-                      ),
-                      emailToggle(
-                        l10n.settingsEmailPreferencesActivityCommunityTitle,
-                        l10n.settingsEmailPreferencesActivityCommunitySubtitle,
-                        email.activityCommunity,
-                        (v) => email.copyWith(activityCommunity: v),
-                      ),
-                      if (AppConfig.allowsDestination(
-                          AppDestination.governance))
-                        emailToggle(
-                          l10n.settingsEmailPreferencesActivityDaoTitle,
-                          l10n.settingsEmailPreferencesActivityDaoSubtitle,
-                          email.activityDao,
-                          (v) => email.copyWith(activityDao: v),
+                    ] else if (emailPreferencesProvider.lastErrorMessage !=
+                        null) ...[
+                      const SizedBox(height: KubusSpacing.sm + KubusSpacing.xs),
+                      Text(l10n.settingsEmailPreferencesLoadFailed),
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: TextButton(
+                          key: const Key(
+                            'settings_email_preferences_retry',
+                          ),
+                          onPressed: () => unawaited(
+                            emailPreferencesProvider.initialize(),
+                          ),
+                          child: Text(l10n.commonRetry),
                         ),
-                      emailToggle(
-                        l10n.settingsEmailPreferencesActivityArtistHubTitle,
-                        l10n.settingsEmailPreferencesActivityArtistHubSubtitle,
-                        email.activityArtistHub,
-                        (v) => email.copyWith(activityArtistHub: v),
-                      ),
-                      emailToggle(
-                        l10n.settingsEmailPreferencesActivityInstitutionHubTitle,
-                        l10n.settingsEmailPreferencesActivityInstitutionHubSubtitle,
-                        email.activityInstitutionHub,
-                        (v) => email.copyWith(activityInstitutionHub: v),
-                      ),
-                      emailToggle(
-                        l10n.settingsEmailPreferencesActivityPromotionTitle,
-                        l10n.settingsEmailPreferencesActivityPromotionSubtitle,
-                        email.activityPromotion,
-                        (v) => email.copyWith(activityPromotion: v),
                       ),
                     ],
-                  ),
-                  const SizedBox(height: KubusSpacing.xxl),
-                  SharedSettingsGroup(
-                    label: l10n.settingsEmailGroupEssential,
-                    note: AppConfig.allowsDestination(AppDestination.wallet)
-                        ? l10n.settingsEmailGroupEssentialNote
-                        : l10n.settingsStoreEssentialNote,
-                    children: [
-                      _buildToggleSetting(
-                        l10n.settingsEmailPreferencesCriticalAccountSecurityTitle,
-                        l10n.settingsEmailPreferencesCriticalAccountSecuritySubtitle,
-                        true,
-                        mandatory: true,
-                      ),
-                      if (AppConfig.allowsDestination(AppDestination.wallet))
+                    const SizedBox(height: KubusSpacing.xl),
+                    SharedSettingsGroup(
+                      label: l10n.settingsEmailGroupMarketing,
+                      children: [
+                        emailToggle(
+                          l10n.settingsEmailPreferencesProductUpdatesTitle,
+                          l10n.settingsEmailPreferencesProductUpdatesSubtitle,
+                          email.marketingProductUpdates,
+                          (v) => email.copyWith(marketingProductUpdates: v),
+                        ),
+                        emailToggle(
+                          l10n.settingsEmailPreferencesNewsletterTitle,
+                          l10n.settingsEmailPreferencesNewsletterSubtitle,
+                          email.marketingNewsletter,
+                          (v) => email.copyWith(marketingNewsletter: v),
+                        ),
+                        emailToggle(
+                          l10n.settingsEmailPreferencesCommunityDigestTitle,
+                          l10n.settingsEmailPreferencesCommunityDigestSubtitle,
+                          email.marketingCommunityDigest,
+                          (v) => email.copyWith(marketingCommunityDigest: v),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: KubusSpacing.xxl),
+                    SharedSettingsGroup(
+                      label: l10n.settingsEmailGroupActivity,
+                      children: [
+                        emailToggle(
+                          l10n.settingsEmailPreferencesActivityArtTitle,
+                          l10n.settingsEmailPreferencesActivityArtSubtitle,
+                          email.activityArt,
+                          (v) => email.copyWith(activityArt: v),
+                        ),
+                        emailToggle(
+                          l10n.settingsEmailPreferencesActivityCommunityTitle,
+                          l10n.settingsEmailPreferencesActivityCommunitySubtitle,
+                          email.activityCommunity,
+                          (v) => email.copyWith(activityCommunity: v),
+                        ),
+                        if (AppConfig.allowsDestination(
+                          AppDestination.governance,
+                        ))
+                          emailToggle(
+                            l10n.settingsEmailPreferencesActivityDaoTitle,
+                            l10n.settingsEmailPreferencesActivityDaoSubtitle,
+                            email.activityDao,
+                            (v) => email.copyWith(activityDao: v),
+                          ),
+                        emailToggle(
+                          l10n.settingsEmailPreferencesActivityArtistHubTitle,
+                          l10n.settingsEmailPreferencesActivityArtistHubSubtitle,
+                          email.activityArtistHub,
+                          (v) => email.copyWith(activityArtistHub: v),
+                        ),
+                        emailToggle(
+                          l10n.settingsEmailPreferencesActivityInstitutionHubTitle,
+                          l10n.settingsEmailPreferencesActivityInstitutionHubSubtitle,
+                          email.activityInstitutionHub,
+                          (v) => email.copyWith(activityInstitutionHub: v),
+                        ),
+                        emailToggle(
+                          l10n.settingsEmailPreferencesActivityPromotionTitle,
+                          l10n.settingsEmailPreferencesActivityPromotionSubtitle,
+                          email.activityPromotion,
+                          (v) => email.copyWith(activityPromotion: v),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: KubusSpacing.xxl),
+                    SharedSettingsGroup(
+                      label: l10n.settingsEmailGroupEssential,
+                      note: AppConfig.allowsDestination(AppDestination.wallet)
+                          ? l10n.settingsEmailGroupEssentialNote
+                          : l10n.settingsStoreEssentialNote,
+                      children: [
                         _buildToggleSetting(
-                          l10n.settingsEmailPreferencesCriticalWalletSecurityTitle,
-                          l10n.settingsEmailPreferencesCriticalWalletSecuritySubtitle,
+                          l10n.settingsEmailPreferencesCriticalAccountSecurityTitle,
+                          l10n.settingsEmailPreferencesCriticalAccountSecuritySubtitle,
                           true,
                           mandatory: true,
                         ),
-                      _buildToggleSetting(
-                        l10n.settingsEmailPreferencesTransactionalTitle,
-                        l10n.settingsEmailPreferencesTransactionalSubtitle,
-                        true,
-                        mandatory: true,
-                      ),
-                    ],
-                  ),
-                ],
+                        if (AppConfig.allowsDestination(AppDestination.wallet))
+                          _buildToggleSetting(
+                            l10n.settingsEmailPreferencesCriticalWalletSecurityTitle,
+                            l10n.settingsEmailPreferencesCriticalWalletSecuritySubtitle,
+                            true,
+                            mandatory: true,
+                          ),
+                        _buildToggleSetting(
+                          l10n.settingsEmailPreferencesTransactionalTitle,
+                          l10n.settingsEmailPreferencesTransactionalSubtitle,
+                          true,
+                          mandatory: true,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: KubusSpacing.xl),
+              const SizedBox(height: KubusSpacing.xl),
+            ],
             DesktopCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1160,67 +1226,71 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
                         l10n.settingsPushNotificationsSubtitle,
                         _pushNotifications,
                         saveAfterToggle: false,
-                        onChanged: (value) {
-                          _applyState(() => _pushNotifications = value);
-                          _togglePushNotifications(value);
-                        },
+                        enabled: !_pushNotificationsUpdating,
+                        onChanged: (value) =>
+                            unawaited(_togglePushNotifications(value)),
                       ),
-                      _buildToggleSetting(
-                        l10n.settingsInAppNotificationsMasterTitle,
-                        l10n.settingsInAppNotificationsMasterSubtitle,
-                        notificationPreferences.enabled,
-                        saveAfterToggle: false,
-                        onChanged: (value) {
-                          final next =
-                              notificationPreferences.copyWith(enabled: value);
-                          unawaited(persistNotificationPreferences(next));
-                        },
-                      ),
-                      appToggle(
-                        l10n.settingsInAppNotificationsArtTitle,
-                        l10n.settingsInAppNotificationsArtSubtitle,
-                        notificationPreferences.art,
-                        (v) => notificationPreferences.copyWith(art: v),
-                      ),
-                      appToggle(
-                        l10n.settingsInAppNotificationsCommunityTitle,
-                        l10n.settingsInAppNotificationsCommunitySubtitle,
-                        notificationPreferences.community,
-                        (v) => notificationPreferences.copyWith(community: v),
-                      ),
-                      if (AppConfig.allowsDestination(
-                          AppDestination.governance))
-                        appToggle(
-                          l10n.settingsInAppNotificationsDaoTitle,
-                          l10n.settingsInAppNotificationsDaoSubtitle,
-                          notificationPreferences.dao,
-                          (v) => notificationPreferences.copyWith(dao: v),
+                      if (profileProvider.isSignedIn) ...[
+                        _buildToggleSetting(
+                          l10n.settingsInAppNotificationsMasterTitle,
+                          l10n.settingsInAppNotificationsMasterSubtitle,
+                          notificationPreferences.enabled,
+                          saveAfterToggle: false,
+                          enabled: !_accountIsChanging,
+                          onChanged: (value) {
+                            final next = notificationPreferences.copyWith(
+                              enabled: value,
+                            );
+                            unawaited(persistNotificationPreferences(next));
+                          },
                         ),
-                      appToggle(
-                        l10n.settingsInAppNotificationsArtistHubTitle,
-                        l10n.settingsInAppNotificationsArtistHubSubtitle,
-                        notificationPreferences.artistHub,
-                        (v) => notificationPreferences.copyWith(artistHub: v),
-                      ),
-                      appToggle(
-                        l10n.settingsInAppNotificationsInstitutionHubTitle,
-                        l10n.settingsInAppNotificationsInstitutionHubSubtitle,
-                        notificationPreferences.institutionHub,
-                        (v) =>
-                            notificationPreferences.copyWith(institutionHub: v),
-                      ),
-                      appToggle(
-                        l10n.settingsInAppNotificationsAccountTitle,
-                        l10n.settingsInAppNotificationsAccountSubtitle,
-                        notificationPreferences.account,
-                        (v) => notificationPreferences.copyWith(account: v),
-                      ),
-                      appToggle(
-                        l10n.settingsInAppNotificationsPromotionTitle,
-                        l10n.settingsInAppNotificationsPromotionSubtitle,
-                        notificationPreferences.promotion,
-                        (v) => notificationPreferences.copyWith(promotion: v),
-                      ),
+                        appToggle(
+                          l10n.settingsInAppNotificationsArtTitle,
+                          l10n.settingsInAppNotificationsArtSubtitle,
+                          notificationPreferences.art,
+                          (v) => notificationPreferences.copyWith(art: v),
+                        ),
+                        appToggle(
+                          l10n.settingsInAppNotificationsCommunityTitle,
+                          l10n.settingsInAppNotificationsCommunitySubtitle,
+                          notificationPreferences.community,
+                          (v) => notificationPreferences.copyWith(community: v),
+                        ),
+                        if (AppConfig.allowsDestination(
+                          AppDestination.governance,
+                        ))
+                          appToggle(
+                            l10n.settingsInAppNotificationsDaoTitle,
+                            l10n.settingsInAppNotificationsDaoSubtitle,
+                            notificationPreferences.dao,
+                            (v) => notificationPreferences.copyWith(dao: v),
+                          ),
+                        appToggle(
+                          l10n.settingsInAppNotificationsArtistHubTitle,
+                          l10n.settingsInAppNotificationsArtistHubSubtitle,
+                          notificationPreferences.artistHub,
+                          (v) => notificationPreferences.copyWith(artistHub: v),
+                        ),
+                        appToggle(
+                          l10n.settingsInAppNotificationsInstitutionHubTitle,
+                          l10n.settingsInAppNotificationsInstitutionHubSubtitle,
+                          notificationPreferences.institutionHub,
+                          (v) => notificationPreferences.copyWith(
+                              institutionHub: v),
+                        ),
+                        appToggle(
+                          l10n.settingsInAppNotificationsAccountTitle,
+                          l10n.settingsInAppNotificationsAccountSubtitle,
+                          notificationPreferences.account,
+                          (v) => notificationPreferences.copyWith(account: v),
+                        ),
+                        appToggle(
+                          l10n.settingsInAppNotificationsPromotionTitle,
+                          l10n.settingsInAppNotificationsPromotionSubtitle,
+                          notificationPreferences.promotion,
+                          (v) => notificationPreferences.copyWith(promotion: v),
+                        ),
+                      ],
                     ],
                   ),
                 ],

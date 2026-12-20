@@ -24,6 +24,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import '../support/account_session_fixture.dart';
 
 // testWidgets only takes a boolean skip, so include its reason in the test name.
@@ -39,9 +41,7 @@ void _testWidgetsWithSkipReason(
   );
 }
 
-/// R28: "Reset permission flags", "Skip onboarding" and "Platform features"
-/// are developer tools. They exist only in debug builds, on phone and desktop,
-/// and removing them in release must not move any other row or page.
+/// Developer tools are limited to debug builds, on phone and desktop.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -108,10 +108,14 @@ void main() {
     required Widget home,
     required Size size,
     required bool devControls,
+    SharedPreferencesStorePlatform? preferencesStore,
   }) async {
     SettingsDevControls.debugOverride = devControls;
     addTearDown(() => SettingsDevControls.debugOverride = null);
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    if (preferencesStore != null) {
+      SharedPreferencesStorePlatform.instance = preferencesStore;
+    }
     BackendApiService().setAuthTokenForTesting(null);
     tester.view.devicePixelRatio = 1.0;
     await tester.binding.setSurfaceSize(size);
@@ -119,16 +123,18 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     final profileProvider = ProfileProvider()
-      ..setCurrentUser(UserProfile(
-        id: 'dev-controls-profile',
-        walletAddress: 'dev-controls-wallet',
-        username: 'tester',
-        displayName: 'Tester',
-        bio: '',
-        avatar: '',
-        createdAt: DateTime.utc(2026),
-        updatedAt: DateTime.utc(2026),
-      ));
+      ..setCurrentUser(
+        UserProfile(
+          id: 'dev-controls-profile',
+          walletAddress: 'dev-controls-wallet',
+          username: 'tester',
+          displayName: 'Tester',
+          bio: '',
+          avatar: '',
+          createdAt: DateTime.utc(2026),
+          updatedAt: DateTime.utc(2026),
+        ),
+      );
     await profileProvider.initialize();
     AccountSessionFixture.start(
       accountId: 'dev-controls-profile',
@@ -142,34 +148,36 @@ void main() {
     );
     addTearDown(walletProvider.dispose);
 
-    await tester.pumpWidget(MultiProvider(
-      providers: [
-        ChangeNotifierProvider(create: (_) => ConfigProvider()),
-        ChangeNotifierProvider(create: (_) => ThemeProvider()),
-        ChangeNotifierProvider.value(value: profileProvider),
-        ChangeNotifierProvider(
-          create: (_) => Web3Provider(solanaWalletService: solana),
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => ConfigProvider()),
+          ChangeNotifierProvider(create: (_) => ThemeProvider()),
+          ChangeNotifierProvider.value(value: profileProvider),
+          ChangeNotifierProvider(
+            create: (_) => Web3Provider(solanaWalletService: solana),
+          ),
+          ChangeNotifierProvider<WalletProvider>.value(value: walletProvider),
+          ChangeNotifierProvider.value(value: PlatformProvider()),
+          ChangeNotifierProvider(create: (_) => GlassCapabilitiesProvider()),
+          ChangeNotifierProvider(create: (_) => NotificationProvider()),
+          ChangeNotifierProvider(create: (_) => NavigationProvider()),
+          ChangeNotifierProvider(create: (_) => LocaleProvider()),
+          ChangeNotifierProvider(create: (_) => StatsProvider()),
+          ChangeNotifierProvider(create: (_) => SecurityGateProvider()),
+          ChangeNotifierProvider(
+            create: (_) =>
+                EmailPreferencesProvider(backendApi: BackendApiService()),
+          ),
+        ],
+        child: MaterialApp(
+          locale: const Locale('en'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: home,
         ),
-        ChangeNotifierProvider<WalletProvider>.value(value: walletProvider),
-        ChangeNotifierProvider.value(value: PlatformProvider()),
-        ChangeNotifierProvider(create: (_) => GlassCapabilitiesProvider()),
-        ChangeNotifierProvider(create: (_) => NotificationProvider()),
-        ChangeNotifierProvider(create: (_) => NavigationProvider()),
-        ChangeNotifierProvider(create: (_) => LocaleProvider()),
-        ChangeNotifierProvider(create: (_) => StatsProvider()),
-        ChangeNotifierProvider(create: (_) => SecurityGateProvider()),
-        ChangeNotifierProvider(
-          create: (_) =>
-              EmailPreferencesProvider(backendApi: BackendApiService()),
-        ),
-      ],
-      child: MaterialApp(
-        locale: const Locale('en'),
-        supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        home: home,
       ),
-    ));
+    );
     for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 120));
     }
@@ -185,45 +193,62 @@ void main() {
   }
 
   Future<void> openDesktopItem(WidgetTester tester, int index) async {
-    await tester
-        .tap(find.byKey(ValueKey('desktop_settings_sidebar_item_$index')));
+    await tester.tap(
+      find.byKey(ValueKey('desktop_settings_sidebar_item_$index')),
+    );
     await settle(tester);
   }
 
   const phoneSize = Size(430, 6000);
   const desktopSize = Size(1600, 1600);
 
-  testWidgets('phone layout hides developer tools when hidden by the override',
-      (tester) async {
-    await pumpSettings(tester,
-        home: const SettingsScreen(), size: phoneSize, devControls: false);
-    final l10n = l10nOf(tester);
-    expect(find.text(l10n.settingsPlatformFeaturesSectionTitle), findsNothing);
-    expect(find.text(l10n.settingsSkipOnboardingTileTitle), findsNothing);
-    expect(find.text(l10n.settingsResetPermissionFlagsTileTitle), findsNothing);
-    // Neighbouring rows and sections are intact.
-    expect(find.text(l10n.settingsCrashReportingTileTitle), findsOneWidget);
-    expect(find.text(l10n.settingsDataExportTileTitle), findsOneWidget);
-    expect(find.text(l10n.moderationScreenTitle), findsOneWidget);
-    expect(find.text(l10n.settingsAboutSectionTitle), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'phone layout hides developer tools when hidden by the override',
+    (tester) async {
+      await pumpSettings(
+        tester,
+        home: const SettingsScreen(),
+        size: phoneSize,
+        devControls: false,
+      );
+      final l10n = l10nOf(tester);
+      expect(
+        find.text(l10n.settingsPlatformFeaturesSectionTitle),
+        findsNothing,
+      );
+      expect(find.text(l10n.settingsSkipOnboardingTileTitle), findsNothing);
+      // Neighbouring rows and sections are intact.
+      expect(find.text('Crash reporting'), findsNothing);
+      expect(find.text(l10n.settingsDataExportTileTitle), findsOneWidget);
+      expect(find.text(l10n.moderationScreenTitle), findsOneWidget);
+      expect(find.text(l10n.settingsAboutSectionTitle), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   _testWidgetsWithSkipReason(
     'phone layout keeps availability nodes with wallet disabled and '
     'developer controls hidden by the override',
     (tester) async {
-      await pumpSettings(tester,
-          home: const SettingsScreen(), size: phoneSize, devControls: false);
+      await pumpSettings(
+        tester,
+        home: const SettingsScreen(),
+        size: phoneSize,
+        devControls: false,
+      );
       final l10n = l10nOf(tester);
 
       expect(AppConfig.allowsDestination('wallet'), isFalse);
       expect(AppConfig.isFeatureEnabled('availabilityNodes'), isTrue);
-      expect(find.text(l10n.settingsGroupInfrastructure.toUpperCase()),
-          findsOneWidget);
+      expect(
+        find.text(l10n.settingsGroupInfrastructure.toUpperCase()),
+        findsOneWidget,
+      );
       expect(find.text(l10n.availabilityNodeNavTitle), findsOneWidget);
       expect(
-          find.text(l10n.settingsPlatformFeaturesSectionTitle), findsNothing);
+        find.text(l10n.settingsPlatformFeaturesSectionTitle),
+        findsNothing,
+      );
       expect(find.text(l10n.settingsWalletSectionTitle), findsNothing);
       expect(tester.takeException(), isNull);
     },
@@ -235,36 +260,53 @@ void main() {
   );
 
   _testWidgetsWithSkipReason(
-      'phone layout keeps wallet infrastructure with developer controls '
-      'hidden by the override', (tester) async {
-    await pumpSettings(tester,
-        home: const SettingsScreen(), size: phoneSize, devControls: false);
-    final l10n = l10nOf(tester);
+    'phone layout keeps wallet infrastructure with developer controls '
+    'hidden by the override',
+    (tester) async {
+      await pumpSettings(
+        tester,
+        home: const SettingsScreen(),
+        size: phoneSize,
+        devControls: false,
+      );
+      final l10n = l10nOf(tester);
 
-    expect(AppConfig.allowsDestination('wallet'), isTrue);
-    expect(find.text(l10n.settingsGroupInfrastructure.toUpperCase()),
-        findsOneWidget);
-    expect(find.text(l10n.settingsWalletSectionTitle), findsOneWidget);
-    expect(find.text(l10n.settingsWalletConnectionTileTitle), findsOneWidget);
-    expect(find.text(l10n.settingsPlatformFeaturesSectionTitle), findsNothing);
-    expect(tester.takeException(), isNull);
-  },
-      skipReason: !AppConfig.allowsDestination('wallet')
-          ? 'Requires KUBUS_WEB3_ENABLED=true.'
-          : null);
+      expect(AppConfig.allowsDestination('wallet'), isTrue);
+      expect(
+        find.text(l10n.settingsGroupInfrastructure.toUpperCase()),
+        findsOneWidget,
+      );
+      expect(find.text(l10n.settingsWalletSectionTitle), findsOneWidget);
+      expect(find.text(l10n.settingsWalletConnectionTileTitle), findsOneWidget);
+      expect(
+        find.text(l10n.settingsPlatformFeaturesSectionTitle),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    },
+    skipReason: !AppConfig.allowsDestination('wallet')
+        ? 'Requires KUBUS_WEB3_ENABLED=true.'
+        : null,
+  );
 
   _testWidgetsWithSkipReason(
     'phone layout omits infrastructure when both destinations are disabled '
     'and developer controls are hidden by the override',
     (tester) async {
-      await pumpSettings(tester,
-          home: const SettingsScreen(), size: phoneSize, devControls: false);
+      await pumpSettings(
+        tester,
+        home: const SettingsScreen(),
+        size: phoneSize,
+        devControls: false,
+      );
       final l10n = l10nOf(tester);
 
       expect(AppConfig.allowsDestination('wallet'), isFalse);
       expect(AppConfig.isFeatureEnabled('availabilityNodes'), isFalse);
-      expect(find.text(l10n.settingsGroupInfrastructure.toUpperCase()),
-          findsNothing);
+      expect(
+        find.text(l10n.settingsGroupInfrastructure.toUpperCase()),
+        findsNothing,
+      );
       expect(find.text(l10n.settingsDataAnalyticsSectionTitle), findsOneWidget);
       expect(find.text(l10n.settingsAboutSectionTitle), findsOneWidget);
 
@@ -272,8 +314,11 @@ void main() {
           tester.getBottomLeft(find.text(l10n.moderationScreenTitle)).dy;
       final aboutHeadingTop =
           tester.getTopLeft(find.text(l10n.settingsAboutSectionTitle)).dy;
-      expect(aboutHeadingTop - privacyLastRowBottom, lessThan(140),
-          reason: 'only the usual section gap remains');
+      expect(
+        aboutHeadingTop - privacyLastRowBottom,
+        lessThan(140),
+        reason: 'only the usual section gap remains',
+      );
       expect(tester.takeException(), isNull);
     },
     skipReason: AppConfig.allowsDestination('wallet') ||
@@ -283,66 +328,86 @@ void main() {
         : null,
   );
 
-  testWidgets('phone debug build keeps the three developer tools',
-      (tester) async {
-    await pumpSettings(tester,
-        home: const SettingsScreen(), size: phoneSize, devControls: true);
+  testWidgets('phone debug build keeps the remaining developer tools', (
+    tester,
+  ) async {
+    await pumpSettings(
+      tester,
+      home: const SettingsScreen(),
+      size: phoneSize,
+      devControls: true,
+    );
     final l10n = l10nOf(tester);
     expect(
-        find.text(l10n.settingsPlatformFeaturesSectionTitle), findsOneWidget);
+      find.text(l10n.settingsPlatformFeaturesSectionTitle),
+      findsOneWidget,
+    );
     expect(find.text(l10n.settingsSkipOnboardingTileTitle), findsOneWidget);
-    expect(
-        find.text(l10n.settingsResetPermissionFlagsTileTitle), findsOneWidget);
-    expect(find.text(l10n.settingsCrashReportingTileTitle), findsOneWidget);
+    expect(find.text('Reset permission prompts'), findsNothing);
+    expect(find.text('Crash reporting'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets(
-      'desktop layout hides developer tools by override and keeps every '
-      'other section on its own page', (tester) async {
-    await pumpSettings(tester,
+    'desktop layout hides developer tools by override and keeps every '
+    'other section on its own page',
+    (tester) async {
+      await pumpSettings(
+        tester,
         home: const DesktopSettingsScreen(),
         size: desktopSize,
-        devControls: false);
-    final l10n = l10nOf(tester);
+        devControls: false,
+      );
+      final l10n = l10nOf(tester);
 
-    // No navigation item for Platform features (index 6), the rest stay.
-    expect(find.byKey(const ValueKey('desktop_settings_sidebar_item_6')),
-        findsNothing);
-    for (final index in [1, 2, 3, 4, 5, 7, 8, 9]) {
-      expect(find.byKey(ValueKey('desktop_settings_sidebar_item_$index')),
+      // No navigation item for Platform features (index 6), the rest stay.
+      expect(
+        find.byKey(const ValueKey('desktop_settings_sidebar_item_6')),
+        findsNothing,
+      );
+      for (final index in [1, 2, 3, 4, 5, 7, 8, 9]) {
+        expect(
+          find.byKey(ValueKey('desktop_settings_sidebar_item_$index')),
           findsOneWidget,
-          reason: 'item $index stays in the list');
-    }
-    expect(find.text(l10n.settingsPlatformFeaturesSectionTitle), findsNothing);
+          reason: 'item $index stays in the list',
+        );
+      }
+      expect(
+        find.text(l10n.settingsPlatformFeaturesSectionTitle),
+        findsNothing,
+      );
 
-    // Items after the removed one still open their own page.
-    await openDesktopItem(tester, 7);
-    expect(find.text(l10n.settingsSupportDialogTitle), findsWidgets);
-    expect(find.text(l10n.desktopSettingsPlatformSubtitle), findsNothing);
-    await openDesktopItem(tester, 8);
-    expect(find.text(l10n.settingsAboutSectionTitle), findsWidgets);
-    expect(find.text(l10n.desktopSettingsPlatformSubtitle), findsNothing);
+      // Items after the removed one still open their own page.
+      await openDesktopItem(tester, 7);
+      expect(find.text(l10n.settingsSupportDialogTitle), findsWidgets);
+      expect(find.text(l10n.desktopSettingsPlatformSubtitle), findsNothing);
+      await openDesktopItem(tester, 8);
+      expect(find.text(l10n.settingsAboutSectionTitle), findsWidgets);
+      expect(find.text(l10n.desktopSettingsPlatformSubtitle), findsNothing);
 
-    // Privacy page: Skip onboarding is gone, its neighbour stays.
-    await openDesktopItem(tester, 4);
-    expect(find.text(l10n.settingsCrashReportingTileTitle), findsOneWidget);
-    expect(find.text(l10n.settingsSkipOnboardingTileTitle), findsNothing);
+      // Privacy page: Skip onboarding is gone, its neighbour stays.
+      await openDesktopItem(tester, 4);
+      expect(find.text('Crash reporting'), findsNothing);
+      expect(find.text(l10n.settingsSkipOnboardingTileTitle), findsNothing);
 
-    // Danger zone: Reset permission flags is gone, its neighbours stay.
-    await openDesktopItem(tester, 9);
-    expect(find.text(l10n.settingsClearCacheTileTitle), findsOneWidget);
-    expect(find.text(l10n.settingsDataExportTileTitle), findsOneWidget);
-    expect(find.text(l10n.settingsResetPermissionFlagsTileTitle), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
+      // The removed permission reset row does not leave a gap or empty group.
+      await openDesktopItem(tester, 9);
+      expect(find.text('Clear cache'), findsNothing);
+      expect(find.text(l10n.settingsDataExportTileTitle), findsOneWidget);
+      expect(find.text('Reset permission prompts'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
-  testWidgets('desktop debug build keeps the three developer tools',
-      (tester) async {
-    await pumpSettings(tester,
-        home: const DesktopSettingsScreen(),
-        size: desktopSize,
-        devControls: true);
+  testWidgets('desktop debug build keeps the remaining developer tools', (
+    tester,
+  ) async {
+    await pumpSettings(
+      tester,
+      home: const DesktopSettingsScreen(),
+      size: desktopSize,
+      devControls: true,
+    );
     final l10n = l10nOf(tester);
 
     await openDesktopItem(tester, 6);
@@ -350,8 +415,7 @@ void main() {
     await openDesktopItem(tester, 4);
     expect(find.text(l10n.settingsSkipOnboardingTileTitle), findsOneWidget);
     await openDesktopItem(tester, 9);
-    expect(
-        find.text(l10n.settingsResetPermissionFlagsTileTitle), findsOneWidget);
+    expect(find.text('Reset permission prompts'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

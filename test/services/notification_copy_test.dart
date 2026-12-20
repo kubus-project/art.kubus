@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -7,6 +8,9 @@ import 'package:art_kubus/providers/locale_provider.dart';
 import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/recent_activity_provider.dart';
 import 'package:art_kubus/services/achievement_service.dart';
+import 'package:art_kubus/services/account_cache_store.dart';
+import 'package:art_kubus/services/device_notification_preference.dart';
+import 'package:art_kubus/services/notification_show_gate.dart';
 import 'package:art_kubus/services/push_notification_service.dart';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
@@ -14,10 +18,56 @@ import 'package:flutter/services.dart' show MethodCall, MethodChannel;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../support/account_session_fixture.dart';
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+
   final AppLocalizations en = AppLocalizationsEn();
   final AppLocalizations sl = AppLocalizationsSl();
+
+  test('an unreadable device notification setting defaults to enabled',
+      () async {
+    expect(
+      await isDeviceNotificationEnabled(
+        loadPreferences: () async => throw StateError('store unavailable'),
+      ),
+      isTrue,
+    );
+  });
+
+  test('web notification rechecks after service worker registration', () async {
+    var enabled = true;
+    var displays = 0;
+    final registrationStarted = Completer<void>();
+    final registrationGate = Completer<void>();
+    final display = showWebNotificationWithRechecks<int>(
+      isEnabled: () async => enabled,
+      ensurePermission: () async => true,
+      register: () async {
+        registrationStarted.complete();
+        await registrationGate.future;
+        return 1;
+      },
+      showRegistered: (_) async {
+        displays += 1;
+      },
+      showWithOptions: () async {
+        displays += 1;
+      },
+      showTitleOnly: () async {
+        displays += 1;
+      },
+    );
+
+    await registrationStarted.future;
+    enabled = false;
+    registrationGate.complete();
+    await display;
+
+    expect(displays, 0,
+        reason: 'turning off during registration prevents all three displays');
+  });
 
   ({String title, String body}) community(
     AppLocalizations l10n,
@@ -655,6 +705,64 @@ void main() {
       service.permissionGrantedForTesting = false;
       messenger.setMockMethodCallHandler(channel, null);
       debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  test(
+      'device alert off suppresses new local alerts but stores the in-app event',
+      () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    AndroidFlutterLocalNotificationsPlugin.registerWith();
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'pushNotifications': false,
+    });
+    await AccountCacheStore.resetForTesting();
+    AccountSessionFixture.start(accountId: 'device-alerts-account');
+
+    const channel = MethodChannel(
+      'dexterous.com/flutter/local_notifications',
+    );
+    final methodCalls = <MethodCall>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      methodCalls.add(call);
+      return null;
+    });
+    final service = PushNotificationService()
+      ..permissionGrantedForTesting = true;
+    service.setAppLanguageCode('en');
+    try {
+      await service.showAREventNotification(
+        eventId: 'event-while-off',
+        eventTitle: 'Night walk',
+        type: 'live',
+      );
+      expect(methodCalls.where((call) => call.method == 'show'), isEmpty);
+      final afterDisabledEvent = await service.getInAppNotifications();
+      expect(afterDisabledEvent, hasLength(1));
+      expect(
+          afterDisabledEvent.single['payload']['eventId'], 'event-while-off');
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('pushNotifications', true);
+      await service.showAREventNotification(
+        eventId: 'event-after-on',
+        eventTitle: 'Morning walk',
+        type: 'live',
+      );
+      expect(
+        methodCalls.where((call) => call.method == 'show'),
+        hasLength(1),
+      );
+      expect(await service.getInAppNotifications(), hasLength(2));
+    } finally {
+      service.permissionGrantedForTesting = false;
+      messenger.setMockMethodCallHandler(channel, null);
+      debugDefaultTargetPlatformOverride = null;
+      AccountSessionFixture.end();
+      await AccountCacheStore.resetForTesting();
     }
   });
 
