@@ -959,7 +959,11 @@ class _AppLauncherState extends State<AppLauncher> {
                 update: (context, profileProvider, emailPreferencesProvider) {
                   final provider =
                       emailPreferencesProvider ?? EmailPreferencesProvider();
-                  provider.bindSession(hasSession: profileProvider.isSignedIn);
+                  final backend = BackendApiService();
+                  provider.bindSession(
+                    hasSession: profileProvider.isSignedIn,
+                    accountKey: backend.authAccountKey,
+                  );
                   return provider;
                 },
               ),

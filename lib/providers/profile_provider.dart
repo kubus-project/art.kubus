@@ -95,6 +95,8 @@ class ProfileProvider extends foundation.ChangeNotifier {
   Map<String, dynamic>? _lastUploadDebug;
   ProfilePreferences? _cachedPreferences;
   bool _hasHydratedProfile = false;
+  bool? _confirmedPrivateProfile;
+  String? _confirmedPrivateProfileAccountKey;
   bool _isAccountProfileHydrationPending = false;
   WalletProvider? _walletProvider;
   foundation.VoidCallback? _walletProviderListener;
@@ -134,8 +136,9 @@ class ProfileProvider extends foundation.ChangeNotifier {
       _walletProvider!.removeListener(listener);
     }
     _walletProvider = walletProvider;
-    _boundWalletAddress =
-        WalletUtils.canonical(walletProvider.currentWalletAddress);
+    _boundWalletAddress = WalletUtils.canonical(
+      walletProvider.currentWalletAddress,
+    );
     _walletProviderListener = _handleWalletProviderChanged;
     walletProvider.addListener(_walletProviderListener!);
     notifyListeners();
@@ -143,8 +146,9 @@ class ProfileProvider extends foundation.ChangeNotifier {
 
   void _handleWalletProviderChanged() {
     if (_disposed) return;
-    final nextWallet =
-        WalletUtils.canonical(_walletProvider?.currentWalletAddress);
+    final nextWallet = WalletUtils.canonical(
+      _walletProvider?.currentWalletAddress,
+    );
     if (nextWallet == _boundWalletAddress) {
       notifyListeners();
       return;
@@ -228,6 +232,8 @@ class ProfileProvider extends foundation.ChangeNotifier {
     _realFollowingCount = 0;
     _realPostsCount = 0;
     _cachedPreferences = null;
+    _confirmedPrivateProfile = null;
+    _confirmedPrivateProfileAccountKey = null;
     _hasHydratedProfile = false;
     _isAccountProfileHydrationPending = false;
     _isLoading = false;
@@ -305,8 +311,10 @@ class ProfileProvider extends foundation.ChangeNotifier {
             final pathSegments = uri.pathSegments;
             // styles may be in the first segment (e.g., 9.x/identicon or api/identicon)
             if (pathSegments.isNotEmpty) {
-              style = pathSegments.lastWhere((s) => s.isNotEmpty,
-                  orElse: () => 'identicon');
+              style = pathSegments.lastWhere(
+                (s) => s.isNotEmpty,
+                orElse: () => 'identicon',
+              );
             }
           } else {
             // Try to get seed from last path segment without extension
@@ -342,7 +350,8 @@ class ProfileProvider extends foundation.ChangeNotifier {
   String? _extractUrlFromUploadResult(Map<String, dynamic> resultMap) {
     try {
       debugPrint(
-          '_extractUrlFromUploadResult: resultMap keys = ${resultMap.keys}');
+        '_extractUrlFromUploadResult: resultMap keys = ${resultMap.keys}',
+      );
 
       // Direct normalized field from BackendApiService
       if (resultMap.containsKey('uploadedUrl') &&
@@ -357,7 +366,8 @@ class ProfileProvider extends foundation.ChangeNotifier {
       if (resultMap.containsKey('data') &&
           resultMap['data'] is Map<String, dynamic>) {
         final data = Map<String, dynamic>.from(
-            resultMap['data'] as Map<String, dynamic>);
+          resultMap['data'] as Map<String, dynamic>,
+        );
         debugPrint('data keys: ${data.keys}');
 
         // Check for avatar field first (our backend returns this)
@@ -389,8 +399,9 @@ class ProfileProvider extends foundation.ChangeNotifier {
         }
         if (data.containsKey('result') &&
             data['result'] is Map<String, dynamic>) {
-          final r =
-              Map<String, dynamic>.from(data['result'] as Map<String, dynamic>);
+          final r = Map<String, dynamic>.from(
+            data['result'] as Map<String, dynamic>,
+          );
           if (r.containsKey('url') && (r['url'] as String).isNotEmpty) {
             return r['url'] as String;
           }
@@ -404,12 +415,14 @@ class ProfileProvider extends foundation.ChangeNotifier {
       // Some responses may embed raw body under 'raw'
       if (resultMap.containsKey('raw') &&
           resultMap['raw'] is Map<String, dynamic>) {
-        final raw =
-            Map<String, dynamic>.from(resultMap['raw'] as Map<String, dynamic>);
+        final raw = Map<String, dynamic>.from(
+          resultMap['raw'] as Map<String, dynamic>,
+        );
         debugPrint('raw keys: ${raw.keys}');
         if (raw.containsKey('data') && raw['data'] is Map<String, dynamic>) {
-          final d =
-              Map<String, dynamic>.from(raw['data'] as Map<String, dynamic>);
+          final d = Map<String, dynamic>.from(
+            raw['data'] as Map<String, dynamic>,
+          );
           if (d.containsKey('avatar') && (d['avatar'] as String).isNotEmpty) {
             return d['avatar'] as String;
           }
@@ -543,7 +556,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
   bool get isLoading => _isLoading;
 
   // Load state of the held profile. Routing inputs for restore and onboarding
-  // (booleans, no identity), so they are not gated by a session.
+  // (booleans, no identity) remain available without a session.
   bool get hasHydratedProfile => _hasHydratedProfile;
 
   /// True only while a live account session is waiting for its matching
@@ -556,6 +569,37 @@ class ProfileProvider extends foundation.ChangeNotifier {
         hydrated: _hasHydratedProfile,
         displayName: _currentUser?.displayName,
       );
+
+  /// Privacy last confirmed by the server for this session's account.
+  /// Local profile values and cached fallbacks never establish this value.
+  bool? get confirmedPrivateProfile {
+    final accountKey = _confirmedPrivateProfileAccountKey;
+    final backend = BackendApiService();
+    if (accountKey == null ||
+        !backend.hasAuthSession ||
+        backend.authAccountKey != accountKey ||
+        !_heldProfileBelongsToSession) {
+      return null;
+    }
+    return _confirmedPrivateProfile;
+  }
+
+  void _confirmPrivateProfile(bool isPrivate) {
+    _confirmedPrivateProfile = isPrivate;
+    _confirmedPrivateProfileAccountKey = BackendApiService().authAccountKey;
+  }
+
+  bool? _serverConfirmedPrivacy(Map<String, dynamic> rawProfile) {
+    final rawPreferences = rawProfile['preferences'];
+    if (rawPreferences is! Map || !rawPreferences.containsKey('privacy')) {
+      return null;
+    }
+    final privacy = (rawPreferences['privacy']?.toString() ?? 'public')
+        .trim()
+        .toLowerCase();
+    return privacy != 'public';
+  }
+
   String? get error => _error;
 
   /// The account's preferences. Without a live session the survived local
@@ -772,8 +816,10 @@ class ProfileProvider extends foundation.ChangeNotifier {
 
     if (!persistToBackend) return;
     try {
-      final saved =
-          await saveProfile(walletAddress: wallet, preferences: nextPrefs);
+      final saved = await saveProfile(
+        walletAddress: wallet,
+        preferences: nextPrefs,
+      );
       if (!isCurrentRequest()) return;
       if (!saved && throwOnBackendFailure) {
         throw StateError('Failed to persist user persona');
@@ -904,19 +950,26 @@ class ProfileProvider extends foundation.ChangeNotifier {
       final response = await _apiService.getMyProfile();
       if (!isCurrentLoad()) return;
       if (response['success'] == false) {
-        throw Exception(response['error'] ??
-            'Authenticated profile request failed: ${response['status'] ?? 'unknown'}');
+        throw Exception(
+          response['error'] ??
+              'Authenticated profile request failed: ${response['status'] ?? 'unknown'}',
+        );
       }
       final raw = response['data'] is Map
           ? Map<String, dynamic>.from(response['data'] as Map)
           : Map<String, dynamic>.from(response);
       _currentUser = UserProfile.fromJson(raw);
+      if (_heldProfileBelongsToSession) {
+        final confirmed = _serverConfirmedPrivacy(raw);
+        if (confirmed != null) _confirmPrivateProfile(confirmed);
+      }
       _isAccountProfileHydrationPending = false;
       try {
         final av = _currentUser?.avatar ?? '';
         final resolved = _resolveUrl(av);
-        _currentUser =
-            _currentUser?.copyWith(avatar: _convertSvgToRaster(resolved));
+        _currentUser = _currentUser?.copyWith(
+          avatar: _convertSvgToRaster(resolved),
+        );
       } catch (_) {}
 
       _hasHydratedProfile = true;
@@ -930,22 +983,18 @@ class ProfileProvider extends foundation.ChangeNotifier {
       if (!isCurrentLoad()) return;
       final accountId = _currentUser?.accountId;
       if (accountId != null) {
-        await _writeAccountPrefsIfCurrent(
-          sessionEpoch,
-          isCurrentLoad,
-          {'user_id': accountId},
-        );
+        await _writeAccountPrefsIfCurrent(sessionEpoch, isCurrentLoad, {
+          'user_id': accountId,
+        });
       }
 
       final walletAddress = _currentUser?.walletAddress.trim() ?? '';
       if (walletAddress.isNotEmpty) {
         await _loadBackendStats(walletAddress, isCurrent: isCurrentLoad);
         if (!isCurrentLoad()) return;
-        await _writeAccountPrefsIfCurrent(
-          sessionEpoch,
-          isCurrentLoad,
-          {'wallet_address': walletAddress},
-        );
+        await _writeAccountPrefsIfCurrent(sessionEpoch, isCurrentLoad, {
+          'wallet_address': walletAddress,
+        });
       }
 
       if (!isCurrentLoad()) return;
@@ -1031,24 +1080,32 @@ class ProfileProvider extends foundation.ChangeNotifier {
           // Fetch authoritative profile fields (preferences, artistInfo, etc.)
           // even when UserService already had a cached lightweight user record.
           try {
-            final profileData =
-                await _apiService.getProfileByWallet(walletAddress);
+            final profileData = await _apiService.getProfileByWallet(
+              walletAddress,
+            );
             if (!isCurrentLoad()) return;
             _currentUser = UserProfile.fromJson(profileData);
+            if (_heldProfileBelongsToSession) {
+              final confirmed = _serverConfirmedPrivacy(profileData);
+              if (confirmed != null) _confirmPrivateProfile(confirmed);
+            }
           } catch (_) {
             if (!isCurrentLoad()) return;
           }
         } else {
-          final profileData =
-              await _apiService.getProfileByWallet(walletAddress);
+          final profileData = await _apiService.getProfileByWallet(
+            walletAddress,
+          );
           if (!isCurrentLoad()) return;
           try {
             debugPrint(
-                'ProfileProvider.loadProfile: profileData keys = ${profileData.keys}');
+              'ProfileProvider.loadProfile: profileData keys = ${profileData.keys}',
+            );
             _currentUser = UserProfile.fromJson(profileData);
           } catch (e, st) {
             debugPrint(
-                'ProfileProvider.loadProfile: UserProfile.fromJson failed: $e');
+              'ProfileProvider.loadProfile: UserProfile.fromJson failed: $e',
+            );
             debugPrint('Stack trace: $st');
             // Fallback to a minimal profile to avoid crash in the UI
             _currentUser = UserProfile(
@@ -1069,13 +1126,18 @@ class ProfileProvider extends foundation.ChangeNotifier {
               updatedAt: DateTime.now(),
             );
           }
+          if (_heldProfileBelongsToSession) {
+            final confirmed = _serverConfirmedPrivacy(profileData);
+            if (confirmed != null) _confirmPrivateProfile(confirmed);
+          }
         }
         // Ensure avatar URL is rasterized and absolute
         try {
           final av = _currentUser?.avatar ?? '';
           final resolved = _resolveUrl(av);
-          _currentUser =
-              _currentUser?.copyWith(avatar: _convertSvgToRaster(resolved));
+          _currentUser = _currentUser?.copyWith(
+            avatar: _convertSvgToRaster(resolved),
+          );
         } catch (_) {}
         _hasHydratedProfile = true;
         // Merge backend preferences with locally cached toggles for offline continuity
@@ -1084,7 +1146,8 @@ class ProfileProvider extends foundation.ChangeNotifier {
         await _persistPreferences(mergedPrefs, sessionEpoch: sessionEpoch);
         if (!isCurrentLoad()) return;
         debugPrint(
-            'ProfileProvider: Profile loaded from backend: ${_currentUser?.username}');
+          'ProfileProvider: Profile loaded from backend: ${_currentUser?.username}',
+        );
 
         // Load additional stats (collections, followers, following)
         await _loadBackendStats(walletAddress, isCurrent: isCurrentLoad);
@@ -1099,12 +1162,14 @@ class ProfileProvider extends foundation.ChangeNotifier {
 
         if (!shouldAutoRegister || !allowWalletAutoRegister) {
           debugPrint(
-              'ProfileProvider: Profile fetch failed (no auto-register): $e');
+            'ProfileProvider: Profile fetch failed (no auto-register): $e',
+          );
           rethrow;
         }
 
         debugPrint(
-            'ProfileProvider: Profile not found on backend, auto-registering via auth: $e');
+          'ProfileProvider: Profile not found on backend, auto-registering via auth: $e',
+        );
         // Profile doesn't exist; ask auth/register to bootstrap the wallet-root
         // user/profile. Signer-backed session issuance is separate.
         try {
@@ -1114,7 +1179,8 @@ class ProfileProvider extends foundation.ChangeNotifier {
           );
           if (!isCurrentLoad()) return;
           debugPrint(
-              'ProfileProvider: Auto-registration (auth) response: $reg');
+            'ProfileProvider: Auto-registration (auth) response: $reg',
+          );
 
           // After registration, prefer cached UserService or fetch profile
           final user = await UserService.getUserById(walletAddress);
@@ -1142,24 +1208,35 @@ class ProfileProvider extends foundation.ChangeNotifier {
 
             // Fetch authoritative profile fields after registration.
             try {
-              final profileData =
-                  await _apiService.getProfileByWallet(walletAddress);
+              final profileData = await _apiService.getProfileByWallet(
+                walletAddress,
+              );
               if (!isCurrentLoad()) return;
               _currentUser = UserProfile.fromJson(profileData);
+              if (_heldProfileBelongsToSession) {
+                final confirmed = _serverConfirmedPrivacy(profileData);
+                if (confirmed != null) _confirmPrivateProfile(confirmed);
+              }
             } catch (_) {
               if (!isCurrentLoad()) return;
             }
           } else {
-            final profileData =
-                await _apiService.getProfileByWallet(walletAddress);
+            final profileData = await _apiService.getProfileByWallet(
+              walletAddress,
+            );
             if (!isCurrentLoad()) return;
             _currentUser = UserProfile.fromJson(profileData);
+            if (_heldProfileBelongsToSession) {
+              final confirmed = _serverConfirmedPrivacy(profileData);
+              if (confirmed != null) _confirmPrivateProfile(confirmed);
+            }
           }
           try {
             final av = _currentUser?.avatar ?? '';
             final resolved = _resolveUrl(av);
-            _currentUser =
-                _currentUser?.copyWith(avatar: _convertSvgToRaster(resolved));
+            _currentUser = _currentUser?.copyWith(
+              avatar: _convertSvgToRaster(resolved),
+            );
           } catch (_) {}
           _hasHydratedProfile = true;
           final mergedPrefs = _mergePreferencesWithLocalPersona(walletAddress);
@@ -1168,7 +1245,8 @@ class ProfileProvider extends foundation.ChangeNotifier {
         } catch (regError) {
           if (!isCurrentLoad()) return;
           debugPrint(
-              'ProfileProvider: Auto-registration failed: $regError, creating local default');
+            'ProfileProvider: Auto-registration failed: $regError, creating local default',
+          );
           // If registration also fails, create local default
           _currentUser = _createDefaultProfile(walletAddress);
           _hasHydratedProfile = true;
@@ -1182,11 +1260,9 @@ class ProfileProvider extends foundation.ChangeNotifier {
       // Save wallet address
       await _loadBackendStats(walletAddress, isCurrent: isCurrentLoad);
       if (!isCurrentLoad()) return;
-      await _writeAccountPrefsIfCurrent(
-        sessionEpoch,
-        isCurrentLoad,
-        {'wallet_address': walletAddress},
-      );
+      await _writeAccountPrefsIfCurrent(sessionEpoch, isCurrentLoad, {
+        'wallet_address': walletAddress,
+      });
       if (!isCurrentLoad()) return;
       debugPrint('ProfileProvider: Wallet address saved and profile loaded');
 
@@ -1242,10 +1318,12 @@ class ProfileProvider extends foundation.ChangeNotifier {
       final effectiveUsername = rawUsername?.replaceFirst(RegExp(r'^@+'), '');
       final effectiveDisplayName = displayName ?? _currentUser?.displayName;
       final effectiveBio = bio ?? _currentUser?.bio;
-      final effectiveAvatar =
-          ProfileMediaRefUtils.toPersistableAvatarRef(avatar);
-      final effectiveCover =
-          ProfileMediaRefUtils.toPersistableCoverRef(coverImage);
+      final effectiveAvatar = ProfileMediaRefUtils.toPersistableAvatarRef(
+        avatar,
+      );
+      final effectiveCover = ProfileMediaRefUtils.toPersistableCoverRef(
+        coverImage,
+      );
       final effectiveSocial = social ?? _currentUser?.social;
       final effectiveFieldOfWork =
           fieldOfWork ?? _currentUser?.artistInfo?.specialty;
@@ -1374,15 +1452,16 @@ class ProfileProvider extends foundation.ChangeNotifier {
       try {
         final av = _currentUser?.avatar ?? '';
         final resolved = _resolveUrl(av);
-        _currentUser =
-            _currentUser?.copyWith(avatar: _convertSvgToRaster(resolved));
+        _currentUser = _currentUser?.copyWith(
+          avatar: _convertSvgToRaster(resolved),
+        );
       } catch (_) {}
 
       if (reloadStats && walletAddress.isNotEmpty) {
         unawaited(
-          _loadBackendStats(walletAddress)
-              .timeout(const Duration(seconds: 5))
-              .catchError((_) {}),
+          _loadBackendStats(
+            walletAddress,
+          ).timeout(const Duration(seconds: 5)).catchError((_) {}),
         );
       }
 
@@ -1402,11 +1481,9 @@ class ProfileProvider extends foundation.ChangeNotifier {
       final prefs = await _ensurePrefs();
       if (!isCurrentRequest()) return false;
       if (walletAddress.isNotEmpty) {
-        await _writeAccountPrefsIfCurrent(
-          sessionEpoch,
-          isCurrentRequest,
-          {'wallet_address': walletAddress},
-        );
+        await _writeAccountPrefsIfCurrent(sessionEpoch, isCurrentRequest, {
+          'wallet_address': walletAddress,
+        });
       }
       if (!isCurrentRequest()) return false;
       final persistedUsername = _currentUser?.username ??
@@ -1417,7 +1494,8 @@ class ProfileProvider extends foundation.ChangeNotifier {
       }
       if (!isCurrentRequest()) return false;
       debugPrint(
-          'ProfileProvider: Profile saved successfully for wallet: $walletAddress');
+        'ProfileProvider: Profile saved successfully for wallet: $walletAddress',
+      );
 
       // Persist to UserService cache (the source of truth for other surfaces)
       _publishSavedProfileToUserCache(sessionEpoch);
@@ -1517,8 +1595,9 @@ class ProfileProvider extends foundation.ChangeNotifier {
     bool isCurrentRequest() => _isCurrentSessionRequest(sessionEpoch);
     _error = null;
     final effectiveAvatar = ProfileMediaRefUtils.toPersistableAvatarRef(avatar);
-    final effectiveCover =
-        ProfileMediaRefUtils.toPersistableCoverRef(coverImage);
+    final effectiveCover = ProfileMediaRefUtils.toPersistableCoverRef(
+      coverImage,
+    );
     final profileData = <String, dynamic>{
       'walletAddress': walletAddress,
       if (effectiveAvatar != null) 'avatar': effectiveAvatar,
@@ -1588,8 +1667,9 @@ class ProfileProvider extends foundation.ChangeNotifier {
       if (effectiveAvatar != null) {
         try {
           final resolved = _resolveUrl(effectiveAvatar);
-          _currentUser =
-              _currentUser?.copyWith(avatar: _convertSvgToRaster(resolved));
+          _currentUser = _currentUser?.copyWith(
+            avatar: _convertSvgToRaster(resolved),
+          );
         } catch (_) {}
       }
 
@@ -1670,7 +1750,8 @@ class ProfileProvider extends foundation.ChangeNotifier {
       notifyListeners();
       if (!verified) {
         debugPrint(
-            'ProfileProvider.uploadAvatar: uploaded URL not verified as image: $raster');
+          'ProfileProvider.uploadAvatar: uploaded URL not verified as image: $raster',
+        );
         // Don't fail the upload if remote verification fails. Accept the URL
         // returned by backend so clients can use backend-hosted avatars even
         // when the URL is not directly reachable from the client (private
@@ -1756,7 +1837,8 @@ class ProfileProvider extends foundation.ChangeNotifier {
 
       final Map<String, dynamic> resultMap = Map<String, dynamic>.from(result);
       debugPrint(
-          'ProfileProvider.uploadAvatarBytes: raw upload result: $resultMap');
+        'ProfileProvider.uploadAvatarBytes: raw upload result: $resultMap',
+      );
       _lastUploadDebug = {'result': resultMap};
       notifyListeners();
 
@@ -1782,7 +1864,8 @@ class ProfileProvider extends foundation.ChangeNotifier {
       notifyListeners();
       if (!verified) {
         debugPrint(
-            'ProfileProvider.uploadAvatarBytes: uploaded URL not verified as image: $raster');
+          'ProfileProvider.uploadAvatarBytes: uploaded URL not verified as image: $raster',
+        );
         // Do not throw here; accept the returned URL so the app can display
         // backend-hosted images even if the quick HEAD/GET check fails.
       }
@@ -1812,11 +1895,12 @@ class ProfileProvider extends foundation.ChangeNotifier {
     } catch (e, stackTrace) {
       if (!isCurrentRequest()) throw const ProfileOperationCancelled();
       debugPrint(
-          'ProfileProvider.uploadAvatarBytes: error uploading avatar bytes: $e');
+        'ProfileProvider.uploadAvatarBytes: error uploading avatar bytes: $e',
+      );
       debugPrint('Stack trace: $stackTrace');
       _lastUploadDebug = {
         'error': e.toString(),
-        'stackTrace': stackTrace.toString()
+        'stackTrace': stackTrace.toString(),
       };
       notifyListeners();
       // Never report an empty URL as success: surface the reason instead.
@@ -1865,14 +1949,17 @@ class ProfileProvider extends foundation.ChangeNotifier {
     final sessionEpoch = _accountSessionEpoch;
     debugPrint('ProfileProvider: Creating profile from wallet: $walletAddress');
     debugPrint(
-        'ProfileProvider: Username: ${username ?? _generateUsername(walletAddress)}');
+      'ProfileProvider: Username: ${username ?? _generateUsername(walletAddress)}',
+    );
     // Compute effective username once and use it for both username and displayName
     final effectiveUsername = username ?? _generateUsername(walletAddress);
     // Instead of saving profile client-side, call server auth/register so server
     // creates the wallet-root user/profile. Backend handles username/avatar
     // defaults; signer-backed sessions are issued by wallet challenge login.
     final reg = await _apiService.registerWallet(
-        walletAddress: walletAddress, username: effectiveUsername);
+      walletAddress: walletAddress,
+      username: effectiveUsername,
+    );
     if (!_isCurrentSessionRequest(sessionEpoch)) return false;
     final result = reg['success'] == true || reg['message'] != null;
 
@@ -1939,42 +2026,53 @@ class ProfileProvider extends foundation.ChangeNotifier {
       final notificationPreferences = NotificationPreferenceSettings(
         enabled: wallet.isNotEmpty
             ? (prefs.getBool(
-                    _notificationPreferenceKeyForWallet(wallet, 'enabled')) ??
+                  _notificationPreferenceKeyForWallet(wallet, 'enabled'),
+                ) ??
                 true)
             : true,
         art: wallet.isNotEmpty
             ? (prefs.getBool(
-                    _notificationPreferenceKeyForWallet(wallet, 'art')) ??
+                  _notificationPreferenceKeyForWallet(wallet, 'art'),
+                ) ??
                 true)
             : true,
         community: wallet.isNotEmpty
             ? (prefs.getBool(
-                    _notificationPreferenceKeyForWallet(wallet, 'community')) ??
+                  _notificationPreferenceKeyForWallet(wallet, 'community'),
+                ) ??
                 true)
             : true,
         dao: wallet.isNotEmpty
             ? (prefs.getBool(
-                    _notificationPreferenceKeyForWallet(wallet, 'dao')) ??
+                  _notificationPreferenceKeyForWallet(wallet, 'dao'),
+                ) ??
                 true)
             : true,
         artistHub: wallet.isNotEmpty
             ? (prefs.getBool(
-                    _notificationPreferenceKeyForWallet(wallet, 'artistHub')) ??
+                  _notificationPreferenceKeyForWallet(wallet, 'artistHub'),
+                ) ??
                 true)
             : true,
         institutionHub: wallet.isNotEmpty
-            ? (prefs.getBool(_notificationPreferenceKeyForWallet(
-                    wallet, 'institutionHub')) ??
+            ? (prefs.getBool(
+                  _notificationPreferenceKeyForWallet(
+                    wallet,
+                    'institutionHub',
+                  ),
+                ) ??
                 true)
             : true,
         account: wallet.isNotEmpty
             ? (prefs.getBool(
-                    _notificationPreferenceKeyForWallet(wallet, 'account')) ??
+                  _notificationPreferenceKeyForWallet(wallet, 'account'),
+                ) ??
                 true)
             : true,
         promotion: wallet.isNotEmpty
             ? (prefs.getBool(
-                    _notificationPreferenceKeyForWallet(wallet, 'promotion')) ??
+                  _notificationPreferenceKeyForWallet(wallet, 'promotion'),
+                ) ??
                 true)
             : true,
       );
@@ -2054,8 +2152,18 @@ class ProfileProvider extends foundation.ChangeNotifier {
   Future<void> _persistPreferences(
     ProfilePreferences preferences, {
     required int sessionEpoch,
+    String? sameAccountKey,
   }) async {
-    bool sessionEnded() => !_isCurrentSessionRequest(sessionEpoch);
+    bool sessionEnded() {
+      if (_disposed) return true;
+      if (sameAccountKey != null) {
+        final backend = BackendApiService();
+        return !backend.hasAuthSession ||
+            backend.authAccountKey != sameAccountKey;
+      }
+      return !_isCurrentSessionRequest(sessionEpoch);
+    }
+
     try {
       final prefs = await _ensurePrefs();
       Future<void> setBool(String key, bool value) async {
@@ -2068,13 +2176,14 @@ class ProfileProvider extends foundation.ChangeNotifier {
         await prefs.setString(key, value);
       }
 
-      await setBool(
-          'private_profile', preferences.privacy.toLowerCase() == 'private');
+      await setBool('private_profile', preferences.isPrivate);
       await setBool('show_activity_status', preferences.showActivityStatus);
       await setBool('show_achievements', preferences.showAchievements);
       await setBool('showAchievements', preferences.showAchievements);
       await setBool(
-          'share_last_visited_location', preferences.shareLastVisitedLocation);
+        'share_last_visited_location',
+        preferences.shareLastVisitedLocation,
+      );
       await setBool('show_collection', preferences.showCollection);
       await setBool('allow_messages', preferences.allowMessages);
       final persona = (preferences.persona ?? '').trim();
@@ -2177,13 +2286,17 @@ class ProfileProvider extends foundation.ChangeNotifier {
     }
 
     final wallet = user.walletAddress.trim();
-    final sessionEpoch = _accountSessionEpoch;
+    final accountKey = BackendApiService().authAccountKey;
     final epoch = ++_preferencesSaveEpoch;
-    // A session that ended while this write was in flight owns no sync state.
-    // Its pending payload belongs to that account, so it is dropped rather
-    // than retried under the next one.
-    bool sessionEnded() {
-      if (_isCurrentSessionRequest(sessionEpoch)) return false;
+    // A token refresh for this account keeps the write alive. A sign-out or
+    // account switch drops its result before it can touch another profile.
+    bool accountEnded() {
+      final backend = BackendApiService();
+      if (backend.hasAuthSession &&
+          backend.authAccountKey == accountKey &&
+          _heldProfileBelongsToSession) {
+        return false;
+      }
       if (!_disposed && epoch == _preferencesSaveEpoch) {
         _clearPreferenceSyncState();
         notifyListeners();
@@ -2213,17 +2326,16 @@ class ProfileProvider extends foundation.ChangeNotifier {
       if (wallet.isEmpty) {
         // Email and Google sessions have no wallet route; the owner-scoped
         // save resolves the profile from the session token.
-        await _apiService.saveProfile(
-          {'preferences': preferencesToSync.toJson()},
-        );
+        await _apiService.saveProfile({
+          'preferences': preferencesToSync.toJson(),
+        });
       } else {
-        await _apiService.updateProfile(
-          wallet,
-          {'preferences': preferencesToSync.toJson()},
-        );
+        await _apiService.updateProfile(wallet, {
+          'preferences': preferencesToSync.toJson(),
+        });
       }
 
-      if (sessionEnded()) return false;
+      if (accountEnded()) return false;
       if (epoch != _preferencesSaveEpoch) {
         final latest = _currentUser?.preferences ?? _cachedPreferences;
         if (latest != null &&
@@ -2234,13 +2346,14 @@ class ProfileProvider extends foundation.ChangeNotifier {
       }
 
       _clearPreferenceSyncState();
+      _confirmPrivateProfile(preferencesToSync.isPrivate);
       if (wallet.isNotEmpty) {
         ProfilePackageMutationTracker.profileChanged(wallet);
       }
       notifyListeners();
       return true;
     } catch (e) {
-      if (sessionEnded()) return false;
+      if (accountEnded()) return false;
       if (epoch == _preferencesSaveEpoch) {
         _isSavingPreferences = false;
         _hasUnsyncedPreferences = true;
@@ -2249,7 +2362,8 @@ class ProfileProvider extends foundation.ChangeNotifier {
         notifyListeners();
       }
       debugPrint(
-          'ProfileProvider.updatePreferences: backend update failed: $e');
+        'ProfileProvider.updatePreferences: backend update failed: $e',
+      );
       return false;
     }
   }
@@ -2305,7 +2419,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
   }
 
   /// Update privacy/display preferences locally and attempt to persist to backend.
-  Future<void> updatePreferences({
+  Future<bool> updatePreferences({
     bool? privateProfile,
     bool? notificationsEnabled,
     NotificationPreferenceSettings? notificationPreferences,
@@ -2314,33 +2428,33 @@ class ProfileProvider extends foundation.ChangeNotifier {
     bool? shareLastVisitedLocation,
     bool? showCollection,
     bool? allowMessages,
+    bool rollbackOnFailure = false,
   }) async {
-    if (_disposed) return;
+    if (_disposed) return false;
     final requestEpoch = _profileLoadEpoch;
     bool isCurrentRequest() => !_disposed && requestEpoch == _profileLoadEpoch;
     final sessionEpoch = _accountSessionEpoch;
+    final accountKey = BackendApiService().authAccountKey;
+    ProfilePreferences? previous;
+    ProfilePreferences? next;
     try {
-      final existing =
-          _currentUser?.preferences ?? _cachedPreferencesFromPrefs();
-      final next = existing.copyWith(
-        privacy:
-            (privateProfile ?? (existing.privacy.toLowerCase() == 'private'))
-                ? 'private'
-                : 'public',
-        notifications: notificationsEnabled ?? existing.notifications,
+      previous = _currentUser?.preferences ?? _cachedPreferencesFromPrefs();
+      next = previous.copyWith(
+        privacy: (privateProfile ?? previous.isPrivate) ? 'private' : 'public',
+        notifications: notificationsEnabled ?? previous.notifications,
         notificationPreferences:
-            (notificationPreferences ?? existing.notificationPreferences)
+            (notificationPreferences ?? previous.notificationPreferences)
                 .copyWith(
           enabled: notificationsEnabled ??
               notificationPreferences?.enabled ??
-              existing.notificationPreferences.enabled,
+              previous.notificationPreferences.enabled,
         ),
-        showActivityStatus: showActivityStatus ?? existing.showActivityStatus,
-        showAchievements: showAchievements ?? existing.showAchievements,
+        showActivityStatus: showActivityStatus ?? previous.showActivityStatus,
+        showAchievements: showAchievements ?? previous.showAchievements,
         shareLastVisitedLocation:
-            shareLastVisitedLocation ?? existing.shareLastVisitedLocation,
-        showCollection: showCollection ?? existing.showCollection,
-        allowMessages: allowMessages ?? existing.allowMessages,
+            shareLastVisitedLocation ?? previous.shareLastVisitedLocation,
+        showCollection: showCollection ?? previous.showCollection,
+        allowMessages: allowMessages ?? previous.allowMessages,
       );
 
       _cachedPreferences = next;
@@ -2348,25 +2462,59 @@ class ProfileProvider extends foundation.ChangeNotifier {
         _currentUser = _currentUser!.copyWith(preferences: next);
       }
       await _persistPreferences(next, sessionEpoch: sessionEpoch);
-      if (!isCurrentRequest()) return;
-      await _syncPreferencesToBackend(next);
+      if (!isCurrentRequest()) return false;
+      final saved = await _syncPreferencesToBackend(next);
+      if (!saved &&
+          rollbackOnFailure &&
+          isCurrentRequest() &&
+          _pendingPreferencesSync == next) {
+        _cachedPreferences = previous;
+        if (_currentUser != null) {
+          _currentUser = _currentUser!.copyWith(preferences: previous);
+        }
+        await _persistPreferences(
+          previous,
+          sessionEpoch: sessionEpoch,
+          sameAccountKey: accountKey.isEmpty ? null : accountKey,
+        );
+        if (_pendingPreferencesSync == next) _clearPreferenceSyncState();
+        notifyListeners();
+      }
+      return saved;
     } catch (e) {
-      if (!isCurrentRequest()) return;
+      if (!isCurrentRequest()) return false;
+      if (rollbackOnFailure && previous != null && next != null) {
+        _cachedPreferences = previous;
+        if (_currentUser != null) {
+          _currentUser = _currentUser!.copyWith(preferences: previous);
+        }
+        await _persistPreferences(
+          previous,
+          sessionEpoch: sessionEpoch,
+          sameAccountKey: accountKey.isEmpty ? null : accountKey,
+        );
+        if (_pendingPreferencesSync == next) _clearPreferenceSyncState();
+        notifyListeners();
+        return false;
+      }
       _isSavingPreferences = false;
       _hasUnsyncedPreferences = true;
       _preferencesSaveError = _preferenceSyncErrorMessage(e);
       _pendingPreferencesSync = _currentUser?.preferences ?? _cachedPreferences;
       debugPrint('ProfileProvider.updatePreferences failed: $e');
       notifyListeners();
+      return false;
     }
   }
 
-  Future<void> updateNotificationPreferences(
-    NotificationPreferenceSettings notificationPreferences,
-  ) {
+  Future<bool> updateNotificationPreferences(
+    NotificationPreferenceSettings notificationPreferences, {
+    bool rollbackOnFailure = false,
+  }) {
     return updatePreferences(
       notificationsEnabled: notificationPreferences.enabled,
       notificationPreferences: notificationPreferences,
+      rollbackOnFailure: rollbackOnFailure,
     );
   }
 

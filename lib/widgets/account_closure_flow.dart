@@ -33,8 +33,10 @@ Future<void> confirmAndCloseAccount(BuildContext context) async {
   final navigator = Navigator.of(context, rootNavigator: true);
   final messenger = ScaffoldMessenger.of(context);
   final walletProvider = Provider.of<WalletProvider>(context, listen: false);
-  final notificationProvider =
-      Provider.of<NotificationProvider>(context, listen: false);
+  final notificationProvider = Provider.of<NotificationProvider>(
+    context,
+    listen: false,
+  );
   final profileProvider = Provider.of<ProfileProvider>(context, listen: false);
   final coordinator =
       debugAccountClosureCoordinator ?? _sharedAccountClosureCoordinator;
@@ -60,7 +62,8 @@ Future<void> confirmAndCloseAccount(BuildContext context) async {
           );
         } catch (e) {
           debugPrint(
-              'AccountClosure: local reset after acceptance failed (${e.runtimeType})');
+            'AccountClosure: local reset after acceptance failed (${e.runtimeType})',
+          );
         }
         messenger.showKubusSnackBar(
           SnackBar(
@@ -87,7 +90,8 @@ Future<void> confirmAndCloseAccount(BuildContext context) async {
             );
           } catch (e) {
             debugPrint(
-                'AccountClosure: pending sign-out failed (${e.runtimeType})');
+              'AccountClosure: pending sign-out failed (${e.runtimeType})',
+            );
           }
         }());
         messenger.showKubusSnackBar(
@@ -109,9 +113,7 @@ Future<void> confirmAndCloseAccount(BuildContext context) async {
             // The server declined. Say so, so the refusal is never mistaken
             // for success or silently ignored.
             messenger.showKubusSnackBar(
-              SnackBar(
-                content: Text(l10n.settingsDeleteAccountRefusedToast),
-              ),
+              SnackBar(content: Text(l10n.settingsDeleteAccountRefusedToast)),
             );
             break;
           case AccountClosureFailure.sessionChanged:
@@ -158,7 +160,7 @@ Future<void> confirmAndCloseAccount(BuildContext context) async {
               foregroundColor: scheme.onError,
             ),
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(l10n.settingsDeleteForeverButton),
+            child: Text(l10n.commonContinue),
           ),
         ],
       );
@@ -239,8 +241,11 @@ class _AccountClosureConfirmDialogState
                       const SizedBox(
                         width: 20,
                         height: 20,
-                        child:
-                            InlineLoading(width: 20, height: 20, tileSize: 6),
+                        child: InlineLoading(
+                          width: 20,
+                          height: 20,
+                          tileSize: 6,
+                        ),
                       ),
                       const SizedBox(width: KubusSpacing.md),
                       Expanded(
@@ -267,7 +272,7 @@ class _AccountClosureConfirmDialogState
             TextButton(
               onPressed: _busy ? null : _confirm,
               child: Text(
-                l10n.settingsConfirmButton,
+                l10n.settingsRequestDeletionButton,
                 style: KubusTypography.inter(color: scheme.error),
               ),
             ),
