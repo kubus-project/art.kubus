@@ -839,6 +839,17 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(l10n.workCollaborator), findsOneWidget);
     });
+    testWidgets('a collaborator role fits its menu in large text $size',
+        (tester) async {
+      for (final role in ['viewer', 'publisher']) {
+        final provider = SampleProvider()
+          ..collaborators = [CollabMember(userId: '', role: role)];
+        await showWork(tester, size, sample: provider, scale: 2, sl: true);
+        await press(tester, 'team');
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: role);
+      }
+    });
     testWidgets('account switch closes the opened edit route $size',
         (tester) async {
       final provider = await showWork(tester, size);

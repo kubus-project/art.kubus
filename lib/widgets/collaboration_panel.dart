@@ -960,19 +960,22 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
               child: DropdownButtonFormField<String>(
                 key: ValueKey<String>(
                     'memberRole:${member.userId}:${member.role}'),
+                // The closed menu keeps to its box: a long role or large text
+                // ends in an ellipsis instead of running over the edge.
+                isExpanded: true,
                 initialValue: member.role,
                 items: [
-                  DropdownMenuItem(
-                      value: 'viewer', child: Text(l10n.collabRoleViewer)),
-                  DropdownMenuItem(
-                      value: 'curator', child: Text(l10n.collabRoleCurator)),
-                  DropdownMenuItem(
-                      value: 'editor', child: Text(l10n.collabRoleEditor)),
-                  DropdownMenuItem(
-                      value: 'publisher',
-                      child: Text(l10n.collabRolePublisher)),
-                  DropdownMenuItem(
-                      value: 'admin', child: Text(l10n.collabRoleAdmin)),
+                  for (final role in const [
+                    'viewer',
+                    'curator',
+                    'editor',
+                    'publisher',
+                    'admin',
+                  ])
+                    DropdownMenuItem(
+                        value: role,
+                        child: Text(_roleLabel(role),
+                            maxLines: 1, overflow: TextOverflow.ellipsis)),
                 ],
                 onChanged: (v) {
                   if (v == null) return;
