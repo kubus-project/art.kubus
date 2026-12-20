@@ -380,7 +380,7 @@ class KubusIslandSideTooltipHostState extends State<KubusIslandSideTooltipHost>
       _animation.forward();
     }
     _positionRevision++;
-    if (mounted) setState(() {});
+    _rebuild();
   }
 
   void dismiss() {
@@ -397,7 +397,7 @@ class KubusIslandSideTooltipHostState extends State<KubusIslandSideTooltipHost>
       ..stop()
       ..value = 0;
     _hidePortal();
-    if (mounted) setState(() {});
+    _rebuild();
   }
 
   void _hide({required bool immediate}) {
@@ -413,7 +413,7 @@ class KubusIslandSideTooltipHostState extends State<KubusIslandSideTooltipHost>
     } else {
       _animation.reverse();
     }
-    if (mounted) setState(() {});
+    _rebuild();
   }
 
   void _onAnimationStatus(AnimationStatus status) {
@@ -488,6 +488,17 @@ class KubusIslandSideTooltipHostState extends State<KubusIslandSideTooltipHost>
         _positionRevision++;
       });
     });
+  }
+
+  /// A cell can report from its own rebuild, when this host above it must not
+  /// be marked dirty; the host then follows right after the frame.
+  void _rebuild() {
+    if (!mounted) return;
+    if (_canMutatePortal) {
+      setState(() {});
+    } else {
+      _scheduleHostRebuild();
+    }
   }
 
   void _scheduleHostRebuild() {
