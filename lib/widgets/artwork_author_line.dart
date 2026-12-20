@@ -42,12 +42,14 @@ class ArtworkAuthorLine extends StatelessWidget {
     required this.artwork,
     this.style,
     this.maxLines = 1,
+    this.detail = false,
     this.openProfile = _openProfile,
   });
 
+  final bool detail;
   final Artwork artwork;
   final TextStyle? style;
-  final int maxLines;
+  final int? maxLines;
   final ArtworkAuthorProfileOpener openProfile;
 
   @override
@@ -73,6 +75,7 @@ class ArtworkAuthorLine extends StatelessWidget {
       final handle = ProfileHandle.secondary(author.username, label: name);
       if (name.isNotEmpty || handle != null) {
         return _AuthorProfileLink(
+          detail: detail,
           author: author,
           name: name,
           handle: handle,
@@ -87,13 +90,17 @@ class ArtworkAuthorLine extends StatelessWidget {
       artwork: artwork,
       style: style,
       maxLines: maxLines,
-      linkToProfile: multipleCredits,
+      linkToProfile: multipleCredits || detail,
+      includeByPrefix: !detail,
+      detail: detail,
     );
   }
 }
 
 class _AuthorProfileLink extends StatelessWidget {
+  final bool detail;
   const _AuthorProfileLink({
+    required this.detail,
     required this.author,
     required this.name,
     required this.handle,
@@ -106,7 +113,7 @@ class _AuthorProfileLink extends StatelessWidget {
   final String name;
   final String? handle;
   final TextStyle? style;
-  final int maxLines;
+  final int? maxLines;
   final ArtworkAuthorProfileOpener openProfile;
 
   @override
@@ -115,9 +122,9 @@ class _AuthorProfileLink extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final baseStyle = style ?? DefaultTextStyle.of(context).style;
     final nameStyle = baseStyle.copyWith(
-      color: scheme.primary,
+      color: detail ? scheme.onSurface : scheme.primary,
       decoration: TextDecoration.underline,
-      decorationColor: scheme.primary,
+      decorationColor: detail ? scheme.onSurface : scheme.primary,
     );
     final handleStyle = baseStyle.copyWith(color: scheme.onSurfaceVariant);
     final spoken = <String>[
@@ -162,7 +169,8 @@ class _AuthorProfileLink extends StatelessWidget {
                 ],
               ),
               maxLines: maxLines,
-              overflow: TextOverflow.ellipsis,
+              overflow:
+                  maxLines == null ? TextOverflow.clip : TextOverflow.ellipsis,
             ),
           ),
         ),

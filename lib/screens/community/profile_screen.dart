@@ -1009,7 +1009,9 @@ class _ProfileScreenState extends State<ProfileScreen>
                     imageUrl: artwork.imageUrl,
                     title: artwork.title,
                     subtitle: artwork.artist,
-                    meta: l10n.userProfileLikesLabel(artwork.likesCount),
+                    meta: artwork.reportedLikesCount == null
+                        ? null
+                        : l10n.userProfileLikesLabel(artwork.likesCount),
                     onTap: () => openArtwork(
                       context,
                       artwork.id,

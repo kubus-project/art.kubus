@@ -963,7 +963,7 @@ class _CollectionCreatorState extends State<CollectionCreator> {
                                 maxDisplayWidth: thumbCacheSize,
                                 cacheVersion:
                                     KubusCachedImage.versionTokenFromDate(
-                                  artwork.updatedAt ?? artwork.createdAt,
+                                  artwork.mediaVersionDate,
                                 ),
                                 iconSize: 28,
                                 errorBuilder: (_, __, ___) => Container(
@@ -1102,7 +1102,7 @@ class _CollectionCreatorState extends State<CollectionCreator> {
           cacheHeight: cacheWidth,
           maxDisplayWidth: cacheWidth,
           cacheVersion: KubusCachedImage.versionTokenFromDate(
-            artwork.updatedAt ?? artwork.createdAt,
+            artwork.mediaVersionDate,
           ),
           iconSize: 24,
           errorBuilder: (_, __, ___) => Container(

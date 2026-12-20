@@ -231,11 +231,11 @@ void main() {
       final v = await viewer(tester, live: live);
       await tester.pumpWidget(app(v, ArtDetailScreen(artworkId: _artworkId)));
       await settle(tester);
-      await tester.tap(find.byIcon(Icons.chat_bubble_outline).first);
+      await tester.tap(find.byKey(const Key('work-comments')));
       await settle(tester);
       expect(find.text('Ownership mural'), findsWidgets);
       expect(
-        find.text(l10n.artDetailFinishArSetupAction),
+        find.text(l10n.workARSetup),
         live ? findsOneWidget : findsNothing,
         reason: 'L13 owner-only AR setup action',
       );
@@ -257,7 +257,7 @@ void main() {
       await settle(tester);
       expect(find.text('Ownership mural'), findsWidgets);
       expect(
-        find.widgetWithIcon(OutlinedButton, Icons.qr_code_2),
+        find.byKey(const Key('work-setup')),
         live ? findsOneWidget : findsNothing,
       );
       await finish(tester);

@@ -24,9 +24,9 @@ import '../../screens/spatial/spatial_capture_launch.dart';
 import '../../screens/spatial/spatial_library_detail_screen.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/media_url_resolver.dart';
-import '../common/kubus_reading_surface.dart';
 import '../kubus_button.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../../utils/kubus_family_tokens.dart';
 import 'spatial_account_rebuild.dart';
 import 'spatial_lazy_reveal.dart';
 import 'spatial_viewer.dart';
@@ -60,6 +60,8 @@ class ArtworkSpatialArchiveSection extends StatefulWidget {
   const ArtworkSpatialArchiveSection({
     required this.artwork,
     this.contextMarkerId,
+    this.onOwnedRouteOpened,
+    this.topGap = 0,
     super.key,
   });
 
@@ -71,6 +73,13 @@ class ArtworkSpatialArchiveSection extends StatefulWidget {
   /// specific map pin is filed against that pin, not against whichever marker
   /// the artwork happens to name.
   final String? contextMarkerId;
+
+  /// Lets the owning artwork page close account-specific surfaces on switch.
+  final void Function(Route<dynamic>?)? onOwnedRouteOpened;
+
+  /// The room above the section. It belongs to the section because a section
+  /// with nothing to show must not leave an empty band on the page.
+  final double topGap;
 
   @override
   State<ArtworkSpatialArchiveSection> createState() =>
@@ -218,36 +227,37 @@ class _ArtworkSpatialArchiveSectionState
           )
         : null;
     if (historyError != null && !_canUpload) {
-      return KubusReadingSurface(child: historyError);
+      return Padding(
+        padding: EdgeInsets.only(top: widget.topGap),
+        child: historyError,
+      );
     }
 
-    return KubusReadingSurface(
+    final type = KubusFamilyType.of(context);
+    return Padding(
+      padding: EdgeInsets.only(top: widget.topGap),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
             children: <Widget>[
-              const Icon(Icons.view_in_ar_outlined),
-              const SizedBox(width: KubusSpacing.sm),
               Expanded(
-                child: Text(
-                  l10n.spatialArchiveTitle,
-                  style: Theme.of(context).textTheme.titleLarge,
+                child: Semantics(
+                  headingLevel: 2,
+                  child: Text(l10n.spatialArchiveTitle, style: type.subheading),
                 ),
               ),
               if (hasPublic)
-                Text(l10n.spatialCaptureCount(history.history.length)),
+                Text(
+                  l10n.spatialCaptureCount(history.history.length),
+                  style: type.small,
+                ),
             ],
           ),
           if (historyError != null) historyError,
           if (!hasPublic && history != null && knownCount == 0) ...<Widget>[
-            const SizedBox(height: KubusSpacing.sm),
-            Text(
-              l10n.subjectSpatialArchiveEmpty,
-              style: KubusTextStyles.bodySmall.copyWith(
-                color: KubusColorRoles.of(context).foregroundMuted,
-              ),
-            ),
+            const SizedBox(height: KubusSpace.s13),
+            Text(l10n.subjectSpatialArchiveEmpty, style: type.small),
           ],
           if (!hasPublic && provider.isSpatialHistoryLoading(widget.artwork.id))
             const Padding(
@@ -295,13 +305,15 @@ class _ArtworkSpatialArchiveSectionState
                 markerDirectory: SpatialMarkerDirectory(
                   management: context.read<MarkerManagementProvider?>(),
                 ),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
+                onTap: () {
+                  final route = MaterialPageRoute<void>(
                     builder: (_) => SpatialLibraryDetailScreen(
                       localSpatialId: record.localSpatialId,
                     ),
-                  ),
-                ),
+                  );
+                  widget.onOwnedRouteOpened?.call(route);
+                  Navigator.of(context).push(route);
+                },
               ),
               const SizedBox(height: KubusSpacing.sm),
             ],
@@ -318,15 +330,15 @@ class _ArtworkSpatialArchiveSectionState
                 // and sends nothing for the account that is not checked.
                 final check = _uploadCheck;
                 if (check == null) return;
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => ArtworkSpatialUploadScreen(
-                      artworkId: widget.artwork.id,
-                      accountKey: check.$2,
-                      posterUrl: _posterUrl,
-                    ),
+                final route = MaterialPageRoute<void>(
+                  builder: (_) => ArtworkSpatialUploadScreen(
+                    artworkId: widget.artwork.id,
+                    accountKey: check.$2,
+                    posterUrl: _posterUrl,
                   ),
                 );
+                widget.onOwnedRouteOpened?.call(route);
+                Navigator.of(context).push(route);
               },
               label: l10n.spatialDraftUploadTitle,
               icon: Icons.upload_file_outlined,
@@ -395,8 +407,10 @@ class _ArtworkSpatialArchiveSectionState
     try {
       await showDialog<void>(
         context: context,
-        builder: (_) =>
-            _SpatialArchiveDialog(history: history, posterUrl: _posterUrl),
+        builder: (dialogContext) {
+          widget.onOwnedRouteOpened?.call(ModalRoute.of(dialogContext));
+          return _SpatialArchiveDialog(history: history, posterUrl: _posterUrl);
+        },
       );
     } finally {
       if (mounted) setState(() => _dialogOpen = false);

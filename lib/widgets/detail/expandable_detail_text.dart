@@ -16,10 +16,12 @@ class ExpandableDetailText extends StatefulWidget {
     required this.text,
     this.collapsedMaxLines = 8,
     this.style,
+    this.fade = true,
     this.textAlign = TextAlign.start,
     this.alignment = CrossAxisAlignment.start,
   });
 
+  final bool fade;
   final String text;
   final int collapsedMaxLines;
   final TextStyle? style;
@@ -72,7 +74,7 @@ class _ExpandableDetailTextState extends State<ExpandableDetailText> {
           overflow: _expanded ? null : TextOverflow.clip,
         );
 
-        if (!_expanded) {
+        if (!_expanded && widget.fade) {
           // Alpha-fade the final line of the clamped text so the cut feels
           // soft without painting an opaque layer over the glass surface.
           body = ShaderMask(
@@ -94,12 +96,15 @@ class _ExpandableDetailTextState extends State<ExpandableDetailText> {
         return Column(
           crossAxisAlignment: widget.alignment,
           children: [
-            AnimatedSize(
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeInOut,
-              alignment: Alignment.topCenter,
-              child: body,
-            ),
+            if (MediaQuery.disableAnimationsOf(context))
+              body
+            else
+              AnimatedSize(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeInOut,
+                alignment: Alignment.topCenter,
+                child: body,
+              ),
             const SizedBox(height: DetailSpacing.sm),
             Align(
               alignment: switch (widget.alignment) {

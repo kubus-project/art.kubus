@@ -859,8 +859,7 @@ class AppLocalizationsSl extends AppLocalizations {
   }
 
   @override
-  String get pushArchiveObjectCreatingTitle =>
-      'Ustvarjanje digitalne izdaje ...';
+  String get pushArchiveObjectCreatingTitle => 'Ustvarjam digitalno izdajo …';
 
   @override
   String pushArchiveObjectCreatingBody(Object artworkTitle) {
@@ -5411,10 +5410,10 @@ class AppLocalizationsSl extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '# odkritij',
-      few: '# odkritja',
-      two: '# odkritji',
-      one: '# odkritje',
+      other: '$count odkritij',
+      few: '$count odkritja',
+      two: '$count odkritji',
+      one: '$count odkritje',
     );
     return '$_temp0';
   }
@@ -8382,8 +8381,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get artDetailTitle => 'Umetnina';
 
   @override
-  String get artDetailLoadFailedMessage =>
-      'Nalaganje podrobnosti umetnine ni uspelo. Poskusi znova.';
+  String get artDetailLoadFailedMessage => 'Umetnine ni bilo mogoče naložiti.';
 
   @override
   String get artDetailArStatusReady => 'AR: pripravljeno';
@@ -8419,7 +8417,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String walkingNavigationPreviewNotice(int km) {
-    return 'Navodila za hojo so na voljo za cilje, oddaljene do $km km po zračni črti. Poti so lahko nepopolne. Bodite pozorni na okolico.';
+    return 'Navodila za hojo so na voljo za cilje do $km km zračne razdalje. Poti so lahko nepopolne. Pazi na okolico.';
   }
 
   @override
@@ -9114,7 +9112,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String artistGalleryDeletedToast(Object title) {
-    return '\"$title\" izbrisana';
+    return 'Delo »$title« je izbrisano.';
   }
 
   @override
@@ -9126,7 +9124,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String artistGalleryDeleteConfirmBody(Object title) {
-    return 'Ali si prepričan/a, da želiš izbrisati \"$title\"? Tega dejanja ni mogoče razveljaviti.';
+    return 'Želiš izbrisati delo »$title«? Tega dejanja ne moreš razveljaviti.';
   }
 
   @override
@@ -9725,7 +9723,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String collabPanelRemoveConfirmBody(Object name) {
-    return 'S tem boš odvzel/a dostop uporabniku $name.';
+    return 'Oseba $name bo izgubila dostop.';
   }
 
   @override
@@ -17029,8 +17027,9 @@ class AppLocalizationsSl extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count prostorskih zajemov',
-      two: '2 prostorska zajema',
-      one: '1 prostorski zajem',
+      few: '$count prostorski zajemi',
+      two: '$count prostorska zajema',
+      one: '$count prostorski zajem',
     );
     return '$_temp0';
   }
@@ -17833,7 +17832,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialArtworkDraftsSubtitle =>
-      'Zasebni na tej napravi, dokler jih ne objavite.';
+      'Osnutki ostanejo zasebni v tej napravi, dokler jih ne objaviš.';
 
   @override
   String get spatialArtworkAddUpdate => 'Dodaj prostorsko posodobitev';
@@ -20133,15 +20132,15 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get artworkPublishHeldWithdrawn =>
-      'Urednik je to delo umaknil. Obnovi ga lahko samo uredniška odločitev.';
+      'Uredništvo je umaknilo to delo. Le uredništvo ga lahko znova objavi.';
 
   @override
   String get artworkPublishHeldInReview =>
-      'To delo čaka na uredniški pregled. Objavljeno bo, ko bo odobreno.';
+      'Delo čaka na uredniški pregled. Ko ga uredništvo odobri, ga lahko objaviš.';
 
   @override
   String get artworkPublishHeldGeneric =>
-      'To delo je v uredniškem zadržanju in ga še ni mogoče objaviti.';
+      'Delo lahko objaviš, ko uredništvo odpravi omejitev.';
 
   @override
   String get publicLinksCity => 'Mesto';
@@ -20150,7 +20149,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get publicLinksNearbyArtworks => 'Umetnine v bližini';
 
   @override
-  String get publicLinksMoreByArtist => 'Več del istega avtorstva';
+  String get publicLinksMoreByArtist => 'Druga dela istega avtorja';
 
   @override
   String get publicLinksInstitutionsWithArtwork => 'Institucije s to umetnino';
@@ -21343,4 +21342,266 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get mapMarkerPlace => 'Kraj';
+
+  @override
+  String get workUnavailable => 'Ta umetnina ni na voljo.';
+
+  @override
+  String get workShareUnavailable =>
+      'To delo ni javno, zato nima povezave za deljenje.';
+
+  @override
+  String get workEditionUnavailable => 'Ta digitalna izdaja ni na voljo.';
+
+  @override
+  String get workArtistUnknown => 'Avtorstvo ni znano';
+
+  @override
+  String get workAdded => 'Dodano';
+
+  @override
+  String workAddedOn(String date) {
+    return 'Dodano $date';
+  }
+
+  @override
+  String get workRating => 'Ocena';
+
+  @override
+  String workRatingSpoken(String average, int count) {
+    return 'Povprečna ocena $average · število ocen $count';
+  }
+
+  @override
+  String get workTags => 'Oznake';
+
+  @override
+  String get workNoPhoto => 'Fotografije še ni';
+
+  @override
+  String get workPhoto => 'Fotografija';
+
+  @override
+  String get workPhotoFailed => 'Fotografije ni bilo mogoče naložiti.';
+
+  @override
+  String workPhotoOf(String title) {
+    return 'Fotografija dela »$title«';
+  }
+
+  @override
+  String workPhotoPosition(String photo, int index, int total) {
+    return '$photo, $index od $total';
+  }
+
+  @override
+  String get workPhotoOpen => 'Odpri fotografijo';
+
+  @override
+  String workPhotoOpenAt(int index, int total) {
+    return 'Odpri fotografijo $index od $total';
+  }
+
+  @override
+  String workPhotoViewing(String photo) {
+    return '$photo čez ves zaslon';
+  }
+
+  @override
+  String get workPhotoPrevious => 'Prejšnja fotografija';
+
+  @override
+  String get workPhotoNext => 'Naslednja fotografija';
+
+  @override
+  String get workPhotoZoomIn => 'Povečaj';
+
+  @override
+  String get workPhotoZoomOut => 'Pomanjšaj';
+
+  @override
+  String get workPhotoFit => 'Prikaži celo fotografijo';
+
+  @override
+  String workPhotoCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count fotografij',
+      few: '$count fotografije',
+      two: '$count fotografiji',
+      one: '$count fotografija',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String workPhotoBy(String name) {
+    return 'Foto $name';
+  }
+
+  @override
+  String workPhotoVia(String name, String source) {
+    return 'Foto $name, $source';
+  }
+
+  @override
+  String get workPhotoLicence => 'Licenca';
+
+  @override
+  String get workPhotoCredit => 'Navedba avtorstva';
+
+  @override
+  String get workPhotoSource => 'Vir';
+
+  @override
+  String workOpenExternal(String label) {
+    return 'Odpri povezavo »$label« v drugi aplikaciji';
+  }
+
+  @override
+  String get workOpenFailed => 'Povezave ni bilo mogoče odpreti.';
+
+  @override
+  String get workUnlike => 'Odstrani všeček';
+
+  @override
+  String get workUnsave => 'Odstrani iz shranjenih';
+
+  @override
+  String get workTalk => 'Pogovor';
+
+  @override
+  String get workJoin => 'Prijavi se za komentiranje';
+
+  @override
+  String get workPrompt => 'Kaj ti je padlo v oči?';
+
+  @override
+  String workReplyTo(String author) {
+    return 'Odgovori na komentar osebe $author';
+  }
+
+  @override
+  String workReplying(String author) {
+    return 'Odgovarjaš na komentar osebe $author';
+  }
+
+  @override
+  String get workCancelReply => 'Prekliči odgovor';
+
+  @override
+  String get workAddComment => 'Dodaj komentar';
+
+  @override
+  String get workPostComment => 'Objavi komentar';
+
+  @override
+  String get workPosted => 'Komentar je objavljen.';
+
+  @override
+  String get workSignInForLike => 'Za všečkanje komentarja se prijavi.';
+
+  @override
+  String get workARReady => 'AR je pripravljen';
+
+  @override
+  String get workARDraft => 'Osnutek za AR';
+
+  @override
+  String get workARAttention => 'Preveriti je treba nastavitve AR';
+
+  @override
+  String get workARNone => 'AR še ni nastavljen';
+
+  @override
+  String get workARHint => 'Skeniraj oznako in si delo oglej v AR.';
+
+  @override
+  String get workScan => 'Skeniraj v AR';
+
+  @override
+  String get workScanner => 'Odpri skener';
+
+  @override
+  String get workARSetup => 'Dokončaj nastavitev AR';
+
+  @override
+  String get workVisit => 'Potrdi obisk';
+
+  @override
+  String get workVisitBusy => 'Potrjujem obisk …';
+
+  @override
+  String get workVisitAlready => 'Obisk je že zabeležen';
+
+  @override
+  String get workVisitConfirmed => 'Obisk je zabeležen.';
+
+  @override
+  String get workVisitCloser => 'Za potrditev obiska se približaj umetnini.';
+
+  @override
+  String get workVisitFailed =>
+      'Obiska ni bilo mogoče potrditi. Poskusi znova.';
+
+  @override
+  String get workVisitSignIn => 'Za potrditev obiska se prijavi.';
+
+  @override
+  String get workRecordHint => 'Ta zapis prisotnosti je povezan z umetnino.';
+
+  @override
+  String workRecordFrom(String date) {
+    return 'Na voljo od $date';
+  }
+
+  @override
+  String workRecordTo(String date) {
+    return 'Na voljo do $date';
+  }
+
+  @override
+  String workRecordRange(String start, String end) {
+    return 'Na voljo od $start do $end';
+  }
+
+  @override
+  String get workRecordEvent => 'ID dogodka';
+
+  @override
+  String get workRecordOpen => 'Odpri zapis prisotnosti';
+
+  @override
+  String get workClaim => 'Zahtevki za ulično umetnost';
+
+  @override
+  String get workCollaborators => 'Sodelavci';
+
+  @override
+  String get workCollaborator => 'Sodelujoča oseba';
+
+  @override
+  String get workRemoveUnnamed => 'Ta oseba ne bo več imela dostopa.';
+
+  @override
+  String get workEditionTest =>
+      'Ta izdaja uporablja preizkusno omrežje devnet.';
+
+  @override
+  String get workEditionNumber => 'Preveri število v tem polju.';
+
+  @override
+  String get workEditionFailed => 'Digitalne izdaje ni bilo mogoče ustvariti.';
+
+  @override
+  String get workVisitHint => 'Ko potrdiš obisk, shranimo zapis o njem.';
+
+  @override
+  String get workPhotoScope => 'Ti podatki se nanašajo na fotografijo.';
+
+  @override
+  String workDirectionsTitle(String title) {
+    return 'Pot do dela »$title«';
+  }
 }
