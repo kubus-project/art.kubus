@@ -112,7 +112,8 @@ class _DesktopMarketplaceScreenState extends State<DesktopMarketplaceScreen> {
     final sorted = entries.toList();
     switch (_sort) {
       case _EditionSort.newest:
-        sorted.sort((a, b) => b.sortTimestamp.compareTo(a.sortTimestamp));
+        sorted.sort((a, b) => compareCollectibleDatesNewestFirst(
+            a.sortTimestamp, b.sortTimestamp));
       case _EditionSort.title:
         sorted.sort(
           (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
@@ -122,7 +123,8 @@ class _DesktopMarketplaceScreenState extends State<DesktopMarketplaceScreen> {
           final listed = (b.isListed ? 1 : 0).compareTo(a.isListed ? 1 : 0);
           return listed != 0
               ? listed
-              : b.sortTimestamp.compareTo(a.sortTimestamp);
+              : compareCollectibleDatesNewestFirst(
+                  a.sortTimestamp, b.sortTimestamp);
         });
       case _EditionSort.supply:
         sorted.sort((a, b) {

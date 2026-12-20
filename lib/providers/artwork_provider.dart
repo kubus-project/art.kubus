@@ -18,6 +18,8 @@ import '../utils/artwork_author_key.dart';
 import '../utils/wallet_utils.dart';
 import 'saved_items_provider.dart';
 
+enum ArtworkReservationKind { publication, deletion, edition }
+
 class ArtworkProvider extends ChangeNotifier {
   final List<Artwork> _artworks = [];
   final Map<String, Artwork> _artworkById = <String, Artwork>{};
@@ -26,6 +28,12 @@ class ArtworkProvider extends ChangeNotifier {
   final Map<String, String?> _commentSubmitErrors = <String, String?>{};
   final Map<String, bool> _loadingStates = {};
   final Map<String, int> _loadingGenerations = <String, int>{};
+  final Map<String, Future<bool>> _inFlightLikeWrites =
+      <String, Future<bool>>{};
+  final Map<String, Completer<bool>> _likeWriteCompleters =
+      <String, Completer<bool>>{};
+  final Map<String, (ArtworkReservationKind, Object)> _artworkReservations =
+      <String, (ArtworkReservationKind, Object)>{};
   int _loadingSequence = 0;
   final Set<String> _walletsWithPrivateArtworks = <String>{};
   final Set<String> _walletsWithPublicArtworks = <String>{};
@@ -207,6 +215,17 @@ class ArtworkProvider extends ChangeNotifier {
     _lastArtworksLoadAt = null;
     _inFlightLoadArtworks = null;
     _inFlightArtworkFetches.clear();
+    _likeWriteCompleters.forEach((_, completer) {
+      // Wake confirmed actions that were waiting on a request from the ending
+      // account. The old network request may still finish, but its epoch check
+      // prevents it from changing the current account's artwork state.
+      if (!completer.isCompleted) completer.complete(false);
+    });
+    _likeWriteCompleters.clear();
+    _inFlightLikeWrites.clear();
+    _artworkReservations.removeWhere(
+      (_, reservation) => reservation.$1 != ArtworkReservationKind.edition,
+    );
 
     _spatialHistory.clear();
     _spatialHistoryLoads.clear();
@@ -263,6 +282,53 @@ class ArtworkProvider extends ChangeNotifier {
 
   /// Get artwork by ID
   Artwork? getArtworkById(String id) => _artworkById[id];
+
+  /// Takes one artwork action reservation across every detail page.
+  ///
+  /// The identity token makes a late release harmless after an account reset
+  /// has allowed a newer action to take the same reservation.
+  Object? takeArtworkReservation(
+      String artworkId, ArtworkReservationKind kind) {
+    final id = artworkId.trim();
+    if (id.isEmpty) return null;
+    if (_artworkReservations.containsKey(id)) return null;
+    final token = Object();
+    _artworkReservations[id] = (kind, token);
+    notifyListeners();
+    return token;
+  }
+
+  bool isArtworkReserved(String artworkId) =>
+      _artworkReservations.containsKey(artworkId.trim());
+
+  void releaseArtworkReservation(
+    String artworkId,
+    ArtworkReservationKind kind,
+    Object token,
+  ) {
+    final id = artworkId.trim();
+    final reservation = _artworkReservations[id];
+    if (reservation == null ||
+        reservation.$1 != kind ||
+        !identical(reservation.$2, token)) {
+      return;
+    }
+    _artworkReservations.remove(id);
+    notifyListeners();
+  }
+
+  Future<T> releaseArtworkReservationWhenSettled<T>(
+    String artworkId,
+    ArtworkReservationKind kind,
+    Object reservation,
+    Future<T> submittedOperation,
+  ) async {
+    try {
+      return await submittedOperation;
+    } finally {
+      releaseArtworkReservation(artworkId, kind, reservation);
+    }
+  }
 
   /// Seeds the normal detail cache from the server's public presentation.
   /// The caller revalidates this value in the background; private/account
@@ -323,7 +389,9 @@ class ArtworkProvider extends ChangeNotifier {
       'category': presentation['type'] == 'collectible'
           ? 'Public collectible'
           : 'Public artwork',
-      'createdAt': DateTime.now().toUtc().toIso8601String(),
+      if (presentation['createdAt'] != null ||
+          presentation['created_at'] != null)
+        'createdAt': presentation['createdAt'] ?? presentation['created_at'],
       'metadata': <String, dynamic>{
         if (imageCreator != null) 'imageAuthor': imageCreator,
         if (imageCreditText != null) 'imageAttribution': imageCreditText,
@@ -571,8 +639,14 @@ class ArtworkProvider extends ChangeNotifier {
       return artworkWallet == normalizedWallet;
     }).toList(growable: false);
 
-    matches.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    matches.sort(_compareArtworkCreationDate);
     return matches;
+  }
+
+  static int _compareArtworkCreationDate(Artwork a, Artwork b) {
+    if (a.hasCreatedAt != b.hasCreatedAt) return a.hasCreatedAt ? -1 : 1;
+    final byDate = a.hasCreatedAt ? b.createdAt.compareTo(a.createdAt) : 0;
+    return byDate != 0 ? byDate : a.id.compareTo(b.id);
   }
 
   /// Artwork library visible for [key]. Wallet behavior stays legacy-compatible;
@@ -593,7 +667,7 @@ class ArtworkProvider extends ChangeNotifier {
     final matches = _artworks
         .where((artwork) => ids.contains(artwork.id))
         .toList(growable: false);
-    matches.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    matches.sort(_compareArtworkCreationDate);
     return matches;
   }
 
@@ -618,7 +692,7 @@ class ArtworkProvider extends ChangeNotifier {
     final matches = _artworks
         .where((artwork) => ids.contains(artwork.id) && artwork.isPublic)
         .toList(growable: false);
-    matches.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    matches.sort(_compareArtworkCreationDate);
     return matches;
   }
 
@@ -982,22 +1056,21 @@ class ArtworkProvider extends ChangeNotifier {
     );
   }
 
-  /// Like/Unlike artwork
+  /// Like/Unlike artwork.
   Future<void> toggleLike(String artworkId) async {
-    final artwork = getArtworkById(artworkId);
+    final id = artworkId.trim();
+    if (id.isEmpty || _inFlightLikeWrites.containsKey(id)) return;
+    final artwork = getArtworkById(id);
     if (artwork == null) return;
-    await setLiked(artworkId, !artwork.isLikedByCurrentUser);
+    await setLiked(id, !artwork.isLikedByCurrentUser);
   }
 
   /// Drives the like state to [liked] and reports whether it now holds.
   ///
-  /// Idempotent by design: a replayed action (for example one a visitor
-  /// confirmed after signing up) must never flip a like the user already has.
-  ///
-  /// With [confirmOnServer] the cached flag is not trusted: the backend like is
-  /// sent even when the cache already reads [liked]. A confirmed pending action
-  /// uses this, so its success always means a server write happened, never a
-  /// stale cache read left over from a previous account.
+  /// A normal duplicate tap is ignored while a write is in flight. A confirmed
+  /// pending action waits for that write, then sends its own server request.
+  /// Failed writes restore only the like flag and the known count on the latest
+  /// artwork record, preserving unrelated fields refreshed in the meantime.
   Future<bool> setLiked(
     String artworkId,
     bool liked, {
@@ -1006,21 +1079,55 @@ class ArtworkProvider extends ChangeNotifier {
     final id = artworkId.trim();
     if (id.isEmpty) return false;
 
+    final pending = _inFlightLikeWrites[id];
+    if (pending != null) {
+      if (!confirmOnServer) return false;
+      final epoch = _accountEpoch;
+      await pending;
+      if (epoch != _accountEpoch) return false;
+      return setLiked(id, liked, confirmOnServer: true);
+    }
+
     final artwork = getArtworkById(id);
     if (artwork == null) return false;
     if (!confirmOnServer && artwork.isLikedByCurrentUser == liked) return true;
 
     final alreadyInState = artwork.isLikedByCurrentUser == liked;
     final epoch = _accountEpoch;
+    final request = Completer<bool>();
+    final requestFuture = request.future;
+    _inFlightLikeWrites[id] = requestFuture;
+    _likeWriteCompleters[id] = request;
     final loadingGeneration = _beginLoading('like_$id');
-    final original = artwork;
+    final originalLiked = artwork.isLikedByCurrentUser;
+    final originalLikesCount = artwork.reportedLikesCount;
+    final optimisticLikesCount = originalLikesCount == null
+        ? null
+        : alreadyInState
+            ? originalLikesCount
+            : (liked ? originalLikesCount + 1 : originalLikesCount - 1);
+
+    void rollbackLatestLike() {
+      if (epoch != _accountEpoch) return;
+      final latest = getArtworkById(id);
+      if (latest == null) return;
+      addOrUpdateArtwork(
+        latest.copyWith(
+          isLikedByCurrentUser: originalLiked,
+          // A count that arrived meanwhile is newer than the one before the tap.
+          likesCount: latest.reportedLikesCount == optimisticLikesCount
+              ? originalLikesCount
+              : latest.reportedLikesCount,
+        ),
+      );
+    }
+
+    var succeeded = false;
     try {
       addOrUpdateArtwork(
         artwork.copyWith(
           isLikedByCurrentUser: liked,
-          likesCount: alreadyInState
-              ? artwork.likesCount
-              : (liked ? artwork.likesCount + 1 : artwork.likesCount - 1),
+          likesCount: optimisticLikesCount,
         ),
       );
 
@@ -1032,17 +1139,13 @@ class ArtworkProvider extends ChangeNotifier {
         );
       }
 
-      // Sync with backend and reconcile count.
       try {
         final updatedCount = liked
             ? await _backendApi.likeArtwork(id)
             : await _backendApi.unlikeArtwork(id);
 
         if (confirmOnServer && liked && updatedCount == null) {
-          // The backend answers an accepted like with the new count. No count
-          // means the write only reached the offline outbox, or the server did
-          // not accept it: unconfirmed, so the pending action stays retryable.
-          if (epoch == _accountEpoch) addOrUpdateArtwork(original);
+          rollbackLatestLike();
           return false;
         }
 
@@ -1052,21 +1155,26 @@ class ArtworkProvider extends ChangeNotifier {
             addOrUpdateArtwork(latest.copyWith(likesCount: updatedCount));
           }
         }
+        succeeded = true;
       } catch (e) {
-        // Roll back the optimistic state, unless the account changed while the
-        // request was in flight: the cache then belongs to another identity.
-        if (epoch == _accountEpoch) addOrUpdateArtwork(original);
+        rollbackLatestLike();
         rethrow;
       }
-      return true;
     } catch (e) {
       if (epoch == _accountEpoch) {
         _setError('Failed to update like: $e');
       }
-      return false;
     } finally {
       _endLoading('like_$id', loadingGeneration);
+      if (identical(_inFlightLikeWrites[id], requestFuture)) {
+        _inFlightLikeWrites.remove(id);
+      }
+      if (identical(_likeWriteCompleters[id], request)) {
+        _likeWriteCompleters.remove(id);
+      }
+      if (!request.isCompleted) request.complete(succeeded);
     }
+    return succeeded;
   }
 
   /// Toggle artwork bookmark state.
@@ -1139,7 +1247,9 @@ class ArtworkProvider extends ChangeNotifier {
         final updatedArtwork = artwork.copyWith(
           status: ArtworkStatus.discovered,
           discoveredAt: DateTime.now(),
-          discoveryCount: artwork.discoveryCount + 1,
+          discoveryCount: artwork.reportedDiscoveryCount == null
+              ? null
+              : artwork.discoveryCount + 1,
         );
         addOrUpdateArtwork(updatedArtwork);
 
@@ -1188,7 +1298,9 @@ class ArtworkProvider extends ChangeNotifier {
       final artwork = getArtworkById(artworkId);
       if (artwork != null) {
         final updatedArtwork = artwork.copyWith(
-          viewsCount: artwork.viewsCount + 1,
+          viewsCount: artwork.reportedViewsCount == null
+              ? null
+              : artwork.viewsCount + 1,
         );
         addOrUpdateArtwork(updatedArtwork);
         await _recordViewHistory(updatedArtwork);
@@ -1197,7 +1309,7 @@ class ArtworkProvider extends ChangeNotifier {
         final serverViews = await _backendApi.recordArtworkView(artworkId);
         if (serverViews != null) {
           final latest = getArtworkById(artworkId);
-          if (latest != null && latest.viewsCount != serverViews) {
+          if (latest != null && latest.reportedViewsCount != serverViews) {
             addOrUpdateArtwork(latest.copyWith(viewsCount: serverViews));
           }
         }
@@ -1235,7 +1347,9 @@ class ArtworkProvider extends ChangeNotifier {
       // Keep the artwork's cached commentsCount consistent with what the UI is showing.
       final total = _countArtworkComments(nested);
       final artwork = getArtworkById(artworkId);
-      if (artwork != null && artwork.commentsCount != total) {
+      if (artwork != null &&
+          fetched.length < 100 &&
+          artwork.reportedCommentsCount != total) {
         addOrUpdateArtwork(artwork.copyWith(commentsCount: total));
       }
       notifyListeners();
@@ -1375,7 +1489,7 @@ class ArtworkProvider extends ChangeNotifier {
       final updatedCount = await _backendApi.deleteArtworkComment(commentId);
       if (updatedCount != null) {
         final artwork = getArtworkById(artworkId);
-        if (artwork != null && artwork.commentsCount != updatedCount) {
+        if (artwork != null && artwork.reportedCommentsCount != updatedCount) {
           addOrUpdateArtwork(artwork.copyWith(commentsCount: updatedCount));
         }
       }

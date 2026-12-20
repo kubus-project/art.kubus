@@ -867,6 +867,22 @@ void main() {
     });
   }
 
+  for (final (width, left) in [(1440.0, 155.083), (2400.0, 635.083)]) {
+    testWidgets('in the shell Settings stands where it is drawn at $width',
+        (tester) async {
+      await withRail(tester,
+          size: Size(width, 900),
+          locale: const Locale('en'),
+          brightness: Brightness.light, run: () async {
+        await _selectPlaceForInk(tester, KubusPlace.settings, signedIn: true);
+        expect(tester.getTopLeft(find.byKey(const Key('settings_search'))).dx,
+            closeTo(left, 0.01));
+        expect(find.byType(KubusBackSquare), findsOneWidget);
+        expect(find.byTooltip('Back'), findsOneWidget);
+      });
+    });
+  }
+
   testWidgets('beside the rail one Back goes up a step, then leaves Settings',
       (tester) async {
     await withRail(tester,

@@ -349,10 +349,14 @@ List<MarkerOverlayActionSpec> buildMarkerOverlayActions({
     MarkerOverlayActionSpec(
         id: 'marker_comments',
         icon: Icons.comment_outlined,
-        label: '${artwork.commentsCount}',
+        label: artwork.reportedCommentsCount == null
+            ? ''
+            : '${artwork.commentsCount}',
         isActive: false,
         activeColor: baseColor,
-        semanticsLabel: l10n.commonCommentsCount(artwork.commentsCount),
+        semanticsLabel: artwork.reportedCommentsCount == null
+            ? l10n.commonComments
+            : l10n.commonCommentsCount(artwork.commentsCount),
         tooltip: l10n.commonComments,
         onTap: () {
           final signedIn = context.read<ProfileProvider>().isSignedIn;
@@ -424,13 +428,15 @@ List<MarkerOverlayActionSpec> buildMarkerOverlayActions({
     MarkerOverlayActionSpec(
       icon:
           artwork.isLikedByCurrentUser ? Icons.favorite : Icons.favorite_border,
-      label: '${artwork.likesCount}',
+      label: artwork.reportedLikesCount == null ? '' : '${artwork.likesCount}',
       isActive: artwork.isLikedByCurrentUser,
       activeColor: scheme.error,
       tooltip: l10n.commonLikes,
       id: 'marker_like',
-      showLabelWhenCompact: true,
-      semanticsLabel: '${l10n.commonLikes} ${artwork.likesCount}',
+      showLabelWhenCompact: artwork.reportedLikesCount != null,
+      semanticsLabel: artwork.reportedLikesCount == null
+          ? l10n.commonLikes
+          : '${l10n.commonLikes} ${artwork.likesCount}',
       onTap: () {
         unawaited(() async {
           final authenticated =

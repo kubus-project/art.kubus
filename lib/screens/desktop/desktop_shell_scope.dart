@@ -21,6 +21,9 @@ mixin DesktopPageHead on Widget {
 
   /// Only passive covers with a clear top-left corner can sit under Back.
   bool get desktopBackOverCover => false;
+
+  /// A full-bleed page positions Back itself and consumes the host callback.
+  bool get ownsDesktopBack => false;
 }
 
 enum DesktopHeadOwner { shell, page }
@@ -156,6 +159,9 @@ bool isCanonicalPublicEntityEntry(
 class DesktopShellScope extends InheritedWidget {
   final void Function(Widget screen) pushScreen;
 
+  /// Pushes an owned screen and returns its exact shell entry identity.
+  final Object? Function(Widget screen)? pushScreenReturningIdentity;
+
   /// Stable identity of the shell stack entry currently being hosted.
   final Object? currentScreenIdentity;
 
@@ -189,6 +195,7 @@ class DesktopShellScope extends InheritedWidget {
   const DesktopShellScope({
     super.key,
     required this.pushScreen,
+    this.pushScreenReturningIdentity,
     this.currentScreenIdentity,
     this.removeScreen,
     this.onBackHandlerChanged,
@@ -335,7 +342,10 @@ class _DesktopSubScreenState extends State<DesktopSubScreen> {
     const inset = DesktopSubScreen._inset;
     const height = KubusHeaderMetrics.actionHitArea + 2 * inset;
     const trailing = KubusHeaderMetrics.appBarHorizontalPadding * 2;
-    final back = canPop
+    final ownBack = !canonical &&
+        pageContent is DesktopPageHead &&
+        pageContent.ownsDesktopBack;
+    final back = canPop && !ownBack
         ? KubusBackSquare(
             onPressed: _back,
             size: const Size.square(KubusHeaderMetrics.actionHitArea),

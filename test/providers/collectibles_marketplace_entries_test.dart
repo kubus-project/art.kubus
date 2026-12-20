@@ -16,6 +16,8 @@ Artwork _artwork({
   double? price,
   String? currency,
   String? imageUrl,
+  bool hasCreatedAt = true,
+  int? likesCount,
 }) {
   return Artwork(
     id: id,
@@ -25,6 +27,8 @@ Artwork _artwork({
     position: const LatLng(46.0, 14.0),
     rewards: 1,
     createdAt: DateTime.utc(2025, 1, 1),
+    hasCreatedAt: hasCreatedAt,
+    likesCount: likesCount,
     isNft: isNft,
     nftMintAddress: nftMintAddress,
     isPublic: isPublic,
@@ -94,6 +98,33 @@ void main() {
     expect(entries.single.coverUrl, contains('/uploads/art-3.png'));
   });
 
+  test('unknown artwork date and likes stay unknown in generated collectibles',
+      () {
+    final artworkProvider = ArtworkProvider();
+    final collectiblesProvider = CollectiblesProvider()
+      ..bindArtworkProvider(artworkProvider);
+
+    artworkProvider.addOrUpdateArtwork(_artwork(
+      id: 'art-unknown-facts',
+      isNft: true,
+      nftMintAddress: 'mint-unknown-facts',
+      hasCreatedAt: false,
+    ));
+
+    final entry = collectiblesProvider.marketplaceEntries.single;
+    expect(entry.series!.createdAt, isNull);
+    expect(entry.rarity, isNull);
+    expect(entry.collectibles.single.mintedAt, isNull);
+    expect(entry.sortTimestamp, isNull);
+    expect(
+      CollectibleSeries.fromJson(entry.series!.toJson()).createdAt,
+      isNull,
+    );
+    expect(
+      Collectible.fromJson(entry.collectibles.single.toJson()).mintedAt,
+      isNull,
+    );
+  });
   test(
       'includes locally minted artwork with collectible proof and excludes orphan series',
       () async {

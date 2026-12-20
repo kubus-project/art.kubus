@@ -111,6 +111,17 @@ class DesktopShellFrame extends StatelessWidget {
   });
 
   static const maxWidth = 1440.0;
+
+  // A pushed detail may be wrapped in both the entry key and a sub-screen.
+  // Its Back occupies the existing upright square, never another layer below it.
+  static bool usesRailBack(Widget? screen) {
+    final entry = screen is KeyedSubtree ? screen.child : screen;
+    final page = entry is DesktopSubScreen ? entry.child : entry;
+    return page is KubusIslandAware &&
+        page is DesktopPageHead &&
+        page.ownsDesktopBack;
+  }
+
   final Widget child;
   final Widget? island;
   final EdgeInsets? messengerPadding;
@@ -850,6 +861,10 @@ class _DesktopShellState extends State<DesktopShell> {
         controller: _tutorialOverlayController,
         child: DesktopShellScope(
           pushScreen: _pushScreenToStack,
+          pushScreenReturningIdentity: (screen) {
+            _pushScreenToStack(screen);
+            return _screenStack.lastOrNull;
+          },
           onBackHandlerChanged: _setBackHandler,
           currentScreenIdentity: _screenStack.lastOrNull,
           removeScreen: _removeScreenFromStack,
@@ -917,7 +932,8 @@ class _DesktopShellState extends State<DesktopShell> {
                         ),
                       ),
                       DesktopShellFrame(
-                        fullWidth: mainScreen is DesktopMapScreen,
+                        fullWidth: mainScreen is DesktopMapScreen ||
+                            DesktopShellFrame.usesRailBack(mainScreen),
                         messengerPadding: messengerPadding,
                         island: isCanonicalPublicEntry
                             ? null
@@ -928,7 +944,9 @@ class _DesktopShellState extends State<DesktopShell> {
                                   onPressed: _onPlacePressed,
                                   onOpen: () => unawaited(_openPlaces()),
                                   onBack: _screenStack.lastOrNull?.screen
-                                          is KubusIslandAware
+                                              is KubusIslandAware ||
+                                          DesktopShellFrame.usesRailBack(
+                                              mainScreen)
                                       ? () {
                                           if (_backHandlers[
                                                       _screenStack.lastOrNull]
@@ -1091,7 +1109,8 @@ class _DesktopShellState extends State<DesktopShell> {
   Widget _clearOfIsland(BuildContext context, Widget screen) {
     final inset =
         KubusIslandMetrics.uprightInset(MediaQuery.sizeOf(context).width);
-    final aware = screen is KubusIslandAware;
+    final aware =
+        screen is KubusIslandAware || DesktopShellFrame.usesRailBack(screen);
     return KubusIslandScope(
       uprightInset: aware ? inset : 0,
       openPlaces: () => unawaited(_openPlaces()),
