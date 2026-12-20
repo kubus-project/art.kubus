@@ -378,7 +378,9 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String archiveObjectSeriesDefaultDescription(
-      Object artworkTitle, Object artistName) {
+    Object artworkTitle,
+    Object artistName,
+  ) {
     return 'Digitalne izdaje umetnine $artworkTitle, avtor: $artistName';
   }
 
@@ -414,7 +416,11 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String communityAchievementUnlockedToast(
-      Object title, Object extra, Object amount, Object currency) {
+    Object title,
+    Object extra,
+    Object amount,
+    Object currency,
+  ) {
     return 'Dosežek odklenjen\n$title$extra\n+$amount $currency priznanja';
   }
 
@@ -478,7 +484,9 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String recentActivityArchiveObjectStatusDescription(
-      Object status, Object title) {
+    Object status,
+    Object title,
+  ) {
     return 'Digitalna izdaja $status za $title';
   }
 
@@ -576,7 +584,10 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String recentActivityAuctionBidPlacedDescription(
-      Object name, Object amount, Object title) {
+    Object name,
+    Object amount,
+    Object title,
+  ) {
     return '$name: nova ponudba za »$title« ($amount)';
   }
 
@@ -600,13 +611,17 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String recentActivityCollaborationInvitedDescription(
-      Object name, Object title) {
+    Object name,
+    Object title,
+  ) {
     return '$name te vabi k sodelovanju pri »$title«.';
   }
 
   @override
   String recentActivityCollaborationContributionDescription(
-      Object name, Object title) {
+    Object name,
+    Object title,
+  ) {
     return '$name: nov prispevek k projektu »$title«.';
   }
 
@@ -620,7 +635,9 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String recentActivityCollaborationInviteDescription(
-      Object name, Object title) {
+    Object name,
+    Object title,
+  ) {
     return '$name te vabi, da pomagaš pri upravljanju »$title«.';
   }
 
@@ -634,7 +651,10 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String recentActivityChallengeProgressDescription(
-      Object title, Object progress, Object total) {
+    Object title,
+    Object progress,
+    Object total,
+  ) {
     return 'Napredek pri izzivu »$title«: $progress/$total';
   }
 
@@ -668,13 +688,17 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String recentActivityAuctionBidPlacedWithoutTitleDescription(
-      Object name, Object amount) {
+    Object name,
+    Object amount,
+  ) {
     return '$name: nova ponudba ($amount).';
   }
 
   @override
   String recentActivityAuctionBidPlacedWithoutAmountDescription(
-      Object name, Object title) {
+    Object name,
+    Object title,
+  ) {
     return '$name: nova ponudba za »$title«.';
   }
 
@@ -697,13 +721,15 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String recentActivityCollaborationInvitedWithoutTitleDescription(
-      Object name) {
+    Object name,
+  ) {
     return '$name te vabi k sodelovanju.';
   }
 
   @override
   String recentActivityCollaborationContributionWithoutTitleDescription(
-      Object name) {
+    Object name,
+  ) {
     return '$name: nov prispevek k projektu.';
   }
 
@@ -717,7 +743,9 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String recentActivityChallengeProgressWithoutTitleDescription(
-      Object progress, Object total) {
+    Object progress,
+    Object total,
+  ) {
     return 'Napredek pri izzivu: $progress/$total.';
   }
 
@@ -780,25 +808,33 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String notificationCommunityLikeWithPostTextBody(
-      Object name, Object excerpt) {
+    Object name,
+    Object excerpt,
+  ) {
     return '$name: všeček za tvojo objavo · $excerpt';
   }
 
   @override
   String notificationCommunityShareWithPostTextBody(
-      Object name, Object excerpt) {
+    Object name,
+    Object excerpt,
+  ) {
     return '$name: delitev tvoje objave · $excerpt';
   }
 
   @override
   String notificationCommunityRepostWithPostTextBody(
-      Object name, Object excerpt) {
+    Object name,
+    Object excerpt,
+  ) {
     return '$name: tvoja objava je znova objavljena · $excerpt';
   }
 
   @override
   String notificationCommunityMentionWithPostTextBody(
-      Object name, Object excerpt) {
+    Object name,
+    Object excerpt,
+  ) {
     return '$name te omenja v objavi: $excerpt';
   }
 
@@ -2972,13 +3008,6 @@ class AppLocalizationsSl extends AppLocalizations {
   String get desktopSettingsAppearanceSubtitle => 'Prilagodi videz aplikacije';
 
   @override
-  String get desktopSettingsShowFriendsTitle => 'Prikaži prijatelje';
-
-  @override
-  String get desktopSettingsShowFriendsSubtitle =>
-      'Na profilu prikaži seznam prijateljev';
-
-  @override
   String get desktopSettingsShowAchievementsTitle => 'Prikaži dosežke';
 
   @override
@@ -3225,41 +3254,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get settingsProfileSectionTitle => 'Nastavitve profila';
 
   @override
-  String get settingsProfileVisibilityPublicLabel => 'Javno';
-
-  @override
-  String get settingsProfileVisibilityPublicDescription =>
-      'Tvoj profil lahko vidi vsak';
-
-  @override
-  String get settingsProfileVisibilityPrivateLabel => 'Zasebno';
-
-  @override
-  String get settingsProfileVisibilityPrivateDescription =>
-      'Tvoj profil vidiš samo ti';
-
-  @override
-  String get settingsProfileVisibilityFriendsOnlyLabel => 'Samo prijatelji';
-
-  @override
-  String get settingsProfileVisibilityFriendsOnlyDescription =>
-      'Tvoj profil lahko vidijo samo prijatelji';
-
-  @override
-  String get settingsProfileVisibilityTileTitle => 'Vidnost profila';
-
-  @override
-  String settingsCurrentlyValue(Object value) {
-    return 'Trenutno: $value';
-  }
-
-  @override
   String get settingsPrivacySettingsTileTitle => 'Nastavitve zasebnosti';
-
-  @override
-  String settingsPrivacySummary(Object dataState, Object adsState) {
-    return 'Podatki: $dataState, oglasi: $adsState';
-  }
 
   @override
   String get settingsSecuritySettingsTileTitle => 'Varnostne nastavitve';
@@ -3320,7 +3315,10 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String walletSessionStatusSummary(
-      Object accountStatus, Object walletStatus, Object signerStatus) {
+    Object accountStatus,
+    Object walletStatus,
+    Object signerStatus,
+  ) {
     return 'Račun: $accountStatus · Denarnica: $walletStatus · Dostop: $signerStatus';
   }
 
@@ -3462,18 +3460,6 @@ class AppLocalizationsSl extends AppLocalizations {
       'Zakleni aplikacijo po neaktivnosti';
 
   @override
-  String get settingsPrivacyModeTileTitle => 'Način zasebnosti';
-
-  @override
-  String get settingsPrivacyModeTileSubtitle => 'Skrij občutljive informacije';
-
-  @override
-  String get settingsClearCacheTileTitle => 'Počisti predpomnilnik';
-
-  @override
-  String get settingsClearCacheTileSubtitle => 'Odstrani začasne datoteke';
-
-  @override
   String get settingsDataAnalyticsSectionTitle => 'Podatki in analitika';
 
   @override
@@ -3481,13 +3467,6 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsAnalyticsTileSubtitle => 'Pomagaj izboljšati aplikacijo';
-
-  @override
-  String get settingsCrashReportingTileTitle => 'Poročanje o zrušitvah';
-
-  @override
-  String get settingsCrashReportingTileSubtitle =>
-      'Samodejno pošlji poročila o zrušitvah';
 
   @override
   String get settingsSkipOnboardingTileTitle => 'Preskoči uvod';
@@ -3502,14 +3481,6 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get settingsDataExportTileSubtitle =>
       'Za kopijo podatkov se obrni na podporo';
-
-  @override
-  String get settingsResetPermissionFlagsTileTitle =>
-      'Ponastavi zastavice dovoljenj';
-
-  @override
-  String get settingsResetPermissionFlagsTileSubtitle =>
-      'Počisti shranjene pozive za dovoljenja/storitve';
 
   @override
   String get settingsAboutSectionTitle => 'O aplikaciji';
@@ -3549,12 +3520,6 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsAboutLicensesTileSubtitle => 'Ogled licenc tretjih oseb';
-
-  @override
-  String get settingsAboutRateTileTitle => 'Oceni aplikacijo';
-
-  @override
-  String get settingsAboutRateTileSubtitle => 'Oceni nas v trgovini';
 
   @override
   String get settingsDangerZoneSectionTitle => 'Nevarno območje';
@@ -3718,31 +3683,6 @@ class AppLocalizationsSl extends AppLocalizations {
   String get settingsPinClearFailedToast => 'PIN-a ni bilo mogoče odstraniti';
 
   @override
-  String get settingsClearCacheDialogTitle => 'Počisti predpomnilnik';
-
-  @override
-  String get settingsClearCacheDialogBody =>
-      'To bo počistilo začasne datoteke in lahko izboljša delovanje.';
-
-  @override
-  String get settingsCacheClearedToast => 'Predpomnilnik je uspešno počiščen';
-
-  @override
-  String get settingsClearButton => 'Počisti';
-
-  @override
-  String get settingsResetPermissionFlagsDialogTitle =>
-      'Ponastavi zastavice dovoljenj';
-
-  @override
-  String get settingsResetPermissionFlagsDialogBody =>
-      'To bo počistilo shranjene zastavice pozivov za dovoljenja in storitve. Uporabi, če želiš ponovno sprožiti pozive za dovoljenja.';
-
-  @override
-  String get settingsPermissionFlagsResetToast =>
-      'Zastavice dovoljenj so ponastavljene';
-
-  @override
   String get settingsResetButton => 'Ponastavi';
 
   @override
@@ -3769,7 +3709,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsAppResetSuccessToast =>
-      'Aplikacija je uspešno ponastavljena. Prosim, znova jo zaženi.';
+      'Podatki aplikacije so ponastavljeni v tej napravi.';
 
   @override
   String get settingsDeleteAccountDialogTitle => 'Izbriši račun';
@@ -3784,9 +3724,6 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get settingsDeleteAccountFinalConfirmationBody =>
       'Si res prepričan/a, da želiš izbrisati račun? Tega dejanja ni mogoče razveljaviti.';
-
-  @override
-  String get settingsConfirmButton => 'Potrdi';
 
   @override
   String get settingsDeleteAccountBackendFailedToast =>
@@ -3811,9 +3748,6 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get settingsAccountDeletedToast =>
       'Zaprtje računa je bilo zahtevano. Nekateri podatki lahko zahtevajo dodaten pregled ali se še hranijo.';
-
-  @override
-  String get settingsDeleteForeverButton => 'Izbriši za vedno';
 
   @override
   String get settingsEnableNotificationsInSystemToast =>
@@ -3952,103 +3886,10 @@ class AppLocalizationsSl extends AppLocalizations {
       'Ta aplikacija uporablja naslednje odprtokodne knjižnice:\n\n• Flutter SDK (BSD licenca)\n• Material Design Icons (Apache 2.0)\n• SharedPreferences (BSD licenca)\n• HTTP (BSD licenca)\n• Path Provider (BSD licenca)\n\nCelotna besedila licenc so na voljo v repozitoriju aplikacije.';
 
   @override
-  String get settingsRateAppDialogTitle => 'Oceni art.kubus';
-
-  @override
-  String get settingsRateAppDialogBodyTitle => 'Ti je aplikacija všeč?';
-
-  @override
-  String get settingsRateAppDialogBodySubtitle =>
-      'Prosim, oceni nas v trgovini z aplikacijami!';
-
-  @override
-  String get settingsMaybeLaterButton => 'Mogoče pozneje';
-
-  @override
-  String get settingsOpeningAppStoreToast => 'Odpiram trgovino…';
-
-  @override
-  String get settingsRateNowButton => 'Oceni zdaj';
-
-  @override
-  String get settingsChangePasswordDialogTitle => 'Spremeni geslo';
-
-  @override
-  String get settingsCurrentPasswordLabel => 'Trenutno geslo';
-
-  @override
-  String get settingsNewPasswordLabel => 'Novo geslo';
-
-  @override
-  String get settingsConfirmNewPasswordLabel => 'Potrdi novo geslo';
-
-  @override
-  String get settingsPasswordUpdatedToast => 'Geslo je uspešno posodobljeno';
-
-  @override
-  String get settingsUpdateButton => 'Posodobi';
-
-  @override
-  String get settingsDeactivateAccountDialogTitle => 'Deaktiviraj račun';
-
-  @override
-  String get settingsDeactivateAccountDialogBodyTitle =>
-      'Si prepričan/a, da želiš deaktivirati račun?';
-
-  @override
-  String get settingsDeactivateAccountDialogBodySubtitle =>
-      'Kasneje ga lahko znova aktiviraš, ko se prijaviš.';
-
-  @override
-  String get settingsAccountDeactivatedToast => 'Račun je deaktiviran';
-
-  @override
-  String get settingsDeactivateButton => 'Deaktiviraj';
-
-  @override
-  String get settingsProfileVisibilityDialogTitle => 'Vidnost profila';
-
-  @override
-  String settingsProfileVisibilitySetToast(Object value) {
-    return 'Vidnost profila nastavljena na $value';
-  }
-
-  @override
   String get settingsPrivacySettingsDialogTitle => 'Nastavitve zasebnosti';
 
   @override
-  String get settingsPrivacyDataCollectionTitle => 'Zbiranje podatkov';
-
-  @override
-  String get settingsPrivacyDataCollectionSubtitle =>
-      'Dovoli zbiranje podatkov o uporabi';
-
-  @override
-  String get settingsPrivacyPersonalizedAdsTitle => 'Personalizirani oglasi';
-
-  @override
-  String get settingsPrivacyPersonalizedAdsSubtitle =>
-      'Prikaži oglase glede na interese';
-
-  @override
-  String get settingsPrivacyLocationTrackingTitle => 'Sledenje lokaciji';
-
-  @override
-  String get settingsPrivacyLocationTrackingSubtitle =>
-      'Dovoli funkcije na podlagi lokacije';
-
-  @override
-  String get settingsPrivacySettingsUpdatedToast =>
-      'Nastavitve zasebnosti posodobljene';
-
-  @override
   String get settingsSecuritySettingsDialogTitle => 'Varnostne nastavitve';
-
-  @override
-  String get settingsChangePasswordTileTitle => 'Spremeni geslo';
-
-  @override
-  String get settingsChangePasswordTileSubtitle => 'Posodobi geslo računa';
 
   @override
   String get settingsAutoLockTimeTitle => 'Čas samodejnega zaklepa';
@@ -4061,26 +3902,65 @@ class AppLocalizationsSl extends AppLocalizations {
   String get settingsAccountManagementDialogTitle => 'Upravljanje računa';
 
   @override
-  String get settingsEmailNotificationsTitle => 'E-poštna obvestila';
+  String get settingsPasswordResetTileTitle => 'Ponastavi geslo po e-pošti';
 
   @override
-  String get settingsEmailNotificationsSubtitle =>
-      'Prejemaj posodobitve prek e-pošte';
+  String get settingsPasswordResetTileSubtitle =>
+      'Odpre obrazec, kamor vpišeš svoj e-poštni naslov, da prejmeš povezavo za ponastavitev gesla.';
 
   @override
-  String get settingsPushNotificationsTitle => 'Potisna obvestila';
+  String get settingsPrivacySettingsTileSubtitle =>
+      'Izberi, kaj je vidno na profilu in kdo ti lahko piše.';
 
   @override
-  String get settingsPushNotificationsSubtitle => 'Obvestila na napravi';
+  String get settingsLegacyPrivateProfileRowSubtitle =>
+      'Preveri prejšnjo izbiro zasebnega profila v tej napravi.';
 
   @override
-  String get settingsMarketingEmailsTitle => 'Marketinška e-pošta';
+  String get settingsLegacyPrivateProfileNotice =>
+      'V tej napravi je bila že izbrana možnost zasebnega profila, vendar ni prišla do tvojega računa. Tvoj profil je javen.';
 
   @override
-  String get settingsMarketingEmailsSubtitle => 'Prejemaj promocijsko vsebino';
+  String get settingsLegacyPrivateProfileMakePrivateButton =>
+      'Naredi ga zasebnega';
+
+  @override
+  String get settingsLegacyPrivateProfileKeepPublicButton => 'Naj ostane javen';
+
+  @override
+  String get settingsPreferenceSaving => 'Shranjujem tvojo spremembo …';
+
+  @override
+  String get settingsPreferenceUpdatedToast => 'Nastavitev je posodobljena.';
+
+  @override
+  String get settingsPreferenceUpdateFailedToast =>
+      'Nastavitve ni bilo mogoče shraniti. Poskusi znova.';
+
+  @override
+  String get settingsAppResetSessionPendingToast =>
+      'Podatki aplikacije so ponastavljeni v tej napravi. Odjava iz brskalnika še ni končana.';
+
+  @override
+  String get settingsRequestDeletionButton => 'Zahtevaj izbris računa';
+
+  @override
+  String get settingsOpenWalletBackupProtectionButton =>
+      'Odpri zaščito varnostne kopije denarnice';
+
+  @override
+  String get settingsPushNotificationsTitle => 'Obvestila na tej napravi';
+
+  @override
+  String get settingsPushNotificationsSubtitle =>
+      'Prikazuj obvestila v tej napravi. Ko to izklopiš, se nova obvestila tukaj ne prikazujejo več, načrtovana pa se izbrišejo. V aplikaciji obvestila ostanejo.';
 
   @override
   String get settingsEmailPreferencesSectionTitle => 'Nastavitve e-pošte';
+
+  @override
+  String get settingsEmailPreferencesLoadFailed =>
+      'Nastavitev e-pošte ni bilo mogoče naložiti.';
 
   @override
   String get settingsEmailPreferencesTransactionalNote =>
@@ -4208,10 +4088,6 @@ class AppLocalizationsSl extends AppLocalizations {
       'Potisna obvestila in obvestila v aplikaciji na tej napravi';
 
   @override
-  String get settingsEmailPreferencesUpdateFailedToast =>
-      'Nastavitev e-pošte ni bilo mogoče posodobiti. Poskusi znova.';
-
-  @override
   String get settingsInAppNotificationsMasterTitle =>
       'Vsa obvestila aplikacije';
 
@@ -4271,13 +4147,6 @@ class AppLocalizationsSl extends AppLocalizations {
       'Obvestila v aplikaciji za izide promocij in prihajajoče mejnike kampanj.';
 
   @override
-  String get settingsPublicProfileTitle => 'Javni profil';
-
-  @override
-  String get settingsPublicProfileSubtitle =>
-      'Dovoli drugim, da najdejo tvoj profil';
-
-  @override
   String get settingsProfilePrivacySectionTitle => 'Zasebnost profila';
 
   @override
@@ -4315,16 +4184,6 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get settingsAllowMessagesSubtitle =>
       'Prejemaj neposredna sporočila od drugih';
-
-  @override
-  String get settingsDeactivateAccountTileTitle => 'Deaktiviraj račun';
-
-  @override
-  String get settingsDeactivateAccountTileSubtitle => 'Začasno onemogoči račun';
-
-  @override
-  String get settingsAccountSettingsUpdatedToast =>
-      'Nastavitve računa posodobljene';
 
   @override
   String commonStepOfTotal(Object current, Object total) {
@@ -8269,7 +8128,10 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String receiveTokenSidebarTransferSubtitle(
-      Object token, Object amount, Object date) {
+    Object token,
+    Object amount,
+    Object date,
+  ) {
     return '$token • $amount • $date';
   }
 
@@ -8324,7 +8186,10 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String sendTokenSidebarRecipientSubtitle(
-      Object token, Object amount, Object date) {
+    Object token,
+    Object amount,
+    Object date,
+  ) {
     return '$token • $amount • $date';
   }
 
@@ -8436,7 +8301,10 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String sendTokenSendSuccessWithSignatureToast(
-      Object amount, Object token, Object signature) {
+    Object amount,
+    Object token,
+    Object signature,
+  ) {
     return '$amount $token oddano. Tx: $signature';
   }
 
@@ -10179,7 +10047,9 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String marketplaceOpenCollectibleDetailsSemantic(
-      Object title, Object tokenId) {
+    Object title,
+    Object tokenId,
+  ) {
     return 'Odpri podrobnosti za $title, žeton $tokenId';
   }
 
@@ -10524,7 +10394,9 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String daoDelegateVotingPowerDialogBody(
-      Object votingPower, Object delegateName) {
+    Object votingPower,
+    Object delegateName,
+  ) {
     return 'Ali res želiš delegirati svojo glasovalno moč $votingPower delegatu $delegateName?';
   }
 
@@ -12873,7 +12745,9 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String securityHubCreatedAndLastUsed(
-      Object createdDate, Object lastUsedDate) {
+    Object createdDate,
+    Object lastUsedDate,
+  ) {
     return 'Ustvarjeno $createdDate. Nazadnje uporabljeno $lastUsedDate.';
   }
 
@@ -12889,7 +12763,10 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String securityHubPasskeyStatusSummary(
-      Object lastActivity, Object prfLabel, Object recoveryMaterial) {
+    Object lastActivity,
+    Object prfLabel,
+    Object recoveryMaterial,
+  ) {
     return '$lastActivity. $prfLabel. $recoveryMaterial.';
   }
 
@@ -13173,7 +13050,10 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String walletSwapSubmittedToastWithSignature(
-      Object fromToken, Object toToken, Object signature) {
+    Object fromToken,
+    Object toToken,
+    Object signature,
+  ) {
     return 'Zamenjava oddana: $fromToken → $toToken. Tx: $signature';
   }
 
@@ -14018,6 +13898,10 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get profileEditProfileUpdatedToast => 'Profil uspešno posodobljen!';
+
+  @override
+  String get profileEditPrivacySaveFailedToast =>
+      'Profil je shranjen, nastavitev zasebnosti pa ne. Poskusi znova v Nastavitvah.';
 
   @override
   String get profileEditErrorToast => 'Nekaj je šlo narobe. Poskusi znova.';
@@ -15319,7 +15203,9 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String analyticsRecommendationConsistencyDescription(
-      Object activeBuckets, Object totalBuckets) {
+    Object activeBuckets,
+    Object totalBuckets,
+  ) {
     return 'Aktivnost je bila zabeležena v $activeBuckets od $totalBuckets intervalov.';
   }
 
@@ -15521,7 +15407,9 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String daoProposalVotesSupportSummaryLabel(
-      Object totalVotes, Object supportPct) {
+    Object totalVotes,
+    Object supportPct,
+  ) {
     return '$totalVotes glasov • $supportPct% podpore';
   }
 
@@ -15894,15 +15782,12 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String eventScheduleStatus(String status) {
-    String _temp0 = intl.Intl.selectLogic(
-      status,
-      {
-        'scheduled': 'Načrtovan',
-        'postponed': 'Prestavljen',
-        'cancelled': 'Odpovedan',
-        'other': '',
-      },
-    );
+    String _temp0 = intl.Intl.selectLogic(status, {
+      'scheduled': 'Načrtovan',
+      'postponed': 'Prestavljen',
+      'cancelled': 'Odpovedan',
+      'other': '',
+    });
     return '$_temp0';
   }
 
@@ -16960,7 +16845,10 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String analyticsInsightActivePatternDescription(
-      Object activeBuckets, Object totalBuckets, Object metric) {
+    Object activeBuckets,
+    Object totalBuckets,
+    Object metric,
+  ) {
     return '$activeBuckets od $totalBuckets intervalov je zabeležilo: $metric.';
   }
 
@@ -18776,7 +18664,11 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String marketplaceListingValueSemantic(
-      String source, String amount, String currency, String state) {
+    String source,
+    String amount,
+    String currency,
+    String state,
+  ) {
     return '$source: $amount $currency. $state';
   }
 
@@ -20793,7 +20685,9 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String spatialReviewVariantsConfirmed(
-      String fullSize, String lightweightSize) {
+    String fullSize,
+    String lightweightSize,
+  ) {
     return 'Pregled zajema obe različici: polno kakovost ($fullSize) in lažji predogled ($lightweightSize).';
   }
 
@@ -20939,7 +20833,10 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String pushTradeOfferReceivedBody(
-      Object buyerName, Object amount, Object artworkTitle) {
+    Object buyerName,
+    Object amount,
+    Object artworkTitle,
+  ) {
     return '$buyerName: ponudba za »$artworkTitle« v višini $amount SOL.';
   }
 
@@ -20948,7 +20845,10 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String pushAchievementUnlockedBody(
-      Object title, Object description, Object rewardTokens) {
+    Object title,
+    Object description,
+    Object rewardTokens,
+  ) {
     return '$title: $description (+$rewardTokens KUB8)';
   }
 
@@ -21005,13 +20905,17 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String pushCollaborationInvitedBody(
-      Object collaboratorName, Object projectTitle) {
+    Object collaboratorName,
+    Object projectTitle,
+  ) {
     return '$collaboratorName te vabi k sodelovanju pri projektu »$projectTitle«.';
   }
 
   @override
   String pushCollaborationContributionBody(
-      Object collaboratorName, Object projectTitle) {
+    Object collaboratorName,
+    Object projectTitle,
+  ) {
     return '$collaboratorName: nov prispevek k projektu »$projectTitle«.';
   }
 
@@ -21025,13 +20929,17 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String pushCollabInviteNamedEventBody(
-      Object inviterName, Object entityTitle) {
+    Object inviterName,
+    Object entityTitle,
+  ) {
     return '$inviterName te vabi, da pomagaš upravljati dogodek »$entityTitle«.';
   }
 
   @override
   String pushCollabInviteNamedExhibitionBody(
-      Object inviterName, Object entityTitle) {
+    Object inviterName,
+    Object entityTitle,
+  ) {
     return '$inviterName te vabi, da pomagaš upravljati razstavo »$entityTitle«.';
   }
 

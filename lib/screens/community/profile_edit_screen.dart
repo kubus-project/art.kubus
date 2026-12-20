@@ -85,23 +85,29 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
   @override
   void initState() {
     super.initState();
-    final profileProvider =
-        Provider.of<ProfileProvider>(context, listen: false);
+    final profileProvider = Provider.of<ProfileProvider>(
+      context,
+      listen: false,
+    );
     _profileProvider = profileProvider;
     final profile = profileProvider.currentUser;
 
     // Show username without any leading '@' in the edit field for a cleaner UX.
-    final initialUsername =
-        (profile?.username ?? '').toString().replaceFirst(RegExp(r'^@+'), '');
+    final initialUsername = (profile?.username ?? '').toString().replaceFirst(
+          RegExp(r'^@+'),
+          '',
+        );
     _usernameController = TextEditingController(text: initialUsername);
-    _displayNameController =
-        TextEditingController(text: profile?.displayName ?? '');
+    _displayNameController = TextEditingController(
+      text: profile?.displayName ?? '',
+    );
     _bioController = TextEditingController(text: profile?.bio ?? '');
     // Avoid null map index when social is null
     final social = profile?.social ?? <String, String>{};
     _twitterController = TextEditingController(text: social['twitter'] ?? '');
-    _instagramController =
-        TextEditingController(text: social['instagram'] ?? '');
+    _instagramController = TextEditingController(
+      text: social['instagram'] ?? '',
+    );
     _websiteController = TextEditingController(text: social['website'] ?? '');
     _avatarUrl = _editableAvatarRef(profile?.avatar);
     _coverImageUrl = MediaUrlResolver.resolve(profile?.coverImage);
@@ -117,7 +123,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
 
     // Privacy settings
     final prefs = profile?.preferences ?? profileProvider.preferences;
-    _privateProfile = prefs.privacy.toLowerCase() == 'private';
+    _privateProfile = prefs.isPrivate;
     _showActivityStatus = prefs.showActivityStatus;
     _shareLastVisitedLocation = prefs.shareLastVisitedLocation;
     _showCollection = prefs.showCollection;
@@ -129,8 +135,10 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
 
     // Server-confirmed account verification can also grant these roles.
     try {
-      final verification =
-          Provider.of<AccountVerificationProvider>(context, listen: false);
+      final verification = Provider.of<AccountVerificationProvider>(
+        context,
+        listen: false,
+      );
       if (verification.isArtist) _isArtist = true;
       if (verification.hasInstitutionAccess) _isInstitution = true;
     } catch (_) {}
@@ -291,8 +299,10 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     String? mimeType,
   }) async {
     final l10n = AppLocalizations.of(context)!;
-    final profileProvider =
-        Provider.of<ProfileProvider>(context, listen: false);
+    final profileProvider = Provider.of<ProfileProvider>(
+      context,
+      listen: false,
+    );
     final messenger = ScaffoldMessenger.of(context);
     final colorScheme = Theme.of(context).colorScheme;
 
@@ -350,9 +360,11 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       });
 
       // Email/Google sessions have no wallet, so reload the authenticated account.
-      unawaited(wallet.isEmpty
-          ? profileProvider.loadAuthenticatedProfile().catchError((_) {})
-          : profileProvider.loadProfile(wallet));
+      unawaited(
+        wallet.isEmpty
+            ? profileProvider.loadAuthenticatedProfile().catchError((_) {})
+            : profileProvider.loadProfile(wallet),
+      );
       if (kDebugMode) {
         final displayAvatarUrl =
             MediaUrlResolver.resolve(persistableAvatar) ?? persistableAvatar;
@@ -373,12 +385,14 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                   onPressed: () async {
                     final activeMessenger = ScaffoldMessenger.of(context);
                     await Clipboard.setData(
-                        ClipboardData(text: displayAvatarUrl));
+                      ClipboardData(text: displayAvatarUrl),
+                    );
                     if (!mounted) return;
                     activeMessenger.showKubusSnackBar(
                       SnackBar(
-                        content:
-                            Text(l10n.profileEditAvatarCopiedToClipboardToast),
+                        content: Text(
+                          l10n.profileEditAvatarCopiedToClipboardToast,
+                        ),
                         duration: const Duration(seconds: 1),
                       ),
                     );
@@ -391,8 +405,10 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                     label: l10n.commonOpen,
                     onPressed: () async {
                       try {
-                        await launchUrl(uri,
-                            mode: LaunchMode.externalApplication);
+                        await launchUrl(
+                          uri,
+                          mode: LaunchMode.externalApplication,
+                        );
                       } catch (_) {}
                     },
                   )
@@ -429,10 +445,12 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       if (!mounted) return;
       messenger.showKubusSnackBar(
         SnackBar(
-          content: Text(profileEditAvatarUploadErrorMessage(
-            l10n,
-            e is ProfileRequestFailure ? e : null,
-          )),
+          content: Text(
+            profileEditAvatarUploadErrorMessage(
+              l10n,
+              e is ProfileRequestFailure ? e : null,
+            ),
+          ),
           backgroundColor: colorScheme.error,
         ),
       );
@@ -445,9 +463,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
           builder: (context) => KubusAlertDialog(
             size: KubusDialogSize.compact,
             title: Text(l10n.profileEditUploadDebugInfoTitle),
-            content: SingleChildScrollView(
-              child: SelectableText(pretty),
-            ),
+            content: SingleChildScrollView(child: SelectableText(pretty)),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context),
@@ -518,8 +534,10 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     required String fileName,
   }) async {
     final l10n = AppLocalizations.of(context)!;
-    final profileProvider =
-        Provider.of<ProfileProvider>(context, listen: false);
+    final profileProvider = Provider.of<ProfileProvider>(
+      context,
+      listen: false,
+    );
     final messenger = ScaffoldMessenger.of(context);
     final colorScheme = Theme.of(context).colorScheme;
 
@@ -587,9 +605,11 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         _coverChanged = false;
       });
       // Email/Google sessions have no wallet: reload the authenticated account.
-      unawaited(wallet.isEmpty
-          ? profileProvider.loadAuthenticatedProfile().catchError((_) {})
-          : profileProvider.loadProfile(wallet));
+      unawaited(
+        wallet.isEmpty
+            ? profileProvider.loadAuthenticatedProfile().catchError((_) {})
+            : profileProvider.loadProfile(wallet),
+      );
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(l10n.profileEditCoverUploadedSavedToast),
@@ -637,13 +657,15 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
   void _showFormNotice(String? message) {
     setState(() => _formNotice = message);
     if (message != null && _scrollController.hasClients) {
-      unawaited(_scrollController.animateTo(
-        0,
-        duration: MediaQuery.of(context).disableAnimations
-            ? Duration.zero
-            : const Duration(milliseconds: 250),
-        curve: Curves.easeOut,
-      ));
+      unawaited(
+        _scrollController.animateTo(
+          0,
+          duration: MediaQuery.of(context).disableAnimations
+              ? Duration.zero
+              : const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        ),
+      );
     }
   }
 
@@ -660,8 +682,10 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     });
 
     try {
-      final profileProvider =
-          Provider.of<ProfileProvider>(context, listen: false);
+      final profileProvider = Provider.of<ProfileProvider>(
+        context,
+        listen: false,
+      );
       final wallet = profileProvider.currentUser?.walletAddress;
 
       if (wallet == null) {
@@ -669,13 +693,17 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       }
 
       // Save privacy settings first
-      await profileProvider.updatePreferences(
+      final privacySaved = await profileProvider.updatePreferences(
         privateProfile: _privateProfile,
         showActivityStatus: _showActivityStatus,
         shareLastVisitedLocation: _shareLastVisitedLocation,
         showCollection: _showCollection,
         allowMessages: _allowMessages,
+        rollbackOnFailure: true,
       );
+      if (!privacySaved && mounted) {
+        setState(() => _privateProfile = profileProvider.preferences.isPrivate);
+      }
 
       final success = await profileProvider.saveProfile(
         walletAddress: wallet,
@@ -705,7 +733,11 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       if (success) {
         ScaffoldMessenger.of(context).showKubusSnackBar(
           SnackBar(
-            content: Text(l10n.profileEditProfileUpdatedToast),
+            content: Text(
+              privacySaved
+                  ? l10n.profileEditProfileUpdatedToast
+                  : l10n.profileEditPrivacySaveFailedToast,
+            ),
             backgroundColor: Theme.of(context).colorScheme.primary,
           ),
         );
@@ -746,8 +778,10 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       }
     } catch (e) {
       if (!mounted) return;
-      final failure =
-          Provider.of<ProfileProvider>(context, listen: false).lastSaveFailure;
+      final failure = Provider.of<ProfileProvider>(
+        context,
+        listen: false,
+      ).lastSaveFailure;
       final errorText = e.toString().contains('Profile save timed out')
           ? l10n.profileEditSaveTimeoutToast
           : profileEditSaveErrorMessage(l10n, failure);
@@ -896,8 +930,9 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                               clipBehavior: Clip.antiAlias,
                               decoration: BoxDecoration(
                                 color: roles.surfaceRaised,
-                                borderRadius:
-                                    BorderRadius.circular(avatarFrameRadius),
+                                borderRadius: BorderRadius.circular(
+                                  avatarFrameRadius,
+                                ),
                                 border: Border.all(color: roles.rule),
                               ),
                               child: Stack(
@@ -913,8 +948,9 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                                   ),
                                   if (_isUploadingAvatar)
                                     ColoredBox(
-                                      color:
-                                          roles.ground.withValues(alpha: 0.6),
+                                      color: roles.ground.withValues(
+                                        alpha: 0.6,
+                                      ),
                                       child: const Center(
                                         child: SizedBox(
                                           width: 24,
