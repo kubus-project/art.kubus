@@ -38,6 +38,7 @@ import 'package:url_launcher_platform_interface/url_launcher_platform_interface.
 
 import '../support/account_session_fixture.dart';
 import '../support/held_session_credential_store.dart';
+import '../support/qa_platform_provider.dart';
 
 UserProfile _signedInProfile({
   String privacy = 'public',
@@ -242,7 +243,7 @@ void main() {
         solanaWalletService: solana,
         deferInit: true,
       );
-      final platformProvider = PlatformProvider();
+      final platformProvider = qaPlatformProvider();
       final notificationProvider = NotificationProvider();
       final navigationProvider = NavigationProvider();
       final localeProvider = LocaleProvider();
@@ -481,7 +482,7 @@ void main() {
         solanaWalletService: solana,
         deferInit: true,
       );
-      final platformProvider = PlatformProvider();
+      final platformProvider = qaPlatformProvider();
       final notificationProvider = NotificationProvider();
       final navigationProvider = NavigationProvider();
       final localeProvider = LocaleProvider();
@@ -613,7 +614,7 @@ void main() {
           solanaWalletService: solana,
           deferInit: true,
         ),
-        platformProvider: PlatformProvider(),
+        platformProvider: qaPlatformProvider(),
         notificationProvider: NotificationProvider(),
         navigationProvider: NavigationProvider(),
         localeProvider: LocaleProvider(),

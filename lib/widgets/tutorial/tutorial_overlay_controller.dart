@@ -159,6 +159,7 @@ class TutorialOverlayController extends ChangeNotifier {
   String? _tutorialId;
   String? _ownerRoute;
   bool _notifyDeferred = false;
+  bool _disposed = false;
 
   /// Screens bind/unbind drivers from build-phase hooks
   /// (`didChangeDependencies` on the map screens). Notifying synchronously
@@ -167,11 +168,13 @@ class TutorialOverlayController extends ChangeNotifier {
   /// frame when a build/layout pass is in progress.
   @override
   void notifyListeners() {
+    if (_disposed) return;
     final binding = SchedulerBinding.instance;
     if (binding.schedulerPhase == SchedulerPhase.persistentCallbacks) {
       if (_notifyDeferred) return;
       _notifyDeferred = true;
       binding.addPostFrameCallback((_) {
+        if (_disposed) return;
         _notifyDeferred = false;
         super.notifyListeners();
       });
@@ -319,6 +322,8 @@ class TutorialOverlayController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+    _notifyDeferred = false;
     _unbindCurrentDriver();
     super.dispose();
   }

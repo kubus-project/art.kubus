@@ -11,7 +11,6 @@ import 'package:art_kubus/providers/glass_capabilities_provider.dart';
 import 'package:art_kubus/providers/locale_provider.dart';
 import 'package:art_kubus/providers/navigation_provider.dart';
 import 'package:art_kubus/providers/notification_provider.dart';
-import 'package:art_kubus/providers/platform_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/security_gate_provider.dart';
 import 'package:art_kubus/providers/stats_provider.dart';
@@ -36,6 +35,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../helpers/secure_storage_absent.dart';
 import '../support/account_session_fixture.dart';
+import '../support/qa_platform_provider.dart';
 
 /// Wave 5A settings hierarchy: email preferences read as Marketing /
 /// Activity / Essential groups, app notifications are their own section,
@@ -155,7 +155,7 @@ void main() {
             create: (_) => Web3Provider(solanaWalletService: solana),
           ),
           ChangeNotifierProvider<WalletProvider>.value(value: walletProvider),
-          ChangeNotifierProvider.value(value: PlatformProvider()),
+          ChangeNotifierProvider.value(value: qaPlatformProvider()),
           ChangeNotifierProvider(create: (_) => GlassCapabilitiesProvider()),
           ChangeNotifierProvider(create: (_) => NotificationProvider()),
           ChangeNotifierProvider(create: (_) => NavigationProvider()),

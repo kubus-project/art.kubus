@@ -33,6 +33,7 @@ import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../support/account_session_fixture.dart';
+import '../../support/qa_platform_provider.dart';
 
 /// A wallet account: the wallet identity is on this device.
 class _WalletAccountWallet extends WalletProvider {
@@ -196,7 +197,7 @@ Widget _app({
       ChangeNotifierProvider<WalletProvider>.value(value: wallet),
       ChangeNotifierProvider<Web3Provider>.value(value: web3Provider),
       ChangeNotifierProvider<PlatformProvider>.value(
-        value: PlatformProvider(),
+        value: qaPlatformProvider(),
       ),
       ChangeNotifierProvider<ProfileProvider>.value(value: profile),
       ChangeNotifierProvider<NavigationProvider>(

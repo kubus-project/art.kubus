@@ -33,6 +33,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../helpers/secure_storage_absent.dart';
 import '../support/account_session_fixture.dart';
+import '../support/qa_platform_provider.dart';
 
 class _FakeWalletProvider extends WalletProvider {
   _FakeWalletProvider({
@@ -208,7 +209,9 @@ Widget _buildSettingsApp(
       ),
       ChangeNotifierProvider<WalletProvider>.value(value: walletProvider),
       ChangeNotifierProvider<Web3Provider>.value(value: web3Provider),
-      ChangeNotifierProvider<PlatformProvider>.value(value: PlatformProvider()),
+      ChangeNotifierProvider<PlatformProvider>.value(
+        value: qaPlatformProvider(),
+      ),
       ChangeNotifierProvider<ProfileProvider>(
         create: (_) =>
             profileProvider ??

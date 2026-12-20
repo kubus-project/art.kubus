@@ -43,6 +43,7 @@ import 'package:provider/provider.dart';
 
 import 'account_session_fixture.dart';
 import 'profile_fixtures.dart';
+import 'qa_platform_provider.dart';
 
 /// Models a profile backend that predates the gallery routes.
 MockClient legacyProfileClient([
@@ -185,7 +186,7 @@ Future<void> pumpProfileSurface(
         ChangeNotifierProvider<ThemeProvider>.value(value: themeProvider),
         ChangeNotifierProvider<ProfileProvider>.value(value: profileProvider),
         ChangeNotifierProvider<PlatformProvider>.value(
-            value: PlatformProvider()),
+            value: qaPlatformProvider()),
         if (accountVerification != null)
           ChangeNotifierProvider<AccountVerificationProvider>.value(
               value: accountVerification)
