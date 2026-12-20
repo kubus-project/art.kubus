@@ -105,7 +105,7 @@ abstract class AppLocalizations {
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[
     Locale('en'),
-    Locale('sl'),
+    Locale('sl')
   ];
 
   /// No description provided for @homeBoardPeople.
@@ -719,9 +719,7 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Digital editions of {artworkTitle} by {artistName}'**
   String archiveObjectSeriesDefaultDescription(
-    Object artworkTitle,
-    Object artistName,
-  );
+      Object artworkTitle, Object artistName);
 
   /// No description provided for @archiveObjectSeriesCreateFailed.
   ///
@@ -770,11 +768,7 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Achievement unlocked\n{title}{extra}\n+{amount} {currency} recognition'**
   String communityAchievementUnlockedToast(
-    Object title,
-    Object extra,
-    Object amount,
-    Object currency,
-  );
+      Object title, Object extra, Object amount, Object currency);
 
   /// No description provided for @communityViewAchievementsAction.
   ///
@@ -877,9 +871,7 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Digital edition {status} for {title}'**
   String recentActivityArchiveObjectStatusDescription(
-    Object status,
-    Object title,
-  );
+      Object status, Object title);
 
   /// No description provided for @recentActivityFallbackArtworkTitle.
   ///
@@ -1018,10 +1010,7 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{name} placed a bid of {amount} for “{title}”'**
   String recentActivityAuctionBidPlacedDescription(
-    Object name,
-    Object amount,
-    Object title,
-  );
+      Object name, Object amount, Object title);
 
   /// No description provided for @recentActivityAuctionOutbidDescription.
   ///
@@ -1052,18 +1041,14 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{name} invited you to collaborate on “{title}”'**
   String recentActivityCollaborationInvitedDescription(
-    Object name,
-    Object title,
-  );
+      Object name, Object title);
 
   /// No description provided for @recentActivityCollaborationContributionDescription.
   ///
   /// In en, this message translates to:
   /// **'{name} contributed to “{title}”'**
   String recentActivityCollaborationContributionDescription(
-    Object name,
-    Object title,
-  );
+      Object name, Object title);
 
   /// No description provided for @recentActivityCollaborationCompletedDescription.
   ///
@@ -1082,9 +1067,7 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{name} invited you to help manage “{title}”'**
   String recentActivityCollaborationInviteDescription(
-    Object name,
-    Object title,
-  );
+      Object name, Object title);
 
   /// No description provided for @recentActivityChallengeTitle.
   ///
@@ -1103,10 +1086,7 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Progress on the challenge “{title}”: {progress}/{total}'**
   String recentActivityChallengeProgressDescription(
-    Object title,
-    Object progress,
-    Object total,
-  );
+      Object title, Object progress, Object total);
 
   /// No description provided for @recentActivityChallengeCompletedDescription.
   ///
@@ -1149,18 +1129,14 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{name} placed a bid of {amount}.'**
   String recentActivityAuctionBidPlacedWithoutTitleDescription(
-    Object name,
-    Object amount,
-  );
+      Object name, Object amount);
 
   /// No description provided for @recentActivityAuctionBidPlacedWithoutAmountDescription.
   ///
   /// In en, this message translates to:
   /// **'{name} placed a new bid for “{title}”.'**
   String recentActivityAuctionBidPlacedWithoutAmountDescription(
-    Object name,
-    Object title,
-  );
+      Object name, Object title);
 
   /// No description provided for @recentActivityAuctionBidPlacedWithoutDetailsDescription.
   ///
@@ -1197,8 +1173,7 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{name} contributed to a project.'**
   String recentActivityCollaborationContributionWithoutTitleDescription(
-    Object name,
-  );
+      Object name);
 
   /// No description provided for @recentActivityCollaborationCompletedWithoutTitleDescription.
   ///
@@ -1217,9 +1192,7 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Challenge progress: {progress}/{total}.'**
   String recentActivityChallengeProgressWithoutTitleDescription(
-    Object progress,
-    Object total,
-  );
+      Object progress, Object total);
 
   /// No description provided for @recentActivityChallengeProgressWithoutCountsDescription.
   ///
@@ -1316,27 +1289,21 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{name} shared your post: {excerpt}'**
   String notificationCommunityShareWithPostTextBody(
-    Object name,
-    Object excerpt,
-  );
+      Object name, Object excerpt);
 
   /// No description provided for @notificationCommunityRepostWithPostTextBody.
   ///
   /// In en, this message translates to:
   /// **'{name} reposted your post: {excerpt}'**
   String notificationCommunityRepostWithPostTextBody(
-    Object name,
-    Object excerpt,
-  );
+      Object name, Object excerpt);
 
   /// No description provided for @notificationCommunityMentionWithPostTextBody.
   ///
   /// In en, this message translates to:
   /// **'{name} mentioned you in a post: {excerpt}'**
   String notificationCommunityMentionWithPostTextBody(
-    Object name,
-    Object excerpt,
-  );
+      Object name, Object excerpt);
 
   /// No description provided for @notificationCommunityShareTitle.
   ///
@@ -5669,10 +5636,7 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Account: {accountStatus} · Wallet: {walletStatus} · Access: {signerStatus}'**
   String walletSessionStatusSummary(
-    Object accountStatus,
-    Object walletStatus,
-    Object signerStatus,
-  );
+      Object accountStatus, Object walletStatus, Object signerStatus);
 
   /// No description provided for @walletActionSignInRequiredToast.
   ///
@@ -6690,16 +6654,26 @@ abstract class AppLocalizations {
 
   /// No description provided for @settingsLegacyPrivateProfileRowSubtitle.
   ///
+  /// In en, this message translates to:
   /// **'Review the private profile choice you made earlier on this device.'**
   String get settingsLegacyPrivateProfileRowSubtitle;
 
   /// No description provided for @settingsLegacyPrivateProfileNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'You chose a private profile on this device before, but that choice never reached your account. Your profile is public.'**
   String get settingsLegacyPrivateProfileNotice;
 
   /// No description provided for @settingsLegacyPrivateProfileMakePrivateButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Make it private'**
   String get settingsLegacyPrivateProfileMakePrivateButton;
 
   /// No description provided for @settingsLegacyPrivateProfileKeepPublicButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep it public'**
   String get settingsLegacyPrivateProfileKeepPublicButton;
 
   /// No description provided for @settingsPreferenceSaving.
@@ -6747,7 +6721,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsPushNotificationsSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Turning on requests permission and refreshes notifications on this device. Turning off clears scheduled alerts here; it does not change remote subscriptions or system permission.'**
+  /// **'Show alerts on this device. Turning this off stops new alerts here and clears the scheduled ones. Your notifications stay in the app.'**
   String get settingsPushNotificationsSubtitle;
 
   /// No description provided for @settingsEmailPreferencesSectionTitle.
@@ -13907,10 +13881,7 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{token} · {amount} · {date}'**
   String receiveTokenSidebarTransferSubtitle(
-    Object token,
-    Object amount,
-    Object date,
-  );
+      Object token, Object amount, Object date);
 
   /// No description provided for @sendTokenTitle.
   ///
@@ -14007,10 +13978,7 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{token} · {amount} · {date}'**
   String sendTokenSidebarRecipientSubtitle(
-    Object token,
-    Object amount,
-    Object date,
-  );
+      Object token, Object amount, Object date);
 
   /// No description provided for @sendTokenSidebarSummaryTitle.
   ///
@@ -14185,10 +14153,7 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{amount} {token} submitted. Tx: {signature}'**
   String sendTokenSendSuccessWithSignatureToast(
-    Object amount,
-    Object token,
-    Object signature,
-  );
+      Object amount, Object token, Object signature);
 
   /// No description provided for @sendTokenSendFailedToast.
   ///
@@ -17171,9 +17136,7 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open details for {title}, token {tokenId}'**
   String marketplaceOpenCollectibleDetailsSemantic(
-    Object title,
-    Object tokenId,
-  );
+      Object title, Object tokenId);
 
   /// No description provided for @marketplaceShareTooltip.
   ///
@@ -17786,9 +17749,7 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Are you sure you want to delegate your {votingPower} voting power to {delegateName}?'**
   String daoDelegateVotingPowerDialogBody(
-    Object votingPower,
-    Object delegateName,
-  );
+      Object votingPower, Object delegateName);
 
   /// No description provided for @daoDelegationBenefitsTitle.
   ///
@@ -21761,10 +21722,7 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{lastActivity}. {prfLabel}. {recoveryMaterial}.'**
   String securityHubPasskeyStatusSummary(
-    Object lastActivity,
-    Object prfLabel,
-    Object recoveryMaterial,
-  );
+      Object lastActivity, Object prfLabel, Object recoveryMaterial);
 
   /// No description provided for @securityHubPasskeyCounts.
   ///
@@ -22233,10 +22191,7 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Swap submitted: {fromToken} ? {toToken}. Tx: {signature}'**
   String walletSwapSubmittedToastWithSignature(
-    Object fromToken,
-    Object toToken,
-    Object signature,
-  );
+      Object fromToken, Object toToken, Object signature);
 
   /// No description provided for @walletTransactionConfirmationsLabel.
   ///
@@ -23763,6 +23718,9 @@ abstract class AppLocalizations {
   String get profileEditProfileUpdatedToast;
 
   /// No description provided for @profileEditPrivacySaveFailedToast.
+  ///
+  /// In en, this message translates to:
+  /// **'Your profile was saved, but the privacy setting was not. Try again in Settings.'**
   String get profileEditPrivacySaveFailedToast;
 
   /// No description provided for @profileEditErrorToast.
@@ -25942,9 +25900,7 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Activity was recorded on {activeBuckets} of {totalBuckets} buckets.'**
   String analyticsRecommendationConsistencyDescription(
-    Object activeBuckets,
-    Object totalBuckets,
-  );
+      Object activeBuckets, Object totalBuckets);
 
   /// No description provided for @analyticsRecommendationReverseDecline.
   ///
@@ -26269,9 +26225,7 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{totalVotes} votes · {supportPct}% support'**
   String daoProposalVotesSupportSummaryLabel(
-    Object totalVotes,
-    Object supportPct,
-  );
+      Object totalVotes, Object supportPct);
 
   /// No description provided for @commonSearchHint.
   ///
@@ -28696,10 +28650,7 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{activeBuckets} of {totalBuckets} intervals recorded {metric}.'**
   String analyticsInsightActivePatternDescription(
-    Object activeBuckets,
-    Object totalBuckets,
-    Object metric,
-  );
+      Object activeBuckets, Object totalBuckets, Object metric);
 
   /// No description provided for @analyticsInsightPeakTitle.
   ///
@@ -31736,11 +31687,7 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{source}: {amount} {currency}. {state}'**
   String marketplaceListingValueSemantic(
-    String source,
-    String amount,
-    String currency,
-    String state,
-  );
+      String source, String amount, String currency, String state);
 
   /// No description provided for @promotionBuilderSwitchNetwork.
   ///
@@ -35191,9 +35138,7 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The review covers both variants: full quality ({fullSize}) and lightweight preview ({lightweightSize}).'**
   String spatialReviewVariantsConfirmed(
-    String fullSize,
-    String lightweightSize,
-  );
+      String fullSize, String lightweightSize);
 
   /// No description provided for @spatialPilotNodeExplanation.
   ///
@@ -35440,10 +35385,7 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{buyerName} offered {amount} SOL for “{artworkTitle}”.'**
   String pushTradeOfferReceivedBody(
-    Object buyerName,
-    Object amount,
-    Object artworkTitle,
-  );
+      Object buyerName, Object amount, Object artworkTitle);
 
   /// No description provided for @pushAchievementUnlockedTitle.
   ///
@@ -35456,10 +35398,7 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{title}: {description} (+{rewardTokens} KUB8)'**
   String pushAchievementUnlockedBody(
-    Object title,
-    Object description,
-    Object rewardTokens,
-  );
+      Object title, Object description, Object rewardTokens);
 
   /// No description provided for @pushCollectionAddedTitle.
   ///
@@ -35538,18 +35477,14 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{collaboratorName} invited you to work on “{projectTitle}”.'**
   String pushCollaborationInvitedBody(
-    Object collaboratorName,
-    Object projectTitle,
-  );
+      Object collaboratorName, Object projectTitle);
 
   /// No description provided for @pushCollaborationContributionBody.
   ///
   /// In en, this message translates to:
   /// **'{collaboratorName} contributed to “{projectTitle}”.'**
   String pushCollaborationContributionBody(
-    Object collaboratorName,
-    Object projectTitle,
-  );
+      Object collaboratorName, Object projectTitle);
 
   /// No description provided for @pushCollaborationCompletedBody.
   ///
@@ -35574,9 +35509,7 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{inviterName} invited you to help manage “{entityTitle}” (exhibition).'**
   String pushCollabInviteNamedExhibitionBody(
-    Object inviterName,
-    Object entityTitle,
-  );
+      Object inviterName, Object entityTitle);
 
   /// No description provided for @pushCollabInviteNamedItemBody.
   ///
@@ -36344,9 +36277,8 @@ AppLocalizations lookupAppLocalizations(Locale locale) {
   }
 
   throw FlutterError(
-    'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
-    'an issue with the localizations generation tool. Please file an issue '
-    'on GitHub with a reproducible sample app and the gen-l10n configuration '
-    'that was used.',
-  );
+      'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
+      'an issue with the localizations generation tool. Please file an issue '
+      'on GitHub with a reproducible sample app and the gen-l10n configuration '
+      'that was used.');
 }
