@@ -7,7 +7,7 @@ import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_offset_block.dart';
 import 'kubus_family_header.dart';
 import 'kubus_island.dart';
-import 'kubus_island_side_tooltip_host.dart';
+import 'kubus_island_side_tooltip_mount.dart';
 import 'kubus_island_entries.dart';
 import 'kubus_place.dart';
 

@@ -6,7 +6,7 @@ import 'package:art_kubus/screens/desktop/desktop_shell.dart';
 import 'package:art_kubus/screens/events/event_detail_screen.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_panel.dart';
-import 'package:art_kubus/widgets/navigation/kubus_island_side_tooltip_host.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island_side_tooltip_mount.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
