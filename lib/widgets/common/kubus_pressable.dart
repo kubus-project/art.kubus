@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../utils/kubus_family_tokens.dart';
@@ -13,6 +15,7 @@ class KubusPressable extends StatefulWidget {
     required this.onPressed,
     required this.child,
     this.tooltip,
+    this.sideTooltip = false,
     this.focusNode,
     this.selected,
     this.onHold,
@@ -30,6 +33,10 @@ class KubusPressable extends StatefulWidget {
 
   /// For a control that shows no words.
   final String? tooltip;
+
+  /// Stand the tooltip to the right of a stack of icon buttons and show it
+  /// immediately when the keyboard focus frame appears.
+  final bool sideTooltip;
   final FocusNode? focusNode;
 
   /// Whether this is the chosen one of a set. Null when it is not in a set.
@@ -58,8 +65,31 @@ class KubusPressable extends StatefulWidget {
 }
 
 class _KubusPressableState extends State<KubusPressable> {
+  late final _tooltipKey = GlobalKey<TooltipState>();
   bool _focused = false;
   bool _hasFocus = false;
+
+  static Offset _beside(TooltipPositionContext box) {
+    final y = box.target.dy - box.tooltipSize.height / 2;
+    return Offset(
+      box.target.dx + box.targetSize.width / 2 + KubusSpace.s21,
+      y.clamp(0.0, box.overlaySize.height - box.tooltipSize.height).toDouble(),
+    );
+  }
+
+  void _highlightFocus(bool focused) {
+    setState(() => _focused = focused);
+    if (!widget.sideTooltip || widget.tooltip == null) return;
+    Tooltip.dismissAllToolTips();
+    if (focused) {
+      // Let the previous focus finish dismissing its tooltip first.
+      scheduleMicrotask(() {
+        if (mounted && _focused) {
+          _tooltipKey.currentState?.ensureTooltipVisible();
+        }
+      });
+    }
+  }
 
   // Directional traversal may wrap or the viewport may shrink around a
   // stationary focus. Reveal either edge after the final layout.
@@ -93,7 +123,7 @@ class _KubusPressableState extends State<KubusPressable> {
       },
       mouseCursor:
           enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-      onShowFocusHighlight: (focused) => setState(() => _focused = focused),
+      onShowFocusHighlight: _highlightFocus,
       actions: <Type, Action<Intent>>{
         ActivateIntent: CallbackAction<ActivateIntent>(
           onInvoke: (_) => widget.onPressed?.call(),
@@ -121,7 +151,21 @@ class _KubusPressableState extends State<KubusPressable> {
     );
     if (widget.tooltip != null) {
       control = Tooltip(
-        message: widget.tooltip,
+        key: widget.sideTooltip ? _tooltipKey : null,
+        positionDelegate: widget.sideTooltip ? _beside : null,
+        // Flutter also exposes the overlay's painted text as a separate
+        // semantics node. Only the button should speak the place name.
+        message: widget.sideTooltip ? null : widget.tooltip,
+        richMessage: widget.sideTooltip
+            ? WidgetSpan(
+                // WidgetSpan already scales its child with the paragraph.
+                child: ExcludeSemantics(
+                  child:
+                      Text(widget.tooltip!, textScaler: TextScaler.noScaling),
+                ),
+              )
+            : null,
+        ignorePointer: true,
         excludeFromSemantics: true,
         // A long press belongs to onHold; the mouse still shows the words.
         triggerMode: widget.onHold == null ? null : TooltipTriggerMode.manual,
