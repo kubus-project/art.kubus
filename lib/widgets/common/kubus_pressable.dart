@@ -60,35 +60,67 @@ class KubusPressable extends StatefulWidget {
   static const double focusWidth = 2;
   static const double defaultFocusGap = 6;
 
+  /// Positions the side tooltip; public for focused placement regression tests.
+  @visibleForTesting
+  static Offset sideTooltipOffset(TooltipPositionContext box) {
+    final y = box.target.dy - box.tooltipSize.height / 2;
+    final right = box.target.dx + box.targetSize.width / 2 + KubusSpace.s21;
+    final left = box.target.dx -
+        box.targetSize.width / 2 -
+        KubusSpace.s21 -
+        box.tooltipSize.width;
+    final fitsRight =
+        right >= 0 && right + box.tooltipSize.width <= box.overlaySize.width;
+    final fitsLeft =
+        left >= 0 && left + box.tooltipSize.width <= box.overlaySize.width;
+    final x = fitsRight ? right : (fitsLeft ? left : right);
+    final bottom = box.overlaySize.height - box.tooltipSize.height;
+    return Offset(
+      x,
+      y.clamp(0.0, bottom > 0 ? bottom : 0.0).toDouble(),
+    );
+  }
+
   @override
   State<KubusPressable> createState() => _KubusPressableState();
 }
 
 class _KubusPressableState extends State<KubusPressable> {
-  late final _tooltipKey = GlobalKey<TooltipState>();
+  static _KubusPressableState? _openSideTooltip;
+
+  GlobalKey<TooltipState> _tooltipKey = GlobalKey<TooltipState>();
   bool _focused = false;
   bool _hasFocus = false;
 
-  static Offset _beside(TooltipPositionContext box) {
-    final y = box.target.dy - box.tooltipSize.height / 2;
-    return Offset(
-      box.target.dx + box.targetSize.width / 2 + KubusSpace.s21,
-      y.clamp(0.0, box.overlaySize.height - box.tooltipSize.height).toDouble(),
-    );
+  void _replaceTooltip() {
+    _tooltipKey = GlobalKey<TooltipState>();
+    if (mounted) setState(() {});
   }
 
   void _highlightFocus(bool focused) {
     setState(() => _focused = focused);
     if (!widget.sideTooltip || widget.tooltip == null) return;
-    Tooltip.dismissAllToolTips();
     if (focused) {
-      // Let the previous focus finish dismissing its tooltip first.
+      final previous = _openSideTooltip;
+      if (previous != null && !identical(previous, this)) {
+        previous._replaceTooltip();
+      }
+      _openSideTooltip = this;
       scheduleMicrotask(() {
-        if (mounted && _focused) {
+        if (mounted && _focused && identical(_openSideTooltip, this)) {
           _tooltipKey.currentState?.ensureTooltipVisible();
         }
       });
+    } else if (identical(_openSideTooltip, this)) {
+      _openSideTooltip = null;
+      _replaceTooltip();
     }
+  }
+
+  @override
+  void dispose() {
+    if (identical(_openSideTooltip, this)) _openSideTooltip = null;
+    super.dispose();
   }
 
   // Directional traversal may wrap or the viewport may shrink around a
@@ -152,7 +184,8 @@ class _KubusPressableState extends State<KubusPressable> {
     if (widget.tooltip != null) {
       control = Tooltip(
         key: widget.sideTooltip ? _tooltipKey : null,
-        positionDelegate: widget.sideTooltip ? _beside : null,
+        positionDelegate:
+            widget.sideTooltip ? KubusPressable.sideTooltipOffset : null,
         // Flutter also exposes the overlay's painted text as a separate
         // semantics node. Only the button should speak the place name.
         message: widget.sideTooltip ? null : widget.tooltip,
