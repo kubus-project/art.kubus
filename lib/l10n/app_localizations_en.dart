@@ -370,9 +370,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String archiveObjectSeriesDefaultDescription(
-    Object artworkTitle,
-    Object artistName,
-  ) {
+      Object artworkTitle, Object artistName) {
     return 'Digital editions of $artworkTitle by $artistName';
   }
 
@@ -407,11 +405,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String communityAchievementUnlockedToast(
-    Object title,
-    Object extra,
-    Object amount,
-    Object currency,
-  ) {
+      Object title, Object extra, Object amount, Object currency) {
     return 'Achievement unlocked\n$title$extra\n+$amount $currency recognition';
   }
 
@@ -476,9 +470,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String recentActivityArchiveObjectStatusDescription(
-    Object status,
-    Object title,
-  ) {
+      Object status, Object title) {
     return 'Digital edition $status for $title';
   }
 
@@ -577,10 +569,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String recentActivityAuctionBidPlacedDescription(
-    Object name,
-    Object amount,
-    Object title,
-  ) {
+      Object name, Object amount, Object title) {
     return '$name placed a bid of $amount for “$title”';
   }
 
@@ -604,17 +593,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String recentActivityCollaborationInvitedDescription(
-    Object name,
-    Object title,
-  ) {
+      Object name, Object title) {
     return '$name invited you to collaborate on “$title”';
   }
 
   @override
   String recentActivityCollaborationContributionDescription(
-    Object name,
-    Object title,
-  ) {
+      Object name, Object title) {
     return '$name contributed to “$title”';
   }
 
@@ -628,9 +613,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String recentActivityCollaborationInviteDescription(
-    Object name,
-    Object title,
-  ) {
+      Object name, Object title) {
     return '$name invited you to help manage “$title”';
   }
 
@@ -644,10 +627,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String recentActivityChallengeProgressDescription(
-    Object title,
-    Object progress,
-    Object total,
-  ) {
+      Object title, Object progress, Object total) {
     return 'Progress on the challenge “$title”: $progress/$total';
   }
 
@@ -680,17 +660,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String recentActivityAuctionBidPlacedWithoutTitleDescription(
-    Object name,
-    Object amount,
-  ) {
+      Object name, Object amount) {
     return '$name placed a bid of $amount.';
   }
 
   @override
   String recentActivityAuctionBidPlacedWithoutAmountDescription(
-    Object name,
-    Object title,
-  ) {
+      Object name, Object title) {
     return '$name placed a new bid for “$title”.';
   }
 
@@ -713,15 +689,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String recentActivityCollaborationInvitedWithoutTitleDescription(
-    Object name,
-  ) {
+      Object name) {
     return '$name invited you to collaborate.';
   }
 
   @override
   String recentActivityCollaborationContributionWithoutTitleDescription(
-    Object name,
-  ) {
+      Object name) {
     return '$name contributed to a project.';
   }
 
@@ -735,9 +709,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String recentActivityChallengeProgressWithoutTitleDescription(
-    Object progress,
-    Object total,
-  ) {
+      Object progress, Object total) {
     return 'Challenge progress: $progress/$total.';
   }
 
@@ -800,33 +772,25 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String notificationCommunityLikeWithPostTextBody(
-    Object name,
-    Object excerpt,
-  ) {
+      Object name, Object excerpt) {
     return '$name liked your post: $excerpt';
   }
 
   @override
   String notificationCommunityShareWithPostTextBody(
-    Object name,
-    Object excerpt,
-  ) {
+      Object name, Object excerpt) {
     return '$name shared your post: $excerpt';
   }
 
   @override
   String notificationCommunityRepostWithPostTextBody(
-    Object name,
-    Object excerpt,
-  ) {
+      Object name, Object excerpt) {
     return '$name reposted your post: $excerpt';
   }
 
   @override
   String notificationCommunityMentionWithPostTextBody(
-    Object name,
-    Object excerpt,
-  ) {
+      Object name, Object excerpt) {
     return '$name mentioned you in a post: $excerpt';
   }
 
@@ -3290,10 +3254,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String walletSessionStatusSummary(
-    Object accountStatus,
-    Object walletStatus,
-    Object signerStatus,
-  ) {
+      Object accountStatus, Object walletStatus, Object signerStatus) {
     return 'Account: $accountStatus · Wallet: $walletStatus · Access: $signerStatus';
   }
 
@@ -8060,10 +8021,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String receiveTokenSidebarTransferSubtitle(
-    Object token,
-    Object amount,
-    Object date,
-  ) {
+      Object token, Object amount, Object date) {
     return '$token · $amount · $date';
   }
 
@@ -8118,10 +8076,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String sendTokenSidebarRecipientSubtitle(
-    Object token,
-    Object amount,
-    Object date,
-  ) {
+      Object token, Object amount, Object date) {
     return '$token · $amount · $date';
   }
 
@@ -8232,10 +8187,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String sendTokenSendSuccessWithSignatureToast(
-    Object amount,
-    Object token,
-    Object signature,
-  ) {
+      Object amount, Object token, Object signature) {
     return '$amount $token submitted. Tx: $signature';
   }
 
@@ -9960,9 +9912,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String marketplaceOpenCollectibleDetailsSemantic(
-    Object title,
-    Object tokenId,
-  ) {
+      Object title, Object tokenId) {
     return 'Open details for $title, token $tokenId';
   }
 
@@ -10303,9 +10253,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String daoDelegateVotingPowerDialogBody(
-    Object votingPower,
-    Object delegateName,
-  ) {
+      Object votingPower, Object delegateName) {
     return 'Are you sure you want to delegate your $votingPower voting power to $delegateName?';
   }
 
@@ -12606,9 +12554,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String securityHubCreatedAndLastUsed(
-    Object createdDate,
-    Object lastUsedDate,
-  ) {
+      Object createdDate, Object lastUsedDate) {
     return 'Created $createdDate. Last used $lastUsedDate.';
   }
 
@@ -12624,10 +12570,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String securityHubPasskeyStatusSummary(
-    Object lastActivity,
-    Object prfLabel,
-    Object recoveryMaterial,
-  ) {
+      Object lastActivity, Object prfLabel, Object recoveryMaterial) {
     return '$lastActivity. $prfLabel. $recoveryMaterial.';
   }
 
@@ -12908,10 +12851,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String walletSwapSubmittedToastWithSignature(
-    Object fromToken,
-    Object toToken,
-    Object signature,
-  ) {
+      Object fromToken, Object toToken, Object signature) {
     return 'Swap submitted: $fromToken ? $toToken. Tx: $signature';
   }
 
@@ -15036,9 +14976,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String analyticsRecommendationConsistencyDescription(
-    Object activeBuckets,
-    Object totalBuckets,
-  ) {
+      Object activeBuckets, Object totalBuckets) {
     return 'Activity was recorded on $activeBuckets of $totalBuckets buckets.';
   }
 
@@ -15236,9 +15174,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String daoProposalVotesSupportSummaryLabel(
-    Object totalVotes,
-    Object supportPct,
-  ) {
+      Object totalVotes, Object supportPct) {
     return '$totalVotes votes · $supportPct% support';
   }
 
@@ -15606,12 +15542,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String eventScheduleStatus(String status) {
-    String _temp0 = intl.Intl.selectLogic(status, {
-      'scheduled': 'Scheduled',
-      'postponed': 'Postponed',
-      'cancelled': 'Cancelled',
-      'other': '',
-    });
+    String _temp0 = intl.Intl.selectLogic(
+      status,
+      {
+        'scheduled': 'Scheduled',
+        'postponed': 'Postponed',
+        'cancelled': 'Cancelled',
+        'other': '',
+      },
+    );
     return '$_temp0';
   }
 
@@ -16666,10 +16605,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String analyticsInsightActivePatternDescription(
-    Object activeBuckets,
-    Object totalBuckets,
-    Object metric,
-  ) {
+      Object activeBuckets, Object totalBuckets, Object metric) {
     return '$activeBuckets of $totalBuckets intervals recorded $metric.';
   }
 
@@ -18459,11 +18395,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String marketplaceListingValueSemantic(
-    String source,
-    String amount,
-    String currency,
-    String state,
-  ) {
+      String source, String amount, String currency, String state) {
     return '$source: $amount $currency. $state';
   }
 
@@ -20470,9 +20402,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String spatialReviewVariantsConfirmed(
-    String fullSize,
-    String lightweightSize,
-  ) {
+      String fullSize, String lightweightSize) {
     return 'The review covers both variants: full quality ($fullSize) and lightweight preview ($lightweightSize).';
   }
 
@@ -20619,10 +20549,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String pushTradeOfferReceivedBody(
-    Object buyerName,
-    Object amount,
-    Object artworkTitle,
-  ) {
+      Object buyerName, Object amount, Object artworkTitle) {
     return '$buyerName offered $amount SOL for “$artworkTitle”.';
   }
 
@@ -20631,10 +20558,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String pushAchievementUnlockedBody(
-    Object title,
-    Object description,
-    Object rewardTokens,
-  ) {
+      Object title, Object description, Object rewardTokens) {
     return '$title: $description (+$rewardTokens KUB8)';
   }
 
@@ -20691,17 +20615,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String pushCollaborationInvitedBody(
-    Object collaboratorName,
-    Object projectTitle,
-  ) {
+      Object collaboratorName, Object projectTitle) {
     return '$collaboratorName invited you to work on “$projectTitle”.';
   }
 
   @override
   String pushCollaborationContributionBody(
-    Object collaboratorName,
-    Object projectTitle,
-  ) {
+      Object collaboratorName, Object projectTitle) {
     return '$collaboratorName contributed to “$projectTitle”.';
   }
 
@@ -20715,17 +20635,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String pushCollabInviteNamedEventBody(
-    Object inviterName,
-    Object entityTitle,
-  ) {
+      Object inviterName, Object entityTitle) {
     return '$inviterName invited you to help manage “$entityTitle” (event).';
   }
 
   @override
   String pushCollabInviteNamedExhibitionBody(
-    Object inviterName,
-    Object entityTitle,
-  ) {
+      Object inviterName, Object entityTitle) {
     return '$inviterName invited you to help manage “$entityTitle” (exhibition).';
   }
 
