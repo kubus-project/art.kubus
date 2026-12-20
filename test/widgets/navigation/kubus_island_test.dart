@@ -401,30 +401,23 @@ void main() {
     const size = Size(1440, 900);
 
     for (final locale in const [Locale('en'), Locale('sl')]) {
-      testWidgets(
-          'one upright name slot fits the longest label at scale in $locale',
+      testWidgets('upright places stay icon-only at scale in $locale',
           (tester) async {
         final profile = signedInProfile(accountId: 'user-a');
         final pressed = <KubusPlace>[];
-        double? reserved;
-        var longest = 0.0;
         for (final place in KubusPlace.main) {
           await pumpWithIsland(
               tester, desktop(selected: {place}, onPressed: pressed.add),
               size: size, profile: profile, locale: locale, textScale: 2);
           expect(tester.getSize(cell(place)), const Size.square(48));
           final plate = find.byType(KubusIsland).first;
-          final label = find.descendant(of: plate, matching: find.byType(Text));
-          final width = tester.getSize(label).width;
-          if (width > longest) longest = width;
-          final slot = tester.getBottomLeft(plate).dy -
-              4 -
-              tester.getBottomLeft(cell(KubusPlace.profile)).dy;
-          reserved ??= slot;
-          expect(slot, reserved);
-          await tester.tap(label);
+          expect(
+              find.descendant(
+                  of: find.byType(KubusIsland), matching: find.byType(Text)),
+              findsNothing);
+          expect(tester.getSize(plate), const Size(56, 248));
+          await tester.tap(cell(place));
         }
-        expect(reserved, longest.ceilToDouble() + 2 * 13);
         expect(pressed, KubusPlace.main);
       });
     }
@@ -478,18 +471,9 @@ void main() {
       expect(second.top - first.bottom, 21);
       expect(second.height, 8 + beside.length * 48);
       expect((first.top + second.bottom) / 2, closeTo(450, 0.5));
-      // The name of the current place is written upwards.
-      final name = tester.renderObject<RenderParagraph>(find.text('Home'));
-      expect(name.text.style?.decoration, TextDecoration.none);
-      expect(
-        find.ancestor(
-          of: find.text('Home'),
-          matching: find.byWidgetPredicate(
-            (widget) => widget is RotatedBox && widget.quarterTurns == 3,
-          ),
-        ),
-        findsOneWidget,
-      );
+      expect(first.height, 248);
+      expect(find.descendant(of: islands, matching: find.byType(Text)),
+          findsNothing);
     });
 
     testWidgets('every place is a named button, the bell and the gear too',
@@ -535,15 +519,105 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('a pointer over an icon reads its name', (tester) async {
-      await pumpWithIsland(tester, desktop(), size: size);
-      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-      await mouse.addPointer(location: Offset.zero);
-      addTearDown(mouse.removePointer);
-      await mouse.moveTo(tester.getCenter(cell(KubusPlace.settings)));
-      await tester.pump(const Duration(seconds: 2));
-      expect(find.text('Settings'), findsOneWidget);
-    });
+    for (final locale in const [Locale('en'), Locale('sl')]) {
+      for (final signedIn in [false, true]) {
+        for (final keyboard in [true, false]) {
+          final input = keyboard ? 'focus' : 'hover';
+          testWidgets(
+              'rail $input tooltip in $locale ${signedIn ? 'signed in' : 'guest'}',
+              (tester) async {
+            const delay = Duration(milliseconds: 400);
+            await pumpWithIsland(tester, Builder(builder: (context) {
+              return TooltipTheme(
+                data: TooltipTheme.of(context).copyWith(waitDuration: delay),
+                child: desktop(),
+              );
+            }),
+                size: size,
+                locale: locale,
+                brightness: signedIn ? Brightness.dark : Brightness.light,
+                profile:
+                    signedIn ? signedInProfile(accountId: 'user-a') : null);
+            final entries = tester
+                .widgetList<KubusIsland>(find.byType(KubusIsland))
+                .expand((island) => island.entries)
+                .toList();
+            expect(entries.map((entry) => entry.place), [
+              ...KubusPlace.main,
+              ...beside.where((p) => signedIn || p != KubusPlace.invites)
+            ]);
+            final l10n = AppLocalizations.of(
+                tester.element(find.byType(KubusIsland).first))!;
+            TestGesture? mouse;
+            if (keyboard) {
+              await tester.sendKeyEvent(LogicalKeyboardKey.tab); // Family
+              await tester.pump();
+            } else {
+              mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+              await mouse.addPointer(location: Offset.zero);
+              addTearDown(mouse.removePointer);
+            }
+            for (final entry in entries) {
+              final target = cell(entry.place);
+              final rect = tester.getRect(target);
+              final label = !signedIn && entry.place == KubusPlace.profile
+                  ? l10n.commonSignIn
+                  : entry.place.label(l10n);
+              final tip = find.text(label);
+              if (keyboard) {
+                await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+                await tester.pump();
+                expect(FocusManager.instance.primaryFocus!.rect, rect);
+                expect(tip, findsOneWidget,
+                    reason: 'immediate focus on $label');
+              } else {
+                await mouse!.moveTo(rect.center);
+                const tick = Duration(milliseconds: 1);
+                await tester.pump(delay - tick);
+                expect(tip, findsNothing);
+                await tester.pump(tick);
+                expect(tip, findsOneWidget);
+              }
+              await tester.pumpAndSettle();
+              expect(tip, findsOneWidget);
+              final node = tester.getSemantics(target);
+              expect(node.label, entry.semanticLabel);
+              expect(node.tooltip, isEmpty);
+              expect(
+                find.semantics.byPredicate(
+                    (n) => n.label == label || n.label == entry.semanticLabel),
+                findsOne,
+                reason: 'One spoken name even with the tooltip open',
+              );
+              expect(
+                  node.flagsCollection.isSelected,
+                  entry.place == KubusPlace.home
+                      ? ui.Tristate.isTrue
+                      : ui.Tristate.isFalse);
+              final box = tester.getRect(find
+                  .ancestor(of: tip, matching: find.byType(DecoratedBox))
+                  .first);
+              expect(box.left, rect.right + 21);
+              expect(box.center.dy, closeTo(rect.center.dy, 0.01));
+              expect(find.byWidgetPredicate((w) => w is Text && w.data != null),
+                  findsOneWidget,
+                  reason: 'Only the current tooltip is visible');
+              if (!keyboard) {
+                await mouse!.moveTo(Offset.zero);
+                await tester.pump(const Duration(milliseconds: 200));
+                await tester.pumpAndSettle();
+                expect(tip, findsNothing);
+              }
+            }
+            if (keyboard) {
+              await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+              await tester.pumpAndSettle();
+              expect(find.text(entries.last.label), findsNothing);
+            }
+          }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+        }
+      }
+    }
 
     testWidgets('a right click opens everything', (tester) async {
       var opened = 0;
@@ -568,13 +642,12 @@ void main() {
       expect(pressed, KubusPlace.profile);
     });
 
-    testWidgets('a low window drops the name, then the second island',
-        (tester) async {
-      for (final (height, islands, name) in const [
-        (900.0, 2, true),
-        (700.0, 2, false),
-        (560.0, 1, true),
-        (420.0, 1, false),
+    testWidgets('a low window drops the second island', (tester) async {
+      for (final (height, islands) in const [
+        (900.0, 2),
+        (700.0, 2),
+        (560.0, 1),
+        (420.0, 1),
       ]) {
         await pumpWithIsland(
           tester,
@@ -584,8 +657,7 @@ void main() {
         );
         expect(find.byType(KubusIsland), findsNWidgets(islands),
             reason: '$height');
-        expect(find.text('Community'), name ? findsOneWidget : findsNothing,
-            reason: '$height');
+        expect(find.text('Community'), findsNothing, reason: '$height');
         final last = tester.getRect(find.byType(KubusIsland).last);
         expect(last.bottom, lessThanOrEqualTo(height - 21));
         expect(
