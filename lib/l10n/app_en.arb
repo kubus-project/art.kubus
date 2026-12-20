@@ -505,7 +505,7 @@
       "title": {}
     }
   },
-  "pushArchiveObjectCreatingTitle": "Creating digital edition...",
+  "pushArchiveObjectCreatingTitle": "Creating digital edition…",
   "pushArchiveObjectCreatingBody": "Creating a digital edition of \"{artworkTitle}\"",
   "@pushArchiveObjectCreatingBody": {
     "placeholders": {
@@ -2241,7 +2241,7 @@
   "desktopMapSortPopularity": "Popularity",
   "desktopMapSortNewest": "Newest",
   "desktopMapSortRating": "Rating",
-  "desktopMapDiscoveriesCount": "{count, plural, one {# discovery} other {# discoveries}}",
+  "desktopMapDiscoveriesCount": "{count, plural, one {{count} discovery} other {{count} discoveries}}",
   "@desktopMapDiscoveriesCount": {
     "placeholders": {
       "count": {}
@@ -3506,7 +3506,7 @@
   "web3DashboardComingSoon": "Web3 dashboard - coming soon",
   "artDetailLoadingTitle": "Loading artwork",
   "artDetailTitle": "Artwork",
-  "artDetailLoadFailedMessage": "Failed to load artwork details. Please try again.",
+  "artDetailLoadFailedMessage": "We couldn’t load this artwork.",
   "artDetailArStatusReady": "AR: Ready",
   "artDetailArStatusDraft": "AR: Draft",
   "artDetailArStatusNeedsAttention": "AR: Needs attention",
@@ -3827,7 +3827,7 @@
       "title": {}
     }
   },
-  "artistGalleryDeletedToast": "{title} deleted",
+  "artistGalleryDeletedToast": "“{title}” deleted.",
   "@artistGalleryDeletedToast": {
     "placeholders": {
       "title": {}
@@ -3835,7 +3835,7 @@
   },
   "artistGalleryDeleteArtworkTitle": "Delete artwork",
   "artistGalleryPromoteUnavailableToast": "Only active public artworks can be promoted.",
-  "artistGalleryDeleteConfirmBody": "Are you sure you want to delete \"{title}\"? This action cannot be undone.",
+  "artistGalleryDeleteConfirmBody": "Delete “{title}”? You can’t undo this.",
   "@artistGalleryDeleteConfirmBody": {
     "placeholders": {
       "title": {}
@@ -4054,7 +4054,7 @@
   "collabPanelRoleUpdated": "Role updated.",
   "collabPanelRoleUpdateFailed": "Could not update role.",
   "collabPanelRemoveConfirmTitle": "Remove collaborator?",
-  "collabPanelRemoveConfirmBody": "This will revoke access for {name}.",
+  "collabPanelRemoveConfirmBody": "{name} will lose access.",
   "@collabPanelRemoveConfirmBody": {
     "placeholders": {
       "name": {}
@@ -8590,9 +8590,9 @@
       }
     }
   },
-  "artworkPublishHeldWithdrawn": "An editor withdrew this artwork. Only an editorial decision can restore it.",
-  "artworkPublishHeldInReview": "This artwork is waiting for editorial review. It can be published once it is approved.",
-  "artworkPublishHeldGeneric": "This artwork is on editorial hold and cannot be published yet.",
+  "artworkPublishHeldWithdrawn": "An editor withdrew this artwork. Only the editorial team can restore it.",
+  "artworkPublishHeldInReview": "This artwork is awaiting review. You can publish it once it’s approved.",
+  "artworkPublishHeldGeneric": "You can’t publish this work until the editorial team lifts the hold.",
   "publicLinksCity": "City",
   "publicLinksNearbyArtworks": "Nearby artworks",
   "publicLinksMoreByArtist": "More by this artist",
@@ -9419,6 +9419,396 @@
   "mapMarkerPlace": "Place",
   "@mapMarkerPlace": {
     "description": "Map marker editor."
+  },
+  "workUnavailable": "This artwork isn’t available.",
+  "workShareUnavailable": "This work is not public, so it has no link to share.",
+  "@workShareUnavailable": {
+    "description": "Artwork detail. Refused share explanation."
+  },
+  "@workUnavailable": {
+    "description": "Artwork detail. workUnavailable"
+  },
+  "workEditionUnavailable": "This digital edition isn’t available.",
+  "@workEditionUnavailable": {
+    "description": "Artwork detail. workEditionUnavailable"
+  },
+  "workArtistUnknown": "Artist unknown",
+  "@workArtistUnknown": {
+    "description": "Artwork detail. workArtistUnknown"
+  },
+  "workAdded": "Added",
+  "@workAdded": {
+    "description": "Artwork detail. workAdded"
+  },
+  "workAddedOn": "Added {date}",
+  "@workAddedOn": {
+    "description": "Artwork detail. workAddedOn",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "workRating": "Rating",
+  "@workRating": {
+    "description": "Artwork detail. workRating"
+  },
+  "workRatingSpoken": "Average {average} · Ratings {count}",
+  "@workRatingSpoken": {
+    "description": "Artwork detail. workRatingSpoken",
+    "placeholders": {
+      "average": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workTags": "Tags",
+  "@workTags": {
+    "description": "Artwork detail. workTags"
+  },
+  "workNoPhoto": "No photo yet",
+  "@workNoPhoto": {
+    "description": "Artwork detail. workNoPhoto"
+  },
+  "workPhoto": "Photo",
+  "@workPhoto": {
+    "description": "Artwork detail. workPhoto"
+  },
+  "workPhotoFailed": "The photo didn’t load.",
+  "@workPhotoFailed": {
+    "description": "Artwork detail. workPhotoFailed"
+  },
+  "workPhotoOf": "Photo of “{title}”",
+  "@workPhotoOf": {
+    "description": "Artwork detail. workPhotoOf",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "workPhotoPosition": "{photo}, {index} of {total}",
+  "@workPhotoPosition": {
+    "description": "Artwork detail. workPhotoPosition",
+    "placeholders": {
+      "photo": {
+        "type": "String"
+      },
+      "index": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "workPhotoOpen": "Open photo",
+  "@workPhotoOpen": {
+    "description": "Artwork detail. workPhotoOpen"
+  },
+  "workPhotoOpenAt": "Open photo {index} of {total}",
+  "@workPhotoOpenAt": {
+    "description": "Artwork detail. workPhotoOpenAt",
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "workPhotoViewing": "{photo} in full screen",
+  "@workPhotoViewing": {
+    "description": "Artwork detail. workPhotoViewing",
+    "placeholders": {
+      "photo": {
+        "type": "String"
+      }
+    }
+  },
+  "workPhotoPrevious": "Previous photo",
+  "@workPhotoPrevious": {
+    "description": "Artwork detail. workPhotoPrevious"
+  },
+  "workPhotoNext": "Next photo",
+  "@workPhotoNext": {
+    "description": "Artwork detail. workPhotoNext"
+  },
+  "workPhotoZoomIn": "Zoom in",
+  "@workPhotoZoomIn": {
+    "description": "Artwork detail. workPhotoZoomIn"
+  },
+  "workPhotoZoomOut": "Zoom out",
+  "@workPhotoZoomOut": {
+    "description": "Artwork detail. workPhotoZoomOut"
+  },
+  "workPhotoFit": "Fit whole photo",
+  "@workPhotoFit": {
+    "description": "Artwork detail. workPhotoFit"
+  },
+  "workPhotoCount": "{count, plural, one{{count} photo} other{{count} photos}}",
+  "@workPhotoCount": {
+    "description": "Artwork detail. workPhotoCount",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workPhotoBy": "Photo by {name}",
+  "@workPhotoBy": {
+    "description": "Artwork detail. workPhotoBy",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "workPhotoVia": "Photo {name} · {source}",
+  "@workPhotoVia": {
+    "description": "Artwork detail. workPhotoVia",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "workPhotoLicence": "Licence",
+  "@workPhotoLicence": {
+    "description": "Artwork detail. workPhotoLicence"
+  },
+  "workPhotoCredit": "Credit",
+  "@workPhotoCredit": {
+    "description": "Artwork detail. workPhotoCredit"
+  },
+  "workPhotoSource": "Source",
+  "@workPhotoSource": {
+    "description": "Artwork detail. workPhotoSource"
+  },
+  "workOpenExternal": "Open {label} in another app",
+  "@workOpenExternal": {
+    "description": "Artwork detail. workOpenExternal",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "workOpenFailed": "The link didn’t open.",
+  "@workOpenFailed": {
+    "description": "Artwork detail. workOpenFailed"
+  },
+  "workUnlike": "Remove like",
+  "@workUnlike": {
+    "description": "Artwork detail. workUnlike"
+  },
+  "workUnsave": "Remove from saved items",
+  "@workUnsave": {
+    "description": "Artwork detail. workUnsave"
+  },
+  "workTalk": "Talk",
+  "@workTalk": {
+    "description": "Artwork detail. workTalk"
+  },
+  "workJoin": "Sign in to comment",
+  "@workJoin": {
+    "description": "Artwork detail. workJoin"
+  },
+  "workPrompt": "What caught your eye?",
+  "@workPrompt": {
+    "description": "Artwork detail. workPrompt"
+  },
+  "workReplyTo": "Reply to {author}",
+  "@workReplyTo": {
+    "description": "Artwork detail. workReplyTo",
+    "placeholders": {
+      "author": {
+        "type": "String"
+      }
+    }
+  },
+  "workReplying": "Replying to {author}",
+  "@workReplying": {
+    "description": "Artwork detail. workReplying",
+    "placeholders": {
+      "author": {
+        "type": "String"
+      }
+    }
+  },
+  "workCancelReply": "Cancel reply",
+  "@workCancelReply": {
+    "description": "Artwork detail. workCancelReply"
+  },
+  "workAddComment": "Add comment",
+  "@workAddComment": {
+    "description": "Artwork detail. workAddComment"
+  },
+  "workPostComment": "Post comment",
+  "@workPostComment": {
+    "description": "Artwork detail. workPostComment"
+  },
+  "workPosted": "Comment posted.",
+  "@workPosted": {
+    "description": "Artwork detail. workPosted"
+  },
+  "workSignInForLike": "Sign in to like this comment.",
+  "@workSignInForLike": {
+    "description": "Artwork detail. workSignInForLike"
+  },
+  "workARReady": "AR is ready",
+  "@workARReady": {
+    "description": "Artwork detail. workARReady"
+  },
+  "workARDraft": "AR draft",
+  "@workARDraft": {
+    "description": "Artwork detail. workARDraft"
+  },
+  "workARAttention": "AR needs attention",
+  "@workARAttention": {
+    "description": "Artwork detail. workARAttention"
+  },
+  "workARNone": "AR isn’t set up yet",
+  "@workARNone": {
+    "description": "Artwork detail. workARNone"
+  },
+  "workARHint": "Scan the marker to see the work in AR.",
+  "@workARHint": {
+    "description": "Artwork detail. workARHint"
+  },
+  "workScan": "Scan in AR",
+  "@workScan": {
+    "description": "Artwork detail. workScan"
+  },
+  "workScanner": "Open scanner",
+  "@workScanner": {
+    "description": "Artwork detail. workScanner"
+  },
+  "workARSetup": "Finish AR setup",
+  "@workARSetup": {
+    "description": "Artwork detail. workARSetup"
+  },
+  "workVisit": "Confirm visit",
+  "@workVisit": {
+    "description": "Artwork detail. workVisit"
+  },
+  "workVisitBusy": "Confirming your visit…",
+  "@workVisitBusy": {
+    "description": "Artwork detail. workVisitBusy"
+  },
+  "workVisitAlready": "Visit already recorded",
+  "@workVisitAlready": {
+    "description": "Artwork detail. workVisitAlready"
+  },
+  "workVisitConfirmed": "Visit recorded.",
+  "@workVisitConfirmed": {
+    "description": "Artwork detail. workVisitConfirmed"
+  },
+  "workVisitCloser": "Move closer to confirm your visit.",
+  "@workVisitCloser": {
+    "description": "Artwork detail. workVisitCloser"
+  },
+  "workVisitFailed": "We couldn’t confirm your visit. Try again.",
+  "@workVisitFailed": {
+    "description": "Artwork detail. workVisitFailed"
+  },
+  "workVisitSignIn": "Sign in to confirm your visit.",
+  "@workVisitSignIn": {
+    "description": "Artwork detail. workVisitSignIn"
+  },
+  "workRecordHint": "This attendance record is linked to the work.",
+  "@workRecordHint": {
+    "description": "Artwork detail. workRecordHint"
+  },
+  "workRecordFrom": "Available from {date}",
+  "@workRecordFrom": {
+    "description": "Artwork detail. workRecordFrom",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "workRecordTo": "Available until {date}",
+  "@workRecordTo": {
+    "description": "Artwork detail. workRecordTo",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "workRecordRange": "Available {start} – {end}",
+  "@workRecordRange": {
+    "description": "Artwork detail. workRecordRange",
+    "placeholders": {
+      "start": {
+        "type": "String"
+      },
+      "end": {
+        "type": "String"
+      }
+    }
+  },
+  "workRecordEvent": "Event ID",
+  "@workRecordEvent": {
+    "description": "Artwork detail. workRecordEvent"
+  },
+  "workRecordOpen": "Open attendance record",
+  "@workRecordOpen": {
+    "description": "Artwork detail. workRecordOpen"
+  },
+  "workClaim": "Street art claims",
+  "@workClaim": {
+    "description": "Artwork detail. workClaim"
+  },
+  "workCollaborators": "Collaborators",
+  "workCollaborator": "Collaborator",
+  "@workCollaborator": {
+    "description": "Artwork detail. Unnamed collaborator label."
+  },
+  "workRemoveUnnamed": "This person will lose access.",
+  "@workRemoveUnnamed": {
+    "description": "Artwork detail. Confirmation when collaborator has no name."
+  },
+  "@workCollaborators": {
+    "description": "Artwork detail. workCollaborators"
+  },
+  "workEditionTest": "This edition uses the devnet test network.",
+  "@workEditionTest": {
+    "description": "Artwork detail. workEditionTest"
+  },
+  "workEditionNumber": "Check the number in this field.",
+  "@workEditionNumber": {
+    "description": "Artwork detail. workEditionNumber"
+  },
+  "workEditionFailed": "The digital edition couldn’t be created.",
+  "@workEditionFailed": {
+    "description": "Artwork detail. workEditionFailed"
+  },
+  "workVisitHint": "When you confirm, we keep a record of your visit.",
+  "@workVisitHint": {
+    "description": "Artwork detail. workVisitHint"
+  },
+  "workPhotoScope": "These credits apply to the photograph.",
+  "@workPhotoScope": {
+    "description": "Artwork detail. workPhotoScope"
+  },
+  "workDirectionsTitle": "Directions to {title}",
+  "@workDirectionsTitle": {
+    "description": "Artwork detail. Directions title for the artwork.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
   },
   "settingsPageSearch": "Search settings",
   "@settingsPageSearch": {

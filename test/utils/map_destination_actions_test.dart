@@ -16,7 +16,8 @@ MapDestination _destination({
 }) =>
     MapDestination(id: 'subject-1', title: title, position: position);
 
-Widget _host(MapDestination destination, {List<Uri>? opened}) {
+Widget _host(MapDestination destination,
+    {List<Uri>? opened, String? navigationTitle}) {
   return MaterialApp(
     localizationsDelegates: AppLocalizations.localizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
@@ -27,6 +28,7 @@ Widget _host(MapDestination destination, {List<Uri>? opened}) {
             context,
             platform: TargetPlatform.android,
             isWeb: false,
+            navigationTitle: navigationTitle,
             canLaunch: (_) async => true,
             launcher: (uri, _) async {
               opened?.add(uri);
@@ -318,6 +320,20 @@ void main() {
   });
 
   group('keyboard focus around the sheet', () {
+    testWidgets('a caller can supply a page-specific directions title',
+        (tester) async {
+      await tester.pumpWidget(_host(
+        _destination(title: 'Oak'),
+        navigationTitle: 'Directions to Oak',
+      ));
+
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Directions to Oak'), findsOneWidget);
+      expect(find.text('Navigate to Oak'), findsNothing);
+    });
+
     testWidgets('closing the sheet returns focus to the control that opened it',
         (tester) async {
       final invoker = FocusNode(debugLabel: 'directions-invoker');

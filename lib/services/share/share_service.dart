@@ -16,18 +16,31 @@ import 'share_link_builder.dart';
 import 'share_types.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 
+typedef ShareMessageSheetFactory = Widget Function(
+  ShareTarget target,
+  String initialMessage,
+  Future<void> Function({
+    required String recipientWallet,
+    required String message,
+  }) onSend,
+);
+
 class ShareService {
-  ShareService({BackendApiService? api, ShareLinkBuilder? linkBuilder})
-    : _api = api ?? BackendApiService(),
-      _linkBuilder =
-          linkBuilder ??
-          ShareLinkBuilder(
-            baseUri: Uri.parse(AppConfig.publicPagesBaseUrl),
-            publicPagesEnabled: AppConfig.isFeatureEnabled('seoPublicPages'),
-          );
+  ShareService({
+    BackendApiService? api,
+    ShareLinkBuilder? linkBuilder,
+    ShareMessageSheetFactory? messageSheetFactory,
+  })  : _api = api ?? BackendApiService(),
+        _linkBuilder = linkBuilder ??
+            ShareLinkBuilder(
+              baseUri: Uri.parse(AppConfig.publicPagesBaseUrl),
+              publicPagesEnabled: AppConfig.isFeatureEnabled('seoPublicPages'),
+            ),
+        _messageSheetFactory = messageSheetFactory;
 
   final BackendApiService _api;
   final ShareLinkBuilder _linkBuilder;
+  final ShareMessageSheetFactory? _messageSheetFactory;
 
   bool _analyticsEnabled(BuildContext context) {
     if (!AppConfig.isFeatureEnabled('analytics')) return false;
@@ -82,6 +95,9 @@ class ShareService {
     required ShareTarget target,
     required String sourceScreen,
     Future<void> Function()? onCreatePostRequested,
+    void Function(Route<dynamic>?)? onRouteOpened,
+    bool Function()? canContinue,
+    void Function()? onContinuationRejected,
   }) async {
     if (!AppConfig.isFeatureEnabled('sharing')) return;
     final analyticsEnabled = _analyticsEnabled(context);
@@ -99,134 +115,175 @@ class ShareService {
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      builder: (sheetContext) => ShareSheet(
-        target: target,
-        onActionSelected: (action) async {
-          final sheetNavigator = Navigator.of(sheetContext);
-          final l10n = AppLocalizations.of(context)!;
-          final messenger = ScaffoldMessenger.of(context);
+      builder: (sheetContext) {
+        onRouteOpened?.call(ModalRoute.of(sheetContext));
+        void rejectContinuation(NavigatorState navigator) {
+          if (navigator.mounted) unawaited(navigator.maybePop());
+          onContinuationRejected?.call();
+        }
 
-          final shareUrl = buildShareUrl(
-            target,
-            locale: Localizations.localeOf(context).languageCode,
-          ).toString();
-
-          Future<void> bumpPostShareCountIfNeeded() async {
-            if (target.type != ShareEntityType.post) return;
-            try {
-              await _api.sharePost(target.shareId);
-            } catch (_) {}
+        bool continueFrom(NavigatorState navigator) {
+          if (canContinue?.call() == false) {
+            rejectContinuation(navigator);
+            return false;
           }
+          return true;
+        }
 
-          switch (action) {
-            case ShareAction.copyLink:
-              await Clipboard.setData(ClipboardData(text: shareUrl));
-              if (!context.mounted) return;
-              sheetNavigator.pop();
-              messenger.showKubusSnackBar(
-                SnackBar(content: Text(l10n.shareLinkCopiedToast)),
-              );
-              unawaited(bumpPostShareCountIfNeeded());
-              unawaited(
-                _trackShareEventIfEnabled(
-                  analyticsEnabled,
-                  eventType: 'share_copy_link',
-                  target: target,
-                  channel: 'copy_link',
-                  sourceScreen: sourceScreen,
-                ),
-              );
-              return;
-            case ShareAction.shareExternal:
-              sheetNavigator.pop();
-              await SharePlus.instance.share(ShareParams(text: shareUrl));
-              if (!context.mounted) return;
-              unawaited(bumpPostShareCountIfNeeded());
-              unawaited(
-                _trackShareEventIfEnabled(
-                  analyticsEnabled,
-                  eventType: 'share_external',
-                  target: target,
-                  channel: 'platform_share',
-                  sourceScreen: sourceScreen,
-                ),
-              );
-              return;
-            case ShareAction.sendMessage:
-              sheetNavigator.pop();
-              if (!context.mounted) return;
-              final outerMessenger = messenger;
-              final outerNavigator = Navigator.of(context);
-              final outerL10n = l10n;
-              await showModalBottomSheet<void>(
-                context: context,
-                backgroundColor: Colors.transparent,
-                isScrollControlled: true,
-                builder: (_) => ShareMessageSheet(
-                  target: target,
-                  initialMessage: outerL10n.shareDmDefaultMessage,
-                  onSend: ({required recipientWallet, required message}) async {
-                    try {
-                      await _api.shareEntityViaDM(
-                        recipientWallet: recipientWallet,
-                        message: message,
-                        target: target,
-                        url: shareUrl,
-                      );
-                      unawaited(bumpPostShareCountIfNeeded());
-                      unawaited(
-                        _trackShareEventIfEnabled(
-                          analyticsEnabled,
-                          eventType: 'share_message',
-                          target: target,
-                          channel: 'dm',
-                          sourceScreen: sourceScreen,
-                        ),
-                      );
-                      if (!outerNavigator.mounted) return;
-                      outerMessenger.showKubusSnackBar(
-                        SnackBar(
-                          content: Text(
-                            outerL10n.shareMessageSentToast(recipientWallet),
-                          ),
-                        ),
-                      );
-                    } catch (_) {
-                      if (!outerNavigator.mounted) return;
-                      outerMessenger.showKubusSnackBar(
-                        SnackBar(
-                          content: Text(outerL10n.shareMessageFailedToast),
-                        ),
-                      );
-                      rethrow;
-                    }
-                  },
-                ),
-              );
-              return;
-            case ShareAction.createPost:
-              sheetNavigator.pop();
-              unawaited(
-                _trackShareEventIfEnabled(
-                  analyticsEnabled,
-                  eventType: 'share_create_post',
-                  target: target,
-                  channel: 'create_post',
-                  sourceScreen: sourceScreen,
-                ),
-              );
-              if (onCreatePostRequested != null) {
-                await onCreatePostRequested();
+        return ShareSheet(
+          target: target,
+          onActionSelected: (action) async {
+            final sheetNavigator = Navigator.of(sheetContext);
+            final l10n = AppLocalizations.of(context)!;
+            final messenger = ScaffoldMessenger.of(context);
+
+            final shareUrl = buildShareUrl(
+              target,
+              locale: Localizations.localeOf(context).languageCode,
+            ).toString();
+
+            Future<void> bumpPostShareCountIfNeeded() async {
+              if (target.type != ShareEntityType.post) return;
+              try {
+                await _api.sharePost(target.shareId);
+              } catch (_) {}
+            }
+
+            switch (action) {
+              case ShareAction.copyLink:
+                if (!continueFrom(sheetNavigator)) return;
+                await Clipboard.setData(ClipboardData(text: shareUrl));
+                if (!context.mounted || canContinue?.call() == false) return;
+                sheetNavigator.pop();
+                messenger.showKubusSnackBar(
+                  SnackBar(content: Text(l10n.shareLinkCopiedToast)),
+                );
+                unawaited(bumpPostShareCountIfNeeded());
+                unawaited(
+                  _trackShareEventIfEnabled(
+                    analyticsEnabled,
+                    eventType: 'share_copy_link',
+                    target: target,
+                    channel: 'copy_link',
+                    sourceScreen: sourceScreen,
+                  ),
+                );
                 return;
-              }
-              await ShareCreatePostLauncher.openComposerForShare(
-                context,
-                target,
-              );
-              return;
-          }
-        },
-      ),
+              case ShareAction.shareExternal:
+                if (!continueFrom(sheetNavigator)) return;
+                sheetNavigator.pop();
+                await SharePlus.instance.share(ShareParams(text: shareUrl));
+                if (!context.mounted || canContinue?.call() == false) return;
+                unawaited(bumpPostShareCountIfNeeded());
+                unawaited(
+                  _trackShareEventIfEnabled(
+                    analyticsEnabled,
+                    eventType: 'share_external',
+                    target: target,
+                    channel: 'platform_share',
+                    sourceScreen: sourceScreen,
+                  ),
+                );
+                return;
+              case ShareAction.sendMessage:
+                if (!continueFrom(sheetNavigator)) return;
+                sheetNavigator.pop();
+                final outerMessenger = messenger;
+                final outerNavigator = Navigator.of(context);
+                final outerL10n = l10n;
+                await showModalBottomSheet<void>(
+                  context: context,
+                  backgroundColor: Colors.transparent,
+                  isScrollControlled: true,
+                  builder: (messageContext) {
+                    onRouteOpened?.call(ModalRoute.of(messageContext));
+                    final messageNavigator = Navigator.of(messageContext);
+                    Future<void> onSend({
+                      required String recipientWallet,
+                      required String message,
+                    }) async {
+                      if (!continueFrom(messageNavigator)) return;
+                      try {
+                        await _api.shareEntityViaDM(
+                          recipientWallet: recipientWallet,
+                          message: message,
+                          target: target,
+                          url: shareUrl,
+                        );
+                        if (canContinue?.call() == false) return;
+                        unawaited(bumpPostShareCountIfNeeded());
+                        unawaited(
+                          _trackShareEventIfEnabled(
+                            analyticsEnabled,
+                            eventType: 'share_message',
+                            target: target,
+                            channel: 'dm',
+                            sourceScreen: sourceScreen,
+                          ),
+                        );
+                        if (!outerNavigator.mounted ||
+                            canContinue?.call() == false) {
+                          return;
+                        }
+                        outerMessenger.showKubusSnackBar(
+                          SnackBar(
+                            content: Text(
+                              outerL10n.shareMessageSentToast(recipientWallet),
+                            ),
+                          ),
+                        );
+                      } catch (_) {
+                        if (!outerNavigator.mounted ||
+                            canContinue?.call() == false) {
+                          return;
+                        }
+                        outerMessenger.showKubusSnackBar(
+                          SnackBar(
+                            content: Text(outerL10n.shareMessageFailedToast),
+                          ),
+                        );
+                        rethrow;
+                      }
+                    }
+
+                    return _messageSheetFactory?.call(
+                          target,
+                          outerL10n.shareDmDefaultMessage,
+                          onSend,
+                        ) ??
+                        ShareMessageSheet(
+                          target: target,
+                          initialMessage: outerL10n.shareDmDefaultMessage,
+                          onSend: onSend,
+                        );
+                  },
+                );
+                return;
+              case ShareAction.createPost:
+                if (!continueFrom(sheetNavigator)) return;
+                sheetNavigator.pop();
+                unawaited(
+                  _trackShareEventIfEnabled(
+                    analyticsEnabled,
+                    eventType: 'share_create_post',
+                    target: target,
+                    channel: 'create_post',
+                    sourceScreen: sourceScreen,
+                  ),
+                );
+                if (onCreatePostRequested != null) {
+                  await onCreatePostRequested();
+                  return;
+                }
+                await ShareCreatePostLauncher.openComposerForShare(
+                  context,
+                  target,
+                );
+                return;
+            }
+          },
+        );
+      },
     );
   }
 }

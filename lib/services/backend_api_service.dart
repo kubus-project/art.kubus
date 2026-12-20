@@ -13007,7 +13007,12 @@ Artwork parseArtworkFromBackendJson(Map<String, dynamic> json) {
           json['artist_byline'] ??
           json['artistByline'],
     );
-    addMeta('locationName', json['locationName']);
+    // Artwork reads carry the written place inside `location`.
+    final place = json['location'];
+    addMeta(
+      'locationName',
+      json['locationName'] ?? (place is Map ? place['name'] : null),
+    );
     addMeta('nft', json['nft']);
     addMeta('price', json['price']);
     addMeta('currency', json['currency']);
@@ -13047,9 +13052,8 @@ Artwork parseArtworkFromBackendJson(Map<String, dynamic> json) {
     addMeta('attributionNote', json['attributionNote']);
     addMeta('pageHeading', json['pageHeading']);
     addMeta('canonicalId', json['canonicalId']);
-    final location = json['location'];
-    if (location is Map) {
-      addMeta('locationIsApproximate', location['isApproximate']);
+    if (place is Map) {
+      addMeta('locationIsApproximate', place['isApproximate']);
     }
 
     return metadata;
@@ -13136,27 +13140,23 @@ Artwork parseArtworkFromBackendJson(Map<String, dynamic> json) {
       intVal(json['likes']) ??
       intVal(json['likes_count']) ??
       intVal(stats?['likes']) ??
-      intVal(stats?['likesCount']) ??
-      0;
+      intVal(stats?['likesCount']);
 
   final commentsCount = intVal(json['commentsCount']) ??
       intVal(json['comments']) ??
       intVal(json['comments_count']) ??
       intVal(stats?['comments']) ??
-      intVal(stats?['commentsCount']) ??
-      0;
+      intVal(stats?['commentsCount']);
 
   final viewsCount = intVal(json['viewsCount']) ??
       intVal(json['viewCount']) ??
       intVal(json['views']) ??
       intVal(stats?['views']) ??
-      intVal(stats?['viewCount']) ??
-      0;
+      intVal(stats?['viewCount']);
 
   final discoveryCount = intVal(json['discoveryCount']) ??
       intVal(json['discoveries']) ??
-      intVal(stats?['discoveries']) ??
-      0;
+      intVal(stats?['discoveries']);
 
   final resolvedTags = () {
     final rawTags = json['tags'];
@@ -13340,6 +13340,28 @@ Artwork parseArtworkFromBackendJson(Map<String, dynamic> json) {
     }
   }
 
+  final coverPhotoKey = imageKey(normalizedImageUrl);
+  final coverPhoto = coverPhotoKey == null ? null : photos[coverPhotoKey];
+  if (coverPhoto != null) {
+    void copyCoverField(String target, List<String> sources) {
+      final existing = metadata[target];
+      if (existing is String && existing.trim().isNotEmpty) return;
+      for (final source in sources) {
+        final value = coverPhoto[source];
+        if (value is String && value.trim().isNotEmpty) {
+          metadata[target] = value.trim();
+          return;
+        }
+      }
+    }
+
+    copyCoverField('imageAuthor', const ['imageAuthor', 'author']);
+    copyCoverField('imageLicense', const ['imageLicense', 'license']);
+    copyCoverField(
+        'imageAttribution', const ['imageAttribution', 'creditText']);
+    copyCoverField('imageSourceUrl',
+        const ['imageSourceUrl', 'sourceUrl', 'sourceRevisionUrl']);
+  }
   final poapJson = json['poap'] is Map<String, dynamic>
       ? (json['poap'] as Map<String, dynamic>)
       : (json['poap'] is Map
@@ -13434,8 +13456,7 @@ Artwork parseArtworkFromBackendJson(Map<String, dynamic> json) {
     nftJson?['metadata_uri'],
     nftJson?['uri'],
   ]);
-  final createdAt =
-      parseDate(json['createdAt'] ?? json['created_at']) ?? DateTime.now();
+  final createdAt = parseDate(json['createdAt'] ?? json['created_at']);
   final updatedAt = parseDate(json['updatedAt'] ?? json['updated_at']);
   final discoveredAt = parseDate(json['discoveredAt'] ?? json['discovered_at']);
   final discoveryUserId = nullableString(
@@ -13530,7 +13551,14 @@ Artwork parseArtworkFromBackendJson(Map<String, dynamic> json) {
     isNft: isNft,
     nftMintAddress: nftMintAddress,
     nftMetadataUri: nftMetadataUri,
-    createdAt: createdAt,
+    createdAt: createdAt ?? DateTime.now(),
+    hasCreatedAt: createdAt != null,
+    averageRating: doubleVal(json['averageRating'] ??
+        json['average_rating'] ??
+        stats?['averageRating']),
+    ratingsCount: intVal(json['ratingsCount'] ??
+        json['ratings_count'] ??
+        stats?['ratingsCount']),
     updatedAt: updatedAt,
     discoveredAt: discoveredAt,
     discoveryUserId: discoveryUserId,

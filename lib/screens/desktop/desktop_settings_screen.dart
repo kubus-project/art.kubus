@@ -8,6 +8,12 @@ class DesktopSettingsScreen extends StatelessWidget
     implements KubusIslandAware {
   const DesktopSettingsScreen({super.key, this.embeddedInShell = false});
   final bool embeddedInShell;
+
+  /// The page clears the rail with its own columns, so the shell hosts it
+  /// across the whole width and keeps Back on the rail.
+  @override
+  bool get ownsDesktopBack => true;
+
   @override
   Widget build(BuildContext context) =>
       SettingsScreen(desktop: true, embeddedInShell: embeddedInShell);

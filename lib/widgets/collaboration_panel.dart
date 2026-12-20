@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'inline_loading.dart';
@@ -30,6 +31,7 @@ class CollaborationPanel extends StatefulWidget {
   /// Inside a section that already names it (a creator management rail):
   /// no card and no own title, only the refresh control and the content.
   final bool embedded;
+  final void Function(Route<dynamic>?)? onOwnedRouteOpened;
 
   const CollaborationPanel({
     super.key,
@@ -37,6 +39,7 @@ class CollaborationPanel extends StatefulWidget {
     required this.entityId,
     this.myRole,
     this.embedded = false,
+    this.onOwnedRouteOpened,
   });
 
   @override
@@ -197,6 +200,11 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
       scheduleWallets,
       forceRefresh: scheduleForceRefresh,
     );
+  }
+
+  (bool, String?) _accountSession() {
+    final profile = context.read<ProfileProvider>();
+    return (profile.isSignedIn == true, profile.currentUser?.id);
   }
 
   int? _rank(String? role) {
@@ -370,6 +378,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
   }
 
   Future<void> _sendInvite() async {
+    final session = _accountSession();
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
     final scheme = Theme.of(context).colorScheme;
@@ -428,7 +437,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
         invitedIdentifier: identifier,
         role: _canAssignRole(myRole, _inviteRole) ? _inviteRole : 'viewer',
       );
-      if (!mounted) return;
+      if (!mounted || session != _accountSession()) return;
       setState(() {
         _inviteController.clear();
         _suggestions = <_ProfileSuggestion>[];
@@ -441,6 +450,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
         ),
       );
     } catch (_) {
+      if (!mounted || session != _accountSession()) return;
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(l10n.collabPanelInviteFailed),
@@ -451,6 +461,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
   }
 
   Future<void> _updateMemberRole(CollabMember member, String newRole) async {
+    final session = _accountSession();
     final l10n = AppLocalizations.of(context)!;
     final collab = context.read<CollabProvider>();
     final profile = context.read<ProfileProvider>();
@@ -471,16 +482,18 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
         memberUserId: member.userId,
         role: newRole,
       );
-      if (!mounted) return;
+      if (!mounted || session != _accountSession()) return;
       messenger.showKubusSnackBar(
           SnackBar(content: Text(l10n.collabPanelRoleUpdated)));
     } catch (_) {
+      if (!mounted || session != _accountSession()) return;
       messenger.showKubusSnackBar(
           SnackBar(content: Text(l10n.collabPanelRoleUpdateFailed)));
     }
   }
 
   Future<void> _removeMember(CollabMember member) async {
+    final session = _accountSession();
     final l10n = AppLocalizations.of(context)!;
     final collab = context.read<CollabProvider>();
     final profile = context.read<ProfileProvider>();
@@ -490,19 +503,23 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
     if (!_canManageMembers(myRole)) return;
 
     final messenger = ScaffoldMessenger.of(context);
+    final displayName = (member.user?.displayName ?? '').trim();
+    final username = (member.user?.username ?? '').trim();
+    final name = displayName.isNotEmpty ? displayName : username;
 
     final ok = await showKubusDialog<bool>(
       context: context,
       builder: (ctx) {
+        widget.onOwnedRouteOpened?.call(ModalRoute.of(ctx));
         final l10n = AppLocalizations.of(ctx)!;
         return KubusAlertDialog(
           size: KubusDialogSize.compact,
           title: Text(l10n.collabPanelRemoveConfirmTitle),
-          content: Text(l10n.collabPanelRemoveConfirmBody(
-            member.user?.displayName ??
-                member.user?.username ??
-                l10n.collabPanelGenericUser,
-          )),
+          content: Text(
+            name.isEmpty
+                ? l10n.workRemoveUnnamed
+                : l10n.collabPanelRemoveConfirmBody(name),
+          ),
           actions: [
             TextButton(
                 onPressed: () => Navigator.of(ctx).pop(false),
@@ -515,7 +532,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
       },
     );
 
-    if (ok != true) return;
+    if (ok != true || !mounted || session != _accountSession()) return;
 
     try {
       await collab.removeCollaborator(
@@ -523,9 +540,11 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
         entityId: widget.entityId,
         memberUserId: member.userId,
       );
+      if (!mounted || session != _accountSession()) return;
       messenger
           .showKubusSnackBar(SnackBar(content: Text(l10n.collabPanelRemoved)));
     } catch (_) {
+      if (!mounted || session != _accountSession()) return;
       messenger.showKubusSnackBar(
           SnackBar(content: Text(l10n.collabPanelRemoveFailed)));
     }
@@ -840,12 +859,13 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
     required String? myRole,
   }) {
     final l10n = AppLocalizations.of(context)!;
+    final currentRole = member.role.trim().toLowerCase();
     final user = member.user;
     final wallet = WalletUtils.canonical(user?.walletAddress ?? member.userId);
     final resolved = wallet.isNotEmpty ? _resolvedUsersByWallet[wallet] : null;
 
     final formatted = CreatorDisplayFormat.format(
-      fallbackLabel: 'Collaborator',
+      fallbackLabel: l10n.workCollaborator,
       displayName: resolved?.name ?? user?.displayName,
       username: resolved?.username ?? user?.username,
       wallet: wallet,
@@ -939,34 +959,45 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
           if (canManageMembers)
             SizedBox(
               width: 150,
-              child: DropdownButtonFormField<String>(
-                key: ValueKey<String>(
-                    'memberRole:${member.userId}:${member.role}'),
-                initialValue: member.role,
-                items: [
-                  DropdownMenuItem(
-                      value: 'viewer', child: Text(l10n.collabRoleViewer)),
-                  DropdownMenuItem(
-                      value: 'curator', child: Text(l10n.collabRoleCurator)),
-                  DropdownMenuItem(
-                      value: 'editor', child: Text(l10n.collabRoleEditor)),
-                  DropdownMenuItem(
-                      value: 'publisher',
-                      child: Text(l10n.collabRolePublisher)),
-                  DropdownMenuItem(
-                      value: 'admin', child: Text(l10n.collabRoleAdmin)),
-                ],
-                onChanged: (v) {
-                  if (v == null) return;
-                  unawaited(_updateMemberRole(member, v));
-                },
+              child: InputDecorator(
                 decoration: InputDecoration(
-                  labelText: AppLocalizations.of(context)!.collabRoleLabel,
+                  labelText: l10n.collabRoleLabel,
                   filled: true,
                   fillColor: scheme.surface.withValues(alpha: 0.2),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(KubusRadius.md),
                     borderSide: BorderSide.none,
+                  ),
+                ),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    key: ValueKey<String>('memberRole:${member.userId}'),
+                    isDense: true,
+                    // Closed, the menu keeps to its box and a long role ends in
+                    // an ellipsis. Opened, it grows with the text size so that
+                    // every role can be read in full.
+                    isExpanded: true,
+                    menuWidth: math.min(
+                      MediaQuery.textScalerOf(context).scale(150),
+                      MediaQuery.sizeOf(context).width - 2 * KubusSpacing.md,
+                    ),
+                    // A role this list does not offer is named, never blank.
+                    value: _assignableRoles.contains(currentRole)
+                        ? currentRole
+                        : null,
+                    hint: _closedRole(member.role),
+                    selectedItemBuilder: (_) => [
+                      for (final role in _assignableRoles) _closedRole(role),
+                    ],
+                    items: [
+                      for (final role in _assignableRoles)
+                        DropdownMenuItem(
+                            value: role, child: Text(_roleLabel(role))),
+                    ],
+                    onChanged: (v) {
+                      if (v == null || v == currentRole) return;
+                      unawaited(_updateMemberRole(member, v));
+                    },
                   ),
                 ),
               ),
@@ -992,6 +1023,17 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
     );
   }
 
+  static const List<String> _assignableRoles = <String>[
+    'viewer',
+    'curator',
+    'editor',
+    'publisher',
+    'admin',
+  ];
+
+  Widget _closedRole(String role) =>
+      Text(_roleLabel(role), maxLines: 1, overflow: TextOverflow.ellipsis);
+
   String _roleLabel(String raw) {
     final l10n = AppLocalizations.of(context)!;
     final r = raw.trim().toLowerCase();
@@ -1009,8 +1051,10 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
       case 'curator':
         return l10n.collabRoleCurator;
       case 'viewer':
-      default:
         return l10n.collabRoleViewer;
+      default:
+        // Never passed off as a role it is not.
+        return raw.trim();
     }
   }
 }

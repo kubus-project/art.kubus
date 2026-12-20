@@ -192,6 +192,14 @@ class ArtworkMediaPreviewDescriptor {
 }
 
 class Artwork {
+  /// Newest first, works with an unknown date last. Equal dates go by id, so
+  /// that a list keeps its order when it is read again.
+  static int compareNewestFirst(Artwork a, Artwork b) {
+    if (a.hasCreatedAt != b.hasCreatedAt) return a.hasCreatedAt ? -1 : 1;
+    final byDate = a.hasCreatedAt ? b.createdAt.compareTo(a.createdAt) : 0;
+    return byDate != 0 ? byDate : a.id.compareTo(b.id);
+  }
+
   final String id;
   final String? walletAddress;
   final String title;
@@ -227,8 +235,13 @@ class Artwork {
   /// must not be shown in ordinary artwork or map presentation.
   @Deprecated('Legacy artwork transport field; do not present as a reward.')
   final int rewards;
+
+  /// Older sorting callers require a non-null date. Detail uses only a supplied date.
+  final bool hasCreatedAt;
   final DateTime createdAt;
   final DateTime? updatedAt;
+  DateTime? get mediaVersionDate =>
+      updatedAt ?? (hasCreatedAt ? createdAt : null);
   final DateTime? discoveredAt;
   final String? discoveryUserId;
 
@@ -256,10 +269,14 @@ class Artwork {
   final String? poapImageUrl;
 
   // Social metrics
-  final int likesCount;
-  final int commentsCount;
-  final int viewsCount;
-  final int discoveryCount;
+  final int? reportedLikesCount;
+  int get likesCount => reportedLikesCount ?? 0;
+  final int? reportedCommentsCount;
+  int get commentsCount => reportedCommentsCount ?? 0;
+  final int? reportedViewsCount;
+  int get viewsCount => reportedViewsCount ?? 0;
+  final int? reportedDiscoveryCount;
+  int get discoveryCount => reportedDiscoveryCount ?? 0;
   final bool isLikedByCurrentUser;
   final bool isFavoriteByCurrentUser;
 
@@ -267,7 +284,8 @@ class Artwork {
   final List<String> tags;
   final String category;
   final double? averageRating;
-  final int ratingsCount;
+  final int? reportedRatingsCount;
+  int get ratingsCount => reportedRatingsCount ?? 0;
   final Map<String, dynamic>? metadata;
   final ArtworkMediaPreviewDescriptor? mediaPreview;
   final bool mediaPreviewProvided;
@@ -318,6 +336,7 @@ class Artwork {
     this.spatialCaptureCount = 0,
     required this.rewards,
     required this.createdAt,
+    this.hasCreatedAt = true,
     this.updatedAt,
     this.discoveredAt,
     this.discoveryUserId,
@@ -340,21 +359,25 @@ class Artwork {
     this.poapTitle,
     this.poapDescription,
     this.poapImageUrl,
-    this.likesCount = 0,
-    this.commentsCount = 0,
-    this.viewsCount = 0,
-    this.discoveryCount = 0,
+    int? likesCount,
+    int? commentsCount,
+    int? viewsCount,
+    int? discoveryCount,
     this.isLikedByCurrentUser = false,
     this.isFavoriteByCurrentUser = false,
     this.tags = const [],
     this.category = 'General',
     this.averageRating,
-    this.ratingsCount = 0,
+    int? ratingsCount,
     this.metadata,
     this.mediaPreview,
     this.mediaPreviewProvided = false,
     this.promotion = PromotionMetadata.none,
-  });
+  })  : reportedLikesCount = likesCount,
+        reportedViewsCount = viewsCount,
+        reportedCommentsCount = commentsCount,
+        reportedRatingsCount = ratingsCount,
+        reportedDiscoveryCount = discoveryCount;
 
   /// Get distance from current position (in meters)
   double getDistanceFrom(LatLng currentPosition) {
@@ -419,7 +442,7 @@ class Artwork {
       'arEnabled': arEnabled,
       'spatialCaptureCount': spatialCaptureCount,
       'rewards': rewards,
-      'createdAt': createdAt.toIso8601String(),
+      if (hasCreatedAt) 'createdAt': createdAt.toIso8601String(),
       'updatedAt': updatedAt?.toIso8601String(),
       'discoveredAt': discoveredAt?.toIso8601String(),
       'discoveryUserId': discoveryUserId,
@@ -442,16 +465,17 @@ class Artwork {
       'poapTitle': poapTitle,
       'poapDescription': poapDescription,
       'poapImageUrl': poapImageUrl,
-      'likesCount': likesCount,
-      'commentsCount': commentsCount,
-      'viewsCount': viewsCount,
-      'discoveryCount': discoveryCount,
+      if (reportedLikesCount != null) 'likesCount': reportedLikesCount,
+      if (reportedCommentsCount != null) 'commentsCount': reportedCommentsCount,
+      if (reportedViewsCount != null) 'viewsCount': reportedViewsCount,
+      if (reportedDiscoveryCount != null)
+        'discoveryCount': reportedDiscoveryCount,
       'isLikedByCurrentUser': isLikedByCurrentUser,
       'isFavoriteByCurrentUser': isFavoriteByCurrentUser,
       'tags': tags,
       'category': category,
       'averageRating': averageRating,
-      'ratingsCount': ratingsCount,
+      if (reportedRatingsCount != null) 'ratingsCount': reportedRatingsCount,
       'metadata': metadata,
       'promotion': promotion.toJson(),
     };
@@ -464,6 +488,7 @@ class Artwork {
         : (map['nft'] is Map
             ? Map<String, dynamic>.from(map['nft'] as Map)
             : null);
+    final date = DateTime.tryParse(map['createdAt']?.toString() ?? '');
     return Artwork(
       id: map['id'] ?? '',
       walletAddress:
@@ -507,7 +532,8 @@ class Artwork {
           ) ??
           0,
       rewards: map['rewards']?.toInt() ?? 0,
-      createdAt: DateTime.tryParse(map['createdAt'] ?? '') ?? DateTime.now(),
+      createdAt: date ?? DateTime.now(),
+      hasCreatedAt: date != null,
       updatedAt:
           map['updatedAt'] != null ? DateTime.tryParse(map['updatedAt']) : null,
       discoveredAt: map['discoveredAt'] != null
@@ -548,16 +574,16 @@ class Artwork {
       poapTitle: map['poapTitle']?.toString(),
       poapDescription: map['poapDescription']?.toString(),
       poapImageUrl: map['poapImageUrl']?.toString(),
-      likesCount: map['likesCount']?.toInt() ?? 0,
-      commentsCount: map['commentsCount']?.toInt() ?? 0,
-      viewsCount: map['viewsCount']?.toInt() ?? 0,
-      discoveryCount: map['discoveryCount']?.toInt() ?? 0,
+      likesCount: map['likesCount']?.toInt(),
+      commentsCount: map['commentsCount']?.toInt(),
+      viewsCount: map['viewsCount']?.toInt(),
+      discoveryCount: map['discoveryCount']?.toInt(),
       isLikedByCurrentUser: map['isLikedByCurrentUser'] ?? false,
       isFavoriteByCurrentUser: map['isFavoriteByCurrentUser'] ?? false,
       tags: List<String>.from(map['tags'] ?? []),
       category: map['category'] ?? 'General',
       averageRating: map['averageRating']?.toDouble(),
-      ratingsCount: map['ratingsCount']?.toInt() ?? 0,
+      ratingsCount: map['ratingsCount']?.toInt(),
       metadata: map['metadata'],
       promotion: PromotionMetadata.readFrom(
         map,
@@ -681,6 +707,7 @@ class Artwork {
       spatialCaptureCount: spatialCaptureCount ?? this.spatialCaptureCount,
       rewards: rewards ?? this.rewards,
       createdAt: createdAt ?? this.createdAt,
+      hasCreatedAt: createdAt != null || hasCreatedAt,
       updatedAt: updatedAt ?? this.updatedAt,
       discoveredAt:
           clearDiscoveredAt ? null : (discoveredAt ?? this.discoveredAt),
@@ -707,17 +734,17 @@ class Artwork {
       poapDescription: poapDescription ?? this.poapDescription,
       poapImageUrl:
           clearPoapImageUrl ? null : (poapImageUrl ?? this.poapImageUrl),
-      likesCount: likesCount ?? this.likesCount,
-      commentsCount: commentsCount ?? this.commentsCount,
-      viewsCount: viewsCount ?? this.viewsCount,
-      discoveryCount: discoveryCount ?? this.discoveryCount,
+      likesCount: likesCount ?? reportedLikesCount,
+      commentsCount: commentsCount ?? reportedCommentsCount,
+      viewsCount: viewsCount ?? reportedViewsCount,
+      discoveryCount: discoveryCount ?? reportedDiscoveryCount,
       isLikedByCurrentUser: isLikedByCurrentUser ?? this.isLikedByCurrentUser,
       isFavoriteByCurrentUser:
           isFavoriteByCurrentUser ?? this.isFavoriteByCurrentUser,
       tags: tags ?? this.tags,
       category: category ?? this.category,
       averageRating: averageRating ?? this.averageRating,
-      ratingsCount: ratingsCount ?? this.ratingsCount,
+      ratingsCount: ratingsCount ?? reportedRatingsCount,
       metadata: metadata ?? this.metadata,
       mediaPreview:
           clearMediaPreview ? null : (mediaPreview ?? this.mediaPreview),

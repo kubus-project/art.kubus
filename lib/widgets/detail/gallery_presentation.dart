@@ -863,7 +863,7 @@ class _AutomaticOrderState extends State<_AutomaticOrder> {
     final created = <String, DateTime>{
       for (var index = 0; index < ids.length; index++)
         if (details[index] case final detail?)
-          ids[index]: detail.artwork.createdAt,
+          if (detail.artwork.hasCreatedAt) ids[index]: detail.artwork.createdAt,
     };
     return [...ids]..sort((a, b) {
         final left = created[a];

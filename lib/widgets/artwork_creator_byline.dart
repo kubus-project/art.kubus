@@ -16,7 +16,8 @@ import '../utils/user_profile_navigation.dart';
 class ArtworkCreatorByline extends StatefulWidget {
   final Artwork artwork;
   final TextStyle? style;
-  final int maxLines;
+  final int? maxLines;
+  final bool detail;
   final bool includeByPrefix;
   final bool showUsername;
   final bool linkToProfile;
@@ -27,6 +28,7 @@ class ArtworkCreatorByline extends StatefulWidget {
     this.style,
     this.maxLines = 1,
     this.includeByPrefix = true,
+    this.detail = false,
     this.showUsername = false,
     this.linkToProfile = true,
   });
@@ -138,12 +140,16 @@ class _ArtworkCreatorBylineState extends State<ArtworkCreatorByline> {
       final artist = widget.artwork.artist.trim();
       final safeArtist = _isRecordedArtist(artist)
           ? artist
-          : (l10n?.commonUnknownArtist ?? 'Unknown artist');
+          : ((widget.detail
+                  ? l10n?.workArtistUnknown
+                  : l10n?.commonUnknownArtist) ??
+              'Unknown artist');
       return Text(
         safeArtist,
         style: baseStyle,
         maxLines: widget.maxLines,
-        overflow: TextOverflow.ellipsis,
+        overflow:
+            widget.maxLines == null ? TextOverflow.clip : TextOverflow.ellipsis,
       );
     }
 
@@ -162,10 +168,11 @@ class _ArtworkCreatorBylineState extends State<ArtworkCreatorByline> {
     }
 
     final linkStyle = baseStyle.copyWith(
-      color: colorScheme.primary,
+      color: widget.detail ? colorScheme.onSurface : colorScheme.primary,
       decoration:
           widget.linkToProfile ? TextDecoration.underline : TextDecoration.none,
-      decorationColor: colorScheme.primary,
+      decorationColor:
+          widget.detail ? colorScheme.onSurface : colorScheme.primary,
     );
 
     final spans = <InlineSpan>[];
@@ -192,8 +199,11 @@ class _ArtworkCreatorBylineState extends State<ArtworkCreatorByline> {
           ? ProfileHandle.secondary(resolved?.username ?? creator.username,
               label: primaryLabel)
           : null;
-      final combinedLabel =
-          handle == null ? primaryLabel : '$primaryLabel $handle';
+      final combinedLabel = widget.detail && primaryLabel == 'Unknown artist'
+          ? l10n!.workArtistUnknown
+          : handle == null
+              ? primaryLabel
+              : '$primaryLabel $handle';
 
       if (userId != null && userId.isNotEmpty && widget.linkToProfile) {
         spans.add(
@@ -231,8 +241,12 @@ class _ArtworkCreatorBylineState extends State<ArtworkCreatorByline> {
     }
 
     return RichText(
+      textScaler: widget.detail
+          ? MediaQuery.textScalerOf(context)
+          : TextScaler.noScaling,
       maxLines: widget.maxLines,
-      overflow: TextOverflow.ellipsis,
+      overflow:
+          widget.maxLines == null ? TextOverflow.clip : TextOverflow.ellipsis,
       text: TextSpan(style: baseStyle, children: spans),
     );
   }

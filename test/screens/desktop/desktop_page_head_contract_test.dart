@@ -390,29 +390,25 @@ Widget _host(_Case sample, VoidCallback pop, {VoidCallback? menu}) => DesktopShe
         builder: (context) => Material(
             color: KubusColorRoles.of(context).ground,
             child: DesktopShellFrame(
+                fullWidth: DesktopShellFrame.usesRailBack(sample.page),
                 island: menu != null
                     ? null
                     : KubusUprightIslands(
                         selected: const {KubusPlace.map},
+                        onBack: DesktopShellFrame.usesRailBack(sample.page)
+                            ? pop
+                            : null,
                         onPressed: (_) {},
                         onOpen: () {}),
                 child: Builder(
                     builder: (context) => Padding(
                         padding: EdgeInsets.only(
-                            left: menu != null
-                                ? 0
-                                : KubusIslandMetrics.uprightInset(
-                                    MediaQuery.sizeOf(context).width)),
-                        child: KubusIslandScope(
-                            uprightInset: 0,
-                            openPlaces: () {},
-                            child: Semantics(
-                                container: true,
-                                explicitChildNodes: true,
-                                key: const Key('host'),
-                                child: DesktopSubScreen(
-                                    title: sample.label ?? sample.title,
-                                    child: sample.page)))))))));
+                            left:
+                                menu != null || DesktopShellFrame.usesRailBack(sample.page)
+                                    ? 0
+                                    : KubusIslandMetrics.uprightInset(
+                                        MediaQuery.sizeOf(context).width)),
+                        child: KubusIslandScope(uprightInset: menu == null && DesktopShellFrame.usesRailBack(sample.page) ? KubusIslandMetrics.uprightInset(MediaQuery.sizeOf(context).width) : 0, openPlaces: () {}, child: Semantics(container: true, explicitChildNodes: true, key: const Key('host'), child: DesktopSubScreen(title: sample.label ?? sample.title, child: sample.page)))))))));
 
 Future<void> _pump(WidgetTester tester, double width, Widget child,
     {bool signedIn = false,
@@ -593,19 +589,37 @@ const _covers = {
   'collection'
 };
 
+/// The pages whose Back stands on the rail: the artwork page and Settings.
+bool _railBack(Widget page) =>
+    page is ArtDetailScreen ||
+    page is DesktopArtworkDetailScreen ||
+    page is DesktopSettingsScreen;
+
 void _backSquare(WidgetTester tester) {
   final host = find.byType(DesktopSubScreen);
   final x = tester.getTopLeft(host).dx;
   final back = find.byTooltip('Back');
   expect(back, findsOneWidget);
-  expect(tester.getRect(back), Rect.fromLTWH(x + 8, 8, 44, 44));
+  final detail = find
+          .descendant(of: host, matching: find.byWidgetPredicate(_railBack))
+          .evaluate()
+          .isNotEmpty &&
+      tester
+              .widget<DesktopPagePresentation>(
+                  find.byType(DesktopPagePresentation))
+              .owner ==
+          DesktopHeadOwner.page;
+  final expected = detail
+      ? Rect.fromLTWH(x + 40, 40, 56, 48)
+      : Rect.fromLTWH(x + 8, 8, 44, 44);
+  expect(tester.getRect(back), expected);
   expect(find.byIcon(Icons.arrow_back), findsNothing);
   final glyph = find.descendant(
       of: back,
       matching: find.byWidgetPredicate((w) =>
           w is KubusIcon && w.glyph == KubusGlyph.back && w.quarterTurns == 0));
   expect(glyph, findsOneWidget);
-  expect(tester.getCenter(glyph), Offset(x + 30, 30));
+  expect(tester.getCenter(glyph), expected.center);
   final paint = find.descendant(
       of: back,
       matching: find.byWidgetPredicate(
@@ -657,6 +671,16 @@ Future<void> _capture(WidgetTester tester, String name) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('the keyed sub-screen uses the rail Back only for artwork and Settings',
+      () {
+    for (final sample in _cases()) {
+      final hosted = KeyedSubtree(
+          key: ObjectKey(sample),
+          child: DesktopSubScreen(title: sample.title, child: sample.page));
+      expect(DesktopShellFrame.usesRailBack(hosted), _railBack(sample.page),
+          reason: sample.name);
+    }
+  });
   setUpAll(QaFontLoader.ensureLoaded);
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -693,7 +717,7 @@ void main() {
           expect(presentation.onBack, isNotNull);
           _backSquare(tester);
           expect(tester.getTopLeft(find.byWidget(sample.page)).dy,
-              _covers.contains(sample.name) ? 0 : 60);
+              _covers.contains(sample.name) || _railBack(sample.page) ? 0 : 60);
           if (_covers.contains(sample.name)) {
             _expectClearCorner(tester, sample.page);
           }
@@ -703,12 +727,7 @@ void main() {
             expect(
                 tester.getTopLeft(title).dx, tester.getTopLeft(host).dx + 73);
           }
-          if (sample.name == 'compact-art') {
-            // The portrait cover pushes the record below the fold on a wide host.
-            await tester.drag(
-                find.byType(CustomScrollView).first, const Offset(0, -1250));
-            await tester.pump(const Duration(seconds: 1));
-          }
+
           _oneTitle(tester, sample.title);
           expect(strip, sample.strip ? findsOneWidget : findsNothing);
           await tester.tap(back);
@@ -1098,6 +1117,41 @@ void main() {
     }
   });
 
+  testWidgets('artwork title clears the fixed Back block after scrolling',
+      (tester) async {
+    final sample = _cases().firstWhere((c) => c.name == 'artwork');
+    await _pump(
+        tester,
+        1440,
+        Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            height: 200,
+            child: DesktopSubScreen(
+              title: sample.title,
+              child: sample.page,
+            ),
+          ),
+        ));
+    try {
+      final view = find.descendant(
+        of: find.byWidget(sample.page),
+        matching: find.byType(CustomScrollView),
+      );
+      await tester.drag(view, const Offset(0, -80));
+      await tester.pump(const Duration(seconds: 1));
+      _backSquare(tester);
+      final title = tester.getRect(find.text(sample.title));
+      expect(title.center.dy, inInclusiveRange(0, 60));
+      expect(
+        title.left,
+        greaterThanOrEqualTo(
+            tester.getRect(find.byTooltip('Back')).right + 8 + 13),
+      );
+    } finally {
+      await _dispose(tester);
+    }
+  });
   testWidgets('exhibition @ 1440 dark', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     try {

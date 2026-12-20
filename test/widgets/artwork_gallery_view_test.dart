@@ -1,3 +1,4 @@
+import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/widgets/artwork_gallery_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +14,8 @@ Widget _wrapGallery({
   required double width,
 }) {
   return MaterialApp(
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
     home: MediaQuery(
       data: MediaQueryData(size: Size(width, 800)),
       child: Scaffold(
@@ -117,10 +120,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(
-      find.bySemanticsLabel('Viewing Sun Garden image 1 of 3'),
+      find.bySemanticsLabel('Sun Garden image, 1 of 3 in full screen'),
       findsOneWidget,
     );
-    expect(find.bySemanticsLabel('Sun Garden image 1 of 3'), findsOneWidget);
+    expect(find.bySemanticsLabel('Sun Garden image, 1 of 3'), findsOneWidget);
     semantics.dispose();
   });
 }
