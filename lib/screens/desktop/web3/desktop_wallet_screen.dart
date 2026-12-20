@@ -1031,7 +1031,7 @@ class _DesktopWalletScreenState extends State<DesktopWalletScreen>
           'image': resolvedImage,
           'creator': series?.creatorAddress,
           'artist': series?.creatorAddress,
-          'rarity': series?.rarity.name,
+          'rarity': series?.rarity?.name,
         };
       }).toList();
 

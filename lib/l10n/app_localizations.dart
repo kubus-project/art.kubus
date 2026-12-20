@@ -1392,7 +1392,7 @@ abstract class AppLocalizations {
   /// No description provided for @pushArchiveObjectCreatingTitle.
   ///
   /// In en, this message translates to:
-  /// **'Creating digital edition...'**
+  /// **'Creating digital edition…'**
   String get pushArchiveObjectCreatingTitle;
 
   /// No description provided for @pushArchiveObjectCreatingBody.
@@ -9691,7 +9691,7 @@ abstract class AppLocalizations {
   /// No description provided for @desktopMapDiscoveriesCount.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, one {# discovery} other {# discoveries}}'**
+  /// **'{count, plural, one {{count} discovery} other {{count} discoveries}}'**
   String desktopMapDiscoveriesCount(num count);
 
   /// No description provided for @mapMarkerTypeArtworks.
@@ -14698,7 +14698,7 @@ abstract class AppLocalizations {
   /// No description provided for @artDetailLoadFailedMessage.
   ///
   /// In en, this message translates to:
-  /// **'Failed to load artwork details. Please try again.'**
+  /// **'We couldn’t load this artwork.'**
   String get artDetailLoadFailedMessage;
 
   /// No description provided for @artDetailArStatusReady.
@@ -15946,7 +15946,7 @@ abstract class AppLocalizations {
   /// No description provided for @artistGalleryDeletedToast.
   ///
   /// In en, this message translates to:
-  /// **'{title} deleted'**
+  /// **'“{title}” deleted.'**
   String artistGalleryDeletedToast(Object title);
 
   /// No description provided for @artistGalleryDeleteArtworkTitle.
@@ -15964,7 +15964,7 @@ abstract class AppLocalizations {
   /// No description provided for @artistGalleryDeleteConfirmBody.
   ///
   /// In en, this message translates to:
-  /// **'Are you sure you want to delete \"{title}\"? This action cannot be undone.'**
+  /// **'Delete “{title}”? You can’t undo this.'**
   String artistGalleryDeleteConfirmBody(Object title);
 
   /// No description provided for @artistCreatorCreateArtworkButton.
@@ -16978,7 +16978,7 @@ abstract class AppLocalizations {
   /// No description provided for @collabPanelRemoveConfirmBody.
   ///
   /// In en, this message translates to:
-  /// **'This will revoke access for {name}.'**
+  /// **'{name} will lose access.'**
   String collabPanelRemoveConfirmBody(Object name);
 
   /// No description provided for @collabPanelGenericUser.
@@ -34674,19 +34674,19 @@ abstract class AppLocalizations {
   /// No description provided for @artworkPublishHeldWithdrawn.
   ///
   /// In en, this message translates to:
-  /// **'An editor withdrew this artwork. Only an editorial decision can restore it.'**
+  /// **'An editor withdrew this artwork. Only the editorial team can restore it.'**
   String get artworkPublishHeldWithdrawn;
 
   /// No description provided for @artworkPublishHeldInReview.
   ///
   /// In en, this message translates to:
-  /// **'This artwork is waiting for editorial review. It can be published once it is approved.'**
+  /// **'This artwork is awaiting review. You can publish it once it’s approved.'**
   String get artworkPublishHeldInReview;
 
   /// No description provided for @artworkPublishHeldGeneric.
   ///
   /// In en, this message translates to:
-  /// **'This artwork is on editorial hold and cannot be published yet.'**
+  /// **'You can’t publish this work until the editorial team lifts the hold.'**
   String get artworkPublishHeldGeneric;
 
   /// No description provided for @publicLinksCity.
@@ -36566,6 +36566,444 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Place'**
   String get mapMarkerPlace;
+
+  /// Artwork detail. workUnavailable
+  ///
+  /// In en, this message translates to:
+  /// **'This artwork isn’t available.'**
+  String get workUnavailable;
+
+  /// Artwork detail. Refused share explanation.
+  ///
+  /// In en, this message translates to:
+  /// **'This work is not public, so it has no link to share.'**
+  String get workShareUnavailable;
+
+  /// Artwork detail. workEditionUnavailable
+  ///
+  /// In en, this message translates to:
+  /// **'This digital edition isn’t available.'**
+  String get workEditionUnavailable;
+
+  /// Artwork detail. workArtistUnknown
+  ///
+  /// In en, this message translates to:
+  /// **'Artist unknown'**
+  String get workArtistUnknown;
+
+  /// Artwork detail. workAdded
+  ///
+  /// In en, this message translates to:
+  /// **'Added'**
+  String get workAdded;
+
+  /// Artwork detail. workAddedOn
+  ///
+  /// In en, this message translates to:
+  /// **'Added {date}'**
+  String workAddedOn(String date);
+
+  /// Artwork detail. workRating
+  ///
+  /// In en, this message translates to:
+  /// **'Rating'**
+  String get workRating;
+
+  /// Artwork detail. workRatingSpoken
+  ///
+  /// In en, this message translates to:
+  /// **'Average {average} · Ratings {count}'**
+  String workRatingSpoken(String average, int count);
+
+  /// Artwork detail. workTags
+  ///
+  /// In en, this message translates to:
+  /// **'Tags'**
+  String get workTags;
+
+  /// Artwork detail. workNoPhoto
+  ///
+  /// In en, this message translates to:
+  /// **'No photo yet'**
+  String get workNoPhoto;
+
+  /// Artwork detail. workPhoto
+  ///
+  /// In en, this message translates to:
+  /// **'Photo'**
+  String get workPhoto;
+
+  /// Artwork detail. workPhotoFailed
+  ///
+  /// In en, this message translates to:
+  /// **'The photo didn’t load.'**
+  String get workPhotoFailed;
+
+  /// Artwork detail. workPhotoOf
+  ///
+  /// In en, this message translates to:
+  /// **'Photo of “{title}”'**
+  String workPhotoOf(String title);
+
+  /// Artwork detail. workPhotoPosition
+  ///
+  /// In en, this message translates to:
+  /// **'{photo}, {index} of {total}'**
+  String workPhotoPosition(String photo, int index, int total);
+
+  /// Artwork detail. workPhotoOpen
+  ///
+  /// In en, this message translates to:
+  /// **'Open photo'**
+  String get workPhotoOpen;
+
+  /// Artwork detail. workPhotoOpenAt
+  ///
+  /// In en, this message translates to:
+  /// **'Open photo {index} of {total}'**
+  String workPhotoOpenAt(int index, int total);
+
+  /// Artwork detail. workPhotoViewing
+  ///
+  /// In en, this message translates to:
+  /// **'{photo} in full screen'**
+  String workPhotoViewing(String photo);
+
+  /// Artwork detail. workPhotoPrevious
+  ///
+  /// In en, this message translates to:
+  /// **'Previous photo'**
+  String get workPhotoPrevious;
+
+  /// Artwork detail. workPhotoNext
+  ///
+  /// In en, this message translates to:
+  /// **'Next photo'**
+  String get workPhotoNext;
+
+  /// Artwork detail. workPhotoZoomIn
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom in'**
+  String get workPhotoZoomIn;
+
+  /// Artwork detail. workPhotoZoomOut
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom out'**
+  String get workPhotoZoomOut;
+
+  /// Artwork detail. workPhotoFit
+  ///
+  /// In en, this message translates to:
+  /// **'Fit whole photo'**
+  String get workPhotoFit;
+
+  /// Artwork detail. workPhotoCount
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} photo} other{{count} photos}}'**
+  String workPhotoCount(int count);
+
+  /// Artwork detail. workPhotoBy
+  ///
+  /// In en, this message translates to:
+  /// **'Photo by {name}'**
+  String workPhotoBy(String name);
+
+  /// Artwork detail. workPhotoVia
+  ///
+  /// In en, this message translates to:
+  /// **'Photo {name} · {source}'**
+  String workPhotoVia(String name, String source);
+
+  /// Artwork detail. workPhotoLicence
+  ///
+  /// In en, this message translates to:
+  /// **'Licence'**
+  String get workPhotoLicence;
+
+  /// Artwork detail. workPhotoCredit
+  ///
+  /// In en, this message translates to:
+  /// **'Credit'**
+  String get workPhotoCredit;
+
+  /// Artwork detail. workPhotoSource
+  ///
+  /// In en, this message translates to:
+  /// **'Source'**
+  String get workPhotoSource;
+
+  /// Artwork detail. workOpenExternal
+  ///
+  /// In en, this message translates to:
+  /// **'Open {label} in another app'**
+  String workOpenExternal(String label);
+
+  /// Artwork detail. workOpenFailed
+  ///
+  /// In en, this message translates to:
+  /// **'The link didn’t open.'**
+  String get workOpenFailed;
+
+  /// Artwork detail. workUnlike
+  ///
+  /// In en, this message translates to:
+  /// **'Remove like'**
+  String get workUnlike;
+
+  /// Artwork detail. workUnsave
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from saved items'**
+  String get workUnsave;
+
+  /// Artwork detail. workTalk
+  ///
+  /// In en, this message translates to:
+  /// **'Talk'**
+  String get workTalk;
+
+  /// Artwork detail. workJoin
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to comment'**
+  String get workJoin;
+
+  /// Artwork detail. workPrompt
+  ///
+  /// In en, this message translates to:
+  /// **'What caught your eye?'**
+  String get workPrompt;
+
+  /// Artwork detail. workReplyTo
+  ///
+  /// In en, this message translates to:
+  /// **'Reply to {author}'**
+  String workReplyTo(String author);
+
+  /// Artwork detail. workReplying
+  ///
+  /// In en, this message translates to:
+  /// **'Replying to {author}'**
+  String workReplying(String author);
+
+  /// Artwork detail. workCancelReply
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel reply'**
+  String get workCancelReply;
+
+  /// Artwork detail. workAddComment
+  ///
+  /// In en, this message translates to:
+  /// **'Add comment'**
+  String get workAddComment;
+
+  /// Artwork detail. workPostComment
+  ///
+  /// In en, this message translates to:
+  /// **'Post comment'**
+  String get workPostComment;
+
+  /// Artwork detail. workPosted
+  ///
+  /// In en, this message translates to:
+  /// **'Comment posted.'**
+  String get workPosted;
+
+  /// Artwork detail. workSignInForLike
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to like this comment.'**
+  String get workSignInForLike;
+
+  /// Artwork detail. workARReady
+  ///
+  /// In en, this message translates to:
+  /// **'AR is ready'**
+  String get workARReady;
+
+  /// Artwork detail. workARDraft
+  ///
+  /// In en, this message translates to:
+  /// **'AR draft'**
+  String get workARDraft;
+
+  /// Artwork detail. workARAttention
+  ///
+  /// In en, this message translates to:
+  /// **'AR needs attention'**
+  String get workARAttention;
+
+  /// Artwork detail. workARNone
+  ///
+  /// In en, this message translates to:
+  /// **'AR isn’t set up yet'**
+  String get workARNone;
+
+  /// Artwork detail. workARHint
+  ///
+  /// In en, this message translates to:
+  /// **'Scan the marker to see the work in AR.'**
+  String get workARHint;
+
+  /// Artwork detail. workScan
+  ///
+  /// In en, this message translates to:
+  /// **'Scan in AR'**
+  String get workScan;
+
+  /// Artwork detail. workScanner
+  ///
+  /// In en, this message translates to:
+  /// **'Open scanner'**
+  String get workScanner;
+
+  /// Artwork detail. workARSetup
+  ///
+  /// In en, this message translates to:
+  /// **'Finish AR setup'**
+  String get workARSetup;
+
+  /// Artwork detail. workVisit
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm visit'**
+  String get workVisit;
+
+  /// Artwork detail. workVisitBusy
+  ///
+  /// In en, this message translates to:
+  /// **'Confirming your visit…'**
+  String get workVisitBusy;
+
+  /// Artwork detail. workVisitAlready
+  ///
+  /// In en, this message translates to:
+  /// **'Visit already recorded'**
+  String get workVisitAlready;
+
+  /// Artwork detail. workVisitConfirmed
+  ///
+  /// In en, this message translates to:
+  /// **'Visit recorded.'**
+  String get workVisitConfirmed;
+
+  /// Artwork detail. workVisitCloser
+  ///
+  /// In en, this message translates to:
+  /// **'Move closer to confirm your visit.'**
+  String get workVisitCloser;
+
+  /// Artwork detail. workVisitFailed
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn’t confirm your visit. Try again.'**
+  String get workVisitFailed;
+
+  /// Artwork detail. workVisitSignIn
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to confirm your visit.'**
+  String get workVisitSignIn;
+
+  /// Artwork detail. workRecordHint
+  ///
+  /// In en, this message translates to:
+  /// **'This attendance record is linked to the work.'**
+  String get workRecordHint;
+
+  /// Artwork detail. workRecordFrom
+  ///
+  /// In en, this message translates to:
+  /// **'Available from {date}'**
+  String workRecordFrom(String date);
+
+  /// Artwork detail. workRecordTo
+  ///
+  /// In en, this message translates to:
+  /// **'Available until {date}'**
+  String workRecordTo(String date);
+
+  /// Artwork detail. workRecordRange
+  ///
+  /// In en, this message translates to:
+  /// **'Available {start} – {end}'**
+  String workRecordRange(String start, String end);
+
+  /// Artwork detail. workRecordEvent
+  ///
+  /// In en, this message translates to:
+  /// **'Event ID'**
+  String get workRecordEvent;
+
+  /// Artwork detail. workRecordOpen
+  ///
+  /// In en, this message translates to:
+  /// **'Open attendance record'**
+  String get workRecordOpen;
+
+  /// Artwork detail. workClaim
+  ///
+  /// In en, this message translates to:
+  /// **'Street art claims'**
+  String get workClaim;
+
+  /// Artwork detail. workCollaborators
+  ///
+  /// In en, this message translates to:
+  /// **'Collaborators'**
+  String get workCollaborators;
+
+  /// Artwork detail. Unnamed collaborator label.
+  ///
+  /// In en, this message translates to:
+  /// **'Collaborator'**
+  String get workCollaborator;
+
+  /// Artwork detail. Confirmation when collaborator has no name.
+  ///
+  /// In en, this message translates to:
+  /// **'This person will lose access.'**
+  String get workRemoveUnnamed;
+
+  /// Artwork detail. workEditionTest
+  ///
+  /// In en, this message translates to:
+  /// **'This edition uses the devnet test network.'**
+  String get workEditionTest;
+
+  /// Artwork detail. workEditionNumber
+  ///
+  /// In en, this message translates to:
+  /// **'Check the number in this field.'**
+  String get workEditionNumber;
+
+  /// Artwork detail. workEditionFailed
+  ///
+  /// In en, this message translates to:
+  /// **'The digital edition couldn’t be created.'**
+  String get workEditionFailed;
+
+  /// Artwork detail. workVisitHint
+  ///
+  /// In en, this message translates to:
+  /// **'When you confirm, we keep a record of your visit.'**
+  String get workVisitHint;
+
+  /// Artwork detail. workPhotoScope
+  ///
+  /// In en, this message translates to:
+  /// **'These credits apply to the photograph.'**
+  String get workPhotoScope;
+
+  /// Artwork detail. Directions title for the artwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Directions to {title}'**
+  String workDirectionsTitle(String title);
 }
 
 class _AppLocalizationsDelegate

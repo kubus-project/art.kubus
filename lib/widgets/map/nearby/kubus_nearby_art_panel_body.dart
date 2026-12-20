@@ -86,10 +86,16 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
         }
         break;
       case KubusNearbyArtSort.newest:
-        list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        list.sort(Artwork.compareNewestFirst);
         break;
       case KubusNearbyArtSort.popular:
-        list.sort((a, b) => b.viewsCount.compareTo(a.viewsCount));
+        list.sort((a, b) {
+          if (a.reportedViewsCount == null) {
+            return b.reportedViewsCount == null ? a.id.compareTo(b.id) : 1;
+          }
+          if (b.reportedViewsCount == null) return -1;
+          return b.viewsCount.compareTo(a.viewsCount);
+        });
         break;
     }
 

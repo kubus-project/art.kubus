@@ -262,7 +262,7 @@ Widget _nearbyGridRow(
             _ArtworkThumbnail(
               url: ArtworkMediaResolver.resolveCover(artwork: artwork),
               cacheVersion: KubusCachedImage.versionTokenFromDate(
-                artwork.updatedAt ?? artwork.createdAt,
+                artwork.mediaVersionDate,
               ),
               width: double.infinity,
               height: 120,

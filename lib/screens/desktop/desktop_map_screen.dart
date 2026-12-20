@@ -229,6 +229,10 @@ class _MapTutorialTargetRectResult {
   final Rect? rect;
 }
 
+@visibleForTesting
+DateTime? desktopMapArtworkCreatedAt(Artwork artwork) =>
+    artwork.hasCreatedAt ? artwork.createdAt : null;
+
 class DesktopMapScreen extends StatefulWidget implements KubusIslandAware {
   final LatLng? initialCenter;
   final double? initialZoom;
@@ -3755,6 +3759,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     );
     // Get the latest artwork from provider to ensure like/save states are updated
     final artwork = hydratedArtwork ?? selectedArtwork;
+    final artworkCreatedAt = desktopMapArtworkCreatedAt(artwork);
     final artworkProvider = context.read<ArtworkProvider>();
     final savedItemsProvider = context.read<SavedItemsProvider>();
     final selectedMarker = _kubusMapController.selectedMarkerData;
@@ -3807,7 +3812,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       header: DetailHeader(
         imageUrl: coverUrl,
         imageVersion: KubusCachedImage.versionTokenFromDate(
-          artwork.updatedAt ?? artwork.createdAt,
+          artwork.mediaVersionDate,
         ),
         height: 248,
         accentColor: accent,
@@ -3848,10 +3853,11 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                       icon: Icons.palette_outlined,
                       label: categoryLabel,
                     ),
-                  DetailMetaItem(
-                    icon: Icons.calendar_today_outlined,
-                    label: _formatPanelDate(artwork.createdAt),
-                  ),
+                  if (artworkCreatedAt != null)
+                    DetailMetaItem(
+                      icon: Icons.calendar_today_outlined,
+                      label: _formatPanelDate(artworkCreatedAt),
+                    ),
                 ],
               ),
               const SizedBox(height: KubusSpacing.lg),
@@ -3940,9 +3946,12 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                     icon: artwork.isLikedByCurrentUser
                         ? Icons.favorite
                         : Icons.favorite_border,
-                    label: '${artwork.likesCount}',
-                    semanticsLabel:
-                        '${l10n.commonLikes}, ${artwork.likesCount}',
+                    label: artwork.reportedLikesCount == null
+                        ? ''
+                        : artwork.likesCount.toString(),
+                    semanticsLabel: artwork.reportedLikesCount == null
+                        ? l10n.commonLikes
+                        : '${l10n.commonLikes}, ${artwork.likesCount}',
                     onTap: () async {
                       final authenticated =
                           await const ContextualAuthGate().ensureAuthenticated(
@@ -3964,9 +3973,12 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                   ),
                   DetailSecondaryAction(
                     icon: Icons.comment_outlined,
-                    label: '${artwork.commentsCount}',
-                    semanticsLabel:
-                        '${l10n.commonComments}, ${artwork.commentsCount}',
+                    label: artwork.reportedCommentsCount == null
+                        ? ''
+                        : artwork.commentsCount.toString(),
+                    semanticsLabel: artwork.reportedCommentsCount == null
+                        ? l10n.commonComments
+                        : '${l10n.commonComments}, ${artwork.commentsCount}',
                     onTap: () {
                       _mapCommentsPanelController.openAndScrollToTop();
                     },
@@ -4031,11 +4043,12 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
               DetailContextCluster(
                 compact: true,
                 items: [
-                  DetailContextItem(
-                    icon: Icons.visibility,
-                    value: '${artwork.viewsCount}',
-                  ),
-                  if (artwork.discoveryCount > 0)
+                  if (artwork.reportedViewsCount != null)
+                    DetailContextItem(
+                      icon: Icons.visibility,
+                      value: artwork.viewsCount.toString(),
+                    ),
+                  if (artwork.reportedDiscoveryCount != null)
                     DetailContextItem(
                       icon: Icons.explore,
                       value: l10n.desktopMapDiscoveriesCount(
@@ -5528,15 +5541,29 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         }
         break;
       case 'popularity':
-        filtered.sort((a, b) => b.viewsCount.compareTo(a.viewsCount));
+        filtered.sort((a, b) {
+          if (a.reportedViewsCount == null) {
+            return b.reportedViewsCount == null ? a.id.compareTo(b.id) : 1;
+          }
+          if (b.reportedViewsCount == null) return -1;
+          return b.viewsCount.compareTo(a.viewsCount);
+        });
         break;
       case 'newest':
-        filtered.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        filtered.sort(Artwork.compareNewestFirst);
         break;
       case 'rating':
-        filtered.sort(
-          (a, b) => (b.averageRating ?? 0).compareTo(a.averageRating ?? 0),
-        );
+        filtered.sort((a, b) {
+          if (a.reportedRatingsCount == null) {
+            return b.reportedRatingsCount == null ? a.id.compareTo(b.id) : 1;
+          }
+          if (b.reportedRatingsCount == null) return -1;
+          if (a.averageRating == null) {
+            return b.averageRating == null ? a.id.compareTo(b.id) : 1;
+          }
+          if (b.averageRating == null) return -1;
+          return b.averageRating!.compareTo(a.averageRating!);
+        });
         break;
       default:
         break;

@@ -249,7 +249,7 @@ void main() {
       );
       expect(inAppTile.enabled, isTrue);
       expect(
-        find.textContaining('do 5 km po zračni črti'),
+        find.textContaining('do 5 km zračne razdalje'),
         findsOneWidget,
       );
       expect(find.text('Google Zemljevidi'), findsOneWidget);

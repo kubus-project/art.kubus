@@ -449,7 +449,7 @@
       "title": {}
     }
   },
-  "pushArchiveObjectCreatingTitle": "Ustvarjanje digitalne izdaje ...",
+  "pushArchiveObjectCreatingTitle": "Ustvarjam digitalno izdajo …",
   "pushArchiveObjectCreatingBody": "Ustvarjanje digitalne izdaje umetnine \"{artworkTitle}\"",
   "@pushArchiveObjectCreatingBody": {
     "placeholders": {
@@ -2190,7 +2190,7 @@
   "desktopMapSortPopularity": "Priljubljenost",
   "desktopMapSortNewest": "Najnovejše",
   "desktopMapSortRating": "Ocena",
-  "desktopMapDiscoveriesCount": "{count, plural, one {# odkritje} two {# odkritji} few {# odkritja} other {# odkritij}}",
+  "desktopMapDiscoveriesCount": "{count, plural, one {{count} odkritje} two {{count} odkritji} few {{count} odkritja} other {{count} odkritij}}",
   "@desktopMapDiscoveriesCount": {
     "placeholders": {
       "count": {}
@@ -3231,7 +3231,7 @@
   "web3DashboardComingSoon": "Web3 nadzorna plošča – kmalu",
   "artDetailLoadingTitle": "Nalaganje umetnine",
   "artDetailTitle": "Umetnina",
-  "artDetailLoadFailedMessage": "Nalaganje podrobnosti umetnine ni uspelo. Poskusi znova.",
+  "artDetailLoadFailedMessage": "Umetnine ni bilo mogoče naložiti.",
   "artDetailArStatusReady": "AR: pripravljeno",
   "artDetailArStatusDraft": "AR: osnutek",
   "artDetailArStatusNeedsAttention": "AR: potrebna pozornost",
@@ -3247,7 +3247,7 @@
   "artDetailNavigationInApp": "Navigacija za pešce v aplikaciji",
   "artDetailNavigationInDevelopment": "V razvoju",
   "walkingNavigationBeta": "Beta",
-  "walkingNavigationPreviewNotice": "Navodila za hojo so na voljo za cilje, oddaljene do {km} km po zračni črti. Poti so lahko nepopolne. Bodite pozorni na okolico.",
+  "walkingNavigationPreviewNotice": "Navodila za hojo so na voljo za cilje do {km} km zračne razdalje. Poti so lahko nepopolne. Pazi na okolico.",
   "walkingNavigationWaitingForLocation": "Iščemo tvojo lokacijo…",
   "walkingNavigationRequestingPermission": "Zahteva za dostop do lokacije…",
   "walkingNavigationCalculating": "Izračun poti za pešce v tej napravi…",
@@ -3538,7 +3538,7 @@
       "title": {}
     }
   },
-  "artistGalleryDeletedToast": "\"{title}\" izbrisana",
+  "artistGalleryDeletedToast": "Delo »{title}« je izbrisano.",
   "@artistGalleryDeletedToast": {
     "placeholders": {
       "title": {}
@@ -3546,7 +3546,7 @@
   },
   "artistGalleryDeleteArtworkTitle": "Izbriši umetnino",
   "artistGalleryPromoteUnavailableToast": "Promovirati je mogoče le aktivne javne umetnine.",
-  "artistGalleryDeleteConfirmBody": "Ali si prepričan/a, da želiš izbrisati \"{title}\"? Tega dejanja ni mogoče razveljaviti.",
+  "artistGalleryDeleteConfirmBody": "Želiš izbrisati delo »{title}«? Tega dejanja ne moreš razveljaviti.",
   "@artistGalleryDeleteConfirmBody": {
     "placeholders": {
       "title": {}
@@ -3753,7 +3753,7 @@
   "collabPanelRoleUpdated": "Vloga je posodobljena.",
   "collabPanelRoleUpdateFailed": "Posodobitev vloge ni uspela.",
   "collabPanelRemoveConfirmTitle": "Odstranim sodelavca?",
-  "collabPanelRemoveConfirmBody": "S tem boš odvzel/a dostop uporabniku {name}.",
+  "collabPanelRemoveConfirmBody": "Oseba {name} bo izgubila dostop.",
   "@collabPanelRemoveConfirmBody": {
     "placeholders": {
       "name": {}
@@ -7111,7 +7111,7 @@
   "kubusNodeRemoteJobsCompleted": "Zaključene oddaljene naloge",
   "spatialArchiveTitle": "Prostorski arhiv",
   "spatialViewIn3d": "Prikaži v 3D",
-  "spatialCaptureCount": "{count, plural, =1{1 prostorski zajem} =2{2 prostorska zajema} other{{count} prostorskih zajemov}}",
+  "spatialCaptureCount": "{count, plural, one{{count} prostorski zajem} two{{count} prostorska zajema} few{{count} prostorski zajemi} other{{count} prostorskih zajemov}}",
   "@spatialCaptureCount": {
     "placeholders": {
       "count": {
@@ -7459,7 +7459,7 @@
   "spatialCaptureSourceUnavailable": "Izvornega zajema tega zapisa ni več na tej napravi.",
   "spatialCaptureContinueFailed": "Tega zajema ni bilo mogoče znova odpreti.",
   "spatialArtworkDraftsTitle": "Tvoji prostorski osnutki",
-  "spatialArtworkDraftsSubtitle": "Zasebni na tej napravi, dokler jih ne objavite.",
+  "spatialArtworkDraftsSubtitle": "Osnutki ostanejo zasebni v tej napravi, dokler jih ne objaviš.",
   "spatialArtworkAddUpdate": "Dodaj prostorsko posodobitev",
   "spatialArtworkCaptureCta": "Zajemi prostorske podatke",
   "spatialViewOnMap": "Pokaži na zemljevidu",
@@ -8469,12 +8469,12 @@
       }
     }
   },
-  "artworkPublishHeldWithdrawn": "Urednik je to delo umaknil. Obnovi ga lahko samo uredniška odločitev.",
-  "artworkPublishHeldInReview": "To delo čaka na uredniški pregled. Objavljeno bo, ko bo odobreno.",
-  "artworkPublishHeldGeneric": "To delo je v uredniškem zadržanju in ga še ni mogoče objaviti.",
+  "artworkPublishHeldWithdrawn": "Uredništvo je umaknilo to delo. Le uredništvo ga lahko znova objavi.",
+  "artworkPublishHeldInReview": "Delo čaka na uredniški pregled. Ko ga uredništvo odobri, ga lahko objaviš.",
+  "artworkPublishHeldGeneric": "Delo lahko objaviš, ko uredništvo odpravi omejitev.",
   "publicLinksCity": "Mesto",
   "publicLinksNearbyArtworks": "Umetnine v bližini",
-  "publicLinksMoreByArtist": "Več del istega avtorstva",
+  "publicLinksMoreByArtist": "Druga dela istega avtorja",
   "publicLinksInstitutionsWithArtwork": "Institucije s to umetnino",
   "publicLinksNearbyInstitutions": "Institucije v bližini",
   "publicLinksOtherInstitutionsInCity": "Druge institucije v tem mestu",
@@ -8921,5 +8921,78 @@
   "mapGlobeReducedMotion": "Pri zmanjšanem gibanju se povečava spremeni brez preleta kamere.",
   "mapGlobeRecords": "{count, plural, one{{count} zapis} two{{count} zapisa} few{{count} zapisi} other{{count} zapisov}}",
   "mapGlobeOpen": "Za ogled povečaj zemljevid.",
-  "mapMarkerPlace": "Kraj"
+  "mapMarkerPlace": "Kraj",
+  "workUnavailable": "Ta umetnina ni na voljo.",
+  "workShareUnavailable": "To delo ni javno, zato nima povezave za deljenje.",
+  "workEditionUnavailable": "Ta digitalna izdaja ni na voljo.",
+  "workArtistUnknown": "Avtorstvo ni znano",
+  "workAdded": "Dodano",
+  "workAddedOn": "Dodano {date}",
+  "workRating": "Ocena",
+  "workRatingSpoken": "Povprečna ocena {average} · število ocen {count}",
+  "workTags": "Oznake",
+  "workNoPhoto": "Fotografije še ni",
+  "workPhoto": "Fotografija",
+  "workPhotoFailed": "Fotografije ni bilo mogoče naložiti.",
+  "workPhotoOf": "Fotografija dela »{title}«",
+  "workPhotoPosition": "{photo}, {index} od {total}",
+  "workPhotoOpen": "Odpri fotografijo",
+  "workPhotoOpenAt": "Odpri fotografijo {index} od {total}",
+  "workPhotoViewing": "{photo} čez ves zaslon",
+  "workPhotoPrevious": "Prejšnja fotografija",
+  "workPhotoNext": "Naslednja fotografija",
+  "workPhotoZoomIn": "Povečaj",
+  "workPhotoZoomOut": "Pomanjšaj",
+  "workPhotoFit": "Prikaži celo fotografijo",
+  "workPhotoCount": "{count, plural, one{{count} fotografija} two{{count} fotografiji} few{{count} fotografije} other{{count} fotografij}}",
+  "workPhotoBy": "Foto {name}",
+  "workPhotoVia": "Foto {name}, {source}",
+  "workPhotoLicence": "Licenca",
+  "workPhotoCredit": "Navedba avtorstva",
+  "workPhotoSource": "Vir",
+  "workOpenExternal": "Odpri povezavo »{label}« v drugi aplikaciji",
+  "workOpenFailed": "Povezave ni bilo mogoče odpreti.",
+  "workUnlike": "Odstrani všeček",
+  "workUnsave": "Odstrani iz shranjenih",
+  "workTalk": "Pogovor",
+  "workJoin": "Prijavi se za komentiranje",
+  "workPrompt": "Kaj ti je padlo v oči?",
+  "workReplyTo": "Odgovori na komentar osebe {author}",
+  "workReplying": "Odgovarjaš na komentar osebe {author}",
+  "workCancelReply": "Prekliči odgovor",
+  "workAddComment": "Dodaj komentar",
+  "workPostComment": "Objavi komentar",
+  "workPosted": "Komentar je objavljen.",
+  "workSignInForLike": "Za všečkanje komentarja se prijavi.",
+  "workARReady": "AR je pripravljen",
+  "workARDraft": "Osnutek za AR",
+  "workARAttention": "Preveriti je treba nastavitve AR",
+  "workARNone": "AR še ni nastavljen",
+  "workARHint": "Skeniraj oznako in si delo oglej v AR.",
+  "workScan": "Skeniraj v AR",
+  "workScanner": "Odpri skener",
+  "workARSetup": "Dokončaj nastavitev AR",
+  "workVisit": "Potrdi obisk",
+  "workVisitBusy": "Potrjujem obisk …",
+  "workVisitAlready": "Obisk je že zabeležen",
+  "workVisitConfirmed": "Obisk je zabeležen.",
+  "workVisitCloser": "Za potrditev obiska se približaj umetnini.",
+  "workVisitFailed": "Obiska ni bilo mogoče potrditi. Poskusi znova.",
+  "workVisitSignIn": "Za potrditev obiska se prijavi.",
+  "workRecordHint": "Ta zapis prisotnosti je povezan z umetnino.",
+  "workRecordFrom": "Na voljo od {date}",
+  "workRecordTo": "Na voljo do {date}",
+  "workRecordRange": "Na voljo od {start} do {end}",
+  "workRecordEvent": "ID dogodka",
+  "workRecordOpen": "Odpri zapis prisotnosti",
+  "workClaim": "Zahtevki za ulično umetnost",
+  "workCollaborators": "Sodelavci",
+  "workCollaborator": "Sodelujoča oseba",
+  "workRemoveUnnamed": "Ta oseba ne bo več imela dostopa.",
+  "workEditionTest": "Ta izdaja uporablja preizkusno omrežje devnet.",
+  "workEditionNumber": "Preveri število v tem polju.",
+  "workEditionFailed": "Digitalne izdaje ni bilo mogoče ustvariti.",
+  "workVisitHint": "Ko potrdiš obisk, shranimo zapis o njem.",
+  "workPhotoScope": "Ti podatki se nanašajo na fotografijo.",
+  "workDirectionsTitle": "Pot do dela »{title}«"
 }
