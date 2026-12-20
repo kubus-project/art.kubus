@@ -1255,7 +1255,7 @@ class _ARScreenState extends State<ARScreen>
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const AppLoading(),
+            const Flexible(child: AppLoading()),
             const SizedBox(height: KubusSpacing.lg),
             Text(
               l10n.arInitializingTitle,

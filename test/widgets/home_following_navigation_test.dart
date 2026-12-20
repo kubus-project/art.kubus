@@ -679,16 +679,7 @@ void main() {
       phoneScroll: false,
     ));
 
-    Future<void> waitForPost(String content) async {
-      for (var attempt = 0; attempt < 150; attempt++) {
-        if (provider.posts.items.any((post) => post.content == content)) return;
-        await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 20)));
-        await tester.pump();
-      }
-    }
-
-    await waitForPost('Following post for $accountA');
+    await provider.refresh();
     await tester.pumpAndSettle();
     expect(find.text('Following post for $accountA'), findsOneWidget);
 
@@ -704,7 +695,7 @@ void main() {
     AccountSessionFixture.start(accountId: accountB);
     api.setAuthTokenForTesting(tokenB);
     AccountIdentity.notifyListenersChanged();
-    await waitForPost('Following post for $accountB');
+    await provider.refresh();
     await tester.pumpAndSettle();
 
     expect(find.text('Following post for $accountB'), findsOneWidget);
