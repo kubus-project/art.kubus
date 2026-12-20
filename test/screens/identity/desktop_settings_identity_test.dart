@@ -52,7 +52,7 @@ void main() {
     FlutterError.onError = prior;
     expect(find.text(owner.displayName), findsWidgets);
     expect(find.text(owner.bio), findsWidgets);
-    expect(find.text(l10n.settingsGuestUserName), findsNothing);
+    expect(find.text(l10n.settingsPageGuest), findsNothing);
   });
 
   testWidgets(
@@ -71,7 +71,7 @@ void main() {
     expect(held.isSignedIn, isFalse);
     expect(find.text(forcedSignOutDisplayName), findsNothing);
     expect(find.textContaining('Held bio'), findsNothing);
-    expect(find.text(l10n.settingsGuestUserName), findsWidgets);
+    expect(find.text(l10n.settingsPageGuest), findsWidgets);
   });
 
   test(

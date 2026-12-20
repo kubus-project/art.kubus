@@ -349,8 +349,7 @@ List<_Case> _cases() => [
           AdvancedAnalyticsScreen(statType: 'Engagement', embedded: true),
           label: 'Analytics'),
       const _Case(
-          'settings', 'Settings', DesktopSettingsScreen(embeddedInShell: true),
-          strip: true),
+          'settings', 'Settings', DesktopSettingsScreen(embeddedInShell: true)),
       const _Case('history', 'View history', ViewHistoryScreen(embedded: true),
           strip: true),
       const _Case('achievements', 'Achievements', AchievementsPage(),

@@ -1,41 +1,10 @@
 part of '../settings_screen.dart';
 
-// Extracted from settings_screen.dart (godfile split). Same library:
-// private state access is intact. setState is routed through
-// the State's _applyState shim.
 extension _SettingsScreenStatePart3 on _SettingsScreenState {
-  // Save all settings
-  // Security fields (PIN requirement, biometrics, auto-lock) are not written
-  // from widget state: they are kept as stored and written only by their own
-  // change handlers, so a stale screen cannot undo a Security Hub change.
-  Future<void> _saveAllSettings() async {
-    final stored = await SettingsService.loadSettings();
-    await SettingsService.saveSettings(
-      SettingsService.withStoredSecurityFields(_buildSettingsState(), stored),
-    );
-  }
-
-  SettingsState _buildSettingsState() {
-    return SettingsState(
-      pushNotifications: _pushNotifications,
-      marketingEmails: _marketingEmails,
-      autoLockTime: _autoLockTime,
-      autoLockSeconds:
-          SettingsService.tryAutoLockSecondsForLabel(_autoLockTime) ??
-              SettingsService.defaultAutoLockSeconds,
-      requirePin: _requirePin,
-      biometricAuth: _biometricAuth,
-      biometricsDeclined: _biometricsDeclined,
-      useBiometricsOnUnlock: _useBiometricsOnUnlock,
-      skipOnboarding: _skipOnboardingForReturningUsers,
-      autoBackup: _autoBackup,
-    );
-  }
-
-  Future<void> _togglePushNotifications(bool value) async {
+  Future<bool> _togglePushNotifications(bool value) async {
     final l10n = AppLocalizations.of(context)!;
-    if (_pushNotificationsUpdating) return;
     final previous = _pushNotifications;
+    if (_pushNotificationsUpdating || previous == null) return false;
     final notificationProvider = Provider.of<NotificationProvider>(
       context,
       listen: false,
@@ -57,8 +26,7 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
               ),
             );
           }
-          await _saveAllSettings();
-          return;
+          return false;
         }
         await SettingsService.setPushNotificationsEnabled(true);
         await notificationProvider.initialize(force: true);
@@ -67,9 +35,9 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
         await PushNotificationService().cancelAllNotifications();
         notificationProvider.reset();
       }
-      if (!mounted) return;
+      if (!mounted) return false;
       _applyState(() => _pushNotifications = value);
-      await _saveAllSettings();
+      return true;
     } catch (_) {
       if (mounted) {
         _applyState(() => _pushNotifications = previous);
@@ -87,147 +55,12 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
         final stored = await isDeviceNotificationEnabled();
         if (mounted) _applyState(() => _pushNotifications = stored);
       }
+      return false;
     } finally {
       if (mounted) {
         _applyState(() => _pushNotificationsUpdating = false);
       }
     }
-  }
-
-  Future<void> _handleLogout() async {
-    final l10n = AppLocalizations.of(context)!;
-    final walletProvider = Provider.of<WalletProvider>(context, listen: false);
-    // A walletless account has no wallet to disconnect; the copy must not say so.
-    final hasWallet = walletProvider.hasWalletIdentity;
-    var isLoggingOut = false;
-    Route<dynamic>? dialogRoute;
-    NavigatorState? dialogNavigator;
-
-    void closeDialog() {
-      final route = dialogRoute;
-      final navigator = dialogNavigator;
-      if (route != null && route.isActive && navigator != null) {
-        navigator.removeRoute(route);
-      }
-    }
-
-    await showKubusDialog<void>(
-      context: context,
-      builder: (dialogContext) {
-        dialogRoute = ModalRoute.of(dialogContext);
-        dialogNavigator = Navigator.of(dialogContext);
-        return StatefulBuilder(
-          builder: (dialogContext, setDialogState) => PopScope(
-            canPop: !isLoggingOut,
-            child: KubusAlertDialog(
-              size: KubusDialogSize.compact,
-              backgroundColor: Theme.of(dialogContext).colorScheme.surface,
-              title: Text(
-                l10n.settingsLogoutDialogTitle,
-                style: KubusTypography.inter(
-                  color: Theme.of(dialogContext).colorScheme.onSurface,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    hasWallet
-                        ? l10n.settingsLogoutDialogBody
-                        : l10n.settingsLogoutDialogBodyAccountOnly,
-                    style: KubusTypography.inter(
-                      color: Theme.of(dialogContext).colorScheme.onSurface,
-                    ),
-                  ),
-                  if (isLoggingOut) ...[
-                    const SizedBox(height: KubusSpacing.md),
-                    Semantics(
-                      liveRegion: true,
-                      label: l10n.settingsPreferenceSaving,
-                      child: const InlineLoading(
-                        height: 2,
-                        borderRadius: BorderRadius.all(Radius.circular(2)),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed:
-                      isLoggingOut ? null : () => Navigator.pop(dialogContext),
-                  child: Text(
-                    l10n.commonCancel,
-                    style: KubusTypography.inter(
-                      color: Theme.of(dialogContext).colorScheme.outline,
-                    ),
-                  ),
-                ),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Theme.of(dialogContext).colorScheme.error,
-                    foregroundColor:
-                        Theme.of(dialogContext).colorScheme.onError,
-                  ),
-                  onPressed: isLoggingOut
-                      ? null
-                      : () async {
-                          setDialogState(() => isLoggingOut = true);
-                          final messenger = ScaffoldMessenger.of(context);
-                          final notificationProvider =
-                              Provider.of<NotificationProvider>(
-                            context,
-                            listen: false,
-                          );
-                          final profileProvider = Provider.of<ProfileProvider>(
-                            context,
-                            listen: false,
-                          );
-                          try {
-                            final browserSessionRevoked =
-                                await SettingsService.logout(
-                              walletProvider: walletProvider,
-                              backendApi: BackendApiService(),
-                              notificationProvider: notificationProvider,
-                              profileProvider: profileProvider,
-                              savedItemsProvider:
-                                  Provider.of<SavedItemsProvider>(
-                                context,
-                                listen: false,
-                              ),
-                            );
-                            if (!mounted || !dialogContext.mounted) return;
-                            closeDialog();
-                            if (!browserSessionRevoked) {
-                              messenger.showKubusSnackBar(
-                                SnackBar(
-                                  content:
-                                      Text(l10n.settingsBrowserLogoutPending),
-                                ),
-                              );
-                            }
-                            _restartToOnboarding();
-                          } catch (_) {
-                            if (!mounted || !dialogContext.mounted) return;
-                            closeDialog();
-                            messenger.showKubusSnackBar(
-                              SnackBar(
-                                content: Text(l10n.commonActionFailedToast),
-                                backgroundColor:
-                                    Theme.of(context).colorScheme.error,
-                              ),
-                            );
-                          }
-                        },
-                  child: Text(l10n.settingsLogoutButton),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
   }
 
   void _restartToOnboarding() {
@@ -273,49 +106,40 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
   }
 
   // Load all settings
-  Future<void> _loadAllSettings() async {
+  Future<void> _loadAllSettings(int generation) async {
     final walletProvider = Provider.of<WalletProvider>(context, listen: false);
     final isSignedIn = context.read<ProfileProvider>().isSignedIn;
+    final keepsAccount = _keepsAccount(isSignedIn);
+    final push = await isDeviceNotificationEnabled();
+    if (!mounted || generation != _generation) return;
+    _applyState(() => _pushNotifications ??= push);
     final legacyChoiceResolvedFor =
         await SettingsService.legacyPrivateProfileResolvedAccounts();
-    if (!mounted) return;
+    if (!mounted || generation != _generation) return;
     _applyState(
       () => _legacyPrivateChoiceResolvedFor = legacyChoiceResolvedFor,
     );
     _syncWalletBackupStatus(force: true);
-    final secureAccountStatus = isSignedIn
-        ? await _loadSecureAccountStatus()
-        : const <String, dynamic>{};
-    final hasPin = isSignedIn ? await walletProvider.hasPin() : false;
+    if (isSignedIn) unawaited(_loadSecureAccountStatus(generation));
+    final hasPin = keepsAccount ? await walletProvider.hasPin() : false;
     final biometricsSupported =
-        isSignedIn ? await walletProvider.canUseBiometrics() : false;
+        keepsAccount ? await walletProvider.canUseBiometrics() : false;
     // The security checks above may outlive a settings change. Read the
     // persisted values immediately before applying this initial snapshot.
     final settings = await SettingsService.loadSettings();
-    if (!mounted) return;
+    if (!mounted || generation != _generation) return;
 
     _applyState(() {
-      _pushNotifications = settings.pushNotifications;
-      _marketingEmails = settings.marketingEmails;
-      _legacyPrivateChoiceResolvedFor = legacyChoiceResolvedFor;
+      _loaded = true;
 
       _autoLockTime = settings.autoLockTime;
       _requirePin = settings.requirePin;
       _biometricAuth = settings.biometricAuth && hasPin && biometricsSupported;
-      _biometricsDeclined = settings.biometricsDeclined;
       _useBiometricsOnUnlock = settings.useBiometricsOnUnlock;
       _hasPin = hasPin;
       _biometricsSupported = biometricsSupported;
 
       _skipOnboardingForReturningUsers = settings.skipOnboarding;
-
-      _autoBackup = settings.autoBackup;
-
-      _secureAccountHasEmail = secureAccountStatus['hasEmail'] == true;
-      _secureAccountHasPassword = secureAccountStatus['hasPassword'] == true;
-      _secureAccountEmail = secureAccountStatus['hasEmail'] == true
-          ? secureAccountStatus['email']?.toString()
-          : null;
     });
   }
 
@@ -330,31 +154,32 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
     );
   }
 
-  Future<Map<String, dynamic>> _loadSecureAccountStatus() async {
+  Future<Map<String, dynamic>> _loadSecureAccountStatus(int generation) async {
     final api = BackendApiService();
+    Map<String, dynamic> status;
+    var live = true;
     try {
-      final status = await api.getAccountSecurityStatus();
-      if (mounted) {
-        _applyState(() {
-          _secureAccountHasEmail = status['hasEmail'] == true;
-          _secureAccountHasPassword = status['hasPassword'] == true;
-          _secureAccountEmail =
-              status['hasEmail'] == true ? status['email']?.toString() : null;
-        });
-      }
-      return status;
+      status = await api.getAccountSecurityStatus();
     } catch (_) {
-      final status = await api.getCachedSecureAccountStatus();
-      if (mounted) {
-        _applyState(() {
-          _secureAccountHasEmail = status['hasEmail'] == true;
-          _secureAccountHasPassword = status['hasPassword'] == true;
-          _secureAccountEmail =
-              status['hasEmail'] == true ? status['email']?.toString() : null;
-        });
-      }
-      return status;
+      live = false;
+      status = await api.getCachedSecureAccountStatus();
     }
+    if (mounted && generation == _generation && !_changing) {
+      _applyState(() {
+        _statusKnown = status.containsKey('hasEmail');
+        _secureAccountHasEmail = status['hasEmail'] == true;
+        _secureAccountHasPassword = status['hasPassword'] == true;
+        _secureAccountEmail =
+            _secureAccountHasEmail ? status['email']?.toString() : null;
+        _emailUnverified = live &&
+            (_secureAccountEmail ?? '').trim().isNotEmpty &&
+            status['emailVerified'] == false;
+        _verified = live &&
+            (_secureAccountEmail ?? '').trim().isNotEmpty &&
+            status['emailVerified'] == true;
+      });
+    }
+    return status;
   }
 
   // Wallet dialog methods
@@ -362,9 +187,10 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
     final l10n = AppLocalizations.of(context)!;
     final web3Provider = Provider.of<Web3Provider>(context, listen: false);
 
-    showKubusDialog(
+    _accountDialog(
       context: context,
       builder: (context) => KubusAlertDialog(
+        shape: const RoundedRectangleBorder(),
         backgroundColor: Theme.of(context).colorScheme.surface,
         title: Text(
           l10n.settingsTransactionHistoryDialogTitle,
@@ -521,7 +347,9 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
     final l10n = AppLocalizations.of(context)!;
     showKubusDialog(
       context: context,
+      useBackdropFilterOverride: false,
       builder: (context) => KubusAlertDialog(
+        shape: const RoundedRectangleBorder(),
         backgroundColor: Theme.of(context).colorScheme.surface,
         title: Text(
           l10n.settingsAppVersionDialogTitle,
@@ -592,7 +420,9 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
     final l10n = AppLocalizations.of(context)!;
     showKubusDialog(
       context: context,
+      useBackdropFilterOverride: false,
       builder: (context) => KubusAlertDialog(
+        shape: const RoundedRectangleBorder(),
         backgroundColor: Theme.of(context).colorScheme.surface,
         title: Text(
           l10n.settingsTermsDialogTitle,
@@ -630,7 +460,9 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
     final l10n = AppLocalizations.of(context)!;
     showKubusDialog(
       context: context,
+      useBackdropFilterOverride: false,
       builder: (context) => KubusAlertDialog(
+        shape: const RoundedRectangleBorder(),
         backgroundColor: Theme.of(context).colorScheme.surface,
         title: Text(
           l10n.settingsPrivacyPolicyDialogTitle,
@@ -677,496 +509,5 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
       applicationName: l10n.appTitle,
       applicationVersion: AppInfo.version,
     );
-  }
-
-  // Helper methods for dialog components
-  Widget _buildSwitchTile(
-    String title,
-    String subtitle,
-    bool value,
-    ValueChanged<bool> onChanged, {
-    bool enabled = true,
-    Key? tileKey,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: KubusSpacing.xs),
-      child: _buildSettingsPanel(
-        padding: const EdgeInsets.symmetric(
-          horizontal: KubusSpacing.md,
-          vertical: KubusSpacing.xs,
-        ),
-        child: _buildPreferenceRow(
-          title,
-          subtitle,
-          value,
-          onChanged,
-          enabled: enabled,
-          switchKey: tileKey,
-        ),
-      ),
-    );
-  }
-
-  /// A flat preference row for grouped lists ([SharedSettingsGroup]), where
-  /// the group owns the rhythm and rules rather than a card per row.
-  Widget _buildPreferenceRow(
-    String title,
-    String subtitle,
-    bool value,
-    ValueChanged<bool>? onChanged, {
-    bool enabled = true,
-    bool mandatory = false,
-    Key? switchKey,
-  }) {
-    final roles = KubusColorRoles.of(context);
-    return SharedSettingsToggleRow(
-      switchKey: switchKey,
-      title: title,
-      subtitle: subtitle,
-      value: value,
-      onChanged: enabled ? onChanged : null,
-      enabled: enabled,
-      mandatory: mandatory,
-      titleStyle: KubusTypography.inter(
-        fontWeight: FontWeight.w500,
-        color: roles.foreground,
-      ),
-      subtitleStyle: KubusTypography.inter(
-        fontSize: 12,
-        color: roles.foregroundMuted,
-      ),
-    );
-  }
-
-  /// A dialog action that goes somewhere or does something: the dense
-  /// destination tile, never a bordered card with an icon box.
-  Widget _buildActionTile(
-    String title,
-    String subtitle,
-    IconData icon,
-    VoidCallback onTap, {
-    bool isDestructive = false,
-  }) {
-    return SharedSettingsDestinationTile(
-      title: title,
-      subtitle: subtitle,
-      icon: icon,
-      onTap: onTap,
-      isDestructive: isDestructive,
-      bottomGap: KubusSpacing.xs,
-    );
-  }
-
-  Future<void> _showPrivacySettingsDialog() async {
-    final l10n = AppLocalizations.of(context)!;
-    final profileProvider = context.read<ProfileProvider>();
-    final messenger = ScaffoldMessenger.of(context);
-    final errorColor = Theme.of(context).colorScheme.error;
-    final accountKey = BackendApiService().authAccountKey;
-
-    bool isCurrentSession() =>
-        mounted &&
-        SettingsService.isCurrentAccountProfileSession(
-          profileProvider,
-          accountKey: accountKey,
-        );
-    if (!isCurrentSession()) return;
-    final initialPrefs = profileProvider.preferences;
-    var hasLegacyPrivateChoice =
-        await SettingsService.hasLegacyPrivateProfileChoiceForSession(
-      profileProvider,
-      accountKey: accountKey,
-    );
-    if (!isCurrentSession()) return;
-    if (hasLegacyPrivateChoice &&
-        profileProvider.confirmedPrivateProfile == true) {
-      final cleared =
-          await SettingsService.resolveLegacyPrivateProfileChoiceForSession(
-        profileProvider,
-        accountKey: accountKey,
-        expectedPrivate: true,
-      );
-      if (!isCurrentSession()) return;
-      if (cleared) {
-        hasLegacyPrivateChoice = false;
-        _markLegacyPrivateChoiceResolved(accountKey);
-      }
-    }
-
-    bool privateProfile = initialPrefs.isPrivate;
-    bool showActivityStatus = initialPrefs.showActivityStatus;
-    bool showAchievements = initialPrefs.showAchievements;
-    bool shareLastVisitedLocation = initialPrefs.shareLastVisitedLocation;
-    bool showCollection = initialPrefs.showCollection;
-    bool allowMessages = initialPrefs.allowMessages;
-    int pendingWrites = 0;
-    Route<dynamic>? dialogRoute;
-    NavigatorState? dialogNavigator;
-    StateSetter? refreshDialog;
-
-    void syncDialogWithProfile() {
-      if (isCurrentSession()) {
-        refreshDialog?.call(() {});
-        return;
-      }
-      final route = dialogRoute;
-      final navigator = dialogNavigator;
-      if (route != null && route.isActive && navigator != null) {
-        navigator.removeRoute(route);
-      }
-    }
-
-    profileProvider.addListener(syncDialogWithProfile);
-    // Announced when another sign-in starts, before its profile arrives.
-    AccountIdentity.addListener(syncDialogWithProfile);
-
-    try {
-      if (!mounted) return;
-      await showKubusDialog(
-        context: context,
-        builder: (dialogContext) {
-          dialogRoute = ModalRoute.of(dialogContext);
-          dialogNavigator = Navigator.of(dialogContext);
-          return StatefulBuilder(
-            builder: (innerContext, setDialogState) {
-              refreshDialog = setDialogState;
-              final controlsDisabled = pendingWrites > 0 ||
-                  profileProvider.isLoading ||
-                  profileProvider.isSavingPreferences;
-              Future<bool> changePreference({
-                required void Function() apply,
-                required void Function() rollback,
-                required Future<bool> Function() save,
-                bool resolvesLegacyVisibility = false,
-              }) async {
-                if (pendingWrites > 0 ||
-                    profileProvider.isLoading ||
-                    profileProvider.isSavingPreferences) {
-                  return false;
-                }
-                if (!isCurrentSession()) return false;
-                setDialogState(() {
-                  pendingWrites += 1;
-                  apply();
-                });
-                try {
-                  final saved = await save();
-                  if (!mounted ||
-                      !dialogContext.mounted ||
-                      !isCurrentSession()) {
-                    return false;
-                  }
-                  if (saved &&
-                      resolvesLegacyVisibility &&
-                      hasLegacyPrivateChoice &&
-                      profileProvider.confirmedPrivateProfile != null) {
-                    final cleared = await SettingsService
-                        .resolveLegacyPrivateProfileChoiceForSession(
-                      profileProvider,
-                      accountKey: accountKey,
-                      expectedPrivate: profileProvider.confirmedPrivateProfile!,
-                    );
-                    if (!mounted ||
-                        !dialogContext.mounted ||
-                        !isCurrentSession()) {
-                      return false;
-                    }
-                    if (cleared) {
-                      setDialogState(() => hasLegacyPrivateChoice = false);
-                      _markLegacyPrivateChoiceResolved(accountKey);
-                    }
-                  }
-                  if (!saved) setDialogState(rollback);
-                  messenger.showKubusSnackBar(
-                    SnackBar(
-                      content: Text(
-                        saved
-                            ? l10n.settingsPreferenceUpdatedToast
-                            : l10n.settingsPreferenceUpdateFailedToast,
-                      ),
-                      backgroundColor: saved ? null : errorColor,
-                    ),
-                  );
-                  return saved;
-                } finally {
-                  if (pendingWrites > 0) pendingWrites -= 1;
-                  if (mounted && dialogContext.mounted && isCurrentSession()) {
-                    setDialogState(() {});
-                  }
-                }
-              }
-
-              return KubusAlertDialog(
-                backgroundColor: Theme.of(innerContext).colorScheme.surface,
-                title: Text(
-                  l10n.settingsPrivacySettingsDialogTitle,
-                  style: KubusTypography.inter(
-                    color: Theme.of(innerContext).colorScheme.onSurface,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                content: SizedBox(
-                  width: double.maxFinite,
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (controlsDisabled)
-                          Semantics(
-                            liveRegion: true,
-                            label: l10n.settingsPreferenceSaving,
-                            child: const InlineLoading(
-                              height: 2,
-                              borderRadius:
-                                  BorderRadius.all(Radius.circular(2)),
-                            ),
-                          ),
-                        if (profileProvider.isSignedIn) ...[
-                          const SizedBox(height: KubusSpacing.sm),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              l10n.settingsProfilePrivacySectionTitle,
-                              style: KubusTypography.inter(
-                                fontWeight: FontWeight.w600,
-                                color: Theme.of(innerContext)
-                                    .colorScheme
-                                    .onSurface,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: KubusSpacing.sm),
-                          if (hasLegacyPrivateChoice &&
-                              profileProvider.confirmedPrivateProfile == false)
-                            MaterialBanner(
-                              leading: Icon(
-                                Icons.info_outline,
-                                color:
-                                    Theme.of(innerContext).colorScheme.primary,
-                              ),
-                              content:
-                                  Text(l10n.settingsLegacyPrivateProfileNotice),
-                              forceActionsBelow: true,
-                              actions: [
-                                TextButton(
-                                  onPressed: controlsDisabled ||
-                                          profileProvider
-                                                  .confirmedPrivateProfile !=
-                                              false
-                                      ? null
-                                      : () => unawaited(
-                                            changePreference(
-                                              apply: () =>
-                                                  privateProfile = true,
-                                              rollback: () =>
-                                                  privateProfile = false,
-                                              save: () => profileProvider
-                                                  .updatePreferences(
-                                                privateProfile: true,
-                                                rollbackOnFailure: true,
-                                              ),
-                                              resolvesLegacyVisibility: true,
-                                            ),
-                                          ),
-                                  child: Text(
-                                    l10n.settingsLegacyPrivateProfileMakePrivateButton,
-                                  ),
-                                ),
-                                TextButton(
-                                  onPressed: controlsDisabled ||
-                                          profileProvider
-                                                  .confirmedPrivateProfile !=
-                                              false
-                                      ? null
-                                      : () async {
-                                          final cleared = await SettingsService
-                                              .resolveLegacyPrivateProfileChoiceForSession(
-                                            profileProvider,
-                                            accountKey: accountKey,
-                                            expectedPrivate: false,
-                                          );
-                                          if (!isCurrentSession() ||
-                                              !dialogContext.mounted) {
-                                            return;
-                                          }
-                                          if (!cleared) {
-                                            messenger.showKubusSnackBar(
-                                              SnackBar(
-                                                content: Text(l10n
-                                                    .settingsPreferenceUpdateFailedToast),
-                                                backgroundColor: errorColor,
-                                              ),
-                                            );
-                                            return;
-                                          }
-                                          setDialogState(
-                                            () =>
-                                                hasLegacyPrivateChoice = false,
-                                          );
-                                          _markLegacyPrivateChoiceResolved(
-                                              accountKey);
-                                        },
-                                  child: Text(
-                                    l10n.settingsLegacyPrivateProfileKeepPublicButton,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          if (hasLegacyPrivateChoice &&
-                              profileProvider.confirmedPrivateProfile == false)
-                            const SizedBox(height: KubusSpacing.sm),
-                          _buildSwitchTile(
-                            l10n.settingsPrivateProfileTitle,
-                            l10n.settingsPrivateProfileSubtitle,
-                            privateProfile,
-                            (value) => unawaited(
-                              changePreference(
-                                apply: () => privateProfile = value,
-                                rollback: () => privateProfile = !value,
-                                save: () => profileProvider.updatePreferences(
-                                  privateProfile: value,
-                                  rollbackOnFailure: true,
-                                ),
-                                resolvesLegacyVisibility: true,
-                              ),
-                            ),
-                            enabled: !controlsDisabled,
-                            tileKey:
-                                const Key('settings_privacy_private_profile'),
-                          ),
-                          _buildSwitchTile(
-                            l10n.settingsShowActivityStatusTitle,
-                            l10n.settingsShowActivityStatusSubtitle,
-                            showActivityStatus,
-                            (value) {
-                              final previous = showActivityStatus;
-                              final previousShare = shareLastVisitedLocation;
-                              unawaited(
-                                changePreference(
-                                  apply: () {
-                                    showActivityStatus = value;
-                                    if (!value) {
-                                      shareLastVisitedLocation = false;
-                                    }
-                                  },
-                                  rollback: () {
-                                    showActivityStatus = previous;
-                                    shareLastVisitedLocation = previousShare;
-                                  },
-                                  save: () => profileProvider.updatePreferences(
-                                    showActivityStatus: value,
-                                    shareLastVisitedLocation: value
-                                        ? shareLastVisitedLocation
-                                        : false,
-                                    rollbackOnFailure: true,
-                                  ),
-                                ),
-                              );
-                            },
-                            enabled: !controlsDisabled,
-                            tileKey: const Key(
-                              'settings_privacy_show_activity_status',
-                            ),
-                          ),
-                          _buildSwitchTile(
-                            l10n.settingsShareLastVisitedLocationTitle,
-                            l10n.settingsShareLastVisitedLocationSubtitle,
-                            shareLastVisitedLocation,
-                            (value) => unawaited(
-                              changePreference(
-                                apply: () => shareLastVisitedLocation = value,
-                                rollback: () =>
-                                    shareLastVisitedLocation = !value,
-                                save: () => profileProvider.updatePreferences(
-                                  shareLastVisitedLocation: value,
-                                  rollbackOnFailure: true,
-                                ),
-                              ),
-                            ),
-                            enabled: !controlsDisabled && showActivityStatus,
-                            tileKey: const Key(
-                              'settings_privacy_share_last_visited_location',
-                            ),
-                          ),
-                          _buildSwitchTile(
-                            l10n.settingsShowCollectionTitle,
-                            l10n.settingsShowCollectionSubtitle,
-                            showCollection,
-                            (value) => unawaited(
-                              changePreference(
-                                apply: () => showCollection = value,
-                                rollback: () => showCollection = !value,
-                                save: () => profileProvider.updatePreferences(
-                                  showCollection: value,
-                                  rollbackOnFailure: true,
-                                ),
-                              ),
-                            ),
-                            enabled: !controlsDisabled,
-                            tileKey:
-                                const Key('settings_privacy_show_collection'),
-                          ),
-                          _buildSwitchTile(
-                            l10n.desktopSettingsShowAchievementsTitle,
-                            l10n.desktopSettingsShowAchievementsSubtitle,
-                            showAchievements,
-                            (value) => unawaited(
-                              changePreference(
-                                apply: () => showAchievements = value,
-                                rollback: () => showAchievements = !value,
-                                save: () => profileProvider.updatePreferences(
-                                  showAchievements: value,
-                                  rollbackOnFailure: true,
-                                ),
-                              ),
-                            ),
-                            enabled: !controlsDisabled,
-                            tileKey: const Key(
-                              'settings_privacy_show_achievements',
-                            ),
-                          ),
-                          _buildSwitchTile(
-                            l10n.settingsAllowMessagesTitle,
-                            l10n.settingsAllowMessagesSubtitle,
-                            allowMessages,
-                            (value) => unawaited(
-                              changePreference(
-                                apply: () => allowMessages = value,
-                                rollback: () => allowMessages = !value,
-                                save: () => profileProvider.updatePreferences(
-                                  allowMessages: value,
-                                  rollbackOnFailure: true,
-                                ),
-                              ),
-                            ),
-                            enabled: !controlsDisabled,
-                            tileKey:
-                                const Key('settings_privacy_allow_messages'),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(dialogContext),
-                    child: Text(
-                      l10n.commonClose,
-                      style: KubusTypography.inter(
-                        color: Theme.of(innerContext).colorScheme.outline,
-                      ),
-                    ),
-                  ),
-                ],
-              );
-            },
-          );
-        },
-      );
-    } finally {
-      profileProvider.removeListener(syncDialogWithProfile);
-      AccountIdentity.removeListener(syncDialogWithProfile);
-    }
   }
 }

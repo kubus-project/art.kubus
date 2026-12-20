@@ -1572,6 +1572,21 @@ enum KubusGlyph {
   /// Squares per side: 12, or 24 for the few drawings that use half steps.
   int get cells => art.indexOf('\n');
 
+  /// The first and last column and row that hold a square.
+  ({int left, int top, int right, int bottom}) get ink {
+    var left = cells, top = cells, right = -1, bottom = -1;
+    for (var row = 0; row < cells; row++) {
+      for (var column = 0; column < cells; column++) {
+        if (!isSquare(column, row)) continue;
+        if (column < left) left = column;
+        if (column > right) right = column;
+        if (row < top) top = row;
+        bottom = row;
+      }
+    }
+    return (left: left, top: top, right: right, bottom: bottom);
+  }
+
   /// Whether the cell at [column], [row] is a square.
   bool isSquare(int column, int row) =>
       art.codeUnitAt(row * (cells + 1) + column) == 0x23;

@@ -625,7 +625,7 @@ void main() {
             find.byType(phone ? SettingsScreen : DesktopSettingsScreen)))!;
         final target = phone
             ? key('settings_tile_account_management')
-            : find.text(l.permissionsNotificationsTitle).first;
+            : key('desktop_settings_sidebar_item_2');
         await t.ensureVisible(target);
         await t.tap(target);
         await advance(t);
@@ -656,10 +656,11 @@ void main() {
             lang: lang);
         final l = AppLocalizations.of(t.element(find
             .byType(width == 390 ? SettingsScreen : DesktopSettingsScreen)))!;
-        if (width == 1024) {
-          await t.tap(find.byType(PopupMenuButton<int>).first);
-          await advance(t);
-        }
+        final data =
+            key(width == 390 ? 'settings_row_data' : 'settings_category_data');
+        await t.ensureVisible(data);
+        await t.tap(data);
+        await advance(t);
         final brand = find.byWidgetPredicate((w) =>
             w is KubusFamilyBrandText && w.data == l.availabilityNodeNavTitle);
         if (width == 390) {
@@ -780,11 +781,19 @@ void main() {
           await showSurface(t, const DesktopSettingsScreen(), lang: lang);
       final l =
           AppLocalizations.of(t.element(find.byType(DesktopSettingsScreen)))!;
-      final about = find.text(l.settingsAboutSectionTitle).first;
+      final about = key('settings_category_about');
       await t.ensureVisible(about);
       await t.tap(about);
       await advance(t);
-      expect(find.text(l.desktopSettingsFeaturesSectionTitle), findsOneWidget);
+      final features = key('settings_row_features');
+      await t.ensureVisible(features);
+      await t.tap(features);
+      await advance(t);
+      expect(
+          find.descendant(
+              of: key('settings_heading'),
+              matching: find.text(l.desktopSettingsFeaturesSectionTitle)),
+          findsOneWidget);
       check('About $lang');
       expect(find.text(l.desktopSettingsFeatureWeb3IntegrationTitle),
           AppConfig.enableWeb3 ? findsOneWidget : findsNothing);

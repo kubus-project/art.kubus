@@ -21,8 +21,8 @@ import 'package:art_kubus/screens/desktop/community/desktop_profile_edit_screen.
     as desktop_profile_edit;
 import 'package:art_kubus/screens/desktop/desktop_settings_screen.dart';
 import 'package:art_kubus/screens/settings_screen.dart';
-import 'package:art_kubus/widgets/detail/shared_settings_widgets.dart';
-import 'package:art_kubus/widgets/glass_components.dart';
+import '../support/settings_navigation.dart';
+import '../support/qa_font_loader.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/solana_wallet_service.dart';
@@ -102,7 +102,11 @@ class _PrivacyProfileApi implements ProfileBackendApi {
         'username': 'tester',
         'display_name': 'Tester',
         'bio': '',
-        'preferences': <String, dynamic>{'privacy': profilePrivacy},
+        'preferences': <String, dynamic>{
+          'privacy': profilePrivacy,
+          'showActivityStatus': true,
+          'shareLastVisitedLocation': true
+        },
       },
     };
   }
@@ -232,6 +236,7 @@ List<String> _settledAccounts(SharedPreferences prefs) =>
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(QaFontLoader.ensureLoaded);
 
   testWidgets(
     'Mobile privacy toggles persist via ProfileProvider and reflect in Edit Profile',
@@ -260,6 +265,8 @@ void main() {
       AccountSessionFixture.start(accountId: 'privacy-settings-profile');
       addTearDown(AccountSessionFixture.end);
       profileProvider.setCurrentUser(_signedInProfile(privacy: 'friends'));
+      api.profilePrivacy = 'friends';
+      await profileProvider.loadAuthenticatedProfile();
 
       final solana = SolanaWalletService();
       final web3Provider = Web3Provider(solanaWalletService: solana);
@@ -297,7 +304,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       expect(
         tester
-            .widget<Switch>(
+            .widget<SettingsCheck>(
               find.byKey(const Key('settings_privacy_private_profile')),
             )
             .value,
@@ -313,7 +320,7 @@ void main() {
       expect(profileProvider.preferences.privacy, 'public');
       expect(
         tester
-            .widget<Switch>(
+            .widget<SettingsCheck>(
               find.byKey(const Key('settings_privacy_private_profile')),
             )
             .value,
@@ -328,7 +335,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 300));
 
-      final shareTile = tester.widget<Switch>(
+      final shareTile = tester.widget<SettingsCheck>(
         find.byKey(const Key('settings_privacy_share_last_visited_location')),
       );
       expect(shareTile.value, false);
@@ -343,7 +350,7 @@ void main() {
       );
       expect(find.text('Save'), findsNothing);
       expect(find.text('Cancel'), findsNothing);
-      expect(find.text('Close'), findsOneWidget);
+      expect(find.byKey(const Key('page_back')), findsOneWidget);
       expect(find.text('Setting updated.'), findsOneWidget);
       await tester.pump(const Duration(seconds: 5));
 
@@ -358,7 +365,7 @@ void main() {
       expect(profileProvider.preferences.privacy, 'public');
       expect(
         tester
-            .widget<Switch>(
+            .widget<SettingsCheck>(
               find.byKey(const Key('settings_privacy_private_profile')),
             )
             .value,
@@ -373,7 +380,7 @@ void main() {
       final l10n = AppLocalizations.of(
         tester.element(find.byType(SettingsScreen)),
       )!;
-      await tester.tap(find.text(l10n.commonClose));
+      await tester.tap(find.byKey(const Key('page_back')));
       await tester.pump(const Duration(milliseconds: 300));
       final accountManagement = find.byKey(
         const Key('settings_tile_account_management'),
@@ -383,12 +390,12 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Save'), findsNothing);
       expect(find.text('Cancel'), findsNothing);
-      expect(find.text(l10n.commonClose), findsOneWidget);
+      expect(find.byKey(const Key('page_back')), findsOneWidget);
 
       api.failNextUpdate = true;
       final artNotificationRow = find.ancestor(
         of: find.text(l10n.settingsInAppNotificationsArtTitle),
-        matching: find.byType(SharedSettingsToggleRow),
+        matching: find.byType(SettingsCheck),
       );
       final dialogScrollable = find
           .ancestor(
@@ -403,7 +410,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 100));
       await tester.tap(
-        find.descendant(of: artNotificationRow, matching: find.byType(Switch)),
+        artNotificationRow,
       );
       await tester.pump(const Duration(milliseconds: 300));
       expect(
@@ -418,11 +425,8 @@ void main() {
       );
       expect(
         tester
-            .widget<Switch>(
-              find.descendant(
-                of: artNotificationRow,
-                matching: find.byType(Switch),
-              ),
+            .widget<SettingsCheck>(
+              artNotificationRow,
             )
             .value,
         isTrue,
@@ -431,13 +435,15 @@ void main() {
         find.text(l10n.settingsPreferenceUpdateFailedToast),
         findsOneWidget,
       );
+      await tester.ensureVisible(find.byKey(const Key('page_back')));
+      await tester.pump();
       await tester.tap(
-        find.byKey(const Key('settings_account_management_close')),
+        find.byKey(const Key('page_back')),
       );
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pump(const Duration(milliseconds: 300));
       expect(
-        find.byKey(const Key('settings_account_management_dialog')),
+        find.byKey(const Key('settings_detail_notifications')),
         findsNothing,
       );
 
@@ -499,6 +505,8 @@ void main() {
       AccountSessionFixture.start(accountId: 'privacy-settings-profile');
       addTearDown(AccountSessionFixture.end);
       profileProvider.setCurrentUser(_signedInProfile(privacy: 'friends'));
+      api.profilePrivacy = 'friends';
+      await profileProvider.loadAuthenticatedProfile();
 
       final solana = SolanaWalletService();
       final web3Provider = Web3Provider(solanaWalletService: solana);
@@ -536,7 +544,7 @@ void main() {
       await tester.pump();
       expect(
         tester
-            .widget<Switch>(
+            .widget<SettingsCheck>(
               find.byKey(const Key('desktop_settings_privacy_private_profile')),
             )
             .value,
@@ -701,7 +709,7 @@ void main() {
             reason: 'the server write succeeded');
         expect(
           tester
-              .widget<Switch>(
+              .widget<SettingsCheck>(
                 find.byKey(
                   Key(mobile
                       ? 'settings_privacy_private_profile'
@@ -757,7 +765,7 @@ void main() {
               ? 'settings_privacy_private_profile'
               : 'desktop_settings_privacy_private_profile'),
         );
-        final onChanged = tester.widget<Switch>(switchFinder).onChanged!;
+        final onChanged = tester.widget<SettingsCheck>(switchFinder).onChanged!;
         onChanged(true);
         onChanged(false);
         for (var i = 0; i < 6 && api.updates.isEmpty; i++) {
@@ -893,6 +901,61 @@ void main() {
         expect(
             find.text(l10n.settingsLegacyPrivateProfileNotice), findsNothing);
         expect(_settledAccounts(prefs), <String>['privacy-settings-profile']);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  for (final mobile in <bool>[true, false]) {
+    testWidgets(
+      '${mobile ? 'phone' : 'desktop'} offers Retry when the account is private '
+      'but the answer was not stored',
+      (tester) async {
+        await pumpSettingsHome(
+          tester,
+          mobile ? const SettingsScreen() : const DesktopSettingsScreen(),
+          mobile ? const Size(1200, 900) : const Size(1600, 1200),
+          initialPreferences: <String, Object>{'profileVisibility': 'friends'},
+        );
+        await tester.pump(const Duration(seconds: 1));
+        final tile = find.byKey(Key(mobile
+            ? 'settings_tile_privacy_settings'
+            : 'desktop_settings_sidebar_item_4'));
+        await tester.ensureVisible(tile);
+        await tester.tap(tile);
+        await tester.pump(const Duration(milliseconds: 300));
+        final l10n = AppLocalizations.of(
+          tester.element(find.byType(SettingsScreen)),
+        )!;
+        final store = _RefusingAnswerStore(throws: false);
+        SharedPreferencesStorePlatform.instance = store;
+        final prefs = await SharedPreferences.getInstance();
+        final makePrivate =
+            find.text(l10n.settingsLegacyPrivateProfileMakePrivateButton);
+        await tester.ensureVisible(makePrivate);
+        await tester.tap(makePrivate);
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pump(const Duration(milliseconds: 400));
+
+        final provider = Provider.of<ProfileProvider>(
+          tester.element(find.byType(SettingsScreen)),
+          listen: false,
+        );
+        expect(provider.confirmedPrivateProfile, isTrue);
+        expect(_settledAccounts(prefs), isEmpty);
+        expect(find.text(l10n.settingsPreferenceUpdateFailedToast),
+            findsOneWidget);
+
+        store.refuses = false;
+        final retry = find.text(l10n.commonRetry);
+        await tester.ensureVisible(retry);
+        await tester.tap(retry);
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(_settledAccounts(prefs), <String>['privacy-settings-profile']);
+        expect(
+            find.text(l10n.settingsPreferenceUpdateFailedToast), findsNothing);
+        expect(find.text(l10n.commonRetry), findsNothing);
         expect(tester.takeException(), isNull);
       },
     );
@@ -1097,7 +1160,7 @@ void main() {
                 ? 'settings_privacy_private_profile'
                 : 'desktop_settings_privacy_private_profile'),
           );
-          expect(tester.widget<Switch>(toggle).onChanged, isNull);
+          expect(tester.widget<SettingsCheck>(toggle).onChanged, isNull);
           expect(
             find.byWidgetPredicate(
               (widget) => widget.runtimeType.toString() == 'InlineLoading',
@@ -1113,7 +1176,7 @@ void main() {
           }
           await tester.pump(const Duration(milliseconds: 300));
           expect(provider.isLoading, isFalse);
-          expect(tester.widget<Switch>(toggle).onChanged, isNotNull);
+          expect(tester.widget<SettingsCheck>(toggle).onChanged, isNotNull);
           expect(tester.takeException(), isNull);
         },
       );
@@ -1223,12 +1286,11 @@ void main() {
           expect(provider.preferences.isPrivate, isFalse);
           expect(_settledAccounts(prefs), isEmpty);
           expect(
-            tester
-                .widget<SharedSettingsDestinationTile>(
-                  find.byKey(const Key('settings_tile_privacy_settings')),
-                )
-                .subtitle,
-            l10n.settingsLegacyPrivateProfileRowSubtitle,
+            find.descendant(
+                of: find.byKey(const Key('settings_tile_privacy_settings')),
+                matching:
+                    find.text(l10n.settingsLegacyPrivateProfileRowSubtitle)),
+            findsOneWidget,
             reason:
                 'the root privacy row only mentions the loaded public account',
           );
@@ -1351,7 +1413,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       final l10n = AppLocalizations.of(tester.element(screen))!;
-      final privacyDialog = find.byType(KubusAlertDialog);
+      final privacyDialog = find.byKey(const Key('settings_detail_privacy'));
       expect(privacyDialog, findsOneWidget);
       final gate = Completer<void>();
       api.nextUpdateGate = gate;
@@ -1416,7 +1478,7 @@ void main() {
         if (mobile) {
           await tester.tap(toggle);
         } else {
-          tester.widget<Switch>(toggle).onChanged!(true);
+          tester.widget<SettingsCheck>(toggle).onChanged!(true);
         }
         await tester.pump();
         expect(api.updates, hasLength(1));
@@ -1427,7 +1489,8 @@ void main() {
 
         expect(find.text(l10n.settingsPreferenceUpdatedToast), findsOneWidget);
         if (mobile) {
-          expect(find.byType(KubusAlertDialog), findsOneWidget);
+          expect(
+              find.byKey(const Key('settings_detail_privacy')), findsOneWidget);
         }
         expect(tester.takeException(), isNull);
       },
@@ -1464,7 +1527,7 @@ void main() {
 
           final artRow = find.ancestor(
             of: find.text(l10n.settingsInAppNotificationsArtTitle),
-            matching: find.byType(SharedSettingsToggleRow),
+            matching: find.byType(SettingsCheck),
           );
           if (mobile) {
             final dialogScrollable = find
@@ -1479,8 +1542,8 @@ void main() {
           final gate = Completer<void>();
           api.nextUpdateGate = gate;
           tester
-              .widget<Switch>(
-                find.descendant(of: artRow, matching: find.byType(Switch)),
+              .widget<SettingsCheck>(
+                artRow,
               )
               .onChanged!(false);
           await tester.pump();
@@ -1526,7 +1589,7 @@ void main() {
           );
           if (mobile) {
             expect(
-              find.byKey(const Key('settings_account_management_dialog')),
+              find.byKey(const Key('settings_detail_notifications')),
               findsOneWidget,
             );
           } else {
@@ -1566,7 +1629,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 300));
         final artRow = find.ancestor(
           of: find.text(l10n.settingsInAppNotificationsArtTitle),
-          matching: find.byType(SharedSettingsToggleRow),
+          matching: find.byType(SettingsCheck),
         );
         if (mobile) {
           final dialogScrollable = find
@@ -1581,8 +1644,8 @@ void main() {
         final gate = Completer<void>();
         api.nextUpdateGate = gate;
         tester
-            .widget<Switch>(
-              find.descendant(of: artRow, matching: find.byType(Switch)),
+            .widget<SettingsCheck>(
+              artRow,
             )
             .onChanged!(false);
         await tester.pump();
@@ -1620,7 +1683,7 @@ void main() {
       final l10n = AppLocalizations.of(tester.element(screen))!;
       final artRow = find.ancestor(
         of: find.text(l10n.settingsInAppNotificationsArtTitle),
-        matching: find.byType(SharedSettingsToggleRow),
+        matching: find.byType(SettingsCheck),
       );
       final dialogScrollable =
           find.ancestor(of: artRow, matching: find.byType(Scrollable)).first;
@@ -1632,7 +1695,7 @@ void main() {
       final gate = Completer<void>();
       api.nextUpdateGate = gate;
       await tester.tap(
-        find.descendant(of: artRow, matching: find.byType(Switch)),
+        artRow,
       );
       await tester.pump();
       expect(api.updates, hasLength(1));
@@ -1647,7 +1710,7 @@ void main() {
       );
       await tester.pump();
       expect(
-        find.byKey(const Key('settings_account_management_dialog')),
+        find.byKey(const Key('settings_detail_notifications')),
         findsNothing,
       );
 
@@ -1691,13 +1754,13 @@ void main() {
         } else {
           final row = find.ancestor(
             of: find.text(l10n.settingsInAppNotificationsArtTitle),
-            matching: find.byType(SharedSettingsToggleRow),
+            matching: find.byType(SettingsCheck),
           );
-          toggle = find.descendant(of: row, matching: find.byType(Switch));
+          toggle = row;
         }
         final gate = Completer<void>();
         api.nextUpdateGate = gate;
-        final control = tester.widget<Switch>(toggle);
+        final control = tester.widget<SettingsCheck>(toggle);
         control.onChanged!(section == 'privacy' ? true : false);
         await tester.pump();
         expect(api.updates, hasLength(1));
@@ -1714,9 +1777,10 @@ void main() {
         provider.setCurrentUser(
           _signedInProfile(accountId: 'privacy-settings-next-account'),
         );
+        await provider.loadAuthenticatedProfile();
         await tester.pump();
         expect(
-          tester.widget<Switch>(toggle).onChanged,
+          tester.widget<SettingsCheck>(toggle).onChanged,
           isNotNull,
           reason: 'the next account does not wait for the earlier one\'s save',
         );
@@ -1752,6 +1816,13 @@ void main() {
     await tester.pump();
     await tester.tap(tile.first);
     await tester.pump(const Duration(milliseconds: 300));
+    if (find
+        .byKey(const Key('settings_category_about'))
+        .evaluate()
+        .isNotEmpty) {
+      await tester.tap(find.text('Continue'));
+      await tester.pump(const Duration(milliseconds: 300));
+    }
     // TextButton.icon builds a TextButton subclass, so match by `is`.
     final action = find.ancestor(
       of: find.text(actionLabel),
@@ -1771,6 +1842,7 @@ void main() {
       const SettingsScreen(),
       const Size(1200, 900),
     );
+    await openSetting(tester, 'settings_row_about');
     await openDialogAndFollowLink(
       tester,
       tileTitle: 'Terms of service',
@@ -1871,14 +1943,8 @@ void main() {
         List<bool> usable() => [
               for (final title in titles)
                 tester
-                        .widget<Switch>(
-                          find.descendant(
-                            of: find.ancestor(
-                              of: find.text(title),
-                              matching: find.byType(SharedSettingsToggleRow),
-                            ),
-                            matching: find.byType(Switch),
-                          ),
+                        .widget<SettingsCheck>(
+                          settingsCheck(title),
                         )
                         .onChanged !=
                     null,
@@ -1911,11 +1977,20 @@ void main() {
         await tester.ensureVisible(tile);
         await tester.tap(tile);
         await tester.pump(const Duration(milliseconds: 300));
-        expect(find.byType(KubusAlertDialog), findsOneWidget);
+        expect(
+            find.byKey(Key(dialog == 'privacy_settings'
+                ? 'settings_detail_privacy'
+                : 'settings_detail_notifications')),
+            findsOneWidget);
 
         final store = await startNextAccountSignIn(tester);
         await tester.pump(const Duration(milliseconds: 300));
-        final closed = find.byType(KubusAlertDialog).evaluate().isEmpty;
+        final closed = find
+            .byKey(Key(dialog == 'privacy_settings'
+                ? 'settings_detail_privacy'
+                : 'settings_detail_notifications'))
+            .evaluate()
+            .isEmpty;
 
         store.release.complete();
         await tester.pump(const Duration(seconds: 4));
@@ -1937,21 +2012,29 @@ void main() {
           initialPreferences: <String, Object>{'profileVisibility': 'friends'},
         );
         var opened = 0;
-        for (var index = 0; index <= 10; index++) {
-          final item = find.byKey(
-            ValueKey<String>('desktop_settings_sidebar_item_$index'),
-          );
-          if (item.evaluate().isEmpty) continue;
-          await tester.ensureVisible(item.first);
-          await tester.pump();
-          await tester.tap(item.first);
-          await tester.pump(const Duration(milliseconds: 300));
-          expect(
-            tester.takeException(),
-            isNull,
-            reason: 'Settings page $index at $height px',
-          );
-          opened++;
+        for (final index in ['you', 'looks', 'data', 'about', 'exit']) {
+          await openSetting(tester, 'settings_category_$index');
+          final keys = tester
+              .widgetList<Semantics>(find.byType(Semantics))
+              .map((w) => w.key)
+              .whereType<ValueKey<String>>()
+              .where((k) =>
+                  k.value.startsWith('settings_row_') ||
+                  k.value.startsWith('desktop_settings_sidebar_item_'))
+              .toList();
+          for (final key in keys) {
+            final item = find.byKey(key);
+            await tester.ensureVisible(item.first);
+            await tester.pump();
+            await tester.tap(item.first);
+            await tester.pump(const Duration(milliseconds: 300));
+            expect(
+              tester.takeException(),
+              isNull,
+              reason: 'Settings page $index at $height px',
+            );
+            opened++;
+          }
         }
         expect(opened, greaterThanOrEqualTo(8));
       },
@@ -1967,7 +2050,7 @@ void main() {
       const Size(1600, 1200),
     );
     await tester.tap(
-      find.byKey(const ValueKey('desktop_settings_sidebar_item_8')).first,
+      find.byKey(const ValueKey('settings_category_about')).first,
     );
     await tester.pump(const Duration(milliseconds: 300));
     await openDialogAndFollowLink(
@@ -1985,6 +2068,70 @@ void main() {
       expectedUrl: 'https://art.kubus.site/privacy-policy.html',
     );
   });
+  for (final desktop in [false, true]) {
+    for (final privacy in [false, true]) {
+      testWidgets(
+          'Each profile switch rejects, rolls back and retries desktop=$desktop privacy=$privacy',
+          (t) async {
+        final api = _PrivacyProfileApi();
+        await pumpSettingsHome(
+            t,
+            desktop ? const DesktopSettingsScreen() : const SettingsScreen(),
+            desktop ? const Size(1440, 900) : const Size(390, 844),
+            profileApi: api);
+        await t.pump(const Duration(seconds: 1));
+        await openSetting(
+            t,
+            desktop
+                ? 'desktop_settings_sidebar_item_${privacy ? 4 : 2}'
+                : privacy
+                    ? 'settings_tile_privacy_settings'
+                    : 'settings_tile_account_management');
+        final l = AppLocalizations.of(t.element(find.byType(SettingsScreen)))!;
+        final prefix = privacy
+            ? '${desktop ? "desktop_" : ""}settings_privacy_'
+            : 'settings_switch_app_';
+        final names = t
+            .widgetList<SettingsCheck>(find.byType(SettingsCheck))
+            .map((w) => w.key)
+            .whereType<ValueKey<String>>()
+            .map((k) => k.value)
+            .where((k) => k.startsWith(prefix))
+            .toList();
+        expect(names.length, greaterThanOrEqualTo(privacy ? 5 : 7));
+        // Change dependent controls before their master.
+        for (final key in names.reversed) {
+          final control = find.byKey(Key(key));
+          SettingsCheck read() => t.widget<SettingsCheck>(control);
+          final old = read().value!;
+          final gate = Completer<void>();
+          api.nextUpdateGate = gate;
+          api.failNextUpdate = true;
+          final count = api.updates.length;
+          read().onChanged!(!old);
+          await t.pump();
+          expect(read().onChanged, isNull, reason: key);
+          expect(find.text(l.settingsPreferenceSaving), findsOneWidget);
+          gate.complete();
+          await t.pump(const Duration(milliseconds: 300));
+          expect(read().value, old, reason: key);
+          expect(
+              find.text(l.settingsPreferenceUpdateFailedToast), findsOneWidget);
+          final retry = find.text(l.commonRetry);
+          await t.ensureVisible(retry);
+          await t.pump();
+          await t.tap(retry);
+          await t.pump(const Duration(milliseconds: 300));
+          expect(api.updates.length, count + 2, reason: key);
+          expect(read().value, !old, reason: key);
+          expect(
+              find.text(l.settingsPreferenceUpdateFailedToast), findsNothing);
+          await t.pump(const Duration(seconds: 6));
+          await t.pump(const Duration(seconds: 1));
+        }
+      });
+    }
+  }
 }
 
 class _RecordingUrlLauncher extends UrlLauncherPlatform {

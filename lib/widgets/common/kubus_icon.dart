@@ -75,7 +75,7 @@ class KubusIcon extends StatelessWidget {
   }
 }
 
-/// Paints a [KubusGlyph] over the whole canvas.
+/// Paints a [KubusGlyph], its squares centred on the canvas.
 class KubusGlyphPainter extends CustomPainter {
   const KubusGlyphPainter({
     required this.glyph,
@@ -95,6 +95,22 @@ class KubusGlyphPainter extends CustomPainter {
     final exact = index * side / glyph.cells;
     final ratio = pixelRatio;
     return ratio == null ? exact : (exact * ratio).round() / ratio;
+  }
+
+  /// How far the drawing moves so that its squares, not its grid, are centred.
+  /// Most drawings stand at the top of the grid with empty rows under them.
+  Offset inkShift(Size size) {
+    final ink = glyph.ink;
+    double shift(int first, int last, double side) {
+      final exact = (side - edge(first, side) - edge(last + 1, side)) / 2;
+      final ratio = pixelRatio;
+      return ratio == null ? exact : (exact * ratio).round() / ratio;
+    }
+
+    return Offset(
+      shift(ink.left, ink.right, size.width),
+      shift(ink.top, ink.bottom, size.height),
+    );
   }
 
   @override
@@ -117,7 +133,7 @@ class KubusGlyphPainter extends CustomPainter {
       }
     }
     canvas.drawPath(
-      path,
+      path.shift(inkShift(size)),
       Paint()
         ..color = color
         ..isAntiAlias = pixelRatio == null,
