@@ -32,6 +32,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../support/product_surface_harness.dart';
 import '../support/product_v5_qa_fixtures.dart';
 import '../support/qa_font_loader.dart';
+import '../support/qa_platform_provider.dart';
 
 /// Tile-system visual matrix (0.8.0 visual hardening): every destination
 /// surface that moved onto the shared action tile, plus the hover evidence.
@@ -512,7 +513,7 @@ void main() {
 const Size _mobile = Size(390, 844);
 
 SingleChildWidget _platform() => ChangeNotifierProvider<PlatformProvider>.value(
-      value: PlatformProvider(),
+      value: qaPlatformProvider(),
     );
 
 class _HoverTarget {

@@ -21,6 +21,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../support/account_session_fixture.dart';
+import '../support/qa_platform_provider.dart';
 
 UserProfile _signedInProfile() => UserProfile(
       id: 'notification-settings-profile',
@@ -124,7 +125,7 @@ void main() {
       solanaWalletService: solana,
       deferInit: true,
     );
-    final platformProvider = PlatformProvider();
+    final platformProvider = qaPlatformProvider();
     final notificationProvider = NotificationProvider();
     final navigationProvider = NavigationProvider();
     final localeProvider = LocaleProvider();
@@ -185,7 +186,7 @@ void main() {
       solanaWalletService: solana,
       deferInit: true,
     );
-    final platformProvider = PlatformProvider();
+    final platformProvider = qaPlatformProvider();
     final notificationProvider = NotificationProvider();
     final navigationProvider = NavigationProvider();
     final localeProvider = LocaleProvider();
