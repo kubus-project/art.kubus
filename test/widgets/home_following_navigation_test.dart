@@ -672,8 +672,11 @@ void main() {
     });
   }
 
-  testWidgets('phone Following loads on sign-in and account change',
-      (tester) async {
+  Future<({String accountA, String accountB, String tokenA, String tokenB})>
+      pumpFollowingAccountFixture(
+    WidgetTester tester, {
+    bool initiallySignedInAsA = false,
+  }) async {
     const accountA = 'account-following-a';
     const accountB = 'account-following-b';
     final tokenA = AccountSessionFixture.jwt(accountId: accountA);
@@ -707,40 +710,121 @@ void main() {
     }));
 
     AccountSessionFixture.end();
+    api.setAuthTokenForTesting(initiallySignedInAsA ? tokenA : null);
     provider = HomeFollowingProvider(api: api)..initialize();
     await tester.pumpWidget(providers(
       HomeFollowingListScreen(onOpenCommunity: () {}),
       desktop: false,
       phoneScroll: false,
     ));
+    return (
+      accountA: accountA,
+      accountB: accountB,
+      tokenA: tokenA,
+      tokenB: tokenB,
+    );
+  }
+
+  testWidgets('phone Following loads on sign-in and account change',
+      (tester) async {
+    final accounts = await pumpFollowingAccountFixture(tester);
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(HomeFollowingListScreen)),
+    )!;
+    expect(find.text(l10n.homeFollowGuest), findsOneWidget);
 
     final accountAReady = _waitForFollowingPost(
       tester,
       provider,
-      postId: 'post-$accountA',
-      accountId: accountA,
+      postId: 'post-${accounts.accountA}',
+      accountId: accounts.accountA,
     );
-    api.setAuthTokenForTesting(tokenA);
+    api.setAuthTokenForTesting(accounts.tokenA);
     AccountIdentity.notifyListenersChanged();
     await tester.pump();
     await accountAReady;
     await tester.pumpAndSettle();
-    expect(find.text('Following post for $accountA'), findsOneWidget);
+    expect(
+      find.text('Following post for ${accounts.accountA}'),
+      findsOneWidget,
+    );
+    expect(find.text(l10n.homeFollowGuest), findsNothing);
 
     final accountBReady = _waitForFollowingPost(
       tester,
       provider,
-      postId: 'post-$accountB',
-      accountId: accountB,
+      postId: 'post-${accounts.accountB}',
+      accountId: accounts.accountB,
     );
-    api.setAuthTokenForTesting(tokenB);
+    api.setAuthTokenForTesting(accounts.tokenB);
     AccountIdentity.notifyListenersChanged();
     await tester.pump();
     await accountBReady;
     await tester.pumpAndSettle();
 
-    expect(find.text('Following post for $accountB'), findsOneWidget);
-    expect(find.text('Following post for $accountA'), findsNothing);
+    expect(
+      find.text('Following post for ${accounts.accountB}'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Following post for ${accounts.accountA}'),
+      findsNothing,
+    );
+  });
+
+  testWidgets('phone Following clears on sign-out before another account',
+      (tester) async {
+    final accounts = await pumpFollowingAccountFixture(
+      tester,
+      initiallySignedInAsA: true,
+    );
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(HomeFollowingListScreen)),
+    )!;
+    await _waitForFollowingPost(
+      tester,
+      provider,
+      postId: 'post-${accounts.accountA}',
+      accountId: accounts.accountA,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Following post for ${accounts.accountA}'),
+      findsOneWidget,
+    );
+    expect(find.text(l10n.homeFollowGuest), findsNothing);
+
+    api.setAuthTokenForTesting(null);
+    AccountIdentity.notifyListenersChanged();
+    await tester.pumpAndSettle();
+
+    expect(find.text(l10n.homeFollowGuest), findsOneWidget);
+    expect(
+      find.text('Following post for ${accounts.accountA}'),
+      findsNothing,
+    );
+
+    final accountBReady = _waitForFollowingPost(
+      tester,
+      provider,
+      postId: 'post-${accounts.accountB}',
+      accountId: accounts.accountB,
+    );
+    api.setAuthTokenForTesting(accounts.tokenB);
+    AccountIdentity.notifyListenersChanged();
+    await tester.pump();
+    await accountBReady;
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Following post for ${accounts.accountB}'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Following post for ${accounts.accountA}'),
+      findsNothing,
+    );
+    expect(find.text(l10n.homeFollowGuest), findsNothing);
   });
 
   testWidgets('phone leaves an unrelated dialog above Following in place',
