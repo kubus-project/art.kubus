@@ -29,6 +29,7 @@ class KubusIslandSideTooltipHostState extends State<KubusIslandSideTooltipHost>
   late final CurvedAnimation _opacity;
   Timer? _hoverTimer;
   Timer? _exitTimer;
+  Duration _exitDuration = const Duration(milliseconds: 100);
   Object? _pendingHoverOwner;
   Object? _focusedOwner;
   Object? _hoveredOwner;
@@ -185,17 +186,21 @@ class KubusIslandSideTooltipHostState extends State<KubusIslandSideTooltipHost>
     required Duration exitDuration,
   }) {
     _ignorePointerUntilMove = false;
+    _exitDuration = exitDuration;
     if (_pendingHoverOwner == identity) _cancelHoverTimer();
-    if (_hoveredOwner != identity) return;
-    _exitTimer?.cancel();
-    _exitTimer = Timer(exitDuration, () {
+    // The pointer is gone at once; only the name on screen outlasts it. A
+    // cancelled timer can then never leave a cell recorded as hovered.
+    if (_hoveredOwner == identity) _hoveredOwner = null;
+    _releaseHoveredName();
+  }
+
+  /// Takes down, after the exit delay, a name that hover showed and that no
+  /// cell under the pointer, or about to show its own, holds any more.
+  void _releaseHoveredName() {
+    if (_exitTimer != null || !_hoveredNameIsUnheld) return;
+    _exitTimer = Timer(_exitDuration, () {
       _exitTimer = null;
-      if (!mounted || _hoveredOwner != identity) return;
-      _hoveredOwner = null;
-      if (_visibleOwner != identity ||
-          _visibleTrigger != _SideTooltipTrigger.hover) {
-        return;
-      }
+      if (!mounted || !_hoveredNameIsUnheld) return;
       final fallback = _focusedOwner;
       if (fallback != null && _cells.containsKey(fallback)) {
         _show(fallback, _SideTooltipTrigger.focus);
@@ -204,6 +209,11 @@ class KubusIslandSideTooltipHostState extends State<KubusIslandSideTooltipHost>
       }
     });
   }
+
+  bool get _hoveredNameIsUnheld =>
+      _visibleTrigger == _SideTooltipTrigger.hover &&
+      _hoveredOwner == null &&
+      _pendingHoverOwner == null;
 
   @override
   void focusShown({
@@ -283,7 +293,10 @@ class KubusIslandSideTooltipHostState extends State<KubusIslandSideTooltipHost>
     if (_pendingHoverOwner == identity) _cancelHoverTimer();
     if (_focusedOwner == identity) _focusedOwner = null;
     if (_hoveredOwner == identity) _hoveredOwner = null;
-    if (_visibleOwner != identity) return;
+    if (_visibleOwner != identity) {
+      _releaseHoveredName();
+      return;
+    }
 
     final fallback = _focusedOwner ?? _hoveredOwner;
     if (fallback != null && _cells.containsKey(fallback)) {

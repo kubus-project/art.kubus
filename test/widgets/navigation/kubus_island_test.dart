@@ -1620,6 +1620,102 @@ void main() {
       await mouse.removePointer();
     }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
+    for (final (route, wait) in const [
+      ('keyboard focus comes and goes', Duration.zero),
+      ('keyboard focus goes', Duration.zero),
+      ('the next cell is only brushed', Duration(milliseconds: 300)),
+      ('the next cell is removed', Duration(milliseconds: 300)),
+    ]) {
+      testWidgets('a name the pointer has left never stays when $route',
+          (tester) async {
+        final focusB = FocusNode(debugLabel: 'side tooltip B');
+        addTearDown(focusB.dispose);
+        FocusManager.instance.highlightStrategy =
+            FocusHighlightStrategy.alwaysTraditional;
+        addTearDown(() => FocusManager.instance.highlightStrategy =
+            FocusHighlightStrategy.automatic);
+        var keepB = true;
+        late StateSetter rebuild;
+        await pumpWithIsland(
+          tester,
+          Builder(
+            builder: (context) => TooltipTheme(
+              data: TooltipTheme.of(context).copyWith(
+                waitDuration: wait,
+                exitDuration: const Duration(milliseconds: 100),
+              ),
+              child: StatefulBuilder(
+                builder: (context, setState) {
+                  rebuild = setState;
+                  return KubusIslandSideTooltipHost(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        sideTooltipCell('A'),
+                        if (keepB) sideTooltipCell('B', focusNode: focusB),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+          size: const Size(400, 300),
+        );
+        final host = tester.state<KubusIslandSideTooltipHostState>(
+          find.byType(KubusIslandSideTooltipHost),
+        );
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        addTearDown(mouse.removePointer);
+        await mouse.addPointer(location: const Offset(390, 290));
+        final a = tester.getCenter(find.byKey(const ValueKey('side-cell-A')));
+        final b = tester.getCenter(find.byKey(const ValueKey('side-cell-B')));
+        await mouse.moveTo(a);
+        await tester.pump(wait);
+        await tester.pump();
+        expect(find.text('A'), findsOneWidget);
+
+        switch (route) {
+          case 'keyboard focus comes and goes':
+            await mouse.moveTo(const Offset(390, 290));
+            await tester.pump(const Duration(milliseconds: 20));
+            focusB.requestFocus();
+            await tester.pump();
+            await tester.pump();
+            expect(find.text('B'), findsOneWidget);
+            await tester.pump(const Duration(milliseconds: 200));
+            focusB.unfocus();
+          case 'keyboard focus goes':
+            focusB.requestFocus();
+            await tester.pump();
+            await tester.pump();
+            expect(find.text('B'), findsOneWidget);
+            await mouse.moveTo(const Offset(390, 290));
+            await tester.pump(const Duration(milliseconds: 20));
+            focusB.unfocus();
+          case 'the next cell is only brushed':
+            await mouse.moveTo(b);
+            await tester.pump(const Duration(milliseconds: 20));
+            expect(host.debugHasPendingHover, isTrue);
+            expect(find.text('A'), findsOneWidget);
+            await mouse.moveTo(const Offset(390, 290));
+          case 'the next cell is removed':
+            await mouse.moveTo(b);
+            await tester.pump(const Duration(milliseconds: 20));
+            expect(host.debugHasPendingHover, isTrue);
+            rebuild(() => keepB = false);
+        }
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 101));
+        await tester.pumpAndSettle();
+        expect(find.text('A'), findsNothing);
+        expect(find.text('B'), findsNothing);
+        expect(host.debugHasOverlayChild, isFalse);
+        expect(host.debugHasExitTimer, isFalse);
+        expect(tester.takeException(), isNull);
+      }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+    }
+
     testWidgets('a right click opens everything', (tester) async {
       var opened = 0;
       await pumpWithIsland(tester, desktop(onOpen: () => opened++), size: size);
