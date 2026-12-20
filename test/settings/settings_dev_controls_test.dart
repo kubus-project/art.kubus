@@ -1,3 +1,4 @@
+import '../support/settings_navigation.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/models/user_profile.dart';
@@ -193,9 +194,13 @@ void main() {
   }
 
   Future<void> openDesktopItem(WidgetTester tester, int index) async {
-    await tester.tap(
-      find.byKey(ValueKey('desktop_settings_sidebar_item_$index')),
-    );
+    await openSetting(
+        tester,
+        switch (index) {
+          7 || 8 => 'settings_category_about',
+          _ => 'settings_category_data'
+        });
+    if (index == 6) await openSetting(tester, 'settings_row_debug');
     await settle(tester);
   }
 
@@ -211,6 +216,7 @@ void main() {
         size: phoneSize,
         devControls: false,
       );
+      await openSetting(tester, 'settings_row_data');
       final l10n = l10nOf(tester);
       expect(
         find.text(l10n.settingsPlatformFeaturesSectionTitle),
@@ -221,7 +227,8 @@ void main() {
       expect(find.text('Crash reporting'), findsNothing);
       expect(find.text(l10n.settingsDataExportTileTitle), findsOneWidget);
       expect(find.text(l10n.moderationScreenTitle), findsOneWidget);
-      expect(find.text(l10n.settingsAboutSectionTitle), findsOneWidget);
+      await openSetting(tester, 'page_back');
+      expect(find.text(l10n.settingsPageAbout), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -236,12 +243,13 @@ void main() {
         size: phoneSize,
         devControls: false,
       );
+      await openSetting(tester, 'settings_row_data');
       final l10n = l10nOf(tester);
 
       expect(AppConfig.allowsDestination('wallet'), isFalse);
       expect(AppConfig.isFeatureEnabled('availabilityNodes'), isTrue);
       expect(
-        find.text(l10n.settingsGroupInfrastructure.toUpperCase()),
+        find.byKey(const Key('settings_row_node')),
         findsOneWidget,
       );
       expect(find.text(l10n.availabilityNodeNavTitle), findsOneWidget);
@@ -269,11 +277,12 @@ void main() {
         size: phoneSize,
         devControls: false,
       );
+      await openSetting(tester, 'settings_row_data');
       final l10n = l10nOf(tester);
 
       expect(AppConfig.allowsDestination('wallet'), isTrue);
       expect(
-        find.text(l10n.settingsGroupInfrastructure.toUpperCase()),
+        find.text(l10n.settingsNetworkDevnetTitle),
         findsOneWidget,
       );
       expect(find.text(l10n.settingsWalletSectionTitle), findsOneWidget);
@@ -299,6 +308,7 @@ void main() {
         size: phoneSize,
         devControls: false,
       );
+      await openSetting(tester, 'settings_row_data');
       final l10n = l10nOf(tester);
 
       expect(AppConfig.allowsDestination('wallet'), isFalse);
@@ -307,18 +317,20 @@ void main() {
         find.text(l10n.settingsGroupInfrastructure.toUpperCase()),
         findsNothing,
       );
-      expect(find.text(l10n.settingsDataAnalyticsSectionTitle), findsOneWidget);
-      expect(find.text(l10n.settingsAboutSectionTitle), findsOneWidget);
-
-      final privacyLastRowBottom =
-          tester.getBottomLeft(find.text(l10n.moderationScreenTitle)).dy;
-      final aboutHeadingTop =
-          tester.getTopLeft(find.text(l10n.settingsAboutSectionTitle)).dy;
-      expect(
-        aboutHeadingTop - privacyLastRowBottom,
-        lessThan(140),
-        reason: 'only the usual section gap remains',
-      );
+      expect(find.text(l10n.settingsAnalyticsTileTitle), findsOneWidget);
+      expect(find.byKey(const Key('settings_row_node')), findsNothing);
+      expect(find.text(l10n.settingsWalletSectionTitle), findsNothing);
+      final tail =
+          tester.getBottomLeft(find.byKey(const Key('settings_body'))).dy -
+              tester
+                  .getBottomLeft(find.byKey(const Key('settings_row_reports')))
+                  .dy;
+      expect(tail, lessThan(140),
+          reason: 'no empty infrastructure band after reports');
+      await openSetting(tester, 'page_back');
+      final gap = tester.getTopLeft(find.text(l10n.settingsPageAbout)).dy -
+          tester.getBottomLeft(find.text(l10n.settingsPageData)).dy;
+      expect(gap, lessThan(140));
       expect(tester.takeException(), isNull);
     },
     skipReason: AppConfig.allowsDestination('wallet') ||
@@ -337,6 +349,7 @@ void main() {
       size: phoneSize,
       devControls: true,
     );
+    await openSetting(tester, 'settings_row_data');
     final l10n = l10nOf(tester);
     expect(
       find.text(l10n.settingsPlatformFeaturesSectionTitle),
@@ -365,12 +378,17 @@ void main() {
         find.byKey(const ValueKey('desktop_settings_sidebar_item_6')),
         findsNothing,
       );
-      for (final index in [1, 2, 3, 4, 5, 7, 8, 9]) {
-        expect(
-          find.byKey(ValueKey('desktop_settings_sidebar_item_$index')),
-          findsOneWidget,
-          reason: 'item $index stays in the list',
-        );
+      for (final key in [
+        'settings_category_looks',
+        'desktop_settings_sidebar_item_2',
+        'desktop_settings_sidebar_item_3',
+        'desktop_settings_sidebar_item_4',
+        'settings_row_achievements',
+        'settings_category_about',
+        'settings_category_data',
+        'settings_category_exit'
+      ]) {
+        expect(find.byKey(Key(key)), findsOneWidget);
       }
       expect(
         find.text(l10n.settingsPlatformFeaturesSectionTitle),
@@ -379,20 +397,28 @@ void main() {
 
       // Items after the removed one still open their own page.
       await openDesktopItem(tester, 7);
-      expect(find.text(l10n.settingsSupportDialogTitle), findsWidgets);
+      expect(find.text(l10n.settingsAboutSupportTileTitle), findsWidgets);
       expect(find.text(l10n.desktopSettingsPlatformSubtitle), findsNothing);
       await openDesktopItem(tester, 8);
-      expect(find.text(l10n.settingsAboutSectionTitle), findsWidgets);
+      await openSetting(tester, 'settings_row_version');
+      expect(
+          find.descendant(
+              of: find.byKey(const Key('settings_heading')),
+              matching: find.text(l10n.settingsAboutVersionTileTitle)),
+          findsOneWidget);
+      expect(find.text(l10n.settingsPageAbout), findsOneWidget);
       expect(find.text(l10n.desktopSettingsPlatformSubtitle), findsNothing);
 
-      // Privacy page: Skip onboarding is gone, its neighbour stays.
+      // Data retains analytics when the development controls are hidden.
       await openDesktopItem(tester, 4);
       expect(find.text('Crash reporting'), findsNothing);
       expect(find.text(l10n.settingsSkipOnboardingTileTitle), findsNothing);
+      expect(find.byKey(const Key('settings_row_debug')), findsNothing);
+      expect(find.byKey(const Key('settings_row_analytics')), findsOneWidget);
 
       // The removed permission reset row does not leave a gap or empty group.
       await openDesktopItem(tester, 9);
-      expect(find.text('Clear cache'), findsNothing);
+      expect(find.byKey(const Key('settings_row_cache')), findsOneWidget);
       expect(find.text(l10n.settingsDataExportTileTitle), findsOneWidget);
       expect(find.text('Reset permission prompts'), findsNothing);
       expect(tester.takeException(), isNull);
@@ -411,9 +437,9 @@ void main() {
     final l10n = l10nOf(tester);
 
     await openDesktopItem(tester, 6);
-    expect(find.text(l10n.desktopSettingsPlatformSubtitle), findsOneWidget);
+    expect(find.text(l10n.settingsAvailableFeaturesLabel), findsOneWidget);
     await openDesktopItem(tester, 4);
-    expect(find.text(l10n.settingsSkipOnboardingTileTitle), findsOneWidget);
+    expect(find.byKey(const Key('settings_row_skip')), findsOneWidget);
     await openDesktopItem(tester, 9);
     expect(find.text('Reset permission prompts'), findsNothing);
     expect(tester.takeException(), isNull);

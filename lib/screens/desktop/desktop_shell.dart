@@ -586,8 +586,11 @@ class _DesktopShellState extends State<DesktopShell> {
     _syncRefreshVisibility();
   }
 
-  /// Exactly one of the five main places, and what is open over it or beside it.
+  /// Settings takes exclusive selection while it covers the previous place.
   Set<KubusPlace> _selectedPlaces() {
+    if (_screenStack.lastOrNull?.screen is DesktopSettingsScreen) {
+      return {KubusPlace.settings};
+    }
     final onProfile = desktopProfileIndex(
           _screenStack.map((entry) => entry.screen).toList(growable: false),
         ) >=
@@ -600,8 +603,6 @@ class _DesktopShellState extends State<DesktopShell> {
         for (final place in KubusPlace.values)
           if (place.route == _activeRoute) place,
       },
-      if (_screenStack.lastOrNull?.screen is DesktopSettingsScreen)
-        KubusPlace.settings,
       if (_isInvitesScreenActive()) KubusPlace.invites,
       if (_isSavedScreenActive()) KubusPlace.saved,
     };
@@ -929,8 +930,13 @@ class _DesktopShellState extends State<DesktopShell> {
                                   onBack: _screenStack.lastOrNull?.screen
                                           is KubusIslandAware
                                       ? () {
-                                          if (!_pageRefusesDeparture()) {
-                                            _popScreenFromStack();
+                                          if (_backHandlers[
+                                                      _screenStack.lastOrNull]
+                                                  ?.call() !=
+                                              true) {
+                                            if (!_pageRefusesDeparture()) {
+                                              _popScreenFromStack();
+                                            }
                                           }
                                         }
                                       : null,

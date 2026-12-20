@@ -26,6 +26,7 @@ import 'package:art_kubus/services/solana_wallet_service.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../support/settings_navigation.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
@@ -197,52 +198,6 @@ Future<void> _pumpFrames(WidgetTester tester, {int count = 8}) async {
   }
 }
 
-Future<void> _scrollUntilVisibleNoSettle(
-  WidgetTester tester,
-  Finder target, {
-  Finder? scrollable,
-  double delta = 420,
-  int maxScrolls = 24,
-}) async {
-  if (target.evaluate().isNotEmpty) {
-    return;
-  }
-
-  final scrollableFinder = scrollable ?? find.byType(Scrollable);
-  if (scrollableFinder.evaluate().isEmpty) {
-    expect(target, findsOneWidget);
-    return;
-  }
-
-  final scrollableTarget = scrollableFinder.first;
-  for (var i = 0; i < maxScrolls && target.evaluate().isEmpty; i += 1) {
-    // Drag up to scroll down.
-    await tester.drag(scrollableTarget, Offset(0, -delta));
-    await tester.pump(const Duration(milliseconds: 16));
-  }
-
-  expect(target, findsOneWidget);
-}
-
-Future<void> _scrollToTopNoSettle(
-  WidgetTester tester, {
-  Finder? scrollable,
-  double delta = 900,
-  int maxScrolls = 12,
-}) async {
-  final scrollableFinder = scrollable ?? find.byType(Scrollable);
-  if (scrollableFinder.evaluate().isEmpty) {
-    return;
-  }
-
-  final scrollableTarget = scrollableFinder.first;
-  for (var i = 0; i < maxScrolls; i += 1) {
-    // Drag down to scroll up.
-    await tester.drag(scrollableTarget, Offset(0, delta));
-    await tester.pump(const Duration(milliseconds: 16));
-  }
-}
-
 Future<void> _pumpUntil(
   WidgetTester tester,
   bool Function() predicate, {
@@ -309,19 +264,20 @@ void main() {
     );
     await _pumpFrames(tester);
 
+    await openWalletSettings(tester);
     final disconnectTile =
         find.byKey(const Key('settings_tile_wallet_connection'));
-    await _scrollUntilVisibleNoSettle(tester, disconnectTile);
+    await tester.ensureVisible(disconnectTile);
+    await tester.pump();
     await tester.tap(disconnectTile);
+    await _pumpFrames(tester);
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Disconnect'));
     await _pumpFrames(tester);
     await _pumpUntil(tester, () => providers.walletProvider.isReadOnlySession);
 
     final l10n = AppLocalizations.of(tester.element(disconnectTile))!;
 
-    // The reconnect hint is rendered in the header section near the top of the
-    // settings list. Because the list is lazily built, it may not be in the
-    // widget tree when we're scrolled down to the wallet section.
-    await _scrollToTopNoSettle(tester);
+    await tester.ensureVisible(disconnectTile);
     await _pumpFrames(tester, count: 2);
 
     expect(providers.walletProvider.hasWalletIdentity, isTrue);
@@ -357,9 +313,11 @@ void main() {
     );
     await _pumpFrames(tester, count: 10);
 
+    await openWalletSettings(tester);
     final disconnectTile =
-        find.byKey(const Key('desktop_settings_wallet_disconnect'));
-    await _scrollUntilVisibleNoSettle(tester, disconnectTile);
+        find.byKey(const Key('settings_tile_wallet_connection'));
+    await tester.ensureVisible(disconnectTile);
+    await tester.pump();
     await tester.tap(disconnectTile);
     await tester.pump();
 

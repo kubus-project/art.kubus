@@ -24,7 +24,7 @@ import 'package:art_kubus/screens/settings_screen.dart';
 import 'package:art_kubus/services/account_closure_coordinator.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/widgets/account_closure_flow.dart';
-import 'package:art_kubus/widgets/detail/shared_settings_widgets.dart';
+import '../support/settings_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -133,31 +133,16 @@ class _FakeEmailPreferencesProvider extends EmailPreferencesProvider {
 
 /// Opens the account-deletion tile and confirms both dialogs.
 ///
-/// Desktop taps the tile. Mobile scrolls its lazy sliver list to build the
-/// tile, then invokes the tile's own `onTap`. The mobile list sits under a
-/// slide transition, so a hit-test tap lands outside the tile. The handler
-/// path is still the screen's own code, and the dialogs are tapped normally.
-Future<void> _deleteThroughUi(
-  WidgetTester tester,
-  AppLocalizationsEn l10n, {
-  Finder? scrollable,
-}) async {
-  final tile = find.text(l10n.settingsDeleteAccountTileTitle);
-  if (scrollable != null) {
-    await tester.scrollUntilVisible(tile, 300, scrollable: scrollable);
-    final destination = tester.widget<SharedSettingsDestinationTile>(
-      find.ancestor(
-        of: tile,
-        matching: find.byType(SharedSettingsDestinationTile),
-      ),
-    );
-    destination.onTap();
-  } else {
-    await tester.tap(tile);
+Future<void> _deleteThroughUi(WidgetTester tester, AppLocalizationsEn l10n,
+    {bool mobile = false}) async {
+  await openSetting(
+      tester, mobile ? 'settings_row_exit' : 'settings_category_exit');
+  await openSetting(tester, 'settings_row_delete');
+  if (!mobile) {
+    await tester.tap(find.text(l10n.commonContinue));
+    await tester.pump(const Duration(milliseconds: 500));
   }
-  await tester.pump(const Duration(milliseconds: 500));
-
-  await tester.tap(find.widgetWithText(ElevatedButton, l10n.commonContinue));
+  await tester.tap(find.widgetWithText(TextButton, l10n.commonContinue).last);
   await tester.pump(const Duration(milliseconds: 500));
 
   await tester.tap(
@@ -200,16 +185,14 @@ void main() {
       final api = _CountingClosureApi();
       debugAccountClosureCoordinator = AccountClosureCoordinator(api: api);
 
-      // Desktop: the danger zone is sidebar item 9.
+      // Desktop uses the account category.
       tester.view.devicePixelRatio = 1.0;
       await tester.binding.setSurfaceSize(const Size(1600, 1200));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       addTearDown(tester.view.resetDevicePixelRatio);
       await tester.pumpWidget(_app(const DesktopSettingsScreen()));
       await tester.pump(const Duration(seconds: 2));
-      await tester.tap(
-        find.byKey(const ValueKey('desktop_settings_sidebar_item_9')),
-      );
+
       await tester.pump(const Duration(milliseconds: 300));
 
       await _deleteThroughUi(tester, l10n);
@@ -233,10 +216,7 @@ void main() {
       await _deleteThroughUi(
         tester,
         l10n,
-        scrollable: find.descendant(
-          of: find.byType(CustomScrollView),
-          matching: find.byType(Scrollable),
-        ),
+        mobile: true,
       );
 
       expect(api.calls, 2, reason: 'mobile must use the shared coordinator');
@@ -264,7 +244,7 @@ void main() {
         await tester.tap(find.text(_confirmHostLabel));
         await tester.pump(const Duration(milliseconds: 500));
         await tester.tap(
-          find.widgetWithText(ElevatedButton, l10n.commonContinue),
+          find.widgetWithText(TextButton, l10n.commonContinue),
         );
         await tester.pump(const Duration(milliseconds: 500));
 

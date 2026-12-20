@@ -97,6 +97,12 @@ class SettingsService {
     await prefs.setBool('autoBackup', state.autoBackup);
   }
 
+  static Future<bool> setSkipOnboarding(bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    return _storeOrTakeBack(
+        prefs, () => prefs.setBool('skipOnboardingForReturningUsers', enabled));
+  }
+
   static Future<void> setPushNotificationsEnabled(bool enabled) async {
     final prefs = await SharedPreferences.getInstance();
     // The alert gate reads this value, so it has to be the stored one.
@@ -213,8 +219,71 @@ class SettingsService {
     SettingsState Function(SettingsState current) change,
   ) async {
     final current = await loadSettings();
-    await saveSettings(change(current));
-    return loadSettings();
+    final next = change(current);
+    final prefs = await SharedPreferences.getInstance();
+    // Never replay an unrelated preference from an earlier snapshot. The
+    // duration is authoritative. Only update its label after it was stored.
+    try {
+      if (next.autoLockTime != current.autoLockTime ||
+          next.autoLockSeconds != current.autoLockSeconds) {
+        final previousSeconds = prefs.getInt('autoLockSeconds');
+        if (tryAutoLockSecondsForLabel(next.autoLockTime) !=
+                next.autoLockSeconds ||
+            !await _storeOrTakeBack(prefs,
+                () => prefs.setInt('autoLockSeconds', next.autoLockSeconds))) {
+          return SettingsState.fromPrefs(prefs);
+        }
+        var labelStored = false;
+        try {
+          labelStored = await _storeOrTakeBack(
+              prefs, () => prefs.setString('autoLockTime', next.autoLockTime));
+        } finally {
+          if (!labelStored &&
+              prefs.getInt('autoLockSeconds') == next.autoLockSeconds) {
+            await _storeOrTakeBack(
+                prefs,
+                () => previousSeconds == null
+                    ? prefs.remove('autoLockSeconds')
+                    : prefs.setInt('autoLockSeconds', previousSeconds));
+          }
+        }
+        if (!labelStored) return SettingsState.fromPrefs(prefs);
+      }
+      for (final (key, before, after) in [
+        ('requirePin', current.requirePin, next.requirePin),
+        (
+          'biometricsDeclined',
+          current.biometricsDeclined,
+          next.biometricsDeclined
+        ),
+        (
+          'useBiometricsOnUnlock',
+          current.useBiometricsOnUnlock,
+          next.useBiometricsOnUnlock
+        ),
+        ('biometricAuth', current.biometricAuth, next.biometricAuth),
+        (
+          'pushNotifications',
+          current.pushNotifications,
+          next.pushNotifications
+        ),
+        ('marketingEmails', current.marketingEmails, next.marketingEmails),
+        (
+          'skipOnboardingForReturningUsers',
+          current.skipOnboarding,
+          next.skipOnboarding
+        ),
+        ('autoBackup', current.autoBackup, next.autoBackup),
+      ]) {
+        if (before != after &&
+            !await _storeOrTakeBack(prefs, () => prefs.setBool(key, after))) {
+          break;
+        }
+      }
+    } catch (_) {
+      // _storeOrTakeBack has already restored the preferences cache.
+    }
+    return SettingsState.fromPrefs(prefs);
   }
 
   /// Keeps the stored security fields in [state] instead of the values a

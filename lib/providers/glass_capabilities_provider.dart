@@ -182,18 +182,41 @@ class GlassCapabilitiesProvider with ChangeNotifier {
       return;
     }
 
+    final prefs = await SharedPreferences.getInstance();
+    final previous = {
+      for (final key in [
+        _reduceEffectsUserTouchedKey,
+        _autoReduceEffectsOptOutKey,
+        _reduceEffectsKey
+      ])
+        key: prefs.getBool(key)
+    };
+    try {
+      if (!await prefs.setBool(_reduceEffectsUserTouchedKey, true) ||
+          !await prefs.setBool(_autoReduceEffectsOptOutKey, nextAutoOptOut) ||
+          !await prefs.setBool(_reduceEffectsKey, nextUserSetting)) {
+        throw StateError('Effects not stored');
+      }
+    } catch (_) {
+      // The preference consists of three flags. Restore earlier writes if
+      // storage rejected a later one, including an absent first-run key.
+      try {
+        for (final entry in previous.entries) {
+          if (entry.value == prefs.getBool(entry.key)) continue;
+          if (entry.value == null) {
+            await prefs.remove(entry.key);
+          } else {
+            await prefs.setBool(entry.key, entry.value!);
+          }
+        }
+      } finally {
+        await prefs.reload();
+      }
+      rethrow;
+    }
     _reduceEffectsUser = nextUserSetting;
     _reduceEffectsUserTouched = true;
     _autoReduceEffectsOptOut = nextAutoOptOut;
-
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(_reduceEffectsKey, _reduceEffectsUser);
-      await prefs.setBool(
-          _reduceEffectsUserTouchedKey, _reduceEffectsUserTouched);
-      await prefs.setBool(
-          _autoReduceEffectsOptOutKey, _autoReduceEffectsOptOut);
-    } catch (_) {}
     _recomputeMode();
     notifyListeners();
   }

@@ -2867,9 +2867,6 @@ class AppLocalizationsSl extends AppLocalizations {
   String get settingsLanguageTitle => 'Jezik';
 
   @override
-  String get settingsLanguageDescription => 'Izberi jezik aplikacije';
-
-  @override
   String get languageSlovenian => 'Slovenščina';
 
   @override
@@ -2892,9 +2889,6 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get commonNotAvailable => 'Ni na voljo';
-
-  @override
-  String get settingsGuestUserName => 'Gost';
 
   @override
   String get desktopSettingsProfileSectionSubtitle =>
@@ -2931,21 +2925,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get desktopSettingsLocationHint => 'Mesto, država';
 
   @override
-  String get desktopSettingsWalletSectionSubtitle =>
-      'Upravljaj dostop do denarnice, obnovitev in funkcije sodelovanja';
-
-  @override
   String get desktopSettingsViewWalletButton => 'Ogled denarnice';
-
-  @override
-  String get desktopSettingsSecuritySectionTitle => 'Varnost';
-
-  @override
-  String get desktopSettingsDisconnectWalletTileTitle => 'Odklopi denarnico';
-
-  @override
-  String get desktopSettingsDisconnectWalletTileSubtitle =>
-      'Odklopi to napravo od denarnice računa';
 
   @override
   String get desktopSettingsDisconnectWalletDialogTitle => 'Odklopi denarnico';
@@ -2969,14 +2949,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Preveri, katere zmožnosti so na voljo na tej napravi';
 
   @override
-  String get desktopSettingsAppearanceSubtitle => 'Prilagodi videz aplikacije';
-
-  @override
-  String get desktopSettingsShowAchievementsTitle => 'Prikaži dosežke';
-
-  @override
-  String get desktopSettingsShowAchievementsSubtitle =>
-      'Na profilu prikaži dosežke';
+  String get desktopSettingsShowAchievementsTitle => 'Pokaži dosežke';
 
   @override
   String get desktopSettingsAllowMessagesTitle => 'Dovoli sporočila';
@@ -2984,10 +2957,6 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get desktopSettingsAllowMessagesSubtitle =>
       'Dovoli drugim, da ti pošljejo sporočilo';
-
-  @override
-  String get desktopSettingsDangerZoneSubtitle =>
-      'Nepovratna dejanja, ki zahtevajo previdnost';
 
   @override
   String get desktopSettingsAchievementsTitle => 'Dosežki in priznanja';
@@ -3050,13 +3019,6 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get desktopSettingsAchievementNftCreatorDescription =>
       'Ustvari prvo digitalno izdajo';
-
-  @override
-  String get desktopSettingsHelpSupportTitle => 'Pomoč in podpora';
-
-  @override
-  String get desktopSettingsHelpSupportSubtitle =>
-      'Poišči pomoč in odgovore na pogosta vprašanja';
 
   @override
   String get desktopSettingsFaqTileTitle => 'Pogosta vprašanja';
@@ -3122,16 +3084,10 @@ class AppLocalizationsSl extends AppLocalizations {
       'Sodeluj z galerijami in muzeji';
 
   @override
-  String get desktopSettingsLegalSectionTitle => 'Pravno';
-
-  @override
   String get settingsNoWalletConnected => 'Denarnica ni povezana';
 
   @override
-  String get settingsAppearanceSectionTitle => 'Videz';
-
-  @override
-  String get settingsReduceEffectsTitle => 'Zmanjšaj učinke';
+  String get settingsReduceEffectsTitle => 'Manj učinkov';
 
   @override
   String get settingsReduceEffectsSubtitle =>
@@ -3152,9 +3108,6 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsThemeModeSystem => 'Sistemska';
-
-  @override
-  String get settingsAccentColorTitle => 'Poudarjena barva';
 
   @override
   String get settingsPlatformFeaturesSectionTitle => 'Funkcije platforme';
@@ -3216,9 +3169,6 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsProfileSectionTitle => 'Nastavitve profila';
-
-  @override
-  String get settingsPrivacySettingsTileTitle => 'Nastavitve zasebnosti';
 
   @override
   String get settingsSecuritySettingsTileTitle => 'Varnostne nastavitve';
@@ -3370,10 +3320,6 @@ class AppLocalizationsSl extends AppLocalizations {
       'Izvozi obnovitveno frazo';
 
   @override
-  String get settingsExportRecoveryPhraseTileSubtitle =>
-      'Varnostno kopiraj denarnico (občutljivo)';
-
-  @override
   String get settingsImportWalletTileTitle =>
       'Uvozi obstoječo denarnico (napredno)';
 
@@ -3408,10 +3354,6 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsSetPinTileTitle => 'Nastavi PIN aplikacije';
-
-  @override
-  String get settingsSetPinTileSubtitle =>
-      'Zaščiti aplikacijo s številčnim PIN-om';
 
   @override
   String get settingsAutoLockTileTitle => 'Samodejno zaklepanje';
@@ -3486,7 +3428,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get settingsDangerZoneSectionTitle => 'Nevarno območje';
 
   @override
-  String get settingsLogoutTileTitle => 'Odjava';
+  String get settingsLogoutTileTitle => 'Odjavi se';
 
   @override
   String get settingsLogoutTileSubtitle =>
@@ -3496,14 +3438,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get settingsResetAppTileTitle => 'Ponastavi aplikacijo';
 
   @override
-  String get settingsResetAppTileSubtitle =>
-      'Počisti vse podatke in nastavitve';
-
-  @override
   String get settingsDeleteAccountTileTitle => 'Izbriši račun';
-
-  @override
-  String get settingsDeleteAccountTileSubtitle => 'Trajno izbriši svoj račun';
 
   @override
   String get settingsConnectWalletFirstToast => 'Najprej poveži denarnico';
@@ -3515,9 +3450,6 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get settingsBackupWalletDialogIntro =>
       'Prikazana bo tvoja obnovitvena fraza. Kdor jo vidi, lahko prevzame nadzor nad to denarnico.';
-
-  @override
-  String get settingsSecurityWarningTitle => 'Varnostno opozorilo';
 
   @override
   String get settingsSecurityWarningBullets =>
@@ -3644,9 +3576,6 @@ class AppLocalizationsSl extends AppLocalizations {
   String get settingsPinClearFailedToast => 'PIN-a ni bilo mogoče odstraniti';
 
   @override
-  String get settingsResetButton => 'Ponastavi';
-
-  @override
   String get settingsExportDataDialogTitle => 'Prenesi kopijo svojih podatkov';
 
   @override
@@ -3662,29 +3591,30 @@ class AppLocalizationsSl extends AppLocalizations {
   String get settingsExportButton => 'Odpri obrazec za zahtevo';
 
   @override
-  String get settingsResetAppDialogTitle => 'Ponastavi aplikacijo';
+  String get settingsResetAppDialogTitle => 'Želiš ponastaviti aplikacijo?';
 
   @override
   String get settingsResetAppDialogBody =>
-      'To bo izbrisalo podatke in nastavitve na tej napravi. Seja denarnice se tukaj prekine, sama denarnica pa se ne izbriše.';
+      'S tem se odjaviš v tej napravi. Aplikacija bo izbrisala lokalne nastavitve in te znova vodila skozi prve korake.';
 
   @override
   String get settingsAppResetSuccessToast =>
       'Podatki aplikacije so ponastavljeni v tej napravi.';
 
   @override
-  String get settingsDeleteAccountDialogTitle => 'Izbriši račun';
+  String get settingsDeleteAccountDialogTitle => 'Želiš izbrisati račun?';
 
   @override
   String get settingsDeleteAccountDialogBody =>
-      'Z zaprtjem računa izgubiš dostop do njega. Nekateri podatki lahko zahtevajo dodaten pregled ali se še hranijo. Tvoja denarnica ostane tvoja in jo lahko obnoviš z obnovitveno frazo.';
+      'Ko sprejmemo zahtevo, izgubiš dostop do računa. Nekatere podatke bomo morda pregledali ali obdržali.';
 
   @override
-  String get settingsFinalConfirmationTitle => 'Končna potrditev';
+  String get settingsFinalConfirmationTitle =>
+      'Želiš poslati zahtevo za izbris?';
 
   @override
   String get settingsDeleteAccountFinalConfirmationBody =>
-      'Si res prepričan/a, da želiš izbrisati račun? Tega dejanja ni mogoče razveljaviti.';
+      'Ko račun zapremo, ga ne moreš več odpreti.';
 
   @override
   String get settingsDeleteAccountBackendFailedToast =>
@@ -3715,7 +3645,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Za prejemanje obvestil jih omogoči v sistemskih nastavitvah.';
 
   @override
-  String get settingsLogoutDialogTitle => 'Odjava';
+  String get settingsLogoutDialogTitle => 'Se želiš odjaviti v tej napravi?';
 
   @override
   String get settingsLogoutDialogBody =>
@@ -3787,11 +3717,6 @@ class AppLocalizationsSl extends AppLocalizations {
   String get settingsAllRightsReserved => 'Vse pravice pridržane.';
 
   @override
-  String settingsCopyright(Object year) {
-    return '© $year kubus';
-  }
-
-  @override
   String get settingsTermsDialogTitle => 'Pogoji uporabe';
 
   @override
@@ -3803,7 +3728,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsPrivacyPolicyDialogBody =>
-      'Tvoja zasebnost nam je pomembna:\n\n• Osebne podatke zbiramo le, ko so potrebni, s tvojim soglasjem ali na drugi pravni podlagi iz celotnega pravilnika\n• Zasebni ključi in obnovitvena fraza ostanejo pod tvojim nadzorom\n• Za izboljšave aplikacije lahko zbiramo anonimne statistične podatke o uporabi\n• Tvojih podatkov ne prodajamo. Delimo jih le s ponudniki storitev, ki jih obdelujejo za nas, in z organi, kadar to zahteva zakon\n• Analitiko lahko izključiš v nastavitvah zasebnosti\n• Obvestilo o odstranitvi vsebine vsebuje tvoje ime, kontakt in pojasnilo. Obvestilo preberejo moderatorji in podporno osebje. V našem imenu ga obdelujejo ponudniki e-pošte in gostovanja. Prizadeta oseba vidi našo odločitev in razloge, ne pa tvoje identitete ali vsebine tvojega obvestila, razen če je razkritje nujno za obravnavo nasprotnega obvestila ali če to zahteva zakon. Hranimo ga, dokler je potrebno za obravnavo, morebitno pritožbo in morebitni poznejši zahtevek glede iste vsebine; določenega roka hrambe še nismo določili\n\nZa celoten pravilnik obišči našo spletno stran.';
+      'Tvoja zasebnost nam je pomembna:\n\n• Osebne podatke zbiramo le, ko so potrebni, s tvojim soglasjem ali na drugi pravni podlagi iz celotnega pravilnika\n• Zasebni ključi in obnovitvena fraza ostanejo pod tvojim nadzorom\n• Za izboljšave aplikacije lahko zbiramo anonimne statistične podatke o uporabi\n• Tvojih podatkov ne prodajamo. Delimo jih le s ponudniki storitev, ki jih obdelujejo za nas, in z organi, kadar to zahteva zakon\n• Analitiko lahko izključiš v nastavitvah, pod Podatki in shramba\n• Obvestilo o odstranitvi vsebine vsebuje tvoje ime, kontakt in pojasnilo. Obvestilo preberejo moderatorji in podporno osebje. V našem imenu ga obdelujejo ponudniki e-pošte in gostovanja. Prizadeta oseba vidi našo odločitev in razloge, ne pa tvoje identitete ali vsebine tvojega obvestila, razen če je razkritje nujno za obravnavo nasprotnega obvestila ali če to zahteva zakon. Hranimo ga, dokler je potrebno za obravnavo, morebitno pritožbo in morebitni poznejši zahtevek glede iste vsebine; določenega roka hrambe še nismo določili\n\nZa celoten pravilnik obišči našo spletno stran.';
 
   @override
   String get settingsLegalOpenFullTerms => 'Preberi celotne pogoje';
@@ -3820,9 +3745,6 @@ class AppLocalizationsSl extends AppLocalizations {
   String settingsLegalOpenFailed(String url) {
     return 'Povezave ni bilo mogoče odpreti: $url';
   }
-
-  @override
-  String get settingsSupportDialogTitle => 'Podpora';
 
   @override
   String get settingsSupportDialogBody => 'Potrebuješ pomoč? Izberi možnost:';
@@ -3848,9 +3770,6 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsPrivacySettingsDialogTitle => 'Nastavitve zasebnosti';
-
-  @override
-  String get settingsSecuritySettingsDialogTitle => 'Varnostne nastavitve';
 
   @override
   String get settingsAutoLockTimeTitle => 'Čas samodejnega zaklepa';
@@ -3903,7 +3822,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Podatki aplikacije so ponastavljeni v tej napravi. Odjava iz brskalnika še ni končana.';
 
   @override
-  String get settingsRequestDeletionButton => 'Zahtevaj izbris računa';
+  String get settingsRequestDeletionButton => 'Zahtevaj izbris';
 
   @override
   String get settingsOpenWalletBackupProtectionButton =>
@@ -4118,7 +4037,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Samo odobreni sledilci lahko vidijo tvoje objave';
 
   @override
-  String get settingsShowActivityStatusTitle => 'Prikaži stanje aktivnosti';
+  String get settingsShowActivityStatusTitle => 'Pokaži, kdaj si na spletu';
 
   @override
   String get settingsShowActivityStatusSubtitle =>
@@ -4126,7 +4045,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsShareLastVisitedLocationTitle =>
-      'Deli zadnjo obiskano lokacijo';
+      'Pokaži zadnji obiskani kraj';
 
   @override
   String get settingsShareLastVisitedLocationSubtitle =>
@@ -4140,7 +4059,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Na profilu javno pokaži svoje digitalne zbirke';
 
   @override
-  String get settingsAllowMessagesTitle => 'Dovoli sporočila';
+  String get settingsAllowMessagesTitle => 'Dovoli zasebna sporočila';
 
   @override
   String get settingsAllowMessagesSubtitle =>
@@ -18716,10 +18635,6 @@ class AppLocalizationsSl extends AppLocalizations {
   String get supportCenterTitle => 'Pomoč in podpora';
 
   @override
-  String get supportCenterEntrySubtitle =>
-      'Pogosta vprašanja, stik s podporo, prijave napak in tvoji zahtevki';
-
-  @override
   String get supportCenterSectionsLabel => 'Razdelki pomoči';
 
   @override
@@ -21343,4 +21258,138 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get mapMarkerPlace => 'Kraj';
+
+  @override
+  String get settingsPageSearch => 'Poišči nastavitev';
+
+  @override
+  String get settingsPageMe => 'Moj račun';
+
+  @override
+  String get settingsPageSecurity => 'Prijava in varnost';
+
+  @override
+  String get settingsPagePrivacy => 'Zasebnost in lokacija';
+
+  @override
+  String get settingsPagePrivate => 'Zaseben';
+
+  @override
+  String settingsPageProgress(int count, int total) {
+    return '$count od $total';
+  }
+
+  @override
+  String get settingsPageLooks => 'Jezik in videz';
+
+  @override
+  String get settingsPageData => 'Podatki in shramba';
+
+  @override
+  String get settingsPageAbout => 'O aplikaciji in pomoč';
+
+  @override
+  String get settingsPageExit => 'Odjava, ponastavitev ali izbris';
+
+  @override
+  String get settingsPageWorks => 'Dela';
+
+  @override
+  String get settingsPageVerified => 'E-naslov je potrjen';
+
+  @override
+  String get settingsPageGuest => 'Gost';
+
+  @override
+  String get settingsPageDevice => 'V tej napravi';
+
+  @override
+  String get settingsPageIntro =>
+      'Izberi videz aplikacije in določi, katere podatke deliš v tej napravi.';
+
+  @override
+  String get settingsPageEn => 'English';
+
+  @override
+  String get settingsPageSl => 'Slovenščina';
+
+  @override
+  String get settingsPageTheme => 'Tema';
+
+  @override
+  String get settingsPageAccent => 'Barva poudarkov';
+
+  @override
+  String get settingsPageBlue => 'Modra';
+
+  @override
+  String get settingsPageChoose => 'Izberi jezik aplikacije v tej napravi.';
+
+  @override
+  String get settingsPageInvite =>
+      'Prijavi se, da lahko urediš profil in izbereš, katera obvestila prejemaš.';
+
+  @override
+  String get settingsPageSignin => 'Prijavi se';
+
+  @override
+  String get settingsPagePrivacyTitle => 'Zasebnost';
+
+  @override
+  String get settingsPageSave => 'Spremembe se shranjujejo sproti.';
+
+  @override
+  String get settingsPageOnProfile => 'Na profilu';
+
+  @override
+  String get settingsPagePrivateHelp => 'Če to izklopiš, bo tvoj profil javen.';
+
+  @override
+  String get settingsPageLastHelp =>
+      'Če skriješ, kdaj si na spletu, se izklopi tudi ta možnost.';
+
+  @override
+  String get settingsPageAllowHelp => 'Nastavitve obvestil ostanejo enake.';
+
+  @override
+  String get settingsPageConfirmIntro => 'Vsako dejanje najprej potrdiš.';
+
+  @override
+  String get settingsPageReview => 'Zahtevaj trajno zaprtje računa.';
+
+  @override
+  String get settingsPageCacheQ => 'Želiš počistiti predpomnilnik?';
+
+  @override
+  String get settingsPageCacheA => 'Odstranili bomo le začasne datoteke.';
+
+  @override
+  String get settingsPageClear => 'Počisti predpomnilnik';
+
+  @override
+  String get settingsPagePublic => 'Javen';
+
+  @override
+  String get settingsPageDeepBlue => 'Temno modra';
+
+  @override
+  String get settingsPageSteel => 'Jekleno modra';
+
+  @override
+  String get settingsPageForest => 'Gozdno zelena';
+
+  @override
+  String get settingsPageOxblood => 'Vinsko rdeča';
+
+  @override
+  String get settingsPageAmber => 'Jantarno zlata';
+
+  @override
+  String get settingsPageTerra => 'Terakota';
+
+  @override
+  String get settingsPageSlate => 'Skrilasto siva';
+
+  @override
+  String get settingsPageIndigo => 'Indigo';
 }

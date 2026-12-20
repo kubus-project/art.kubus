@@ -1,3 +1,5 @@
+import '../support/settings_navigation.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -22,9 +24,6 @@ import 'package:art_kubus/screens/auth/forgot_password_screen.dart';
 import 'package:art_kubus/screens/settings_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/solana_wallet_service.dart';
-import 'package:art_kubus/utils/design_tokens.dart';
-import 'package:art_kubus/utils/kubus_color_roles.dart';
-import 'package:art_kubus/widgets/detail/shared_settings_widgets.dart';
 import 'package:art_kubus/widgets/common/kubus_family_brand.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -40,6 +39,13 @@ import '../support/qa_platform_provider.dart';
 /// Wave 5A settings hierarchy: email preferences read as Marketing /
 /// Activity / Essential groups, app notifications are their own section,
 /// essential mail is always on and locked, and ON is the structural teal.
+/// The platform's fingerprint check never answers in a widget test.
+class _Wallet extends WalletProvider {
+  _Wallet({super.solanaWalletService, super.deferInit});
+  @override
+  Future<bool> canUseBiometrics() async => false;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   installEmptySecureStorage();
@@ -132,7 +138,7 @@ void main() {
     );
     addTearDown(emailPreferencesProvider.dispose);
     final solana = SolanaWalletService();
-    final walletProvider = WalletProvider(
+    final walletProvider = _Wallet(
       solanaWalletService: solana,
       deferInit: true,
     );
@@ -193,14 +199,14 @@ void main() {
 
   void expectHierarchy(WidgetTester tester) {
     final l10n = l10nOf(tester);
-    final marketing = l10n.settingsEmailGroupMarketing.toUpperCase();
-    final activity = l10n.settingsEmailGroupActivity.toUpperCase();
-    final essential = l10n.settingsEmailGroupEssential.toUpperCase();
+    final marketing = l10n.settingsEmailGroupMarketing;
+    final activity = l10n.settingsEmailGroupActivity;
+    final essential = l10n.settingsEmailGroupEssential;
 
-    // Group labels are structural (Space Mono) and appear in order.
+    // Group labels are Sofia Sans and appear in order.
     for (final label in [marketing, activity, essential]) {
       final text = tester.widget<Text>(find.text(label));
-      expect(text.style?.fontFamily, KubusTypography.structuralFamily);
+      expect(text.style?.fontFamily, 'Sofia Sans');
     }
     final order = [
       marketing,
@@ -233,29 +239,31 @@ void main() {
       ),
       findsOneWidget,
     );
-    final essentialRows = find.byWidgetPredicate(
-      (w) => w is SharedSettingsToggleRow && w.mandatory,
-    );
-    expect(essentialRows, findsNWidgets(AppConfig.enableWeb3 ? 3 : 2));
-    for (final row in essentialRows.evaluate()) {
-      final toggle = tester.widget<Switch>(
-        find.descendant(
-          of: find.byWidget(row.widget),
-          matching: find.byType(Switch),
-        ),
-      );
+    final essentialRows = tester
+        .widgetList<SettingsCheck>(find.byType(SettingsCheck))
+        .where((e) => e.value == true && e.onChanged == null);
+    expect(essentialRows, hasLength(AppConfig.enableWeb3 ? 3 : 2));
+    for (final title in [
+      l10n.settingsEmailPreferencesCriticalAccountSecurityTitle,
+      if (AppConfig.enableWeb3)
+        l10n.settingsEmailPreferencesCriticalWalletSecurityTitle,
+      l10n.settingsEmailPreferencesTransactionalTitle
+    ]) {
+      final toggle = tester.widget<SettingsCheck>(settingsCheck(title));
       expect(toggle.value, isTrue);
       expect(toggle.onChanged, isNull);
     }
-
-    // Structural ON is the family teal on every settings toggle row.
-    final rowSwitches = find.descendant(
-      of: find.byType(SharedSettingsToggleRow),
-      matching: find.byType(Switch),
-    );
-    final roles = KubusColorRoles.of(tester.element(rowSwitches.first));
-    for (final element in rowSwitches.evaluate()) {
-      expect((element.widget as Switch).activeTrackColor, roles.active);
+    for (final check in tester
+        .widgetList<SettingsCheck>(find.byType(SettingsCheck))
+        .where((e) => e.value == true)) {
+      final node = find.byWidget(check);
+      expect(
+          tester
+              .widget<ColoredBox>(find
+                  .descendant(of: node, matching: find.byType(ColoredBox))
+                  .first)
+              .color,
+          KubusFamilyColors.of(tester.element(node)).active);
     }
   }
 
@@ -307,6 +315,7 @@ void main() {
         locale: locale,
         emailSignIn: true,
       );
+      await openSetting(tester, 'settings_row_security');
       final l10n = l10nOf(tester);
       for (var i = 0;
           i < 80 &&
@@ -403,7 +412,7 @@ void main() {
     });
   }
 
-  testWidgets('desktop sidebar is flat with a teal selected indicator', (
+  testWidgets('desktop sidebar is flat with an ink selected indicator', (
     tester,
   ) async {
     await pumpSettings(
@@ -415,19 +424,14 @@ void main() {
     await tester.tap(item);
     await tester.pump(const Duration(milliseconds: 300));
 
-    final roles = KubusColorRoles.of(tester.element(item));
-    final decoration =
-        tester.widget<Container>(item).decoration! as BoxDecoration;
-    expect((decoration.border! as Border).left.color, roles.active);
-
-    final unselected = tester
-        .widget<Container>(
-          find.byKey(const ValueKey('desktop_settings_sidebar_item_1')),
-        )
-        .decoration! as BoxDecoration;
-    expect((unselected.border! as Border).left.color, Colors.transparent);
-
-    final sidebar = find.ancestor(of: item, matching: find.byType(ListView));
+    final colors = KubusFamilyColors.of(tester.element(item));
+    ColoredBox bar(Finder entry) => tester.widget<ColoredBox>(
+        find.ancestor(of: entry, matching: find.byType(ColoredBox)).first);
+    expect(bar(item).color, colors.ink);
+    expect(bar(find.byKey(const Key('settings_row_profile'))).color,
+        Colors.transparent);
+    final sidebar =
+        find.ancestor(of: item, matching: find.byType(SingleChildScrollView));
     expect(
       find.ancestor(of: sidebar, matching: find.byType(BackdropFilter)),
       findsNothing,
@@ -446,6 +450,7 @@ void main() {
           locale: locale,
         );
         final l10n = l10nOf(tester);
+        await openSetting(tester, 'settings_row_security');
         expect(find.text(l10n.settingsAutoLockTileTitle), findsOneWidget);
         expect(
           find.text(l10n.settingsSecuritySettingsTileTitle),
@@ -469,6 +474,7 @@ void main() {
                 'Login notifications',
                 'Data retention',
               ];
+        await openSetting(tester, 'page_back');
         final accountTile = find.byKey(
           const Key('settings_tile_account_management'),
         );
@@ -492,8 +498,7 @@ void main() {
 
         Navigator.of(tester.element(find.byType(SettingsScreen))).pop();
         await tester.pumpAndSettle();
-        final privacyTile =
-            find.text(l10n.settingsPrivacySettingsTileTitle).first;
+        final privacyTile = find.text(l10n.settingsPagePrivacy).first;
         await tester.ensureVisible(privacyTile);
         await tester.pumpAndSettle();
         await tester.tap(privacyTile);
@@ -575,7 +580,7 @@ void main() {
             );
           }
           await tester.tap(
-            find.byKey(const Key('settings_account_management_close')),
+            find.byKey(const Key('page_back')),
           );
           await tester.pump(const Duration(milliseconds: 300));
           await tester.pump(const Duration(milliseconds: 300));
@@ -605,9 +610,16 @@ void main() {
           locale: locale,
           signedIn: signedIn,
         );
-        for (final index in [3, 4, 8, 9]) {
+        for (final index in [
+          if (signedIn) ...[
+            'desktop_settings_sidebar_item_3',
+            'desktop_settings_sidebar_item_4'
+          ],
+          'settings_category_about',
+          if (signedIn) 'settings_category_exit'
+        ]) {
           await tester.tap(
-            find.byKey(ValueKey('desktop_settings_sidebar_item_$index')),
+            find.byKey(ValueKey(index)),
           );
           await tester.pump(const Duration(milliseconds: 300));
           for (final label in removedLabels) {
@@ -637,6 +649,17 @@ void main() {
         );
 
         final l10n = l10nOf(tester);
+        await openWalletSettings(tester);
+        if (!AppConfig.allowsDestination('wallet')) {
+          expect(find.text(l10n.settingsNetworkDevnetTitle), findsNothing);
+          expect(
+              find.text(l10n.settingsNetworkDevnetSubtitle, findRichText: true),
+              findsNothing);
+          expect(find.text(l10n.settingsWalletSectionTitle), findsNothing);
+          expect(find.text('Mainnet'), findsNothing);
+          expect(find.text('Testnet'), findsNothing);
+          return;
+        }
         final networkTitle = find.text(l10n.settingsNetworkDevnetTitle);
         await tester.scrollUntilVisible(networkTitle, 400);
         await tester.pumpAndSettle();
@@ -664,6 +687,17 @@ void main() {
         );
 
         final l10n = l10nOf(tester);
+        await openWalletSettings(tester);
+        if (!AppConfig.allowsDestination('wallet')) {
+          expect(find.text(l10n.settingsNetworkDevnetTitle), findsNothing);
+          expect(
+              find.text(l10n.settingsNetworkDevnetSubtitle, findRichText: true),
+              findsNothing);
+          expect(find.text(l10n.settingsWalletSectionTitle), findsNothing);
+          expect(find.text('Mainnet'), findsNothing);
+          expect(find.text('Testnet'), findsNothing);
+          return;
+        }
         expect(find.text(l10n.settingsNetworkDevnetTitle), findsWidgets);
         expect(
           find.text(l10n.settingsNetworkDevnetSubtitle, findRichText: true),
@@ -685,6 +719,7 @@ void main() {
       size: const Size(430, 3400),
     );
     final l10n = l10nOf(tester);
+    await openSetting(tester, 'settings_row_security');
     final autoLock = find.text(l10n.settingsAutoLockTileTitle);
     await tester.scrollUntilVisible(autoLock, 400);
     await tester.pumpAndSettle();
@@ -711,7 +746,7 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text(l10n.settingsAutoLockTimeTitle), findsOneWidget,
+    expect(find.text(l10n.settingsAutoLockTileTitle), findsOneWidget,
         reason: 'the retained Security destination owns one auto-lock row');
   });
 
@@ -779,17 +814,14 @@ void main() {
             find.text(l10n.settingsEmailPreferencesProductUpdatesTitle);
         final row = find.ancestor(
           of: productTitle,
-          matching: find.byType(SharedSettingsToggleRow),
+          matching: find.byType(SettingsCheck),
         );
         await tester.ensureVisible(row);
         await tester.pump();
-        final emailSwitch = find.descendant(
-          of: row,
-          matching: find.byType(Switch),
-        );
-        expect(tester.widget<Switch>(emailSwitch).value, isFalse);
+        final emailSwitch = row;
+        expect(tester.widget<SettingsCheck>(emailSwitch).value, isFalse);
 
-        tester.widget<Switch>(emailSwitch).onChanged!(true);
+        tester.widget<SettingsCheck>(emailSwitch).onChanged!(true);
         expect(emailPreferences.isUpdating, isTrue);
         for (var i = 0; i < 10 && !firstWriteStarted.isCompleted; i++) {
           await tester.pump(const Duration(milliseconds: 80));
@@ -802,16 +834,16 @@ void main() {
         firstWriteAnswer.complete();
         await tester.pump(const Duration(milliseconds: 300));
         expect(find.text(l10n.settingsPreferenceUpdatedToast), findsOneWidget);
-        expect(tester.widget<Switch>(emailSwitch).value, isTrue);
+        expect(tester.widget<SettingsCheck>(emailSwitch).value, isTrue);
 
         ScaffoldMessenger.of(tester.element(settingsScreen))
             .hideCurrentSnackBar();
         await tester.pump(const Duration(milliseconds: 300));
-        tester.widget<Switch>(emailSwitch).onChanged!(false);
+        tester.widget<SettingsCheck>(emailSwitch).onChanged!(false);
         await tester.pump(const Duration(milliseconds: 300));
         expect(find.text(l10n.settingsPreferenceUpdateFailedToast),
             findsOneWidget);
-        expect(tester.widget<Switch>(emailSwitch).value, isTrue,
+        expect(tester.widget<SettingsCheck>(emailSwitch).value, isTrue,
             reason: 'the prior current-account preference is restored');
         expect(patchCount, 2);
       },
@@ -827,6 +859,7 @@ void main() {
       signedIn: false,
     );
 
+    await openSetting(tester, 'settings_row_data');
     expect(
       find.byKey(const Key('settings_device_notifications')),
       findsOneWidget,
@@ -844,12 +877,12 @@ void main() {
       signedIn: false,
     );
     await tester.tap(
-      find.byKey(const ValueKey('desktop_settings_sidebar_item_2')),
+      find.byKey(const ValueKey('settings_category_data')),
     );
     await tester.pump(const Duration(milliseconds: 300));
     final l10n = l10nOf(tester);
 
-    expect(find.text(l10n.settingsPushNotificationsTitle), findsOneWidget);
+    expect(settingsCheck(l10n.settingsPushNotificationsTitle), findsOneWidget);
     expect(find.text(l10n.settingsInAppNotificationsMasterTitle), findsNothing);
     expect(
       find.text(l10n.settingsEmailPreferencesProductUpdatesTitle),
@@ -921,23 +954,26 @@ void main() {
             find.text(l10n.settingsEmailPreferencesLoadFailed), findsOneWidget);
         final productRow = find.ancestor(
           of: find.text(l10n.settingsEmailPreferencesProductUpdatesTitle),
-          matching: find.byType(SharedSettingsToggleRow),
+          matching: find.byType(SettingsCheck),
         );
-        final productSwitch =
-            find.descendant(of: productRow, matching: find.byType(Switch));
-        expect(tester.widget<Switch>(productSwitch).onChanged, isNull);
+        final productSwitch = productRow;
+        expect(tester.widget<SettingsCheck>(productSwitch).onChanged, isNull);
         expect(writes, 0);
 
+        await tester.ensureVisible(
+            find.byKey(const Key('settings_email_preferences_retry')));
+        await tester.pump();
         await tester.tap(
           find.byKey(const Key('settings_email_preferences_retry')),
         );
         await pumpFrames(tester, count: 8);
         expect(reads, 3);
         expect(emailProvider.canEdit, isTrue);
-        expect(tester.widget<Switch>(productSwitch).value, isTrue);
-        expect(tester.widget<Switch>(productSwitch).onChanged, isNotNull);
+        expect(tester.widget<SettingsCheck>(productSwitch).value, isTrue);
+        expect(
+            tester.widget<SettingsCheck>(productSwitch).onChanged, isNotNull);
 
-        tester.widget<Switch>(productSwitch).onChanged!(false);
+        tester.widget<SettingsCheck>(productSwitch).onChanged!(false);
         await pumpFrames(tester, count: 8);
         expect(writes, 1);
         expect(emailProvider.preferences.marketingProductUpdates, isFalse);
@@ -1002,11 +1038,10 @@ void main() {
 
           final productRow = find.ancestor(
             of: find.text(l10n.settingsEmailPreferencesProductUpdatesTitle),
-            matching: find.byType(SharedSettingsToggleRow),
+            matching: find.byType(SettingsCheck),
           );
-          final productSwitch =
-              find.descendant(of: productRow, matching: find.byType(Switch));
-          tester.widget<Switch>(productSwitch).onChanged!(false);
+          final productSwitch = productRow;
+          tester.widget<SettingsCheck>(productSwitch).onChanged!(false);
           await writeStarted.future;
           await tester.pump();
 
@@ -1041,14 +1076,14 @@ void main() {
             emailProvider.preferences.marketingProductUpdates,
             failWrite,
           );
-          expect(tester.widget<Switch>(productSwitch).value, failWrite);
+          expect(tester.widget<SettingsCheck>(productSwitch).value, failWrite);
           if (mobile) {
             expect(
-              find.byKey(const Key('settings_account_management_dialog')),
+              find.byKey(const Key('settings_detail_notifications')),
               findsOneWidget,
             );
           } else {
-            expect(find.text(l10n.permissionsNotificationsTitle), findsWidgets);
+            expect(find.text(l10n.commonNotifications), findsWidgets);
           }
           expect(tester.takeException(), isNull);
         },
@@ -1102,11 +1137,10 @@ void main() {
         await pumpFrames(tester, count: 6);
         final productRow = find.ancestor(
           of: find.text(l10n.settingsEmailPreferencesProductUpdatesTitle),
-          matching: find.byType(SharedSettingsToggleRow),
+          matching: find.byType(SettingsCheck),
         );
-        final productSwitch =
-            find.descendant(of: productRow, matching: find.byType(Switch));
-        tester.widget<Switch>(productSwitch).onChanged!(false);
+        final productSwitch = productRow;
+        tester.widget<SettingsCheck>(productSwitch).onChanged!(false);
         await writeStarted.future;
         await tester.pump();
 
@@ -1121,5 +1155,62 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+  }
+
+  for (final desktop in [false, true]) {
+    testWidgets(
+        'Every editable email switch retries its own failed PATCH desktop=$desktop',
+        (t) async {
+      var writes = 0;
+      http.Response success(String fields) =>
+          http.Response('{"emailPreferences":$fields}', 200,
+              headers: const {'content-type': 'application/json'});
+      await pumpSettings(t,
+          home:
+              desktop ? const DesktopSettingsScreen() : const SettingsScreen(),
+          size: desktop ? const Size(1440, 900) : const Size(390, 844),
+          emailSignIn: true, emailPreferencesRequestHandler: (r) async {
+        if (r.method == 'GET') {
+          return success(jsonEncode(EmailPreferences.defaults().toJson()));
+        }
+        if (r.method != 'PATCH') throw StateError(r.method);
+        return (++writes).isOdd
+            ? http.Response('unavailable', 503)
+            : success(r.body);
+      });
+      await openSetting(
+          t,
+          desktop
+              ? 'desktop_settings_sidebar_item_2'
+              : 'settings_tile_account_management');
+      final l = l10nOf(t);
+      final checks = t
+          .widgetList<SettingsCheck>(find.byType(SettingsCheck))
+          .where((w) => w.onChanged != null)
+          .map((w) => w.key)
+          .whereType<ValueKey<String>>()
+          .where((k) => k.value.startsWith('settings_switch_mail_'))
+          .toList();
+      expect(checks.length, greaterThanOrEqualTo(8));
+      for (final key in checks) {
+        SettingsCheck read() => t.widget<SettingsCheck>(find.byKey(key));
+        final value = read().value!;
+        read().onChanged!(!value);
+        await pumpFrames(t, count: 6);
+        expect(read().value, value, reason: key.value);
+        expect(
+            find.text(l.settingsPreferenceUpdateFailedToast), findsOneWidget);
+        final retry = find.text(l.commonRetry);
+        await t.ensureVisible(retry);
+        await t.pump();
+        await t.tap(retry);
+        await pumpFrames(t, count: 6);
+        expect(read().value, !value, reason: key.value);
+        expect(find.text(l.settingsPreferenceUpdateFailedToast), findsNothing);
+        await t.pump(const Duration(seconds: 6));
+        await t.pump(const Duration(seconds: 1));
+      }
+      expect(writes, checks.length * 2);
+    });
   }
 }
