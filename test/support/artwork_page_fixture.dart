@@ -466,8 +466,11 @@ Future<SampleProvider> showWork(WidgetTester tester, Size size,
             if (inspectRoutes) _RouteProbe(provider.destinations)
           ],
           locale: Locale(sl ? 'sl' : 'en'),
-          theme:
-              ThemeData(brightness: dark ? Brightness.dark : Brightness.light),
+          theme: ThemeData(
+              // The app's own text face: a machine without Roboto would
+              // otherwise measure placeholder boxes.
+              fontFamily: 'Sofia Sans',
+              brightness: dark ? Brightness.dark : Brightness.light),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           routes: {
