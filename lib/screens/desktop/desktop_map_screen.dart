@@ -67,6 +67,7 @@ import '../../utils/geo_bounds.dart';
 import '../../utils/institution_navigation.dart';
 import '../../utils/user_profile_navigation.dart';
 import '../../widgets/map/map_desktop_chrome.dart';
+import '../../widgets/map/map_holiday_snow.dart';
 import '../../widgets/map/map_world_chrome.dart';
 import '../../widgets/map_marker_style_config.dart';
 import '../../widgets/artwork_creator_byline.dart';
@@ -3177,6 +3178,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                       key: _tutorialMapKey,
                       child: _buildMapLayer(themeProvider),
                     ),
+                    if (kIsWeb) const Positioned.fill(child: MapHolidaySnow()),
 
                     if (uiState.contextSurface == MapContextSurface.none &&
                         !route)
