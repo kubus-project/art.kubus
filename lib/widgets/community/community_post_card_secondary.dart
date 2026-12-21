@@ -29,68 +29,71 @@ class _RepostInnerCard extends StatelessWidget {
 
     if (flat) return _buildFlat(context, openAuthorProfile);
 
-    return GestureDetector(
-      onTap: () => onOpenPostDetail(post),
-      child: Container(
-        // A quoted reference inside the post, not a second card.
-        margin: const EdgeInsets.only(top: KubusSpacing.sm),
-        padding: const EdgeInsets.all(KubusSpacing.md),
-        decoration: BoxDecoration(
-          color: roles.ground,
-          border: Border(
-            left: BorderSide(color: roles.ruleStrong, width: 2),
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: () => onOpenPostDetail(post),
+        child: Container(
+          // A quoted reference inside the post, not a second card.
+          margin: const EdgeInsets.only(top: KubusSpacing.sm),
+          padding: const EdgeInsets.all(KubusSpacing.md),
+          decoration: BoxDecoration(
+            color: roles.ground,
+            border: Border(
+              left: BorderSide(color: roles.ruleStrong, width: 2),
+            ),
           ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: ProfileIdentitySummary(
-                    identity: post.authorIdentityData,
-                    layout: ProfileIdentityLayout.row,
-                    avatarRadius: 16,
-                    allowFabricatedFallback: true,
-                    fetchMissingAvatar: false,
-                    onTap: openAuthorProfile,
-                    titleStyle: KubusTextStyles.navMetaLabel.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: scheme.onSurface,
-                    ),
-                    subtitleStyle: KubusTextStyles.navMetaLabel.copyWith(
-                      color: scheme.onSurface.withValues(alpha: 0.6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: ProfileIdentitySummary(
+                      identity: post.authorIdentityData,
+                      layout: ProfileIdentityLayout.row,
+                      avatarRadius: 16,
+                      allowFabricatedFallback: true,
+                      fetchMissingAvatar: false,
+                      onTap: openAuthorProfile,
+                      titleStyle: KubusTextStyles.navMetaLabel.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: scheme.onSurface,
+                      ),
+                      subtitleStyle: KubusTextStyles.navMetaLabel.copyWith(
+                        color: scheme.onSurface.withValues(alpha: 0.6),
+                      ),
                     ),
                   ),
+                  Text(
+                    _timeAgo(
+                        context, post.timestamp, AppLocalizations.of(context)),
+                    style: KubusTextStyles.compactBadge.copyWith(
+                      fontSize: KubusChromeMetrics.navBadgeLabel + 2,
+                      color: scheme.onSurface.withValues(alpha: 0.5),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: KubusSpacing.sm),
+              CommunityPostCaption(
+                text: post.content,
+                hasMedia: communityPostMediaUrls(post).isNotEmpty,
+                style: KubusTextStyles.navMetaLabel.copyWith(
+                  color: scheme.onSurface,
                 ),
-                Text(
-                  _timeAgo(
-                      context, post.timestamp, AppLocalizations.of(context)),
-                  style: KubusTextStyles.compactBadge.copyWith(
-                    fontSize: KubusChromeMetrics.navBadgeLabel + 2,
-                    color: scheme.onSurface.withValues(alpha: 0.5),
-                  ),
+              ),
+              if (communityPostMediaUrls(post).isNotEmpty) ...[
+                const SizedBox(height: KubusSpacing.sm + KubusSpacing.xxs),
+                CommunityPostMediaCarousel(
+                  key: ValueKey<String>('quoted-media-${post.id}'),
+                  mediaUrls: communityPostMediaUrls(post),
+                  compact: true,
+                  onOpenMedia: () => onOpenPostDetail(post),
                 ),
               ],
-            ),
-            const SizedBox(height: KubusSpacing.sm),
-            CommunityPostCaption(
-              text: post.content,
-              hasMedia: communityPostMediaUrls(post).isNotEmpty,
-              style: KubusTextStyles.navMetaLabel.copyWith(
-                color: scheme.onSurface,
-              ),
-            ),
-            if (communityPostMediaUrls(post).isNotEmpty) ...[
-              const SizedBox(height: KubusSpacing.sm + KubusSpacing.xxs),
-              CommunityPostMediaCarousel(
-                key: ValueKey<String>('quoted-media-${post.id}'),
-                mediaUrls: communityPostMediaUrls(post),
-                compact: true,
-                onOpenMedia: () => onOpenPostDetail(post),
-              ),
             ],
-          ],
+          ),
         ),
       ),
     );

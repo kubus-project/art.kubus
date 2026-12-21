@@ -2237,94 +2237,99 @@ class _ConversationScreenState extends State<ConversationScreen> {
     if (isImage) {
       return ClipRRect(
         borderRadius: BorderRadius.circular(KubusRadius.md),
-        child: GestureDetector(
-          onTap: () async {
-            try {
-              final uri = Uri.parse(url);
-              if (await canLaunchUrl(uri)) {
-                await launchUrl(uri, mode: LaunchMode.externalApplication);
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            onTap: () async {
+              try {
+                final uri = Uri.parse(url);
+                if (await canLaunchUrl(uri)) {
+                  await launchUrl(uri, mode: LaunchMode.externalApplication);
+                }
+              } catch (e) {
+                debugPrint('Failed to open image: $e');
               }
-            } catch (e) {
-              debugPrint('Failed to open image: $e');
-            }
-          },
-          child: Container(
-            constraints: const BoxConstraints(maxWidth: 300, maxHeight: 400),
-            child: Stack(
-              children: [
-                Image.network(
-                  url,
-                  fit: BoxFit.cover,
-                  loadingBuilder: (context, child, loadingProgress) {
-                    if (loadingProgress == null) return child;
-                    return Container(
-                      height: 200,
-                      color:
-                          Theme.of(context).colorScheme.surfaceContainerHighest,
-                      child: Center(
-                        child: InlineLoading(
-                            tileSize: 4,
-                            progress: loadingProgress.expectedTotalBytes != null
-                                ? loadingProgress.cumulativeBytesLoaded /
-                                    loadingProgress.expectedTotalBytes!
-                                : null),
+            },
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 300, maxHeight: 400),
+              child: Stack(
+                children: [
+                  Image.network(
+                    url,
+                    fit: BoxFit.cover,
+                    loadingBuilder: (context, child, loadingProgress) {
+                      if (loadingProgress == null) return child;
+                      return Container(
+                        height: 200,
+                        color: Theme.of(context)
+                            .colorScheme
+                            .surfaceContainerHighest,
+                        child: Center(
+                          child: InlineLoading(
+                              tileSize: 4,
+                              progress:
+                                  loadingProgress.expectedTotalBytes != null
+                                      ? loadingProgress.cumulativeBytesLoaded /
+                                          loadingProgress.expectedTotalBytes!
+                                      : null),
+                        ),
+                      );
+                    },
+                    errorBuilder: (context, error, stackTrace) {
+                      return Container(
+                        height: 200,
+                        padding: const EdgeInsets.all(KubusSpacing.md),
+                        color: Theme.of(context).colorScheme.errorContainer,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.broken_image,
+                                size: 48,
+                                color: Theme.of(context).colorScheme.error),
+                            const SizedBox(height: KubusSpacing.sm),
+                            Text(l10n.messagesAttachmentFailedToLoadImage,
+                                style: TextStyle(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onErrorContainer)),
+                            Text(fileName,
+                                style: TextStyle(
+                                    fontSize: KubusChromeMetrics.navMetaLabel,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onErrorContainer)),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                  Positioned(
+                    bottom: 8,
+                    right: 8,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: KubusSpacing.sm,
+                        vertical: KubusSpacing.xs,
                       ),
-                    );
-                  },
-                  errorBuilder: (context, error, stackTrace) {
-                    return Container(
-                      height: 200,
-                      padding: const EdgeInsets.all(KubusSpacing.md),
-                      color: Theme.of(context).colorScheme.errorContainer,
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.6),
+                        borderRadius: BorderRadius.circular(KubusRadius.md),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.broken_image,
-                              size: 48,
-                              color: Theme.of(context).colorScheme.error),
-                          const SizedBox(height: KubusSpacing.sm),
-                          Text(l10n.messagesAttachmentFailedToLoadImage,
-                              style: TextStyle(
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .onErrorContainer)),
+                          Icon(Icons.download, size: 16, color: Colors.white),
+                          const SizedBox(width: KubusSpacing.xs),
                           Text(fileName,
-                              style: TextStyle(
-                                  fontSize: KubusChromeMetrics.navMetaLabel,
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .onErrorContainer)),
+                              style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: KubusChromeMetrics.navMetaLabel)),
                         ],
                       ),
-                    );
-                  },
-                ),
-                Positioned(
-                  bottom: 8,
-                  right: 8,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: KubusSpacing.sm,
-                      vertical: KubusSpacing.xs,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.6),
-                      borderRadius: BorderRadius.circular(KubusRadius.md),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.download, size: 16, color: Colors.white),
-                        const SizedBox(width: KubusSpacing.xs),
-                        Text(fileName,
-                            style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: KubusChromeMetrics.navMetaLabel)),
-                      ],
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

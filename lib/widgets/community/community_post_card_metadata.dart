@@ -103,6 +103,10 @@ class _PostMetadataSection extends StatelessWidget {
         subjectPreviews.isNotEmpty ||
         post.group != null;
     final place = communityPostPlace(post.location);
+    final canOpenLocation = onOpenLocation != null &&
+        post.location?.lat != null &&
+        post.location?.lng != null;
+    final canOpenGroup = onOpenGroup != null && post.group != null;
     if (!hasMetadata) return const SizedBox.shrink();
     if (flat) {
       return _FlatPostMetadata(
@@ -153,50 +157,52 @@ class _PostMetadataSection extends StatelessWidget {
         ],
         if (place != null) ...[
           const SizedBox(height: KubusSpacing.md),
-          GestureDetector(
-            onTap: onOpenLocation == null ||
-                    post.location!.lat == null ||
-                    post.location!.lng == null
-                ? null
-                : () => onOpenLocation!(post.location!),
-            child: Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: KubusSpacing.md,
-                vertical: KubusSpacing.sm,
-              ),
-              decoration: BoxDecoration(
-                color: scheme.tertiaryContainer.withValues(alpha: 0.4),
-                borderRadius: BorderRadius.circular(KubusRadius.md),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.location_on,
-                    size: 16,
-                    color: scheme.tertiary,
-                  ),
-                  const SizedBox(width: KubusSpacing.xs + KubusSpacing.xxs),
-                  Flexible(
-                    child: Text(
-                      place.text,
-                      style: KubusTextStyles.navMetaLabel.copyWith(
-                        color: scheme.onTertiaryContainer,
-                      ),
-                      overflow: TextOverflow.ellipsis,
+          MouseRegion(
+            cursor:
+                canOpenLocation ? SystemMouseCursors.click : MouseCursor.defer,
+            child: GestureDetector(
+              onTap: canOpenLocation
+                  ? () => onOpenLocation!(post.location!)
+                  : null,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: KubusSpacing.md,
+                  vertical: KubusSpacing.sm,
+                ),
+                decoration: BoxDecoration(
+                  color: scheme.tertiaryContainer.withValues(alpha: 0.4),
+                  borderRadius: BorderRadius.circular(KubusRadius.md),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.location_on,
+                      size: 16,
+                      color: scheme.tertiary,
                     ),
-                  ),
-                  if (post.distanceKm != null) ...[
-                    const SizedBox(width: KubusSpacing.sm),
-                    Text(
-                      '· ${post.distanceKm!.toStringAsFixed(1)} km',
-                      style: KubusTextStyles.compactBadge.copyWith(
-                        color:
-                            scheme.onTertiaryContainer.withValues(alpha: 0.7),
+                    const SizedBox(width: KubusSpacing.xs + KubusSpacing.xxs),
+                    Flexible(
+                      child: Text(
+                        place.text,
+                        style: KubusTextStyles.navMetaLabel.copyWith(
+                          color: scheme.onTertiaryContainer,
+                        ),
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
+                    if (post.distanceKm != null) ...[
+                      const SizedBox(width: KubusSpacing.sm),
+                      Text(
+                        '· ${post.distanceKm!.toStringAsFixed(1)} km',
+                        style: KubusTextStyles.compactBadge.copyWith(
+                          color:
+                              scheme.onTertiaryContainer.withValues(alpha: 0.7),
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
@@ -219,37 +225,40 @@ class _PostMetadataSection extends StatelessWidget {
         ],
         if (post.group != null) ...[
           const SizedBox(height: KubusSpacing.md),
-          GestureDetector(
-            onTap: onOpenGroup == null ? null : () => onOpenGroup!(post.group!),
-            child: Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: KubusSpacing.md,
-                vertical: KubusSpacing.sm,
-              ),
-              decoration: BoxDecoration(
-                color: scheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(KubusRadius.md),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.groups_2,
-                    size: 16,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: KubusSpacing.sm),
-                  Flexible(
-                    child: Text(
-                      post.group!.name,
-                      style: KubusTextStyles.navMetaLabel.copyWith(
-                        fontWeight: FontWeight.w500,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                      overflow: TextOverflow.ellipsis,
+          MouseRegion(
+            cursor: canOpenGroup ? SystemMouseCursors.click : MouseCursor.defer,
+            child: GestureDetector(
+              onTap: canOpenGroup ? () => onOpenGroup!(post.group!) : null,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: KubusSpacing.md,
+                  vertical: KubusSpacing.sm,
+                ),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(KubusRadius.md),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.groups_2,
+                      size: 16,
+                      color: scheme.onSurfaceVariant,
                     ),
-                  ),
-                ],
+                    const SizedBox(width: KubusSpacing.sm),
+                    Flexible(
+                      child: Text(
+                        post.group!.name,
+                        style: KubusTextStyles.navMetaLabel.copyWith(
+                          fontWeight: FontWeight.w500,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -280,80 +289,83 @@ class _SubjectPreviewChip extends StatelessWidget {
 
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 280),
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.all(KubusSpacing.sm),
-          decoration: BoxDecoration(
-            color: scheme.primaryContainer.withValues(alpha: 0.5),
-            borderRadius: BorderRadius.circular(KubusRadius.md),
-            border: Border.all(color: scheme.outline.withValues(alpha: 0.3)),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: accentColor.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(KubusRadius.sm),
-                ),
-                child: MediaUrlResolver.resolveDisplayUrl(imageUrl) != null
-                    ? ClipRRect(
-                        borderRadius: BorderRadius.circular(KubusRadius.sm),
-                        child: Image.network(
-                          MediaUrlResolver.resolveDisplayUrl(imageUrl)!,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => Icon(
-                            _subjectTypeIcon(preview.ref.normalizedType),
-                            color: accentColor,
-                            size: 18,
+      child: MouseRegion(
+        cursor: onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
+        child: GestureDetector(
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.all(KubusSpacing.sm),
+            decoration: BoxDecoration(
+              color: scheme.primaryContainer.withValues(alpha: 0.5),
+              borderRadius: BorderRadius.circular(KubusRadius.md),
+              border: Border.all(color: scheme.outline.withValues(alpha: 0.3)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: accentColor.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(KubusRadius.sm),
+                  ),
+                  child: MediaUrlResolver.resolveDisplayUrl(imageUrl) != null
+                      ? ClipRRect(
+                          borderRadius: BorderRadius.circular(KubusRadius.sm),
+                          child: Image.network(
+                            MediaUrlResolver.resolveDisplayUrl(imageUrl)!,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => Icon(
+                              _subjectTypeIcon(preview.ref.normalizedType),
+                              color: accentColor,
+                              size: 18,
+                            ),
                           ),
+                        )
+                      : Icon(
+                          _subjectTypeIcon(preview.ref.normalizedType),
+                          color: accentColor,
+                          size: 18,
                         ),
-                      )
-                    : Icon(
-                        _subjectTypeIcon(preview.ref.normalizedType),
-                        color: accentColor,
-                        size: 18,
-                      ),
-              ),
-              const SizedBox(width: KubusSpacing.sm),
-              Flexible(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      preview.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: KubusTextStyles.navMetaLabel.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: scheme.onSurface,
-                      ),
-                    ),
-                    Text(
-                      l10n?.communitySubjectLinkedLabel(subjectTypeLabel) ??
-                          subjectTypeLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: KubusTextStyles.compactBadge.copyWith(
-                        color: scheme.onSurface.withValues(alpha: 0.6),
-                      ),
-                    ),
-                  ],
                 ),
-              ),
-              if (onTap != null) ...[
-                const SizedBox(width: KubusSpacing.xs),
-                Icon(
-                  Icons.chevron_right,
-                  size: 18,
-                  color: scheme.onSurface.withValues(alpha: 0.4),
+                const SizedBox(width: KubusSpacing.sm),
+                Flexible(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        preview.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: KubusTextStyles.navMetaLabel.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                      Text(
+                        l10n?.communitySubjectLinkedLabel(subjectTypeLabel) ??
+                            subjectTypeLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: KubusTextStyles.compactBadge.copyWith(
+                          color: scheme.onSurface.withValues(alpha: 0.6),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
+                if (onTap != null) ...[
+                  const SizedBox(width: KubusSpacing.xs),
+                  Icon(
+                    Icons.chevron_right,
+                    size: 18,
+                    color: scheme.onSurface.withValues(alpha: 0.4),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),

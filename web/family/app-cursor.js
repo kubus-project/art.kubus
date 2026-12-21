@@ -9,8 +9,10 @@ if (document.getElementById('kubus-home-links')) {
   system.addEventListener('change', syncLaunchTheme);
 }
 root.dataset.kMember = 'app';
-const sheet = document.createElement('link');
-sheet.rel = 'stylesheet';
-sheet.href = new URL('./k-native-cursor.css', import.meta.url).href;
-document.head.append(sheet);
+for (const file of ['./k-native-cursor.css', './flutter-cursor.css']) {
+  const sheet = document.createElement('link');
+  sheet.rel = 'stylesheet';
+  sheet.href = new URL(file, import.meta.url).href;
+  document.head.append(sheet);
+}
 void import('./k-cursor.js');

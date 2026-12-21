@@ -383,38 +383,43 @@ class _CommunityPostMediaCarouselState
         borderRadius: widget.squareCorners
             ? BorderRadius.zero
             : BorderRadius.circular(KubusRadius.md),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onOpenMedia,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              // A quoted preview shows a video's poster but never autoplays.
-              _buildSlide(
-                0,
-                first,
-                fit: BoxFit.cover,
-                onTap: widget.onOpenMedia,
-                autoplay: false,
-              ),
-              if (extra > 0)
-                Positioned(
-                  right: KubusSpacing.sm,
-                  bottom: KubusSpacing.sm,
-                  child: Semantics(
-                    label: widget.squareCorners
-                        ? null
-                        : l10n.communityMediaCarouselPosition(1, extra + 1),
-                    child: ExcludeSemantics(
-                      excluding: widget.squareCorners,
-                      child: _CountTag(
-                        text: '+$extra',
-                        square: widget.squareCorners,
+        child: MouseRegion(
+          cursor: widget.onOpenMedia != null && !communityMediaUrlIsVideo(first)
+              ? SystemMouseCursors.click
+              : MouseCursor.defer,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onOpenMedia,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                // A quoted preview shows a video's poster but never autoplays.
+                _buildSlide(
+                  0,
+                  first,
+                  fit: BoxFit.cover,
+                  onTap: widget.onOpenMedia,
+                  autoplay: false,
+                ),
+                if (extra > 0)
+                  Positioned(
+                    right: KubusSpacing.sm,
+                    bottom: KubusSpacing.sm,
+                    child: Semantics(
+                      label: widget.squareCorners
+                          ? null
+                          : l10n.communityMediaCarouselPosition(1, extra + 1),
+                      child: ExcludeSemantics(
+                        excluding: widget.squareCorners,
+                        child: _CountTag(
+                          text: '+$extra',
+                          square: widget.squareCorners,
+                        ),
                       ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -688,47 +693,50 @@ class _CommunityMediaImageSlide extends StatelessWidget {
       ),
     );
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: ColoredBox(
-        color: scheme.surfaceContainerHighest,
-        child: resolved == null
-            ? unavailable
-            : Image.network(
-                resolved,
-                fit: fit,
-                width: double.infinity,
-                height: double.infinity,
-                gaplessPlayback: true,
-                loadingBuilder: (context, child, progress) {
-                  if (progress == null) return child;
-                  final loaded = progress.expectedTotalBytes != null
-                      ? progress.cumulativeBytesLoaded /
-                          progress.expectedTotalBytes!
-                      : null;
-                  return Center(
-                    child: square
-                        ? InlineLoading.square(
-                            size: 36,
-                            tileSize: 4,
-                            progress: loaded,
-                            color: KubusColorRoles.of(context).active,
-                          )
-                        : SizedBox(
-                            width: 36,
-                            height: 36,
-                            child: InlineLoading(
-                              expand: true,
-                              shape: BoxShape.circle,
+    return MouseRegion(
+      cursor: onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: ColoredBox(
+          color: scheme.surfaceContainerHighest,
+          child: resolved == null
+              ? unavailable
+              : Image.network(
+                  resolved,
+                  fit: fit,
+                  width: double.infinity,
+                  height: double.infinity,
+                  gaplessPlayback: true,
+                  loadingBuilder: (context, child, progress) {
+                    if (progress == null) return child;
+                    final loaded = progress.expectedTotalBytes != null
+                        ? progress.cumulativeBytesLoaded /
+                            progress.expectedTotalBytes!
+                        : null;
+                    return Center(
+                      child: square
+                          ? InlineLoading.square(
+                              size: 36,
                               tileSize: 4,
                               progress: loaded,
+                              color: KubusColorRoles.of(context).active,
+                            )
+                          : SizedBox(
+                              width: 36,
+                              height: 36,
+                              child: InlineLoading(
+                                expand: true,
+                                shape: BoxShape.circle,
+                                tileSize: 4,
+                                progress: loaded,
+                              ),
                             ),
-                          ),
-                  );
-                },
-                errorBuilder: (context, error, stackTrace) => unavailable,
-              ),
+                    );
+                  },
+                  errorBuilder: (context, error, stackTrace) => unavailable,
+                ),
+        ),
       ),
     );
   }

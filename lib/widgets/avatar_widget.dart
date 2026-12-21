@@ -507,6 +507,7 @@ class _AvatarWidgetState extends State<AvatarWidget>
 
     if (widget.enableProfileNavigation) {
       return MouseRegion(
+        cursor: SystemMouseCursors.click,
         onEnter: (_) => _prefetchProfilePackageHighIntent(),
         child: GestureDetector(
           onTap: () {
