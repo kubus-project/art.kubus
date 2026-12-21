@@ -5,6 +5,7 @@ import '../../providers/artwork_provider.dart';
 import '../../utils/design_tokens.dart';
 import '../../widgets/empty_state_card.dart';
 import '../../utils/artwork_navigation.dart';
+import '../../utils/kubus_date_format.dart';
 
 class ViewHistoryScreen extends StatefulWidget {
   const ViewHistoryScreen({super.key, this.embedded = false});
@@ -148,11 +149,9 @@ class _ViewHistoryScreenState extends State<ViewHistoryScreen> {
   }
 
   String _formatRelative(DateTime timestamp) {
-    final now = DateTime.now();
-    final diff = now.difference(timestamp);
-    if (diff.inDays > 0) return '${diff.inDays}d ago';
-    if (diff.inHours > 0) return '${diff.inHours}h ago';
-    if (diff.inMinutes > 0) return '${diff.inMinutes}m ago';
-    return 'Just now';
+    return KubusDateFormat.relative(
+      AppLocalizations.of(context)!,
+      timestamp,
+    );
   }
 }

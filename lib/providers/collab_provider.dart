@@ -14,6 +14,7 @@ import '../services/collab_api.dart';
 import '../services/push_notification_service.dart';
 import '../services/socket_service.dart';
 import '../utils/wallet_utils.dart';
+import '../utils/profile_handle.dart';
 
 class CollabProvider extends ChangeNotifier {
   final CollabApi _api;
@@ -604,9 +605,7 @@ class CollabProvider extends ChangeNotifier {
       final invitedBy = invite.invitedBy;
       final inviterName = (invitedBy?.displayName ?? '').trim().isNotEmpty
           ? invitedBy!.displayName!.trim()
-          : ((invitedBy?.username ?? '').trim().isNotEmpty
-              ? '@${invitedBy!.username}'
-              : null);
+          : ProfileHandle.normalize(invitedBy?.username);
 
       await _notifications.showCollabInviteNotification(
         inviteId: invite.id,

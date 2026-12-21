@@ -542,7 +542,6 @@ class CommunityService {
   static const String _sharesKey = 'community_shares';
   static const String _bookmarksKey = 'community_bookmarks';
   static const String _likesKey = 'community_likes';
-  static const String _followsKey = 'community_follows';
   static const String _viewsKey = 'community_views';
 
   // Like/Unlike post (with backend sync)
@@ -832,9 +831,6 @@ class CommunityService {
       debugPrint(
           'CommunityService: saved interactions fetch count=${posts.length}');
     }
-    final prefs = await SharedPreferences.getInstance();
-    final followedUsers = prefs.getStringList(_followsKey) ?? [];
-
     if (savedItemsProvider != null && posts.isNotEmpty) {
       await savedItemsProvider.reconcileVisibleItems(
         posts
@@ -875,9 +871,6 @@ class CommunityService {
       if (savedItemsProvider != null) {
         post.isBookmarked = savedItemsProvider.isPostSaved(post.id);
       }
-
-      // Load follows
-      post.isFollowing = followedUsers.contains(post.authorId);
     }
   }
 
@@ -984,76 +977,6 @@ class CommunityService {
     }
   }
 
-  // Follow/Unfollow user (with backend sync)
-  static Future<void> toggleFollow(
-    String walletAddress,
-    CommunityPost? post, {
-    String? currentUserName,
-  }) async {
-    final prefs = await SharedPreferences.getInstance();
-    final followedUsers = prefs.getStringList(_followsKey) ?? [];
-    final backendApi = BackendApiService();
-
-    bool isFollowing = followedUsers.contains(walletAddress);
-    bool originalFollowState = isFollowing;
-
-    // Optimistic update
-    if (isFollowing) {
-      // Unfollow
-      followedUsers.remove(walletAddress);
-      if (post != null) post.isFollowing = false;
-    } else {
-      // Follow
-      followedUsers.add(walletAddress);
-      if (post != null) post.isFollowing = true;
-    }
-
-    await prefs.setStringList(_followsKey, followedUsers);
-
-    if (AppConfig.enableDebugPrints) {
-      debugPrint(
-          'User $walletAddress ${!isFollowing ? "followed" : "unfollowed"}');
-    }
-
-    // Sync with backend
-    try {
-      if (!originalFollowState) {
-        // Was unfollowed, now following
-        await backendApi.followUser(walletAddress);
-        // Server will emit follower notification to the followed user; no local push for actor.
-      } else {
-        // Was following, now unfollowing
-        await backendApi.unfollowUser(walletAddress);
-      }
-    } catch (e) {
-      // Rollback on error
-      if (AppConfig.enableDebugPrints) {
-        debugPrint('Failed to sync follow with backend: $e. Rolling back.');
-      }
-
-      if (originalFollowState) {
-        // Restore to following
-        if (!followedUsers.contains(walletAddress)) {
-          followedUsers.add(walletAddress);
-        }
-        if (post != null) post.isFollowing = true;
-      } else {
-        // Restore to not following
-        followedUsers.remove(walletAddress);
-        if (post != null) post.isFollowing = false;
-      }
-
-      await prefs.setStringList(_followsKey, followedUsers);
-    }
-  }
-
-  // Check if user is followed
-  static Future<bool> isUserFollowed(String userId) async {
-    final prefs = await SharedPreferences.getInstance();
-    final followedUsers = prefs.getStringList(_followsKey) ?? [];
-    return followedUsers.contains(userId);
-  }
-
   // Track post views
   static Future<void> trackPostView(CommunityPost post) async {
     final prefs = await SharedPreferences.getInstance();
@@ -1075,12 +998,6 @@ class CommunityService {
   static Future<List<String>> getBookmarkedPosts() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getStringList(_bookmarksKey) ?? [];
-  }
-
-  // Get followed users
-  static Future<List<String>> getFollowedUsers() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getStringList(_followsKey) ?? [];
   }
 
   // Share post functionality (enhanced with backend sync)

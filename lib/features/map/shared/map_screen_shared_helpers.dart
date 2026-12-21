@@ -23,6 +23,7 @@ import '../../../utils/app_color_utils.dart';
 import '../../../utils/category_accent_color.dart';
 import '../../../utils/design_tokens.dart';
 import '../../../utils/kubus_map_tokens.dart';
+import '../../../utils/kubus_distance_format.dart';
 import '../../../utils/maplibre_style_utils.dart';
 import '../../../widgets/common/kubus_marker_overlay_card.dart';
 import '../../../widgets/map/marker_model.dart';
@@ -910,10 +911,7 @@ class KubusMarkerOverlayHelpers {
     if (userLocation == null || !marker.hasValidPosition) return null;
     final meters = distance.as(LengthUnit.Meter, userLocation, marker.position);
     if (!meters.isFinite || meters < 0) return null;
-    if (meters < 1000) {
-      return l10n.commonDistanceM(meters.round());
-    }
-    return l10n.commonDistanceKm((meters / 1000).toStringAsFixed(1));
+    return formatDistanceMeters(l10n, meters);
   }
 
   /// Whether the quick card may advertise this marker as an exhibition
@@ -932,6 +930,9 @@ class KubusMarkerOverlayHelpers {
   }) {
     final presentation = resolveMarkerOverlayPresentation(
       marker: marker,
+      // The classification is language-independent; this presentation's
+      // translated subtitle is not rendered by the eligibility check.
+      locale: 'en',
       artwork: artwork,
       event: event,
       exhibition: exhibition,

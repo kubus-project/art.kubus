@@ -8,18 +8,18 @@ import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../../core/conversation_navigator.dart';
 import '../../../config/config.dart';
 import '../../../models/institution.dart';
-import '../../../providers/chat_provider.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../providers/public_entity_takeover_provider.dart';
 import '../../../providers/institution_provider.dart';
+import '../../../providers/profile_package_controller.dart';
 import '../../../services/backend_api_service.dart';
+import '../../../services/account_cache_store.dart';
+import '../../../services/account_identity.dart';
 import '../../../services/contextual_auth_gate.dart';
 import '../../../services/share/share_types.dart';
 import '../../../services/telemetry/telemetry_service.dart';
-import '../../../services/user_service.dart';
 import '../../desktop/desktop_shell_scope.dart';
 import '../../../utils/design_tokens.dart';
 import '../../../utils/institution_navigation.dart';
@@ -79,6 +79,8 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
   /// answers; it is only ever read for a verified link with an account UUID.
   bool? _accountIsFollowing;
   bool _accountFollowInFlight = false;
+  int _accountFollowRevision = 0;
+  AccountCacheScope? _accountFollowViewer = AccountCacheScope.capture();
 
   /// True while the signed-in account has an undecided claim request on this
   /// profile; the claim action is then replaced by a status notice.
@@ -141,6 +143,10 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
   @override
   void initState() {
     super.initState();
+    AccountIdentity.addListener(_clearAccountFollowForIdentityChange);
+    AccountIdentity.addSessionStartListener(
+      _refreshAccountFollowForCurrentSession,
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadInstitution();
       unawaited(
@@ -149,6 +155,45 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
       if (!mounted) return;
       ActivationPromptProvider.recordEntityViewFor(context);
     });
+  }
+
+  @override
+  void dispose() {
+    AccountIdentity.removeListener(_clearAccountFollowForIdentityChange);
+    AccountIdentity.removeSessionStartListener(
+      _refreshAccountFollowForCurrentSession,
+    );
+    super.dispose();
+  }
+
+  void _clearAccountFollowForIdentityChange() {
+    if (!mounted) return;
+    _accountFollowRevision++;
+    // A pending switch can be superseded before the cache generation changes.
+    // The returning viewer then needs a fresh read of their cleared status.
+    if (_api.hasPendingAccountSwitch) _accountFollowViewer = null;
+    if (_accountIsFollowing != null || _accountFollowInFlight) {
+      setState(() {
+        _accountIsFollowing = null;
+        _accountFollowInFlight = false;
+      });
+    }
+    scheduleMicrotask(_refreshAccountFollowForCurrentSession);
+  }
+
+  void _refreshAccountFollowForCurrentSession() {
+    if (!mounted) {
+      return;
+    }
+    final scope = AccountCacheScope.capture();
+    if (scope.account.isEmpty || _api.hasPendingAccountSwitch) return;
+    // A plain invalidation with no switch must leave the relation cleared.
+    if (_accountFollowViewer?.isCurrent == true) return;
+    _accountFollowViewer = scope;
+    final accountUserId = _institution?.verifiedAccountProfile?.userId;
+    if (accountUserId != null) {
+      unawaited(_refreshAccountFollowState(accountUserId));
+    }
   }
 
   Future<void> _loadInstitution() async {
@@ -330,10 +375,19 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
   }
 
   Future<void> _refreshAccountFollowState(String accountUserId) async {
-    final following = await UserService.fetchAuthoritativeFollowStateByUserId(
+    final scope = AccountCacheScope.capture();
+    final revision = _accountFollowRevision;
+    final following = await ProfilePackageController.fetchAccountFollowState(
       accountUserId,
     );
-    if (!mounted || following == null) return;
+    if (!mounted ||
+        !scope.isCurrent ||
+        revision != _accountFollowRevision ||
+        _accountFollowInFlight ||
+        following == null) {
+      return;
+    }
+    _accountFollowRevision++;
     setState(() => _accountIsFollowing = following);
   }
 
@@ -346,6 +400,8 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
     required String accountName,
   }) async {
     if (_accountFollowInFlight) return;
+    final actionRevision = ++_accountFollowRevision;
+    final scope = AccountCacheScope.capture();
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
     final theme = Theme.of(context);
@@ -359,32 +415,47 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
       targetLabel: accountName,
       sourceScreen: 'institution_detail',
     );
-    if (!authenticated || !mounted) return;
+    if (!authenticated ||
+        !mounted ||
+        !scope.isCurrent ||
+        actionRevision != _accountFollowRevision) {
+      return;
+    }
 
     final requestedIsFollowing = !(_accountIsFollowing ?? false);
     setState(() => _accountFollowInFlight = true);
     bool? confirmed;
+    var pending = false;
     try {
-      final mutation = await UserService.setFollowStateByUserId(
-        accountUserId,
+      final mutation = await ProfilePackageController.setAccountFollowState(
+        accountUserId: accountUserId,
         shouldFollow: requestedIsFollowing,
+        scope: scope,
       );
-      confirmed = mutation.pending
-          ? await UserService.fetchAuthoritativeFollowStateByUserId(
-              accountUserId,
-            )
-          : mutation.isFollowing;
+      pending = mutation.pending;
+      confirmed = mutation.pending ? null : mutation.isFollowing;
     } catch (error) {
+      if (!mounted ||
+          !scope.isCurrent ||
+          actionRevision != _accountFollowRevision) {
+        return;
+      }
       debugPrint('InstitutionDetailScreen: account follow failed: $error');
-      confirmed = await UserService.fetchAuthoritativeFollowStateByUserId(
-        accountUserId,
-      );
+      confirmed = null;
     }
-    if (!mounted) return;
+    if (!mounted ||
+        !scope.isCurrent ||
+        actionRevision != _accountFollowRevision) {
+      return;
+    }
+    _accountFollowRevision++;
     setState(() {
       _accountFollowInFlight = false;
       if (confirmed != null) _accountIsFollowing = confirmed;
     });
+    // A queued follow no longer holds the request lock, so the shared action
+    // row keeps Message available while the outbox still owns the follow.
+    if (pending) return;
     if (confirmed == requestedIsFollowing) {
       messenger.showKubusSnackBar(
         SnackBar(
@@ -425,16 +496,21 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
       sourceScreen: 'institution_detail',
     );
     if (!authenticated || !mounted) return;
-    final chatProvider = Provider.of<ChatProvider>(context, listen: false);
     final messenger = ScaffoldMessenger.of(context);
     final chatAuth = Provider.of<ProfileProvider>(
       context,
       listen: false,
     ).isSignedIn;
     try {
-      final conv = await chatProvider.createConversation('', false, [wallet]);
+      final conv = await ProfilePackageController.openConversation(
+        context: context,
+        targetId: wallet,
+        displayName: accountName,
+      );
       if (!mounted) return;
-      if (conv == null) {
+      if (conv == null) return;
+      final conversation = conv.conversation;
+      if (conversation == null) {
         messenger.showKubusSnackBar(
           SnackBar(
             content: Text(
@@ -446,29 +522,6 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
         );
         return;
       }
-      final preloaded = chatProvider.getPreloadedProfileMapsForConversation(
-        conv.id,
-      );
-      final rawMembers =
-          (preloaded['members'] as List<dynamic>?)?.cast<String>() ??
-              <String>[];
-      final members = rawMembers.isNotEmpty ? rawMembers : <String>[wallet];
-      final avatars = Map<String, String?>.from(
-        (preloaded['avatars'] as Map<String, String?>?) ?? <String, String?>{},
-      );
-      final names = Map<String, String?>.from(
-        (preloaded['names'] as Map<String, String?>?) ?? <String, String?>{},
-      );
-      if ((names[members.first] ?? '').isEmpty) {
-        names[members.first] = accountName;
-      }
-      await ConversationNavigator.openConversationWithPreload(
-        context,
-        conv,
-        preloadedMembers: members,
-        preloadedAvatars: avatars,
-        preloadedDisplayNames: names,
-      );
     } catch (error) {
       debugPrint('InstitutionDetailScreen: account message failed: $error');
       if (!mounted) return;

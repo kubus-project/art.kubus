@@ -141,8 +141,6 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     final fence = CommunitySessionFence(
       context.read<CommunityHubProvider>(),
     );
-    final actorWalletAddress =
-        context.read<WalletProvider?>()?.currentWalletAddress ?? '';
     final actionKey = '${fence.session}:$wallet';
     if (_followRequestsInFlight.contains(actionKey)) return;
 
@@ -158,70 +156,74 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
       }
     });
 
-    // Optimistically persist local follow state so it survives reloads.
+    var keepPendingFollowBusy = false;
     try {
-      if (shouldFollow) {
-        await UserService.followUser(
-          wallet,
-          actorWalletAddress: actorWalletAddress,
-        );
-      } else {
-        await UserService.unfollowUser(
-          wallet,
-          actorWalletAddress: actorWalletAddress,
-        );
+      if (await _followOutbox.hasQueuedFollowForTarget(wallet)) {
+        if (!mounted || !fence.isCurrent) return;
+        keepPendingFollowBusy = true;
+        _applyState(() {
+          _pendingSuggestedFollowTargets[actionKey] = wallet;
+          if (wasFollowing) {
+            _followingWallets.add(wallet);
+          } else {
+            _followingWallets.remove(wallet);
+          }
+        });
+        return;
       }
-      if (!fence.isCurrent) return;
-    } catch (_) {
-      if (!fence.isCurrent) return;
-    }
-
-    final backend = BackendApiService();
-    try {
-      if (shouldFollow) {
-        await backend.followUser(wallet);
-      } else {
-        await backend.unfollowUser(wallet);
-      }
+      final mutation = await ProfilePackageController.setWalletFollowState(
+        walletAddress: wallet,
+        shouldFollow: shouldFollow,
+        displayName: displayName,
+      );
       if (!mounted || !fence.isCurrent) return;
-      _applyState(() => _followRequestsInFlight.remove(actionKey));
-      _appRefreshProvider?.triggerCommunity();
-      _appRefreshProvider?.triggerProfile();
+      if (mutation.pending) {
+        keepPendingFollowBusy = true;
+        _applyState(() {
+          _pendingSuggestedFollowTargets[actionKey] = wallet;
+          if (wasFollowing) {
+            _followingWallets.add(wallet);
+          } else {
+            _followingWallets.remove(wallet);
+          }
+        });
+        scheduleMicrotask(_onSuggestedFollowOutboxChanged);
+        return;
+      }
+      _applyState(() {
+        _followRequestsInFlight.remove(actionKey);
+        if (mutation.isFollowing) {
+          _followingWallets.add(wallet);
+        } else {
+          _followingWallets.remove(wallet);
+        }
+      });
 
+      final confirmed = mutation.isFollowing == shouldFollow;
+      if (confirmed) {
+        _appRefreshProvider?.triggerCommunity();
+        _appRefreshProvider?.triggerProfile();
+      }
       ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(
           content: Text(
-            shouldFollow
-                ? l10n.userProfileNowFollowingToast(displayName)
-                : l10n.userProfileUnfollowedToast(displayName),
+            confirmed
+                ? (shouldFollow
+                    ? l10n.userProfileNowFollowingToast(displayName)
+                    : l10n.userProfileUnfollowedToast(displayName))
+                : l10n.userProfileFollowUpdateFailedToast,
           ),
-          duration: const Duration(seconds: 2),
+          duration: Duration(seconds: confirmed ? 2 : 3),
         ),
       );
     } catch (_) {
-      if (!fence.isCurrent) return;
-      // Roll back optimistic state on failure.
-      try {
-        if (shouldFollow) {
-          await UserService.unfollowUser(
-            wallet,
-            actorWalletAddress: actorWalletAddress,
-          );
-        } else {
-          await UserService.followUser(
-            wallet,
-            actorWalletAddress: actorWalletAddress,
-          );
-        }
-      } catch (_) {}
-
       if (!mounted || !fence.isCurrent) return;
       _applyState(() {
         _followRequestsInFlight.remove(actionKey);
-        if (shouldFollow) {
-          _followingWallets.remove(wallet);
-        } else {
+        if (wasFollowing) {
           _followingWallets.add(wallet);
+        } else {
+          _followingWallets.remove(wallet);
         }
       });
 
@@ -232,10 +234,52 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
         ),
       );
     } finally {
-      if (mounted && fence.isCurrent) {
+      if (!keepPendingFollowBusy && mounted && fence.isCurrent) {
         _applyState(() => _followRequestsInFlight.remove(actionKey));
       }
     }
+  }
+
+  void _onSuggestedFollowOutboxChanged() {
+    if (!mounted || _pendingSuggestedFollowTargets.isEmpty) return;
+    final pending = Map<String, String>.of(_pendingSuggestedFollowTargets);
+    for (final entry in pending.entries) {
+      unawaited(
+        _reconcilePendingSuggestedFollow(entry.key, entry.value),
+      );
+    }
+  }
+
+  Future<void> _reconcilePendingSuggestedFollow(
+    String actionKey,
+    String wallet,
+  ) async {
+    final fence = CommunitySessionFence(context.read<CommunityHubProvider>());
+    try {
+      if (await _followOutbox.hasQueuedFollowForTarget(wallet)) return;
+      if (!mounted ||
+          !fence.isCurrent ||
+          _pendingSuggestedFollowTargets[actionKey] != wallet) {
+        return;
+      }
+      final confirmed =
+          await ProfilePackageController.fetchWalletFollowState(wallet);
+      if (!mounted ||
+          !fence.isCurrent ||
+          _pendingSuggestedFollowTargets[actionKey] != wallet ||
+          confirmed == null) {
+        return;
+      }
+      _applyState(() {
+        _pendingSuggestedFollowTargets.remove(actionKey);
+        _followRequestsInFlight.remove(actionKey);
+        if (confirmed) {
+          _followingWallets.add(wallet);
+        } else {
+          _followingWallets.remove(wallet);
+        }
+      });
+    } catch (_) {}
   }
 
   Future<void> _loadFeed() async {

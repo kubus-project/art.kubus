@@ -5958,6 +5958,7 @@ class _MapScreenState extends State<MapScreen>
         );
     final presentation = resolveMarkerOverlayPresentation(
       marker: marker,
+      locale: Localizations.localeOf(context).toLanguageTag(),
       artwork: artwork,
       event: resolvedEvent,
       exhibition: hydratedExhibition,

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -6,10 +8,10 @@ import '../../models/collab_invite.dart';
 import '../../providers/collab_provider.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/artwork_navigation.dart';
+import '../../utils/creator_shell_navigation.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../../utils/profile_handle.dart';
 import '../art/collection_detail_screen.dart';
-import '../events/event_detail_screen.dart';
-import '../events/exhibition_detail_screen.dart';
 import '../../widgets/identity/kubus_identity_avatar.dart';
 import '../../widgets/empty_state_card.dart';
 import '../../widgets/kubus_button.dart';
@@ -241,16 +243,21 @@ class _InvitesInboxScreenState extends State<InvitesInboxScreen> {
     }
 
     if (type == 'events' || type == 'event') {
-      Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => EventDetailScreen(eventId: id)),
+      unawaited(
+        CreatorShellNavigation.openEventDetailWorkspace(
+          context,
+          eventId: id,
+        ),
       );
       return;
     }
 
     if (type == 'exhibitions' || type == 'exhibition') {
-      Navigator.of(context).push(
-        MaterialPageRoute(
-            builder: (_) => ExhibitionDetailScreen(exhibitionId: id)),
+      unawaited(
+        CreatorShellNavigation.openExhibitionDetailWorkspace(
+          context,
+          exhibitionId: id,
+        ),
       );
       return;
     }
@@ -332,10 +339,10 @@ class InviteRow extends StatelessWidget {
     final invitedBy = invite.invitedBy;
 
     final displayName = (invitedBy?.displayName ?? '').trim();
-    final username = (invitedBy?.username ?? '').trim();
+    final username = ProfileHandle.normalize(invitedBy?.username);
     final senderName = displayName.isNotEmpty
         ? displayName
-        : (username.isNotEmpty ? '@$username' : l10n.collabUnknownSender);
+        : (username ?? l10n.collabUnknownSender);
     final seed = (invitedBy?.walletAddress ??
             invitedBy?.username ??
             invitedBy?.id ??

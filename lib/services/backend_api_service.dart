@@ -3151,27 +3151,6 @@ class BackendApiService
         .toList(growable: false);
   }
 
-  Future<http.Response> _sendWrite(
-    String method,
-    String path, {
-    bool includeAuth = true,
-    Map<String, String>? headers,
-    Object? body,
-    Encoding? encoding,
-    bool isIdempotent = false,
-    Duration timeout = AppConfig.requestTimeout,
-  }) =>
-      _request(
-        method,
-        _buildApiUri(AppConfig.baseApiUrl, path),
-        includeAuth: includeAuth,
-        headers: headers,
-        body: body,
-        encoding: encoding,
-        isIdempotent: isIdempotent,
-        timeout: timeout,
-      );
-
   Future<http.Response> _sendAuthRequest(
     String method,
     String path, {
@@ -8990,14 +8969,19 @@ class BackendApiService
   /// Check if current user is following a user
   /// GET /api/community/follow/:walletAddress/status
   @override
-  Future<bool> isFollowing(String walletAddress) async {
+  Future<bool> isFollowing(String walletAddress) async =>
+      await isFollowingAuthoritatively(walletAddress) ?? false;
+
+  /// Reads a relationship status for reconciliation. A guest or an
+  /// undecodable 200 is unknown, while transport and server failures retain
+  /// their exception behavior. [isFollowing] keeps its existing guest=false
+  /// contract for ordinary callers.
+  Future<bool?> isFollowingAuthoritatively(String walletAddress) async {
+    if (walletAddress.trim().isEmpty) return null;
     final encoded = Uri.encodeComponent(walletAddress);
     try {
       await ensureAuthLoaded();
-      // Follow status is account-scoped. A stored wallet or stale account
-      // record is not an authenticated session and must not turn a public
-      // profile read into a re-authentication redirect.
-      if (!hasAuthSession) return false;
+      if (!hasAuthSession) return null;
       final uri = Uri.parse('$baseUrl/api/community/follow/$encoded/status');
       final response = await _get(uri, headers: _getHeaders());
 
@@ -9007,14 +8991,20 @@ class BackendApiService
           final normalized = response.body.trim().toLowerCase();
           if (normalized == 'true') return true;
           if (normalized == 'false') return false;
-          return false;
+          return null;
         }
-        final followRecord = FollowMutationRecord.fromJson(
-          decoded,
-          fallbackIsFollowing: false,
-          fallbackTargetWallet: WalletUtils.canonical(walletAddress),
-        );
-        return followRecord.isFollowing;
+        for (final candidate in _backendApiFollowMutationCandidates(decoded)) {
+          final state = _backendApiParseFollowBool(
+            candidate['isFollowing'] ??
+                candidate['is_following'] ??
+                candidate['following'] ??
+                candidate['followed'] ??
+                candidate['followingState'] ??
+                candidate['followState'],
+          );
+          if (state != null) return state;
+        }
+        return null;
       }
 
       if (response.statusCode == 404) {
@@ -9030,11 +9020,14 @@ class BackendApiService
 
   /// Account-id follow state for walletless public profiles (not part of
   /// [ProfileBackendApi], so existing fakes of that interface stay valid).
-  Future<bool> isFollowingAccount(String userId) async {
+  Future<bool> isFollowingAccount(String userId) async =>
+      await isFollowingAccountAuthoritatively(userId) ?? false;
+
+  Future<bool?> isFollowingAccountAuthoritatively(String userId) async {
     final targetId = userId.trim().toLowerCase();
-    if (targetId.isEmpty) return false;
+    if (targetId.isEmpty) return null;
     await ensureAuthLoaded();
-    if (!hasAuthSession) return false;
+    if (!hasAuthSession) return null;
     final uri = Uri.parse(
       '$baseUrl/api/community/follow/account/${Uri.encodeComponent(targetId)}/status',
     );
@@ -9047,8 +9040,19 @@ class BackendApiService
       );
     }
     final decoded = _backendApiDecodeJsonMap(response.body);
-    if (decoded == null) return false;
-    return decoded['isFollowing'] == true || decoded['is_following'] == true;
+    if (decoded == null) return null;
+    for (final candidate in _backendApiFollowMutationCandidates(decoded)) {
+      final state = _backendApiParseFollowBool(
+        candidate['isFollowing'] ??
+            candidate['is_following'] ??
+            candidate['following'] ??
+            candidate['followed'] ??
+            candidate['followingState'] ??
+            candidate['followState'],
+      );
+      if (state != null) return state;
+    }
+    return null;
   }
 
   // ==================== Reports / Moderation ====================

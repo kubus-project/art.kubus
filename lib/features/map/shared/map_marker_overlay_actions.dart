@@ -157,6 +157,7 @@ List<MarkerOverlayActionSpec> buildMarkerOverlayActions({
   if (markerOverlayHasDirections(marker)) {
     final title = resolveMarkerOverlayPresentation(
       marker: marker,
+      locale: l10n.localeName,
       artwork: artwork,
       event: event,
       exhibition: exhibition,

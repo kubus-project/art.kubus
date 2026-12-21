@@ -7,6 +7,7 @@ import 'package:art_kubus/widgets/app_loading.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:logger/logger.dart';
@@ -243,6 +244,7 @@ void main() {
       try {
         // Initialize Flutter bindings in the guarded zone.
         WidgetsFlutterBinding.ensureInitialized();
+        await initializeDateFormatting();
         StartupTrace.mark('binding ready');
         // Third-party notices for the bundled spatial viewer go on the in-app
         // licence page; the text is read only when that page is opened.

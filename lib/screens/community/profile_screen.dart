@@ -1,11 +1,14 @@
+import 'dart:async';
+
 import 'package:art_kubus/models/gallery_presentation.dart';
 import 'package:art_kubus/widgets/detail/gallery_presentation.dart';
 import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
 import 'package:flutter/material.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
-import 'package:intl/intl.dart';
 import '../../l10n/app_localizations.dart';
+import '../../utils/kubus_count_format.dart';
+import '../../utils/kubus_date_format.dart';
 import '../../widgets/profile/profile_identity_hero.dart';
 import '../../widgets/profile/profile_owner_roles.dart';
 import '../../widgets/profile/profile_owner_identity.dart';
@@ -58,8 +61,8 @@ import '../../widgets/detail/detail_shell_components.dart';
 import '../../widgets/detail/shared_section_widgets.dart';
 import 'post_detail_screen.dart';
 import '../../utils/artwork_navigation.dart';
+import '../../utils/creator_shell_navigation.dart';
 import '../art/collection_detail_screen.dart';
-import '../events/event_detail_screen.dart';
 import '../../widgets/email_verification_status_badge.dart';
 import '../../widgets/profile/profile_account_health_section.dart';
 import '../../widgets/profile/profile_achievements_preview_section.dart';
@@ -472,19 +475,31 @@ class _ProfileScreenState extends State<ProfileScreen>
               summary: ProfileIdentityStatsSummary(
                 items: [
                   ProfileIdentityStat(
-                    value: profileProvider.formattedArtworksCount,
+                    value: formatCompactCount(
+                      profileProvider.artworksCount,
+                      locale: Localizations.localeOf(context).toLanguageTag(),
+                    ),
                     label: l10n.userProfileArtworksTitle,
                   ),
                   ProfileIdentityStat(
-                    value: profileProvider.formattedPostsCount,
+                    value: formatCompactCount(
+                      profileProvider.postsCount,
+                      locale: Localizations.localeOf(context).toLanguageTag(),
+                    ),
                     label: l10n.userProfilePostsStatLabel,
                   ),
                   ProfileIdentityStat(
-                    value: profileProvider.formattedFollowersCount,
+                    value: formatCompactCount(
+                      profileProvider.followersCount,
+                      locale: Localizations.localeOf(context).toLanguageTag(),
+                    ),
                     label: l10n.userProfileFollowersStatLabel,
                   ),
                   ProfileIdentityStat(
-                    value: profileProvider.formattedFollowingCount,
+                    value: formatCompactCount(
+                      profileProvider.followingCount,
+                      locale: Localizations.localeOf(context).toLanguageTag(),
+                    ),
                     label: l10n.userProfileFollowingStatLabel,
                   ),
                 ],
@@ -599,13 +614,19 @@ class _ProfileScreenState extends State<ProfileScreen>
               children: [
                 _buildStatCard(
                   AppLocalizations.of(context)!.userProfilePostsStatLabel,
-                  profileProvider.formattedPostsCount,
+                  formatCompactCount(
+                    profileProvider.postsCount,
+                    locale: Localizations.localeOf(context).toLanguageTag(),
+                  ),
                   Icons.article_outlined,
                   isSmallScreen: isSmallScreen,
                 ),
                 _buildStatCard(
                   AppLocalizations.of(context)!.userProfileFollowersStatLabel,
-                  profileProvider.formattedFollowersCount,
+                  formatCompactCount(
+                    profileProvider.followersCount,
+                    locale: Localizations.localeOf(context).toLanguageTag(),
+                  ),
                   Icons.people_outline,
                   isSmallScreen: isSmallScreen,
                   onTap: () => ProfileScreenMethods.showFollowers(
@@ -615,7 +636,10 @@ class _ProfileScreenState extends State<ProfileScreen>
                 ),
                 _buildStatCard(
                   AppLocalizations.of(context)!.userProfileFollowingStatLabel,
-                  profileProvider.formattedFollowingCount,
+                  formatCompactCount(
+                    profileProvider.followingCount,
+                    locale: Localizations.localeOf(context).toLanguageTag(),
+                  ),
                   Icons.person_add_alt_outlined,
                   isSmallScreen: isSmallScreen,
                   onTap: () => ProfileScreenMethods.showFollowing(
@@ -630,7 +654,11 @@ class _ProfileScreenState extends State<ProfileScreen>
                   _artistAuthorshipUnavailable
                       ? AppLocalizations.of(context)!.commonNotAvailable
                       : _walletlessAuthoredCount(walletAddress)?.toString() ??
-                          profileProvider.formattedArtworksCount,
+                          formatCompactCount(
+                            profileProvider.artworksCount,
+                            locale:
+                                Localizations.localeOf(context).toLanguageTag(),
+                          ),
                   Icons.palette,
                   isSmallScreen: isSmallScreen,
                   onTap: authorKey == null
@@ -642,7 +670,10 @@ class _ProfileScreenState extends State<ProfileScreen>
                 ),
                 _buildStatCard(
                   AppLocalizations.of(context)!.userProfileCollectionsTitle,
-                  profileProvider.formattedCollectionsCount,
+                  formatCompactCount(
+                    profileProvider.collectionsCount,
+                    locale: Localizations.localeOf(context).toLanguageTag(),
+                  ),
                   Icons.collections,
                   isSmallScreen: isSmallScreen,
                   onTap: () => ProfileScreenMethods.showCollections(context),
@@ -1453,14 +1484,13 @@ class _ProfileScreenState extends State<ProfileScreen>
       subtitle: date,
       meta: card.location ?? l10n.profileEventLocationTba,
       onTap: (card.id != null && card.id!.isNotEmpty)
-          ? () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => EventDetailScreen(eventId: card.id!),
+          ? () => unawaited(
+                CreatorShellNavigation.openEventDetailWorkspace(
+                  context,
+                  eventId: card.id!,
+                  titleOverride: card.title,
                 ),
-              );
-            }
+              )
           : null,
     );
   }
@@ -1494,7 +1524,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     try {
       final date = value is DateTime ? value : DateTime.parse(value.toString());
       final locale = Localizations.localeOf(context).toLanguageTag();
-      return DateFormat.yMMMd(locale).format(date);
+      return KubusDateFormat.range(date, date, locale: locale)!;
     } catch (_) {
       return l10n.commonTba;
     }
@@ -1502,7 +1532,7 @@ class _ProfileScreenState extends State<ProfileScreen>
 
   String _formatCount(num value) {
     final locale = Localizations.localeOf(context).toLanguageTag();
-    return NumberFormat.compact(locale: locale).format(value);
+    return formatCompactCount(value, locale: locale);
   }
 
   Widget _buildPerformanceStats() {

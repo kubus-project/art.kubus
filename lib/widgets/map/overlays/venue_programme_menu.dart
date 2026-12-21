@@ -4,7 +4,6 @@ import '../../../config/config.dart';
 import '../../../features/map/nearby/public_programme_flags.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../models/public_venue_projection.dart';
-import '../../../screens/events/event_detail_screen.dart';
 import '../../../services/backend_api_service.dart';
 import '../../../utils/creator_shell_navigation.dart';
 import '../../common/programme_source_credit.dart';
@@ -85,8 +84,11 @@ class _VenueProgrammeMenuState extends State<VenueProgrammeMenu> {
       await CreatorShellNavigation.openExhibitionDetailWorkspace(context,
           exhibitionId: item.id, titleOverride: item.title);
     } else {
-      await Navigator.of(context).push(MaterialPageRoute<void>(
-          builder: (_) => EventDetailScreen(eventId: item.id)));
+      await CreatorShellNavigation.openEventDetailWorkspace(
+        context,
+        eventId: item.id,
+        titleOverride: item.title,
+      );
     }
   }
 

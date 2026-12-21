@@ -31,6 +31,7 @@ class ProfileRelationshipActions extends StatelessWidget {
     required this.followingLabel,
     required this.messageLabel,
     this.isFollowLoading = false,
+    this.isFollowPending = false,
     this.showFollow = true,
     this.showMessage = true,
     this.minTargetHeight = 44,
@@ -39,6 +40,7 @@ class ProfileRelationshipActions extends StatelessWidget {
 
   final bool isFollowing;
   final bool isFollowLoading;
+  final bool isFollowPending;
   final VoidCallback onFollow;
   final VoidCallback onMessage;
   final String followLabel;
@@ -64,7 +66,7 @@ class ProfileRelationshipActions extends StatelessWidget {
   Widget build(BuildContext context) {
     final follow = _minTarget(
       KubusButton(
-        onPressed: isFollowLoading ? null : onFollow,
+        onPressed: isFollowLoading || isFollowPending ? null : onFollow,
         label: isFollowing ? followingLabel : followLabel,
         icon: isFollowing ? Icons.check_rounded : null,
         isLoading: isFollowLoading,

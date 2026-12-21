@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:art_kubus/screens/desktop/community/desktop_community_screen.dart';
+import 'package:art_kubus/screens/desktop/community/desktop_user_profile_screen.dart'
+    as desktop_profile;
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/community_hub_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
@@ -79,7 +81,7 @@ void main() {
                       'id': linkedVenue,
                       'title': 'Test Museum',
                       'avatarUrl': '/uploads/test-manager-upload.png',
-                      'profileId': linkedUser
+                      'profileTargetId': linkedUser
                     },
                   ],
                 },
@@ -89,7 +91,15 @@ void main() {
                     {
                       'entityType': 'profile',
                       'id': artist,
+                      'profileTargetId': artist,
                       'title': 'Test Artist'
+                    },
+                    {
+                      'entityType': 'profile',
+                      'id': 'maja_sculptor',
+                      'profileTargetId': 'maja_sculptor',
+                      'username': 'maja_sculptor',
+                      'title': 'Handle Artist'
                     },
                   ],
                 },
@@ -121,7 +131,15 @@ void main() {
     expect(find.text('Test Museum'), findsOneWidget);
     expect(requests, isNot(contains('/api/profiles/$venue')));
     expect(requests, isNot(contains('/api/profiles/$linkedUser')));
-    expect(requests, contains('/api/profiles/$artist'));
+    expect(requests, isNot(contains('/api/profiles/$artist')),
+        reason: 'a profile account UUID is not sent to wallet profile lookup');
+    final artistAvatar =
+        avatars().singleWhere((a) => a.displayName == 'Test Artist');
+    final handleAvatar =
+        avatars().singleWhere((a) => a.displayName == 'Handle Artist');
+    expect(artistAvatar.wallet, isEmpty,
+        reason: 'a profile account UUID is not a wallet');
+    expect(handleAvatar.wallet, isEmpty, reason: 'a username is not a wallet');
     for (final id in [venue, linkedVenue]) {
       final portrait = avatars().singleWhere((a) => a.subjectId == id);
       expect(portrait.isInstitution, isTrue);
@@ -132,8 +150,74 @@ void main() {
       expect(portrait.resolveCachedRoles, isFalse);
       expect(portrait.enableProfileNavigation, isFalse);
     }
-    expect(avatars().singleWhere((a) => a.wallet == artist).fetchMissingAvatar,
-        isTrue);
+    expect(artistAvatar.fetchMissingAvatar, isFalse);
+
+    await tester.tap(find.text('Test Museum'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byType(desktop_profile.UserProfileScreen), findsOneWidget,
+        reason: 'an explicit linked account UUID opens its account profile');
+    expect(
+      tester
+          .widget<desktop_profile.UserProfileScreen>(
+            find.byType(desktop_profile.UserProfileScreen),
+          )
+          .userId,
+      linkedUser,
+    );
+  });
+
+  testWidgets(
+      'a visible wallet-only artist uses its valid profile id as wallet',
+      (tester) async {
+    const walletOnly = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM';
+    final suggestions = Completer<Future<void>>();
+    final client = MockClient((request) async {
+      if (request.url.path == '/api/public/home-rails') {
+        return http.Response(
+          jsonEncode({
+            'rails': [
+              {
+                'entityType': 'profile',
+                'items': [
+                  {
+                    'entityType': 'profile',
+                    'id': walletOnly,
+                    'profileTargetId': walletOnly,
+                    'title': 'Wallet-only Artist',
+                  },
+                ],
+              },
+            ],
+          }),
+          200,
+        );
+      }
+      return http.Response('{"data":[]}', 404);
+    });
+    final api = BackendApiService()..setHttpClient(client);
+    addTearDown(() {
+      api.setHttpClient(http.Client());
+      client.close();
+    });
+
+    await pumpProductSurface(
+      tester,
+      child: DesktopCommunityScreen(onSuggestionsLoadForTesting: (request) {
+        if (!suggestions.isCompleted) suggestions.complete(request);
+      }),
+      size: const Size(1440, 1000),
+      settle: Duration.zero,
+    );
+    final loaded = await suggestions.future;
+    await tester.runAsync(() => loaded);
+    await tester.pumpAndSettle();
+
+    final walletAvatar =
+        avatars().singleWhere((a) => a.displayName == 'Wallet-only Artist');
+    expect(walletAvatar.wallet, walletOnly,
+        reason: 'a profile-only id is used when it validates as a wallet');
+    expect(walletAvatar.subjectId, walletOnly);
   });
 
   testWidgets('with a live session the composer prompt shows the account',

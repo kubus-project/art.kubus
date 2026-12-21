@@ -540,15 +540,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
     // Open conversation subscription, mark read, and fetch members in background; don't block initial render.
     Future(() async {
+      if (!mounted || !cacheScope.isCurrent) return;
       try {
         await _chatProvider.openConversation(widget.conversation.id);
       } catch (e) {
         debugPrint('ConversationScreen._load: openConversation failed: $e');
-      }
-      try {
-        await _chatProvider.markRead(widget.conversation.id);
-      } catch (e) {
-        debugPrint('ConversationScreen._load: markRead failed: $e');
       }
 
       try {
@@ -2597,6 +2593,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   void _onSocketConnected() {
     // Resubscribe to conversation updates on socket reconnect
     Future(() async {
+      if (!mounted) return;
       try {
         await _chatProvider.openConversation(widget.conversation.id);
       } catch (e) {

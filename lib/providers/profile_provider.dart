@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' as foundation;
 import 'package:path/path.dart' as path;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:intl/intl.dart';
 import '../config/config.dart';
 import '../models/message.dart' show isSameAccountActor;
 import '../models/user_profile.dart';
@@ -19,6 +20,7 @@ import '../utils/usable_public_profile.dart';
 import '../utils/media_url_resolver.dart';
 import '../utils/profile_media_ref_utils.dart';
 import '../utils/wallet_utils.dart';
+import '../utils/kubus_count_format.dart';
 import 'wallet_provider.dart';
 
 /// A profile request that failed on the backend (or before a usable URL came
@@ -2520,12 +2522,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
 
   // Helper method to format large numbers
   String _formatCount(int count) {
-    if (count >= 1000000) {
-      return '${(count / 1000000).toStringAsFixed(1)}M';
-    } else if (count >= 1000) {
-      return '${(count / 1000).toStringAsFixed(1)}K';
-    }
-    return count.toString();
+    return formatCompactCount(count, locale: Intl.defaultLocale ?? 'en');
   }
 
   void signOut() {

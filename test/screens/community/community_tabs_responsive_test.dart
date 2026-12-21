@@ -4450,7 +4450,7 @@ void main() {
         ..artists = [
           {
             'id': 'friend',
-            'walletAddress': 'friend',
+            'walletAddress': 'KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK',
             'username': 'klara',
             'displayName': 'Klara Svit'
           }

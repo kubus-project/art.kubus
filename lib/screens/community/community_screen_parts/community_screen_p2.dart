@@ -237,9 +237,11 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
     // unknown id. Joined like the flat post's lines.
     final categoryLabel = communityPostCategoryLabel(l10n, post.category);
     final place = communityPostPlace(post.location);
-    final distance = post.distanceKm == null
-        ? null
-        : l10n.commonDistanceKmAway(post.distanceKm!.toStringAsFixed(1));
+    final distance = formatOptionalDistanceKm(
+      l10n,
+      post.distanceKm,
+      away: true,
+    );
     final hasWords = post.content.trim().isNotEmpty;
     // The flat post's styles: no text below 15 px (contract 4.2).
     final muted = KubusTypography.content(

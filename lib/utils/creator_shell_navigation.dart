@@ -10,6 +10,7 @@ import '../screens/art/collection_settings_screen.dart';
 import '../screens/desktop/desktop_shell.dart';
 import '../screens/events/exhibition_creator_screen.dart';
 import '../screens/events/exhibition_detail_screen.dart';
+import '../screens/events/event_detail_screen.dart';
 import '../screens/map_markers/manage_markers_screen.dart';
 import '../screens/web3/artist/artwork_creator.dart';
 import '../screens/web3/artist/collection_creator.dart';
@@ -124,9 +125,7 @@ class CreatorShellNavigation {
     String? titleOverride,
     bool replace = false,
   }) async {
-    final shellScope = DesktopShellScope.of(context);
-    final isDesktop =
-        shellScope != null || DesktopBreakpoints.isDesktop(context);
+    final isDesktop = DesktopBreakpoints.isDesktop(context);
     final l10n = AppLocalizations.of(context);
     final title = _textOrFallback(
       titleOverride ?? initialExhibition?.title,
@@ -138,38 +137,37 @@ class CreatorShellNavigation {
       embedded: isDesktop,
     );
 
-    if (shellScope != null) {
-      shellScope.pushScreen(
-        DesktopSubScreen(
-          title: title,
-          child: screen,
-        ),
-      );
-      return;
-    }
+    await openInShell(
+      context,
+      page: screen,
+      title: title,
+      phonePageOwnsIsland: true,
+      replace: replace,
+    );
+  }
 
-    if (isDesktop) {
-      final route = MaterialPageRoute(
-        builder: (_) => DesktopSubScreen(
-          title: title,
-          child: screen,
-        ),
-      );
-      if (replace) {
-        await Navigator.of(context).pushReplacement(route);
-      } else {
-        await Navigator.of(context).push(route);
-      }
-      return;
-    }
-
-    final route = MaterialPageRoute(builder: (_) => screen);
-    if (replace) {
-      await Navigator.of(context).pushReplacement(route);
-      return;
-    }
-
-    await Navigator.of(context).push(route);
+  static Future<void> openEventDetailWorkspace(
+    BuildContext context, {
+    required String eventId,
+    KubusEvent? initialEvent,
+    String? titleOverride,
+    bool programmePresentation = false,
+  }) async {
+    final l10n = AppLocalizations.of(context);
+    final title = _textOrFallback(
+      titleOverride ?? initialEvent?.title,
+      l10n?.commonViewDetails ?? l10n?.commonEvent ?? 'Event',
+    );
+    await openInShell(
+      context,
+      page: EventDetailScreen(
+        eventId: eventId,
+        initialEvent: initialEvent,
+        programmePresentation: programmePresentation,
+      ),
+      title: title,
+      phonePageOwnsIsland: true,
+    );
   }
 
   static Future<void> openCollectionDetailWorkspace(

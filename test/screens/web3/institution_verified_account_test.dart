@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/pending_action_intent.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/pending_action_provider.dart';
 import 'package:art_kubus/screens/web3/institution/institution_detail_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
@@ -16,6 +19,8 @@ import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../support/account_session_fixture.dart';
+import '../../support/held_session_credential_store.dart';
 import '../../support/product_surface_harness.dart';
 import '../../support/product_v5_qa_fixtures.dart';
 import '../../helpers/secure_storage_absent.dart';
@@ -110,6 +115,8 @@ class _AccountBackend {
 
   /// Bodies of every conversation the messaging flow tried to create.
   final List<Map<String, dynamic>> conversations = <Map<String, dynamic>>[];
+  Completer<void>? conversationRequestArrived;
+  Completer<http.Response>? deferredConversationResponse;
 
   List<String> get mutations => requests
       .where((r) => r.startsWith('POST ') || r.startsWith('DELETE '))
@@ -132,6 +139,10 @@ class _AccountBackend {
         // Refused on purpose: the flow stops at the request, before any chat
         // screen opens, so the test asserts who was addressed and nothing else.
         conversations.add(jsonDecode(request.body) as Map<String, dynamic>);
+        final arrived = conversationRequestArrived;
+        if (arrived != null && !arrived.isCompleted) arrived.complete();
+        final deferred = deferredConversationResponse;
+        if (deferred != null) return deferred.future;
         return http.Response(
           jsonEncode({'success': false, 'error': 'refused in test'}),
           500,
@@ -259,6 +270,65 @@ void main() {
     expect(find.text('Follow'), findsNothing);
   });
 
+  testWidgets('a viewer identity change clears the linked account follow state',
+      (tester) async {
+    final backend = _AccountBackend(
+      institution: _institution(verifiedAccountProfile: _verifiedAccount()),
+      following: true,
+    );
+    await _pump(tester, backend: backend);
+    expect(find.text('Following'), findsOneWidget);
+
+    AccountIdentity.notifyListenersChanged();
+    await tester.pump();
+
+    expect(find.text('Follow'), findsOneWidget,
+        reason:
+            'the previous viewer follow state is cleared on identity change');
+  });
+
+  testWidgets('a superseded account switch restores the original follow state',
+      (tester) async {
+    final api = BackendApiService();
+    final other = AccountSessionFixture.jwt(accountId: 'account-b');
+    final store = HeldSessionCredentialStore(other);
+    api.resetCredentialStoreForTesting(store: store);
+    addTearDown(api.resetCredentialStoreForTesting);
+    api.setAuthTokenForTesting(
+      AccountSessionFixture.jwt(accountId: 'account-a'),
+    );
+
+    final backend = _AccountBackend(
+      institution: _institution(verifiedAccountProfile: _verifiedAccount()),
+      following: true,
+    );
+    expect(await _pump(tester, backend: backend), isEmpty);
+    expect(find.text('Following'), findsOneWidget);
+    int reads() => backend.requests.where((r) => r == 'GET $_statusPath').length;
+    final initialReads = reads();
+
+    final superseded = expectLater(api.setAuthToken(other), throwsStateError);
+    await store.entered.future;
+    await tester.pump();
+    expect(api.hasPendingAccountSwitch, isTrue);
+    expect(find.text('Following'), findsNothing);
+    expect(reads(), initialReads);
+
+    final restored = api.setAuthToken(
+      AccountSessionFixture.jwt(accountId: 'account-a'),
+    );
+    store.release.complete();
+    await superseded;
+    await restored;
+    await tester.pumpAndSettle();
+    expect(api.authAccountKey, 'account-a');
+    expect(api.hasPendingAccountSwitch, isFalse);
+    expect(reads(), initialReads + 1);
+    expect(find.text('Following'), findsOneWidget);
+    expect(find.text('Follow'), findsNothing);
+    expect(backend.mutations, isEmpty);
+  });
+
   testWidgets('Follow and Unfollow toggle through the account-id endpoints',
       (tester) async {
     final backend = _AccountBackend(
@@ -333,6 +403,60 @@ void main() {
         reason: 'the conversation is addressed to the account wallet only');
     expect(backend.mutations.where((m) => m.contains('/follow')), isEmpty,
         reason: 'opening a conversation never follows the account');
+  });
+
+  testWidgets(
+      'a duplicate Message tap stays quiet while the real conversation failure is shown',
+      (tester) async {
+    final backend = _AccountBackend(
+      institution: _institution(
+        verifiedAccountProfile: _verifiedAccount(walletAddress: _accountWallet),
+      ),
+    )
+      ..conversationRequestArrived = Completer<void>()
+      ..deferredConversationResponse = Completer<http.Response>();
+    final errors =
+        await _pump(tester, backend: backend, signedInProfile: qaOwner());
+    expect(errors, isEmpty);
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 300)),
+    );
+    await tester.pump();
+
+    final message = find.text('Message');
+    await tester.tap(message);
+    await tester.pump();
+    await tester.runAsync(
+      () => backend.conversationRequestArrived!.future.timeout(
+        const Duration(seconds: 5),
+        onTimeout: () => fail('the first conversation request did not arrive'),
+      ),
+    );
+    await tester.pump();
+
+    final l10n = AppLocalizations.of(tester.element(
+      find.byType(InstitutionDetailScreen),
+    ))!;
+    final failureMessage = l10n.userProfileConversationOpenFailedToast;
+    await tester.tap(message);
+    await tester.pump();
+    expect(backend.conversations, hasLength(1),
+        reason: 'the second in-flight tap does not start another request');
+    expect(find.text(failureMessage), findsNothing,
+        reason:
+            'an ignored duplicate is not reported as a failed conversation');
+
+    backend.deferredConversationResponse!.complete(
+      http.Response(
+        jsonEncode({'success': false, 'error': 'refused in test'}),
+        500,
+        headers: const <String, String>{'content-type': 'application/json'},
+      ),
+    );
+    await _driveMessaging(tester);
+    expect(backend.conversations, hasLength(1));
+    expect(find.text(failureMessage), findsOneWidget,
+        reason: 'the actual failed request still gives its normal feedback');
   });
 
   testWidgets(

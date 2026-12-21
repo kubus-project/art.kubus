@@ -629,7 +629,7 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
         AnalyticsOverviewCardData(
           metricId: metric.id,
           title: metric.localizedLabel(l10n),
-          value: metric.formatValue(raw ?? 0),
+          value: metric.formatValue(raw ?? 0, locale: l10n.localeName),
           icon: metric.icon,
           subtitle: metric.localizedDescription(l10n),
         ),
@@ -645,6 +645,7 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
           title: selectedMetric.localizedLabel(l10n),
           value: selectedMetric.formatValue(
             raw ?? (summary.hasData ? summary.currentTotal : 0),
+            locale: l10n.localeName,
           ),
           icon: selectedMetric.icon,
           subtitle: selectedMetric.localizedDescription(l10n),
@@ -686,7 +687,7 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
       AnalyticsInsightData(
         title: l10n.analyticsInsightPeakTitle,
         description: l10n.analyticsInsightPeakDescription(
-          metric.formatValue(summary.peak),
+          metric.formatValue(summary.peak, locale: l10n.localeName),
         ),
         icon: Icons.trending_up_outlined,
       ),
@@ -721,14 +722,18 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
     return <AnalyticsComparisonData>[
       AnalyticsComparisonData(
         label: l10n.analyticsComparisonTotal,
-        currentValue: metric.formatValue(summary.currentTotal),
-        previousValue: metric.formatValue(summary.previousTotal),
+        currentValue:
+            metric.formatValue(summary.currentTotal, locale: l10n.localeName),
+        previousValue:
+            metric.formatValue(summary.previousTotal, locale: l10n.localeName),
         isPositive: summary.currentTotal >= summary.previousTotal,
       ),
       AnalyticsComparisonData(
         label: l10n.analyticsComparisonAverageBucketLabel,
-        currentValue: metric.formatValue(summary.average),
-        previousValue: metric.formatValue(summary.previousAverage),
+        currentValue:
+            metric.formatValue(summary.average, locale: l10n.localeName),
+        previousValue: metric.formatValue(summary.previousAverage,
+            locale: l10n.localeName),
         isPositive: summary.average >= summary.previousAverage,
       ),
       AnalyticsComparisonData(
@@ -762,7 +767,9 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
       ..writeln(l10n.analyticsShareMetricValue(metricLabel))
       ..writeln(l10n.analyticsSharePeriodValue(timeframe.toUpperCase()))
       ..writeln(
-        l10n.analyticsShareTotalValue(metric.formatValue(summary.currentTotal)),
+        l10n.analyticsShareTotalValue(
+          metric.formatValue(summary.currentTotal, locale: l10n.localeName),
+        ),
       )
       ..writeln(
         l10n.analyticsShareChangeValue(

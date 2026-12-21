@@ -160,6 +160,14 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
       item,
       fallbackLabel: 'Creator',
     );
+    final rawWallet = (item.raw['walletAddress'] ??
+            item.raw['wallet_address'] ??
+            item.raw['wallet'])
+        ?.toString();
+    final canonicalWallet = WalletUtils.looksLikeWallet(rawWallet) &&
+            !WalletUtils.isAccountUuid(rawWallet)
+        ? WalletUtils.canonical(rawWallet)
+        : '';
 
     return <String, dynamic>{
       ...item.raw,
@@ -172,8 +180,8 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
       'displayName': identity.label,
       'username':
           identity.username ?? item.raw['username'] ?? item.raw['handle'],
-      if (profileTargetId != null) 'walletAddress': profileTargetId,
-      if (profileTargetId != null) 'wallet': profileTargetId,
+      'walletAddress': canonicalWallet,
+      'wallet': canonicalWallet,
       if (identity.avatarUrl != null) 'avatarUrl': identity.avatarUrl,
       if (identity.avatarUrl != null) 'avatar': identity.avatarUrl,
       'verified': item.raw['verified'] ?? false,

@@ -854,9 +854,10 @@ class _FlatPostMetadata extends StatelessWidget {
             icon: Icons.location_on_outlined,
             text: place.text,
             isMachineValue: place.isCoordinates,
-            suffix: post.distanceKm == null
-                ? null
-                : '${post.distanceKm!.toStringAsFixed(1)} km',
+            suffix: formatOptionalDistanceKm(
+              AppLocalizations.of(context)!,
+              post.distanceKm,
+            ),
             color: roles.foregroundMuted,
             onTap: onOpenLocation == null ||
                     location.lat == null ||

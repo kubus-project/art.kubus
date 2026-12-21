@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'creator_display_format.dart';
-import 'wallet_utils.dart';
+import 'profile_handle.dart';
 
 @immutable
 class UserIdentityDisplay {
@@ -17,10 +17,7 @@ class UserIdentityDisplay {
   final String? username;
 
   String? get handle {
-    final u = (username ?? '').trim();
-    if (u.isEmpty) return null;
-    if (WalletUtils.looksLikeWallet(u)) return null;
-    return '@$u';
+    return ProfileHandle.normalize(username);
   }
 }
 

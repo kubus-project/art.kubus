@@ -1,8 +1,10 @@
 import 'dart:convert';
 
 import 'package:art_kubus/models/user.dart';
+import 'package:art_kubus/models/profile_package.dart';
 import 'package:art_kubus/models/pending_action_intent.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
+import 'package:art_kubus/providers/profile_package_controller.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/pending_action_executor.dart';
@@ -108,6 +110,98 @@ void main() {
       expect(outbox.queuedActionCount, 1);
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString(_followingPreferenceKey()), isNull);
+    },
+  );
+
+  test(
+    'profile caller keeps a queued follow pending when status is still old',
+    () async {
+      var statusReads = 0;
+      api.setAuthTokenForTesting('tokenA');
+      api.setHttpClient(
+        MockClient((request) async {
+          if (request.method == 'POST' &&
+              request.url.path == '/api/community/follow/$_target') {
+            return http.Response(
+              jsonEncode(<String, Object?>{'success': false}),
+              503,
+            );
+          }
+          if (request.method == 'GET' &&
+              request.url.path == '/api/community/follow/$_target/status') {
+            statusReads += 1;
+            return http.Response(
+              jsonEncode(<String, Object?>{
+                'success': true,
+                'isFollowing': false,
+              }),
+              200,
+            );
+          }
+          return http.Response('{}', 404);
+        }),
+      );
+      final target = _targetProfile();
+      final controller = ProfilePackageController(
+        walletAddress: _target,
+        initialPackage: ProfilePackage(user: target, isComplete: true),
+      );
+      addTearDown(controller.dispose);
+
+      final result = await controller.toggleFollow();
+
+      expect(result?.pending, isTrue);
+      expect(result?.requestedIsFollowing, isTrue);
+      expect(result?.isFollowing, isFalse);
+      expect(controller.user?.isFollowing, isFalse);
+      expect(outbox.queuedActionCount, 1);
+      expect(statusReads, 0,
+          reason: 'the queued write has no terminal status yet');
+    },
+  );
+
+  test(
+    'institution account caller keeps a queued follow pending when status is old',
+    () async {
+      const accountId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+      var statusReads = 0;
+      api.setAuthTokenForTesting('tokenA');
+      api.setHttpClient(
+        MockClient((request) async {
+          if (request.method == 'POST' &&
+              request.url.path == '/api/community/follow/account/$accountId') {
+            return http.Response(
+              jsonEncode(<String, Object?>{'success': false}),
+              503,
+            );
+          }
+          if (request.method == 'GET' &&
+              request.url.path ==
+                  '/api/community/follow/account/$accountId/status') {
+            statusReads += 1;
+            return http.Response(
+              jsonEncode(<String, Object?>{
+                'success': true,
+                'isFollowing': false,
+              }),
+              200,
+            );
+          }
+          return http.Response('{}', 404);
+        }),
+      );
+
+      final result = await ProfilePackageController.setAccountFollowState(
+        accountUserId: accountId,
+        shouldFollow: true,
+      );
+
+      expect(result.pending, isTrue);
+      expect(result.requestedIsFollowing, isTrue);
+      expect(result.isFollowing, isFalse);
+      expect(outbox.queuedActionCount, 1);
+      expect(statusReads, 0,
+          reason: 'a queued account follow remains unresolved');
     },
   );
 

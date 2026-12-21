@@ -4,6 +4,8 @@ import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/models/exhibition.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:latlong2/latlong.dart';
 
 ArtMarker _marker({
@@ -71,6 +73,10 @@ Exhibition _exhibition() {
 }
 
 void main() {
+  setUpAll(() async {
+    await initializeDateFormatting();
+  });
+
   group('resolveMarkerOverlayPresentation', () {
     test('uses marker title and description first for artwork-linked markers',
         () {
@@ -132,7 +138,10 @@ void main() {
       expect(presentation.linkedSubject.id, 'exh-1');
       expect(presentation.linkedSubject.title, 'Summer Show');
       expect(presentation.linkedSubject.subtitle, contains('Gallery K'));
-      expect(presentation.linkedSubject.subtitle, contains('2025-06-01'));
+      expect(
+        presentation.linkedSubject.subtitle,
+        contains(DateFormat.yMMMd('en').format(DateTime(2025, 6, 1))),
+      );
       expect(presentation.mediaUrl, 'https://example.test/exhibition.jpg');
       expect(presentation.mediaUpdatedAt, DateTime(2025, 5, 20));
       expect(
@@ -164,12 +173,69 @@ void main() {
       expect(presentation.linkedSubject.id, 'event-1');
       expect(presentation.linkedSubject.title, 'City Walk');
       expect(presentation.linkedSubject.subtitle, contains('Ljubljana'));
-      expect(presentation.linkedSubject.subtitle, contains('2025-05-01'));
+      expect(
+        presentation.linkedSubject.subtitle,
+        contains(DateFormat.yMMMd('en').format(DateTime(2025, 5, 1))),
+      );
       expect(presentation.mediaUrl, 'https://example.test/event.jpg');
       expect(presentation.mediaUpdatedAt, DateTime(2025, 4, 20));
       expect(
         presentation.primaryTarget,
         MapMarkerOverlayPrimaryTarget.event,
+      );
+    });
+
+    test('formats UTC event timestamps in the local calendar date', () {
+      final startsAt = DateTime.utc(2025, 5, 1, 1);
+      final presentation = resolveMarkerOverlayPresentation(
+        marker: _marker(
+          name: 'Stage Right',
+          description: 'Meet beside the installation.',
+          metadata: const <String, dynamic>{
+            'subjectType': 'event',
+            'subjectId': 'event-local-date',
+          },
+        ),
+        event: KubusEvent(
+          id: 'event-local-date',
+          title: 'Local date event',
+          description: 'Event description',
+          startsAt: startsAt,
+          endsAt: DateTime.utc(2025, 5, 2, 1),
+          locationName: 'Ljubljana',
+          updatedAt: DateTime.utc(2025, 4, 20),
+        ),
+      );
+
+      expect(
+        presentation.linkedSubject.subtitle,
+        contains(DateFormat.yMMMd('en').format(startsAt.toLocal())),
+      );
+    });
+
+    test('formats marker-carried UTC schedule in local calendar dates', () {
+      final startsAt = DateTime.utc(2026, 7, 31, 23, 30);
+      final endsAt = DateTime.utc(2026, 8, 1, 23, 30);
+      final presentation = resolveMarkerOverlayPresentation(
+        marker: _marker(
+          name: 'Stage Right',
+          description: 'Meet beside the installation.',
+          metadata: <String, dynamic>{
+            'subjectType': 'event',
+            'subjectId': 'event-marker-local-date',
+            'startsAt': startsAt.toIso8601String(),
+            'endsAt': endsAt.toIso8601String(),
+          },
+        ),
+      );
+
+      expect(
+        presentation.linkedSubject.subtitle,
+        contains(DateFormat.yMMMd('en').format(startsAt.toLocal())),
+      );
+      expect(
+        presentation.linkedSubject.subtitle,
+        contains(DateFormat.yMMMd('en').format(endsAt.toLocal())),
       );
     });
 

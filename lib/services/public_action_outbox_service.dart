@@ -136,6 +136,7 @@ class PublicActionOutboxService extends ChangeNotifier {
   String? Function()? _walletAddressResolver;
   Future<void>? _initializeFuture;
   Future<PublicActionFlushResultRecord>? _flushFuture;
+  Future<void> _storageWriteQueue = Future<void>.value();
   AppRuntimeMode _lastSeenMode = AppRuntimeMode.live;
   int _queuedActionCount = 0;
 
@@ -153,6 +154,49 @@ class PublicActionOutboxService extends ChangeNotifier {
     return signerWallet.isNotEmpty &&
         resolvedWallet.isNotEmpty &&
         signerWallet == resolvedWallet;
+  }
+
+  Future<bool> hasQueuedFollowForTarget(String targetId) async {
+    final target = targetId.trim();
+    if (target.isEmpty) return false;
+
+    final signer = _walletService;
+    if (signer == null || !signer.hasActiveKeyPair) return false;
+
+    final signerWallet = (signer.activePublicKey ?? '').trim();
+    final resolvedWallet =
+        ((_walletAddressResolver?.call() ?? '').trim()).ifEmpty(signerWallet);
+    if (signerWallet.isEmpty ||
+        resolvedWallet.isEmpty ||
+        signerWallet != resolvedWallet) {
+      return false;
+    }
+
+    final prefs = await SharedPreferences.getInstance();
+    final rawQueue = prefs.getStringList('$_queueKeyPrefix$resolvedWallet') ??
+        const <String>[];
+    for (final entry in rawQueue) {
+      try {
+        final decoded = jsonDecode(entry);
+        if (decoded is! Map) continue;
+        final record = PublicQueuedActionRecord.fromJson(
+          Map<String, dynamic>.from(decoded),
+        );
+        if (record.walletAddress != resolvedWallet ||
+            record.publicKey != resolvedWallet) {
+          continue;
+        }
+        if (record.entityType.toLowerCase() == 'profile' &&
+            (record.actionType.toLowerCase() == 'follow' ||
+                record.actionType.toLowerCase() == 'unfollow') &&
+            record.entityId.trim() == target) {
+          return true;
+        }
+      } catch (_) {
+        // Ignore malformed stored entries, as the normal queue reader does.
+      }
+    }
+    return false;
   }
 
   Future<void> initialize() {
@@ -186,27 +230,72 @@ class PublicActionOutboxService extends ChangeNotifier {
   }
 
   Future<PublicQueuedActionRecord> enqueueSignedAction(
-    PublicActionDraftPayload draft,
-  ) async {
+    PublicActionDraftPayload draft, {
+    String? expectedWalletAddress,
+    bool allowSignerFallback = true,
+    bool Function()? ownerIsCurrent,
+  }) async {
+    final signer = _walletService;
+    final signerWallet = (signer?.activePublicKey ?? '').trim();
+    final resolvedWallet = (_walletAddressResolver?.call() ?? '').trim();
+    final expectedWallet = (expectedWalletAddress ?? '').trim();
+    final queueWallet = expectedWallet.isNotEmpty
+        ? expectedWallet
+        : (resolvedWallet.isNotEmpty
+            ? resolvedWallet
+            : (allowSignerFallback ? signerWallet : ''));
+
+    bool ownsQueue() {
+      if (ownerIsCurrent != null && !ownerIsCurrent()) return false;
+      if (signer == null ||
+          !identical(_walletService, signer) ||
+          !signer.hasActiveKeyPair ||
+          signerWallet.isEmpty ||
+          (signer.activePublicKey ?? '').trim() != signerWallet) {
+        return false;
+      }
+
+      final currentResolvedWallet =
+          (_walletAddressResolver?.call() ?? '').trim();
+      if (currentResolvedWallet != resolvedWallet) return false;
+      if (expectedWallet.isNotEmpty && signerWallet != expectedWallet) {
+        return false;
+      }
+      if (!allowSignerFallback &&
+          expectedWallet.isEmpty &&
+          resolvedWallet.isEmpty) {
+        return false;
+      }
+      if (resolvedWallet.isNotEmpty && resolvedWallet != signerWallet) {
+        return false;
+      }
+      if (expectedWallet.isNotEmpty &&
+          resolvedWallet.isNotEmpty &&
+          resolvedWallet != expectedWallet) {
+        return false;
+      }
+      return queueWallet.isNotEmpty && queueWallet == signerWallet;
+    }
+
+    void assertQueueOwner() {
+      if (!ownsQueue()) {
+        throw StateError('Public action queue owner changed.');
+      }
+    }
+
+    assertQueueOwner();
     await initialize();
+    assertQueueOwner();
     _assertSupported(draft.actionType, draft.entityType);
     final entityId = draft.entityId.trim();
     if (entityId.isEmpty) {
       throw Exception('Queued public actions require a non-empty entityId.');
     }
 
-    final signer = _walletService;
-    if (signer == null || !signer.hasActiveKeyPair) {
+    if (signer == null || signerWallet.isEmpty || queueWallet.isEmpty) {
       throw Exception('Wallet signer unavailable for queued public actions.');
     }
-
-    final signerWallet = (signer.activePublicKey ?? '').trim();
-    final resolvedWallet =
-        ((_walletAddressResolver?.call() ?? '').trim()).ifEmpty(signerWallet);
-    if (signerWallet.isEmpty || resolvedWallet.isEmpty) {
-      throw Exception('Wallet signer unavailable for queued public actions.');
-    }
-    if (signerWallet != resolvedWallet) {
+    if (signerWallet != queueWallet) {
       throw Exception(
         'Current wallet and signing key must match for queued public actions.',
       );
@@ -224,15 +313,17 @@ class PublicActionOutboxService extends ChangeNotifier {
       'entityId': entityId,
       'entityType': normalizedEntityType,
       'payload': payload,
-      'walletAddress': resolvedWallet,
+      'walletAddress': queueWallet,
     });
+    assertQueueOwner();
     final signature = await signer.signMessageBase64(
       base64Encode(utf8.encode(message)),
     );
+    assertQueueOwner();
 
     final record = PublicQueuedActionRecord(
       clientActionId: clientActionId,
-      walletAddress: resolvedWallet,
+      walletAddress: queueWallet,
       actionType: normalizedActionType,
       entityType: normalizedEntityType,
       entityId: entityId,
@@ -242,13 +333,42 @@ class PublicActionOutboxService extends ChangeNotifier {
       publicKey: signerWallet,
     );
 
-    final queue = await _loadQueueForWallet(record.walletAddress);
-    queue.add(record);
-    queue.sort(
-      (left, right) => left.createdAt.compareTo(right.createdAt),
-    );
-    await _persistQueue(record.walletAddress, queue);
-    await _refreshQueuedActionCount();
+    await _withSerializedStorage(() async {
+      assertQueueOwner();
+      final queue = await _loadQueueForWallet(record.walletAddress);
+      assertQueueOwner();
+      queue.add(record);
+      queue.sort(
+        (left, right) => left.createdAt.compareTo(right.createdAt),
+      );
+      try {
+        await _persistQueue(
+          record.walletAddress,
+          queue,
+          shouldPersist: ownsQueue,
+        );
+      } catch (_) {
+        if (!ownsQueue()) {
+          await _removePersistedAction(
+            record.walletAddress,
+            record.clientActionId,
+          );
+          await _refreshQueuedActionCountFromStorage();
+        }
+        rethrow;
+      }
+      await _refreshQueuedActionCountFromStorage();
+    });
+    if (!ownsQueue()) {
+      await _withSerializedStorage(() async {
+        await _removePersistedAction(
+          record.walletAddress,
+          record.clientActionId,
+        );
+        await _refreshQueuedActionCountFromStorage();
+      });
+      throw StateError('Public action queue owner changed.');
+    }
     notifyListeners();
     return record;
   }
@@ -322,6 +442,8 @@ class PublicActionOutboxService extends ChangeNotifier {
 
             aggregatedResults.addAll(results);
             sentCount += batch.length;
+            final sentActionIds =
+                batch.map((entry) => entry.clientActionId).toSet();
             final removableIds = results
                 .where((entry) {
                   final status =
@@ -332,19 +454,25 @@ class PublicActionOutboxService extends ChangeNotifier {
                 })
                 .map((entry) =>
                     (entry['clientActionId'] ?? '').toString().trim())
-                .where((value) => value.isNotEmpty)
+                .where((value) =>
+                    value.isNotEmpty && sentActionIds.contains(value))
                 .toSet();
 
-            if (removableIds.isEmpty) {
-              continue;
-            }
+            queue = await _withSerializedStorage(() async {
+              final currentQueue = await _loadQueueForWallet(walletAddress);
+              if (removableIds.isEmpty) return currentQueue;
 
-            final beforeLength = queue.length;
-            queue = queue
-                .where((entry) => !removableIds.contains(entry.clientActionId))
-                .toList(growable: false);
-            removedCount += beforeLength - queue.length;
-            await _persistQueue(walletAddress, queue);
+              final remainingQueue = currentQueue
+                  .where(
+                      (entry) => !removableIds.contains(entry.clientActionId))
+                  .toList(growable: false);
+              removedCount += currentQueue.length - remainingQueue.length;
+              await _persistQueue(walletAddress, remainingQueue);
+              await _refreshQueuedActionCountFromStorage();
+              return remainingQueue;
+            });
+            if (removableIds.isEmpty) continue;
+            notifyListeners();
           }
         }
 
@@ -373,12 +501,19 @@ class PublicActionOutboxService extends ChangeNotifier {
 
   @visibleForTesting
   Future<void> resetForTesting() async {
-    _client = createPlatformHttpClient();
-    _walletService = null;
-    _walletAddressResolver = null;
-    _queuedActionCount = 0;
-    _lastSeenMode = _fallbackService.mode;
-    notifyListeners();
+    try {
+      await _initializeFuture;
+      await _flushFuture;
+    } finally {
+      // Release the fixture even if replay failed. Its error still propagates.
+      await _storageWriteQueue;
+      _client = createPlatformHttpClient();
+      _walletService = null;
+      _walletAddressResolver = null;
+      _queuedActionCount = 0;
+      _lastSeenMode = _fallbackService.mode;
+      notifyListeners();
+    }
   }
 
   Future<List<PublicQueuedActionRecord>> _loadQueueForWallet(
@@ -407,18 +542,52 @@ class PublicActionOutboxService extends ChangeNotifier {
 
   Future<void> _persistQueue(
     String walletAddress,
-    List<PublicQueuedActionRecord> queue,
-  ) async {
+    List<PublicQueuedActionRecord> queue, {
+    bool Function()? shouldPersist,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
+    if (shouldPersist != null && !shouldPersist()) {
+      throw StateError('Public action queue owner changed.');
+    }
     final key = '$_queueKeyPrefix$walletAddress';
     if (queue.isEmpty) {
       await prefs.remove(key);
-      return;
+    } else {
+      await prefs.setStringList(
+        key,
+        queue
+            .map((entry) => jsonEncode(entry.toJson()))
+            .toList(growable: false),
+      );
     }
-    await prefs.setStringList(
-      key,
-      queue.map((entry) => jsonEncode(entry.toJson())).toList(growable: false),
-    );
+    if (shouldPersist != null && !shouldPersist()) {
+      throw StateError('Public action queue owner changed.');
+    }
+  }
+
+  Future<void> _removePersistedAction(
+    String walletAddress,
+    String clientActionId,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    final key = '$_queueKeyPrefix$walletAddress';
+    final rawQueue = prefs.getStringList(key) ?? const <String>[];
+    final remaining = rawQueue.where((entry) {
+      try {
+        final decoded = jsonDecode(entry);
+        return decoded is! Map ||
+            (decoded['clientActionId'] ?? '').toString().trim() !=
+                clientActionId;
+      } catch (_) {
+        return true;
+      }
+    }).toList(growable: false);
+    if (remaining.length == rawQueue.length) return;
+    if (remaining.isEmpty) {
+      await prefs.remove(key);
+    } else {
+      await prefs.setStringList(key, remaining);
+    }
   }
 
   Future<List<Map<String, dynamic>>?> _postActionBatch(
@@ -466,6 +635,10 @@ class PublicActionOutboxService extends ChangeNotifier {
   }
 
   Future<int> _refreshQueuedActionCount() async {
+    return _withSerializedStorage(_refreshQueuedActionCountFromStorage);
+  }
+
+  Future<int> _refreshQueuedActionCountFromStorage() async {
     final prefs = await SharedPreferences.getInstance();
     final total = prefs
         .getKeys()
@@ -474,6 +647,21 @@ class PublicActionOutboxService extends ChangeNotifier {
         .fold<int>(0, (sum, value) => sum + value);
     _queuedActionCount = total;
     return total;
+  }
+
+  Future<T> _withSerializedStorage<T>(Future<T> Function() operation) {
+    final previous = _storageWriteQueue;
+    final release = Completer<void>();
+    _storageWriteQueue = release.future;
+
+    return () async {
+      await previous;
+      try {
+        return await operation();
+      } finally {
+        release.complete();
+      }
+    }();
   }
 
   void _assertSupported(String actionType, String entityType) {
