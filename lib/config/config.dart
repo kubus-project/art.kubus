@@ -150,6 +150,15 @@ class AppConfig {
   /// clustered marker badges; it does not generate per-zoom world geometry.
   static const bool enableMapIsometricView = true;
 
+  /// Web product map: seasonal one-shot holiday snow decoration.
+  ///
+  /// Deployments can disable it with
+  /// `--dart-define=MAP_HOLIDAY_SNOW_ENABLED=false`.
+  static const bool enableMapHolidaySnow = bool.fromEnvironment(
+    'MAP_HOLIDAY_SNOW_ENABLED',
+    defaultValue: true,
+  );
+
   /// Map: render the basemap as a globe where the renderer supports it.
   ///
   /// Only the web renderer (MapLibre GL JS 5.x) can draw a globe today; native
@@ -626,6 +635,8 @@ class AppConfig {
         return enableRePromptLoginOnExpiry;
       case 'mapIsometricView':
         return enableMapIsometricView;
+      case 'mapHolidaySnow':
+        return enableMapHolidaySnow;
       case 'mapGlobe':
         return enableMapGlobe;
       case 'mapWalkingNavigation':
