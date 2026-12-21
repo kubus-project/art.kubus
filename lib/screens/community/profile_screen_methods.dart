@@ -1265,71 +1265,75 @@ class _ArtworksBottomSheet extends StatelessWidget {
                                   itemCount: userArtworks.length,
                                   itemBuilder: (context, index) {
                                     final artwork = userArtworks[index];
-                                    return GestureDetector(
-                                      onTap: () {
-                                        openArtwork(context, artwork.id,
-                                            source: 'profile_methods');
-                                      },
-                                      child: LiquidGlassCard(
-                                        borderRadius: BorderRadius.circular(
-                                            KubusRadius.lg),
-                                        enableBlur: enableCardBlur,
-                                        padding: EdgeInsets.zero,
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Expanded(
-                                              child: _buildArtworkCover(
-                                                context: context,
-                                                theme: theme,
-                                                artwork: artwork,
+                                    return MouseRegion(
+                                      cursor: SystemMouseCursors.click,
+                                      child: GestureDetector(
+                                        onTap: () {
+                                          openArtwork(context, artwork.id,
+                                              source: 'profile_methods');
+                                        },
+                                        child: LiquidGlassCard(
+                                          borderRadius: BorderRadius.circular(
+                                              KubusRadius.lg),
+                                          enableBlur: enableCardBlur,
+                                          padding: EdgeInsets.zero,
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Expanded(
+                                                child: _buildArtworkCover(
+                                                  context: context,
+                                                  theme: theme,
+                                                  artwork: artwork,
+                                                ),
                                               ),
-                                            ),
-                                            Padding(
-                                              padding: const EdgeInsets.all(
-                                                  KubusSpacing.sm),
-                                              child: Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
-                                                children: [
-                                                  Text(
-                                                    artwork.title,
-                                                    style:
-                                                        KubusTypography.inter(
-                                                      fontWeight:
-                                                          FontWeight.w600,
-                                                      fontSize: 14,
-                                                      color: theme.colorScheme
-                                                          .onSurface,
-                                                    ),
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                  ),
-                                                  if (artwork
-                                                          .reportedLikesCount !=
-                                                      null) ...[
-                                                    const SizedBox(
-                                                        height:
-                                                            KubusSpacing.xxs),
+                                              Padding(
+                                                padding: const EdgeInsets.all(
+                                                    KubusSpacing.sm),
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
                                                     Text(
-                                                      l10n.userProfileLikesLabel(
-                                                          artwork.likesCount),
+                                                      artwork.title,
                                                       style:
                                                           KubusTypography.inter(
-                                                        fontSize: 12,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        fontSize: 14,
                                                         color: theme.colorScheme
-                                                            .onSurface
-                                                            .withValues(
-                                                                alpha: 0.6),
+                                                            .onSurface,
                                                       ),
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
                                                     ),
+                                                    if (artwork
+                                                            .reportedLikesCount !=
+                                                        null) ...[
+                                                      const SizedBox(
+                                                          height:
+                                                              KubusSpacing.xxs),
+                                                      Text(
+                                                        l10n.userProfileLikesLabel(
+                                                            artwork.likesCount),
+                                                        style: KubusTypography
+                                                            .inter(
+                                                          fontSize: 12,
+                                                          color: theme
+                                                              .colorScheme
+                                                              .onSurface
+                                                              .withValues(
+                                                                  alpha: 0.6),
+                                                        ),
+                                                      ),
+                                                    ],
                                                   ],
-                                                ],
+                                                ),
                                               ),
-                                            ),
-                                          ],
+                                            ],
+                                          ),
                                         ),
                                       ),
                                     );

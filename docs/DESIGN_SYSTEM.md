@@ -222,6 +222,18 @@ chips have the shared accent hover/focus response and keyboard activation; plain
 metadata remains readable when no action is available. A selected-state visual
 is used only by a surface that actually owns selection.
 
+## Link cursors
+
+On the web, the family arrow becomes a cube over links and enabled actions.
+HTML links use the shared native cursor stylesheet. Flutter draws links inside
+its view, so give each enabled link `SystemMouseCursors.click` on its hit area.
+Use the same condition for the tap and the pointer. Leave inert text, selection,
+map drags, resize handles and video controls to their own cursors.
+
+The web shell maps Flutter’s pointer to the same cube on fine pointers with
+hover. Forced colours keep system cursors. The native cursor adds no motion,
+including when reduced motion is enabled.
+
 ## PRODUCT hover motion
 
 These rules apply only to existing PRODUCT tiles until their screens move.

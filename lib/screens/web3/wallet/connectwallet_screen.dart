@@ -1681,14 +1681,17 @@ class _ConnectWalletState extends State<ConnectWallet>
                       ? KubusSpacing.sm
                       : (isSmallScreen ? KubusSpacing.md : KubusSpacing.lg),
                 ),
-                GestureDetector(
-                  onTap: () => _showWeb3Guide(),
-                  child: Text(
-                    l10n.connectWalletHybridHelpLink,
-                    style: KubusTypography.inter(
-                      fontSize: 13,
-                      color: accent,
-                    ).copyWith(decoration: TextDecoration.underline),
+                MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(
+                    onTap: () => _showWeb3Guide(),
+                    child: Text(
+                      l10n.connectWalletHybridHelpLink,
+                      style: KubusTypography.inter(
+                        fontSize: 13,
+                        color: accent,
+                      ).copyWith(decoration: TextDecoration.underline),
+                    ),
                   ),
                 ),
                 SizedBox(
@@ -2229,14 +2232,17 @@ class _ConnectWalletState extends State<ConnectWallet>
                       ),
                     ),
                   ),
-                  GestureDetector(
-                    onTap: () => setState(() => _currentStep = 1),
-                    child: Text(
-                      l10n.connectWalletCreateAlreadyHaveWalletLink,
-                      style: KubusTypography.textTheme.bodySmall?.copyWith(
-                        color: Colors.blue,
-                        decoration: TextDecoration.underline,
-                        fontWeight: FontWeight.w500,
+                  MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      onTap: () => setState(() => _currentStep = 1),
+                      child: Text(
+                        l10n.connectWalletCreateAlreadyHaveWalletLink,
+                        style: KubusTypography.textTheme.bodySmall?.copyWith(
+                          color: Colors.blue,
+                          decoration: TextDecoration.underline,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     ),
                   ),

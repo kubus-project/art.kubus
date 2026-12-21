@@ -1,0 +1,11 @@
+/* Flutter paints its links. The web engine writes the active system cursor to
+   body and clears it on leave. Only translate a click, inside a Flutter page.
+   The map and text fields can still set their own cursor on descendants. */
+@media (pointer: fine) and (hover: hover) and (forced-colors: none) {
+  body[style*="cursor: pointer"]:has(flutter-view, flt-glass-pane),
+  body[style*="cursor:pointer"]:has(flutter-view, flt-glass-pane),
+  :root :is(flt-glass-pane, flutter-view)[style*="cursor: pointer"],
+  :root :is(flt-glass-pane, flutter-view)[style*="cursor:pointer"] {
+    cursor: var(--k-family-cursor-cube, pointer) !important;
+  }
+}
