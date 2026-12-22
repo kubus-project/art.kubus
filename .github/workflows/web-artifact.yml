@@ -183,14 +183,20 @@ jobs:
       - name: Resolve Playwright version
         id: playwright_version
         shell: bash
-        run: echo "version=$(node -p "require('./scripts/qa/node_modules/playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+        env:
+          BROWSER_SET: ${{ inputs.browser_set }}
+        run: |
+          set -euo pipefail
+          echo "version=$(node -p "require('./scripts/qa/node_modules/playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+          # The cache action refuses a key that contains a comma.
+          echo "browsers=${BROWSER_SET//,/-}" >> "$GITHUB_OUTPUT"
 
       - name: Cache Playwright browser binaries
         id: playwright_cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright_version.outputs.version }}-${{ inputs.browser_set }}
+          key: playwright-${{ runner.os }}-${{ steps.playwright_version.outputs.version }}-${{ steps.playwright_version.outputs.browsers }}
 
       - name: Install Chromium
         shell: bash
