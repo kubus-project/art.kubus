@@ -49,7 +49,8 @@ Color conversationMessageBubbleColor(
   required bool isMine,
 }) =>
     isMine
-        ? Color.lerp(roles.surfaceRaised, roles.userAccentSurface, 0.12)!
+        ? Color.lerp(roles.surfaceRaised,
+            roles.chosenAccentSurface ?? roles.active, 0.12)!
         : roles.surfaceRaised;
 
 @visibleForTesting

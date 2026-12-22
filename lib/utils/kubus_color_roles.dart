@@ -93,6 +93,11 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
         foreground: foreground,
       );
 
+  /// [userAccentSurface] once a person chose an accent, null while the family's
+  /// own blue stands. Nobody who never chose sees a tinted block.
+  Color? get chosenAccentSurface =>
+      userAccent == active ? null : userAccentSurface;
+
   final Color focus;
   final Color destructive;
   final Color onDestructive;

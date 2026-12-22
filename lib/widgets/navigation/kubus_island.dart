@@ -185,7 +185,7 @@ class KubusIsland extends StatelessWidget {
           onSecondaryTap: onOpen,
           child: KubusOffsetBlock(
             color: colors.ink,
-            offsetColor: KubusColorRoles.of(context).userAccentSurface,
+            offsetColor: KubusColorRoles.of(context).chosenAccentSurface,
             child: Padding(
               padding: const EdgeInsets.all(KubusIslandMetrics.edge),
               child: LayoutBuilder(

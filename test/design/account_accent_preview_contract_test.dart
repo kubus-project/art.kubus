@@ -100,6 +100,68 @@ void main() {
     }
   });
 
+  for (final brightness in Brightness.values) {
+    testWidgets('without a choice nothing is tinted, ${brightness.name}',
+        (tester) async {
+      SharedPreferences.setMockInitialValues(const <String, Object>{});
+      final provider = ThemeProvider();
+      addTearDown(provider.dispose);
+      await tester.pump();
+      await provider.setThemeMode(
+        brightness == Brightness.dark ? ThemeMode.dark : ThemeMode.light,
+      );
+      final theme = brightness == Brightness.dark
+          ? provider.darkTheme
+          : provider.lightTheme;
+      await tester.pumpWidget(MaterialApp(
+        theme: theme,
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: Column(children: [
+            KubusCube(
+              item: KubusCubeItem.person(
+                label: 'Person',
+                photo: const ColoredBox(color: Color(0xFFB7C8D0)),
+                onPressed: () {},
+              ),
+              width: 88,
+            ),
+            KubusIsland(
+              entries: [
+                for (final place in KubusPlace.main)
+                  KubusIslandEntry(
+                    place: place,
+                    label: place.name,
+                    selected: place == KubusPlace.home,
+                  ),
+              ],
+              axis: Axis.horizontal,
+              onPressed: (_) {},
+              onOpen: () {},
+              semanticLabel: 'Main navigation',
+            ),
+          ]),
+        ),
+      ));
+      await tester.pump();
+      final offset =
+          KubusFamilyColors.of(tester.element(find.byType(KubusIsland))).offset;
+      final painters = tester
+          .widgetList<CustomPaint>(find.byType(CustomPaint))
+          .map((paint) => paint.painter)
+          .toList();
+      expect(
+        painters.whereType<KubusOffsetBlockPainter>().map((p) => p.block),
+        everyElement(offset),
+      );
+      expect(painters.whereType<KubusOffsetBlockPainter>(), isNotEmpty);
+      expect(painters.whereType<KubusCubePainter>().single.top, offset);
+      expect(theme.extension<KubusColorRoles>()!.chosenAccentSurface, isNull);
+    });
+  }
+
   for (final size in [const Size(390, 844), const Size(1440, 900)]) {
     for (final brightness in Brightness.values) {
       for (final accent in [

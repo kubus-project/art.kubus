@@ -190,7 +190,7 @@ class KubusCube extends StatelessWidget {
                   top: item.isOpen
                       ? null
                       : glyph == null
-                          ? roles.userAccentSurface
+                          ? roles.chosenAccentSurface ?? colors.offset
                           : colors.offset,
                   left: rising ? side : front,
                   right: rising ? front : side,
