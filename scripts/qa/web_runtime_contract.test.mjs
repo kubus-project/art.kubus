@@ -48,7 +48,11 @@ test('only city names use the square face on the bundled styles, with reload and
       isMoving() { return this.moving; }
       getZoom() { return this.zoom; }
       getContainer() { return { clientWidth: this.width, clientHeight: this.height }; }
-      project([x, y]) { return { x, y }; }
+      // A hundred pixels to a degree; like the real one it does not choose the
+      // world copy that is on screen.
+      center = 1.95;
+      getCenter() { return { lng: this.center, lat: 0 }; }
+      project([lng, y]) { return { x: (lng - this.center) * 100 + 195, y }; }
       querySourceFeatures(source, { sourceLayer, filter }) {
         assert.deepEqual([source, sourceLayer, filter], ['openmaptiles', 'place', ['==', 'class', 'city']]);
         return this.cities;
@@ -88,8 +92,8 @@ test('only city names use the square face on the bundled styles, with reload and
       assert.deepEqual(layer.layout['symbol-sort-key'], base.layout['symbol-sort-key']);
     }
     const prefix = 'kubus-place:' + theme + ':';
-    const city = (name, coordinates, properties) => ({
-      geometry: { type: 'Point', coordinates }, properties: { name, rank: 5, ...properties },
+    const city = (name, [x, y], properties) => ({
+      geometry: { type: 'Point', coordinates: [x / 100, y] }, properties: { name, rank: 5, ...properties },
     });
     const ask = (...names) => names.forEach(name => map.emit('styleimagemissing', { id: prefix + name }));
     const shown = () => [...map.images.keys()].map(id => id.slice(prefix.length)).sort();
@@ -195,13 +199,23 @@ test('only city names use the square face on the bundled styles, with reload and
     assert.deepEqual(shown().filter(name => name.startsWith('City')),
       Array.from({ length: 120 }, (_, i) => 'City ' + i).sort());
     // The far side of the globe is not on screen, whatever it projects to.
-    map.transform = { isLocationOccluded: ({ lng }) => lng === 200 };
+    map.transform = { isLocationOccluded: ({ lng }) => lng === 2 };
     map.cities = [city('Near', [100, 100]), city('Far', [200, 200])];
     ask('Near', 'Far');
     t.mock.timers.tick(1000);
     assert.ok(map.hasImage(prefix + 'Near'));
     assert.ok(!map.hasImage(prefix + 'Far'));
     delete map.transform;
+    // Across the date line tiles give the other world's longitude.
+    for (const [center, near, far] of [[179.9, -179.7, -175], [-179.9, 179.7, 175]]) {
+      map.center = center;
+      map.cities = [city('Near ' + center, [near * 100, 100]), city('Far ' + center, [far * 100, 100])];
+      map.emit('moveend');
+      t.mock.timers.tick(1000);
+      assert.ok(map.hasImage(prefix + 'Near ' + center));
+      assert.ok(!map.hasImage(prefix + 'Far ' + center));
+    }
+    map.center = 1.95;
     // A camera that follows a walk never rests, and still gets its names.
     map.moving = true;
     map.cities = [city('Kranj', [100, 100])];

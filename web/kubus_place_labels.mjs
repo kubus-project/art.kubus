@@ -75,7 +75,7 @@ export function attachPlaceLabels(map, platform = browser) {
   const open = () => { opened = true; waitingSince = 0; schedule(); };
   const onScreen = () => {
     const { clientWidth: width, clientHeight: height } = map.getContainer();
-    const zoom = map.getZoom(), found = new Map();
+    const zoom = map.getZoom(), middle = map.getCenter().lng, found = new Map();
     ctx.font = font;
     const named = id => {
       const layer = map.getLayer(id);
@@ -90,7 +90,10 @@ export function attachPlaceLabels(map, platform = browser) {
       // The filters of those three layers in the bundled styles.
       const shown = (capital && capitals) || (!capital && rank <= 6 && major) || (rank >= 7 && minor);
       if (geometry?.type !== 'Point' || !shown) continue;
-      const [lng, lat] = geometry.coordinates;
+      // Tiles give one longitude for every copy of the world. Take the copy
+      // nearest the middle, or names across the date line stay away.
+      const [at, lat] = geometry.coordinates;
+      const lng = at + 360 * Math.round((middle - at) / 360);
       if (map.transform?.isLocationOccluded?.({ lng, lat })) continue;
       // The same name as the text field of those layers.
       const name = properties.name_en ?? properties.name;
