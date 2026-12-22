@@ -120,8 +120,8 @@ test('SSR family assets are byte-pinned and served with usable MIME, CSP, and re
     'kubus-squares.js': '6880b2cdc1fd45b552920b579a7edd6158267074eb8df2a6d7a3b77a720be5de',
     'kubus-squares-seed.js': '4a85bdc7488b925a99b2d178a4a69bb7b6118f61edd5e62e8119f7599927474c',
     'kubus-squares-data.json': 'fbf07d40c61979d7fe21e70f9370d0dca4bd204f2dccb23de3b98cf80ecf96fb',
-    'kubus-squares.woff2': 'ab01c220abb4f920603685c7d2f395c891e6c760678e5a33ebf470e639a34885',
-    'kubus-squares.otf': '5a1997064fdc41d38a49674ffa8f2d58d5544ebbad175f8dc3021212e9dafddf',
+    'kubus-squares.woff2': 'ae5045d8c954d2473cd57bec2562cbed23eb4f8b318a2011ddf12e2ce467ddaf',
+    'kubus-squares.otf': '6db3f8976c122c8a1909d2ea85d4676e0e3b99c8caa4f78ed0f83957fd6e3953',
   };
   for (const [name, expected] of Object.entries(hashes)) {
     const bytes = readFileSync(resolve(repoRoot, 'web', 'family', name));
