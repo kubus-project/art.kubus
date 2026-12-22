@@ -204,7 +204,7 @@ test('staging build refuses to run without a staging origin and pins both API ke
   for (const f of ['build_web.mjs', 'isolation.mjs', 'preflight.mjs']) fs.copyFileSync(path.join(here, f), path.join(root, 'scripts', 'qa', 'staging', f));
   const env = { ...process.env, KUBUS_GOOGLE_CLIENT_ID: 'public-client', KUBUS_GOOGLE_WEB_CLIENT_ID: 'public-web-client',
     KUBUS_GOOGLE_IOS_CLIENT_ID: 'public-ios.apps.googleusercontent.com' };
-  for (const key of ['KUBUS_STAGING_API_ORIGIN', 'KUBUS_BACKEND_URL', 'KUBUS_APP_VERSION', 'KUBUS_BUILD_NUMBER', 'KUBUS_BUILD_DATE', 'KUBUS_REQUIRE_STAGING_BACKEND']) delete env[key];
+  for (const key of ['KUBUS_STAGING_API_ORIGIN', 'KUBUS_BACKEND_URL', 'KUBUS_APP_VERSION', 'KUBUS_BUILD_NUMBER', 'KUBUS_BUILD_DATE', 'KUBUS_REQUIRE_STAGING_BACKEND', 'KUBUS_BUILD_PROFILE']) delete env[key];
   const script = path.join(root, 'scripts', 'qa', 'staging', 'build_web.mjs');
   const runBuild = (extra) => cp.spawnSync(process.execPath, [script, '--skip-flutter'], { cwd: root, env: { ...env, ...extra }, encoding: 'utf8' });
 
@@ -218,5 +218,6 @@ test('staging build refuses to run without a staging origin and pins both API ke
   const ok = runBuild({ KUBUS_STAGING_API_ORIGIN: STAGING });
   assert.equal(ok.status, 0, ok.stderr);
   const defines = JSON.parse(fs.readFileSync(path.join(root, '.dart_tool', 'public-build-defines.json'), 'utf8'));
+  assert.equal(defines.KUBUS_WEB3_ENABLED, true);
   for (const key of BACKEND_DEFINE_KEYS) assert.equal(defines[key], STAGING, key);
 });

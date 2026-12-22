@@ -3,6 +3,7 @@ import 'package:latlong2/latlong.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../../utils/kubus_distance_format.dart';
 import '../../utils/media_url_resolver.dart';
 import '../common/kubus_cached_image.dart';
 import '../common/kubus_pressable.dart';
@@ -157,11 +158,7 @@ class MapSearchSheet extends StatelessWidget {
               KubusColorRoles.of(context).statGreen,
             _ => c.kubusMember
           },
-          distance: distance == null
-              ? null
-              : distance >= 1000
-                  ? l.commonDistanceKm((distance / 1000).toStringAsFixed(1))
-                  : l.commonDistanceM(distance.round()),
+          distance: distance == null ? null : formatDistanceMeters(l, distance),
           onTap: () => select(r));
     }
 

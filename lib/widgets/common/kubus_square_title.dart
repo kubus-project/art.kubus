@@ -40,6 +40,7 @@ class KubusSquareTitle extends StatelessWidget {
     this.stair = const <KubusCubeItem>[],
     this.stopColor,
     this.fallbackStyle,
+    this.headingFocusNode,
     @Deprecated('The size follows the measured word; a sheet sets square.')
     this.fontSize,
   }) : assert(
@@ -50,6 +51,7 @@ class KubusSquareTitle extends StatelessWidget {
   /// The word, in sentence case, without the stop.
   final String title;
   final KubusSlant slant;
+  final FocusNode? headingFocusNode;
 
   /// 1 for the screen's own title, 2 for a section inside it.
   final int headingLevel;
@@ -145,6 +147,12 @@ class KubusSquareTitle extends StatelessWidget {
     final low = overLowEnd == null
         ? null
         : _TitleSlot(slot: _Slot.overLowEnd, child: overLowEnd!);
+    final heading = Semantics(
+      header: true,
+      headingLevel: headingLevel,
+      label: title,
+      child: const SizedBox.expand(),
+    );
     return _TitleLayout(
       word: title,
       slant: slant,
@@ -164,12 +172,9 @@ class KubusSquareTitle extends StatelessWidget {
         if (low != null && rising) low,
         _TitleSlot(
           slot: _Slot.heading,
-          child: Semantics(
-            header: true,
-            headingLevel: headingLevel,
-            label: title,
-            child: const SizedBox.expand(),
-          ),
+          child: headingFocusNode == null
+              ? heading
+              : Focus(focusNode: headingFocusNode, child: heading),
         ),
         if (low != null && !rising) low,
         if (besideHighEnd != null)

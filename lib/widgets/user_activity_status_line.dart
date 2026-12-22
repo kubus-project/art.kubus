@@ -9,9 +9,8 @@ import '../config/config.dart';
 import '../models/user_presence.dart';
 import '../providers/presence_provider.dart';
 import '../utils/artwork_navigation.dart';
+import '../utils/creator_shell_navigation.dart';
 import '../screens/art/collection_detail_screen.dart';
-import '../screens/events/event_detail_screen.dart';
-import '../screens/events/exhibition_detail_screen.dart';
 
 class UserActivityStatusLine extends StatefulWidget {
   final String walletAddress;
@@ -228,12 +227,20 @@ class _UserActivityStatusLineState extends State<UserActivityStatusLine> {
         openArtwork(context, id, source: 'user_activity_status');
         return;
       case 'exhibition':
-        Navigator.of(context).push(MaterialPageRoute(
-            builder: (_) => ExhibitionDetailScreen(exhibitionId: id)));
+        unawaited(
+          CreatorShellNavigation.openExhibitionDetailWorkspace(
+            context,
+            exhibitionId: id,
+          ),
+        );
         return;
       case 'event':
-        Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => EventDetailScreen(eventId: id)));
+        unawaited(
+          CreatorShellNavigation.openEventDetailWorkspace(
+            context,
+            eventId: id,
+          ),
+        );
         return;
       case 'collection':
         Navigator.of(context).push(MaterialPageRoute(

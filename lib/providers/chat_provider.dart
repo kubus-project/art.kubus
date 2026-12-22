@@ -4,6 +4,7 @@ import 'dart:async';
 import '../config/config.dart';
 import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
+import '../services/stored_wallet_address.dart';
 import '../services/socket_service.dart';
 import '../models/conversation.dart';
 import '../models/resolved_conversation_participant.dart';
@@ -538,6 +539,8 @@ class ChatProvider extends ChangeNotifier {
   // cleared). Async loaders capture it before awaiting and drop their results
   // when it changed, so a late response for account A never lands in B's state.
   int _sessionGeneration = 0;
+  int get sessionGeneration => _sessionGeneration;
+  int _openConversationEpoch = 0;
 
   // Conversation ids that belonged to a session that has been left. Socket
   // events for these are dropped unless the current session lists them too.
@@ -1111,6 +1114,7 @@ class ChatProvider extends ChangeNotifier {
   @visibleForTesting
   void setOpenConversationForTesting(String? conversationId) {
     final normalized = (conversationId ?? '').trim();
+    _openConversationEpoch += 1;
     _openConversationId = normalized.isEmpty ? null : normalized;
     _openConversationStartedAt = normalized.isEmpty ? null : DateTime.now();
   }
@@ -1250,7 +1254,8 @@ class ChatProvider extends ChangeNotifier {
   }
 
   Future<void> initialize({String? initialWallet}) async {
-    final normalizedInitialWallet = (initialWallet ?? '').trim();
+    final normalizedInitialWallet =
+        AppConfig.web3Enabled ? (initialWallet ?? '').trim() : '';
     if (_initialized) {
       if (normalizedInitialWallet.isNotEmpty) {
         await setCurrentWallet(normalizedInitialWallet);
@@ -1287,23 +1292,19 @@ class ChatProvider extends ChangeNotifier {
     }
     // Determine wallet early so we can try to issue a token for the wallet before socket connect
     try {
-      if (initialWallet != null &&
-          initialWallet.isNotEmpty &&
+      if (normalizedInitialWallet.isNotEmpty &&
           initGeneration == _sessionGeneration) {
-        _currentWallet = initialWallet;
+        _currentWallet = normalizedInitialWallet;
         debugPrint(
           'ChatProvider.initialize: initialWallet provided: $_currentWallet',
         );
       }
       final meResp = await _api.getMyProfile();
-      debugPrint('ChatProvider.initialize: getMyProfile response: $meResp');
       if (meResp['success'] == true && meResp['data'] != null) {
         final me = meResp['data'] as Map<String, dynamic>;
-        final resolvedWallet =
-            (me['wallet_address'] ?? me['walletAddress'] ?? me['wallet'])
-                ?.toString();
+        final resolvedWallet = walletFromProfilePayload(me);
         if (initGeneration == _sessionGeneration) {
-          _currentWallet = resolvedWallet;
+          _currentWallet = resolvedWallet.isEmpty ? null : resolvedWallet;
         }
         debugPrint(
           'ChatProvider.initialize: wallet from getMyProfile: $_currentWallet',
@@ -1430,11 +1431,9 @@ class ChatProvider extends ChangeNotifier {
           final meResp2 = await _api.getMyProfile();
           if (meResp2['success'] == true && meResp2['data'] != null) {
             final me2 = meResp2['data'] as Map<String, dynamic>;
-            final resolvedWallet2 =
-                (me2['wallet_address'] ?? me2['walletAddress'] ?? me2['wallet'])
-                    ?.toString();
+            final resolvedWallet2 = walletFromProfilePayload(me2);
             if (superseded()) return;
-            _currentWallet = resolvedWallet2;
+            _currentWallet = resolvedWallet2.isEmpty ? null : resolvedWallet2;
             if (_currentWallet != null && _currentWallet!.isNotEmpty) {
               try {
                 final ok2 = await _socket.connectAndSubscribe(
@@ -1737,15 +1736,18 @@ class ChatProvider extends ChangeNotifier {
   /// Wallet named by a /profiles/me payload. The profile row `id` is not a
   /// wallet: subscribing with it makes the server reject subscribe:user.
   static String walletFromProfilePayload(Map<String, dynamic> me) =>
-      (me['wallet_address'] ?? me['walletAddress'] ?? me['wallet'] ?? '')
-          .toString()
-          .trim();
+      AppConfig.web3Enabled
+          ? (me['wallet_address'] ?? me['walletAddress'] ?? me['wallet'] ?? '')
+              .toString()
+              .trim()
+          : '';
 
   /// Wallet persisted by the auth/profile flow. `user_id` is an account key
   /// and may not be a wallet, so it must never be used as a socket room id.
   static String storedWalletFromPrefs(SharedPreferences prefs) =>
-      (prefs.getString('wallet_address') ?? prefs.getString('wallet') ?? '')
-          .trim();
+      StoredWalletAddress.read(
+          prefs, const <String>['wallet_address', 'wallet']) ??
+      '';
 
   Map<String, dynamic>? _normalizeIncomingMessagePayload(
     Map<String, dynamic> data,
@@ -2372,6 +2374,7 @@ class ChatProvider extends ChangeNotifier {
   Future<List<ChatMessage>> loadMessages(String conversationId) async {
     // Messages fetched under a previous session/account are never cached.
     final generation = _sessionGeneration;
+    final openEpoch = _openConversationEpoch;
     // Ensure the backend auth token is loaded before calling API to prevent 401s
     try {
       await _api.ensureAuthLoaded(walletAddress: _currentWallet);
@@ -2426,7 +2429,8 @@ class ChatProvider extends ChangeNotifier {
       // If this conversation is currently open, mark it read after loading messages
       if (generation != _sessionGeneration) return const <ChatMessage>[];
       if (_openConversationId != null &&
-          _openConversationId == conversationId) {
+          _openConversationId == conversationId &&
+          openEpoch == _openConversationEpoch) {
         try {
           await markRead(conversationId, sessionGeneration: generation);
         } catch (_) {}
@@ -2575,11 +2579,16 @@ class ChatProvider extends ChangeNotifier {
   ) async =>
       (await createConversationOutcome(title, isGroup, members)).conversation;
 
+  /// Starts or finds a conversation for [members].
+  ///
+  /// Callers that are still deciding whether a conversation screen can be
+  /// shown may defer opening it. The default keeps existing callers' behavior.
   Future<ConversationCreateOutcome> createConversationOutcome(
     String title,
     bool isGroup,
-    List<String> members,
-  ) async {
+    List<String> members, {
+    bool openConversationOnCreate = true,
+  }) async {
     // Every state write and socket call below is fenced: when the session
     // changes while a request is in flight, the result is not adopted.
     final generation = _sessionGeneration;
@@ -2615,10 +2624,8 @@ class ChatProvider extends ChangeNotifier {
                 if (generation != _sessionGeneration) return _noConversation;
                 if (meResp['success'] == true && meResp['data'] != null) {
                   final me = meResp['data'] as Map<String, dynamic>;
-                  _currentWallet = (me['wallet_address'] ??
-                          me['walletAddress'] ??
-                          me['wallet'])
-                      ?.toString();
+                  final wallet = walletFromProfilePayload(me);
+                  _currentWallet = wallet.isEmpty ? null : wallet;
                 }
               } catch (e) {
                 debugPrint(
@@ -2752,10 +2759,12 @@ class ChatProvider extends ChangeNotifier {
         );
       }
       if (generation != _sessionGeneration) return _noConversation;
-      // Optionally open conversation automatically
-      try {
-        await openConversation(conv.id);
-      } catch (_) {}
+      if (openConversationOnCreate) {
+        try {
+          await openConversation(conv.id);
+        } catch (_) {}
+        if (generation != _sessionGeneration) return _noConversation;
+      }
       return _created(conv);
     }
 
@@ -2785,10 +2794,8 @@ class ChatProvider extends ChangeNotifier {
               if (generation != _sessionGeneration) return _noConversation;
               if (meResp['success'] == true && meResp['data'] != null) {
                 final me = meResp['data'] as Map<String, dynamic>;
-                _currentWallet = (me['wallet_address'] ??
-                        me['walletAddress'] ??
-                        me['wallet'])
-                    ?.toString();
+                final wallet = walletFromProfilePayload(me);
+                _currentWallet = wallet.isEmpty ? null : wallet;
               }
             } catch (e) {
               debugPrint(
@@ -3147,6 +3154,7 @@ class ChatProvider extends ChangeNotifier {
         _messageCacheTouchMs.remove(conversationId);
         _membersCacheTouchMs.remove(conversationId);
         if (_openConversationId == conversationId) {
+          _openConversationEpoch += 1;
           _openConversationId = null;
         }
         _safeNotifyListeners(force: true);
@@ -3181,11 +3189,19 @@ class ChatProvider extends ChangeNotifier {
 
   Future<void> markRead(String conversationId, {int? sessionGeneration}) async {
     final generation = sessionGeneration ?? _sessionGeneration;
-    // Never send a read for a previous account's conversation under the
-    // current token; drop the local write if the session changed mid-flight.
-    if (generation != _sessionGeneration) return;
+    final openEpoch = _openConversationEpoch;
+    // Read state belongs to the currently visible conversation lifecycle. A
+    // delayed load after Back, a reopen, or an account reset cannot mark it.
+    if (generation != _sessionGeneration ||
+        _openConversationId != conversationId) {
+      return;
+    }
     await _api.markConversationRead(conversationId);
-    if (generation != _sessionGeneration) return;
+    if (generation != _sessionGeneration ||
+        openEpoch != _openConversationEpoch ||
+        _openConversationId != conversationId) {
+      return;
+    }
     _unreadCounts[conversationId] = 0;
     _safeNotifyListeners(force: true);
   }
@@ -3197,6 +3213,10 @@ class ChatProvider extends ChangeNotifier {
     String wallet, {
     bool Function()? shouldContinue,
   }) async {
+    if (!AppConfig.web3Enabled) {
+      _currentWallet = null;
+      return;
+    }
     await _chatProviderSetCurrentWallet(
       this,
       wallet,
@@ -3217,14 +3237,18 @@ class ChatProvider extends ChangeNotifier {
   /// Mark an individual message as read by the current user
   Future<void> markMessageRead(String conversationId, String messageId) async {
     final generation = _sessionGeneration;
+    final openEpoch = _openConversationEpoch;
     try {
       final resp = await _api.markMessageRead(conversationId, messageId);
       debugPrint(
         'ChatProvider.markMessageRead: api response for conv=$conversationId msg=$messageId -> $resp',
       );
-      // The session changed while the request was in flight: no fallback read
-      // and no local writes into the new session.
-      if (generation != _sessionGeneration) return;
+      // The session or conversation lifecycle changed while the request was
+      // in flight: no fallback read or unread writes from the old read.
+      if (generation != _sessionGeneration ||
+          openEpoch != _openConversationEpoch) {
+        return;
+      }
       // If server indicates not found or failure, try to mark the conversation read as a fallback
       if (resp['success'] != true &&
           (resp['status'] == 404 || resp['status'] == 400)) {

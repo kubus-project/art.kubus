@@ -307,10 +307,14 @@ void _chatProviderBindAuthContext(
 }) {
   try {
     if (profileProvider != null) provider._identityOwner = profileProvider;
-    final profileWallet =
-        WalletUtils.normalize(profileProvider?.currentUser?.walletAddress);
-    final wallet = WalletUtils.normalize(walletAddress);
-    final resolvedWallet = profileWallet.isNotEmpty ? profileWallet : wallet;
+    var resolvedWallet = '';
+    if (AppConfig.web3Enabled) {
+      final profileWallet =
+          WalletUtils.normalize(profileProvider?.currentUser?.walletAddress);
+      resolvedWallet = profileWallet.isNotEmpty
+          ? profileWallet
+          : WalletUtils.normalize(walletAddress);
+    }
     final signedIn = isSignedIn ?? (profileProvider?.isSignedIn ?? false);
     final resolvedAccountId =
         (accountId ?? profileProvider?.currentUser?.accountId ?? '').trim();
@@ -485,7 +489,13 @@ Future<void> _chatProviderOpenConversation(
   ChatProvider provider,
   String conversationId,
 ) async {
+  final generation = provider._sessionGeneration;
   final nid = conversationId;
+  final openEpoch = ++provider._openConversationEpoch;
+  bool isCurrentOpen() =>
+      generation == provider._sessionGeneration &&
+      openEpoch == provider._openConversationEpoch &&
+      provider._openConversationId == nid;
   provider._openConversationId = nid;
   provider._openConversationStartedAt = DateTime.now();
   try {
@@ -501,16 +511,13 @@ Future<void> _chatProviderOpenConversation(
     debugPrint(
         'ChatProvider.openConversation: subscribeConversation failed: $e');
   }
+  if (!isCurrentOpen()) return;
   try {
     await provider.loadMessages(nid);
   } catch (e) {
     debugPrint('ChatProvider.openConversation: loadMessages failed: $e');
   }
-  try {
-    await provider.markRead(nid);
-  } catch (e) {
-    debugPrint('ChatProvider.openConversation: markRead failed: $e');
-  }
+  if (!isCurrentOpen()) return;
 
   try {
     _chatProviderEvaluateConversationPolling(provider, forceRestart: true);
@@ -535,6 +542,7 @@ Future<void> _chatProviderCloseConversation(
   }
   if (provider._openConversationId != null &&
       provider._openConversationId == nid) {
+    provider._openConversationEpoch += 1;
     provider._openConversationId = null;
     provider._openConversationStartedAt = null;
   }

@@ -6,10 +6,10 @@ import 'package:provider/provider.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
+import '../../../config/config.dart';
 import '../../../models/artwork.dart';
 import '../../../models/promotion.dart';
 import '../../../models/portfolio_entry.dart';
-import '../../../config/config.dart';
 import '../../../providers/portfolio_provider.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../providers/wallet_provider.dart';
@@ -21,6 +21,7 @@ import '../../../utils/artwork_navigation.dart';
 import '../../../utils/media_url_resolver.dart';
 import '../../../utils/artwork_edit_navigation.dart';
 import '../../../utils/artwork_editorial_hold_message.dart';
+import '../../../utils/creator_shell_navigation.dart';
 import '../../../services/backend_api_service.dart';
 import '../../../utils/share_deep_link_navigation.dart';
 import '../../../utils/wallet_action_guard.dart';
@@ -32,7 +33,6 @@ import '../../../widgets/artwork_private_preview_image.dart';
 import '../../../widgets/kubus_button.dart';
 import '../../../widgets/kubus_card.dart';
 import '../../art/collection_detail_screen.dart';
-import '../../events/exhibition_detail_screen.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../../widgets/common/subject_options_sheet.dart';
 import '../../../widgets/promotion/promotion_builder_sheet.dart';
@@ -989,10 +989,9 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
         );
         return;
       case PortfolioEntryType.exhibition:
-        await Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => ExhibitionDetailScreen(exhibitionId: entry.id),
-          ),
+        await CreatorShellNavigation.openExhibitionDetailWorkspace(
+          context,
+          exhibitionId: entry.id,
         );
         return;
     }
@@ -1074,6 +1073,7 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
         }
         return;
       case 'promote':
+        if (!AppConfig.web3Enabled) return;
         if (!_artworkCanBePromoted(artwork)) {
           messenger.showKubusSnackBar(
             SnackBar(content: Text(l10n.artistGalleryPromoteUnavailableToast)),
@@ -1124,7 +1124,7 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
             isPublished ? 'unpublish' : 'publish',
           ),
         ),
-        if (_artworkCanBePromoted(artwork))
+        if (AppConfig.web3Enabled && _artworkCanBePromoted(artwork))
           SubjectOptionsAction(
             id: 'promote',
             icon: Icons.campaign_outlined,

@@ -21,6 +21,7 @@ import '../../providers/saved_items_provider.dart';
 import '../../utils/app_color_utils.dart';
 import '../../utils/artwork_media_resolver.dart';
 import '../../utils/artwork_navigation.dart';
+import '../../utils/creator_shell_navigation.dart';
 import '../../utils/institution_navigation.dart';
 import '../../providers/main_tab_provider.dart';
 import '../../utils/design_tokens.dart';
@@ -34,8 +35,6 @@ import '../../widgets/glass_components.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../art/collection_detail_screen.dart';
 import '../community/post_detail_screen.dart';
-import '../events/event_detail_screen.dart';
-import '../events/exhibition_detail_screen.dart';
 import '../desktop/desktop_shell_scope.dart';
 
 const double _kSavedTileCompactWidth = 460;
@@ -554,12 +553,11 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
               final event = eventsProvider.events
                   .where((event) => event.id == record.id)
                   .firstOrNull;
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => EventDetailScreen(
-                    eventId: record.id,
-                    initialEvent: event,
-                  ),
+              unawaited(
+                CreatorShellNavigation.openEventDetailWorkspace(
+                  context,
+                  eventId: record.id,
+                  initialEvent: event,
                 ),
               );
             },
@@ -659,12 +657,11 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
               final exhibition = exhibitionsProvider.exhibitions
                   .where((exhibition) => exhibition.id == record.id)
                   .firstOrNull;
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => ExhibitionDetailScreen(
-                    exhibitionId: record.id,
-                    initialExhibition: exhibition,
-                  ),
+              unawaited(
+                CreatorShellNavigation.openExhibitionDetailWorkspace(
+                  context,
+                  exhibitionId: record.id,
+                  initialExhibition: exhibition,
                 ),
               );
             },

@@ -114,7 +114,8 @@ class AnalyticsTrendPanel extends StatelessWidget {
       xLabels: labels,
       height: height,
       gridColor: scheme.onSurface.withValues(alpha: 0.12),
-      valueFormatter: metric.formatValue,
+      valueFormatter: (value) =>
+          metric.formatValue(value, locale: l10n.localeName),
       emptyLabel: l10n.analyticsNoDataYetTitle,
     );
   }
@@ -196,7 +197,7 @@ class _TrendValue extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         Text(
-          metric.formatValue(summary.currentTotal),
+          metric.formatValue(summary.currentTotal, locale: l10n.localeName),
           style: KubusTypography.inter(
             fontSize: 24,
             fontWeight: FontWeight.w800,

@@ -662,6 +662,7 @@ class _SignInScreenState extends State<SignInScreen> {
     int initialStep = 0,
     String? requiredWalletAddress,
   }) async {
+    if (!AppConfig.web3Enabled) return;
     if (_walletFlowOpening) {
       await _walletFlowCompleter?.future;
       return;
@@ -724,7 +725,8 @@ class _SignInScreenState extends State<SignInScreen> {
     final colorScheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
     final isDark = theme.brightness == Brightness.dark;
-    final web3 = AppConfig.allowsDestination(AppDestination.wallet);
+    final web3 = AppConfig.web3Enabled &&
+        AppConfig.allowsDestination(AppDestination.wallet);
     final enableWallet = web3 && AppConfig.enableWalletConnect;
     final enableEmail = AppConfig.enableEmailAuth;
     final enableGoogle = AppConfig.enableGoogleAuth;
@@ -751,7 +753,7 @@ class _SignInScreenState extends State<SignInScreen> {
 
     return AuthEntryShell(
       title: l10n.authSignInTitle,
-      subtitle: web3 ? l10n.authSignInSubtitle : l10n.authStoreDiscovery,
+      subtitle: web3 ? l10n.authSignInSubtitle : l10n.authStoreSubtitle,
       heroIcon: Icons.login_rounded,
       allowMobilePageScroll: false,
       highlights: [
@@ -821,7 +823,7 @@ class _SignInScreenState extends State<SignInScreen> {
       embedded: widget.embedded,
       modalReauth: false,
       requiresWalletBackup: false,
-      requiresWalletSetup: widget.requiresWalletSetup,
+      requiresWalletSetup: AppConfig.web3Enabled && widget.requiresWalletSetup,
       requirements: widget.requirements,
       presentation: presentation,
       onBeforeSavedItemsSync:
@@ -884,9 +886,10 @@ class _SignInScreenState extends State<SignInScreen> {
           ),
           const SizedBox(height: KubusSpacing.xs),
           Text(
-            AppConfig.allowsDestination(AppDestination.wallet)
+            AppConfig.web3Enabled &&
+                    AppConfig.allowsDestination(AppDestination.wallet)
                 ? l10n.authSignInSubtitle
-                : l10n.authStoreDiscovery,
+                : l10n.authStoreSubtitle,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: colorScheme.onSurface.withValues(alpha: 0.66),
                   height: 1.45,

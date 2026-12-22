@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' as foundation;
 import 'package:path/path.dart' as path;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:intl/intl.dart';
 import '../config/config.dart';
 import '../models/message.dart' show isSameAccountActor;
 import '../models/user_profile.dart';
@@ -19,6 +20,7 @@ import '../utils/usable_public_profile.dart';
 import '../utils/media_url_resolver.dart';
 import '../utils/profile_media_ref_utils.dart';
 import '../utils/wallet_utils.dart';
+import '../utils/kubus_count_format.dart';
 import 'wallet_provider.dart';
 
 /// A profile request that failed on the backend (or before a usable URL came
@@ -257,6 +259,12 @@ class ProfileProvider extends foundation.ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     _prefs = prefs;
     return prefs;
+  }
+
+  @foundation.visibleForTesting
+  Future<ProfilePreferences> cachedPreferencesForTesting() async {
+    _prefs = await SharedPreferences.getInstance();
+    return _cachedPreferencesFromPrefs();
   }
 
   /// Debug info for last upload attempt (raw server response + extraction + verification)
@@ -620,6 +628,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
   // The wallet the persona and onboarding keys are filed under: the held
   // profile's, else the wallet this device stored. Key material, not identity.
   String? get _currentWalletAddress {
+    if (!AppConfig.web3Enabled) return null;
     final wallet = _currentUser?.walletAddress;
     if (wallet != null && wallet.isNotEmpty) return wallet;
     final prefs = _prefs;
@@ -675,11 +684,11 @@ class ProfileProvider extends foundation.ChangeNotifier {
   }
 
   bool get hasCompletedPersonaOnboarding {
-    final wallet = _currentWalletAddress;
-    if (wallet == null) return false;
+    final identity = _personaStorageKey;
+    if (identity == null) return false;
     final prefs = _prefs;
     if (prefs == null) return false;
-    return prefs.getBool(_personaOnboardedKeyForWallet(wallet)) ?? false;
+    return prefs.getBool(_personaOnboardedKeyForWallet(identity)) ?? false;
   }
 
   /// Whether this wallet has neither a persona nor a recorded reconciliation.
@@ -733,7 +742,10 @@ class ProfileProvider extends foundation.ChangeNotifier {
 
   Future<void> markPersonaOnboardingSeen({String? walletAddress}) async {
     if (_disposed) return;
-    final resolved = (walletAddress ?? _currentWalletAddress ?? '').trim();
+    final resolved = (AppConfig.web3Enabled
+            ? walletAddress ?? _currentWalletAddress ?? ''
+            : _currentUser?.accountId ?? '')
+        .trim();
     if (resolved.isEmpty) return;
     try {
       final prefs = await _ensurePrefs();
@@ -839,7 +851,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
     if (!isCurrentSession()) return;
 
     // Try to load existing profile
-    final walletAddress = prefs.getString('wallet_address');
+    final walletAddress = _walletAddressFromStartupPrefs(prefs);
     // Initialize persisted user cache for returning users only
     if (walletAddress != null && walletAddress.isNotEmpty) {
       try {
@@ -864,13 +876,22 @@ class ProfileProvider extends foundation.ChangeNotifier {
     if (isCurrentSession()) notifyListeners();
   }
 
+  static String? _walletAddressFromStartupPrefs(SharedPreferences prefs) =>
+      AppConfig.web3Enabled ? prefs.getString('wallet_address') : null;
+
+  @foundation.visibleForTesting
+  static String? walletAddressFromStartupPrefsForTesting(
+    SharedPreferences prefs,
+  ) =>
+      _walletAddressFromStartupPrefs(prefs);
+
   /// Load additional stats from backend (collections, followers, following)
   Future<void> _loadBackendStats(
     String walletAddress, {
     bool forceRefresh = false,
     bool Function()? isCurrent,
   }) async {
-    if (_disposed) return;
+    if (!AppConfig.web3Enabled || _disposed) return;
     final requestEpoch = _profileLoadEpoch;
     final sessionEpoch = _accountSessionEpoch;
     bool isCurrentRequest() =>
@@ -2007,9 +2028,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
             _cachedPreferences ??
             ProfilePreferences();
       }
-      final wallet = prefs.getString(PreferenceKeys.walletAddress) ??
-          prefs.getString('wallet_address') ??
-          '';
+      final wallet = _currentWalletAddress ?? '';
       final bool isPrivate = prefs.getBool('private_profile') ?? false;
       final bool showActivityStatus =
           prefs.getBool('show_activity_status') ?? true;
@@ -2095,14 +2114,17 @@ class ProfileProvider extends foundation.ChangeNotifier {
 
   ProfilePreferences _mergePreferencesWithLocalPersona(String walletAddress) {
     final existing = _currentUser?.preferences ?? _cachedPreferencesFromPrefs();
+    final scopedIdentity =
+        AppConfig.web3Enabled ? walletAddress : (_currentUser?.accountId ?? '');
+    if (scopedIdentity.trim().isEmpty) return existing;
     final currentPersona = (existing.persona ?? '').trim();
     if (currentPersona.isNotEmpty) {
       // Ensure local keys are kept in sync so onboarding doesn't reappear.
       try {
         final prefs = _prefs;
         if (prefs != null) {
-          prefs.setString(_personaKeyForWallet(walletAddress), currentPersona);
-          prefs.setBool(_personaOnboardedKeyForWallet(walletAddress), true);
+          prefs.setString(_personaKeyForWallet(scopedIdentity), currentPersona);
+          prefs.setBool(_personaOnboardedKeyForWallet(scopedIdentity), true);
         }
       } catch (_) {}
       return existing;
@@ -2111,12 +2133,12 @@ class ProfileProvider extends foundation.ChangeNotifier {
     final prefs = _prefs;
     if (prefs == null) return existing;
     final persisted =
-        (prefs.getString(_personaKeyForWallet(walletAddress)) ?? '').trim();
+        (prefs.getString(_personaKeyForWallet(scopedIdentity)) ?? '').trim();
     if (persisted.isEmpty) return existing;
 
     // Mark onboarding complete when we have a persisted persona.
     try {
-      prefs.setBool(_personaOnboardedKeyForWallet(walletAddress), true);
+      prefs.setBool(_personaOnboardedKeyForWallet(scopedIdentity), true);
     } catch (_) {}
     return existing.copyWith(persona: persisted);
   }
@@ -2135,11 +2157,16 @@ class ProfileProvider extends foundation.ChangeNotifier {
     bool Function() isCurrent,
     Map<String, String> values,
   ) async {
+    final entries = values.entries
+        .where(
+            (entry) => AppConfig.web3Enabled || entry.key != 'wallet_address')
+        .toList(growable: false);
+    if (entries.isEmpty) return;
     await BackendApiService().withAuthSessionLease(sessionEpoch, () async {
       if (!isCurrent()) return;
       try {
         final prefs = await _ensurePrefs();
-        for (final entry in values.entries) {
+        for (final entry in entries) {
           if (!isCurrent()) return;
           await prefs.setString(entry.key, entry.value);
         }
@@ -2384,7 +2411,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
     bool forceRefresh = false,
     String? walletAddress,
   }) async {
-    if (_disposed) return;
+    if (!AppConfig.web3Enabled || _disposed) return;
     // Capture the load epoch before any await: sign-out or an account switch
     // bumps it, and the late stats response must then be dropped.
     final requestEpoch = _profileLoadEpoch;
@@ -2520,12 +2547,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
 
   // Helper method to format large numbers
   String _formatCount(int count) {
-    if (count >= 1000000) {
-      return '${(count / 1000000).toStringAsFixed(1)}M';
-    } else if (count >= 1000) {
-      return '${(count / 1000).toStringAsFixed(1)}K';
-    }
-    return count.toString();
+    return formatCompactCount(count, locale: Intl.defaultLocale ?? 'en');
   }
 
   void signOut() {

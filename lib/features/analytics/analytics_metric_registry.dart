@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../utils/app_color_utils.dart';
 import '../../l10n/app_localizations.dart';
+import '../../utils/kubus_count_format.dart';
 import 'analytics_entity_registry.dart';
 
 enum AnalyticsMetricFormat {
@@ -55,16 +56,16 @@ class AnalyticsMetricDefinition {
   bool get privateOnly =>
       scopes.length == 1 && scopes.contains(AnalyticsScope.private);
 
-  String formatValue(num value) {
+  String formatValue(num value, {required String locale}) {
     switch (format) {
       case AnalyticsMetricFormat.count:
         return value.round().toString();
       case AnalyticsMetricFormat.compact:
-        return AnalyticsMetricRegistry.formatCompact(value);
+        return AnalyticsMetricRegistry.formatCompact(value, locale: locale);
       case AnalyticsMetricFormat.percent:
         return '${value.toStringAsFixed(value >= 10 ? 0 : 1)}%';
       case AnalyticsMetricFormat.kub8:
-        return '${AnalyticsMetricRegistry.formatCompact(value)} KUB8';
+        return '${AnalyticsMetricRegistry.formatCompact(value, locale: locale)} KUB8';
     }
   }
 
@@ -718,18 +719,6 @@ class AnalyticsMetricRegistry {
     }
   }
 
-  static String formatCompact(num value) {
-    final abs = value.abs();
-    final sign = value < 0 ? '-' : '';
-    if (abs >= 1000000000) {
-      return '$sign${(abs / 1000000000).toStringAsFixed(1)}b';
-    }
-    if (abs >= 1000000) {
-      return '$sign${(abs / 1000000).toStringAsFixed(1)}m';
-    }
-    if (abs >= 1000) {
-      return '$sign${(abs / 1000).toStringAsFixed(1)}k';
-    }
-    return value.round().toString();
-  }
+  static String formatCompact(num value, {required String locale}) =>
+      formatCompactCount(value, locale: locale);
 }

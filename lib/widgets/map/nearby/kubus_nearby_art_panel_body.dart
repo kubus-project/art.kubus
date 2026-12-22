@@ -11,6 +11,7 @@ import '../../../models/public_venue_projection.dart';
 import '../../../utils/app_color_utils.dart';
 import '../../../utils/design_tokens.dart';
 import '../../../utils/kubus_color_roles.dart';
+import '../../../utils/kubus_distance_format.dart';
 import '../../common/programme_source_credit.dart';
 import '../../common/kubus_offset_block.dart';
 import '../map_family_chrome.dart';
@@ -155,8 +156,13 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
             final marker = controller.findMarkerForArtwork(artwork, markers);
             final distanceText = basePosition == null
                 ? ''
-                : controller.formatDistance(controller.distanceMeters(
-                    from: basePosition!, to: artwork.position));
+                : formatDistanceMeters(
+                    AppLocalizations.of(context)!,
+                    controller.distanceMeters(
+                      from: basePosition!,
+                      to: artwork.position,
+                    ),
+                  );
             return KubusNearbyArtArtworkGridItem(
               key: ValueKey<String>('nearby-art-${artwork.id}'),
               artwork: artwork,
@@ -184,8 +190,13 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
           final marker = controller.findMarkerForArtwork(artwork, markers);
           final distanceText = basePosition == null
               ? ''
-              : controller.formatDistance(controller.distanceMeters(
-                  from: basePosition!, to: artwork.position));
+              : formatDistanceMeters(
+                  AppLocalizations.of(context)!,
+                  controller.distanceMeters(
+                    from: basePosition!,
+                    to: artwork.position,
+                  ),
+                );
           return KubusNearbyArtArtworkListItem(
             key: ValueKey<String>('nearby-art-${artwork.id}'),
             artwork: artwork,

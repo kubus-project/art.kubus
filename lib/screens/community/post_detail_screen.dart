@@ -57,6 +57,7 @@ import '../../models/community_subject.dart';
 import '../../utils/community_subject_navigation.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../utils/profile_identity_navigation.dart';
+import '../../utils/profile_handle.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../desktop/desktop_shell_scope.dart';
 
@@ -740,10 +741,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                         final user = likes[index];
                         final identity = user.profileIdentityData;
                         final subtitleParts = <String>[];
-                        if (user.username != null &&
-                            user.username!.isNotEmpty) {
-                          subtitleParts.add('@${user.username}');
-                        }
+                        final handle = ProfileHandle.normalize(user.username);
+                        if (handle != null) subtitleParts.add(handle);
                         if (user.walletAddress != null &&
                             user.walletAddress!.isNotEmpty) {
                           subtitleParts.add(user.walletAddress!);
@@ -899,10 +898,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                         final user = likes[index];
                         final identity = user.profileIdentityData;
                         final subtitleParts = <String>[];
-                        if (user.username != null &&
-                            user.username!.isNotEmpty) {
-                          subtitleParts.add('@${user.username}');
-                        }
+                        final handle = ProfileHandle.normalize(user.username);
+                        if (handle != null) subtitleParts.add(handle);
                         if (user.walletAddress != null &&
                             user.walletAddress!.isNotEmpty) {
                           subtitleParts.add(user.walletAddress!);

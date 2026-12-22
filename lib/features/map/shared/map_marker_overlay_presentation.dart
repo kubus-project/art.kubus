@@ -2,6 +2,7 @@ import '../../../models/art_marker.dart';
 import '../../../models/artwork.dart';
 import '../../../models/event.dart';
 import '../../../models/exhibition.dart';
+import '../../../utils/kubus_date_format.dart';
 
 enum MapMarkerOverlayLinkedSubjectKind {
   none,
@@ -64,6 +65,7 @@ class MapMarkerOverlayPresentation {
 
 MapMarkerOverlayPresentation resolveMarkerOverlayPresentation({
   required ArtMarker marker,
+  String locale = 'en',
   Artwork? artwork,
   KubusEvent? event,
   Exhibition? exhibition,
@@ -86,6 +88,7 @@ MapMarkerOverlayPresentation resolveMarkerOverlayPresentation({
     event: event,
     exhibition: exhibition,
     kind: linkedKind,
+    locale: locale,
   );
 
   final markerTitle = marker.name.trim();
@@ -274,6 +277,7 @@ String? _resolveLinkedSubjectSubtitle({
   required KubusEvent? event,
   required Exhibition? exhibition,
   required MapMarkerOverlayLinkedSubjectKind kind,
+  required String locale,
 }) {
   final metadataSubtitle = _normalizeText(marker.subjectSubtitle);
   // Location + schedule the marker itself carries. This is the quick card's
@@ -281,15 +285,16 @@ String? _resolveLinkedSubjectSubtitle({
   // yet, or when it is orphaned and can never be hydrated.
   final markerSubtitle = _buildLocationAndDateSubtitle(
     locationParts: <String?>[marker.locationName],
-    startsAt: marker.subjectStartsAt,
-    endsAt: marker.subjectEndsAt,
+    startsAt: marker.subjectStartsAt?.toLocal(),
+    endsAt: marker.subjectEndsAt?.toLocal(),
+    locale: locale,
   );
   switch (kind) {
     case MapMarkerOverlayLinkedSubjectKind.event:
-      final eventSubtitle = _buildEventSubtitle(event);
+      final eventSubtitle = _buildEventSubtitle(event, locale);
       return eventSubtitle ?? metadataSubtitle ?? markerSubtitle;
     case MapMarkerOverlayLinkedSubjectKind.exhibition:
-      final exhibitionSubtitle = _buildExhibitionSubtitle(exhibition);
+      final exhibitionSubtitle = _buildExhibitionSubtitle(exhibition, locale);
       return exhibitionSubtitle ?? metadataSubtitle ?? markerSubtitle;
     case MapMarkerOverlayLinkedSubjectKind.institution:
     case MapMarkerOverlayLinkedSubjectKind.group:
@@ -357,21 +362,23 @@ MapMarkerOverlayPrimaryTarget _resolvePrimaryTarget({
   return MapMarkerOverlayPrimaryTarget.markerInfo;
 }
 
-String? _buildEventSubtitle(KubusEvent? event) {
+String? _buildEventSubtitle(KubusEvent? event, String locale) {
   if (event == null) return null;
   return _buildLocationAndDateSubtitle(
     locationParts: <String?>[event.locationName, event.city, event.country],
-    startsAt: event.startsAt,
-    endsAt: event.endsAt,
+    startsAt: event.startsAt?.toLocal(),
+    endsAt: event.endsAt?.toLocal(),
+    locale: locale,
   );
 }
 
-String? _buildExhibitionSubtitle(Exhibition? exhibition) {
+String? _buildExhibitionSubtitle(Exhibition? exhibition, String locale) {
   if (exhibition == null) return null;
   return _buildLocationAndDateSubtitle(
     locationParts: <String?>[exhibition.locationName],
-    startsAt: exhibition.startsAt,
-    endsAt: exhibition.endsAt,
+    startsAt: exhibition.startsAt?.toLocal(),
+    endsAt: exhibition.endsAt?.toLocal(),
+    locale: locale,
   );
 }
 
@@ -379,6 +386,7 @@ String? _buildLocationAndDateSubtitle({
   required Iterable<String?> locationParts,
   required DateTime? startsAt,
   required DateTime? endsAt,
+  required String locale,
 }) {
   final parts = <String>[];
   final location =
@@ -386,28 +394,12 @@ String? _buildLocationAndDateSubtitle({
   if (location.isNotEmpty) {
     parts.add(location);
   }
-  final range = _formatEventRange(startsAt, endsAt);
+  final range = KubusDateFormat.range(startsAt, endsAt, locale: locale);
   if (range != null) {
     parts.add(range);
   }
   if (parts.isEmpty) return null;
   return parts.join(' - ');
-}
-
-String? _formatEventRange(DateTime? startsAt, DateTime? endsAt) {
-  String formatDate(DateTime value) {
-    final local = value.toLocal();
-    final month = local.month.toString().padLeft(2, '0');
-    final day = local.day.toString().padLeft(2, '0');
-    return '${local.year}-$month-$day';
-  }
-
-  if (startsAt == null && endsAt == null) return null;
-  if (startsAt != null && endsAt != null) {
-    return '${formatDate(startsAt)} -> ${formatDate(endsAt)}';
-  }
-  if (startsAt != null) return formatDate(startsAt);
-  return formatDate(endsAt!);
 }
 
 String? _normalizeText(dynamic raw) {

@@ -96,6 +96,7 @@ void _chatProviderResetSessionState(
     provider._subscriptionMonitorIntervalCurrent = null;
   } catch (_) {}
 
+  provider._openConversationEpoch += 1;
   provider._openConversationId = null;
   // Leave the session's personal rooms by wallet and by account UUID, and its
   // conversation rooms. A walletless session has only the UUID to leave.

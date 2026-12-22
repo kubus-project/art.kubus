@@ -2463,6 +2463,7 @@ class _ConnectWalletState extends State<ConnectWallet>
         preferBrowserWallet: preferBrowserWallet,
       );
       if (!mounted) return;
+      if (result == null) return;
       final address = result.address;
 
       if (widget.authenticatedAccountLinkingOnly) {

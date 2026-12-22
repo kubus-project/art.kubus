@@ -1,11 +1,14 @@
+import 'dart:async';
+
 import 'package:art_kubus/models/gallery_presentation.dart';
 import 'package:art_kubus/widgets/detail/gallery_presentation.dart';
 import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
 import 'package:flutter/material.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
-import 'package:intl/intl.dart';
 import '../../l10n/app_localizations.dart';
+import '../../utils/kubus_count_format.dart';
+import '../../utils/kubus_date_format.dart';
 import '../../widgets/profile/profile_identity_hero.dart';
 import '../../widgets/profile/profile_owner_roles.dart';
 import '../../widgets/profile/profile_owner_identity.dart';
@@ -29,6 +32,7 @@ import '../../providers/saved_items_provider.dart';
 import '../../providers/community_interactions_provider.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/profile_package_service.dart';
+import '../../services/stored_wallet_address.dart';
 import '../../services/account_identity.dart';
 import '../../services/share/share_service.dart';
 import '../../services/share/share_types.dart';
@@ -58,8 +62,8 @@ import '../../widgets/detail/detail_shell_components.dart';
 import '../../widgets/detail/shared_section_widgets.dart';
 import 'post_detail_screen.dart';
 import '../../utils/artwork_navigation.dart';
+import '../../utils/creator_shell_navigation.dart';
 import '../art/collection_detail_screen.dart';
-import '../events/event_detail_screen.dart';
 import '../../widgets/email_verification_status_badge.dart';
 import '../../widgets/profile/profile_account_health_section.dart';
 import '../../widgets/profile/profile_achievements_preview_section.dart';
@@ -86,6 +90,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   late Animation<double> _fadeAnimation;
   late Animation<Offset> _slideAnimation;
   Future<List<CommunityPost>>? _postsFuture;
+  String _postsAccountId = '';
   bool _didScheduleDataFetch = false;
   bool _artistDataRequested = false;
   bool _artistDataLoading = false;
@@ -157,6 +162,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     _handleAccountIdentityChanged();
     if (!_didScheduleDataFetch) {
       _didScheduleDataFetch = true;
+      if (!AppConfig.web3Enabled) _postsAccountId = _currentPostsAccountId;
       _postsFuture = _loadUserPosts();
       // Trigger a background refresh of aggregated stats (followers/following/posts)
       // so the counts on the profile header update shortly after open.
@@ -201,6 +207,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   }
 
   void _handleAccountIdentityChanged() {
+    _reloadStorePostsIfAccountChanged();
     final identity = AccountIdentity.accountKey;
     if (identity == _artistDataIdentity) return;
     _artistDataIdentity = identity;
@@ -393,7 +400,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     required bool isArtist,
     required bool isInstitution,
   }) {
-    final web3Provider = Provider.of<Web3Provider>(context);
+    final web3Provider = Provider.of<Web3Provider?>(context);
     final profileProvider = Provider.of<ProfileProvider>(context);
     final l10n = AppLocalizations.of(context)!;
     final roles = KubusColorRoles.of(context);
@@ -472,19 +479,31 @@ class _ProfileScreenState extends State<ProfileScreen>
               summary: ProfileIdentityStatsSummary(
                 items: [
                   ProfileIdentityStat(
-                    value: profileProvider.formattedArtworksCount,
+                    value: formatCompactCount(
+                      profileProvider.artworksCount,
+                      locale: Localizations.localeOf(context).toLanguageTag(),
+                    ),
                     label: l10n.userProfileArtworksTitle,
                   ),
                   ProfileIdentityStat(
-                    value: profileProvider.formattedPostsCount,
+                    value: formatCompactCount(
+                      profileProvider.postsCount,
+                      locale: Localizations.localeOf(context).toLanguageTag(),
+                    ),
                     label: l10n.userProfilePostsStatLabel,
                   ),
                   ProfileIdentityStat(
-                    value: profileProvider.formattedFollowersCount,
+                    value: formatCompactCount(
+                      profileProvider.followersCount,
+                      locale: Localizations.localeOf(context).toLanguageTag(),
+                    ),
                     label: l10n.userProfileFollowersStatLabel,
                   ),
                   ProfileIdentityStat(
-                    value: profileProvider.formattedFollowingCount,
+                    value: formatCompactCount(
+                      profileProvider.followingCount,
+                      locale: Localizations.localeOf(context).toLanguageTag(),
+                    ),
                     label: l10n.userProfileFollowingStatLabel,
                   ),
                 ],
@@ -534,9 +553,9 @@ class _ProfileScreenState extends State<ProfileScreen>
                 ),
                 // A wallet is optional: an account without one shows nothing here
                 // instead of a prompt to connect one.
-                if (web3Provider.hasWalletIdentity)
+                if (web3Provider?.hasWalletIdentity ?? false)
                   Text(
-                    web3Provider.formatAddress(web3Provider.walletAddress),
+                    web3Provider!.formatAddress(web3Provider.walletAddress),
                     style: KubusTextStyles.detailCaption.copyWith(
                       fontFamily: 'RobotoMono',
                       color: roles.foregroundSubtle,
@@ -599,13 +618,19 @@ class _ProfileScreenState extends State<ProfileScreen>
               children: [
                 _buildStatCard(
                   AppLocalizations.of(context)!.userProfilePostsStatLabel,
-                  profileProvider.formattedPostsCount,
+                  formatCompactCount(
+                    profileProvider.postsCount,
+                    locale: Localizations.localeOf(context).toLanguageTag(),
+                  ),
                   Icons.article_outlined,
                   isSmallScreen: isSmallScreen,
                 ),
                 _buildStatCard(
                   AppLocalizations.of(context)!.userProfileFollowersStatLabel,
-                  profileProvider.formattedFollowersCount,
+                  formatCompactCount(
+                    profileProvider.followersCount,
+                    locale: Localizations.localeOf(context).toLanguageTag(),
+                  ),
                   Icons.people_outline,
                   isSmallScreen: isSmallScreen,
                   onTap: () => ProfileScreenMethods.showFollowers(
@@ -615,7 +640,10 @@ class _ProfileScreenState extends State<ProfileScreen>
                 ),
                 _buildStatCard(
                   AppLocalizations.of(context)!.userProfileFollowingStatLabel,
-                  profileProvider.formattedFollowingCount,
+                  formatCompactCount(
+                    profileProvider.followingCount,
+                    locale: Localizations.localeOf(context).toLanguageTag(),
+                  ),
                   Icons.person_add_alt_outlined,
                   isSmallScreen: isSmallScreen,
                   onTap: () => ProfileScreenMethods.showFollowing(
@@ -630,7 +658,11 @@ class _ProfileScreenState extends State<ProfileScreen>
                   _artistAuthorshipUnavailable
                       ? AppLocalizations.of(context)!.commonNotAvailable
                       : _walletlessAuthoredCount(walletAddress)?.toString() ??
-                          profileProvider.formattedArtworksCount,
+                          formatCompactCount(
+                            profileProvider.artworksCount,
+                            locale:
+                                Localizations.localeOf(context).toLanguageTag(),
+                          ),
                   Icons.palette,
                   isSmallScreen: isSmallScreen,
                   onTap: authorKey == null
@@ -642,7 +674,10 @@ class _ProfileScreenState extends State<ProfileScreen>
                 ),
                 _buildStatCard(
                   AppLocalizations.of(context)!.userProfileCollectionsTitle,
-                  profileProvider.formattedCollectionsCount,
+                  formatCompactCount(
+                    profileProvider.collectionsCount,
+                    locale: Localizations.localeOf(context).toLanguageTag(),
+                  ),
                   Icons.collections,
                   isSmallScreen: isSmallScreen,
                   onTap: () => ProfileScreenMethods.showCollections(context),
@@ -730,6 +765,7 @@ class _ProfileScreenState extends State<ProfileScreen>
 
   void _handleProfilePreferencesChanged() {
     if (!mounted) return;
+    _reloadStorePostsIfAccountChanged();
     final profileProvider = Provider.of<ProfileProvider>(
       context,
       listen: false,
@@ -759,6 +795,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   }
 
   Future<String?> _resolveCurrentWallet() async {
+    if (!AppConfig.web3Enabled) return null;
     final profileProvider = Provider.of<ProfileProvider>(
       context,
       listen: false,
@@ -768,37 +805,56 @@ class _ProfileScreenState extends State<ProfileScreen>
       return wallet;
     }
     final prefs = await SharedPreferences.getInstance();
-    final storedWallet = prefs.getString('wallet_address');
-    if (storedWallet != null && storedWallet.isNotEmpty) {
-      return storedWallet;
-    }
-    return null;
+    return StoredWalletAddress.read(prefs, const <String>['wallet_address']);
   }
 
-  Future<List<CommunityPost>> _loadUserPosts({String? walletOverride}) async {
-    final wallet = walletOverride ?? await _resolveCurrentWallet();
-    if (!mounted) return [];
-    if (wallet == null || wallet.isEmpty) {
+  String get _currentPostsAccountId =>
+      _listenedProfileProvider?.currentUser?.accountId?.trim() ?? '';
+
+  void _reloadStorePostsIfAccountChanged() {
+    if (AppConfig.web3Enabled || !mounted || !_didScheduleDataFetch) return;
+    final accountId = _currentPostsAccountId;
+    if (_postsAccountId == accountId) return;
+    setState(() {
+      _postsAccountId = accountId;
+      _postsFuture = _loadUserPosts();
+    });
+  }
+
+  Future<List<CommunityPost>> _loadUserPosts() async {
+    final api = BackendApiService();
+    final accountId = AppConfig.web3Enabled ? '' : _currentPostsAccountId;
+    final epoch = api.authSessionEpoch;
+    final wallet = AppConfig.web3Enabled ? await _resolveCurrentWallet() : null;
+    bool isCurrentAccount() =>
+        AppConfig.web3Enabled ||
+        (epoch == api.authSessionEpoch && _currentPostsAccountId == accountId);
+    if (!mounted ||
+        !isCurrentAccount() ||
+        (AppConfig.web3Enabled
+            ? (wallet == null || wallet.isEmpty)
+            : accountId.isEmpty)) {
       return [];
     }
     try {
       final savedItemsProvider = context.read<SavedItemsProvider>();
-      final posts = await BackendApiService().getCommunityPosts(
-        page: 1,
-        limit: 50,
-        authorWallet: wallet,
-      );
+      final posts = AppConfig.web3Enabled
+          ? await api.getCommunityPosts(
+              page: 1, limit: 50, authorWallet: wallet)
+          : await CommunityService.loadAccountPosts(accountId);
+      if (!mounted || !isCurrentAccount()) return [];
       await CommunityService.loadSavedInteractions(
         posts,
         savedItemsProvider: savedItemsProvider,
+        isCurrentAccount: AppConfig.web3Enabled ? null : isCurrentAccount,
       );
-      if (mounted) {
-        context.read<CommunityInteractionsProvider>().hydratePostsFromServer(
-              posts,
-            );
-      }
+      if (!mounted || !isCurrentAccount()) return [];
+      context
+          .read<CommunityInteractionsProvider>()
+          .hydratePostsFromServer(posts);
       return posts;
     } catch (e) {
+      if (!mounted || !isCurrentAccount()) return [];
       debugPrint('Error loading user posts: $e');
       rethrow;
     }
@@ -1453,14 +1509,13 @@ class _ProfileScreenState extends State<ProfileScreen>
       subtitle: date,
       meta: card.location ?? l10n.profileEventLocationTba,
       onTap: (card.id != null && card.id!.isNotEmpty)
-          ? () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => EventDetailScreen(eventId: card.id!),
+          ? () => unawaited(
+                CreatorShellNavigation.openEventDetailWorkspace(
+                  context,
+                  eventId: card.id!,
+                  titleOverride: card.title,
                 ),
-              );
-            }
+              )
           : null,
     );
   }
@@ -1494,7 +1549,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     try {
       final date = value is DateTime ? value : DateTime.parse(value.toString());
       final locale = Localizations.localeOf(context).toLanguageTag();
-      return DateFormat.yMMMd(locale).format(date);
+      return KubusDateFormat.range(date, date, locale: locale)!;
     } catch (_) {
       return l10n.commonTba;
     }
@@ -1502,7 +1557,7 @@ class _ProfileScreenState extends State<ProfileScreen>
 
   String _formatCount(num value) {
     final locale = Localizations.localeOf(context).toLanguageTag();
-    return NumberFormat.compact(locale: locale).format(value);
+    return formatCompactCount(value, locale: locale);
   }
 
   Widget _buildPerformanceStats() {
@@ -1871,10 +1926,10 @@ class _ProfileScreenState extends State<ProfileScreen>
         context,
         listen: false,
       );
-      final web3Provider = Provider.of<Web3Provider>(context, listen: false);
-      if (web3Provider.hasWalletIdentity &&
-          web3Provider.walletAddress.isNotEmpty) {
-        await profileProvider.loadProfile(web3Provider.walletAddress);
+      final web3Provider = Provider.of<Web3Provider?>(context, listen: false);
+      final walletAddress = web3Provider?.walletAddress ?? '';
+      if (web3Provider?.hasWalletIdentity == true && walletAddress.isNotEmpty) {
+        await profileProvider.loadProfile(walletAddress);
         // Refresh artist data after profile edit
         setState(() {
           _artistDataRequested = false;

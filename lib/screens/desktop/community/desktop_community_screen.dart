@@ -21,13 +21,14 @@ import '../../../providers/community_subject_provider.dart';
 import '../../../providers/task_provider.dart';
 import '../../../providers/community_comments_provider.dart';
 import '../../../providers/community_interactions_provider.dart';
-import '../../../providers/wallet_provider.dart';
+import '../../../providers/profile_package_controller.dart';
 import '../../../community/community_interactions.dart';
 import '../../../models/community_group.dart';
 import '../../../models/conversation.dart';
 import '../../../models/promotion.dart';
 import '../../../services/backend_api_service.dart';
 import '../../../services/profile_package_mutation_tracker.dart';
+import '../../../services/public_action_outbox_service.dart';
 import '../../../services/community_post_save_controller.dart';
 import '../../../services/contextual_auth_gate.dart';
 import '../../../services/user_service.dart';
@@ -167,6 +168,7 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
   bool _createOpen = false;
   final List<String> _tabs = ['discover', 'following', 'groups', 'art'];
   final BackendApiService _backendApi = BackendApiService();
+  final PublicActionOutboxService _followOutbox = PublicActionOutboxService();
   bool _showComposeDialog = false;
   bool _showMessagesPanel = false;
   bool _isComposerExpanded = false;
@@ -203,6 +205,7 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
   bool _refreshInFlight = false;
   Set<String> _followingWallets = <String>{};
   final Set<String> _followRequestsInFlight = <String>{};
+  final Map<String, String> _pendingSuggestedFollowTargets = <String, String>{};
   final Set<String> _deleteDialogOpenPostIds = <String>{};
   final Set<String> _deleteInFlightPostIds = <String>{};
 
@@ -267,6 +270,7 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
   @override
   void initState() {
     super.initState();
+    _followOutbox.addListener(_onSuggestedFollowOutboxChanged);
     _showMessagesPanel = widget.initialShowMessages;
     var isSignedIn = false;
     try {
@@ -313,6 +317,7 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
       _followingWallets.clear();
       _refreshInFlight = false;
       _followRequestsInFlight.clear();
+      _pendingSuggestedFollowTargets.clear();
       _groupActionsInFlight.clear();
       _deleteDialogOpenPostIds.clear();
       _deleteInFlightPostIds.clear();
@@ -424,6 +429,7 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
     _sidebarStartup?.cancel();
     _likeSettlements.detach();
     _appRefreshProvider?.removeListener(_onAppRefreshTriggered);
+    _followOutbox.removeListener(_onSuggestedFollowOutboxChanged);
     _feedScroll.dispose();
     _tabController.dispose();
     _stopGroupResetListener();

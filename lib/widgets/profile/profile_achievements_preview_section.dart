@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../features/web3/web3_entry_gate.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/achievement_preview_data_state.dart';
 import '../../models/achievement_progress.dart' as legacy;
@@ -122,9 +123,19 @@ class ProfileAchievementsPreviewSection extends StatelessWidget {
     }
   }
 
+  static bool _canShowDefinition(backend.AchievementDefinition definition) =>
+      Web3EntryGate.canShowAchievement(
+        definition.code,
+        category: definition.category,
+        title: definition.title,
+        description: definition.description,
+      );
+
   List<AchievementPreviewItem> _ownProfileItems(TaskProvider taskProvider) {
-    final definitions =
-        taskProvider.achievementDefinitions.take(limit).toList();
+    final definitions = taskProvider.achievementDefinitions
+        .where(_canShowDefinition)
+        .take(limit)
+        .toList();
     final progressById = <String, legacy.AchievementProgress>{
       for (final progress in taskProvider.achievementProgress)
         progress.achievementId: progress,
@@ -168,7 +179,10 @@ class ProfileAchievementsPreviewSection extends StatelessWidget {
       final progressById = <String, legacy.AchievementProgress>{
         for (final item in progress) item.achievementId: item,
       };
-      return definitionsByCode.values.take(limit).map((definition) {
+      return definitionsByCode.values
+          .where(_canShowDefinition)
+          .take(limit)
+          .map((definition) {
         final required =
             definition.requiredCount > 0 ? definition.requiredCount : 1;
         final item = progressById[definition.code];
@@ -189,7 +203,10 @@ class ProfileAchievementsPreviewSection extends StatelessWidget {
       }).toList(growable: false);
     }
 
-    return progress.take(limit).map((item) {
+    return progress
+        .where((item) => Web3EntryGate.canShowAchievement(item.achievementId))
+        .take(limit)
+        .map((item) {
       final required = item.isCompleted
           ? (item.currentProgress > 0 ? item.currentProgress : 1)
           : (item.currentProgress > 0 ? item.currentProgress : 1);
@@ -357,7 +374,7 @@ extension on AchievementPreviewItem {
     final completed = hasRequiredCount
         ? isCompleted || currentProgress >= required
         : isCompleted;
-    final reward = kub8Reward;
+    final reward = Web3EntryGate.enabled ? kub8Reward : null;
     final l10n = AppLocalizations.of(context)!;
     final value = completed && reward != null && reward > 0
         ? '+${_formatReward(reward)} $rewardCurrency'

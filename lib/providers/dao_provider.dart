@@ -9,6 +9,9 @@ import '../services/solana_wallet_service.dart';
 import 'wallet_provider.dart';
 
 class DAOProvider extends ChangeNotifier {
+  @visibleForTesting
+  static int debugConstructionCount = 0;
+
   final SolanaWalletService _solanaService;
   final DAOSignedEnvelopeService _signedEnvelopeService;
   List<Proposal> _proposals = [];
@@ -25,7 +28,12 @@ class DAOProvider extends ChangeNotifier {
     DAOSignedEnvelopeService? signedEnvelopeService,
   })  : _solanaService = solanaWalletService ?? SolanaWalletService(),
         _signedEnvelopeService =
-            signedEnvelopeService ?? const DAOSignedEnvelopeService();
+            signedEnvelopeService ?? const DAOSignedEnvelopeService() {
+    assert(() {
+      debugConstructionCount += 1;
+      return true;
+    }());
+  }
 
   // DAO data loads lazily on first read instead of in the constructor. The
   // provider is constructed at app startup (proxy provider), which used to

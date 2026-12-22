@@ -6,6 +6,7 @@ import '../../models/profile_identity_data.dart';
 import '../../providers/community_session.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/profile_identity_navigation.dart';
+import '../../utils/profile_handle.dart';
 import '../identity/kubus_identity_avatar.dart';
 import '../common/kubus_glass_icon_button.dart';
 import '../common/kubus_screen_header.dart';
@@ -161,10 +162,8 @@ Future<void> showCommunityLikesSheet({
                           final user = likes[index];
                           final identity = user.profileIdentityData;
                           final subtitleParts = <String>[];
-                          if (user.username != null &&
-                              user.username!.isNotEmpty) {
-                            subtitleParts.add('@${user.username}');
-                          }
+                          final handle = ProfileHandle.normalize(user.username);
+                          if (handle != null) subtitleParts.add(handle);
                           if (user.likedAt != null) {
                             subtitleParts.add(formatTimeAgo(user.likedAt!));
                           }

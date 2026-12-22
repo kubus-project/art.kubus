@@ -4,6 +4,8 @@ import 'dart:ui' show Size;
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/services/profile_package_service.dart';
+import 'package:art_kubus/services/socket_service.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -62,6 +64,11 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() async {
+    final wasDisabled = SocketService.debugDisableConnect;
+    SocketService.debugDisableConnect = true;
+    addTearDown(() => SocketService.debugDisableConnect = wasDisabled);
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
+    BackendApiService().resetCredentialStoreForTesting();
     SharedPreferences.setMockInitialValues(<String, Object>{});
     ProfilePackageService.clearMemoryCacheForTesting();
     BackendApiService().setAuthTokenForTesting(null);

@@ -67,6 +67,7 @@ import '../../utils/geo_bounds.dart';
 import '../../utils/institution_navigation.dart';
 import '../../utils/user_profile_navigation.dart';
 import '../../widgets/map/map_desktop_chrome.dart';
+import '../../widgets/map/map_holiday_snow.dart';
 import '../../widgets/map/map_world_chrome.dart';
 import '../../widgets/map_marker_style_config.dart';
 import '../../widgets/artwork_creator_byline.dart';
@@ -123,6 +124,7 @@ import '../../utils/design_tokens.dart';
 import '../../utils/creator_shell_navigation.dart';
 import '../../utils/kubus_map_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../../utils/kubus_distance_format.dart';
 import '../../widgets/kubus_snackbar.dart';
 import '../../widgets/tutorial/interactive_tutorial_overlay.dart';
 import '../../widgets/tutorial/tutorial_overlay_controller.dart';
@@ -3177,6 +3179,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                       key: _tutorialMapKey,
                       child: _buildMapLayer(themeProvider),
                     ),
+                    if (kIsWeb) const Positioned.fill(child: MapHolidaySnow()),
 
                     if (uiState.contextSurface == MapContextSurface.none &&
                         !route)
@@ -5116,21 +5119,11 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     return _distance.as(LengthUnit.Meter, from, to);
   }
 
-  /// Format distance in meters to human-readable string
-  String _formatDistance(double meters, {bool includeAway = false}) {
-    final l10n = AppLocalizations.of(context)!;
-    if (meters < 1) return l10n.mapDistanceHere;
-    final suffix = includeAway ? l10n.mapDistanceAwaySuffix : '';
-    if (meters >= 1000) {
-      return '${l10n.commonDistanceKm((meters / 1000).toStringAsFixed(1))}$suffix';
-    }
-    return '${l10n.commonDistanceM(meters.round())}$suffix';
-  }
-
   String? _formatDistanceToArtwork(Artwork artwork) {
     if (_userLocation == null) return null;
     final meters = _calculateDistance(_userLocation!, artwork.position);
-    return _formatDistance(meters, includeAway: true);
+    return formatDistanceMeters(AppLocalizations.of(context)!, meters,
+        away: true);
   }
 
   Artwork? _artworkFromMarkerMetadata(ArtMarker marker) {
@@ -6560,6 +6553,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         );
     final presentation = resolveMarkerOverlayPresentation(
       marker: marker,
+      locale: Localizations.localeOf(context).toLanguageTag(),
       artwork: artwork,
       event: resolvedEvent,
       exhibition: hydratedExhibition,

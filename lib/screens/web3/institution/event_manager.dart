@@ -15,7 +15,6 @@ import '../../../utils/app_color_utils.dart';
 import '../../../utils/design_tokens.dart';
 import '../../../utils/creator_shell_navigation.dart';
 import '../../../utils/kubus_color_roles.dart';
-import '../../events/event_detail_screen.dart';
 import '../../../widgets/empty_state_card.dart';
 import '../../../widgets/creator/creator_kit.dart';
 import '../../../widgets/common/subject_options_sheet.dart';
@@ -683,8 +682,12 @@ class _EventManagerState extends State<EventManager>
   }
 
   void _viewEvent(KubusEvent event) {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => EventDetailScreen(eventId: event.id)),
+    unawaited(
+      CreatorShellNavigation.openEventDetailWorkspace(
+        context,
+        eventId: event.id,
+        initialEvent: event,
+      ),
     );
   }
 

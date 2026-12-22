@@ -23,6 +23,7 @@ import '../../services/backend_api_service.dart';
 import '../../services/contextual_auth_gate.dart';
 import '../../services/telemetry/telemetry_service.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../../features/web3/web3_entry_gate.dart';
 import 'desktop_home_screen.dart';
 import 'desktop_map_screen.dart';
 import 'community/desktop_community_screen.dart';
@@ -218,7 +219,7 @@ class _DesktopHomeSlotState extends State<DesktopHomeSlot> {
 class _DesktopShellEntry {
   _DesktopShellEntry(this.screen);
 
-  final Widget screen;
+  Widget screen;
 }
 
 class _DesktopShellState extends State<DesktopShell> {
@@ -330,8 +331,12 @@ class _DesktopShellState extends State<DesktopShell> {
   void initState() {
     super.initState();
     _tutorialOverlayController = TutorialOverlayController();
-    _activeRoute =
+    final initialRoute =
         _initialRoutes[widget.initialIndex.clamp(0, _initialRoutes.length - 1)];
+    _activeRoute = AppConfig.allowsDestination(initialRoute) &&
+            Web3EntryGate.canOpenRoute(initialRoute)
+        ? initialRoute
+        : '/home';
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -389,6 +394,32 @@ class _DesktopShellState extends State<DesktopShell> {
     _pushScreenToStack(const HomeUpdatesScreen());
   }
 
+  void _replaceScreenInStack(Widget screen) {
+    if (_screenStack.isEmpty) {
+      _pushScreenToStack(screen);
+      return;
+    }
+    if (_activeRoute == '/explore') {
+      _deactivateExploreTutorial(reason: 'desktop-shell-replace-screen');
+      if (_functionsPanel == DesktopFunctionsPanel.exploreNearby) {
+        _closeFunctionsPanel();
+      }
+    }
+    final shellEntry = _screenStack.last;
+    _backHandlers.remove(shellEntry);
+    PublicEntryNavigation.instance.recordShellRouteNavigation(
+      ShellRouteNavigation.forward,
+    );
+    setState(() {
+      shellEntry.screen = screen;
+      if (!_dispatchingInitialCanonicalEntry) {
+        _canonicalPublicEntryTarget = null;
+      }
+    });
+    _syncTelemetry();
+    _syncRefreshVisibility();
+  }
+
   /// Pop a screen from the in-shell stack
   void _popScreenFromStack() {
     if (_screenStack.isNotEmpty) {
@@ -428,13 +459,16 @@ class _DesktopShellState extends State<DesktopShell> {
   /// Navigate to a specific route within the shell (clears screen stack)
   bool _navigateToRoute(String route) {
     if (!AppConfig.allowsDestination(route)) return false;
+    if (!Web3EntryGate.canOpenRoute(route)) return false;
     if (_pageRefusesDeparture()) return false;
+    final targetRoute = route;
     if (route != _activeRoute || _screenStack.isNotEmpty) {
       PublicEntryNavigation.instance.recordShellRouteNavigation(
         ShellRouteNavigation.forward,
       );
     }
-    final leavingExplore = _activeRoute == '/explore' && route != '/explore';
+    final leavingExplore =
+        _activeRoute == '/explore' && targetRoute != '/explore';
     if (leavingExplore) {
       _deactivateExploreTutorial(reason: 'desktop-shell-route-change');
       if (_functionsPanel == DesktopFunctionsPanel.exploreNearby) {
@@ -701,6 +735,9 @@ class _DesktopShellState extends State<DesktopShell> {
   }
 
   Widget _buildCurrentScreen(String route) {
+    if (!Web3EntryGate.canOpenRoute(route)) {
+      return const DesktopHomeScreen();
+    }
     switch (route) {
       case '/ar':
         return ARScreen();
@@ -861,6 +898,7 @@ class _DesktopShellState extends State<DesktopShell> {
         controller: _tutorialOverlayController,
         child: DesktopShellScope(
           pushScreen: _pushScreenToStack,
+          replaceScreen: _replaceScreenInStack,
           pushScreenReturningIdentity: (screen) {
             _pushScreenToStack(screen);
             return _screenStack.lastOrNull;
@@ -1234,6 +1272,7 @@ class _DesktopShellState extends State<DesktopShell> {
   }
 
   void _handleWalletTap(bool isSignedIn) {
+    if (!Web3EntryGate.canOpenRoute(_walletRoute)) return;
     if (!isSignedIn) {
       unawaited(_activateWeb3Capability());
       return;

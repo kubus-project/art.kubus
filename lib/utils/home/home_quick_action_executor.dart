@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/mobile_shell_registry.dart';
 import '../../config/config.dart';
+import '../../features/web3/web3_entry_gate.dart';
 import '../../core/shell_entry_screen.dart';
 import '../../core/shell_routes.dart';
 import '../../providers/main_tab_provider.dart';
@@ -21,13 +22,20 @@ import '../../widgets/kubus_snackbar.dart';
 import 'home_quick_action_models.dart';
 import 'home_quick_action_registry.dart';
 
+typedef HomeSectionFocusHandler = Future<bool> Function(
+    HomeSectionFocusTarget section);
+
 class HomeQuickActionExecutor {
   static Future<bool> execute(
     BuildContext context,
     String key, {
     required HomeQuickActionSurface source,
+    HomeSectionFocusHandler? focusHomeSection,
   }) async {
-    if (!AppConfig.allowsDestination(key)) return false;
+    if (!Web3EntryGate.canShowScreenKey(key) ||
+        !AppConfig.allowsDestination(key)) {
+      return false;
+    }
     final definition = HomeQuickActionRegistry.maybeOf(key);
     if (definition == null) {
       _showUnknownAction(context, key);
@@ -46,7 +54,14 @@ class HomeQuickActionExecutor {
       return false;
     }
 
-    final handled = _executeTarget(context, definition, target);
+    final handled = await _executeTarget(
+      context,
+      definition,
+      target,
+      source: source,
+      focusHomeSection: focusHomeSection,
+    );
+    if (!context.mounted) return false;
     if (handled) {
       _trackVisit(context, definition.key);
     }
@@ -70,11 +85,13 @@ class HomeQuickActionExecutor {
     }
   }
 
-  static bool _executeTarget(
+  static Future<bool> _executeTarget(
     BuildContext context,
     HomeQuickActionDefinition definition,
-    HomeQuickActionTarget target,
-  ) {
+    HomeQuickActionTarget target, {
+    required HomeQuickActionSurface source,
+    HomeSectionFocusHandler? focusHomeSection,
+  }) async {
     switch (target.type) {
       case HomeQuickActionTargetType.mobileTab:
         final index = target.mobileTabIndex;
@@ -88,12 +105,23 @@ class HomeQuickActionExecutor {
         return _pushScreenTarget(context, definition, target);
       case HomeQuickActionTargetType.pushDesktopSubscreen:
         return _pushDesktopSubscreenTarget(context, definition, target);
+      case HomeQuickActionTargetType.homeSection:
+        final section = target.initialSection;
+        if (section == null) return false;
+        return focusHomeSection?.call(section) ?? _openHome(context, source);
       case HomeQuickActionTargetType.infoDialog:
       case HomeQuickActionTargetType.unsupported:
         _showInfo(context, definition, target);
         return false;
     }
   }
+
+  /// The section lives on Home; from anywhere else the way to it is Home.
+  static bool _openHome(BuildContext context, HomeQuickActionSurface source) =>
+      source == HomeQuickActionSurface.desktopHome ||
+              DesktopBreakpoints.isDesktop(context)
+          ? _openDesktopShellRoute(context, '/home')
+          : _openMobileShellTab(context, 3);
 
   static bool _pushScreenTarget(
     BuildContext context,
@@ -147,6 +175,7 @@ class HomeQuickActionExecutor {
   }
 
   static bool _openDesktopShellRoute(BuildContext context, String route) {
+    if (!Web3EntryGate.canOpenRoute(route)) return false;
     final shellScope = DesktopShellScope.of(context);
     if (shellScope != null) {
       shellScope.navigateToRoute(route);

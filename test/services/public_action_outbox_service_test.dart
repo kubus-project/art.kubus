@@ -56,6 +56,10 @@ void main() {
     await outboxService.initialize();
   });
 
+  tearDown(() async {
+    await outboxService.resetForTesting();
+  });
+
   test('enqueueSignedAction persists a wallet-scoped signed queue entry',
       () async {
     final record = await outboxService.enqueueSignedAction(
@@ -78,6 +82,50 @@ void main() {
     expect(decoded['clientActionId'], record.clientActionId);
     expect(decoded['walletAddress'], record.walletAddress);
     expect(decoded['signature'], isNotEmpty);
+  });
+
+  test('targeted follow queue lookup only matches queued profile actions',
+      () async {
+    const actorWallet = 'fake_actor_wallet';
+    outboxService.bindSigner(
+      walletService: _FakeWalletService(actorWallet),
+      walletAddressResolver: () => actorWallet,
+    );
+    final prefs = await SharedPreferences.getInstance();
+    final entries = <PublicQueuedActionRecord>[
+      PublicQueuedActionRecord(
+        clientActionId: 'fake-follow',
+        walletAddress: actorWallet,
+        actionType: 'follow',
+        entityType: 'profile',
+        entityId: 'target-profile',
+        createdAt: '2026-12-20T10:00:00.000Z',
+        payload: const <String, dynamic>{},
+        signature: 'fake-signature',
+        publicKey: actorWallet,
+      ),
+      PublicQueuedActionRecord(
+        clientActionId: 'fake-like',
+        walletAddress: actorWallet,
+        actionType: 'like',
+        entityType: 'artwork',
+        entityId: 'artwork-1',
+        createdAt: '2026-12-20T10:00:01.000Z',
+        payload: const <String, dynamic>{},
+        signature: 'fake-signature',
+        publicKey: actorWallet,
+      ),
+    ];
+    await prefs.setStringList(
+      'public_action_outbox_v1_$actorWallet',
+      entries.map((entry) => jsonEncode(entry.toJson())).toList(),
+    );
+
+    expect(
+        await outboxService.hasQueuedFollowForTarget('target-profile'), isTrue);
+    expect(await outboxService.hasQueuedFollowForTarget('target-profile-2'),
+        isFalse);
+    expect(await outboxService.hasQueuedFollowForTarget('artwork-1'), isFalse);
   });
 
   test(

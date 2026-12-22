@@ -16,6 +16,8 @@ import 'package:art_kubus/providers/chat_provider.dart';
 import 'package:art_kubus/providers/community_interactions_provider.dart';
 import 'package:art_kubus/providers/community_subject_provider.dart';
 import 'package:art_kubus/providers/dao_provider.dart';
+import 'package:art_kubus/providers/events_provider.dart';
+import 'package:art_kubus/providers/exhibitions_provider.dart';
 import 'package:art_kubus/providers/platform_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
@@ -75,6 +77,10 @@ enum ProfileSurface {
   /// The public desktop profile inside a shell that really stacks what it is
   /// asked to push (and pops it on Back), like the app's desktop shell.
   desktopPublicInShellStack,
+
+  /// The public phone profile inside the same shell stack, for profile link
+  /// routing coverage without its own navigation or data fixture.
+  mobilePublicInShellStack,
 }
 
 /// Renders the **actual** profile screens against deterministic fixtures.
@@ -118,11 +124,15 @@ Future<void> pumpProfileSurface(
   /// seam. Empty by default.
   List<Map<String, dynamic>> artistArtworks = const <Map<String, dynamic>>[],
   List<Map<String, dynamic>> artistCollections = const <Map<String, dynamic>>[],
+  List<Map<String, dynamic>> artistEvents = const <Map<String, dynamic>>[],
+  List<NavigatorObserver> navigatorObservers = const <NavigatorObserver>[],
+  void Function(Widget screen)? onShellPush,
 
   /// Injected DAO state (for example an approved role review); a fresh
   /// [DAOProvider] otherwise.
   AccountVerificationProvider? accountVerification,
   ProfileProvider? injectedProfileProvider,
+  EventsProvider? eventsProvider,
 
   /// Paint the theme ground under the screen, as the app shell does, so a
   /// screenshot of a transparent screen is not composited on white.
@@ -173,6 +183,8 @@ Future<void> pumpProfileSurface(
     authoredArtworksUnavailable: authoredArtworksUnavailable,
     artistArtworks: artistArtworks,
     artistCollections: artistCollections,
+    artistEvents: artistEvents,
+    onShellPush: onShellPush,
   );
   final child = contentWidth == null
       ? screen
@@ -218,6 +230,11 @@ Future<void> pumpProfileSurface(
         ChangeNotifierProvider<ConfigProvider>(create: (_) => ConfigProvider()),
         ChangeNotifierProvider<InstitutionProvider>(
             create: (_) => InstitutionProvider()),
+        ChangeNotifierProvider<EventsProvider>(
+          create: (_) => eventsProvider ?? EventsProvider(),
+        ),
+        ChangeNotifierProvider<ExhibitionsProvider>(
+            create: (_) => ExhibitionsProvider()),
         ChangeNotifierProvider<NotificationProvider>(
             create: (_) => NotificationProvider()),
         ChangeNotifierProvider<PromotionProvider>(
@@ -225,6 +242,7 @@ Future<void> pumpProfileSurface(
       ],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
+        navigatorObservers: navigatorObservers,
         locale: locale,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
@@ -282,6 +300,8 @@ Widget _surfaceWidget(
   bool authoredArtworksUnavailable = false,
   List<Map<String, dynamic>> artistArtworks = const <Map<String, dynamic>>[],
   List<Map<String, dynamic>> artistCollections = const <Map<String, dynamic>>[],
+  List<Map<String, dynamic>> artistEvents = const <Map<String, dynamic>>[],
+  void Function(Widget screen)? onShellPush,
 }) {
   final critical = ProfileFixtures.critical(
     user: user,
@@ -293,6 +313,7 @@ Widget _surfaceWidget(
       authoredArtworksUnavailable: authoredArtworksUnavailable,
       artistArtworks: artistArtworks,
       artistCollections: artistCollections,
+      artistEvents: artistEvents,
     ),
   );
 
@@ -354,6 +375,16 @@ Widget _surfaceWidget(
           initialCriticalPackage: critical,
           initialExtendedPackageFuture: extended,
         ),
+        onPush: onShellPush,
+      );
+    case ProfileSurface.mobilePublicInShellStack:
+      return _ShellStackHost(
+        root: mobile_public.UserProfileScreen(
+          userId: user.id,
+          initialCriticalPackage: critical,
+          initialExtendedPackageFuture: extended,
+        ),
+        onPush: onShellPush,
       );
     case ProfileSurface.communityOverlay:
       return DesktopProfilePresentationScope(
@@ -406,9 +437,10 @@ UserProfile _ownerProfileFrom(User user, {bool walletless = false}) {
 /// A minimal stand-in for the desktop shell: pushScreen stacks the screen,
 /// popScreen removes it. There is deliberately no Navigator involvement.
 class _ShellStackHost extends StatefulWidget {
-  const _ShellStackHost({required this.root});
+  const _ShellStackHost({required this.root, this.onPush});
 
   final Widget root;
+  final void Function(Widget screen)? onPush;
 
   @override
   State<_ShellStackHost> createState() => _ShellStackHostState();
@@ -420,7 +452,10 @@ class _ShellStackHostState extends State<_ShellStackHost> {
   @override
   Widget build(BuildContext context) {
     return DesktopShellScope(
-      pushScreen: (screen) => setState(() => _stack.add(screen)),
+      pushScreen: (screen) {
+        widget.onPush?.call(screen);
+        if (widget.onPush == null) setState(() => _stack.add(screen));
+      },
       popScreen: () => setState(() => _stack.removeLast()),
       navigateToRoute: (_) {},
       openNotifications: () {},

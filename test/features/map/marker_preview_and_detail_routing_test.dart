@@ -6,6 +6,7 @@ import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/models/exhibition.dart';
 import 'package:art_kubus/screens/map_core/map_ui_state_coordinator.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:latlong2/latlong.dart';
 
 /// Hotfix requirements A and C:
@@ -35,6 +36,10 @@ ArtMarker _marker({
 }
 
 void main() {
+  setUpAll(() async {
+    await initializeDateFormatting();
+  });
+
   group('initial selection enters markerPreview for every marker type', () {
     for (final type in ArtMarkerType.values) {
       test('marker type ${type.name}', () {
@@ -122,7 +127,8 @@ void main() {
       expect(presentation.description, 'Marker description.');
       // Location + schedule fall back to the marker's own metadata.
       expect(presentation.linkedSubject.subtitle, contains('Kino Siska'));
-      expect(presentation.linkedSubject.subtitle, contains('2026-08'));
+      expect(presentation.linkedSubject.subtitle,
+          contains('Aug 1, 2026 → Aug 10, 2026'));
       // The More info action still targets the exhibition surface.
       expect(
         presentation.primaryTarget,

@@ -158,7 +158,9 @@ Future<Map<String, dynamic>> _backendApiUploadFileImpl(
   UploadCompressionPolicy? compressionPolicy,
   void Function(UploadCompressionProgress progress)? onCompressionProgress,
 }) async {
-  await service._ensureAuthBeforeRequest(walletAddress: walletAddress);
+  await service._ensureAuthBeforeWrite(walletAddress: walletAddress);
+  // Preparing and retrying take time: the file stays this account's.
+  var writerToken = service._authToken;
   final initialMetadata = Map<String, String>.from(metadata ?? const {});
   initialMetadata.putIfAbsent('publicationScope', () => 'draft');
   final normalizedTargetStorage =
@@ -203,6 +205,8 @@ Future<Map<String, dynamic>> _backendApiUploadFileImpl(
   int attempt = 0;
 
   while (true) {
+    // Begun signed out, it belongs to the first account that sends it.
+    writerToken ??= service._authToken;
     attempt++;
     try {
       http.MultipartRequest buildRequest() {
@@ -253,6 +257,7 @@ Future<Map<String, dynamic>> _backendApiUploadFileImpl(
         buildRequest,
         includeAuth: true,
         timeout: AppConfig.uploadRequestTimeout,
+        writerToken: writerToken,
       );
 
       service._debugLogThrottled(
@@ -400,6 +405,8 @@ Future<Map<String, dynamic>> _backendApiUploadAvatarToProfileImpl(
     'BackendApiService.uploadAvatarToProfile: starting upload (fileName=$fileName, fileType=$fileType, bytes=${fileBytes.length})',
   );
 
+  // Preparing and retrying take time: the picture stays this account's.
+  var writerToken = service._authToken;
   const int maxRetries = 3;
   final initialMetadata = Map<String, String>.from(metadata ?? const {});
   initialMetadata.putIfAbsent('publicationScope', () => 'draft');
@@ -448,6 +455,8 @@ Future<Map<String, dynamic>> _backendApiUploadAvatarToProfileImpl(
   int attempt = 0;
 
   while (true) {
+    // Begun signed out, it belongs to the first account that sends it.
+    writerToken ??= service._authToken;
     attempt++;
     service._debugLogThrottled(
       'uploadAvatarToProfile:attempt',
@@ -482,6 +491,7 @@ Future<Map<String, dynamic>> _backendApiUploadAvatarToProfileImpl(
         buildRequest,
         includeAuth: true,
         timeout: AppConfig.uploadRequestTimeout,
+        writerToken: writerToken,
       );
 
       service._debugLogThrottled(
