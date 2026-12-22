@@ -1,0 +1,502 @@
+import 'package:intl/intl.dart';
+import 'package:timezone/timezone.dart' as tz;
+
+import '../l10n/app_localizations.dart';
+import '../models/event.dart';
+import '../models/exhibition.dart';
+import 'kubus_date_format.dart';
+
+typedef ProgrammeTimeFormatter = String Function(
+  DateTime value, {
+  required bool use24HourFormat,
+});
+
+typedef ProgrammeZoneFormatter = String Function(String zoneName);
+
+/// The localized words a spoken range needs, so that a lone endpoint is never
+/// heard as the other one.
+class ProgrammeRangeWords {
+  const ProgrammeRangeWords({
+    required this.fromDay,
+    required this.untilDay,
+    required this.untilTime,
+  });
+
+  ProgrammeRangeWords.of(AppLocalizations l10n)
+      : fromDay = l10n.programmeFromDay,
+        untilDay = l10n.programmeUntilDay,
+        untilTime = l10n.programmeUntilTime;
+
+  final String Function(String day) fromDay;
+  final String Function(String day) untilDay;
+  final String Function(String time) untilTime;
+}
+
+enum ProgrammeScheduleShape { none, singleDay, twoEndpoints, from, until }
+
+class ProgrammeScheduleEndpoint {
+  const ProgrammeScheduleEndpoint({
+    required this.displayValue,
+    required this.hasTime,
+    required this.isInstant,
+    required this.zoneName,
+    required this.weekdayLabel,
+    required this.numericDayLabel,
+    required this.monthLabel,
+    required this.yearShown,
+    required this.dateLabel,
+    required this.spokenDateLabel,
+    required this.timeLabel,
+  });
+
+  final DateTime displayValue;
+  final bool hasTime;
+  final bool isInstant;
+  final String? zoneName;
+  final String weekdayLabel;
+  final String numericDayLabel;
+  final String monthLabel;
+  final bool yearShown;
+  final String dateLabel;
+  final String spokenDateLabel;
+  final String? timeLabel;
+}
+
+/// A context-free schedule projection shared by detail, card, tooltip and list
+/// renderers. It keeps endpoint values separate so callers can place time next
+/// to or below a date without parsing formatted text.
+class ProgrammeScheduleProjection {
+  const ProgrammeScheduleProjection._({
+    required this.start,
+    required this.end,
+    required this.shape,
+    required this.sameCivilDay,
+    required this.sameTimeZone,
+    required this.preferTimesBesideDay,
+    required this.endTimeUsesUntil,
+    required this.hasContradictoryEndpoints,
+    required this.hasReliableEnd,
+    required this.isEnded,
+    required this.isCancelled,
+    required this.spokenRange,
+  });
+
+  factory ProgrammeScheduleProjection.forEvent(
+    KubusEvent event, {
+    required String locale,
+    required DateTime now,
+    required bool use24HourFormat,
+    required ProgrammeTimeFormatter formatTime,
+    required ProgrammeRangeWords words,
+    ProgrammeZoneFormatter? formatZone,
+  }) =>
+      ProgrammeScheduleProjection._create(
+        start: event.startSchedule,
+        end: event.endSchedule,
+        startZone: event.scheduleLocation,
+        endZone: event.scheduleLocation,
+        isExhibition: false,
+        isCancelled: _isCancelled(event.scheduleStatus),
+        locale: locale,
+        now: now,
+        use24HourFormat: use24HourFormat,
+        formatTime: formatTime,
+        words: words,
+        formatZone: formatZone ?? (zoneName) => zoneName,
+      );
+
+  factory ProgrammeScheduleProjection.forExhibition(
+    Exhibition exhibition, {
+    required String locale,
+    required DateTime now,
+    required bool use24HourFormat,
+    required ProgrammeTimeFormatter formatTime,
+    required ProgrammeRangeWords words,
+    ProgrammeZoneFormatter? formatZone,
+  }) =>
+      ProgrammeScheduleProjection._create(
+        start: exhibition.startSchedule,
+        end: exhibition.endSchedule,
+        startZone: exhibition.startScheduleLocation,
+        endZone: exhibition.endScheduleLocation,
+        isExhibition: true,
+        isCancelled: false,
+        locale: locale,
+        now: now,
+        use24HourFormat: use24HourFormat,
+        formatTime: formatTime,
+        words: words,
+        formatZone: formatZone ?? (zoneName) => zoneName,
+      );
+
+  final ProgrammeScheduleEndpoint? start;
+  final ProgrammeScheduleEndpoint? end;
+  final ProgrammeScheduleShape shape;
+  final bool sameCivilDay;
+  final bool sameTimeZone;
+  final bool preferTimesBesideDay;
+  final bool endTimeUsesUntil;
+  final bool hasContradictoryEndpoints;
+  final bool hasReliableEnd;
+  final bool isEnded;
+  final bool isCancelled;
+  final String? spokenRange;
+
+  bool get statusPrecedesSchedule => isCancelled;
+
+  static ProgrammeScheduleProjection _create({
+    required EventScheduleTime? start,
+    required EventScheduleTime? end,
+    required tz.Location? startZone,
+    required tz.Location? endZone,
+    required bool isExhibition,
+    required bool isCancelled,
+    required String locale,
+    required DateTime now,
+    required bool use24HourFormat,
+    required ProgrammeTimeFormatter formatTime,
+    required ProgrammeRangeWords words,
+    required ProgrammeZoneFormatter formatZone,
+  }) {
+    final startValue = start?.forDisplay(startZone);
+    final endValue = end?.forDisplay(endZone);
+    final sameDay = start != null &&
+        end != null &&
+        !_placeUnknownBesideMoment(start, end, startZone, endZone) &&
+        _sameCivilDay(
+          start.forDisplay(startZone ?? endZone),
+          end.forDisplay(endZone ?? startZone),
+        );
+    final sameZone = start != null &&
+        end != null &&
+        startZone?.name == endZone?.name &&
+        !_placeUnknownBesideMoment(start, end, startZone, endZone);
+    final contradictory = start != null &&
+        end != null &&
+        _isContradictory(start, end, startZone, endZone);
+
+    final startPoint = start == null
+        ? null
+        : _endpoint(
+            start,
+            startZone,
+            startValue!,
+            endValue,
+            locale,
+            now,
+            use24HourFormat,
+            formatTime,
+          );
+    final endPoint = end == null
+        ? null
+        : _endpoint(
+            end,
+            endZone,
+            endValue!,
+            startValue,
+            locale,
+            now,
+            use24HourFormat,
+            formatTime,
+          );
+
+    final ProgrammeScheduleShape shape;
+    if (startPoint == null && endPoint == null) {
+      shape = ProgrammeScheduleShape.none;
+    } else if (startPoint != null && endPoint == null) {
+      shape = isExhibition
+          ? ProgrammeScheduleShape.from
+          : ProgrammeScheduleShape.singleDay;
+    } else if (startPoint == null) {
+      shape = ProgrammeScheduleShape.until;
+    } else {
+      shape = sameDay && sameZone
+          ? ProgrammeScheduleShape.singleDay
+          : ProgrammeScheduleShape.twoEndpoints;
+    }
+
+    final reliableEnd = end != null &&
+        !contradictory &&
+        !(end.hasTime &&
+            !end.isInstant &&
+            endZone != null &&
+            end.resolve(endZone) == null);
+    final ended = reliableEnd &&
+        _hasEnded(
+          end,
+          endZone,
+          endValue!,
+          now,
+        );
+
+    return ProgrammeScheduleProjection._(
+      start: startPoint,
+      end: endPoint,
+      shape: shape,
+      sameCivilDay: sameDay,
+      sameTimeZone: sameZone,
+      preferTimesBesideDay: sameDay &&
+          sameZone &&
+          (startPoint?.hasTime == true || endPoint?.hasTime == true),
+      endTimeUsesUntil: sameDay &&
+          sameZone &&
+          startPoint?.hasTime == false &&
+          endPoint?.hasTime == true,
+      hasContradictoryEndpoints: contradictory,
+      hasReliableEnd: reliableEnd,
+      isEnded: ended,
+      isCancelled: isCancelled,
+      spokenRange: _spokenRange(
+        startPoint,
+        endPoint,
+        sameDay: sameDay,
+        sameZone: sameZone,
+        shape: shape,
+        words: words,
+        formatZone: formatZone,
+      ),
+    );
+  }
+
+  static ProgrammeScheduleEndpoint _endpoint(
+    EventScheduleTime schedule,
+    tz.Location? zone,
+    DateTime displayValue,
+    DateTime? otherValue,
+    String locale,
+    DateTime now,
+    bool use24HourFormat,
+    ProgrammeTimeFormatter formatTime,
+  ) {
+    final yearInZone =
+        zone == null ? now.toLocal().year : tz.TZDateTime.from(now, zone).year;
+    final crossingYears =
+        otherValue != null && otherValue.year != displayValue.year;
+    final yearShown = displayValue.year != yearInZone || crossingYears;
+    final dateLabel = yearShown
+        ? DateFormat.yMMMd(locale).format(displayValue)
+        : DateFormat.MMMd(locale).format(displayValue);
+    final numericDay = DateFormat.d(locale).format(displayValue);
+    final numericDayLabel = locale.toLowerCase().startsWith('sl')
+        ? (numericDay.endsWith('.') ? numericDay : '$numericDay.')
+        : numericDay;
+
+    return ProgrammeScheduleEndpoint(
+      displayValue: displayValue,
+      hasTime: schedule.hasTime,
+      isInstant: schedule.isInstant,
+      zoneName: zone?.name,
+      weekdayLabel: DateFormat.E(locale).format(displayValue),
+      numericDayLabel: numericDayLabel,
+      monthLabel: DateFormat.MMMM(locale).format(displayValue),
+      yearShown: yearShown,
+      dateLabel: dateLabel,
+      spokenDateLabel: KubusDateFormat.range(
+        displayValue,
+        displayValue,
+        locale: locale,
+      )!,
+      timeLabel: schedule.hasTime
+          ? formatTime(displayValue, use24HourFormat: use24HourFormat)
+          : null,
+    );
+  }
+
+  static String? _spokenRange(
+    ProgrammeScheduleEndpoint? start,
+    ProgrammeScheduleEndpoint? end, {
+    required bool sameDay,
+    required bool sameZone,
+    required ProgrammeScheduleShape shape,
+    required ProgrammeRangeWords words,
+    required ProgrammeZoneFormatter formatZone,
+  }) {
+    if (start == null && end == null) return null;
+
+    String endpointText(
+      ProgrammeScheduleEndpoint point, {
+      bool includeZone = true,
+    }) {
+      var text = point.hasTime
+          ? '${point.spokenDateLabel}, ${point.timeLabel}'
+          : point.spokenDateLabel;
+      if (includeZone && point.hasTime && point.zoneName != null) {
+        text = '$text ${formatZone(point.zoneName!)}';
+      }
+      return text;
+    }
+
+    late String value;
+    if (start != null && end != null && sameDay && sameZone) {
+      final date = start.spokenDateLabel;
+      if (start.hasTime && end.hasTime) {
+        value = '$date, ${start.timeLabel}\u2013${end.timeLabel}';
+      } else if (start.hasTime) {
+        value = '$date, ${start.timeLabel}';
+      } else if (end.hasTime) {
+        value = '$date, ${words.untilTime(end.timeLabel!)}';
+      } else {
+        value = date;
+      }
+      final zone = start.zoneName;
+      if ((start.hasTime || end.hasTime) && zone != null) {
+        value = '$value ${formatZone(zone)}';
+      }
+    } else if (start != null && end != null) {
+      final sharedZone = start.hasTime &&
+              end.hasTime &&
+              start.zoneName != null &&
+              start.zoneName == end.zoneName
+          ? start.zoneName
+          : null;
+      value = sharedZone == null
+          ? '${endpointText(start)} \u2013 ${endpointText(end)}'
+          : '${endpointText(start, includeZone: false)} \u2013 '
+              '${endpointText(end, includeZone: false)} '
+              '${formatZone(sharedZone)}';
+    } else {
+      value = endpointText(start ?? end!);
+      if (shape == ProgrammeScheduleShape.from) value = words.fromDay(value);
+      if (shape == ProgrammeScheduleShape.until) value = words.untilDay(value);
+    }
+    return value;
+  }
+
+  static bool _isContradictory(
+    EventScheduleTime start,
+    EventScheduleTime end,
+    tz.Location? startZone,
+    tz.Location? endZone,
+  ) {
+    if (start.hasTime && end.hasTime) {
+      final startInstant = _comparableInstant(start, startZone);
+      final endInstant = _comparableInstant(end, endZone);
+      if (startInstant != null && endInstant != null) {
+        return endInstant.isBefore(startInstant);
+      }
+    }
+    // A moment against a clock time whose place is unknown: the order is wrong
+    // only when it is wrong in every time zone, whatever the device says.
+    if (start.isInstant && !end.isInstant && endZone == null) {
+      return _latestMoment(end).isBefore(start.value.toUtc());
+    }
+    if (end.isInstant && !start.isInstant && startZone == null) {
+      return end.value
+          .toUtc()
+          .isBefore(start.value.subtract(_earliestZoneAheadOfUtc));
+    }
+    // Days on two calendars are compared as the stretches of time they are:
+    // 7 June in one place can still be running when 8 June begins in another.
+    if (startZone != null && endZone != null) {
+      final first = start.hasTime
+          ? _comparableInstant(start, startZone)
+          : _midnight(start.forDisplay(startZone), startZone);
+      final last = end.hasTime
+          ? _comparableInstant(end, endZone)
+          : _midnight(end.forDisplay(endZone), endZone, daysLater: 1);
+      if (first != null && last != null) return !last.isAfter(first);
+    }
+    final startDisplay = start.forDisplay(startZone ?? endZone);
+    final endDisplay = end.forDisplay(endZone ?? startZone);
+    final days = _compareCivil(startDisplay, endDisplay, includeTime: false);
+    if (days != 0) return days > 0;
+    return start.hasTime &&
+        end.hasTime &&
+        _compareCivil(startDisplay, endDisplay, includeTime: true) > 0;
+  }
+
+  static DateTime _midnight(
+    DateTime day,
+    tz.Location zone, {
+    int daysLater = 0,
+  }) =>
+      tz.TZDateTime(zone, day.year, day.month, day.day + daysLater).toUtc();
+
+  static DateTime? _comparableInstant(
+    EventScheduleTime value,
+    tz.Location? zone,
+  ) {
+    if (value.isInstant) return value.value.toUtc();
+    if (zone == null) return null;
+    return value.resolve(zone)?.toUtc();
+  }
+
+  /// A moment beside a clock time or day whose place is unknown: the two share
+  /// no calendar, so nothing about a common day or zone can be said.
+  static bool _placeUnknownBesideMoment(
+    EventScheduleTime start,
+    EventScheduleTime end,
+    tz.Location? startZone,
+    tz.Location? endZone,
+  ) =>
+      (start.isInstant && !end.isInstant && endZone == null) ||
+      (end.isInstant && !start.isInstant && startZone == null);
+
+  /// Whether the end has passed. An end whose place on earth is unknown counts
+  /// as past only once it is past in every time zone, whatever the device says.
+  static bool _hasEnded(
+    EventScheduleTime end,
+    tz.Location? zone,
+    DateTime displayValue,
+    DateTime now,
+  ) {
+    if (end.hasTime) {
+      final instant = _comparableInstant(end, zone);
+      if (instant != null) return now.toUtc().isAfter(instant);
+    } else if (zone != null) {
+      return _compareCivil(displayValue, tz.TZDateTime.from(now, zone),
+              includeTime: false) <
+          0;
+    }
+    return now.toUtc().isAfter(_latestMoment(end));
+  }
+
+  /// The last moment on earth at which a clock time or day without a zone ends.
+  static DateTime _latestMoment(EventScheduleTime end) =>
+      (end.hasTime ? end.value : end.value.add(const Duration(days: 1)))
+          .add(_latestZoneBehindUtc);
+
+  /// UTC−12, where every civil day ends last.
+  static const _latestZoneBehindUtc = Duration(hours: 12);
+
+  /// UTC+14, where every civil day begins first.
+  static const _earliestZoneAheadOfUtc = Duration(hours: 14);
+
+  static bool _sameCivilDay(DateTime first, DateTime second) =>
+      first.year == second.year &&
+      first.month == second.month &&
+      first.day == second.day;
+
+  static int _compareCivil(
+    DateTime first,
+    DateTime second, {
+    required bool includeTime,
+  }) {
+    final a = DateTime.utc(
+      first.year,
+      first.month,
+      first.day,
+      includeTime ? first.hour : 0,
+      includeTime ? first.minute : 0,
+      includeTime ? first.second : 0,
+      includeTime ? first.millisecond : 0,
+      includeTime ? first.microsecond : 0,
+    );
+    final b = DateTime.utc(
+      second.year,
+      second.month,
+      second.day,
+      includeTime ? second.hour : 0,
+      includeTime ? second.minute : 0,
+      includeTime ? second.second : 0,
+      includeTime ? second.millisecond : 0,
+      includeTime ? second.microsecond : 0,
+    );
+    return a.compareTo(b);
+  }
+
+  static bool _isCancelled(String? status) {
+    final normalized = (status ?? '').trim().toLowerCase();
+    return normalized == 'cancelled' || normalized == 'canceled';
+  }
+}

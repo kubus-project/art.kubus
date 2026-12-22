@@ -98,6 +98,9 @@ void main() {
       final r42Coral = brightness == Brightness.dark
           ? const Color(0xFFFF6B6B)
           : const Color(0xFFE53935);
+      final expectedExhibitionViolet = brightness == Brightness.dark
+          ? const Color(0xFFB39DDB)
+          : const Color(0xFF673AB7);
       expect(
         brightness == Brightness.dark
             ? KubusColors.errorDark
@@ -107,6 +110,8 @@ void main() {
       );
       expect(defaultRoles.event, r42Coral,
           reason: '$brightness keeps the R42 event coral');
+      expect(defaultRoles.exhibition, expectedExhibitionViolet,
+          reason: '$brightness keeps the exhibition violet role');
       expect(defaultRoles.statCoral, r42Coral,
           reason: '$brightness keeps the existing chart/error coral');
 

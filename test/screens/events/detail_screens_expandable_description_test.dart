@@ -1009,7 +1009,8 @@ void main() {
         lessThanOrEqualTo(tester.getTopLeft(title).dy));
   });
 
-  testWidgets('Shows uses one role-filtered list and the board 025 phone grid',
+  testWidgets(
+      'Exhibitions uses one role-filtered list and the board 025 phone grid',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -1063,7 +1064,7 @@ void main() {
     for (final locale in ['en', 'sl']) {
       for (final scale in [1.0, 1.2]) {
         testWidgets(
-            'Shows fits wrapped rows at ${width}px, $locale, scale $scale',
+            'Exhibitions fits wrapped rows at ${width}px, $locale, scale $scale',
             (tester) async {
           await tester.binding.setSurfaceSize(Size(width, 844));
           addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -1174,7 +1175,7 @@ void main() {
     (1440.0, 'sl', false),
   ]) {
     testWidgets(
-        'Shows renders and navigates at ${width}px, $locale, dark=$dark',
+        'Exhibitions renders and navigates at ${width}px, $locale, dark=$dark',
         (tester) async {
       await tester.binding.setSurfaceSize(Size(width, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));

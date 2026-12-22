@@ -6167,7 +6167,18 @@
       "count": {}
     }
   },
-  "eventDetailPoapAggregationHint": "Prevzemi se urejajo na spodnjih karticah povezanih razstav.",
+  "eventDetailPoapAggregationHint": "Za prevzem značke odpri razstavo.",
+  "programmeFromDay": "Od · {day}",
+  "@programmeFromDay": { "placeholders": { "day": { "type": "String" } } },
+  "programmeUntilDay": "Do · {day}",
+  "@programmeUntilDay": { "placeholders": { "day": { "type": "String" } } },
+  "programmeUntilTime": "Do {time}",
+  "@programmeUntilTime": { "placeholders": { "time": { "type": "String" } } },
+  "programmeEnded": "Končano",
+  "programmeMapCoordinates": "Odpri koordinate na zemljevidu",
+  "programmeConfirmNote": "S potrditvijo zabeležiš obisk.",
+  "programmeCancelledSummary": "Odpovedano · {title}",
+  "@programmeCancelledSummary": { "placeholders": { "title": { "type": "String" } } },
   "exhibitionDetailHostedBy": "Gostitelj: {name}",
   "@exhibitionDetailHostedBy": {
     "placeholders": {
@@ -6189,7 +6200,7 @@
   "scanProofClaimingToast": "Prevzemam dokaz obiska.",
   "scanProofAlreadyClaimedToast": "Dokaz obiska je že prevzet.",
   "scanProofExpiredToast": "Dokaz je potekel. Skeniraj znova.",
-  "exhibitionDetailPoapAttendanceHint": "Preverjanje prisotnosti je spodaj na voljo za dogodke v živo.",
+  "exhibitionDetailPoapAttendanceHint": "Obisk potrdi na prizorišču.",
   "exhibitionDetailPoapEligibilityClaimed": "Že prevzeto",
   "exhibitionDetailPoapEligibilityVerified": "Prisotnost potrjena",
   "exhibitionDetailPoapEligibilityVisitRequired": "Zahtevan obisk",
@@ -6200,7 +6211,7 @@
   "exhibitionDetailPoapEligibilityMarkerLinkRequired": "Povezava do označevalnika je potrebna",
   "exhibitionDetailPoapEligibilityMarkerLinkHint": "Odpri povezani označevalnik ali pot QR, da odkleniš možnost prevzema.",
   "exhibitionDetailPoapEligibilityAttendanceRequired": "Potrebna je prisotnost",
-  "exhibitionDetailPoapEligibilityAttendanceHint": "Obišči označevalnik razstave, da pred prevzemom potrdiš prisotnost.",
+  "exhibitionDetailPoapEligibilityAttendanceHint": "Pred prevzemom značke potrdi obisk na prizorišču.",
   "exhibitionDetailPoapProofTypeMarkerAttendance": "Prisotnost pri označevalniku",
   "exhibitionDetailPoapLinkedMarkersLabel": "Povezani označevalniki",
   "exhibitionDetailPoapLatestCheckInLabel": "Zadnja prijava",

@@ -9470,7 +9470,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'This feature is currently disabled.';
 
   @override
-  String get exhibitionListTitle => 'Shows';
+  String get exhibitionListTitle => 'Exhibitions';
 
   @override
   String exhibitionListMoreActions(String actions) {
@@ -15504,7 +15504,36 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get eventDetailPoapAggregationHint =>
-      'Claims are handled on the linked exhibition cards below.';
+      'Open the exhibition to claim its badge.';
+
+  @override
+  String programmeFromDay(String day) {
+    return 'From · $day';
+  }
+
+  @override
+  String programmeUntilDay(String day) {
+    return 'Until · $day';
+  }
+
+  @override
+  String programmeUntilTime(String time) {
+    return 'Until $time';
+  }
+
+  @override
+  String get programmeEnded => 'Ended';
+
+  @override
+  String get programmeMapCoordinates => 'Open coordinates on map';
+
+  @override
+  String get programmeConfirmNote => 'Confirming records your visit.';
+
+  @override
+  String programmeCancelledSummary(String title) {
+    return 'Cancelled · $title';
+  }
 
   @override
   String exhibitionDetailHostedBy(Object name) {
@@ -15562,7 +15591,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get exhibitionDetailPoapAttendanceHint =>
-      'Attendance verification appears below for live events.';
+      'Confirm your visit at the venue.';
 
   @override
   String get exhibitionDetailPoapEligibilityClaimed => 'Already recorded';
@@ -15601,7 +15630,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get exhibitionDetailPoapEligibilityAttendanceHint =>
-      'Visit the exhibition marker to verify attendance before saving.';
+      'Confirm your visit at the venue before claiming the badge.';
 
   @override
   String get exhibitionDetailPoapProofTypeMarkerAttendance =>
@@ -15669,10 +15698,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get exhibitionDetailProgramCreateEvent => 'Create event';
 
   @override
-  String get exhibitionDetailProgramManage => 'Manage program';
+  String get exhibitionDetailProgramManage => 'Manage programme';
 
   @override
-  String get exhibitionDetailProgramRemoveEvent => 'Remove from program';
+  String get exhibitionDetailProgramRemoveEvent => 'Remove from programme';
 
   @override
   String get exhibitionDetailPoapNoneConfiguredOwnerHint =>

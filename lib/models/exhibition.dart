@@ -414,6 +414,9 @@ class ExhibitionPoapStatus {
     this.latestAttendanceAt,
   });
 
+  bool get hasConfiguredBadge =>
+      poap.id.trim().isNotEmpty || poap.code.trim().isNotEmpty;
+
   factory ExhibitionPoapStatus.fromJson(Map<String, dynamic> json) {
     final poapRaw = json['poap'];
     final eligibilityRaw = json['eligibility'];

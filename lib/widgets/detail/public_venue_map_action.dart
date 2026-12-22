@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../models/public_venue_projection.dart';
+import '../../utils/map_coordinate_rules.dart';
 import '../../utils/map_navigation.dart';
 
 /// Shows a map action only after the anonymous projection proves that this
@@ -27,15 +28,19 @@ class PublicVenueMapAction extends StatelessWidget {
         future: projection,
         builder: (context, snapshot) {
           final venue = snapshot.data;
-          final item = venue?.institutionId == institutionId
-              ? venue?.itemForTarget(itemId, itemType)
+          if (venue == null ||
+              !isUsableMapCoordinate(venue.latitude, venue.longitude)) {
+            return const SizedBox.shrink();
+          }
+          final item = venue.institutionId == institutionId
+              ? venue.itemForTarget(itemId, itemType)
               : null;
           if (item == null) return const SizedBox.shrink();
           return TextButton.icon(
             key: ValueKey<String>('public-venue-map-$itemType'),
             onPressed: () => MapNavigation.open(
               context,
-              center: LatLng(venue!.latitude, venue.longitude),
+              center: LatLng(venue.latitude, venue.longitude),
               zoom: 16,
               autoFollow: false,
               initialMarkerId: venue.markerId,

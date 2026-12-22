@@ -34,6 +34,8 @@ import '../../services/share/share_types.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/kubus_entity_semantics.dart';
 import '../../utils/kubus_date_format.dart';
+import '../../utils/map_coordinate_rules.dart';
+import '../../utils/poap_eligibility.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_kind_square.dart';
 import '../../widgets/navigation/kubus_page.dart';
@@ -530,14 +532,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
         final inset = KubusIslandScope.maybeOf(context)?.uprightInset ?? 0;
         final isWide =
             constraints.maxWidth - inset >= KubusIslandMetrics.uprightFrom;
-        final hasValidCoordinates = event.lat != null &&
-            event.lng != null &&
-            event.lat!.isFinite &&
-            event.lng!.isFinite &&
-            event.lat! >= -90 &&
-            event.lat! <= 90 &&
-            event.lng! >= -180 &&
-            event.lng! <= 180;
+        final hasValidCoordinates = isUsableMapCoordinate(event.lat, event.lng);
         final rawInstitutionId = event.hasVerifiedVenue
             ? event.locationProvenance?.institutionId ?? event.venue?.id
             : event.venue?.id;
@@ -652,6 +647,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
         final exhibitionPoapSection = _LinkedExhibitionPoapSection(
           exhibitions: exhibitions,
           exhibitionsProvider: exhibitionsProvider,
+          isSignedIn: isSignedIn,
         );
 
         final linkedExhibitionsSection = _LinkedExhibitionsSection(
@@ -1246,46 +1242,13 @@ class _EventPoapCard extends StatelessWidget {
       return const Center(child: InlineLoading(tileSize: 4));
     }
     final status = poap!;
-
-    String eligibilityLabel() {
-      if (status.claimed) return l10n.exhibitionDetailPoapEligibilityClaimed;
-      if (status.canClaim) return l10n.exhibitionDetailPoapEligibilityVerified;
-      switch ((status.eligibilityReason ?? '').trim().toLowerCase()) {
-        case 'sign_in_required':
-          return l10n.exhibitionDetailPoapEligibilitySignedOut;
-        case 'event_not_published':
-          return l10n.eventDetailPoapEligibilityNotPublished;
-        case 'scan_proof_required':
-          return l10n.eventDetailPoapScanProofRequired;
-        case 'marker_link_required':
-          return l10n.exhibitionDetailPoapEligibilityMarkerLinkRequired;
-        case 'marker_attendance_required':
-          return l10n.exhibitionDetailPoapEligibilityAttendanceRequired;
-        default:
-          return l10n.exhibitionDetailPoapEligibilityVisitRequired;
-      }
-    }
-
-    String? eligibilityHint() {
-      if (status.claimed) return null;
-      if (status.canClaim) {
-        return l10n.exhibitionDetailPoapEligibilityClaimReadyHint;
-      }
-      switch ((status.eligibilityReason ?? '').trim().toLowerCase()) {
-        case 'sign_in_required':
-          return l10n.exhibitionDetailPoapSignedOutHint;
-        case 'event_not_published':
-          return l10n.eventDetailPoapEligibilityNotPublishedHint;
-        case 'scan_proof_required':
-          return l10n.eventDetailPoapScanProofRequiredHint;
-        case 'marker_link_required':
-          return l10n.exhibitionDetailPoapEligibilityMarkerLinkHint;
-        case 'marker_attendance_required':
-          return l10n.eventDetailPoapCheckInFirstHint;
-        default:
-          return l10n.eventDetailPoapCheckInFirstHint;
-      }
-    }
+    final eligibility = PoapEligibility.decide(
+      context: PoapEligibilityContext.eventPage,
+      claimed: status.claimed,
+      canClaim: status.canClaim,
+      reason: status.eligibilityReason,
+      isSignedIn: isSignedIn,
+    );
 
     final contextItems = <DetailContextItem>[];
     if (status.linkedMarkerCount > 0) {
@@ -1335,13 +1298,12 @@ class _EventPoapCard extends StatelessWidget {
             stateLabel: status.claimed
                 ? l10n.exhibitionDetailPoapClaimedStatus
                 : l10n.exhibitionDetailPoapNotClaimedStatus,
-            eligibilityLabel: eligibilityLabel(),
-            eligibilityHint: eligibilityHint(),
-            signedOutHint:
-                isSignedIn ? null : l10n.exhibitionDetailPoapSignedOutHint,
+            eligibilityLabel: eligibility.label.localized(l10n),
+            eligibilityHint: eligibility.hint?.localized(l10n),
+            signedOutHint: null,
             contextItems: contextItems,
             isClaimed: status.claimed,
-            canClaim: !status.claimed && status.canClaim && isSignedIn,
+            canClaim: eligibility.canClaim,
             isClaiming: isClaiming,
             onClaim: onClaim,
             claimActionLabel: l10n.exhibitionDetailPoapClaimAction,
@@ -1543,10 +1505,12 @@ class _LinkedExhibitionPoapSection extends StatelessWidget {
   const _LinkedExhibitionPoapSection({
     required this.exhibitions,
     required this.exhibitionsProvider,
+    required this.isSignedIn,
   });
 
   final List<Exhibition> exhibitions;
   final ExhibitionsProvider exhibitionsProvider;
+  final bool isSignedIn;
 
   @override
   Widget build(BuildContext context) {
@@ -1585,49 +1549,26 @@ class _LinkedExhibitionPoapSection extends StatelessWidget {
       return items;
     }
 
-    String poapEligibilityLabel(ExhibitionPoapStatus poap) {
-      if (poap.claimed) return l10n.exhibitionDetailPoapEligibilityClaimed;
-      if (poap.canClaim) return l10n.exhibitionDetailPoapEligibilityVerified;
-      switch ((poap.eligibilityReason ?? '').trim().toLowerCase()) {
-        case 'sign_in_required':
-          return l10n.exhibitionDetailPoapEligibilitySignedOut;
-        case 'exhibition_not_published':
-          return l10n.exhibitionDetailPoapEligibilityNotPublished;
-        case 'marker_link_required':
-          return l10n.exhibitionDetailPoapEligibilityMarkerLinkRequired;
-        case 'marker_attendance_required':
-          return l10n.exhibitionDetailPoapEligibilityAttendanceRequired;
-        default:
-          return l10n.exhibitionDetailPoapEligibilityVisitRequired;
-      }
-    }
-
-    String? poapEligibilityHint(ExhibitionPoapStatus poap) {
-      if (poap.claimed) return null;
-      if (poap.canClaim) {
-        return l10n.eventDetailPoapAggregationHint;
-      }
-      switch ((poap.eligibilityReason ?? '').trim().toLowerCase()) {
-        case 'sign_in_required':
-          return l10n.exhibitionDetailPoapSignedOutHint;
-        case 'exhibition_not_published':
-          return l10n.exhibitionDetailPoapEligibilityNotPublishedHint;
-        case 'marker_link_required':
-          return l10n.exhibitionDetailPoapEligibilityMarkerLinkHint;
-        case 'marker_attendance_required':
-          return l10n.exhibitionDetailPoapEligibilityAttendanceHint;
-        default:
-          return l10n.eventDetailPoapAggregationHint;
-      }
-    }
+    final hasUnclaimedBadge = exhibitions.any((exhibition) {
+      final poap = exhibitionsProvider.poapStatusFor(exhibition.id);
+      return poap != null && poap.hasConfiguredBadge && !poap.claimed;
+    });
 
     final cards = <Widget>[];
     for (final exhibition in exhibitions) {
       final poap = exhibitionsProvider.poapStatusFor(exhibition.id);
-      if (poap?.poap == null) continue;
+      if (poap == null || !poap.hasConfiguredBadge) continue;
+
+      final eligibility = PoapEligibility.decide(
+        context: PoapEligibilityContext.linkedExhibitionOnEventPage,
+        claimed: poap.claimed,
+        canClaim: poap.canClaim,
+        reason: poap.eligibilityReason,
+        isSignedIn: isSignedIn,
+      );
 
       final descriptionParts = <String>[
-        if ((poap!.poap.title).trim().isNotEmpty) poap.poap.title.trim(),
+        if ((poap.poap.title).trim().isNotEmpty) poap.poap.title.trim(),
         if ((poap.poap.description ?? '').trim().isNotEmpty)
           poap.poap.description!.trim(),
       ];
@@ -1644,8 +1585,11 @@ class _LinkedExhibitionPoapSection extends StatelessWidget {
           stateLabel: poap.claimed
               ? l10n.exhibitionDetailPoapClaimedStatus
               : l10n.exhibitionDetailPoapNotClaimedStatus,
-          eligibilityLabel: poapEligibilityLabel(poap),
-          eligibilityHint: poapEligibilityHint(poap),
+          eligibilityLabel: eligibility.label.localized(l10n),
+          eligibilityHint:
+              eligibility.hint == PoapEligibilityCopy.aggregationHint
+                  ? null
+                  : eligibility.hint?.localized(l10n),
           signedOutHint: null,
           contextItems: contextItemsFor(poap),
           isClaimed: poap.claimed,
@@ -1674,11 +1618,13 @@ class _LinkedExhibitionPoapSection extends StatelessWidget {
               header: true,
               child: Text(l10n.exhibitionDetailPoapTitle,
                   style: KubusFamilyType.of(context).subheading)),
-          const SizedBox(height: DetailSpacing.sm),
-          Text(
-            l10n.eventDetailPoapAggregationHint,
-            style: KubusFamilyType.of(context).small,
-          ),
+          if (hasUnclaimedBadge) ...[
+            const SizedBox(height: DetailSpacing.sm),
+            Text(
+              l10n.eventDetailPoapAggregationHint,
+              style: KubusFamilyType.of(context).small,
+            ),
+          ],
           const SizedBox(height: DetailSpacing.lg),
           ...cards,
         ],

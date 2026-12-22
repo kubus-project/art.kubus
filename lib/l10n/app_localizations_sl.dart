@@ -15679,7 +15679,36 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get eventDetailPoapAggregationHint =>
-      'Prevzemi se urejajo na spodnjih karticah povezanih razstav.';
+      'Za prevzem značke odpri razstavo.';
+
+  @override
+  String programmeFromDay(String day) {
+    return 'Od · $day';
+  }
+
+  @override
+  String programmeUntilDay(String day) {
+    return 'Do · $day';
+  }
+
+  @override
+  String programmeUntilTime(String time) {
+    return 'Do $time';
+  }
+
+  @override
+  String get programmeEnded => 'Končano';
+
+  @override
+  String get programmeMapCoordinates => 'Odpri koordinate na zemljevidu';
+
+  @override
+  String get programmeConfirmNote => 'S potrditvijo zabeležiš obisk.';
+
+  @override
+  String programmeCancelledSummary(String title) {
+    return 'Odpovedano · $title';
+  }
 
   @override
   String exhibitionDetailHostedBy(Object name) {
@@ -15736,7 +15765,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get exhibitionDetailPoapAttendanceHint =>
-      'Preverjanje prisotnosti je spodaj na voljo za dogodke v živo.';
+      'Obisk potrdi na prizorišču.';
 
   @override
   String get exhibitionDetailPoapEligibilityClaimed => 'Že prevzeto';
@@ -15775,7 +15804,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get exhibitionDetailPoapEligibilityAttendanceHint =>
-      'Obišči označevalnik razstave, da pred prevzemom potrdiš prisotnost.';
+      'Pred prevzemom značke potrdi obisk na prizorišču.';
 
   @override
   String get exhibitionDetailPoapProofTypeMarkerAttendance =>

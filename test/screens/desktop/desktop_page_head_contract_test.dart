@@ -310,7 +310,7 @@ List<_Case> _cases() => [
       const _Case(
           'portfolio', 'Your gallery', ArtistPortfolioScreen(walletAddress: ''),
           label: 'My Gallery'),
-      const _Case('shows', 'Shows', ExhibitionListScreen(embedded: true),
+      const _Case('shows', 'Exhibitions', ExhibitionListScreen(embedded: true),
           label: 'Exhibitions'),
       const _Case('analytics', 'Artist analytics', ArtistAnalytics(),
           label: 'Analytics'),

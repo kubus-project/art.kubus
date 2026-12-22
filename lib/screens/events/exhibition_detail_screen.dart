@@ -40,6 +40,8 @@ import '../../l10n/app_localizations.dart';
 import '../../utils/artwork_media_resolver.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/kubus_entity_semantics.dart';
+import '../../utils/map_coordinate_rules.dart';
+import '../../utils/poap_eligibility.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_kind_square.dart';
 import '../../widgets/common/kubus_square_title.dart';
@@ -1011,14 +1013,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
         final inset = KubusIslandScope.maybeOf(context)?.uprightInset ?? 0;
         final isWide =
             constraints.maxWidth - inset >= KubusIslandMetrics.uprightFrom;
-        final hasValidCoordinates = ex.lat != null &&
-            ex.lng != null &&
-            ex.lat!.isFinite &&
-            ex.lng!.isFinite &&
-            ex.lat! >= -90 &&
-            ex.lat! <= 90 &&
-            ex.lng! >= -180 &&
-            ex.lng! <= 180;
+        final hasValidCoordinates = isUsableMapCoordinate(ex.lat, ex.lng);
         final saved = savedItems.isExhibitionSaved(ex.id);
         final toolbar = Semantics(
           container: true,
@@ -1408,58 +1403,23 @@ class _ExhibitionDetails extends StatelessWidget {
       return items;
     }
 
-    String? poapEligibilityLabel() {
-      if (poap == null) return null;
-      if (poap!.claimed) {
-        return l10n.exhibitionDetailPoapEligibilityClaimed;
-      }
-      if (poap!.canClaim) {
-        return l10n.exhibitionDetailPoapEligibilityVerified;
-      }
-      switch ((poap!.eligibilityReason ?? '').trim().toLowerCase()) {
-        case 'sign_in_required':
-          return l10n.exhibitionDetailPoapEligibilitySignedOut;
-        case 'exhibition_not_published':
-          return l10n.exhibitionDetailPoapEligibilityNotPublished;
-        case 'marker_link_required':
-          return l10n.exhibitionDetailPoapEligibilityMarkerLinkRequired;
-        case 'marker_attendance_required':
-          return l10n.exhibitionDetailPoapEligibilityAttendanceRequired;
-        default:
-          return l10n.exhibitionDetailPoapEligibilityVisitRequired;
-      }
-    }
-
-    String? poapEligibilityHint() {
-      if (poap == null || poap!.claimed) return null;
-      if (poap!.canClaim) {
-        return l10n.exhibitionDetailPoapEligibilityClaimReadyHint;
-      }
-      switch ((poap!.eligibilityReason ?? '').trim().toLowerCase()) {
-        case 'sign_in_required':
-          return l10n.exhibitionDetailPoapSignedOutHint;
-        case 'exhibition_not_published':
-          return l10n.exhibitionDetailPoapEligibilityNotPublishedHint;
-        case 'marker_link_required':
-          return l10n.exhibitionDetailPoapEligibilityMarkerLinkHint;
-        case 'marker_attendance_required':
-          return l10n.exhibitionDetailPoapEligibilityAttendanceHint;
-        default:
-          return showAttendanceHint
-              ? l10n.exhibitionDetailPoapAttendanceHint
-              : null;
-      }
-    }
-
     final venue = exhibition.venueInstitutionName ?? location;
     final description = exhibition.description?.trim() ?? '';
     Widget? poapCard;
     if (poap?.poap == null && isPoapLoading) {
       poapCard = const Center(child: InlineLoading(tileSize: 4));
-    } else if (poap?.poap == null && canManage) {
+    } else if (poap?.hasConfiguredBadge != true && canManage) {
       poapCard = Text(l10n.exhibitionDetailPoapNoneConfiguredOwnerHint,
           style: type.small);
-    } else if (poap?.poap != null) {
+    } else if (poap?.hasConfiguredBadge == true) {
+      final eligibility = PoapEligibility.decide(
+        context: PoapEligibilityContext.exhibitionPage,
+        claimed: poap!.claimed,
+        canClaim: poap!.canClaim,
+        reason: poap!.eligibilityReason,
+        isSignedIn: isSignedIn,
+        showAttendanceHint: showAttendanceHint,
+      );
       poapCard = Padding(
         padding: const EdgeInsets.only(top: KubusSpace.s8),
         child: PoapDetailCard(
@@ -1476,13 +1436,12 @@ class _ExhibitionDetails extends StatelessWidget {
           stateLabel: poap!.claimed
               ? l10n.exhibitionDetailPoapClaimedStatus
               : l10n.exhibitionDetailPoapNotClaimedStatus,
-          eligibilityLabel: poapEligibilityLabel(),
-          eligibilityHint: poapEligibilityHint(),
-          signedOutHint:
-              isSignedIn ? null : l10n.exhibitionDetailPoapSignedOutHint,
+          eligibilityLabel: eligibility.label.localized(l10n),
+          eligibilityHint: eligibility.hint?.localized(l10n),
+          signedOutHint: null,
           contextItems: buildPoapContextItems(),
           isClaimed: poap!.claimed,
-          canClaim: !poap!.claimed && poap!.canClaim && isSignedIn,
+          canClaim: eligibility.canClaim,
           isClaiming: isClaimingPoap,
           onClaim: onClaimPoap,
           claimActionLabel: l10n.exhibitionDetailPoapClaimAction,
