@@ -321,6 +321,14 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
     final navigator = Navigator.of(context);
     final walletAddress = walletProvider.currentWalletAddress;
     final payment = submission.kub8Payment;
+    if (!walletProvider.walletOperationsAvailable) {
+      if (mounted) {
+        setState(() {
+          _error = 'Wallet is unavailable in this build.';
+        });
+      }
+      return;
+    }
     if (payment == null ||
         walletProvider.currentSolanaNetwork.trim().toLowerCase() !=
             payment.cluster.trim().toLowerCase()) {
@@ -344,6 +352,11 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
           rawAmount: rawAmount,
           decimals: decimals,
         );
+        if (record == null) {
+          throw StateError(
+            walletProvider.lastError ?? 'Wallet is unavailable in this build.',
+          );
+        }
         return record.signature;
       },
     );

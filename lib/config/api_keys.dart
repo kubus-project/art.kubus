@@ -1,3 +1,5 @@
+import 'build_features.dart';
+
 /// API keys and environment configuration for the art.kubus Flutter app.
 ///
 /// This file is **safe to commit**: it contains no secrets.
@@ -16,69 +18,98 @@ class ApiKeys {
   );
 
   // ================= Solana / Web3 =================
-  static const String solanaDevnetRpc = 'https://api.devnet.solana.com';
-  static const String solanaDevnetChainId =
-      'solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1';
-  static const String defaultSolanaNetwork = 'devnet';
+  // Web3 is devnet only, and a store build carries none of it.
+  static const String solanaDevnetRpc =
+      BuildFeatures.web3Enabled ? 'https://api.devnet.solana.com' : '';
+  static const String solanaDevnetChainId = BuildFeatures.web3Enabled
+      ? 'solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1'
+      : '';
+  static const String defaultSolanaNetwork =
+      BuildFeatures.web3Enabled ? 'devnet' : '';
   static const String retiredSolanaNetworkPreferenceKey = 'selected_network';
-  static const String splTokenProgramId = String.fromEnvironment(
-    'KUBUS_SPL_TOKEN_PROGRAM_ID',
-    defaultValue: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
-  );
-  static const String kub8MintAddress = String.fromEnvironment(
-    'KUBUS_KUB8_MINT_ADDRESS',
-    defaultValue: 'BnRyTep3pLBJrBDt9UxbRYeh3jzQt4nrG99FT3yoKXrm',
-  );
-  static const int kub8Decimals = int.fromEnvironment(
-    'KUBUS_KUB8_DECIMALS',
-    defaultValue: 6,
-  );
-  static const String kubusTeamWallet = String.fromEnvironment(
-    'KUBUS_TEAM_WALLET',
-    defaultValue: 'A8FtJ7fvJHZfsmMLfT85rTE6itNCf4qu26A4nU9LeCZ2',
-  );
-  static const String kubusTreasuryWallet = String.fromEnvironment(
-    'KUBUS_TREASURY_WALLET',
-    defaultValue: 'F81jSXoiB15kcEERt8nxYabm5kgZ37jGbC9fmAQZMSws',
-  );
-  static const String kubusSwapFeeVaultOwner = String.fromEnvironment(
-    'KUBUS_SWAP_FEE_VAULT_OWNER',
-    defaultValue: 'F81jSXoiB15kcEERt8nxYabm5kgZ37jGbC9fmAQZMSws',
-  );
-  static const String wrappedSolMintAddress = String.fromEnvironment(
-    'KUBUS_WRAPPED_SOL_MINT_ADDRESS',
-    defaultValue: 'So11111111111111111111111111111111111111112',
-  );
-  static const bool allowDirectWalletSettlementFallback = bool.fromEnvironment(
-    'KUBUS_ALLOW_DIRECT_WALLET_SETTLEMENT_FALLBACK',
-    defaultValue: false,
-  );
+  static const String splTokenProgramId = BuildFeatures.web3Enabled
+      ? String.fromEnvironment(
+          'KUBUS_SPL_TOKEN_PROGRAM_ID',
+          defaultValue: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
+        )
+      : '';
+  static const String kub8MintAddress = BuildFeatures.web3Enabled
+      ? String.fromEnvironment(
+          'KUBUS_KUB8_MINT_ADDRESS',
+          defaultValue: 'BnRyTep3pLBJrBDt9UxbRYeh3jzQt4nrG99FT3yoKXrm',
+        )
+      : '';
+  static const int kub8Decimals = BuildFeatures.web3Enabled
+      ? int.fromEnvironment('KUBUS_KUB8_DECIMALS', defaultValue: 6)
+      : 0;
+  static const String kubusTeamWallet = BuildFeatures.web3Enabled
+      ? String.fromEnvironment(
+          'KUBUS_TEAM_WALLET',
+          defaultValue: 'A8FtJ7fvJHZfsmMLfT85rTE6itNCf4qu26A4nU9LeCZ2',
+        )
+      : '';
+  static const String kubusTreasuryWallet = BuildFeatures.web3Enabled
+      ? String.fromEnvironment(
+          'KUBUS_TREASURY_WALLET',
+          defaultValue: 'F81jSXoiB15kcEERt8nxYabm5kgZ37jGbC9fmAQZMSws',
+        )
+      : '';
+  static const String kubusSwapFeeVaultOwner = BuildFeatures.web3Enabled
+      ? String.fromEnvironment(
+          'KUBUS_SWAP_FEE_VAULT_OWNER',
+          defaultValue: 'F81jSXoiB15kcEERt8nxYabm5kgZ37jGbC9fmAQZMSws',
+        )
+      : '';
+  static const String wrappedSolMintAddress = BuildFeatures.web3Enabled
+      ? String.fromEnvironment(
+          'KUBUS_WRAPPED_SOL_MINT_ADDRESS',
+          defaultValue: 'So11111111111111111111111111111111111111112',
+        )
+      : '';
+  static const bool allowDirectWalletSettlementFallback =
+      BuildFeatures.web3Enabled &&
+          bool.fromEnvironment(
+            'KUBUS_ALLOW_DIRECT_WALLET_SETTLEMENT_FALLBACK',
+            defaultValue: false,
+          );
 
   // Dart (and Flutter) only support bool/int/String.fromEnvironment as consts.
   // For doubles, we parse at runtime from a compile-time string.
-  static const String _kubusTeamFeePctRaw = String.fromEnvironment(
-    'KUBUS_TEAM_FEE_PCT',
-    defaultValue: '0.02',
-  );
-  static const String _kubusTreasuryFeePctRaw = String.fromEnvironment(
-    'KUBUS_TREASURY_FEE_PCT',
-    defaultValue: '0.03',
-  );
+  static const String _kubusTeamFeePctRaw = BuildFeatures.web3Enabled
+      ? String.fromEnvironment('KUBUS_TEAM_FEE_PCT', defaultValue: '0.02')
+      : '';
+  static const String _kubusTreasuryFeePctRaw = BuildFeatures.web3Enabled
+      ? String.fromEnvironment('KUBUS_TREASURY_FEE_PCT', defaultValue: '0.03')
+      : '';
 
-  static double get kubusTeamFeePct =>
-      double.tryParse(_kubusTeamFeePctRaw) ?? 0.02;
-  static double get kubusTreasuryFeePct =>
-      double.tryParse(_kubusTreasuryFeePctRaw) ?? 0.03;
-  static const String jupiterBaseUrl = String.fromEnvironment(
-    'KUBUS_JUPITER_BASE_URL',
-    defaultValue: 'https://lite-api.jup.ag/swap/v1',
-  );
+  static double get kubusTeamFeePct => BuildFeatures.web3Enabled
+      ? double.tryParse(_kubusTeamFeePctRaw) ?? 0.02
+      : 0;
+  static double get kubusTreasuryFeePct => BuildFeatures.web3Enabled
+      ? double.tryParse(_kubusTreasuryFeePctRaw) ?? 0.03
+      : 0;
+  static const String jupiterBaseUrl = BuildFeatures.web3Enabled
+      ? String.fromEnvironment(
+          'KUBUS_JUPITER_BASE_URL',
+          defaultValue: 'https://lite-api.jup.ag/swap/v1',
+        )
+      : '';
+
+  static const String solanaNativeTokenLogoUrl = BuildFeatures.web3Enabled
+      ? 'https://raw.githubusercontent.com/solana-labs/token-list/main/assets/mainnet/So11111111111111111111111111111111111111112/logo.png'
+      : '';
+  static const String solanaExplorerBaseUrl =
+      BuildFeatures.web3Enabled ? 'https://explorer.solana.com' : '';
+  static const String walletConnectUniversalLink =
+      BuildFeatures.web3Enabled ? 'https://app.kubus.site/walletconnect' : '';
 
   // WalletConnect / Reown
-  static const String walletConnectProjectId = String.fromEnvironment(
-    'KUBUS_WALLETCONNECT_PROJECT_ID',
-    defaultValue: '',
-  );
+  static const String walletConnectProjectId = BuildFeatures.web3Enabled
+      ? String.fromEnvironment(
+          'KUBUS_WALLETCONNECT_PROJECT_ID',
+          defaultValue: '',
+        )
+      : '';
 
   /// The project ID format Reown AppKit 1.8.3 requires: 32 hexadecimal
   /// characters. Its `init` returns with an error status for anything else.
@@ -88,9 +119,9 @@ class ApiKeys {
 
   /// Whether a usable project ID is configured. The connector applies the
   /// same rule, so availability and the connector cannot disagree.
-  static bool get hasWalletConnectProjectId {
-    return isValidWalletConnectProjectId(walletConnectProjectId);
-  }
+  static bool get hasWalletConnectProjectId =>
+      BuildFeatures.web3Enabled &&
+      isValidWalletConnectProjectId(walletConnectProjectId);
 
   // ================= Google Auth =================
   /// Web OAuth client ID used for Google Sign-In token verification.

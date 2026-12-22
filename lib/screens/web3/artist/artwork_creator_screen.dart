@@ -20,6 +20,7 @@ import '../../../providers/artwork_drafts_provider.dart';
 import '../../../providers/collab_provider.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../providers/tile_providers.dart';
+import '../../../providers/wallet_provider.dart';
 import '../../../providers/web3provider.dart';
 import '../../../models/collectible.dart';
 import '../../../services/nft_minting_service.dart';
@@ -169,11 +170,17 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
   }
 
   String _resolveWalletAddress(BuildContext context) {
+    if (!AppConfig.web3Enabled || !AppConfig.allowsDestination('wallet')) {
+      return '';
+    }
     final profileProvider = context.read<ProfileProvider>();
-    final web3Provider = context.read<Web3Provider>();
+    final walletProvider = context.read<WalletProvider?>();
+    final web3Provider = context.read<Web3Provider?>();
     return WalletUtils.coalesce(
       walletAddress: profileProvider.currentUser?.walletAddress,
-      wallet: web3Provider.walletAddress,
+      wallet: walletProvider?.currentWalletAddress ??
+          web3Provider?.walletAddress ??
+          '',
     );
   }
 
@@ -679,6 +686,7 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
   }
 
   Future<void> _mintNftForCreated({required ArtworkDraftState draft}) async {
+    if (!AppConfig.web3Enabled) return;
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
     final scheme = Theme.of(context).colorScheme;
@@ -869,7 +877,10 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
         CreatorSwitchTile(
           title: 'Public',
           subtitle: widget.forceDraftOnly
-              ? 'Draft mode is enforced until DAO approval.'
+              ? (AppConfig.web3Enabled
+                  ? 'Draft mode is enforced until DAO approval.'
+                  : AppLocalizations.of(context)!
+                      .artworkCreatorDraftOnlyUntilApproval)
               : 'Public artworks appear on the map for everyone.',
           value: widget.forceDraftOnly ? false : draft.isPublic,
           onChanged: widget.forceDraftOnly
@@ -1152,7 +1163,7 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
         const CreatorFieldSpacing(),
 
         // --- Digital edition toggle ---
-        if (AppConfig.allowsDestination('editions'))
+        if (AppConfig.web3Enabled && AppConfig.allowsDestination('editions'))
           CreatorSwitchTile(
             title: l10n.artworkCreatorCreateDigitalEdition,
             subtitle: (AppConfig.isFeatureEnabled('web3') &&
@@ -1171,7 +1182,8 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
             activeColor: accent,
           ),
 
-        if (AppConfig.allowsDestination('editions') &&
+        if (AppConfig.web3Enabled &&
+            AppConfig.allowsDestination('editions') &&
             draft.mintNftAfterPublish) ...[
           const CreatorFieldSpacing(),
           CreatorTextField(
@@ -1802,7 +1814,8 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
             label: Text(l10n.artworkCreatorManageAr),
           ),
         ],
-        if (draft.mintNftAfterPublish &&
+        if (AppConfig.web3Enabled &&
+            draft.mintNftAfterPublish &&
             AppConfig.isFeatureEnabled('web3') &&
             AppConfig.isFeatureEnabled('nftMinting')) ...[
           const CreatorFieldSpacing(),

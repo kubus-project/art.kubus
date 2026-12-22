@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../config/api_keys.dart';
+import '../config/build_features.dart';
 import '../utils/wallet_utils.dart';
 import 'browser_solana_wallet_service.dart';
 import 'external_wallet_chain_state.dart';
@@ -31,7 +32,15 @@ class ExternalWalletNetworkMismatchException implements Exception {
 }
 
 class ExternalWalletSignerService extends ChangeNotifier {
-  ExternalWalletSignerService._();
+  @visibleForTesting
+  static int debugConstructionCount = 0;
+
+  ExternalWalletSignerService._() {
+    assert(() {
+      debugConstructionCount += 1;
+      return true;
+    }());
+  }
 
   static final ExternalWalletSignerService instance =
       ExternalWalletSignerService._();
@@ -761,6 +770,7 @@ class ExternalWalletSignerService extends ChangeNotifier {
   }
 
   String _solanaChainId() {
+    if (!BuildFeatures.web3Enabled) return '';
     return ApiKeys.solanaDevnetChainId;
   }
 

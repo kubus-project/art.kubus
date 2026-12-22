@@ -165,6 +165,7 @@ class PublicActionOutboxService extends ChangeNotifier {
     String targetId, {
     String? authenticatedWallet,
   }) async {
+    if (!AppConfig.web3Enabled) return false;
     final target = targetId.trim();
     if (target.isEmpty) return false;
 
@@ -180,7 +181,12 @@ class PublicActionOutboxService extends ChangeNotifier {
         record.entityId.trim() == target);
   }
 
+  @visibleForTesting
+  bool get hasSignerBindingForTesting =>
+      _walletService != null && _walletAddressResolver != null;
+
   Future<void> initialize() {
+    if (!AppConfig.web3Enabled) return Future<void>.value();
     final existing = _initializeFuture;
     if (existing != null) return existing;
 
@@ -206,6 +212,7 @@ class PublicActionOutboxService extends ChangeNotifier {
     required SolanaWalletService walletService,
     required String? Function() walletAddressResolver,
   }) {
+    if (!AppConfig.web3Enabled) return;
     _walletService = walletService;
     _walletAddressResolver = walletAddressResolver;
   }
@@ -216,6 +223,10 @@ class PublicActionOutboxService extends ChangeNotifier {
     bool allowSignerFallback = true,
     bool Function()? ownerIsCurrent,
   }) async {
+    if (!AppConfig.web3Enabled) {
+      throw StateError('Signed public actions are unavailable in this build.');
+    }
+
     final signer = _walletService;
     final signerWallet = (signer?.activePublicKey ?? '').trim();
     final resolvedWallet = (_walletAddressResolver?.call() ?? '').trim();
@@ -355,6 +366,13 @@ class PublicActionOutboxService extends ChangeNotifier {
   }
 
   Future<PublicActionFlushResultRecord> flush() async {
+    if (!AppConfig.web3Enabled) {
+      return PublicActionFlushResultRecord(
+        sentCount: 0,
+        removedCount: 0,
+        remainingCount: _queuedActionCount,
+      );
+    }
     if (_fallbackService.mode == AppRuntimeMode.ipfsFallback) {
       return PublicActionFlushResultRecord(
         sentCount: 0,
@@ -682,7 +700,8 @@ class PublicActionOutboxService extends ChangeNotifier {
   }
 
   void _scheduleFlushIfWritable() {
-    if (_queuedActionCount <= 0 ||
+    if (!AppConfig.web3Enabled ||
+        _queuedActionCount <= 0 ||
         _fallbackService.mode == AppRuntimeMode.ipfsFallback) {
       return;
     }

@@ -23,6 +23,7 @@ import '../../services/backend_api_service.dart';
 import '../../services/contextual_auth_gate.dart';
 import '../../services/telemetry/telemetry_service.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../../features/web3/web3_entry_gate.dart';
 import 'desktop_home_screen.dart';
 import 'desktop_map_screen.dart';
 import 'community/desktop_community_screen.dart';
@@ -330,8 +331,12 @@ class _DesktopShellState extends State<DesktopShell> {
   void initState() {
     super.initState();
     _tutorialOverlayController = TutorialOverlayController();
-    _activeRoute =
+    final initialRoute =
         _initialRoutes[widget.initialIndex.clamp(0, _initialRoutes.length - 1)];
+    _activeRoute = AppConfig.allowsDestination(initialRoute) &&
+            Web3EntryGate.canOpenRoute(initialRoute)
+        ? initialRoute
+        : '/home';
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -454,13 +459,16 @@ class _DesktopShellState extends State<DesktopShell> {
   /// Navigate to a specific route within the shell (clears screen stack)
   bool _navigateToRoute(String route) {
     if (!AppConfig.allowsDestination(route)) return false;
+    if (!Web3EntryGate.canOpenRoute(route)) return false;
     if (_pageRefusesDeparture()) return false;
+    final targetRoute = route;
     if (route != _activeRoute || _screenStack.isNotEmpty) {
       PublicEntryNavigation.instance.recordShellRouteNavigation(
         ShellRouteNavigation.forward,
       );
     }
-    final leavingExplore = _activeRoute == '/explore' && route != '/explore';
+    final leavingExplore =
+        _activeRoute == '/explore' && targetRoute != '/explore';
     if (leavingExplore) {
       _deactivateExploreTutorial(reason: 'desktop-shell-route-change');
       if (_functionsPanel == DesktopFunctionsPanel.exploreNearby) {
@@ -727,6 +735,9 @@ class _DesktopShellState extends State<DesktopShell> {
   }
 
   Widget _buildCurrentScreen(String route) {
+    if (!Web3EntryGate.canOpenRoute(route)) {
+      return const DesktopHomeScreen();
+    }
     switch (route) {
       case '/ar':
         return ARScreen();
@@ -1261,6 +1272,7 @@ class _DesktopShellState extends State<DesktopShell> {
   }
 
   void _handleWalletTap(bool isSignedIn) {
+    if (!Web3EntryGate.canOpenRoute(_walletRoute)) return;
     if (!isSignedIn) {
       unawaited(_activateWeb3Capability());
       return;

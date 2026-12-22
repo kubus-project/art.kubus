@@ -2,11 +2,11 @@ import 'dart:convert';
 import 'dart:math';
 import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
-import 'package:bip39/bip39.dart' as bip39;
+import 'package:kubus_web3_runtime/bip39.dart' as bip39;
 import 'package:crypto/crypto.dart' as crypto;
-import 'package:solana/solana.dart';
-import 'package:solana/encoder.dart';
-import 'package:solana/metaplex.dart';
+import 'package:kubus_web3_runtime/solana.dart';
+import 'package:kubus_web3_runtime/encoder.dart';
+import 'package:kubus_web3_runtime/metaplex.dart';
 import '../config/api_keys.dart';
 import '../config/config.dart';
 import '../models/wallet.dart';
@@ -41,32 +41,37 @@ class DerivedKeyPairResult {
 typedef TokenOnChainMetadata = ({String symbol, String name, String uri});
 
 class SolanaWalletService {
+  @visibleForTesting
+  static int debugConstructionCount = 0;
+
   static const String _devnetUrl = ApiKeys.solanaDevnetRpc;
   static const int _lamportsPerSol = 1000000000;
   static const int _maxAccountsPerBatch = 64;
   static final Map<String, DerivedKeyPairResult> _mnemonicCache = {};
-  static final Map<String, Map<String, dynamic>> _knownTokens = {
-    'epjfwdd5aufqssqem2qn1xzybapc8g4weggkzwytdt1v': {
-      'symbol': 'USDC',
-      'name': 'USD Coin',
-      'logoUrl':
-          'https://assets.coingecko.com/coins/images/6319/standard/USD_Coin_icon.png',
-      'decimals': 6,
-    },
-    'so11111111111111111111111111111111111111112': {
-      'symbol': 'SOL',
-      'name': 'Solana',
-      'logoUrl':
-          'https://raw.githubusercontent.com/solana-labs/token-list/main/assets/mainnet/So11111111111111111111111111111111111111112/logo.png',
-      'decimals': 9,
-    },
-    WalletUtils.canonical(ApiKeys.kub8MintAddress): {
-      'symbol': 'KUB8',
-      'name': 'kubus Governance Token',
-      'logoUrl': TokenIdentityRules.kub8LogoAsset,
-      'decimals': ApiKeys.kub8Decimals,
-    },
-  };
+  static final Map<String, Map<String, dynamic>> _knownTokens =
+      AppConfig.web3Enabled
+          ? {
+              'epjfwdd5aufqssqem2qn1xzybapc8g4weggkzwytdt1v': {
+                'symbol': 'USDC',
+                'name': 'USD Coin',
+                'logoUrl':
+                    'https://assets.coingecko.com/coins/images/6319/standard/USD_Coin_icon.png',
+                'decimals': 6,
+              },
+              ApiKeys.wrappedSolMintAddress.toLowerCase(): {
+                'symbol': 'SOL',
+                'name': 'Solana',
+                'logoUrl': ApiKeys.solanaNativeTokenLogoUrl,
+                'decimals': 9,
+              },
+              WalletUtils.canonical(ApiKeys.kub8MintAddress): {
+                'symbol': 'KUB8',
+                'name': 'kubus Governance Token',
+                'logoUrl': TokenIdentityRules.kub8LogoAsset,
+                'decimals': ApiKeys.kub8Decimals,
+              },
+            }
+          : <String, Map<String, dynamic>>{};
   static const Duration _tokenMetadataCacheTtl = Duration(minutes: 30);
 
   /// How long canonical KUB8 waits for its metadata image before the bundled
@@ -79,6 +84,10 @@ class SolanaWalletService {
   String _network = ApiKeys.defaultSolanaNetwork; // Use default from API keys
 
   SolanaWalletService() {
+    assert(() {
+      debugConstructionCount += 1;
+      return true;
+    }());
     // Initialize with the configured default network
     switchNetwork(ApiKeys.defaultSolanaNetwork);
   }
@@ -337,9 +346,10 @@ class SolanaWalletService {
   String get currentRpcUrl => _currentRpcUrl;
 
   String buildExplorerTransactionUrl(String signature) {
+    if (!AppConfig.web3Enabled) return '';
     final trimmed = signature.trim();
     if (trimmed.isEmpty) {
-      return 'https://explorer.solana.com';
+      return ApiKeys.solanaExplorerBaseUrl;
     }
     return 'https://explorer.solana.com/tx/$trimmed?cluster=devnet';
   }

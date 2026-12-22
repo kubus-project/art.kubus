@@ -538,6 +538,22 @@ class CommunityArtworkReference {
 
 // Community interaction service
 class CommunityService {
+  /// Profile posts filtered by the backend account ID. Check returned authors
+  /// as well because older servers ignored the account filter.
+  static Future<List<CommunityPost>> loadAccountPosts(String accountId) async {
+    final id = accountId.trim();
+    if (id.isEmpty) return const <CommunityPost>[];
+    final posts = await BackendApiService().getCommunityPosts(
+      page: 1,
+      limit: 50,
+      authorUserId: id,
+    );
+    return posts
+        .where((post) =>
+            post.authorUserId?.trim().toLowerCase() == id.toLowerCase())
+        .toList(growable: false);
+  }
+
   static const String _commentsKey = 'community_comments';
   static const String _sharesKey = 'community_shares';
   static const String _bookmarksKey = 'community_bookmarks';
@@ -826,11 +842,13 @@ class CommunityService {
 
   // Load saved interactions
   static Future<void> loadSavedInteractions(List<CommunityPost> posts,
-      {SavedItemsProvider? savedItemsProvider}) async {
+      {SavedItemsProvider? savedItemsProvider,
+      bool Function()? isCurrentAccount}) async {
     if (kDebugMode) {
       debugPrint(
           'CommunityService: saved interactions fetch count=${posts.length}');
     }
+    if (isCurrentAccount?.call() == false) return;
     if (savedItemsProvider != null && posts.isNotEmpty) {
       await savedItemsProvider.reconcileVisibleItems(
         posts
@@ -867,6 +885,7 @@ class CommunityService {
       );
     }
 
+    if (isCurrentAccount?.call() == false) return;
     for (final post in posts) {
       if (savedItemsProvider != null) {
         post.isBookmarked = savedItemsProvider.isPostSaved(post.id);
@@ -1155,6 +1174,12 @@ class CommunityService {
 
   static String _resolveWalletIdentifier(SharedPreferences prefs,
       {String? walletOverride}) {
+    if (!AppConfig.web3Enabled) {
+      final account = AccountIdentity.accountKey.trim();
+      return WalletUtils.isAccountUuid(account)
+          ? account.toLowerCase()
+          : 'guest';
+    }
     final wallet = (walletOverride ?? '').trim();
     if (wallet.isNotEmpty) return wallet.toLowerCase();
     // A walletless account is scoped by its own account id. The preferences
@@ -1171,4 +1196,10 @@ class CommunityService {
     }
     return raw.toLowerCase();
   }
+
+  @visibleForTesting
+  static String walletScopedLikesIdentifierForTesting(
+    SharedPreferences prefs,
+  ) =>
+      _resolveWalletIdentifier(prefs);
 }

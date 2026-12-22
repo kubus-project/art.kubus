@@ -10,6 +10,8 @@ import '../services/account_cache_store.dart';
 import '../services/account_identity.dart';
 import '../models/recent_activity.dart';
 import '../config/config.dart';
+import '../features/web3/web3_announcement_filter.dart';
+import '../features/web3/web3_entry_gate.dart';
 import '../utils/reward_semantics.dart';
 import '../services/backend_api_service.dart';
 import '../services/recent_activity_read_state_store.dart';
@@ -21,8 +23,17 @@ import '../utils/creator_display_format.dart';
 
 const String _localNotificationSource = 'local_notification';
 
-bool isActivityAvailable(RecentActivity activity) =>
-    AppConfig.allowsDestination(AppDestination.resolve(activity));
+bool isActivityAvailable(RecentActivity activity) {
+  final destination = AppDestination.resolve(activity);
+  final notificationType = activity.metadata['notificationType']?.toString() ??
+      activity.metadata['type']?.toString() ??
+      activity.category.name;
+  return AppConfig.allowsDestination(destination) &&
+      Web3EntryGate.canHandleNotificationType(
+        notificationType,
+        payload: activity.metadata,
+      );
+}
 
 class RecentActivityProvider extends ChangeNotifier {
   RecentActivityProvider({
@@ -398,6 +409,7 @@ class RecentActivityProvider extends ChangeNotifier {
       try {
         final activity = _mapSingle(map);
         if (activity == null) continue;
+        if (!canShowAnnouncementRow(map)) continue;
         if (_isEmptyPlaceholderRow(map, activity)) continue;
         if (seen.add(activity.id)) {
           mapped.add(activity);
@@ -520,11 +532,23 @@ class RecentActivityProvider extends ChangeNotifier {
   RecentActivity? mapRowForTesting(Map<String, dynamic> raw) => _mapSingle(raw);
 
   RecentActivity? _mapSingle(Map<String, dynamic> raw) {
+    final rawEvent = Web3EntryGate.enabled
+        ? const <String, dynamic>{}
+        : _extractData(raw['raw']);
     final type = _string(raw['type']) ??
         _string(raw['interactionType']) ??
         _string(raw['eventType']) ??
+        (!Web3EntryGate.enabled
+            ? _string(raw['notificationType']) ??
+                _string(rawEvent['type']) ??
+                _string(rawEvent['interactionType']) ??
+                _string(rawEvent['eventType']) ??
+                _string(rawEvent['notificationType'])
+            : null) ??
         'system';
     final data = <String, dynamic>{
+      ..._extractData(rawEvent['payload']),
+      ..._extractData(rawEvent['data']),
       ..._extractData(raw['payload']),
       ..._extractData(raw['data']),
     };
@@ -605,6 +629,15 @@ class RecentActivityProvider extends ChangeNotifier {
             ? _string(data['interactionType']) ?? payloadType
             : payloadType)
         .toLowerCase();
+    final gateType = _string(data['type']) ??
+        _string(data['interactionType']) ??
+        _string(data['eventType']) ??
+        _string(data['notificationType']) ??
+        _string(rawEvent['type']) ??
+        _string(rawEvent['interactionType']) ??
+        _string(rawEvent['eventType']) ??
+        _string(rawEvent['notificationType']) ??
+        notificationType;
     var category = activityCategoryFromString(type);
     if (category == ActivityCategory.system) {
       final fallbackType = _string(data['interactionType']) ??
@@ -639,6 +672,8 @@ class RecentActivityProvider extends ChangeNotifier {
         : announcementCopy!.$2;
     final actionUrl = _string(raw['actionUrl']) ??
         _string(raw['action_url']) ??
+        _string(rawEvent['actionUrl']) ??
+        _string(rawEvent['action_url']) ??
         _string(data['actionUrl']) ??
         _string(data['action_url']);
     final explicitRead =
@@ -678,6 +713,7 @@ class RecentActivityProvider extends ChangeNotifier {
       ...customMetadata,
       ...data,
       'type': data['type'] ?? customMetadata['type'] ?? type,
+      if (!Web3EntryGate.enabled) 'notificationType': gateType,
       if (raw.containsKey('source')) 'source': raw['source'],
       if (sender.isNotEmpty) 'sender': sender,
       if (raw.containsKey('extra')) 'extra': raw['extra'],
@@ -1022,16 +1058,8 @@ class RecentActivityProvider extends ChangeNotifier {
       _genericTargetText(data['title'], data) ??
       _contentText(data['artworkTitle']);
 
-  static const Set<String> _cachedPushNotificationTypes = <String>{
-    'auction',
-    'collaboration',
-    'collab_invite',
-    'challenge',
-    'staking',
-  };
-
   bool _isCachedPushNotificationType(String type) =>
-      _cachedPushNotificationTypes.contains(type.trim().toLowerCase());
+      cachedPushNotificationTypes.contains(type.trim().toLowerCase());
 
   (String, String) _announcementCopy(
     Map<String, dynamic> raw,
@@ -1048,7 +1076,11 @@ class RecentActivityProvider extends ChangeNotifier {
     final body = _hasMatchingAnnouncementLocale(raw, data)
         ? _announcementText(rawBody, raw, data)
         : _explicitAnnouncementBody(data);
-    if (title == null && body == null) {
+    // The list leaves such a row out (canShowAnnouncementRow). A row mapped any
+    // other way still never prints it.
+    final namesWeb3 = !Web3EntryGate.enabled &&
+        (Web3EntryGate.mentionsWeb3(title) || Web3EntryGate.mentionsWeb3(body));
+    if (namesWeb3 || (title == null && body == null)) {
       return (
         l10n.recentActivitySystemTitle,
         l10n.recentActivitySystemFallbackDescription,
