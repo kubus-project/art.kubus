@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../../../widgets/inline_loading.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../community/profile_section_order.dart';
+import '../../../utils/kubus_count_format.dart';
 import '../../../utils/design_tokens.dart';
 import '../../../utils/wallet_utils.dart';
 import '../../../utils/artwork_author_key.dart';
@@ -15,6 +16,7 @@ import 'package:provider/provider.dart';
 import '../../../models/profile_package.dart';
 import '../../../models/user.dart';
 import '../../../services/user_service.dart';
+import '../../../services/account_cache_store.dart';
 import '../../../services/share/share_service.dart';
 import '../../../services/public_entity_load_outcome.dart';
 import '../../../services/share/share_types.dart';
@@ -25,7 +27,6 @@ import '../../../utils/app_color_utils.dart';
 import '../../../utils/profile_showcase_normalizer.dart';
 import '../../../community/community_interactions.dart';
 import '../../../providers/themeprovider.dart';
-import '../../../providers/chat_provider.dart';
 import '../../../providers/stats_provider.dart';
 import '../../../providers/app_refresh_provider.dart';
 import '../../../providers/artwork_provider.dart';
@@ -33,7 +34,6 @@ import '../../../providers/community_interactions_provider.dart';
 import '../../../providers/saved_items_provider.dart';
 import '../../../providers/profile_package_controller.dart';
 import '../../../providers/public_entity_takeover_provider.dart';
-import '../../../core/conversation_navigator.dart';
 import '../../../widgets/avatar_widget.dart';
 import '../../../widgets/user_activity_status_line.dart';
 import '../../../widgets/empty_state_card.dart';
@@ -271,9 +271,13 @@ class _UserProfileScreenState extends State<UserProfileScreen>
 
   void _onWalletChanged() async {
     try {
+      final interactionsProvider =
+          context.read<CommunityInteractionsProvider>();
+      final savedItemsProvider = context.read<SavedItemsProvider>();
+      await _profileController.refreshFollowStateFromServer();
       await _profileController.refreshPostInteractions(
-        interactionsProvider: context.read<CommunityInteractionsProvider>(),
-        savedItemsProvider: context.read<SavedItemsProvider>(),
+        interactionsProvider: interactionsProvider,
+        savedItemsProvider: savedItemsProvider,
       );
     } catch (e) {
       debugPrint('Failed to refresh post interactions on wallet change: $e');
@@ -1166,6 +1170,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
               : ProfileRelationshipActions(
                   isFollowing: user!.isFollowing,
                   isFollowLoading: _isFollowMutationInFlight,
+                  isFollowPending: _profileController.isFollowPending,
                   onFollow: () => unawaited(_toggleFollow()),
                   onMessage: () => unawaited(_openConversation()),
                   followLabel: l10n.userProfileFollowButton,
@@ -1379,6 +1384,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
     final actions = ProfileRelationshipActions(
       isFollowing: user!.isFollowing,
       isFollowLoading: _isFollowMutationInFlight,
+      isFollowPending: _profileController.isFollowPending,
       onFollow: () => unawaited(_toggleFollow()),
       onMessage: () => unawaited(_openConversation()),
       followLabel: l10n.userProfileFollowButton,
@@ -1806,8 +1812,13 @@ class _UserProfileScreenState extends State<UserProfileScreen>
 
   Future<void> _toggleFollow() async {
     final profile = user;
-    if (profile == null || _isFollowMutationInFlight) return;
+    if (profile == null ||
+        _isFollowMutationInFlight ||
+        _profileController.isFollowPending) {
+      return;
+    }
 
+    final scope = AccountCacheScope.capture();
     final l10n = AppLocalizations.of(context)!;
     final authenticated = await const ContextualAuthGate().ensureAuthenticated(
       context,
@@ -1824,7 +1835,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
       targetLabel: profile.name,
       sourceScreen: 'desktop_user_profile',
     );
-    if (!authenticated || !mounted) return;
+    if (!authenticated || !mounted || !scope.isCurrent) return;
     final messenger = ScaffoldMessenger.of(context);
     final theme = Theme.of(context);
     final requestedIsFollowing = !profile.isFollowing;
@@ -1833,24 +1844,21 @@ class _UserProfileScreenState extends State<UserProfileScreen>
 
     UserFollowMutationResult mutation;
     try {
-      final accountId = user?.userId;
-      mutation = accountId != null
-          ? await UserService.setFollowStateByUserId(
-              accountId,
-              shouldFollow: requestedIsFollowing,
-            )
-          : await UserService.toggleFollowWithResult(
-              profile.id,
-              displayName: profile.name,
-              username: profile.username,
-              avatarUrl: profile.profileImageUrl,
-            );
+      mutation = await _profileController.toggleFollow() ??
+          (throw StateError('The profile is unavailable for following.'));
     } catch (e) {
+      if (!scope.isCurrent) {
+        if (mounted) setState(() => _isFollowMutationInFlight = false);
+        return;
+      }
       debugPrint('Failed to toggle follow: $e');
       if (!mounted) return;
 
       final confirmedState = await _reconcileUncertainFollow(profile);
-      if (!mounted) return;
+      if (!mounted || !scope.isCurrent) {
+        if (mounted) setState(() => _isFollowMutationInFlight = false);
+        return;
+      }
       if (confirmedState == requestedIsFollowing) {
         messenger.showKubusSnackBar(
           SnackBar(
@@ -1880,17 +1888,30 @@ class _UserProfileScreenState extends State<UserProfileScreen>
       return;
     }
 
-    if (!mounted) return;
+    if (!mounted || !scope.isCurrent) {
+      if (mounted) setState(() => _isFollowMutationInFlight = false);
+      return;
+    }
 
     if (mutation.pending) {
-      final pendingTarget =
+      if (mounted) {
+        setState(() => _isFollowMutationInFlight = false);
+      }
+      return;
+    }
+
+    if (mutation.isFollowing != requestedIsFollowing) {
+      final requestedTarget =
           mutation.requestedIsFollowing ?? requestedIsFollowing;
       final confirmedState = await _reconcileUncertainFollow(profile);
-      if (!mounted) return;
-      if (confirmedState == pendingTarget) {
+      if (!mounted || !scope.isCurrent) {
+        if (mounted) setState(() => _isFollowMutationInFlight = false);
+        return;
+      }
+      if (confirmedState == requestedTarget) {
         messenger.showKubusSnackBar(
           SnackBar(
-            content: Text(pendingTarget
+            content: Text(requestedTarget
                 ? l10n.userProfileNowFollowingToast(profile.name)
                 : l10n.userProfileUnfollowedToast(profile.name)),
             duration: const Duration(seconds: 2),
@@ -1911,21 +1932,14 @@ class _UserProfileScreenState extends State<UserProfileScreen>
       return;
     }
 
-    final currentUser = user ?? profile;
-
-    _profileController.patchUser((_) {
-      return currentUser.copyWith(
-        isFollowing: mutation.isFollowing,
-        followersCount: mutation.followersCount ?? currentUser.followersCount,
-        followingCount: mutation.followingCount ?? currentUser.followingCount,
-      );
-    });
-
     if (!mutation.hasCanonicalCounters) {
       await _refreshFollowStateFromServer();
     }
 
-    if (!mounted) return;
+    if (!mounted || !scope.isCurrent) {
+      if (mounted) setState(() => _isFollowMutationInFlight = false);
+      return;
+    }
 
     final effectiveFollowState = user?.isFollowing ?? mutation.isFollowing;
 
@@ -1943,7 +1957,10 @@ class _UserProfileScreenState extends State<UserProfileScreen>
     _triggerCommunityRefresh();
 
     await _loadUserStats(forceRefresh: true);
-    if (!mounted) return;
+    if (!mounted || !scope.isCurrent) {
+      if (mounted) setState(() => _isFollowMutationInFlight = false);
+      return;
+    }
 
     try {
       unawaited(
@@ -1966,15 +1983,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
   }
 
   Future<bool?> _reconcileUncertainFollow(User profile) async {
-    final state = profile.userId != null
-        ? await UserService.fetchAuthoritativeFollowStateByUserId(
-            profile.userId!)
-        : await UserService.fetchAuthoritativeFollowState(profile.id);
-    if (state != null) {
-      _profileController.patchUser((latest) => latest.copyWith(
-            isFollowing: state,
-          ));
-    }
+    final state = await _profileController.reconcileFollowState();
     if (profile.walletAddress != null) {
       await _loadUserStats(skipFollowersOverwrite: true, forceRefresh: true);
     }
@@ -2006,14 +2015,19 @@ class _UserProfileScreenState extends State<UserProfileScreen>
       ),
     );
     if (!authenticated || !mounted) return;
-    final chatProvider = Provider.of<ChatProvider>(context, listen: false);
     final messenger = ScaffoldMessenger.of(context);
     final chatAuth =
         Provider.of<ProfileProvider>(context, listen: false).isSignedIn;
 
     try {
-      final outcome = await chatProvider
-          .createConversationOutcome('', false, [messageTarget]);
+      final outcome = await ProfilePackageController.openConversation(
+        context: context,
+        targetId: messageTarget,
+        displayName: user!.name,
+        avatarUrl: user!.profileImageUrl,
+      );
+      if (!mounted) return;
+      if (outcome == null) return;
       if (outcome.recipientUnavailable) {
         if (mounted) {
           messenger.showKubusSnackBar(
@@ -2022,51 +2036,14 @@ class _UserProfileScreenState extends State<UserProfileScreen>
         }
         return;
       }
-      final conv = outcome.conversation;
-      if (conv != null) {
-        if (!mounted) return;
-        final preloaded = chatProvider.getPreloadedProfileMapsForConversation(
-          conv.id,
+      if (outcome.conversation == null) {
+        messenger.showKubusSnackBar(
+          SnackBar(
+            content: Text(chatAuth
+                ? l10n.userProfileConversationOpenFailedToast
+                : l10n.userProfileMessageLoginRequiredToast),
+          ),
         );
-        final rawMembers =
-            (preloaded['members'] as List<dynamic>?)?.cast<String>() ??
-                <String>[];
-        final members =
-            rawMembers.isNotEmpty ? rawMembers : <String>[messageTarget];
-        final avatars = Map<String, String?>.from(
-          (preloaded['avatars'] as Map<String, String?>?) ??
-              <String, String?>{},
-        );
-        if (!avatars.containsKey(members.first) ||
-            (avatars[members.first]?.isEmpty ?? true)) {
-          avatars[members.first] = user!.profileImageUrl;
-        }
-        final names = Map<String, String?>.from(
-          (preloaded['names'] as Map<String, String?>?) ?? <String, String?>{},
-        );
-        if (!names.containsKey(members.first) ||
-            (names[members.first]?.isEmpty ?? true)) {
-          names[members.first] = user!.name;
-        }
-        await ConversationNavigator.openConversationWithPreload(
-          context,
-          conv,
-          preloadedMembers: members,
-          preloadedAvatars: avatars,
-          preloadedDisplayNames: names,
-        );
-      } else {
-        if (mounted) {
-          messenger.showKubusSnackBar(
-            SnackBar(
-              content: Text(
-                chatAuth
-                    ? l10n.userProfileConversationOpenFailedToast
-                    : l10n.userProfileMessageLoginRequiredToast,
-              ),
-            ),
-          );
-        }
       }
     } catch (e) {
       debugPrint('DesktopUserProfileScreen: failed to open conversation: $e');
@@ -2265,8 +2242,9 @@ class _UserProfileScreenState extends State<UserProfileScreen>
   }
 
   String _formatCount(int count) {
-    if (count >= 1000000) return '${(count / 1000000).toStringAsFixed(1)}M';
-    if (count >= 1000) return '${(count / 1000).toStringAsFixed(1)}K';
-    return count.toString();
+    return formatCompactCount(
+      count,
+      locale: Localizations.localeOf(context).toLanguageTag(),
+    );
   }
 }

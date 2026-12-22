@@ -219,7 +219,7 @@ class _DesktopHomeSlotState extends State<DesktopHomeSlot> {
 class _DesktopShellEntry {
   _DesktopShellEntry(this.screen);
 
-  final Widget screen;
+  Widget screen;
 }
 
 class _DesktopShellState extends State<DesktopShell> {
@@ -392,6 +392,32 @@ class _DesktopShellState extends State<DesktopShell> {
   void _openNotificationsInShell() {
     if (_screenStack.lastOrNull?.screen is HomeUpdatesScreen) return;
     _pushScreenToStack(const HomeUpdatesScreen());
+  }
+
+  void _replaceScreenInStack(Widget screen) {
+    if (_screenStack.isEmpty) {
+      _pushScreenToStack(screen);
+      return;
+    }
+    if (_activeRoute == '/explore') {
+      _deactivateExploreTutorial(reason: 'desktop-shell-replace-screen');
+      if (_functionsPanel == DesktopFunctionsPanel.exploreNearby) {
+        _closeFunctionsPanel();
+      }
+    }
+    final shellEntry = _screenStack.last;
+    _backHandlers.remove(shellEntry);
+    PublicEntryNavigation.instance.recordShellRouteNavigation(
+      ShellRouteNavigation.forward,
+    );
+    setState(() {
+      shellEntry.screen = screen;
+      if (!_dispatchingInitialCanonicalEntry) {
+        _canonicalPublicEntryTarget = null;
+      }
+    });
+    _syncTelemetry();
+    _syncRefreshVisibility();
   }
 
   /// Pop a screen from the in-shell stack
@@ -872,6 +898,7 @@ class _DesktopShellState extends State<DesktopShell> {
         controller: _tutorialOverlayController,
         child: DesktopShellScope(
           pushScreen: _pushScreenToStack,
+          replaceScreen: _replaceScreenInStack,
           pushScreenReturningIdentity: (screen) {
             _pushScreenToStack(screen);
             return _screenStack.lastOrNull;

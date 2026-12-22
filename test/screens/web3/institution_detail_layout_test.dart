@@ -1,16 +1,21 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:art_kubus/screens/web3/institution/institution_detail_screen.dart';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/models/institution.dart';
+import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
+import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/widgets/avatar_widget.dart';
 import 'package:art_kubus/widgets/profile/profile_cover_field.dart';
 import 'package:art_kubus/widgets/profile/profile_identity_hero.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
 import 'package:http/http.dart' as http;
@@ -21,6 +26,7 @@ import 'package:url_launcher_platform_interface/link.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 import '../../support/product_surface_harness.dart';
+import '../../support/product_v5_qa_fixtures.dart';
 
 const _validAuthToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.'
     'eyJleHAiOjQ3MzM4NTYwMDAsIndhbGxldEFkZHJlc3MiOiJXYWxsZXRUZXN0MTExMTExMTExMTExMTExMTExMTExMTExMTExMSJ9.'
@@ -50,6 +56,7 @@ Map<String, Object?> _payload({
   int activeEvents = 0,
   int artworkViews = 0,
   int totalVisitors = 0,
+  Map<String, Object?>? verifiedAccountProfile,
 }) {
   return {
     'id': 'inst-layout',
@@ -85,6 +92,8 @@ Map<String, Object?> _payload({
       'revenueGrowth': 0,
     },
     'isVerified': false,
+    if (verifiedAccountProfile != null)
+      'verifiedAccountProfile': verifiedAccountProfile,
     'createdAt': '2026-07-01T10:00:00.000Z',
   };
 }
@@ -101,28 +110,31 @@ const _osmDataSource = <String, Object?>{
   'fields': ['name', 'coordinates'],
 };
 
-void _serve(Map<String, Object?> institution, {List<Uri>? requestedUrls}) {
+void _serve(
+  Map<String, Object?> institution, {
+  List<Uri>? requestedUrls,
+  http.Client? client,
+}) {
   _requestedPaths.clear();
-  BackendApiService().setHttpClient(
-    MockClient((request) async {
-      _requestedPaths.add(request.url.path);
-      requestedUrls?.add(request.url);
-      final data = request.url.path == '/api/institutions'
-          ? {
-              'success': true,
-              'institutions': [institution],
-            }
-          : {
-              'success': true,
-              'data': {'events': <Object>[]},
-            };
-      return http.Response(
-        jsonEncode(data),
-        200,
-        headers: const {'content-type': 'application/json'},
-      );
-    }),
-  );
+  BackendApiService().setHttpClient(client ??
+      MockClient((request) async {
+        _requestedPaths.add(request.url.path);
+        requestedUrls?.add(request.url);
+        final data = request.url.path == '/api/institutions'
+            ? {
+                'success': true,
+                'institutions': [institution],
+              }
+            : {
+                'success': true,
+                'data': {'events': <Object>[]},
+              };
+        return http.Response(
+          jsonEncode(data),
+          200,
+          headers: const {'content-type': 'application/json'},
+        );
+      }));
 }
 
 Future<List<String>> _pump(
@@ -132,13 +144,16 @@ Future<List<String>> _pump(
   Locale locale = const Locale('en'),
   List<Uri>? requestedUrls,
   SavedItemsProvider? savedItems,
+  http.Client? client,
+  UserProfile? signedInProfile,
 }) async {
-  _serve(institution, requestedUrls: requestedUrls);
+  _serve(institution, requestedUrls: requestedUrls, client: client);
   final prior = FlutterError.onError;
   final errors = await pumpProductSurface(
     tester,
     size: size,
     locale: locale,
+    signedInProfile: signedInProfile,
     extraProviders: savedItems == null
         ? const []
         : [ChangeNotifierProvider<SavedItemsProvider>.value(value: savedItems)],
@@ -153,6 +168,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
+    AccountCacheStore.discardQueueForTesting();
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
     SharedPreferences.setMockInitialValues(<String, Object>{});
     BackendApiService().setAuthTokenForTesting(_validAuthToken);
   });
@@ -664,6 +681,154 @@ void main() {
       find.text('Prenesi podatke, izpeljane iz OpenStreetMap (ODbL)'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('late account follow status cannot undo a confirmed follow', (
+    tester,
+  ) async {
+    const accountId = '33333333-1234-4123-8123-333333333333';
+    final statusReadStarted = Completer<void>();
+    final releaseStatusRead = Completer<void>();
+    final client = MockClient((request) async {
+      final path = request.url.path;
+      if (path == '/api/institutions') {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'institutions': [
+              _payload(
+                verifiedAccountProfile: const {
+                  'profileId': accountId,
+                  'userId': accountId,
+                  'displayName': 'Linked artist',
+                  'allowMessages': false,
+                },
+              ),
+            ],
+          }),
+          200,
+          headers: const {'content-type': 'application/json; charset=utf-8'},
+        );
+      }
+      if (path == '/api/community/follow/account/$accountId/status') {
+        // Only the read started before the tap is stale. The follow response
+        // lacks counters, so the subsequent read confirms the new state.
+        if (statusReadStarted.isCompleted) {
+          return http.Response('{"success":true,"isFollowing":true}', 200);
+        }
+        statusReadStarted.complete();
+        await releaseStatusRead.future;
+        return http.Response('{"success":true,"isFollowing":false}', 200);
+      }
+      if (request.method == 'POST' &&
+          path == '/api/community/follow/account/$accountId') {
+        return http.Response(
+          '{"success":true,"isFollowing":true,"changed":true}',
+          200,
+        );
+      }
+      return http.Response('{"success":true,"data":[]}', 200);
+    });
+    addTearDown(() {
+      if (!releaseStatusRead.isCompleted) releaseStatusRead.complete();
+      client.close();
+    });
+
+    final errors = await _pump(
+      tester,
+      institution: _payload(
+        verifiedAccountProfile: const {
+          'profileId': accountId,
+          'userId': accountId,
+          'displayName': 'Linked artist',
+          'allowMessages': false,
+        },
+      ),
+      client: client,
+      signedInProfile: qaOwner(),
+    );
+    expect(errors, isEmpty);
+    await statusReadStarted.future;
+
+    final follow = find.text('Follow');
+    expect(follow, findsOneWidget);
+    await tester.ensureVisible(follow);
+    await tester.tap(follow);
+    await tester.pumpAndSettle();
+    expect(find.text('Following'), findsOneWidget);
+
+    releaseStatusRead.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Following'), findsOneWidget);
+    expect(find.text('Follow'), findsNothing);
+  });
+
+  testWidgets('institution follow state reloads after a direct account switch',
+      (tester) async {
+    const accountId = '33333333-1234-4123-8123-333333333333';
+    final initialReadStarted = Completer<void>();
+    final switchedReadStarted = Completer<void>();
+    var statusReads = 0;
+    final client = MockClient((request) async {
+      final path = request.url.path;
+      if (path == '/api/institutions') {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'institutions': [
+              _payload(
+                verifiedAccountProfile: const {
+                  'profileId': accountId,
+                  'userId': accountId,
+                  'displayName': 'Linked artist',
+                  'allowMessages': false,
+                },
+              ),
+            ],
+          }),
+          200,
+          headers: const {'content-type': 'application/json; charset=utf-8'},
+        );
+      }
+      if (path == '/api/community/follow/account/$accountId/status') {
+        statusReads++;
+        if (statusReads == 1) {
+          initialReadStarted.complete();
+          return http.Response('{"success":true,"isFollowing":false}', 200);
+        }
+        if (!switchedReadStarted.isCompleted) {
+          switchedReadStarted.complete();
+        }
+        return http.Response('{"success":true,"isFollowing":true}', 200);
+      }
+      return http.Response('{"success":true,"data":[]}', 200);
+    });
+    addTearDown(client.close);
+
+    final errors = await _pump(
+      tester,
+      institution: _payload(
+        verifiedAccountProfile: const {
+          'profileId': accountId,
+          'userId': accountId,
+          'displayName': 'Linked artist',
+          'allowMessages': false,
+        },
+      ),
+      client: client,
+      signedInProfile: qaOwner(),
+    );
+    expect(errors, isEmpty);
+    await initialReadStarted.future;
+    await tester.pumpAndSettle();
+    expect(find.text('Follow'), findsOneWidget);
+
+    AccountIdentity.setAccountKey('account-b');
+    await AccountIdentity.notifyChanged();
+    await switchedReadStarted.future;
+    await tester.pumpAndSettle();
+    expect(find.text('Following'), findsOneWidget);
+    expect(find.text('Follow'), findsNothing);
   });
 
   testWidgets('no credit appears when no shown fact came from OpenStreetMap', (

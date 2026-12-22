@@ -2,12 +2,15 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:art_kubus/screens/desktop/community/desktop_community_screen.dart';
+import 'package:art_kubus/screens/desktop/community/desktop_user_profile_screen.dart'
+    as desktop_profile;
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/community_hub_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/public_action_outbox_service.dart';
 import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,6 +20,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/account_session_fixture.dart';
+import '../../support/follow_queue_signer.dart';
 import '../../support/forced_sign_out_fixture.dart';
 import '../../support/product_surface_harness.dart';
 import '../../support/product_v5_qa_fixtures.dart';
@@ -79,7 +83,7 @@ void main() {
                       'id': linkedVenue,
                       'title': 'Test Museum',
                       'avatarUrl': '/uploads/test-manager-upload.png',
-                      'profileId': linkedUser
+                      'profileTargetId': linkedUser
                     },
                   ],
                 },
@@ -89,7 +93,15 @@ void main() {
                     {
                       'entityType': 'profile',
                       'id': artist,
+                      'profileTargetId': artist,
                       'title': 'Test Artist'
+                    },
+                    {
+                      'entityType': 'profile',
+                      'id': 'maja_sculptor',
+                      'profileTargetId': 'maja_sculptor',
+                      'username': 'maja_sculptor',
+                      'title': 'Handle Artist'
                     },
                   ],
                 },
@@ -121,7 +133,15 @@ void main() {
     expect(find.text('Test Museum'), findsOneWidget);
     expect(requests, isNot(contains('/api/profiles/$venue')));
     expect(requests, isNot(contains('/api/profiles/$linkedUser')));
-    expect(requests, contains('/api/profiles/$artist'));
+    expect(requests, isNot(contains('/api/profiles/$artist')),
+        reason: 'a profile account UUID is not sent to wallet profile lookup');
+    final artistAvatar =
+        avatars().singleWhere((a) => a.displayName == 'Test Artist');
+    final handleAvatar =
+        avatars().singleWhere((a) => a.displayName == 'Handle Artist');
+    expect(artistAvatar.wallet, isEmpty,
+        reason: 'a profile account UUID is not a wallet');
+    expect(handleAvatar.wallet, isEmpty, reason: 'a username is not a wallet');
     for (final id in [venue, linkedVenue]) {
       final portrait = avatars().singleWhere((a) => a.subjectId == id);
       expect(portrait.isInstitution, isTrue);
@@ -132,8 +152,74 @@ void main() {
       expect(portrait.resolveCachedRoles, isFalse);
       expect(portrait.enableProfileNavigation, isFalse);
     }
-    expect(avatars().singleWhere((a) => a.wallet == artist).fetchMissingAvatar,
-        isTrue);
+    expect(artistAvatar.fetchMissingAvatar, isFalse);
+
+    await tester.tap(find.text('Test Museum'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byType(desktop_profile.UserProfileScreen), findsOneWidget,
+        reason: 'an explicit linked account UUID opens its account profile');
+    expect(
+      tester
+          .widget<desktop_profile.UserProfileScreen>(
+            find.byType(desktop_profile.UserProfileScreen),
+          )
+          .userId,
+      linkedUser,
+    );
+  });
+
+  testWidgets(
+      'a visible wallet-only artist uses its valid profile id as wallet',
+      (tester) async {
+    const walletOnly = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM';
+    final suggestions = Completer<Future<void>>();
+    final client = MockClient((request) async {
+      if (request.url.path == '/api/public/home-rails') {
+        return http.Response(
+          jsonEncode({
+            'rails': [
+              {
+                'entityType': 'profile',
+                'items': [
+                  {
+                    'entityType': 'profile',
+                    'id': walletOnly,
+                    'profileTargetId': walletOnly,
+                    'title': 'Wallet-only Artist',
+                  },
+                ],
+              },
+            ],
+          }),
+          200,
+        );
+      }
+      return http.Response('{"data":[]}', 404);
+    });
+    final api = BackendApiService()..setHttpClient(client);
+    addTearDown(() {
+      api.setHttpClient(http.Client());
+      client.close();
+    });
+
+    await pumpProductSurface(
+      tester,
+      child: DesktopCommunityScreen(onSuggestionsLoadForTesting: (request) {
+        if (!suggestions.isCompleted) suggestions.complete(request);
+      }),
+      size: const Size(1440, 1000),
+      settle: Duration.zero,
+    );
+    final loaded = await suggestions.future;
+    await tester.runAsync(() => loaded);
+    await tester.pumpAndSettle();
+
+    final walletAvatar =
+        avatars().singleWhere((a) => a.displayName == 'Wallet-only Artist');
+    expect(walletAvatar.wallet, walletOnly,
+        reason: 'a profile-only id is used when it validates as a wallet');
+    expect(walletAvatar.subjectId, walletOnly);
   });
 
   testWidgets('with a live session the composer prompt shows the account',
@@ -386,4 +472,137 @@ void main() {
     await tester.pump(const Duration(milliseconds: 800));
     await tester.pumpAndSettle();
   });
+
+  for (final readable in <bool>[true, false]) {
+    testWidgets(
+        'a follow sent while its queue is read does not stay waiting '
+        '(status readable: $readable)', (tester) async {
+      final owner = qaOwner(isArtist: true);
+      const suggestedWallet = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM';
+      final queueKey = 'public_action_outbox_v1_${owner.walletAddress}';
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'wallet_address': owner.walletAddress,
+      });
+      final preferences = await SharedPreferences.getInstance();
+      AccountSessionFixture.start(
+        accountId: owner.userId ?? owner.id,
+        wallet: owner.walletAddress,
+      );
+      addTearDown(AccountSessionFixture.end);
+      bindFollowQueueSigner(owner.walletAddress);
+      final profile = ProfileProvider()..setCurrentUser(owner);
+      addTearDown(profile.dispose);
+      final suggestionsRequest = Completer<Future<void>>();
+      var drainAfter = 0;
+      final mock = MockClient((request) async {
+        final path = request.url.path;
+        if (!readable && path.endsWith('/status')) {
+          return http.Response('{"success":false}', 500);
+        }
+        if (path.startsWith('/api/community/follow/')) {
+          return http.Response('{"success":true,"isFollowing":true}', 200);
+        }
+        if (path.startsWith('/api/community/following/')) {
+          return http.Response('{"data":[]}', 200);
+        }
+        if (path.contains('/profiles/artists/list')) {
+          return http.Response(
+            jsonEncode(<String, Object>{
+              'data': <Map<String, String>>[
+                <String, String>{
+                  'id': suggestedWallet,
+                  'walletAddress': suggestedWallet,
+                  'displayName': 'Suggested artist',
+                  'username': 'suggested_artist',
+                },
+              ],
+            }),
+            200,
+          );
+        }
+        return http.Response('{"data":[]}', 404);
+      });
+      final api = BackendApiService()..setHttpClient(mock);
+      addTearDown(() {
+        api.setHttpClient(http.Client());
+        mock.close();
+      });
+
+      // The queued follow is sent [remaining] turns after the press.
+      void drain(int remaining) {
+        if (remaining > 0) {
+          scheduleMicrotask(() => drain(remaining - 1));
+          return;
+        }
+        unawaited(preferences.remove(queueKey));
+        PublicActionOutboxService().notifyListeners();
+      }
+
+      final previousOnError = FlutterError.onError;
+      await pumpProductSurface(
+        tester,
+        child: DesktopCommunityScreen(
+          onSuggestionsLoadForTesting: (request) {
+            if (!suggestionsRequest.isCompleted) {
+              suggestionsRequest.complete(request);
+            }
+          },
+          onFollowActionForTesting: (_) => drain(drainAfter),
+        ),
+        size: const Size(1440, 1000),
+        profileProvider: profile,
+        settle: Duration.zero,
+      );
+      FlutterError.onError = previousOnError;
+      final suggestionsLoad = await suggestionsRequest.future;
+      await tester.runAsync(() => suggestionsLoad);
+      await tester.pumpAndSettle();
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(DesktopCommunityScreen)),
+      )!;
+      final button = find.byWidgetPredicate((widget) {
+        final label = widget is TextButton ? widget.child : null;
+        return label is Text &&
+            (label.data == l10n.desktopCommunityFollowButton ||
+                label.data == l10n.desktopCommunityFollowingButton);
+      });
+      expect(button, findsOneWidget);
+
+      for (; drainAfter < 6; drainAfter += 1) {
+        await preferences.setStringList(queueKey, <String>[
+          jsonEncode(<String, Object?>{
+            'clientActionId': 'fake-suggested-follow',
+            'walletAddress': owner.walletAddress,
+            'actionType': 'follow',
+            'entityType': 'profile',
+            'entityId': suggestedWallet,
+            'createdAt': '2026-12-20T10:00:00.000Z',
+            'payload': <String, Object?>{},
+            'signature': 'fake-signature',
+            'publicKey': owner.walletAddress,
+          }),
+        ]);
+        // Real time, so the press, the queue read and the drain share one queue
+        // of turns and every order of them is reached.
+        await tester.runAsync(() async {
+          tester.widget<TextButton>(button).onPressed!();
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+        });
+        for (var i = 0; i < 6; i += 1) {
+          await tester.pump();
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 5)),
+          );
+        }
+        await tester.pump();
+        expect(
+          tester.widget<TextButton>(button).onPressed,
+          isNotNull,
+          reason: 'the queue was sent $drainAfter turns after the press',
+        );
+      }
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+    });
+  }
 }

@@ -1,5 +1,10 @@
+import 'package:art_kubus/models/event.dart';
+import 'package:art_kubus/models/exhibition.dart';
 import 'package:art_kubus/models/user.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/providers/events_provider.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
+import 'package:art_kubus/screens/events/event_detail_screen.dart';
 import 'package:art_kubus/widgets/artist_badge.dart';
 import 'package:art_kubus/widgets/avatar_widget.dart';
 import 'package:art_kubus/widgets/detail/profile_identity_block.dart';
@@ -8,6 +13,8 @@ import 'package:art_kubus/widgets/detail/profile_utility_actions.dart';
 import 'package:art_kubus/widgets/institution_badge.dart';
 import 'package:art_kubus/widgets/profile/profile_owner_identity.dart';
 import 'package:art_kubus/widgets/profile/profile_identity_hero.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
+import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -21,6 +28,61 @@ import '../support/profile_screen_harness.dart';
 /// screens' supported constructor seams.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+      'mobile public profile opens an event and Back returns to profile',
+      (tester) async {
+    const eventTitle = 'Shell event from profile';
+    final observer = _CapturingNavigatorObserver();
+    final events = _ProfileNavigationEventsProvider();
+    await pumpProfileSurface(
+      tester,
+      surface: ProfileSurface.mobilePublic,
+      user: ProfileFixtures.user(isArtist: true),
+      eventsProvider: events,
+      artistEvents: const <Map<String, dynamic>>[
+        <String, dynamic>{'id': 'profile-event', 'title': eventTitle},
+      ],
+      navigatorObservers: <NavigatorObserver>[observer],
+    );
+    final initialPushCount = observer.pushCount;
+
+    await tester.ensureVisible(find.text(eventTitle));
+    await tester.tap(find.text(eventTitle));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(observer.pushCount, greaterThan(initialPushCount),
+        reason: 'the event opens through the phone Navigator host');
+    expect(find.byType(EventDetailScreen), findsOneWidget);
+    expect(find.byType(KubusPhoneIsland), findsOneWidget);
+    expect(find.byKey(const Key('page_back')), findsOneWidget);
+
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(DesktopSubScreen), findsOneWidget);
+    expect(find.byType(KubusPhoneIsland), findsNothing);
+    expect(find.byType(KubusBackSquare), findsOneWidget);
+    expect(find.byKey(const Key('page_back')), findsOneWidget);
+
+    tester.view.physicalSize = const Size(390, 900);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(DesktopSubScreen), findsNothing);
+    expect(find.byType(KubusPhoneIsland), findsOneWidget);
+    expect(find.byKey(const Key('page_back')), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(EventDetailScreen), findsNothing);
+    expect(find.text(eventTitle), findsOneWidget,
+        reason: 'phone Back returns to the profile event list');
+  });
 
   const mobileWidths = <double>[320, 360, 390, 393, 412, 430];
   const desktopWidths = <double>[768, 1024, 1200, 1440];
@@ -517,10 +579,50 @@ void main() {
   });
 }
 
+class _CapturingNavigatorObserver extends NavigatorObserver {
+  int pushCount = 0;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    pushCount += 1;
+    super.didPush(route, previousRoute);
+  }
+}
+
+class _ProfileNavigationEventsProvider extends EventsProvider {
+  @override
+  Future<KubusEvent?> fetchEvent(String id, {bool force = false}) async =>
+      KubusEvent(
+        id: id,
+        title: 'Shell event from profile',
+        status: 'published',
+      );
+
+  @override
+  Future<EventPoapStatus?> fetchEventPoap(
+    String eventId, {
+    bool force = false,
+  }) async =>
+      null;
+
+  @override
+  Future<List<Exhibition>> loadEventExhibitions(
+    String eventId, {
+    bool refresh = true,
+    int limit = 50,
+    int offset = 0,
+  }) async =>
+      const <Exhibition>[];
+
+  @override
+  Future<void> recordEventView(String id, {String? source}) async {}
+}
+
 Size _defaultSizeFor(ProfileSurface surface) {
   switch (surface) {
     case ProfileSurface.mobilePublic:
     case ProfileSurface.mobileOwner:
+    case ProfileSurface.mobilePublicInShellStack:
       return const Size(390, 900);
     case ProfileSurface.desktopPublic:
     case ProfileSurface.desktopOwner:

@@ -19,6 +19,7 @@ import '../../utils/home/home_quick_action_models.dart';
 import '../../utils/institution_navigation.dart';
 import '../../utils/user_profile_navigation.dart';
 import '../../utils/profile_identity_navigation.dart';
+import '../../utils/profile_handle.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'desktop_shell.dart';
 import '../activity/advanced_analytics_screen.dart';
@@ -656,7 +657,7 @@ ProfileIdentityData desktopArtistIdentity(Map<String, dynamic> profile,
     userId: id,
     walletSeed: '',
     username: username,
-    handle: username?.isNotEmpty == true ? '@$username' : null,
+    handle: ProfileHandle.normalize(username),
     avatarUrl: avatar.isEmpty || AvatarMedia.generated(profile) ? null : avatar,
     isArtist: true,
     isVerified: profile['isVerified'] == true,

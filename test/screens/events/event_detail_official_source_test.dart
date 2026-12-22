@@ -1295,7 +1295,7 @@ void main() {
     expect(find.byType(AppBar), findsNothing);
     final detail = tester.element(find.byType(EventDetailScreen));
     final material = MaterialLocalizations.of(detail);
-    final date = material.formatMediumDate(DateTime(2026, 12, 18));
+    const date = 'Dec 18, 2026';
     final time = material.formatTimeOfDay(
       const TimeOfDay(hour: 0, minute: 30),
       alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(detail),
@@ -1348,7 +1348,8 @@ void main() {
       expect(find.text(_credit), findsNothing);
       expect(find.text('ODbL-1.0'), findsNothing);
       if (metadata.isNotEmpty) {
-        expect(find.text('2026-12-17'), findsOneWidget);
+        expect(find.text('Dec 17, 2026'), findsOneWidget);
+        expect(find.textContaining('Dec 17, 2026 ·'), findsNothing);
         expect(find.textContaining('2026-12-17 ·'), findsNothing);
       }
       expect(event.endsAt, isNull);

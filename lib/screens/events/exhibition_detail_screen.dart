@@ -64,7 +64,6 @@ import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../widgets/promotion/promotion_builder_sheet.dart';
 import '../../widgets/common/subject_options_sheet.dart';
 import '../../widgets/public_entity_takeover_ready.dart';
-import 'event_detail_screen.dart';
 import '../../services/telemetry/telemetry_service.dart';
 import '../../providers/activation_prompt_provider.dart';
 
@@ -256,16 +255,15 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
   }
 
   void _openInvites() {
-    final shellScope = DesktopShellScope.of(context);
-    if (shellScope != null) {
-      shellScope.pushScreen(DesktopSubScreen(
-        title: AppLocalizations.of(context)!.exhibitionDetailInvitesTooltip,
-        child: const InvitesInboxScreen(embedded: true),
-      ));
-      return;
-    }
-    Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => const InvitesInboxScreen()));
+    final l10n = AppLocalizations.of(context)!;
+    unawaited(
+      openInShell(
+        context,
+        page: const InvitesInboxScreen(embedded: true),
+        phonePage: const InvitesInboxScreen(),
+        title: l10n.exhibitionDetailInvitesTooltip,
+      ),
+    );
   }
 
   Future<void> _togglePublish(Exhibition exhibition, bool publish) async {
@@ -668,20 +666,11 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
   }
 
   void _openEvent(KubusEvent event) {
-    final shellScope = DesktopShellScope.of(context);
-    if (shellScope != null) {
-      shellScope.pushScreen(
-        DesktopSubScreen(
-          title: event.title,
-          child: EventDetailScreen(eventId: event.id, initialEvent: event),
-        ),
-      );
-      return;
-    }
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) =>
-            EventDetailScreen(eventId: event.id, initialEvent: event),
+    unawaited(
+      CreatorShellNavigation.openEventDetailWorkspace(
+        context,
+        eventId: event.id,
+        initialEvent: event,
       ),
     );
   }
@@ -942,6 +931,8 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
     final isDesktopCanonicalPublicEntry =
         DesktopShellScope.of(context)?.isCanonicalPublicEntry ?? false;
     final hosted = DesktopPagePresentation.maybeOf(context) != null;
+    final standalone =
+        !widget.embedded && !hosted && !isDesktopCanonicalPublicEntry;
     final provider = context.watch<ExhibitionsProvider>();
     final savedItems = context.watch<SavedItemsProvider>();
     final isSignedIn = context.watch<ProfileProvider>().isSignedIn;
@@ -961,22 +952,37 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
     if (_unavailableReason != null &&
         exactExhibition == null &&
         !widget.embedded) {
+      final unavailable = UnavailableEntityScaffold(
+        entityLabel: l10n.commonExhibition,
+        reason: _unavailableReason!,
+        canonicalPublicEntry: isCanonicalPublicEntry,
+        showAppBar: !(standalone && !isCanonicalPublicEntry) &&
+            !hosted &&
+            !isDesktopCanonicalPublicEntry,
+        onRetry: () {
+          setState(() => _unavailableReason = null);
+          unawaited(_load());
+        },
+      );
+      final unavailablePage = standalone && !isCanonicalPublicEntry
+          ? KubusPage(
+              title: l10n.commonExhibition,
+              place: KubusPlace.map,
+              slivers: [
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: unavailable,
+                ),
+              ],
+            )
+          : unavailable;
       return PublicEntityTakeoverOutcome(
         type: ShareEntityType.exhibition,
         entityId: widget.exhibitionId,
         outcome: _unavailableReason == UnavailableEntityReason.notFound
             ? PublicEntityOutcome.notFound
             : PublicEntityOutcome.failed,
-        child: UnavailableEntityScaffold(
-          entityLabel: l10n.commonExhibition,
-          reason: _unavailableReason!,
-          canonicalPublicEntry: isCanonicalPublicEntry,
-          showAppBar: !hosted && !isDesktopCanonicalPublicEntry,
-          onRetry: () {
-            setState(() => _unavailableReason = null);
-            unawaited(_load());
-          },
-        ),
+        child: unavailablePage,
       );
     }
     final ex = exactExhibition ??
@@ -986,8 +992,6 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
 
     final canManage = ex.canManage;
     final actions = _exhibitionActions(ex);
-    final standalone =
-        !widget.embedded && !hosted && !isDesktopCanonicalPublicEntry;
     final appBar = standalone && isCanonicalPublicEntry
         ? AppBar(
             backgroundColor: colors.ground,

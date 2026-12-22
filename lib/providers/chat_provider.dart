@@ -539,6 +539,8 @@ class ChatProvider extends ChangeNotifier {
   // cleared). Async loaders capture it before awaiting and drop their results
   // when it changed, so a late response for account A never lands in B's state.
   int _sessionGeneration = 0;
+  int get sessionGeneration => _sessionGeneration;
+  int _openConversationEpoch = 0;
 
   // Conversation ids that belonged to a session that has been left. Socket
   // events for these are dropped unless the current session lists them too.
@@ -1112,6 +1114,7 @@ class ChatProvider extends ChangeNotifier {
   @visibleForTesting
   void setOpenConversationForTesting(String? conversationId) {
     final normalized = (conversationId ?? '').trim();
+    _openConversationEpoch += 1;
     _openConversationId = normalized.isEmpty ? null : normalized;
     _openConversationStartedAt = normalized.isEmpty ? null : DateTime.now();
   }
@@ -2371,6 +2374,7 @@ class ChatProvider extends ChangeNotifier {
   Future<List<ChatMessage>> loadMessages(String conversationId) async {
     // Messages fetched under a previous session/account are never cached.
     final generation = _sessionGeneration;
+    final openEpoch = _openConversationEpoch;
     // Ensure the backend auth token is loaded before calling API to prevent 401s
     try {
       await _api.ensureAuthLoaded(walletAddress: _currentWallet);
@@ -2425,7 +2429,8 @@ class ChatProvider extends ChangeNotifier {
       // If this conversation is currently open, mark it read after loading messages
       if (generation != _sessionGeneration) return const <ChatMessage>[];
       if (_openConversationId != null &&
-          _openConversationId == conversationId) {
+          _openConversationId == conversationId &&
+          openEpoch == _openConversationEpoch) {
         try {
           await markRead(conversationId, sessionGeneration: generation);
         } catch (_) {}
@@ -2574,11 +2579,16 @@ class ChatProvider extends ChangeNotifier {
   ) async =>
       (await createConversationOutcome(title, isGroup, members)).conversation;
 
+  /// Starts or finds a conversation for [members].
+  ///
+  /// Callers that are still deciding whether a conversation screen can be
+  /// shown may defer opening it. The default keeps existing callers' behavior.
   Future<ConversationCreateOutcome> createConversationOutcome(
     String title,
     bool isGroup,
-    List<String> members,
-  ) async {
+    List<String> members, {
+    bool openConversationOnCreate = true,
+  }) async {
     // Every state write and socket call below is fenced: when the session
     // changes while a request is in flight, the result is not adopted.
     final generation = _sessionGeneration;
@@ -2749,10 +2759,12 @@ class ChatProvider extends ChangeNotifier {
         );
       }
       if (generation != _sessionGeneration) return _noConversation;
-      // Optionally open conversation automatically
-      try {
-        await openConversation(conv.id);
-      } catch (_) {}
+      if (openConversationOnCreate) {
+        try {
+          await openConversation(conv.id);
+        } catch (_) {}
+        if (generation != _sessionGeneration) return _noConversation;
+      }
       return _created(conv);
     }
 
@@ -3142,6 +3154,7 @@ class ChatProvider extends ChangeNotifier {
         _messageCacheTouchMs.remove(conversationId);
         _membersCacheTouchMs.remove(conversationId);
         if (_openConversationId == conversationId) {
+          _openConversationEpoch += 1;
           _openConversationId = null;
         }
         _safeNotifyListeners(force: true);
@@ -3176,11 +3189,19 @@ class ChatProvider extends ChangeNotifier {
 
   Future<void> markRead(String conversationId, {int? sessionGeneration}) async {
     final generation = sessionGeneration ?? _sessionGeneration;
-    // Never send a read for a previous account's conversation under the
-    // current token; drop the local write if the session changed mid-flight.
-    if (generation != _sessionGeneration) return;
+    final openEpoch = _openConversationEpoch;
+    // Read state belongs to the currently visible conversation lifecycle. A
+    // delayed load after Back, a reopen, or an account reset cannot mark it.
+    if (generation != _sessionGeneration ||
+        _openConversationId != conversationId) {
+      return;
+    }
     await _api.markConversationRead(conversationId);
-    if (generation != _sessionGeneration) return;
+    if (generation != _sessionGeneration ||
+        openEpoch != _openConversationEpoch ||
+        _openConversationId != conversationId) {
+      return;
+    }
     _unreadCounts[conversationId] = 0;
     _safeNotifyListeners(force: true);
   }
@@ -3216,14 +3237,18 @@ class ChatProvider extends ChangeNotifier {
   /// Mark an individual message as read by the current user
   Future<void> markMessageRead(String conversationId, String messageId) async {
     final generation = _sessionGeneration;
+    final openEpoch = _openConversationEpoch;
     try {
       final resp = await _api.markMessageRead(conversationId, messageId);
       debugPrint(
         'ChatProvider.markMessageRead: api response for conv=$conversationId msg=$messageId -> $resp',
       );
-      // The session changed while the request was in flight: no fallback read
-      // and no local writes into the new session.
-      if (generation != _sessionGeneration) return;
+      // The session or conversation lifecycle changed while the request was
+      // in flight: no fallback read or unread writes from the old read.
+      if (generation != _sessionGeneration ||
+          openEpoch != _openConversationEpoch) {
+        return;
+      }
       // If server indicates not found or failure, try to mark the conversation read as a fallback
       if (resp['success'] != true &&
           (resp['status'] == 404 || resp['status'] == 400)) {

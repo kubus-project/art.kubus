@@ -11,6 +11,7 @@ import '../../utils/artwork_navigation.dart';
 import '../../utils/creator_shell_navigation.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../../utils/kubus_distance_format.dart';
 import '../../utils/media_url_resolver.dart';
 import '../common/kubus_cached_image.dart';
 import '../common/kubus_flat_link.dart';
@@ -309,10 +310,12 @@ class _ReasonLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final roles = KubusColorRoles.of(context);
-    final distance = item.distanceKm;
-    final text = distance != null && item.reason == ArtDiscoveryReason.nearby
-        ? '${_reasonLabel(l10n, item.reason)} · ${l10n.commonDistanceKmAway(distance < 10 ? distance.toStringAsFixed(1) : distance.round().toString())}'
-        : _reasonLabel(l10n, item.reason);
+    final reason = _reasonLabel(l10n, item.reason);
+    final distanceKm = item.distanceKm;
+    final distance = item.reason == ArtDiscoveryReason.nearby
+        ? formatOptionalDistanceKm(l10n, distanceKm, away: true)
+        : null;
+    final text = distance == null ? reason : '$reason · $distance';
     if (flat) {
       // Content type, no icon, no mono caption.
       // Its own node: the entry under it speaks for itself.

@@ -6,6 +6,7 @@ import '../../../models/artwork.dart';
 import '../../../models/event.dart';
 import '../../../models/exhibition.dart';
 import '../../../utils/artwork_media_resolver.dart';
+import '../../../utils/kubus_date_format.dart';
 import '../shared/map_marker_overlay_presentation.dart';
 
 /// Everything the generic marker-detail surface renders.
@@ -79,6 +80,7 @@ MarkerInfoDetail resolveMarkerInfoDetail({
 }) {
   final presentation = resolveMarkerOverlayPresentation(
     marker: marker,
+    locale: l10n.localeName,
     artwork: artwork,
     event: event,
     exhibition: exhibition,
@@ -98,11 +100,16 @@ MarkerInfoDetail resolveMarkerInfoDetail({
     marker.locationName,
   ]);
 
-  final dateRange = ArtMarker.formatMarkerDateRange(
-        event?.startsAt ?? exhibition?.startsAt,
-        event?.endsAt ?? exhibition?.endsAt,
+  final dateRange = KubusDateFormat.range(
+        (event?.startsAt ?? exhibition?.startsAt)?.toLocal(),
+        (event?.endsAt ?? exhibition?.endsAt)?.toLocal(),
+        locale: l10n.localeName,
       ) ??
-      marker.subjectDateRangeLabel;
+      KubusDateFormat.range(
+        marker.subjectStartsAt?.toLocal(),
+        marker.subjectEndsAt?.toLocal(),
+        locale: l10n.localeName,
+      );
 
   final category = _firstNonEmpty(<String?>[
     marker.subjectCategory,

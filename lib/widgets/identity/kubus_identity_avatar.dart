@@ -234,6 +234,8 @@ class KubusIdentityAvatar extends StatefulWidget {
   factory KubusIdentityAvatar.fromIdentity(
     ProfileIdentityData identity, {
     Key? key,
+    String? wallet,
+    String? subjectId,
     double radius = 20,
     bool allowFabricatedFallback = true,
     bool fetchMissingAvatar = true,
@@ -244,38 +246,43 @@ class KubusIdentityAvatar extends StatefulWidget {
     String? heroTag,
     double cornerRadiusFactor = AvatarWidget.defaultCornerRadiusFactor,
     bool speakInitials = true,
-  }) =>
-      KubusIdentityAvatar(
-        key: key,
-        wallet: identity.navigationIdentifier ??
-            identity.username ??
-            identity.walletSeed,
-        walletAliases: <String>[
-          if (identity.walletSeed.trim().isNotEmpty &&
-              identity.walletSeed.trim() !=
-                  (identity.navigationIdentifier ?? identity.username) &&
-              WalletUtils.looksLikeWallet(identity.walletSeed.trim()))
-            identity.walletSeed.trim(),
-        ],
-        avatarUrl: identity.avatarUrl,
-        displayName: identity.avatarInitialsSource,
-        radius: radius,
-        isArtist: identity.isArtist,
-        isInstitution: identity.isInstitution,
-        isVerified: identity.isVerified,
-        roleStatements: identity.statedRoles,
-        resolveCachedRoles: resolveCachedRoles,
-        allowFabricatedFallback: allowFabricatedFallback,
-        // A display-only avatar seed is not a profile identifier.
-        fetchMissingAvatar: fetchMissingAvatar && identity.canOpenProfile,
-        enableProfileNavigation:
-            enableProfileNavigation && identity.canOpenProfile,
-        showStatusIndicator: showStatusIndicator,
-        isOnline: isOnline,
-        heroTag: heroTag,
-        cornerRadiusFactor: cornerRadiusFactor,
-        speakInitials: speakInitials,
-      );
+  }) {
+    final avatarWallet = wallet ??
+        identity.navigationIdentifier ??
+        identity.username ??
+        identity.walletSeed;
+    return KubusIdentityAvatar(
+      key: key,
+      wallet: avatarWallet,
+      subjectId: subjectId,
+      walletAliases: <String>[
+        if (identity.walletSeed.trim().isNotEmpty &&
+            identity.walletSeed.trim() != avatarWallet &&
+            identity.walletSeed.trim() !=
+                (identity.navigationIdentifier ?? identity.username) &&
+            WalletUtils.looksLikeWallet(identity.walletSeed.trim()))
+          identity.walletSeed.trim(),
+      ],
+      avatarUrl: identity.avatarUrl,
+      displayName: identity.avatarInitialsSource,
+      radius: radius,
+      isArtist: identity.isArtist,
+      isInstitution: identity.isInstitution,
+      isVerified: identity.isVerified,
+      roleStatements: identity.statedRoles,
+      resolveCachedRoles: resolveCachedRoles,
+      allowFabricatedFallback: allowFabricatedFallback,
+      // A display-only avatar seed is not a profile identifier.
+      fetchMissingAvatar: fetchMissingAvatar && identity.canOpenProfile,
+      enableProfileNavigation:
+          enableProfileNavigation && identity.canOpenProfile,
+      showStatusIndicator: showStatusIndicator,
+      isOnline: isOnline,
+      heroTag: heroTag,
+      cornerRadiusFactor: cornerRadiusFactor,
+      speakInitials: speakInitials,
+    );
+  }
 
   final String wallet;
   final String? subjectId;

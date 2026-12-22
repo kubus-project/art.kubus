@@ -94,6 +94,7 @@ import '../../widgets/community/community_group_picker_content.dart';
 import '../../widgets/community/community_group_sections.dart';
 import '../../widgets/community/community_likes_sheet.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../../utils/kubus_distance_format.dart';
 import '../../utils/community_subject_navigation.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../utils/profile_identity_navigation.dart';

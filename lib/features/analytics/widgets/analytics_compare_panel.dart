@@ -62,7 +62,10 @@ class AnalyticsComparePanel extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      AnalyticsMetricRegistry.formatCompact(entry.value),
+                      AnalyticsMetricRegistry.formatCompact(
+                        entry.value,
+                        locale: l10n.localeName,
+                      ),
                       style: KubusTypography.inter(
                         fontSize: 12,
                         fontWeight: FontWeight.w800,

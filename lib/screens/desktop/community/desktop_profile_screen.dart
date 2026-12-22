@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:art_kubus/models/gallery_presentation.dart';
 import 'package:art_kubus/widgets/detail/gallery_presentation.dart';
 import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
@@ -10,6 +12,9 @@ import '../../../utils/profile_data_key.dart';
 import '../../../widgets/inline_loading.dart';
 import 'package:provider/provider.dart';
 import '../../../l10n/app_localizations.dart';
+import '../../../utils/kubus_count_format.dart';
+import '../../../utils/kubus_date_format.dart';
+import '../../../utils/profile_handle.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../providers/themeprovider.dart';
 import '../../../providers/web3provider.dart';
@@ -28,6 +33,7 @@ import '../../../services/account_identity.dart';
 import '../../../services/share/share_service.dart';
 import '../../../services/share/share_types.dart';
 import '../../../utils/artwork_navigation.dart';
+import '../../../utils/creator_shell_navigation.dart';
 import '../../../utils/app_color_utils.dart';
 import '../../../widgets/detail/profile_utility_actions.dart';
 import '../../../utils/profile_showcase_normalizer.dart';
@@ -59,7 +65,6 @@ import '../desktop_shell.dart';
 import '../../art/collection_detail_screen.dart';
 import '../../collab/invites_inbox_screen.dart';
 import '../../activity/view_history_screen.dart';
-import '../../events/event_detail_screen.dart';
 import '../../../config/config.dart';
 import '../../../utils/kubus_color_roles.dart';
 import '../../activity/advanced_analytics_screen.dart';
@@ -893,10 +898,16 @@ class _ProfileScreenState extends State<ProfileScreen>
               ProfileIdentityStatsSummary(
                 items: [
                   ProfileIdentityStat(
-                      value: profileProvider.formattedPostsCount,
+                      value: formatCompactCount(
+                        profileProvider.postsCount,
+                        locale: Localizations.localeOf(context).toLanguageTag(),
+                      ),
                       label: l10n.userProfilePostsStatLabel),
                   ProfileIdentityStat(
-                    value: profileProvider.formattedFollowersCount,
+                    value: formatCompactCount(
+                      profileProvider.followersCount,
+                      locale: Localizations.localeOf(context).toLanguageTag(),
+                    ),
                     label: l10n.userProfileFollowersStatLabel,
                     onTap: useDesktopBoard
                         ? () => ProfileScreenMethods.showFollowers(context,
@@ -904,7 +915,10 @@ class _ProfileScreenState extends State<ProfileScreen>
                         : null,
                   ),
                   ProfileIdentityStat(
-                    value: profileProvider.formattedFollowingCount,
+                    value: formatCompactCount(
+                      profileProvider.followingCount,
+                      locale: Localizations.localeOf(context).toLanguageTag(),
+                    ),
                     label: l10n.userProfileFollowingStatLabel,
                     onTap: useDesktopBoard
                         ? () => ProfileScreenMethods.showFollowing(context,
@@ -912,14 +926,18 @@ class _ProfileScreenState extends State<ProfileScreen>
                         : null,
                   ),
                   ProfileIdentityStat(
-                      value: profileProvider.formattedArtworksCount,
+                      value: formatCompactCount(
+                        profileProvider.artworksCount,
+                        locale: Localizations.localeOf(context).toLanguageTag(),
+                      ),
                       label: l10n.userProfileArtworksTitle),
                 ],
               ),
-              if (user?.username.isNotEmpty == true) ...[
+              if (ProfileHandle.normalize(user?.username)
+                  case final handle?) ...[
                 const SizedBox(height: KubusSpacing.xs),
                 Text(
-                  '@${user!.username}',
+                  handle,
                   style: KubusTextStyles.detailCaption.copyWith(
                     color: roles.foregroundMuted,
                   ),
@@ -1028,13 +1046,19 @@ class _ProfileScreenState extends State<ProfileScreen>
       children: [
         DesktopStatCard(
           label: l10n.userProfilePostsStatLabel,
-          value: profileProvider.formattedPostsCount,
+          value: formatCompactCount(
+            profileProvider.postsCount,
+            locale: Localizations.localeOf(context).toLanguageTag(),
+          ),
           icon: Icons.article_outlined,
           color: _profileStatAccentForIcon(Icons.article_outlined),
         ),
         DesktopStatCard(
           label: l10n.userProfileFollowersStatLabel,
-          value: profileProvider.formattedFollowersCount,
+          value: formatCompactCount(
+            profileProvider.followersCount,
+            locale: Localizations.localeOf(context).toLanguageTag(),
+          ),
           icon: Icons.people_outline,
           color: _profileStatAccentForIcon(Icons.people_outline),
           onTap: () => ProfileScreenMethods.showFollowers(context,
@@ -1042,7 +1066,10 @@ class _ProfileScreenState extends State<ProfileScreen>
         ),
         DesktopStatCard(
           label: l10n.userProfileFollowingStatLabel,
-          value: profileProvider.formattedFollowingCount,
+          value: formatCompactCount(
+            profileProvider.followingCount,
+            locale: Localizations.localeOf(context).toLanguageTag(),
+          ),
           icon: Icons.person_add_outlined,
           color: _profileStatAccentForIcon(Icons.person_add_outlined),
           onTap: () => ProfileScreenMethods.showFollowing(context,
@@ -1056,7 +1083,10 @@ class _ProfileScreenState extends State<ProfileScreen>
               ? l10n.commonNotAvailable
               : _walletlessAuthoredCount(wallet) != null
                   ? '${_walletlessAuthoredCount(wallet)}'
-                  : profileProvider.formattedArtworksCount,
+                  : formatCompactCount(
+                      profileProvider.artworksCount,
+                      locale: Localizations.localeOf(context).toLanguageTag(),
+                    ),
           icon: Icons.palette_outlined,
           color: _profileStatAccentForIcon(Icons.palette_outlined),
           onTap: authorKey == null
@@ -1735,8 +1765,12 @@ class _ProfileScreenState extends State<ProfileScreen>
       subtitle: _formatEventDate(card.startDate),
       meta: card.location ?? l10n.profileEventLocationTba,
       onTap: (card.id != null && card.id!.isNotEmpty)
-          ? () => _openDesktopShellAwareScreen(
-                EventDetailScreen(eventId: card.id!),
+          ? () => unawaited(
+                CreatorShellNavigation.openEventDetailWorkspace(
+                  context,
+                  eventId: card.id!,
+                  titleOverride: card.title,
+                ),
               )
           : null,
       width: isInstitution ? 280 : 240,
@@ -2251,37 +2285,27 @@ class _ProfileScreenState extends State<ProfileScreen>
   }
 
   String _formatStatCount(int count) {
-    if (count >= 1000000) return '${(count / 1000000).toStringAsFixed(1)}M';
-    if (count >= 1000) return '${(count / 1000).toStringAsFixed(1)}K';
-    return count.toString();
+    return formatCompactCount(
+      count,
+      locale: Localizations.localeOf(context).toLanguageTag(),
+    );
   }
 
   String _formatEventDate(dynamic dateValue) {
-    if (dateValue == null) return 'TBA';
+    final l10n = AppLocalizations.of(context)!;
+    if (dateValue == null) return l10n.commonTba;
     try {
-      DateTime date;
-      if (dateValue is DateTime) {
-        date = dateValue;
-      } else {
-        date = DateTime.parse(dateValue.toString());
-      }
-      final months = [
-        'Jan',
-        'Feb',
-        'Mar',
-        'Apr',
-        'May',
-        'Jun',
-        'Jul',
-        'Aug',
-        'Sep',
-        'Oct',
-        'Nov',
-        'Dec'
-      ];
-      return '${months[date.month - 1]} ${date.day}, ${date.year}';
+      final date = dateValue is DateTime
+          ? dateValue
+          : DateTime.parse(dateValue.toString());
+      return KubusDateFormat.range(
+            date,
+            date,
+            locale: Localizations.localeOf(context).toLanguageTag(),
+          ) ??
+          l10n.commonTba;
     } catch (_) {
-      return 'TBA';
+      return l10n.commonTba;
     }
   }
 

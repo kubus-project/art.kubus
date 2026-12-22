@@ -2,6 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, debugDefaultTargetPlatformOverride;
+import 'package:flutter/services.dart' show MethodCall, MethodChannel;
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -9,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:art_kubus/providers/chat_provider.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/push_notification_service.dart';
 import '../helpers/secure_storage_absent.dart';
 
 /// Serves chat endpoints from the test. Held requests are queued per endpoint
@@ -50,10 +55,12 @@ class _ChatHttp {
     if (path.startsWith('/api/messages/')) {
       if (path.endsWith('/messages') && method == 'POST') return 'send';
       if (path.endsWith('/messages')) return 'messages';
-      if (path.contains('/messages/') && path.endsWith('/read')) {
+      if (RegExp(r'^/api/messages/[^/]+/messages/[^/]+/read$').hasMatch(path)) {
         return 'messageRead';
       }
-      if (path.endsWith('/read')) return 'conversationRead';
+      if (RegExp(r'^/api/messages/[^/]+/read$').hasMatch(path)) {
+        return 'conversationRead';
+      }
     }
     return null;
   }
@@ -61,6 +68,16 @@ class _ChatHttp {
   /// Future that completes when the first request for [key] reaches the mock.
   Future<void> arrived(String key) {
     return _arrived.putIfAbsent(key, () => Completer<void>()).future;
+  }
+
+  Future<void> arrivedCount(String key, int count) async {
+    final deadline = DateTime.now().add(const Duration(seconds: 5));
+    while ((_held[key]?.length ?? 0) < count) {
+      if (DateTime.now().isAfter(deadline)) {
+        throw TimeoutException('Timed out waiting for $count $key requests');
+      }
+      await Future<void>.delayed(Duration.zero);
+    }
   }
 
   /// Answers the oldest held request for [key].
@@ -186,6 +203,87 @@ void main() {
     expect(provider.messages, isEmpty);
   });
 
+  test('a delayed open does not mark read after Back closes the conversation',
+      () async {
+    final http = _ChatHttp();
+    BackendApiService().setHttpClient(http.client());
+    BackendApiService().setAuthTokenForTesting('tokenA');
+    final provider = ChatProvider();
+    addTearDown(provider.dispose);
+    provider.setCurrentWalletForTesting('walletA');
+
+    final opening = provider.openConversation('convA');
+    await http.arrived('messages');
+    await provider.closeConversation('convA');
+    http.complete('messages', {'success': true, 'data': []});
+    await opening;
+
+    expect(
+      http.requests
+          .where((request) => request.endsWith('/api/messages/convA/read')),
+      isEmpty,
+      reason: 'a conversation closed during loading stays unread',
+    );
+  });
+
+  test('an old open cannot mark a reopened conversation read', () async {
+    final http = _ChatHttp();
+    BackendApiService().setHttpClient(http.client());
+    BackendApiService().setAuthTokenForTesting('tokenA');
+    final provider = ChatProvider();
+    addTearDown(provider.dispose);
+    provider.setCurrentWalletForTesting('walletA');
+
+    final firstOpen = provider.openConversation('convA');
+    await http.arrivedCount('messages', 1);
+    await provider.closeConversation('convA');
+    final reopened = provider.openConversation('convA');
+    await http.arrivedCount('messages', 2);
+
+    http.complete('messages', {'success': true, 'data': []});
+    await firstOpen;
+    expect(
+      http.requests
+          .where((request) => request.endsWith('/api/messages/convA/read')),
+      isEmpty,
+      reason: 'the first open belongs to the closed lifecycle',
+    );
+
+    http.complete('messages', {'success': true, 'data': []});
+    await reopened;
+    expect(
+      http.requests
+          .where((request) => request.endsWith('/api/messages/convA/read')),
+      hasLength(1),
+      reason: 'the current open lifecycle may mark its conversation read',
+    );
+  });
+
+  test('a delayed open cannot mark read after the chat session changes',
+      () async {
+    final http = _ChatHttp();
+    BackendApiService().setHttpClient(http.client());
+    BackendApiService().setAuthTokenForTesting('tokenA');
+    final provider = ChatProvider();
+    addTearDown(provider.dispose);
+    provider.setCurrentWalletForTesting('walletA');
+
+    final opening = provider.openConversation('convA');
+    await http.arrived('messages');
+    provider.resetSessionForTesting('walletChanged');
+    BackendApiService().setAuthTokenForTesting('tokenB');
+    provider.setCurrentWalletForTesting('walletB');
+    http.complete('messages', {'success': true, 'data': []});
+    await opening;
+
+    expect(
+      http.requests
+          .where((request) => request.endsWith('/api/messages/convA/read')),
+      isEmpty,
+      reason: 'the previous generation cannot read under the new account',
+    );
+  });
+
   test(
       'late listConversations response for account A is dropped after '
       'wallet change', () async {
@@ -240,9 +338,8 @@ void main() {
     expect(provider.messages, isEmpty);
   });
 
-  test(
-      'no conversation read fallback is sent for account A after wallet '
-      'change', () async {
+  test('late message read cannot mark the new account conversation read',
+      () async {
     final http = _ChatHttp();
     BackendApiService().setHttpClient(http.client());
     BackendApiService().setAuthTokenForTesting('tokenA');
@@ -253,22 +350,18 @@ void main() {
     final pending = provider.markMessageRead('convA', 'm1');
     await http.arrived('messageRead');
 
-    unawaited(provider.setCurrentWallet('walletB'));
-    await Future<void>.delayed(Duration.zero);
+    final accountAGeneration = provider.sessionGeneration;
+    provider.resetSessionForTesting('walletChanged');
+    BackendApiService().setAuthTokenForTesting('tokenB');
+    provider.setCurrentWalletForTesting('walletB');
+    expect(provider.sessionGeneration, greaterThan(accountAGeneration));
 
     // Server says the message is not found, which would normally fall back to
-    // marking the whole conversation read.
+    // marking the whole conversation read under the new account token.
     http.complete('messageRead', {'success': false}, status: 404);
     await pending;
 
-    expect(
-      http.requests.where((r) => r == 'POST /api/messages/convA/read'),
-      isEmpty,
-    );
-    expect(
-      http.requests.where((r) => r.endsWith('/api/messages/convA/read')),
-      isEmpty,
-    );
+    expect(http.requests, isNot(contains('PUT /api/messages/convA/read')));
   });
 
   test('wallet change clears per-account caches and conversations', () async {
@@ -613,6 +706,158 @@ void main() {
       http.requests.where((r) => r == 'POST /api/messages'),
       isEmpty,
     );
+  });
+
+  test(
+      'conversation created for account A is not returned after message load crosses sessions',
+      () async {
+    final http = _ChatHttp();
+    BackendApiService().setHttpClient(http.client());
+    BackendApiService().setAuthTokenForTesting('tokenA');
+
+    final provider = ChatProvider();
+    addTearDown(provider.dispose);
+    provider.setCurrentWalletForTesting('walletA');
+    final accountAGeneration = provider.sessionGeneration;
+
+    final pending = provider.createConversationOutcome(
+      'Chat',
+      false,
+      const <String>['walletB'],
+    );
+    await http.arrived('conversations').timeout(
+          const Duration(seconds: 5),
+          onTimeout: () =>
+              fail('conversation pre-check never reached the mock'),
+        );
+    http.complete('conversations', {'success': true, 'data': []});
+    await http.arrived('create').timeout(
+          const Duration(seconds: 5),
+          onTimeout: () => fail('conversation create never reached the mock'),
+        );
+    http.complete('create', {
+      'success': true,
+      'data': _conversation('convA'),
+    });
+    await http.arrived('messages').timeout(
+          const Duration(seconds: 5),
+          onTimeout: () => fail('message load never reached the mock'),
+        );
+
+    provider.resetSessionForTesting('walletChanged');
+    provider.setCurrentWalletForTesting('walletB');
+    expect(provider.currentWalletForTesting, 'walletB');
+    expect(provider.sessionGeneration, greaterThan(accountAGeneration));
+    http.complete('messages', {'success': true, 'data': []});
+
+    final outcome = await pending.timeout(
+      const Duration(seconds: 5),
+      onTimeout: () =>
+          fail('account A conversation remained pending after switch'),
+    );
+    expect(outcome.conversation, isNull);
+    expect(provider.conversations, isEmpty);
+    expect(provider.messages, isEmpty);
+    expect(
+      http.requests
+          .where((request) => request.endsWith('/api/messages/convA/read')),
+      isEmpty,
+      reason: 'account B must not mark account A conversation as read',
+    );
+  });
+
+  test(
+      'profile-created conversation stays unread until its visible screen opens',
+      () async {
+    AndroidFlutterLocalNotificationsPlugin.registerWith();
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    const channel = MethodChannel(
+      'dexterous.com/flutter/local_notifications',
+    );
+    final notificationCalls = <MethodCall>[];
+    final notificationShown = Completer<void>();
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      notificationCalls.add(call);
+      if (call.method == 'show' && !notificationShown.isCompleted) {
+        notificationShown.complete();
+      }
+      return null;
+    });
+    final notifications = PushNotificationService()
+      ..permissionGrantedForTesting = true;
+
+    try {
+      final http = _ChatHttp();
+      BackendApiService().setHttpClient(http.client());
+      BackendApiService().setAuthTokenForTesting('tokenA');
+
+      final provider = ChatProvider();
+      addTearDown(provider.dispose);
+      provider.setCurrentWalletForTesting('walletA');
+
+      final pending = provider.createConversationOutcome(
+        'Chat',
+        false,
+        const <String>['walletB'],
+        openConversationOnCreate: false,
+      );
+      await http.arrived('conversations');
+      http.complete('conversations', {'success': true, 'data': []});
+      await http.arrived('create');
+      http.complete('create', {
+        'success': true,
+        'data': _conversation('convDeferred'),
+      });
+
+      final outcome = await pending;
+      expect(outcome.conversation?.id, 'convDeferred');
+      expect(
+        http.requests.any((request) =>
+            request.contains('/api/messages/convDeferred/messages') ||
+            request.endsWith('/api/messages/convDeferred/read')),
+        isFalse,
+        reason:
+            'creating a chat behind another page cannot load or mark it read',
+      );
+
+      provider.handleIncomingMessageForTesting({
+        'id': 'message-after-deferred-create',
+        'eventId': 'message-after-deferred-create',
+        'conversation_id': 'convDeferred',
+        'sender_wallet': 'walletB',
+        'content': 'hello after creation',
+        'message': 'hello after creation',
+        'created_at': DateTime.utc(2026, 12, 20).toIso8601String(),
+      });
+
+      expect(provider.unreadCounts['convDeferred'], 1,
+          reason: 'the later incoming message stays available as unread');
+      expect(provider.totalUnread, 1);
+      await notificationShown.future.timeout(
+        const Duration(seconds: 5),
+        onTimeout: () =>
+            fail('the later incoming message did not show a notification'),
+      );
+      final showCall =
+          notificationCalls.singleWhere((call) => call.method == 'show');
+      final arguments = showCall.arguments! as Map<Object?, Object?>;
+      final payload =
+          jsonDecode(arguments['payload']! as String) as Map<String, dynamic>;
+      expect(payload['conversationId'], 'convDeferred');
+      expect(payload['eventId'], 'message-after-deferred-create');
+      expect(
+        http.requests.any(
+            (request) => request.endsWith('/api/messages/convDeferred/read')),
+        isFalse,
+        reason: 'no read acknowledgement was sent without a visible chat',
+      );
+    } finally {
+      notifications.permissionGrantedForTesting = false;
+      messenger.setMockMethodCallHandler(channel, null);
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 
   group('walletless account identity', () {

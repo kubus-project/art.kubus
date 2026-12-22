@@ -2771,6 +2771,7 @@ class _ARScreenState extends State<ARScreen>
           institutions: institutionProvider.institutions,
           events: institutionProvider.events.whereType<KubusEvent>().toList(),
           delegates: daoProvider?.delegates ?? const [],
+          locale: Localizations.localeOf(context).toLanguageTag(),
         ),
     };
 

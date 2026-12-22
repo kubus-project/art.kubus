@@ -6,6 +6,8 @@ import 'package:art_kubus/screens/events/exhibition_detail_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
+import 'package:art_kubus/utils/design_tokens.dart';
+import 'package:art_kubus/utils/app_color_utils.dart';
 
 import '../../support/product_surface_harness.dart';
 
@@ -26,6 +28,8 @@ Future<(Color, Color)> _readKindSquareColor(
   required Widget page,
   required bool event,
   required Brightness brightness,
+  required Color eventRoleOverride,
+  required Color exhibitionRoleOverride,
 }) async {
   final screenType = event ? EventDetailScreen : ExhibitionDetailScreen;
   final previousErrorHandler = FlutterError.onError;
@@ -33,7 +37,21 @@ Future<(Color, Color)> _readKindSquareColor(
   try {
     errors = await pumpProductSurface(
       tester,
-      child: page,
+      child: Builder(
+        builder: (context) {
+          final theme = Theme.of(context);
+          final roles = KubusColorRoles.of(context).copyWith(
+            event: eventRoleOverride,
+            exhibition: exhibitionRoleOverride,
+          );
+          return Theme(
+            data: theme.copyWith(
+              extensions: [roles],
+            ),
+            child: page,
+          );
+        },
+      ),
       brightness: brightness,
       settle: const Duration(seconds: 2),
     );
@@ -63,17 +81,37 @@ Future<(Color, Color)> _readKindSquareColor(
   final roles = KubusColorRoles.of(context);
   return (
     coloredBox.color,
-    event ? roles.statCoral : roles.exhibition,
+    event ? roles.event : roles.exhibition,
   );
 }
 
 void main() {
-  testWidgets('event and exhibition kind squares use distinct theme roles',
+  testWidgets('event and exhibition kind squares use their theme roles',
       (tester) async {
     for (final brightness in <Brightness>[
       Brightness.light,
       Brightness.dark,
     ]) {
+      final defaultRoles = brightness == Brightness.dark
+          ? KubusColorRoles.dark
+          : KubusColorRoles.light;
+      final r42Coral = brightness == Brightness.dark
+          ? const Color(0xFFFF6B6B)
+          : const Color(0xFFE53935);
+      expect(
+        brightness == Brightness.dark
+            ? KubusColors.errorDark
+            : KubusColors.error,
+        r42Coral,
+        reason: '$brightness keeps the existing error coral value',
+      );
+      expect(defaultRoles.event, r42Coral,
+          reason: '$brightness keeps the R42 event coral');
+      expect(defaultRoles.statCoral, r42Coral,
+          reason: '$brightness keeps the existing chart/error coral');
+
+      const eventOverride = Color(0xFF245A49);
+      const exhibitionOverride = Color(0xFF6650A4);
       final (eventColor, eventRole) = await _readKindSquareColor(
         tester,
         page: const EventDetailScreen(
@@ -82,8 +120,30 @@ void main() {
         ),
         event: true,
         brightness: brightness,
+        eventRoleOverride: eventOverride,
+        exhibitionRoleOverride: exhibitionOverride,
       );
       expect(eventColor, eventRole, reason: '$brightness event role');
+      expect(eventRole, eventOverride,
+          reason: '$brightness event kind reads the event role');
+      final eventRoles = KubusColorRoles.of(
+        tester.element(find.byType(EventDetailScreen)),
+      );
+      expect(eventRoles.statCoral, r42Coral,
+          reason: 'existing chart/error coral stays unchanged');
+      expect(eventRole, isNot(eventRoles.statCoral));
+      const chartCoralOverride = Color(0xFFB36B20);
+      final markerRoles = eventRoles.copyWith(statCoral: chartCoralOverride);
+      expect(
+        AppColorUtils.markerSubjectColor(
+          markerType: 'event',
+          scheme: Theme.of(tester.element(find.byType(EventDetailScreen)))
+              .colorScheme,
+          roles: markerRoles,
+        ),
+        eventOverride,
+        reason: '$brightness event markers use event, not statCoral',
+      );
 
       final (exhibitionColor, exhibitionRole) = await _readKindSquareColor(
         tester,
@@ -93,9 +153,13 @@ void main() {
         ),
         event: false,
         brightness: brightness,
+        eventRoleOverride: eventOverride,
+        exhibitionRoleOverride: exhibitionOverride,
       );
       expect(exhibitionColor, exhibitionRole,
           reason: '$brightness exhibition role');
+      expect(exhibitionRole, exhibitionOverride,
+          reason: '$brightness exhibition kind reads the exhibition role');
       expect(eventColor, isNot(exhibitionColor),
           reason: '$brightness kinds remain visually distinct');
     }

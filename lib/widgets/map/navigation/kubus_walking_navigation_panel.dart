@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../../features/map/navigation/walking_navigation_models.dart';
 import '../../../providers/walking_navigation_provider.dart';
 import '../../../utils/kubus_family_tokens.dart';
+import '../../../utils/kubus_distance_format.dart';
 import '../../../utils/external_link_opener.dart';
 import '../../../utils/map_destination_actions.dart';
 import '../../common/kubus_offset_block.dart';
@@ -77,7 +78,7 @@ class KubusWalkingNavigationPanel extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(vertical: 13),
                       child: Row(spacing: 8, children: [
                         Expanded(child: Text(_step(l10n, step), style: t.body)),
-                        Text(_distance(l10n, step.distanceMeters),
+                        Text(formatDistanceMeters(l10n, step.distanceMeters),
                             style: t.small)
                       ]))
               ] else
@@ -131,7 +132,8 @@ class KubusWalkingNavigationPanel extends StatelessWidget {
         desktop: desktop,
         details: details,
         duration: _duration(l10n, navigation.remainingDurationSeconds),
-        distance: _distance(l10n, navigation.remainingDistanceMeters),
+        distance:
+            formatDistanceMeters(l10n, navigation.remainingDistanceMeters),
         arrival:
             '${eta.hour.toString().padLeft(2, '0')}:${eta.minute.toString().padLeft(2, '0')}',
         walkAction: l10n.walkingNavigationResume,
@@ -292,10 +294,6 @@ class KubusWalkingNavigationPanel extends StatelessWidget {
     final roadName = step?.roadName.trim() ?? '';
     return roadName.isEmpty ? base : '$base · $roadName';
   }
-
-  String _distance(AppLocalizations l10n, double meters) => meters >= 1000
-      ? l10n.commonDistanceKm((meters / 1000).toStringAsFixed(1))
-      : l10n.commonDistanceM(meters.round());
 
   String _duration(AppLocalizations l10n, double seconds) {
     final minutes = (seconds / 60).ceil().clamp(1, 999);

@@ -1,11 +1,18 @@
+import 'package:art_kubus/utils/kubus_date_format.dart';
 import 'package:art_kubus/models/art_marker.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:intl/intl.dart';
 
 /// Regression coverage for hotfix requirement D: linked-subject identity must
 /// normalize identically from top-level, metadata, and nested metadata payload
 /// shapes, and a transport `markerType` must never override a more specific
 /// subject declaration.
 void main() {
+  setUpAll(() async {
+    await initializeDateFormatting();
+  });
+
   Map<String, dynamic> baseMarker(Map<String, dynamic> extra) {
     return <String, dynamic>{
       'id': 'marker-1',
@@ -198,21 +205,39 @@ void main() {
       expect(marker.locationName, 'Kino Siska');
       expect(marker.subjectStartsAt, isNotNull);
       expect(marker.subjectEndsAt, isNotNull);
-      expect(marker.subjectDateRangeLabel, contains('->'));
+      expect(
+        KubusDateFormat.range(
+          marker.subjectStartsAt,
+          marker.subjectEndsAt,
+          locale: 'en',
+        ),
+        contains('→'),
+      );
+      expect(
+        KubusDateFormat.range(
+          marker.subjectStartsAt?.toLocal(),
+          marker.subjectEndsAt?.toLocal(),
+          locale: 'en',
+        ),
+        '${DateFormat.yMMMd('en').format(marker.subjectStartsAt!.toLocal())} '
+        '→ ${DateFormat.yMMMd('en').format(marker.subjectEndsAt!.toLocal())}',
+      );
     });
 
     test('collapses a single-day range to one date', () {
-      final label = ArtMarker.formatMarkerDateRange(
+      final label = KubusDateFormat.range(
         DateTime.utc(2026, 8, 1, 6),
         DateTime.utc(2026, 8, 1, 18),
+        locale: 'en',
       );
       expect(label, isNotNull);
-      expect(label, isNot(contains('->')));
+      expect(label, isNot(contains('→')));
     });
 
     test('returns null when the marker carries no schedule', () {
       final marker = ArtMarker.fromMap(baseMarker(<String, dynamic>{}));
-      expect(marker.subjectDateRangeLabel, isNull);
+      expect(marker.subjectStartsAt, isNull);
+      expect(marker.subjectEndsAt, isNull);
       expect(marker.locationName, isNull);
     });
   });

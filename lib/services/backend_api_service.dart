@@ -1511,6 +1511,14 @@ class BackendApiService
     await ensureAuthLoaded(walletAddress: desiredCanonical);
   }
 
+  /// [_ensureAuthBeforeRequest] for a change: whoever starts it also sends it.
+  /// Reads keep the plain form, they may be answered for the restored session.
+  Future<void> _ensureAuthBeforeWrite({String? walletAddress}) async {
+    final startedWith = _authToken;
+    await _ensureAuthBeforeRequest(walletAddress: walletAddress);
+    _throwIfWriterChanged(startedWith);
+  }
+
   /// Whether the signed-in session is still the one [token] belonged to.
   ///
   /// A session is compared by its account, not by its bearer. [_request] may
@@ -1555,6 +1563,73 @@ class BackendApiService
       if (value.isNotEmpty) return value;
     }
     return _tryExtractWalletFromToken(token) ?? '';
+  }
+
+  /// A change belongs to the account that started it. Waiting for a sign-in, a
+  /// restored session or a retry can end under another account, and the change
+  /// is then dropped, never sent in that account's name. A renewed credential
+  /// of the same account, or a sign-in the change itself asked for, may send it.
+  void _throwIfWriterChanged(String? writerToken) {
+    final started = (writerToken ?? '').trim();
+    final current = (_authToken ?? '').trim();
+    // A guest's change may ask for a sign-in, and a signed-out one goes out
+    // without an account and is refused by the server.
+    if (started.isEmpty || current.isEmpty || started == current) return;
+    if (_sameAuthenticatedAccount(started, current)) return;
+    throw StateError('Authentication session changed');
+  }
+
+  /// The writer of a change that is repeated after the sign-in it asked for.
+  /// Two credentials that name no account cannot be compared, so the answer of
+  /// that sign-in counts for them. A readable one is still held to its account.
+  String? _writerAfterReauth(String? writerToken) =>
+      _accountKeyOf(writerToken).isEmpty && _accountKeyOf(_authToken).isEmpty
+          ? _authToken
+          : writerToken;
+
+  /// Compares two credentials only when both name an authenticated account.
+  /// The writer guard has separate guest/sign-out exemptions; request checks
+  /// during an awaited closure read must never inherit those exemptions.
+  bool _sameAuthenticatedAccount(String? firstToken, String? secondToken) {
+    final started = (firstToken ?? '').trim();
+    final current = (secondToken ?? '').trim();
+    if (started.isEmpty || current.isEmpty) return false;
+    if (started == current) return true;
+    final writer = _accountKeyOf(started);
+    final sender = _accountKeyOf(current);
+    if (writer.isNotEmpty && writer == sender) return true;
+    // A legacy token names its account by wallet only.
+    final writerWallet = _tryExtractWalletFromToken(started) ?? '';
+    final senderWallet = _tryExtractWalletFromToken(current) ?? '';
+    return writerWallet.isNotEmpty &&
+        WalletUtils.equals(writerWallet, senderWallet) &&
+        (writer == writerWallet || sender == senderWallet);
+  }
+
+  /// Checks the credential that will actually be attached to a request.
+  /// Session renewals can happen while the closure receipt is being read, so
+  /// repeat that read once for a renewed credential of the same account.
+  Future<void> _checkClosureForCurrentCredential(String token) async {
+    var checkedToken = token;
+    for (var attempt = 0; attempt < 2; attempt++) {
+      if (checkedToken.isNotEmpty && await _isClosurePendingFor(checkedToken)) {
+        throw StateError('Account closure is pending for this account');
+      }
+
+      final currentToken = (_authToken ?? '').trim();
+      if (currentToken == checkedToken) return;
+      if (!_sameAuthenticatedAccount(checkedToken, currentToken)) {
+        throw StateError('Authentication session changed');
+      }
+
+      // The receipt may have been stored while the previous check was in
+      // flight. The renewed credential must observe the latest stored state.
+      _closureReceiptLoaded = false;
+      _closureReceiptRaw = null;
+      checkedToken = currentToken;
+    }
+
+    throw StateError('Authentication session changed');
   }
 
   /// The live session's own account id (a JWT claim), or its wallet for a
@@ -1971,8 +2046,10 @@ class BackendApiService
     int? expectedSessionEpoch,
     Completer<void>? abort,
     void Function()? onDispatch,
+    String? writerToken,
   }) async {
     assert(boundedBody == null || method.toUpperCase() == 'GET');
+    final startedWith = writerToken ?? _authToken;
 
     void throwIfAborted() {
       if (abort?.isCompleted ?? false) {
@@ -2014,18 +2091,17 @@ class BackendApiService
 
     if (includeAuth) {
       final token = (_authToken ?? '').trim();
-      if (token.isNotEmpty && await _isClosurePendingFor(token)) {
-        throw StateError('Account closure is pending for this account');
-      }
+      await _checkClosureForCurrentCredential(token);
       throwIfAborted();
-      if (token != (_authToken ?? '').trim()) {
-        throw StateError('Authentication session changed');
-      }
     }
 
     if (expectedSessionEpoch != null &&
         expectedSessionEpoch != _authSessionEpoch) {
       throw StateError('Authentication session changed');
+    }
+
+    if (includeAuth && method.toUpperCase() != 'GET') {
+      _throwIfWriterChanged(startedWith);
     }
 
     final resolvedHeaders = _applyAuthHeader(
@@ -2218,6 +2294,8 @@ class BackendApiService
         allowRestrictionReadRetry: allowRestrictionReadRetry,
         expectedSessionEpoch: expectedSessionEpoch,
         abort: abort,
+        onDispatch: onDispatch,
+        writerToken: startedWith,
       );
     }
 
@@ -2296,6 +2374,8 @@ class BackendApiService
         allowRestrictionReadRetry: allowRestrictionReadRetry,
         expectedSessionEpoch: expectedSessionEpoch,
         abort: abort,
+        onDispatch: onDispatch,
+        writerToken: _writerAfterReauth(startedWith),
       );
     }
 
@@ -2529,8 +2609,10 @@ class BackendApiService
     bool includeAuth = true,
     Duration timeout = AppConfig.requestTimeout,
     bool retriedAfterReauth = false,
+    String? writerToken,
   }) async {
     _lastMultipartTimeoutForTesting = timeout;
+    final startedWith = writerToken ?? _authToken;
 
     if (includeAuth &&
         _authCoordinator != null &&
@@ -2548,12 +2630,8 @@ class BackendApiService
 
     if (includeAuth) {
       final token = (_authToken ?? '').trim();
-      if (token.isNotEmpty && await _isClosurePendingFor(token)) {
-        throw StateError('Account closure is pending for this account');
-      }
-      if (token != (_authToken ?? '').trim()) {
-        throw StateError('Authentication session changed');
-      }
+      await _checkClosureForCurrentCredential(token);
+      _throwIfWriterChanged(startedWith);
     }
     final request = requestFactory();
     final baseHeaders = <String, String>{
@@ -2618,6 +2696,7 @@ class BackendApiService
       includeAuth: includeAuth,
       timeout: timeout,
       retriedAfterReauth: true,
+      writerToken: _writerAfterReauth(startedWith),
     );
   }
 
@@ -3162,27 +3241,6 @@ class BackendApiService
         .map((entry) => Map<String, dynamic>.from(entry))
         .toList(growable: false);
   }
-
-  Future<http.Response> _sendWrite(
-    String method,
-    String path, {
-    bool includeAuth = true,
-    Map<String, String>? headers,
-    Object? body,
-    Encoding? encoding,
-    bool isIdempotent = false,
-    Duration timeout = AppConfig.requestTimeout,
-  }) =>
-      _request(
-        method,
-        _buildApiUri(AppConfig.baseApiUrl, path),
-        includeAuth: includeAuth,
-        headers: headers,
-        body: body,
-        encoding: encoding,
-        isIdempotent: isIdempotent,
-        timeout: timeout,
-      );
 
   Future<http.Response> _sendAuthRequest(
     String method,
@@ -4419,7 +4477,7 @@ class BackendApiService
     required String requestId,
   }) async {
     try {
-      await _ensureAuthBeforeRequest();
+      await _ensureAuthBeforeWrite();
       final uri = Uri.parse(
         '$baseUrl/api/app/promotion-requests/$requestId/cancel',
       );
@@ -4464,7 +4522,7 @@ class BackendApiService
     String? walletAddress,
   }) async {
     try {
-      await _ensureAuthBeforeRequest(walletAddress: walletAddress);
+      await _ensureAuthBeforeWrite(walletAddress: walletAddress);
       final uri = Uri.parse('$baseUrl/api/app/promotion-requests');
       final payload = <String, dynamic>{
         'quoteId': quoteId,
@@ -4517,7 +4575,7 @@ class BackendApiService
     String? walletAddress,
   }) async {
     try {
-      await _ensureAuthBeforeRequest(walletAddress: walletAddress);
+      await _ensureAuthBeforeWrite(walletAddress: walletAddress);
       final uri = Uri.parse(
         '$baseUrl/api/app/promotion-requests/$requestId/kub8-payment',
       );
@@ -5294,7 +5352,7 @@ class BackendApiService
   Future<ArtMarker?> createArtMarkerRecord(Map<String, dynamic> payload) async {
     _throwIfIpfsFallbackUnavailable('Marker publishing');
     try {
-      await _ensureAuthBeforeRequest();
+      await _ensureAuthBeforeWrite();
       final uri = Uri.parse('$baseUrl/api/art-markers');
       final response = await _post(
         uri,
@@ -5399,7 +5457,7 @@ class BackendApiService
     }
 
     try {
-      await _ensureAuthBeforeRequest();
+      await _ensureAuthBeforeWrite();
       final uri = Uri.parse('$baseUrl/api/art-markers/$markerId');
       final response = await _put(
         uri,
@@ -5491,7 +5549,7 @@ class BackendApiService
   @override
   Future<bool> deleteArtMarkerRecord(String markerId) async {
     try {
-      await _ensureAuthBeforeRequest();
+      await _ensureAuthBeforeWrite();
       final uri = Uri.parse('$baseUrl/api/art-markers/$markerId');
       final response = await _delete(
         uri,
@@ -5528,7 +5586,7 @@ class BackendApiService
     _throwIfIpfsFallbackUnavailable('Street art claims');
 
     try {
-      await _ensureAuthBeforeRequest();
+      await _ensureAuthBeforeWrite();
       final uri = Uri.parse('$baseUrl/api/art-markers/$markerId/claims');
       final response = await _post(
         uri,
@@ -5625,7 +5683,7 @@ class BackendApiService
     _throwIfIpfsFallbackUnavailable('Street art claims');
 
     try {
-      await _ensureAuthBeforeRequest();
+      await _ensureAuthBeforeWrite();
       final uri = Uri.parse(
         '$baseUrl/api/art-markers/$markerId/claims/$claimId',
       );
@@ -5774,7 +5832,7 @@ class BackendApiService
     String? walletAddress,
   }) async {
     try {
-      await _ensureAuthBeforeRequest(walletAddress: walletAddress);
+      await _ensureAuthBeforeWrite(walletAddress: walletAddress);
       final uri = Uri.parse('$baseUrl/api/attestations/scan-handoffs');
       final response = await _post(
         uri,
@@ -5813,7 +5871,7 @@ class BackendApiService
     String? walletAddress,
   }) async {
     try {
-      await _ensureAuthBeforeRequest(walletAddress: walletAddress);
+      await _ensureAuthBeforeWrite(walletAddress: walletAddress);
       final uri = Uri.parse('$baseUrl/api/attestations/scan-proofs');
       final response = await _post(
         uri,
@@ -5849,7 +5907,7 @@ class BackendApiService
     String? walletAddress,
   }) async {
     try {
-      await _ensureAuthBeforeRequest(walletAddress: walletAddress);
+      await _ensureAuthBeforeWrite(walletAddress: walletAddress);
       final uri = Uri.parse('$baseUrl/api/attestations/attendance/confirm');
       final response = await _post(
         uri,
@@ -5946,7 +6004,7 @@ class BackendApiService
     String? proofSource,
   }) async {
     try {
-      await _ensureAuthBeforeRequest();
+      await _ensureAuthBeforeWrite();
       final uri = Uri.parse(
         '$baseUrl/api/attestations/exhibitions/$exhibitionId/claim',
       );
@@ -6630,7 +6688,7 @@ class BackendApiService
     if (id.isEmpty) return null;
 
     try {
-      await _ensureAuthBeforeRequest(walletAddress: walletAddress);
+      await _ensureAuthBeforeWrite(walletAddress: walletAddress);
       final uri = Uri.parse('$baseUrl/api/ar/$id/marker/autogenerate');
       final body = <String, dynamic>{
         if (subjectColor != null && subjectColor.trim().isNotEmpty)
@@ -6673,7 +6731,7 @@ class BackendApiService
     if (fileBytes.isEmpty) return null;
 
     try {
-      await _ensureAuthBeforeRequest(walletAddress: walletAddress);
+      await _ensureAuthBeforeWrite(walletAddress: walletAddress);
       final uri = Uri.parse('$baseUrl/api/ar/$id/marker/upload');
       http.MultipartRequest buildRequest() {
         final request = http.MultipartRequest('POST', uri);
@@ -6716,7 +6774,7 @@ class BackendApiService
     if (id.isEmpty) return null;
 
     try {
-      await _ensureAuthBeforeRequest(walletAddress: walletAddress);
+      await _ensureAuthBeforeWrite(walletAddress: walletAddress);
       final uri = Uri.parse('$baseUrl/api/ar/$id');
       final body = <String, dynamic>{
         if (status != null && status.trim().isNotEmpty) 'status': status.trim(),
@@ -6787,7 +6845,7 @@ class BackendApiService
   }) async {
     const path = '/api/artworks';
     try {
-      await _ensureAuthBeforeRequest(walletAddress: walletAddress);
+      await _ensureAuthBeforeWrite(walletAddress: walletAddress);
 
       final body = {
         'title': title,
@@ -7132,7 +7190,7 @@ class BackendApiService
     String? parentCommentId,
   }) async {
     _throwIfIpfsFallbackUnavailable('Artwork comments');
-    await _ensureAuthBeforeRequest();
+    await _ensureAuthBeforeWrite();
     final uri = Uri.parse('$baseUrl/api/artworks/$artworkId/comments');
     final response = await _post(
       uri,
@@ -9011,14 +9069,19 @@ class BackendApiService
   /// Check if current user is following a user
   /// GET /api/community/follow/:walletAddress/status
   @override
-  Future<bool> isFollowing(String walletAddress) async {
+  Future<bool> isFollowing(String walletAddress) async =>
+      await isFollowingAuthoritatively(walletAddress) ?? false;
+
+  /// Reads a relationship status for reconciliation. A guest or an
+  /// undecodable 200 is unknown, while transport and server failures retain
+  /// their exception behavior. [isFollowing] keeps its existing guest=false
+  /// contract for ordinary callers.
+  Future<bool?> isFollowingAuthoritatively(String walletAddress) async {
+    if (walletAddress.trim().isEmpty) return null;
     final encoded = Uri.encodeComponent(walletAddress);
     try {
       await ensureAuthLoaded();
-      // Follow status is account-scoped. A stored wallet or stale account
-      // record is not an authenticated session and must not turn a public
-      // profile read into a re-authentication redirect.
-      if (!hasAuthSession) return false;
+      if (!hasAuthSession) return null;
       final uri = Uri.parse('$baseUrl/api/community/follow/$encoded/status');
       final response = await _get(uri, headers: _getHeaders());
 
@@ -9028,14 +9091,20 @@ class BackendApiService
           final normalized = response.body.trim().toLowerCase();
           if (normalized == 'true') return true;
           if (normalized == 'false') return false;
-          return false;
+          return null;
         }
-        final followRecord = FollowMutationRecord.fromJson(
-          decoded,
-          fallbackIsFollowing: false,
-          fallbackTargetWallet: WalletUtils.canonical(walletAddress),
-        );
-        return followRecord.isFollowing;
+        for (final candidate in _backendApiFollowMutationCandidates(decoded)) {
+          final state = _backendApiParseFollowBool(
+            candidate['isFollowing'] ??
+                candidate['is_following'] ??
+                candidate['following'] ??
+                candidate['followed'] ??
+                candidate['followingState'] ??
+                candidate['followState'],
+          );
+          if (state != null) return state;
+        }
+        return null;
       }
 
       if (response.statusCode == 404) {
@@ -9051,11 +9120,14 @@ class BackendApiService
 
   /// Account-id follow state for walletless public profiles (not part of
   /// [ProfileBackendApi], so existing fakes of that interface stay valid).
-  Future<bool> isFollowingAccount(String userId) async {
+  Future<bool> isFollowingAccount(String userId) async =>
+      await isFollowingAccountAuthoritatively(userId) ?? false;
+
+  Future<bool?> isFollowingAccountAuthoritatively(String userId) async {
     final targetId = userId.trim().toLowerCase();
-    if (targetId.isEmpty) return false;
+    if (targetId.isEmpty) return null;
     await ensureAuthLoaded();
-    if (!hasAuthSession) return false;
+    if (!hasAuthSession) return null;
     final uri = Uri.parse(
       '$baseUrl/api/community/follow/account/${Uri.encodeComponent(targetId)}/status',
     );
@@ -9068,8 +9140,19 @@ class BackendApiService
       );
     }
     final decoded = _backendApiDecodeJsonMap(response.body);
-    if (decoded == null) return false;
-    return decoded['isFollowing'] == true || decoded['is_following'] == true;
+    if (decoded == null) return null;
+    for (final candidate in _backendApiFollowMutationCandidates(decoded)) {
+      final state = _backendApiParseFollowBool(
+        candidate['isFollowing'] ??
+            candidate['is_following'] ??
+            candidate['following'] ??
+            candidate['followed'] ??
+            candidate['followingState'] ??
+            candidate['followState'],
+      );
+      if (state != null) return state;
+    }
+    return null;
   }
 
   // ==================== Reports / Moderation ====================
@@ -9087,7 +9170,7 @@ class BackendApiService
     String? contactEmail,
   }) async {
     try {
-      await _ensureAuthBeforeRequest();
+      await _ensureAuthBeforeWrite();
 
       final payload = <String, dynamic>{
         'targetType': targetType.trim(),
@@ -9194,7 +9277,7 @@ class BackendApiService
       _postModerationRequest('/api/reports/$reportId/appeal', note);
 
   Future<void> _postModerationRequest(String path, String? note) async {
-    await _ensureAuthBeforeRequest();
+    await _ensureAuthBeforeWrite();
     final uri = Uri.parse('$baseUrl$path');
     final trimmed = (note ?? '').trim();
     final response = await _post(
@@ -9701,7 +9784,7 @@ class BackendApiService
     _throwIfIpfsFallbackUnavailable('Institution claims');
 
     try {
-      await _ensureAuthBeforeRequest();
+      await _ensureAuthBeforeWrite();
       final uri = Uri.parse(
         '$baseUrl/api/institutions/${Uri.encodeComponent(institutionId)}/claims',
       );
@@ -9796,7 +9879,7 @@ class BackendApiService
     _throwIfIpfsFallbackUnavailable('Artist applications');
 
     try {
-      await _ensureAuthBeforeRequest();
+      await _ensureAuthBeforeWrite();
       final uri = Uri.parse('$baseUrl/api/dao/artist-applications');
       final response = await _post(
         uri,
@@ -9932,7 +10015,7 @@ class BackendApiService
     _throwIfIpfsFallbackUnavailable('Institution applications');
 
     try {
-      await _ensureAuthBeforeRequest();
+      await _ensureAuthBeforeWrite();
       final uri = Uri.parse('$baseUrl/api/institutions/presence-requests');
       String? clean(String? value) {
         final trimmed = value?.trim() ?? '';
@@ -9994,7 +10077,7 @@ class BackendApiService
   /// POST /api/institutions/presence-requests/:id/withdraw
   Future<void> withdrawInstitutionPresenceRequest(String requestId) async {
     try {
-      await _ensureAuthBeforeRequest();
+      await _ensureAuthBeforeWrite();
       final uri = Uri.parse(
         '$baseUrl/api/institutions/presence-requests/${Uri.encodeComponent(requestId)}/withdraw',
       );
@@ -10295,7 +10378,7 @@ class BackendApiService
   Future<KubusEvent?> createEvent(Map<String, dynamic> payload) async {
     _throwIfIpfsFallbackUnavailable('Event publishing');
     try {
-      await _ensureAuthBeforeRequest();
+      await _ensureAuthBeforeWrite();
       final uri = Uri.parse('$baseUrl/api/events');
       final response = await _post(
         uri,
@@ -10331,7 +10414,7 @@ class BackendApiService
   ) async {
     _throwIfIpfsFallbackUnavailable('Event editing');
     try {
-      await _ensureAuthBeforeRequest();
+      await _ensureAuthBeforeWrite();
       final uri = Uri.parse('$baseUrl/api/events/$id');
       final response = await _put(
         uri,
@@ -10370,7 +10453,7 @@ class BackendApiService
   /// DELETE /api/events/:id
   Future<bool> deleteEvent(String id) async {
     try {
-      await _ensureAuthBeforeRequest();
+      await _ensureAuthBeforeWrite();
       final uri = Uri.parse('$baseUrl/api/events/$id');
       final response = await _delete(
         uri,
@@ -10696,7 +10779,7 @@ class BackendApiService
     _throwIfIpfsFallbackUnavailable('Exhibition publishing');
     const path = '/api/exhibitions';
     try {
-      await _ensureAuthBeforeRequest();
+      await _ensureAuthBeforeWrite();
       final uri = Uri.parse('$baseUrl$path');
       final response = await _post(
         uri,
@@ -10749,7 +10832,7 @@ class BackendApiService
     _throwIfIpfsFallbackUnavailable('Exhibition editing');
     final path = '/api/exhibitions/$id';
     try {
-      await _ensureAuthBeforeRequest();
+      await _ensureAuthBeforeWrite();
       final uri = Uri.parse('$baseUrl$path');
       if (kDebugMode && AppConfig.enableNetworkLogging) {
         final cover = updates['coverUrl'] ??
@@ -10801,7 +10884,7 @@ class BackendApiService
   /// DELETE /api/exhibitions/:id
   Future<bool> deleteExhibition(String id) async {
     try {
-      await _ensureAuthBeforeRequest();
+      await _ensureAuthBeforeWrite();
       final uri = Uri.parse('$baseUrl/api/exhibitions/$id');
       final response = await _delete(
         uri,
@@ -10829,7 +10912,7 @@ class BackendApiService
     String exhibitionId,
     List<String> artworkIds,
   ) async {
-    await _ensureAuthBeforeRequest();
+    await _ensureAuthBeforeWrite();
     final uri = Uri.parse('$baseUrl/api/exhibitions/$exhibitionId/artworks');
     final response = await _post(
       uri,
@@ -10853,7 +10936,7 @@ class BackendApiService
     String exhibitionId,
     String artworkId,
   ) async {
-    await _ensureAuthBeforeRequest();
+    await _ensureAuthBeforeWrite();
     final uri = Uri.parse(
       '$baseUrl/api/exhibitions/$exhibitionId/artworks/$artworkId',
     );
@@ -10878,7 +10961,7 @@ class BackendApiService
     String exhibitionId,
     List<String> markerIds,
   ) async {
-    await _ensureAuthBeforeRequest();
+    await _ensureAuthBeforeWrite();
     final uri = Uri.parse('$baseUrl/api/exhibitions/$exhibitionId/markers');
     final response = await _post(
       uri,
@@ -10902,7 +10985,7 @@ class BackendApiService
     String exhibitionId,
     String markerId,
   ) async {
-    await _ensureAuthBeforeRequest();
+    await _ensureAuthBeforeWrite();
     final uri = Uri.parse(
       '$baseUrl/api/exhibitions/$exhibitionId/markers/$markerId',
     );
@@ -10955,7 +11038,7 @@ class BackendApiService
     String? proofSource,
   }) async {
     try {
-      await _ensureAuthBeforeRequest();
+      await _ensureAuthBeforeWrite();
       final uri = Uri.parse(
         '$baseUrl/api/exhibitions/$exhibitionId/poap/claim',
       );
@@ -11034,7 +11117,7 @@ class BackendApiService
     String? relationType,
     int? sortOrder,
   }) async {
-    await _ensureAuthBeforeRequest();
+    await _ensureAuthBeforeWrite();
     final uri = Uri.parse('$baseUrl/api/exhibitions/$exhibitionId/events');
     final response = await _post(
       uri,
@@ -11065,7 +11148,7 @@ class BackendApiService
     String exhibitionId,
     String eventId,
   ) async {
-    await _ensureAuthBeforeRequest();
+    await _ensureAuthBeforeWrite();
     final uri = Uri.parse(
       '$baseUrl/api/exhibitions/$exhibitionId/events/$eventId',
     );
@@ -11093,7 +11176,7 @@ class BackendApiService
     List<String> exhibitionIds, {
     String? relationType,
   }) async {
-    await _ensureAuthBeforeRequest();
+    await _ensureAuthBeforeWrite();
     final uri = Uri.parse('$baseUrl/api/events/$eventId/exhibitions');
     final response = await _post(
       uri,
@@ -11123,7 +11206,7 @@ class BackendApiService
     String eventId,
     String exhibitionId,
   ) async {
-    await _ensureAuthBeforeRequest();
+    await _ensureAuthBeforeWrite();
     final uri = Uri.parse(
       '$baseUrl/api/events/$eventId/exhibitions/$exhibitionId',
     );
@@ -11178,7 +11261,7 @@ class BackendApiService
     String? proofSource,
   }) async {
     try {
-      await _ensureAuthBeforeRequest();
+      await _ensureAuthBeforeWrite();
       final uri = Uri.parse('$baseUrl/api/events/$eventId/poap/claim');
       final response = await _post(
         uri,
@@ -11220,7 +11303,7 @@ class BackendApiService
     String eventId,
     Map<String, dynamic> payload,
   ) async {
-    await _ensureAuthBeforeRequest();
+    await _ensureAuthBeforeWrite();
     final uri = Uri.parse('$baseUrl/api/events/$eventId/poap');
     final response = await _put(
       uri,
@@ -11246,7 +11329,7 @@ class BackendApiService
     String exhibitionId,
     Map<String, dynamic> payload,
   ) async {
-    await _ensureAuthBeforeRequest();
+    await _ensureAuthBeforeWrite();
     final uri = Uri.parse('$baseUrl/api/exhibitions/$exhibitionId/poap');
     final response = await _put(
       uri,
@@ -11278,7 +11361,7 @@ class BackendApiService
   ) async {
     final path = '/api/collab/$entityType/$entityId/invites';
     try {
-      await _ensureAuthBeforeRequest();
+      await _ensureAuthBeforeWrite();
       final uri = Uri.parse('$baseUrl$path');
       final response = await _post(
         uri,
@@ -11386,7 +11469,7 @@ class BackendApiService
   Future<bool> acceptInvite(String inviteId) async {
     final path = '/api/collab/invites/$inviteId/accept';
     try {
-      await _ensureAuthBeforeRequest();
+      await _ensureAuthBeforeWrite();
       final uri = Uri.parse('$baseUrl$path');
       final response = await _post(
         uri,
@@ -11414,7 +11497,7 @@ class BackendApiService
   Future<bool> declineInvite(String inviteId) async {
     final path = '/api/collab/invites/$inviteId/decline';
     try {
-      await _ensureAuthBeforeRequest();
+      await _ensureAuthBeforeWrite();
       final uri = Uri.parse('$baseUrl$path');
       final response = await _post(
         uri,
@@ -11447,7 +11530,7 @@ class BackendApiService
   ) async {
     final path = '/api/collab/$entityType/$entityId/members/$memberUserId';
     try {
-      await _ensureAuthBeforeRequest();
+      await _ensureAuthBeforeWrite();
       final uri = Uri.parse('$baseUrl$path');
       final response = await _patch(
         uri,
@@ -11480,7 +11563,7 @@ class BackendApiService
   ) async {
     final path = '/api/collab/$entityType/$entityId/members/$memberUserId';
     try {
-      await _ensureAuthBeforeRequest();
+      await _ensureAuthBeforeWrite();
       final uri = Uri.parse('$baseUrl$path');
       final response = await _delete(
         uri,
@@ -11974,7 +12057,7 @@ class BackendApiService
   }) async {
     _throwIfIpfsFallbackUnavailable('Collection editing');
     try {
-      await _ensureAuthBeforeRequest();
+      await _ensureAuthBeforeWrite();
       final payload = <String, dynamic>{
         if (name != null) 'name': name,
         if (description != null) 'description': description,

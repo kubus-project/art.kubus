@@ -903,32 +903,6 @@ class ArtMarker {
         'event_ends_at',
       ]);
 
-  /// `YYYY-MM-DD` (or a range) built from the marker's own schedule metadata.
-  ///
-  /// Used so an event/exhibition marker whose canonical entity has not been
-  /// hydrated (or no longer exists) can still show its date context.
-  String? get subjectDateRangeLabel =>
-      formatMarkerDateRange(subjectStartsAt, subjectEndsAt);
-
-  /// Formats a marker/subject date range using the app's compact map format.
-  static String? formatMarkerDateRange(DateTime? startsAt, DateTime? endsAt) {
-    String formatDate(DateTime value) {
-      final local = value.toLocal();
-      final month = local.month.toString().padLeft(2, '0');
-      final day = local.day.toString().padLeft(2, '0');
-      return '${local.year}-$month-$day';
-    }
-
-    if (startsAt == null && endsAt == null) return null;
-    if (startsAt != null && endsAt != null) {
-      final start = formatDate(startsAt);
-      final end = formatDate(endsAt);
-      if (start == end) return start;
-      return '$start -> $end';
-    }
-    return formatDate(startsAt ?? endsAt!);
-  }
-
   DateTime? _metadataDate(List<String> keys) {
     final raw = _metadataString(keys);
     if (raw == null) return null;

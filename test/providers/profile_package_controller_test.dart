@@ -1,5 +1,5 @@
-import 'dart:convert';
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/models/achievement_preview_data_state.dart';
@@ -10,14 +10,18 @@ import 'package:art_kubus/models/profile_identity_data.dart';
 import 'package:art_kubus/models/user.dart';
 import 'package:art_kubus/providers/profile_package_controller.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/services/profile_package_service.dart';
+import 'package:art_kubus/services/public_action_outbox_service.dart';
 import 'package:art_kubus/services/public_entity_load_outcome.dart';
 import 'package:art_kubus/services/user_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/follow_queue_signer.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -26,12 +30,14 @@ void main() {
 
   setUp(() async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    AccountIdentity.resetForTesting();
     ProfilePackageService.clearMemoryCacheForTesting();
     await UserService.clearCache();
     BackendApiService().setAuthTokenForTesting(null);
   });
 
   tearDown(() async {
+    AccountIdentity.resetForTesting();
     ProfilePackageService.clearMemoryCacheForTesting();
     await UserService.clearCache();
     BackendApiService().setAuthTokenForTesting(null);
@@ -122,6 +128,270 @@ void main() {
     expect(controller.package!.achievementDefinitions.single.title,
         'Backend Milestone');
 
+    controller.dispose();
+  });
+
+  test('late follow status cannot overwrite a completed follow', () async {
+    final staleRead = Completer<bool?>();
+    final controller = ProfilePackageController(
+      walletAddress: wallet,
+      followMutation: (target, shouldFollow) async => UserFollowMutationResult(
+        isFollowing: shouldFollow,
+        targetWallet: target.id,
+        followersCount: 2,
+        followingCount: 3,
+        actorFollowingCount: 4,
+        changed: true,
+        hasCanonicalPayload: true,
+      ),
+      followStateResolver: (_) => staleRead.future,
+    );
+    controller.applyCritical(
+      _critical(wallet: wallet, title: 'Backend Milestone'),
+    );
+
+    final oldStatusRead = controller.reconcileFollowState();
+    final mutation = await controller.toggleFollow();
+    expect(mutation?.pending, isFalse);
+    expect(controller.user!.isFollowing, isTrue);
+
+    staleRead.complete(false);
+    expect(await oldStatusRead, isNull);
+    expect(controller.user!.isFollowing, isTrue);
+    controller.dispose();
+  });
+
+  test('identity change reloads follow state for the newly committed account',
+      () async {
+    final readStarted = Completer<void>();
+    final reloaded = Completer<void>();
+    AccountIdentity.setAccountKey('account-a');
+    final controller = ProfilePackageController(
+      walletAddress: wallet,
+      followStateResolver: (_) async {
+        if (!readStarted.isCompleted) readStarted.complete();
+        return true;
+      },
+    );
+    controller.applyCritical(
+      _critical(wallet: wallet, title: 'Backend Milestone'),
+    );
+    controller.patchUser((current) => current.copyWith(isFollowing: true));
+    var awaitingReload = true;
+    controller.addListener(() {
+      if (awaitingReload && controller.user?.isFollowing == true) {
+        if (!reloaded.isCompleted) reloaded.complete();
+      }
+    });
+
+    AccountIdentity.setAccountKey('account-b');
+    await AccountIdentity.notifyChanged();
+    await readStarted.future;
+    await reloaded.future;
+
+    expect(controller.user!.isFollowing, isTrue);
+    awaitingReload = false;
+    controller.dispose();
+  });
+
+  test('pending follow blocks duplicate actions until outbox reconciliation',
+      () async {
+    const actorWallet = 'fake_actor_wallet';
+    bindFollowQueueSigner(actorWallet);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(
+      'public_action_outbox_v1_$actorWallet',
+      [
+        jsonEncode(<String, Object?>{
+          'clientActionId': 'fake-follow-action',
+          'walletAddress': actorWallet,
+          'actionType': 'follow',
+          'entityType': 'profile',
+          'entityId': wallet,
+          'createdAt': '2026-12-20T10:00:00.000Z',
+          'payload': <String, Object?>{},
+          'signature': 'fake-signature',
+          'publicKey': actorWallet,
+        }),
+      ],
+    );
+
+    var mutationCalls = 0;
+    final statusReadStarted = Completer<void>();
+    final releaseStatusRead = Completer<bool?>();
+    final pendingCleared = Completer<void>();
+    final controller = ProfilePackageController(
+      walletAddress: wallet,
+      followMutation: (target, shouldFollow) async {
+        mutationCalls += 1;
+        return UserFollowMutationResult(
+          isFollowing: !shouldFollow,
+          targetWallet: target.id,
+          pending: true,
+          requestedIsFollowing: shouldFollow,
+        );
+      },
+      followStateResolver: (_) {
+        if (!statusReadStarted.isCompleted) statusReadStarted.complete();
+        return releaseStatusRead.future;
+      },
+    );
+    controller.applyCritical(
+      _critical(wallet: wallet, title: 'Backend Milestone'),
+    );
+    controller.addListener(() {
+      if (!controller.isFollowPending &&
+          controller.user?.isFollowing == true &&
+          !pendingCleared.isCompleted) {
+        pendingCleared.complete();
+      }
+    });
+
+    final first = await controller.toggleFollow();
+    final duplicate = await controller.toggleFollow();
+    expect(first?.pending, isTrue);
+    expect(duplicate?.pending, isTrue);
+    expect(mutationCalls, 1);
+    expect(controller.user!.isFollowing, isFalse,
+        reason: 'a queued action is not shown as confirmed');
+
+    await prefs.remove('public_action_outbox_v1_$actorWallet');
+    PublicActionOutboxService().notifyListeners();
+    await statusReadStarted.future;
+    releaseStatusRead.complete(true);
+    await pendingCleared.future;
+
+    expect(controller.isFollowPending, isFalse);
+    expect(controller.user!.isFollowing, isTrue);
+    expect(mutationCalls, 1);
+    controller.dispose();
+  });
+
+  test('a queue drained before the first read reconciles the pending follow',
+      () async {
+    const actorWallet = 'fake_actor_wallet';
+    bindFollowQueueSigner(actorWallet);
+    final prefs = await SharedPreferences.getInstance();
+    final queueKey = 'public_action_outbox_v1_$actorWallet';
+    await prefs.setStringList(queueKey, <String>[
+      _queuedFollowRecord(actorWallet, wallet),
+    ]);
+    var statusReads = 0;
+    final controller = ProfilePackageController(
+      walletAddress: wallet,
+      followMutation: (target, shouldFollow) async {
+        await prefs.remove(queueKey);
+        PublicActionOutboxService().notifyListeners();
+        return UserFollowMutationResult(
+          isFollowing: !shouldFollow,
+          targetWallet: target.id,
+          pending: true,
+          requestedIsFollowing: shouldFollow,
+        );
+      },
+      followStateResolver: (_) async {
+        statusReads += 1;
+        return true;
+      },
+    );
+    controller.applyCritical(
+      _critical(wallet: wallet, title: 'Backend Milestone'),
+    );
+
+    await controller.toggleFollow();
+    await pumpEventQueue();
+
+    expect(statusReads, 1);
+    expect(controller.isFollowPending, isFalse);
+    expect(controller.user!.isFollowing, isTrue);
+    controller.dispose();
+  });
+
+  test('a drained queue with an unreadable status settles on a refresh',
+      () async {
+    const actorWallet = 'fake_actor_wallet';
+    bindFollowQueueSigner(actorWallet);
+    final prefs = await SharedPreferences.getInstance();
+    final queueKey = 'public_action_outbox_v1_$actorWallet';
+    await prefs.setStringList(queueKey, <String>[
+      _queuedFollowRecord(actorWallet, wallet),
+    ]);
+    var statusReads = 0;
+    final controller = ProfilePackageController(
+      walletAddress: wallet,
+      followMutation: (target, shouldFollow) async {
+        await prefs.remove(queueKey);
+        PublicActionOutboxService().notifyListeners();
+        return UserFollowMutationResult(
+          isFollowing: !shouldFollow,
+          targetWallet: target.id,
+          pending: true,
+          requestedIsFollowing: shouldFollow,
+        );
+      },
+      followStateResolver: (_) async {
+        statusReads += 1;
+        return statusReads == 1 ? null : true;
+      },
+    );
+    controller.applyCritical(
+      _critical(wallet: wallet, title: 'Backend Milestone'),
+    );
+
+    await controller.toggleFollow();
+    await pumpEventQueue();
+
+    expect(statusReads, 1);
+    expect(controller.isFollowPending, isTrue);
+    expect(controller.user!.isFollowing, isFalse,
+        reason: 'an unreadable status cannot invent a follow');
+
+    await controller.reconcileFollowState();
+    expect(statusReads, 2);
+    expect(controller.isFollowPending, isFalse);
+    expect(controller.user!.isFollowing, isTrue);
+    controller.dispose();
+  });
+
+  test('a still-queued follow stays pending until the later drain event',
+      () async {
+    const actorWallet = 'fake_actor_wallet';
+    bindFollowQueueSigner(actorWallet);
+    final prefs = await SharedPreferences.getInstance();
+    final queueKey = 'public_action_outbox_v1_$actorWallet';
+    await prefs.setStringList(queueKey, <String>[
+      _queuedFollowRecord(actorWallet, wallet),
+    ]);
+    var statusReads = 0;
+    final controller = ProfilePackageController(
+      walletAddress: wallet,
+      followMutation: (target, shouldFollow) async => UserFollowMutationResult(
+        isFollowing: !shouldFollow,
+        targetWallet: target.id,
+        pending: true,
+        requestedIsFollowing: shouldFollow,
+      ),
+      followStateResolver: (_) async {
+        statusReads += 1;
+        return true;
+      },
+    );
+    controller.applyCritical(
+      _critical(wallet: wallet, title: 'Backend Milestone'),
+    );
+
+    await controller.toggleFollow();
+    await pumpEventQueue();
+    expect(controller.isFollowPending, isTrue);
+    expect(statusReads, 0);
+
+    await prefs.remove(queueKey);
+    PublicActionOutboxService().notifyListeners();
+    await pumpEventQueue();
+
+    expect(statusReads, 1);
+    expect(controller.isFollowPending, isFalse);
+    expect(controller.user!.isFollowing, isTrue);
     controller.dispose();
   });
 
@@ -560,6 +830,19 @@ void main() {
     });
   });
 }
+
+String _queuedFollowRecord(String actorWallet, String targetWallet) =>
+    jsonEncode(<String, Object?>{
+      'clientActionId': 'fake-follow-action',
+      'walletAddress': actorWallet,
+      'actionType': 'follow',
+      'entityType': 'profile',
+      'entityId': targetWallet,
+      'createdAt': '2026-12-20T10:00:00.000Z',
+      'payload': <String, Object?>{},
+      'signature': 'fake-signature',
+      'publicKey': actorWallet,
+    });
 
 ProfileCriticalPackage _critical({
   required String wallet,

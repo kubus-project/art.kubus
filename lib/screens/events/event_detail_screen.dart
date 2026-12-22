@@ -33,6 +33,7 @@ import '../../services/event_calendar_export.dart';
 import '../../services/share/share_types.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/kubus_entity_semantics.dart';
+import '../../utils/kubus_date_format.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_kind_square.dart';
 import '../../widgets/navigation/kubus_page.dart';
@@ -622,9 +623,12 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                 IconButton(
                     tooltip: l10n.eventDetailInvitesTooltip,
                     icon: const KubusIcon(KubusGlyph.mail),
-                    onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                            builder: (_) => const InvitesInboxScreen()))),
+                    onPressed: () => openInShell(
+                          context,
+                          page: const InvitesInboxScreen(embedded: true),
+                          phonePage: const InvitesInboxScreen(),
+                          title: l10n.eventDetailInvitesTooltip,
+                        )),
               ])),
         ]);
         final details = _EventDetails(
@@ -809,19 +813,28 @@ class _EventDetails extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
     final scheduleZone = event.scheduleLocation;
+    final dateLocale = Localizations.localeOf(context).toLanguageTag();
     final hasZonedTime = scheduleZone != null &&
         ((event.startsAtHasTime && event.startSchedule != null) ||
             (event.endsAtHasTime && event.endSchedule != null));
     final material = MaterialLocalizations.of(context);
     final use24Hours = MediaQuery.alwaysUse24HourFormatOf(context);
-    final dateRange = [
+    final dateRangeParts = [
       for (final schedule in [event.startSchedule, event.endSchedule].nonNulls)
         if (schedule.isInstant && scheduleZone != null)
-          _formatScheduleDate(
-              schedule.forDisplay(scheduleZone), material, use24Hours)
+          _formatScheduleDate(schedule.forDisplay(scheduleZone), material,
+              use24Hours, dateLocale)
         else
-          _fmtDate(schedule.forDisplay(scheduleZone)),
+          _fmtDate(schedule.forDisplay(scheduleZone), dateLocale),
     ].join(' • ');
+    final dateRange = hasZonedTime
+        ? dateRangeParts
+        : KubusDateFormat.range(
+              event.startSchedule?.forDisplay(scheduleZone),
+              event.endSchedule?.forDisplay(scheduleZone),
+              locale: dateLocale,
+            ) ??
+            '';
     final venue = event.venue;
     final venueInstitutionId = event.hasVerifiedVenue
         ? event.locationProvenance?.institutionId ?? venue?.id
@@ -916,19 +929,17 @@ class _EventDetails extends StatelessWidget {
     DateTime local,
     MaterialLocalizations localizations,
     bool use24Hours,
+    String locale,
   ) {
     final time = localizations.formatTimeOfDay(
       TimeOfDay.fromDateTime(local),
       alwaysUse24HourFormat: use24Hours,
     );
-    return '${localizations.formatMediumDate(local)} · $time';
+    return '${KubusDateFormat.range(local, local, locale: locale)} · $time';
   }
 
-  static String _fmtDate(DateTime d) {
-    final mm = d.month.toString().padLeft(2, '0');
-    final dd = d.day.toString().padLeft(2, '0');
-    return '${d.year}-$mm-$dd';
-  }
+  static String _fmtDate(DateTime d, String locale) =>
+      KubusDateFormat.range(d, d, locale: locale)!;
 
   static String _labelForStatus(AppLocalizations l10n, String? raw) {
     final value = (raw ?? '').trim().toLowerCase();
@@ -1460,12 +1471,19 @@ class _LinkedExhibitionCard extends StatelessWidget {
 
     String? dateRange;
     if (exhibition.startsAt != null || exhibition.endsAt != null) {
-      final localizations = MaterialLocalizations.of(context);
       final start = exhibition.startsAt != null
-          ? localizations.formatMediumDate(exhibition.startsAt!.toLocal())
+          ? KubusDateFormat.range(
+              exhibition.startsAt!.toLocal(),
+              exhibition.startsAt!.toLocal(),
+              locale: l10n.localeName,
+            )!
           : null;
       final end = exhibition.endsAt != null
-          ? localizations.formatMediumDate(exhibition.endsAt!.toLocal())
+          ? KubusDateFormat.range(
+              exhibition.endsAt!.toLocal(),
+              exhibition.endsAt!.toLocal(),
+              locale: l10n.localeName,
+            )!
           : null;
       dateRange = [start, end].whereType<String>().join(' → ');
       if (dateRange.trim().isEmpty) dateRange = null;
