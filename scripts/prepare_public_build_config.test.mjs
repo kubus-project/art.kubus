@@ -125,8 +125,8 @@ test('an empty repository variable keeps both video switches on', () => {
 });
 
 // Every release path that runs the prepare step must map both repository variables
-// (mobile-release.yml: Android, signed iOS and unsigned iOS).
-for (const [name, expected] of [['web-artifact.yml', 1], ['mobile-release.yml', 3], ['ios-unsigned-build.yml', 1]]) {
+// (mobile-release.yml: Android APK, Android store AAB, signed iOS and unsigned iOS).
+for (const [name, expected] of [['web-artifact.yml', 1], ['mobile-release.yml', 4], ['ios-unsigned-build.yml', 1]]) {
   test(`${name} maps the video repository variables into every prepare step`, () => {
     const text = workflow(name);
     const autoplay = 'KUBUS_COMMUNITY_VIDEO_AUTOPLAY_ENABLED: ${{ vars.KUBUS_COMMUNITY_VIDEO_AUTOPLAY_ENABLED }}';
@@ -274,12 +274,15 @@ function signedIosProfile(workflowText, action, root) {
   return profile;
 }
 
-for (const [file, count] of [['web-artifact.yml', 1], ['mobile-release.yml', 3], ['ios-unsigned-build.yml', 1]]) {
+// The last number counts the steps that are always a store build (the Google Play AAB).
+for (const [file, count, storeCount] of [['web-artifact.yml', 1, 0], ['mobile-release.yml', 4, 1], ['ios-unsigned-build.yml', 1, 0]]) {
   test(`${file} supplies a profile at each configuration step`, () => {
     const text = workflow(file);
     const steps = text.split(/^      - /m)
       .filter((step) => /run: node scripts\/prepare_public_build_config\.mjs(?: --web)?\s*$/.test(step.trimEnd()));
     assert.equal(steps.length, count);
+    const alwaysStore = steps.filter((step) => /^          KUBUS_WEB3_ENABLED: 'false'$/m.test(step));
+    assert.equal(alwaysStore.length, storeCount);
     for (const step of steps) {
       const selection = step.match(/^          KUBUS_BUILD_PROFILE: (.+)$/m)?.[1].trim();
       const signed = selection === '${{ steps.profile.outputs.profile }}';
@@ -287,7 +290,7 @@ for (const [file, count] of [['web-artifact.yml', 1], ['mobile-release.yml', 3],
         const fixture = mkdtempSync(join(tmpdir(), 'kubus-profile-selection-'));
         try {
           const profile = signed ? signedIosProfile(text, action, fixture) : selection;
-          const store = action !== '';
+          const store = action !== '' || alwaysStore.includes(step);
           const { root, result, defines } = runPublicConfig({
             KUBUS_BUILD_PROFILE: profile,
             KUBUS_WEB3_ENABLED: store ? 'false' : 'true',

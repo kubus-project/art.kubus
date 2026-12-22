@@ -46,6 +46,44 @@ function read(root, relativePath) {
   return readFileSync(join(root, relativePath), 'utf8');
 }
 
+// The store preparation step exactly as the named release job runs it.
+function storePreparation(job) {
+  const workflow = readFileSync(new URL('../.github/workflows/mobile-release.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+  const block = workflow.split(/^(?=  [\w-]+:\n)/m).find((part) => part.startsWith(`  ${job}:\n`));
+  assert.ok(block, `job ${job} is missing`);
+  const preparation = block.match(/- name: Prepare the locked store dependency profile and native inputs\n[\s\S]*?^[ ]{8}run: \|\n((?:^[ ]{10}[^\n]*\n)+)/m)?.[1];
+  assert.ok(preparation, `job ${job} has no store preparation step`);
+  return preparation;
+}
+
+function runInBash(root, script, env = {}) {
+  const gitBash = join(process.env.ProgramFiles || 'C:/Program Files', 'Git/bin/bash.exe');
+  const bash = process.env.BASH_BIN || (process.platform === 'win32' && existsSync(gitBash) ? gitBash : 'bash');
+  const noBuild = 'flutter() { [ "$*" = "pub get --enforce-lockfile" ] && cmp pubspec.store.yaml pubspec.yaml && cmp pubspec.store.lock pubspec.lock; }';
+  return spawnSync(bash, ['--noprofile', '--norc', '-c', `${noBuild}\n${script}`], {
+    cwd: root,
+    env: { ...process.env, ...env },
+    encoding: 'utf8',
+  });
+}
+
+test('Google Play store preparation materializes the locked profile and checks native inputs', () => {
+  const root = fixture();
+  try {
+    for (const file of ['pubspec.yaml', 'pubspec.lock', 'pubspec.store.yaml', 'pubspec.store.lock',
+      'scripts/prepare_store_pubspec.mjs', 'scripts/assert_store_lock.mjs', 'scripts/store_profile_contract.mjs']) {
+      copyFileSync(new URL(`../${file}`, import.meta.url), join(root, file));
+    }
+    const prepared = runInBash(root, storePreparation('android-store'));
+    assert.equal(prepared.status, 0, prepared.error?.message || prepared.stderr);
+    assert.equal(read(root, 'pubspec.yaml'), read(root, 'pubspec.store.yaml'));
+    assert.equal(read(root, 'pubspec.lock'), read(root, 'pubspec.store.lock'));
+    assert.doesNotMatch(read(root, nativeInputs[0]), /android:host="walletconnect"/i);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('signed iOS store preparation materializes the locked profile and checks native inputs', () => {
   const root = fixture();
   try {
@@ -53,17 +91,8 @@ test('signed iOS store preparation materializes the locked profile and checks na
       'scripts/prepare_store_pubspec.mjs', 'scripts/assert_store_lock.mjs', 'scripts/store_profile_contract.mjs']) {
       copyFileSync(new URL(`../${file}`, import.meta.url), join(root, file));
     }
-    const workflow = readFileSync(new URL('../.github/workflows/mobile-release.yml', import.meta.url), 'utf8');
-    const preparation = workflow.match(/- name: Prepare the locked store dependency profile and native inputs\r?\n[\s\S]*?^[ ]{8}run: \|\r?\n((?:^[ ]{10}[^\r\n]*\r?\n)+)/m)?.[1];
-    assert.ok(preparation);
-    const gitBash = join(process.env.ProgramFiles || 'C:/Program Files', 'Git/bin/bash.exe');
-    const bash = process.env.BASH_BIN || (process.platform === 'win32' && existsSync(gitBash) ? gitBash : 'bash');
-    const noBuild = 'flutter() { [ "$*" = "pub get --enforce-lockfile" ] && cmp pubspec.store.yaml pubspec.yaml && cmp pubspec.store.lock pubspec.lock; }';
-    const runPreparation = (method) => spawnSync(bash, ['--noprofile', '--norc', '-c', `${noBuild}\n${preparation.replaceAll('\r\n', '\n')}`], {
-      cwd: root,
-      env: { ...process.env, IOS_EXPORT_METHOD_RESOLVED: method },
-      encoding: 'utf8',
-    });
+    const preparation = storePreparation('ios');
+    const runPreparation = (method) => runInBash(root, preparation, { IOS_EXPORT_METHOD_RESOLVED: method });
     const refused = runPreparation('ad-hoc');
     assert.equal(refused.status, 1, refused.error?.message || refused.stderr);
     assert.match(refused.stdout, /requires an App Store export method/);

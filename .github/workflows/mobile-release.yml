@@ -106,6 +106,18 @@ jobs:
           package-manager-cache: false
       - id: metadata
         run: node scripts/resolve_ci_build_metadata.mjs --github-output "$GITHUB_OUTPUT"
+      - name: Check that the tag names the version it builds
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ steps.source.outputs.tag }}
+          APP_VERSION: ${{ steps.metadata.outputs.version }}
+        run: |
+          set -euo pipefail
+          # v0.8.10, v0.8.10.1 and v0.8.10-rc.1 are releases of 0.8.10; anything else is a mistake.
+          case "$RELEASE_TAG" in
+            "v$APP_VERSION"|"v$APP_VERSION".[0-9]*|"v$APP_VERSION"-[a-z]*) ;;
+            *) echo "::error::Tag $RELEASE_TAG does not name version $APP_VERSION."; exit 1 ;;
+          esac
 
   android:
     name: Sign Android APK

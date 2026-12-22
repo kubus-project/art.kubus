@@ -1189,3 +1189,21 @@ test('Android workflow keeps bounded download retry before the ordinary test and
   assert.doesNotMatch(android.slice(apkStart), /gradle_transient_retry\.mjs/);
   assert.doesNotMatch(android.slice(0, retryStart), /GRADLE_USER_HOME:/);
 });
+
+test('a release tag must name the app version it builds', () => {
+  const source = jobBlock(workflow('mobile-release.yml'), 'source').replaceAll('\r\n', '\n');
+  const script = source.match(/- name: Check that the tag names the version it builds\n[\s\S]*?^ {8}run: \|\n((?:^ {10}[^\n]*\n)+)/m)?.[1];
+  assert.ok(script);
+  const gitBash = join(process.env.ProgramFiles || 'C:/Program Files', 'Git/bin/bash.exe');
+  const bash = process.env.BASH_BIN || (process.platform === 'win32' && existsSync(gitBash) ? gitBash : 'bash');
+  const accepts = (tag) => {
+    const run = spawnSync(bash, ['--noprofile', '--norc', '-c', script], {
+      env: { ...process.env, RELEASE_TAG: tag, APP_VERSION: '0.8.10' },
+      encoding: 'utf8',
+    });
+    assert.equal(run.error, undefined);
+    return run.status === 0;
+  };
+  for (const tag of ['v0.8.10', 'v0.8.10.1', 'v0.8.10-rc.1', 'v0.8.10-alpha']) assert.ok(accepts(tag), tag);
+  for (const tag of ['v0.8.1', 'v0.8.9', 'v0.8.100', 'v0.8.10rc', 'v0.8.10.', 'v0.8.10-']) assert.ok(!accepts(tag), tag);
+});
