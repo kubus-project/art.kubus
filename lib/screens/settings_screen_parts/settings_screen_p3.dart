@@ -435,7 +435,7 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
         ),
         content: SingleChildScrollView(
           child: Text(
-            l10n.settingsTermsDialogBody,
+            termsSummaryFor(l10n),
             style: KubusTypography.inter(
               height: 1.5,
               color: Theme.of(context).colorScheme.onSurface,
@@ -475,7 +475,7 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
         ),
         content: SingleChildScrollView(
           child: Text(
-            l10n.settingsPrivacyPolicyDialogBody,
+            privacySummaryFor(l10n),
             style: KubusTypography.inter(
               height: 1.5,
               color: Theme.of(context).colorScheme.onSurface,

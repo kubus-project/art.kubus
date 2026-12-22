@@ -81,7 +81,10 @@ export function classifyPaths(paths) {
       /^scripts\/(?:store_profile_contract\.mjs|store_profile_scripts\.test\.mjs|assert_store_lock\.mjs|assert_store_build_define(?:\.test)?\.mjs|prepare_store_pubspec\.mjs|prepare_store_native(?:\.test)?\.mjs|scan_store_artifact(?:\.test)?\.mjs)$/,
       /^test\/store_profile\//,
     ])) {
+      // Both mobile jobs compile or type-check the store profile.
       result.store = true;
+      result.android = true;
+      result.ios = true;
       recognized = true;
     }
 

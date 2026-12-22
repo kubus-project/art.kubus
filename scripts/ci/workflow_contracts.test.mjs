@@ -213,6 +213,24 @@ test('PR validation runs store-profile tests with Web3 disabled', () => {
   );
 });
 
+test('PR validation type-checks lib against the store stand-ins before the Android build', () => {
+  const content = workflow('pr-validation.yml');
+  const android = content.slice(content.indexOf('\n  android:'), content.indexOf('\n  ios:'));
+  const start = android.indexOf('- name: Type-check the store profile');
+  const build = android.indexOf('- run: flutter build apk --release');
+  assert.ok(start >= 0 && start < build, 'the store type check runs before the standard Android build');
+  const step = android.slice(start, android.indexOf('\n      - ', start));
+  const order = [
+    'cp pubspec.store.yaml pubspec.yaml',
+    'cp pubspec.store.lock pubspec.lock',
+    'flutter pub get --enforce-lockfile',
+    'flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings lib',
+    'git checkout -- pubspec.yaml pubspec.lock',
+  ].map((command) => step.indexOf(command));
+  assert.ok(order.every((at, index) => at >= 0 && (index === 0 || at > order[index - 1])), `store type check order: ${order}`);
+  assert.ok(step.lastIndexOf('flutter pub get --enforce-lockfile') > order[4], 'the standard packages are restored');
+});
+
 test('store-profile verifier runs only when store-related paths or a full run change', () => {
   for (const path of [
     'pubspec.store.yaml',
@@ -223,6 +241,8 @@ test('store-profile verifier runs only when store-related paths or a full run ch
     'test/store_profile/store_surface_gating_test.dart',
   ]) {
     assert.equal(classifyPaths([path]).store, true, `${path} selects store verification`);
+    assert.equal(classifyPaths([path]).ios, true, `${path} selects the iOS store compile`);
+    assert.equal(classifyPaths([path]).android, true, `${path} selects the store type check`);
     assert.equal(classifyPaths([path]).full, false, `${path} does not promote unrelated surfaces to full`);
   }
   const content = workflow('pr-validation.yml');

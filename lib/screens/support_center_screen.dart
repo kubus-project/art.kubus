@@ -7,6 +7,7 @@ import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyEvent;
 import 'package:provider/provider.dart';
 
+import '../config/config.dart';
 import '../l10n/app_localizations.dart';
 import '../providers/profile_provider.dart';
 import '../providers/support_center_provider.dart';
@@ -645,15 +646,12 @@ class _SupportCenterScreenState extends State<SupportCenterScreen> {
     );
   }
 
-  /// The rights-holder entry; it points at the Terms section that describes
-  /// the notice-and-takedown process.
-  static const int _takedownFaqIndex = 5;
-
   Widget _faq(AppLocalizations l10n) {
     final entries = <(String, String)>[
       (l10n.supportFaqQuestion1, l10n.supportFaqAnswer1),
       (l10n.supportFaqQuestion2, l10n.supportFaqAnswer2),
-      (l10n.supportFaqQuestion3, l10n.supportFaqAnswer3),
+      if (AppConfig.web3Enabled)
+        (l10n.supportFaqQuestion3, l10n.supportFaqAnswer3),
       (l10n.supportFaqQuestion4, l10n.supportFaqAnswer4),
       (l10n.supportFaqQuestion5, l10n.supportFaqAnswer5),
       (l10n.supportFaqQuestion6, l10n.supportFaqAnswer6),
@@ -670,7 +668,9 @@ class _SupportCenterScreenState extends State<SupportCenterScreen> {
               expandedCrossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(entries[i].$2),
-                if (i == _takedownFaqIndex)
+                // The rights-holder entry, always last, points at the Terms
+                // section that describes the notice-and-takedown process.
+                if (i == entries.length - 1)
                   const Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: LegalDocumentLinkAction(

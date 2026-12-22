@@ -666,35 +666,38 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
               ),
               child: Text(l10n.commonClose),
             ),
-            TextButton(
-              onPressed: () {
-                Navigator.pop(context);
-                final shellScope = DesktopShellScope.of(context);
-                if (shellScope != null) {
-                  shellScope.pushScreen(
-                    DesktopSubScreen(
-                      title: l10n.desktopCommunityDownloadAppTitle,
-                      child: const DownloadAppScreen(),
-                    ),
-                  );
-                } else {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const DownloadAppScreen(),
-                    ),
-                  );
-                }
-              },
-              child: Text(
-                l10n.desktopCommunityDownloadAppButtonLabel,
-                style: KubusTextStyles.navLabel.copyWith(
-                  color: Provider.of<ThemeProvider>(context, listen: false)
-                      .accentColor,
-                  fontWeight: FontWeight.w700,
+            // An installed app has nothing to download, and the download
+            // screen names other platforms.
+            if (kIsWeb)
+              TextButton(
+                onPressed: () {
+                  Navigator.pop(context);
+                  final shellScope = DesktopShellScope.of(context);
+                  if (shellScope != null) {
+                    shellScope.pushScreen(
+                      DesktopSubScreen(
+                        title: l10n.desktopCommunityDownloadAppTitle,
+                        child: const DownloadAppScreen(),
+                      ),
+                    );
+                  } else {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const DownloadAppScreen(),
+                      ),
+                    );
+                  }
+                },
+                child: Text(
+                  l10n.desktopCommunityDownloadAppButtonLabel,
+                  style: KubusTextStyles.navLabel.copyWith(
+                    color: Provider.of<ThemeProvider>(context, listen: false)
+                        .accentColor,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
-            ),
           ],
         );
       },
