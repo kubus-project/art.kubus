@@ -170,8 +170,7 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
   }
 
   String _resolveWalletAddress(BuildContext context) {
-    if (!AppConfig.web3Enabled ||
-        !AppConfig.allowsDestination('wallet')) {
+    if (!AppConfig.web3Enabled || !AppConfig.allowsDestination('wallet')) {
       return '';
     }
     final profileProvider = context.read<ProfileProvider>();
@@ -1164,8 +1163,7 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
         const CreatorFieldSpacing(),
 
         // --- Digital edition toggle ---
-        if (AppConfig.web3Enabled &&
-            AppConfig.allowsDestination('editions'))
+        if (AppConfig.web3Enabled && AppConfig.allowsDestination('editions'))
           CreatorSwitchTile(
             title: l10n.artworkCreatorCreateDigitalEdition,
             subtitle: (AppConfig.isFeatureEnabled('web3') &&

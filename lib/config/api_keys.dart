@@ -19,15 +19,13 @@ class ApiKeys {
 
   // ================= Solana / Web3 =================
   // Web3 is devnet only, and a store build carries none of it.
-  static const String solanaDevnetRpc = BuildFeatures.web3Enabled
-      ? 'https://api.devnet.solana.com'
-      : '';
+  static const String solanaDevnetRpc =
+      BuildFeatures.web3Enabled ? 'https://api.devnet.solana.com' : '';
   static const String solanaDevnetChainId = BuildFeatures.web3Enabled
       ? 'solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1'
       : '';
-  static const String defaultSolanaNetwork = BuildFeatures.web3Enabled
-      ? 'devnet'
-      : '';
+  static const String defaultSolanaNetwork =
+      BuildFeatures.web3Enabled ? 'devnet' : '';
   static const String retiredSolanaNetworkPreferenceKey = 'selected_network';
   static const String splTokenProgramId = BuildFeatures.web3Enabled
       ? String.fromEnvironment(
@@ -70,10 +68,10 @@ class ApiKeys {
       : '';
   static const bool allowDirectWalletSettlementFallback =
       BuildFeatures.web3Enabled &&
-      bool.fromEnvironment(
-        'KUBUS_ALLOW_DIRECT_WALLET_SETTLEMENT_FALLBACK',
-        defaultValue: false,
-      );
+          bool.fromEnvironment(
+            'KUBUS_ALLOW_DIRECT_WALLET_SETTLEMENT_FALLBACK',
+            defaultValue: false,
+          );
 
   // Dart (and Flutter) only support bool/int/String.fromEnvironment as consts.
   // For doubles, we parse at runtime from a compile-time string.
@@ -100,12 +98,10 @@ class ApiKeys {
   static const String solanaNativeTokenLogoUrl = BuildFeatures.web3Enabled
       ? 'https://raw.githubusercontent.com/solana-labs/token-list/main/assets/mainnet/So11111111111111111111111111111111111111112/logo.png'
       : '';
-  static const String solanaExplorerBaseUrl = BuildFeatures.web3Enabled
-      ? 'https://explorer.solana.com'
-      : '';
-  static const String walletConnectUniversalLink = BuildFeatures.web3Enabled
-      ? 'https://app.kubus.site/walletconnect'
-      : '';
+  static const String solanaExplorerBaseUrl =
+      BuildFeatures.web3Enabled ? 'https://explorer.solana.com' : '';
+  static const String walletConnectUniversalLink =
+      BuildFeatures.web3Enabled ? 'https://app.kubus.site/walletconnect' : '';
 
   // WalletConnect / Reown
   static const String walletConnectProjectId = BuildFeatures.web3Enabled

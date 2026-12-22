@@ -176,7 +176,6 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
                     ? l10n.settingsConnectOrCreateWalletFirstToast
                     : l10n.settingsPinSetFailedToast,
               ),
-
             ),
           );
         }

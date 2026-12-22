@@ -169,5 +169,4 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
       },
     );
   }
-
 }
