@@ -1545,18 +1545,17 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
   /// already frozen the launch URL (or the native initial route after link
   /// resolution), so the values are the landing ones after later navigation.
   Future<void> _bootstrapEntryAttribution() async {
-    await _refreshEntryAttribution();
-    unawaited(TelemetryService().trackAppEntry());
+    await GuestSessionService.runEntryBootstrap(
+      refresh: _refreshEntryAttribution,
+      countEntry: () => TelemetryService().trackAppEntry(),
+    );
   }
 
   Future<void> _refreshEntryAttribution() async {
-    await GuestSessionService.waitForPlatformInitialLinkResolution();
-    if (!GuestSessionService.hasLaunchSnapshot &&
-        _bareInitialEntryUri != null) {
-      GuestSessionService.snapshotLaunchUrl(override: _bareInitialEntryUri);
-    }
     try {
-      await GuestSessionService.captureFromLaunchUrl();
+      await GuestSessionService.captureLaunchAttribution(
+        bareEntryUri: _bareInitialEntryUri,
+      );
     } catch (_) {
       // Attribution must never block startup.
     }

@@ -125,6 +125,16 @@ class GuestSessionService {
   static bool _launchAttributionSuppressed = false;
   static String? _launchAccountKey;
   static Completer<void>? _platformInitialLinkCompleter;
+  // True when the snapshot is an address without a query, frozen while the
+  // platform had not yet said what the launch link was.
+  static bool _launchSnapshotProvisional = false;
+  static Future<void>? _replacedCapture;
+
+  /// How long startup waits for the platform's launch link. The probe is local
+  /// and normally answers at once. Three seconds sits inside the range of the
+  /// other local startup steps (two to four seconds) and keeps a silent probe
+  /// from leaving the visit uncounted.
+  static const Duration platformInitialLinkWaitLimit = Duration(seconds: 3);
 
   @visibleForTesting
   static Uri? currentEntryUrlOverrideForTesting;
@@ -143,10 +153,54 @@ class GuestSessionService {
     _platformInitialLinkCompleter ??= Completer<void>();
   }
 
+  /// Waits for the launch link, never longer than
+  /// [platformInitialLinkWaitLimit].
   static Future<void> waitForPlatformInitialLinkResolution() =>
+      isPlatformInitialLinkPending
+          ? platformInitialLinkResolved.timeout(
+              platformInitialLinkWaitLimit,
+              onTimeout: () {},
+            )
+          : Future<void>.value();
+
+  /// Completes when the platform answers, however long that takes. Never await
+  /// this on a path that has to finish; use
+  /// [waitForPlatformInitialLinkResolution].
+  static Future<void> get platformInitialLinkResolved =>
       _platformInitialLinkCompleter?.future ?? Future<void>.value();
 
+  static bool get isPlatformInitialLinkPending =>
+      _platformInitialLinkCompleter?.isCompleted == false;
+
+  /// Capture this launch's attribution once the platform had its chance to
+  /// supply the launch link. [bareEntryUri] is the route dispatched without a
+  /// query. It gives way to a launch link with campaign tags, even a late one.
+  static Future<void> captureLaunchAttribution({Uri? bareEntryUri}) async {
+    await waitForPlatformInitialLinkResolution();
+    if (!hasLaunchSnapshot && bareEntryUri != null) {
+      snapshotLaunchUrl(override: bareEntryUri);
+    }
+    await captureFromLaunchUrl();
+  }
+
+  /// The order of one app entry, as `main.dart` runs it: read the attribution,
+  /// count the entry, and read once more when the platform answers. The re-read
+  /// is always attached, because the answer can land during the first read.
+  ///
+  /// A campaign from a link later than the wait limit is missing from the
+  /// `app_entry` already sent. Only storage and later events carry it.
+  static Future<void> runEntryBootstrap({
+    required Future<void> Function() refresh,
+    required Future<void> Function() countEntry,
+  }) async {
+    await refresh();
+    unawaited(countEntry());
+    unawaited(platformInitialLinkResolved.then((_) => refresh()));
+  }
+
   static void completePlatformInitialLinkResolution() {
+    // Answered: whatever is frozen now is the launch touch.
+    _launchSnapshotProvisional = false;
     final completer = _platformInitialLinkCompleter;
     if (completer != null && !completer.isCompleted) completer.complete();
   }
@@ -155,9 +209,20 @@ class GuestSessionService {
   /// before any `await`, so no navigation can have rewritten the URL yet.
   ///
   /// Safe to call repeatedly: only the first call wins, so a later call cannot
-  /// overwrite first-touch attribution with a post-navigation URL.
-  static void snapshotLaunchUrl({Uri? override}) {
-    if (_launchSnapshot != null) return;
+  /// overwrite first-touch attribution with a post-navigation URL. The one
+  /// exception: an address without a query, frozen while the launch link was
+  /// unanswered, gives way to that link when it carries campaign tags. It stays
+  /// the same launch: its consent period, account and time are kept.
+  ///
+  /// [isLaunchLink] marks the platform's initial link. Only the deep link
+  /// listener can tell it from a warm link, so no other caller may replace.
+  static void snapshotLaunchUrl({Uri? override, bool isLaunchLink = false}) {
+    final replacing = _launchSnapshotProvisional &&
+        isLaunchLink &&
+        utmKeys.any(
+          (key) => normalizeUtmValue(override?.queryParameters[key]) != null,
+        );
+    if (_launchSnapshot != null && !replacing) return;
     try {
       final uri = override ?? (kIsWeb ? Uri.base : null);
       // On mobile there is no launch URL at `main()` time — the deep link
@@ -165,10 +230,15 @@ class GuestSessionService {
       // call can still supply it, instead of freezing an empty one.
       if (uri == null) return;
       final consent = OptionalAnalyticsConsent.instance;
-      _launchAttributionSuppressed = _privacySignalActive;
-      _launchConsentRevision = consent.revision;
-      _launchConsentPending = !consent.isResolved;
-      _launchAccountKey = AccountIdentity.accountKey;
+      if (replacing) {
+        _launchAttributionSuppressed =
+            _launchAttributionSuppressed || _privacySignalActive;
+      } else {
+        _launchAttributionSuppressed = _privacySignalActive;
+        _launchConsentRevision = consent.revision;
+        _launchConsentPending = !consent.isResolved;
+        _launchAccountKey = AccountIdentity.accountKey;
+      }
       final snapshot = <String, String>{};
       for (final entry in uri.queryParameters.entries) {
         if (entry.key == 'mode' || entry.key == 'intent') {
@@ -188,7 +258,17 @@ class GuestSessionService {
       }
       _launchSnapshot = Map<String, String>.unmodifiable(snapshot);
       _entryRouteSnapshot = normalizeEntryRoute(uri.path);
-      _launchSnapshotCapturedAt = DateTime.now().toUtc();
+      if (replacing) {
+        // Capture again, after the capture of the bare route has finished.
+        _replacedCapture = _captureFuture;
+        _captureFuture = null;
+      } else {
+        _launchSnapshotCapturedAt = DateTime.now().toUtc();
+      }
+      _launchSnapshotProvisional = !replacing &&
+          override != null &&
+          !override.hasQuery &&
+          isPlatformInitialLinkPending;
     } catch (_) {
       // Leave unset; `_launchParams` falls back to reading `Uri.base`.
     }
@@ -206,6 +286,8 @@ class GuestSessionService {
     _launchAttributionSuppressed = false;
     _launchAccountKey = null;
     _platformInitialLinkCompleter = null;
+    _launchSnapshotProvisional = false;
+    _replacedCapture = null;
     currentEntryUrlOverrideForTesting = null;
     _consentCaptures = Future<void>.value();
   }
@@ -328,12 +410,17 @@ class GuestSessionService {
       _launchAttributionSuppressed = true;
       return _removeObsoleteFunctionalIntent(prefs: prefs);
     }
-    return _captureFuture ??= _captureFromParams(
-      params,
-      prefs: prefs,
-      entryRouteOverride: entryRoute,
-      expectedAccountKey: _launchAccountKey,
-    );
+    final accountKey = _launchAccountKey;
+    Future<void> capture() => _captureFromParams(
+          params,
+          prefs: prefs,
+          entryRouteOverride: entryRoute,
+          expectedAccountKey: accountKey,
+        );
+    final replaced = _replacedCapture;
+    return _captureFuture ??= replaced == null
+        ? capture()
+        : replaced.then((_) => capture(), onError: (Object _) => capture());
   }
 
   static Future<void> _removeObsoleteFunctionalIntent({

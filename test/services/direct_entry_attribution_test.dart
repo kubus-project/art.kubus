@@ -31,6 +31,45 @@ class _BlockingQueue extends InMemoryTelemetryEventQueue {
   void release() => _ready.complete();
 }
 
+/// Real preferences whose write of one key waits until [release].
+class _HeldWritePrefs implements SharedPreferences {
+  _HeldWritePrefs(this._inner, this._heldKey);
+
+  final SharedPreferences _inner;
+  final String _heldKey;
+  final Completer<void> _gate = Completer<void>();
+  bool held = false;
+
+  void release() => _gate.complete();
+
+  @override
+  Future<bool> setString(String key, String value) async {
+    if (key == _heldKey) {
+      held = true;
+      await _gate.future;
+    }
+    return _inner.setString(key, value);
+  }
+
+  @override
+  Future<bool> setInt(String key, int value) => _inner.setInt(key, value);
+  @override
+  Future<bool> setBool(String key, bool value) => _inner.setBool(key, value);
+  @override
+  Future<bool> remove(String key) => _inner.remove(key);
+  @override
+  String? getString(String key) => _inner.getString(key);
+  @override
+  int? getInt(String key) => _inner.getInt(key);
+  @override
+  bool? getBool(String key) => _inner.getBool(key);
+  @override
+  bool containsKey(String key) => _inner.containsKey(key);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 const _consentPrefs = <String, Object>{
   OptionalAnalyticsConsent.prefsKey:
       '{"v":2,"granted":true,"revision":"direct-entry-fixture"}',
@@ -923,6 +962,305 @@ void main() {
         isNull,
       );
     });
+  });
+
+  group('a platform initial-link probe that does not answer in time', () {
+    // Longer than the startup limit on purpose: a hang fails here, not at the
+    // runner's timeout.
+    const patience = Duration(seconds: 6);
+
+    Future<List<AppTelemetryEvent>> appEntries(
+      InMemoryTelemetryEventQueue queue,
+    ) async =>
+        (await queue.peekBatch(200))
+            .where((event) => event.eventType == 'app_entry')
+            .toList(growable: false);
+
+    /// The order `main.dart` runs: capture, then count the entry.
+    Future<(TelemetryService, InMemoryTelemetryEventQueue)> enter({
+      Uri? bareEntryUri,
+    }) async {
+      final queue = InMemoryTelemetryEventQueue();
+      final svc = TelemetryService.createForTest(
+        queue: queue,
+        sender: _NoopSender(),
+      );
+      addTearDown(svc.dispose);
+      await GuestSessionService.captureLaunchAttribution(
+        bareEntryUri: bareEntryUri,
+      ).timeout(patience);
+      await svc.ensureInitialized();
+      await svc.refreshEntryAttribution();
+      await svc.trackAppEntry();
+      return (svc, queue);
+    }
+
+    Future<PlatformDeepLinkListenerProvider> answer(Uri uri) async {
+      final listener = PlatformDeepLinkListenerProvider();
+      addTearDown(listener.dispose);
+      await listener.handleInitialLinkForTesting(uri);
+      GuestSessionService.completePlatformInitialLinkResolution();
+      return listener;
+    }
+
+    test('the entry is still counted, once', () async {
+      GuestSessionService.expectPlatformInitialLinkResolution();
+
+      final (_, queue) = await enter();
+
+      expect(await appEntries(queue), hasLength(1));
+      expect(GuestSessionService.isPlatformInitialLinkPending, isTrue);
+    });
+
+    test('a link that arrives later is captured without a second entry',
+        () async {
+      GuestSessionService.expectPlatformInitialLinkResolution();
+      final (svc, queue) = await enter();
+
+      await answer(_directRegisterEntry);
+      await GuestSessionService.captureLaunchAttribution();
+      await svc.refreshEntryAttribution();
+      await svc.trackAppEntry();
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        GuestSessionService.entryUtmSync(prefs)['utm_campaign'],
+        'open_call_en_aug_2026',
+      );
+      expect(GuestSessionService.entryRouteSync(prefs), '/register');
+      expect(await appEntries(queue), hasLength(1));
+    });
+
+    test('the provisional bare route gives way to the late campaign link',
+        () async {
+      GuestSessionService.expectPlatformInitialLinkResolution();
+      final (_, queue) = await enter(
+        bareEntryUri: Uri.parse('https://app.kubus.site/map'),
+      );
+      expect((await appEntries(queue)).single.metadata['entry_route'], '/map');
+
+      await answer(_directRegisterEntry);
+      await GuestSessionService.captureLaunchAttribution();
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        GuestSessionService.entryUtmSync(prefs)['utm_campaign'],
+        'open_call_en_aug_2026',
+      );
+      expect(GuestSessionService.entryRouteSync(prefs), '/register');
+      expect(await appEntries(queue), hasLength(1));
+    });
+
+    test('a late link without a query leaves the bare route in place',
+        () async {
+      GuestSessionService.expectPlatformInitialLinkResolution();
+      await enter(bareEntryUri: Uri.parse('https://app.kubus.site/map'));
+
+      await answer(Uri.parse('https://app.kubus.site/register'));
+      await GuestSessionService.captureLaunchAttribution();
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(GuestSessionService.entryRouteSync(prefs), '/map');
+      expect(GuestSessionService.entryUtmSync(prefs), isEmpty);
+    });
+
+    test('a late link adds no campaign without permission', () async {
+      await OptionalAnalyticsConsent.instance.resetForTesting();
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      await OptionalAnalyticsConsent.instance.refresh();
+      GuestSessionService.expectPlatformInitialLinkResolution();
+      await enter(bareEntryUri: Uri.parse('https://app.kubus.site/map'));
+
+      await answer(_directRegisterEntry);
+      await GuestSessionService.captureLaunchAttribution();
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        prefs.getKeys().where((key) => key.startsWith('kubus_entry_utm_')),
+        isEmpty,
+      );
+      expect(prefs.getString(GuestSessionService.entryRouteKey), isNull);
+    });
+  });
+
+  group('the bare route while the launch link is unanswered', () {
+    final bare = Uri.parse('https://app.kubus.site/map');
+
+    /// What `AppInitializer` and the route table do with the address they are
+    /// given.
+    void offer(Uri uri) => GuestSessionService.snapshotLaunchUrl(override: uri);
+
+    Future<void> answerWith(Uri? uri) async {
+      final listener = PlatformDeepLinkListenerProvider();
+      addTearDown(listener.dispose);
+      await listener.handleInitialLinkForTesting(uri);
+      GuestSessionService.completePlatformInitialLinkResolution();
+    }
+
+    Future<SharedPreferences> captured() async {
+      await GuestSessionService.captureFromLaunchUrl();
+      return SharedPreferences.getInstance();
+    }
+
+    String? campaign(SharedPreferences prefs) =>
+        GuestSessionService.entryUtmSync(prefs)['utm_campaign'];
+
+    setUp(GuestSessionService.expectPlatformInitialLinkResolution);
+
+    test('frozen by AppInitializer, it gives way to the late link', () async {
+      offer(bare);
+      await captured();
+
+      await answerWith(_directRegisterEntry);
+      final prefs = await captured();
+
+      expect(campaign(prefs), 'open_call_en_aug_2026');
+      expect(GuestSessionService.entryRouteSync(prefs), '/register');
+    });
+
+    test('a link offered by the route table is not the launch link', () async {
+      offer(bare);
+      await captured();
+
+      offer(_directRegisterEntry);
+      final prefs = await captured();
+
+      expect(campaign(prefs), isNull);
+      expect(GuestSessionService.entryRouteSync(prefs), '/map');
+    });
+
+    test('it is final once the platform answered with nothing', () async {
+      offer(bare);
+      await captured();
+      await answerWith(null);
+
+      await answerWith(_directRegisterEntry);
+      final prefs = await captured();
+
+      expect(campaign(prefs), isNull);
+      expect(GuestSessionService.entryRouteSync(prefs), '/map');
+    });
+
+    test('it is final once the platform answered with a bare link', () async {
+      offer(bare);
+      await captured();
+      await answerWith(Uri.parse('https://app.kubus.site/register'));
+
+      await answerWith(_directRegisterEntry);
+      final prefs = await captured();
+
+      expect(campaign(prefs), isNull);
+      expect(GuestSessionService.entryRouteSync(prefs), '/map');
+    });
+
+    test('a late query without campaign fields changes neither route',
+        () async {
+      offer(bare);
+      await captured();
+
+      await answerWith(Uri.parse('https://app.kubus.site/register?lang=sl'));
+      final prefs = await captured();
+
+      expect(prefs.getString(GuestSessionService.entryRouteKey), '/map');
+      expect(
+        GuestSessionService.appEntryMetadataSync(prefs)['entry_route'],
+        '/map',
+      );
+    });
+
+    test('a late link keeps the permission period of the launch', () async {
+      await OptionalAnalyticsConsent.instance.resetForTesting();
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      await OptionalAnalyticsConsent.instance.refresh();
+      offer(bare);
+      await captured();
+      await OptionalAnalyticsConsent.instance.setGranted(true);
+
+      await answerWith(_directRegisterEntry);
+      final prefs = await captured();
+
+      expect(campaign(prefs), isNull);
+      expect(GuestSessionService.appEntryMetadataSync(prefs), isEmpty);
+    });
+
+    test('a late link keeps the account of the launch', () async {
+      offer(bare);
+      await captured();
+      AccountIdentity.setAccountKey('somebody-else');
+
+      await answerWith(_directRegisterEntry);
+      final prefs = await captured();
+
+      expect(campaign(prefs), isNull);
+      expect(GuestSessionService.appEntryMetadataSync(prefs), isEmpty);
+    });
+
+    test('a late link keeps the time of the launch', () async {
+      offer(bare);
+      GuestSessionService.setLaunchSnapshotCapturedAtForTest(
+        DateTime.now().subtract(const Duration(days: 8)),
+      );
+
+      await answerWith(_directRegisterEntry);
+      final prefs = await SharedPreferences.getInstance();
+
+      expect(GuestSessionService.appEntryMetadataSync(prefs), isEmpty);
+    });
+
+    test('a capture still running cannot overwrite the late link', () async {
+      final prefs = await SharedPreferences.getInstance();
+      final slow = _HeldWritePrefs(prefs, GuestSessionService.entryRouteKey);
+      offer(bare);
+      final first = GuestSessionService.captureFromLaunchUrl(prefs: slow);
+      await pumpEventQueue();
+      expect(slow.held, isTrue);
+
+      final late = answerWith(_directRegisterEntry);
+      await pumpEventQueue();
+      slow.release();
+      await Future.wait(<Future<void>>[first, late]);
+
+      expect(prefs.getString(GuestSessionService.entryRouteKey), '/register');
+      expect(campaign(prefs), 'open_call_en_aug_2026');
+    });
+
+    for (final during in <bool>[false, true]) {
+      test(
+          'main reads a link that answers '
+          '${during ? 'during' : 'after'} the first read', () async {
+        final queue = InMemoryTelemetryEventQueue();
+        final svc = TelemetryService.createForTest(
+          queue: queue,
+          sender: _NoopSender(),
+        );
+        addTearDown(svc.dispose);
+        await svc.ensureInitialized();
+        var reads = 0;
+
+        await GuestSessionService.runEntryBootstrap(
+          refresh: () async {
+            await captured();
+            await svc.refreshEntryAttribution();
+            // The limit has passed and the probe answers before this returns.
+            if (++reads == 1 && during) {
+              await answerWith(_directRegisterEntry);
+            }
+          },
+          countEntry: svc.trackAppEntry,
+        );
+        if (!during) await answerWith(_directRegisterEntry);
+        await pumpEventQueue();
+        svc.notifyRoute(MaterialPageRoute<void>(
+          settings: const RouteSettings(name: '/register'),
+          builder: (_) => const SizedBox.shrink(),
+        ));
+        await pumpEventQueue();
+
+        final view = (await queue.peekBatch(200))
+            .lastWhere((event) => event.eventType == 'signup_view');
+        expect(view.metadata['utm_campaign'], 'open_call_en_aug_2026');
+      });
+    }
   });
 
   group('TelemetryService route attribution', () {
