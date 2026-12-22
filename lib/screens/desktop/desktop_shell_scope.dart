@@ -27,6 +27,11 @@ mixin DesktopPageHead on Widget {
 
   /// A full-bleed page positions Back itself and consumes the host callback.
   bool get ownsDesktopBack => false;
+
+  /// The place this page belongs to, where that is a property of the record
+  /// and not of where the reader came from. The rail then marks it, as the
+  /// page's own island does on a phone.
+  KubusPlace? get desktopPlace => null;
 }
 
 enum DesktopHeadOwner { shell, page }

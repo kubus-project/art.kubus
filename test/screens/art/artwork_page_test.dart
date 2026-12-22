@@ -305,17 +305,18 @@ void main() {
         check('views', 1190.83, 282, 94.08, 69);
         check('discoveries', 1305.91, 282, 94.08, 69);
       } else {
-        check('picture', 21, 0, 348, 522);
-        check('name', 21, 601, 348, 48);
-        check('responses', 21, 714, 348, 48);
-        check('map', 21, 985, 167.5, 48);
-        check('directions', 201.5, 985, 167.5, 48);
-        check('visit', 21, 1088, 167.5, 48);
-        check('gallery-1', 21, 1229, 107.33, 134.17);
-        check('gallery-2', 141.33, 1250, 107.33, 134.17);
-        check('gallery-3', 261.66, 1271, 107.33, 134.17);
-        check('views', 21, 1547.17, 167.5, 59);
-        check('discoveries', 201.5, 1547.17, 167.5, 59);
+        check('picture', 0, 0, 390, 520);
+        check('name', 21, 625, 348, 48);
+        check('responses', 21, 738, 348, 48);
+        check('map', 21, 1009, 167.5, 48);
+        check('directions', 201.5, 1009, 167.5, 48);
+        check('visit', 21, 1112, 167.5, 48);
+        check('gallery-1', 21, 1253, 107.33, 134.17);
+        check('gallery-2', 141.33, 1274, 107.33, 134.17);
+        check('gallery-3', 261.66, 1295, 107.33, 134.17);
+        // R48: the gallery no longer repeats the cover's credit (two lines).
+        check('views', 21, 1513.17, 167.5, 59);
+        check('discoveries', 201.5, 1513.17, 167.5, 59);
       }
       for (final id in [
         'like',
@@ -497,6 +498,13 @@ void main() {
           .where((label) => label.isNotEmpty)
           .toList();
       expect(spoken.take(2), [l10n.commonBack, l10n.commonActions]);
+      if (!desktop) {
+        expect(
+          spoken.where((label) => label == l10n.commonBack),
+          hasLength(1),
+          reason: 'the phone page exposes only its single Back control',
+        );
+      }
     });
     testWidgets('an open photo closes when the account changes $size',
         (tester) async {
@@ -938,6 +946,14 @@ void main() {
       expect(find.text(l.collabPanelNoCollaborators), findsOneWidget);
       await press(tester, 'team');
       expect(find.text(l.collabPanelNoCollaborators), findsNothing);
+    });
+    testWidgets('15 a credit equal to the cover is written once $size',
+        (tester) async {
+      await showWork(tester, size);
+      expect(find.byKey(const Key('work-caption-1')), findsOneWidget);
+      expect(find.byKey(const Key('work-source')), findsNothing);
+      expect(find.byKey(const Key('work-scope')), findsNothing);
+      expect(find.textContaining('Mique Multipraktik'), findsOneWidget);
     });
     testWidgets('name ladder and gallery cardinality $size', (tester) async {
       for (final (n, name) in [

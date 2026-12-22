@@ -26749,6 +26749,36 @@ abstract class AppLocalizations {
   /// **'Until {time}'**
   String programmeUntilTime(String time);
 
+  /// No description provided for @programmeBadgeLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The badge could not be loaded.'**
+  String get programmeBadgeLoadFailed;
+
+  /// No description provided for @programmeLinkedExhibitionsLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Linked exhibitions could not be loaded.'**
+  String get programmeLinkedExhibitionsLoadFailed;
+
+  /// No description provided for @programmeProgramLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The program could not be loaded.'**
+  String get programmeProgramLoadFailed;
+
+  /// No description provided for @programmeWorksLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Works could not be loaded.'**
+  String get programmeWorksLoadFailed;
+
+  /// No description provided for @programmeEndsDay.
+  ///
+  /// In en, this message translates to:
+  /// **'ends {day}'**
+  String programmeEndsDay(String day);
+
   /// No description provided for @programmeEnded.
   ///
   /// In en, this message translates to:
@@ -27058,13 +27088,13 @@ abstract class AppLocalizations {
   /// No description provided for @exhibitionDetailProgramManage.
   ///
   /// In en, this message translates to:
-  /// **'Manage programme'**
+  /// **'Manage program'**
   String get exhibitionDetailProgramManage;
 
   /// No description provided for @exhibitionDetailProgramRemoveEvent.
   ///
   /// In en, this message translates to:
-  /// **'Remove from programme'**
+  /// **'Remove from program'**
   String get exhibitionDetailProgramRemoveEvent;
 
   /// No description provided for @exhibitionDetailPoapNoneConfiguredOwnerHint.

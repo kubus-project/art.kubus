@@ -9,6 +9,7 @@ import '../services/account_identity.dart';
 import '../services/artwork_private_preview_client.dart';
 import '../services/backend_api_service.dart';
 import 'inline_loading.dart';
+import 'common/kubus_cached_image.dart' show decodedImageSize;
 
 /// Displays an authenticated, in-memory draft artwork preview. Public artwork
 /// remains on its existing URL-based media path.
@@ -22,6 +23,7 @@ class ArtworkPrivatePreviewImage extends StatefulWidget {
     this.descriptor,
     this.descriptorProvided = false,
     this.fit = BoxFit.cover,
+    this.onImageDimensions,
     this.client,
     this.authorizedBuilder,
   });
@@ -36,6 +38,7 @@ class ArtworkPrivatePreviewImage extends StatefulWidget {
   final bool descriptorProvided;
   final Widget publicFallback;
   final BoxFit fit;
+  final ValueChanged<Size>? onImageDimensions;
   final ArtworkPrivatePreviewClient? client;
 
   @override
@@ -187,6 +190,15 @@ class _ArtworkPrivatePreviewImageState
         key: const ValueKey<String>('private-artwork-preview-bytes'),
         image: provider,
         fit: widget.fit,
+        frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+          final dimensions = decodedImageSize(child);
+          if (dimensions != null && (frame != null || wasSynchronouslyLoaded)) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) widget.onImageDimensions?.call(dimensions);
+            });
+          }
+          return child;
+        },
         excludeFromSemantics: true,
       );
       return widget.authorizedBuilder?.call(image) ?? image;

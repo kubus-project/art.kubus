@@ -51,6 +51,7 @@ import 'user_action_logger.dart';
 import 'auth_gating_service.dart';
 import 'auth_credential_store.dart';
 import '../models/account_closure.dart';
+import 'public_entity_load_outcome.dart';
 import 'account_closure_coordinator.dart';
 import 'auth_session_coordinator.dart';
 import 'http_client_factory.dart';
@@ -2003,7 +2004,7 @@ class BackendApiService
     if (includeAuth) {
       final token = (_authToken ?? '').trim();
       if (token.isNotEmpty && await _isClosurePendingFor(token)) {
-        throw StateError('Account closure is pending for this account');
+        throw StateError(_closurePendingRefusal);
       }
       throwIfAborted();
       if (token != (_authToken ?? '').trim()) {
@@ -2209,7 +2210,10 @@ class BackendApiService
       );
     }
 
-    final coordinator = _authCoordinator;
+    // A public read that merely carries the session never prompts for one: a
+    // refusal is answered by reading as a guest (_readWithOptionalSession).
+    final coordinator =
+        Zone.current[_optionalSessionZoneKey] == true ? null : _authCoordinator;
     // Only a 403 can be an account-inactive or token-error answer, so the body
     // is decoded for that status alone. Decoding every authenticated body,
     // including a 50 MB private image, would cost memory for no effect.
@@ -10236,17 +10240,62 @@ class BackendApiService
     }
   }
 
+  static final Object _optionalSessionZoneKey = Object();
+  static const String _closurePendingRefusal =
+      'Account closure is pending for this account';
+
+  /// A public read made as the signed-in account when there is one, so that a
+  /// manager gets their draft and their role; a guest stays anonymous. A
+  /// session that is refused is read around once as a guest: it never turns a
+  /// public page into an error and never opens a sign-in prompt.
+  Future<T> _readWithOptionalSession<T>(
+    Future<T> Function(bool includeAuth) read,
+  ) async {
+    try {
+      await ensureAuthLoaded();
+    } catch (_) {}
+    if (!hasAuthSession) return read(false);
+    try {
+      return await runZoned<Future<T>>(
+        () => read(true),
+        zoneValues: <Object, Object>{_optionalSessionZoneKey: true},
+      );
+    } catch (refusal) {
+      final closurePending =
+          refusal is StateError && refusal.message == _closurePendingRefusal;
+      final status = refusal is BackendApiRequestException
+          ? refusal.statusCode
+          : _tryParseRequestFailedStatus(refusal);
+      final refused = closurePending ||
+          status == 401 ||
+          status == 403 ||
+          refusal is StateError &&
+              refusal.message == 'Authentication session changed';
+      if (!refused) rethrow;
+      try {
+        return await read(false);
+      } catch (guestError) {
+        // Missing for a guest is not missing for the account that asked, unless
+        // that account can only be a guest until its closure is settled.
+        if (!closurePending && isEntityNotFoundError(guestError)) throw refusal;
+        rethrow;
+      }
+    }
+  }
+
   /// Get a single event
   /// GET /api/events/:id
   Future<KubusEvent?> getEvent(String id) async {
     try {
       return await _performPublicRead<KubusEvent?>(
         liveRead: (candidateBaseUrl) async {
-          final decoded = await _fetchJsonFromBaseUrl(
-            candidateBaseUrl,
-            '/api/events/$id',
-            includeAuth: false,
-            allowOrbitFallback: false,
+          final decoded = await _readWithOptionalSession(
+            (includeAuth) => _fetchJsonFromBaseUrl(
+              candidateBaseUrl,
+              '/api/events/$id',
+              includeAuth: includeAuth,
+              allowOrbitFallback: false,
+            ),
           );
           final payload = decoded['data'] ?? decoded;
           final eventRaw = (payload is Map<String, dynamic>)
@@ -10386,10 +10435,12 @@ class BackendApiService
       final uri = Uri.parse(
         '$baseUrl/api/events/$eventId/exhibitions',
       ).replace(queryParameters: {'limit': '$limit', 'offset': '$offset'});
-      final decoded = await _fetchJson(
-        uri,
-        includeAuth: false,
-        allowOrbitFallback: false,
+      final decoded = await _readWithOptionalSession(
+        (includeAuth) => _fetchJson(
+          uri,
+          includeAuth: includeAuth,
+          allowOrbitFallback: false,
+        ),
       );
       final payload = decoded['data'] ?? decoded;
       if (payload is Map<String, dynamic>) {
@@ -10487,11 +10538,13 @@ class BackendApiService
     try {
       return await _performPublicRead<Exhibition?>(
         liveRead: (candidateBaseUrl) async {
-          final decoded = await _fetchJsonFromBaseUrl(
-            candidateBaseUrl,
-            '/api/exhibitions/$id',
-            includeAuth: false,
-            allowOrbitFallback: false,
+          final decoded = await _readWithOptionalSession(
+            (includeAuth) => _fetchJsonFromBaseUrl(
+              candidateBaseUrl,
+              '/api/exhibitions/$id',
+              includeAuth: includeAuth,
+              allowOrbitFallback: false,
+            ),
           );
           final payload = decoded['data'] ?? decoded;
           final exhibitionRaw = (payload is Map<String, dynamic>)
@@ -10987,10 +11040,12 @@ class BackendApiService
       final uri = Uri.parse(
         '$baseUrl/api/exhibitions/$exhibitionId/events',
       ).replace(queryParameters: {'limit': '$limit', 'offset': '$offset'});
-      final decoded = await _fetchJson(
-        uri,
-        includeAuth: false,
-        allowOrbitFallback: false,
+      final decoded = await _readWithOptionalSession(
+        (includeAuth) => _fetchJson(
+          uri,
+          includeAuth: includeAuth,
+          allowOrbitFallback: false,
+        ),
       );
       final payload = decoded['data'] ?? decoded;
       if (payload is Map<String, dynamic>) {

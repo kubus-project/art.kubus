@@ -15697,6 +15697,24 @@ class AppLocalizationsSl extends AppLocalizations {
   }
 
   @override
+  String get programmeBadgeLoadFailed => 'Značke ni bilo mogoče naložiti.';
+
+  @override
+  String get programmeLinkedExhibitionsLoadFailed =>
+      'Povezanih razstav ni bilo mogoče naložiti.';
+
+  @override
+  String get programmeProgramLoadFailed => 'Programa ni bilo mogoče naložiti.';
+
+  @override
+  String get programmeWorksLoadFailed => 'Del ni bilo mogoče naložiti.';
+
+  @override
+  String programmeEndsDay(String day) {
+    return 'konec $day';
+  }
+
+  @override
   String get programmeEnded => 'Končano';
 
   @override

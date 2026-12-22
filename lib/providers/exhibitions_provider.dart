@@ -46,6 +46,7 @@ class ExhibitionsProvider extends ChangeNotifier {
     _isMyExhibitionsLoading = false;
     _isPoapLoading = false;
     _isPoapClaiming = false;
+    _isRelationSyncing = false;
     notifyListeners();
   }
 
@@ -523,6 +524,7 @@ class ExhibitionsProvider extends ChangeNotifier {
     int limit = 50,
     int offset = 0,
   }) async {
+    final epoch = _accountEpoch;
     _setFlag(_Flag.relation, true);
     try {
       final events = await _api.listExhibitionEvents(
@@ -530,6 +532,9 @@ class ExhibitionsProvider extends ChangeNotifier {
         limit: limit,
         offset: offset,
       );
+      // Asked for an account that has since signed out: neither kept nor
+      // handed back.
+      if (epoch != _accountEpoch) return const <KubusEvent>[];
       if (refresh) {
         _programEventsByExhibitionId[exhibitionId] = events;
       } else {
@@ -546,7 +551,7 @@ class ExhibitionsProvider extends ChangeNotifier {
       debugPrint('ExhibitionsProvider.listExhibitionEvents failed: $e');
       rethrow;
     } finally {
-      _setFlag(_Flag.relation, false);
+      if (epoch == _accountEpoch) _setFlag(_Flag.relation, false);
     }
   }
 
@@ -602,9 +607,11 @@ class ExhibitionsProvider extends ChangeNotifier {
       return _poapByExhibitionId[exhibitionId];
     }
 
+    final epoch = _accountEpoch;
     _setFlag(_Flag.poapLoading, true);
     try {
       final status = await _api.getExhibitionPoap(exhibitionId);
+      if (epoch != _accountEpoch) return null;
       if (status != null) {
         _poapByExhibitionId[exhibitionId] = status;
         notifyListeners();
@@ -614,7 +621,7 @@ class ExhibitionsProvider extends ChangeNotifier {
       debugPrint('ExhibitionsProvider.fetchExhibitionPoap failed: $e');
       rethrow;
     } finally {
-      _setFlag(_Flag.poapLoading, false);
+      if (epoch == _accountEpoch) _setFlag(_Flag.poapLoading, false);
     }
   }
 

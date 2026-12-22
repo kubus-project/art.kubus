@@ -6693,6 +6693,18 @@
   "@programmeUntilDay": { "placeholders": { "day": { "type": "String" } } },
   "programmeUntilTime": "Until {time}",
   "@programmeUntilTime": { "placeholders": { "time": { "type": "String" } } },
+  "programmeBadgeLoadFailed": "The badge could not be loaded.",
+  "programmeLinkedExhibitionsLoadFailed": "Linked exhibitions could not be loaded.",
+  "programmeProgramLoadFailed": "The program could not be loaded.",
+  "programmeWorksLoadFailed": "Works could not be loaded.",
+  "programmeEndsDay": "ends {day}",
+  "@programmeEndsDay": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
   "programmeEnded": "Ended",
   "programmeMapCoordinates": "Open coordinates on map",
   "programmeConfirmNote": "Confirming records your visit.",
@@ -6755,8 +6767,8 @@
   "exhibitionDetailProgramOpenEvent": "Open event",
   "exhibitionDetailProgramLinkEvent": "Link event",
   "exhibitionDetailProgramCreateEvent": "Create event",
-  "exhibitionDetailProgramManage": "Manage programme",
-  "exhibitionDetailProgramRemoveEvent": "Remove from programme",
+  "exhibitionDetailProgramManage": "Manage program",
+  "exhibitionDetailProgramRemoveEvent": "Remove from program",
   "exhibitionDetailPoapNoneConfiguredOwnerHint": "No POAP badge is configured yet. Enable one in the exhibition editor.",
   "eventRelationTypeOpening": "Opening",
   "eventRelationTypeArtistTalk": "Artist talk",

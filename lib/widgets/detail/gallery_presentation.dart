@@ -18,6 +18,7 @@ import '../../utils/design_tokens.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_cached_image.dart';
 import '../common/kubus_square_title.dart';
+import '../common/programme_load_failure.dart';
 import '../glass_components.dart';
 import '../inline_loading.dart';
 
@@ -223,9 +224,7 @@ class GalleryPanel extends StatelessWidget {
           KubusSquareTitle(
             title: l10n.exhibitionCreatorWorksStep,
             headingLevel: 2,
-            slant: KubusGrid.of(context).isDesktop
-                ? KubusSlant.falling
-                : KubusSlant.rising,
+            slant: KubusSlant.falling,
             beside: editor == null
                 ? null
                 : GalleryCurateButton(controller: controller),
@@ -255,6 +254,11 @@ class GalleryPanel extends StatelessWidget {
           )
         else if (controller.busy)
           const InlineLoading(width: 96, height: 4)
+        else if (error != null && exhibitionDetail)
+          ProgrammeLoadFailure(
+            message: l10n.programmeWorksLoadFailed,
+            onRetry: () => unawaited(controller.reload()),
+          )
         else if (error != null)
           Text(l10n.galleryUnavailable),
       ],

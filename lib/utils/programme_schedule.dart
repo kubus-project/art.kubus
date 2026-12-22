@@ -79,6 +79,7 @@ class ProgrammeScheduleProjection {
     required this.isEnded,
     required this.isCancelled,
     required this.spokenRange,
+    required this.isOneEvening,
   });
 
   factory ProgrammeScheduleProjection.forEvent(
@@ -142,7 +143,35 @@ class ProgrammeScheduleProjection {
   final bool isCancelled;
   final String? spokenRange;
 
+  /// An event that runs past midnight and ends at most 12 hours after its
+  /// start reads as one evening, not as two days.
+  final bool isOneEvening;
+
   bool get statusPrecedesSchedule => isCancelled;
+
+  /// The one rule for "ended", shared by the head and everything that offers
+  /// something only while the event is still ahead.
+  static bool eventHasEnded(KubusEvent event, {DateTime? now}) =>
+      ProgrammeScheduleProjection._create(
+        start: event.startSchedule,
+        end: event.endSchedule,
+        startZone: event.scheduleLocation,
+        endZone: event.scheduleLocation,
+        isExhibition: false,
+        isCancelled: false,
+        locale: 'en',
+        now: now ?? DateTime.now(),
+        use24HourFormat: true,
+        formatTime: (value, {required use24HourFormat}) => '',
+        words: const ProgrammeRangeWords(
+          fromDay: _same,
+          untilDay: _same,
+          untilTime: _same,
+        ),
+        formatZone: _same,
+      ).isEnded;
+
+  static String _same(String value) => value;
 
   static ProgrammeScheduleProjection _create({
     required EventScheduleTime? start,
@@ -229,7 +258,19 @@ class ProgrammeScheduleProjection {
           now,
         );
 
+    final oneEvening = !isExhibition &&
+        sameZone &&
+        !contradictory &&
+        startPoint?.hasTime == true &&
+        endPoint?.hasTime == true &&
+        _sameCivilDay(
+          DateTime.utc(startValue!.year, startValue.month, startValue.day + 1),
+          endValue!,
+        ) &&
+        endValue.difference(startValue) <= const Duration(hours: 12);
+
     return ProgrammeScheduleProjection._(
+      isOneEvening: oneEvening,
       start: startPoint,
       end: endPoint,
       shape: shape,

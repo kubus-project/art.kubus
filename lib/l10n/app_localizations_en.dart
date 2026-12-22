@@ -15522,6 +15522,24 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get programmeBadgeLoadFailed => 'The badge could not be loaded.';
+
+  @override
+  String get programmeLinkedExhibitionsLoadFailed =>
+      'Linked exhibitions could not be loaded.';
+
+  @override
+  String get programmeProgramLoadFailed => 'The program could not be loaded.';
+
+  @override
+  String get programmeWorksLoadFailed => 'Works could not be loaded.';
+
+  @override
+  String programmeEndsDay(String day) {
+    return 'ends $day';
+  }
+
+  @override
   String get programmeEnded => 'Ended';
 
   @override
@@ -15698,10 +15716,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get exhibitionDetailProgramCreateEvent => 'Create event';
 
   @override
-  String get exhibitionDetailProgramManage => 'Manage programme';
+  String get exhibitionDetailProgramManage => 'Manage program';
 
   @override
-  String get exhibitionDetailProgramRemoveEvent => 'Remove from programme';
+  String get exhibitionDetailProgramRemoveEvent => 'Remove from program';
 
   @override
   String get exhibitionDetailPoapNoneConfiguredOwnerHint =>

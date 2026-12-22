@@ -1,9 +1,12 @@
+import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/screens/events/event_detail_screen.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/product_surface_harness.dart';
 
@@ -45,6 +48,15 @@ Future<List<String>> _pump(
 }
 
 void main() {
+  // The record reads load the stored session first; without a mock the secure
+  // storage plugin never answers in a widget test.
+  setUp(() {
+    // A store of its own: a read left in an earlier test's fake clock would
+    // never finish in this one.
+    BackendApiService().resetCredentialStoreForTesting();
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
   testWidgets(
     'event on mobile: one event title appears without a brand strip',
     (tester) async {

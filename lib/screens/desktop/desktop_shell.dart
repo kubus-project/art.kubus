@@ -628,6 +628,11 @@ class _DesktopShellState extends State<DesktopShell> {
     if (_screenStack.lastOrNull?.screen is DesktopSettingsScreen) {
       return {KubusPlace.settings};
     }
+    var top = _screenStack.lastOrNull?.screen;
+    if (top is KeyedSubtree) top = top.child;
+    if (top is DesktopSubScreen) top = top.child;
+    final ownPlace = top is DesktopPageHead ? top.desktopPlace : null;
+    if (ownPlace != null) return {ownPlace};
     final onProfile = desktopProfileIndex(
           _screenStack.map((entry) => entry.screen).toList(growable: false),
         ) >=

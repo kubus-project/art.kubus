@@ -597,18 +597,15 @@ const _pictures = {
   'settings'
 };
 
-const _covers = {
-  'exhibition',
-  'exhibition-map',
-  'event',
-  'event-link',
-  'collection'
-};
+const _covers = {'collection'};
 
-/// The pages whose Back stands on the rail: the artwork page and Settings.
+/// The pages whose Back stands on the rail: the three pages that open with a
+/// picture (artwork, event, exhibition) and Settings.
 bool _railBack(Widget page) =>
     page is ArtDetailScreen ||
     page is DesktopArtworkDetailScreen ||
+    page is EventDetailScreen ||
+    page is ExhibitionDetailScreen ||
     page is DesktopSettingsScreen;
 
 void _backSquare(WidgetTester tester) {

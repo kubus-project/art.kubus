@@ -1,10 +1,13 @@
+import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/models/exhibition.dart';
 import 'package:art_kubus/screens/events/event_detail_screen.dart';
 import 'package:art_kubus/screens/events/exhibition_detail_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/app_color_utils.dart';
@@ -86,6 +89,15 @@ Future<(Color, Color)> _readKindSquareColor(
 }
 
 void main() {
+  // The record reads load the stored session first; without a mock the secure
+  // storage plugin never answers in a widget test.
+  setUp(() {
+    // A store of its own: a read left in an earlier test's fake clock would
+    // never finish in this one.
+    BackendApiService().resetCredentialStoreForTesting();
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
   testWidgets('event and exhibition kind squares use their theme roles',
       (tester) async {
     for (final brightness in <Brightness>[

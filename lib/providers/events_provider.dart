@@ -461,6 +461,7 @@ class EventsProvider extends ChangeNotifier {
     int limit = 50,
     int offset = 0,
   }) async {
+    final epoch = _accountEpoch;
     _setFlag(_Flag.relation, true);
     try {
       final list = await _api.listEventExhibitions(
@@ -468,6 +469,9 @@ class EventsProvider extends ChangeNotifier {
         limit: limit,
         offset: offset,
       );
+      // Asked for an account that has since signed out: neither kept nor
+      // handed back.
+      if (epoch != _accountEpoch) return const <Exhibition>[];
       if (refresh) {
         _exhibitionsByEventId[eventId] = list;
       } else {
@@ -480,7 +484,7 @@ class EventsProvider extends ChangeNotifier {
       debugPrint('EventsProvider.loadEventExhibitions failed: $e');
       rethrow;
     } finally {
-      _setFlag(_Flag.relation, false);
+      if (epoch == _accountEpoch) _setFlag(_Flag.relation, false);
     }
   }
 
@@ -534,9 +538,11 @@ class EventsProvider extends ChangeNotifier {
       return _poapByEventId[eventId];
     }
 
+    final epoch = _accountEpoch;
     _setFlag(_Flag.poapLoading, true);
     try {
       final status = await _api.getEventPoap(eventId);
+      if (epoch != _accountEpoch) return null;
       if (status != null) {
         _poapByEventId[eventId] = status;
         notifyListeners();
@@ -546,7 +552,7 @@ class EventsProvider extends ChangeNotifier {
       debugPrint('EventsProvider.fetchEventPoap failed: $e');
       rethrow;
     } finally {
-      _setFlag(_Flag.poapLoading, false);
+      if (epoch == _accountEpoch) _setFlag(_Flag.poapLoading, false);
     }
   }
 

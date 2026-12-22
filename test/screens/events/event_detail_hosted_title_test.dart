@@ -1,10 +1,13 @@
+import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/screens/events/event_detail_screen.dart';
 import 'package:art_kubus/widgets/navigation/kubus_page.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/product_surface_harness.dart';
 
@@ -50,6 +53,15 @@ Finder _bodyTitle(String title) => find.descendant(
     );
 
 void main() {
+  // The record reads load the stored session first; without a mock the secure
+  // storage plugin never answers in a widget test.
+  setUp(() {
+    // A store of its own: a read left in an earlier test's fake clock would
+    // never finish in this one.
+    BackendApiService().resetCredentialStoreForTesting();
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
   testWidgets(
     'a matching route label leaves the event title in the body',
     (tester) async {
@@ -126,4 +138,90 @@ void main() {
       expect(_bodyTitle(_eventTitle), findsOneWidget);
     },
   );
+
+  testWidgets('a past event shows its end state and a single date head',
+      (tester) async {
+    final event = KubusEvent(
+      id: 'event-ended-head',
+      title: 'Pastellzeichnungen und Druckgrafik aus der Sammlung',
+      startsAt: DateTime.utc(2020, 5, 6, 18),
+      endsAt: DateTime.utc(2020, 5, 6, 20),
+      scheduleStatus: 'scheduled',
+      locationName: 'Stadtgalerie',
+      city: 'Ljubljana',
+    );
+    final renderErrors = await _pump(
+      tester,
+      size: const Size(390, 844),
+      child: EventDetailScreen(eventId: event.id, initialEvent: event),
+    );
+    expect(renderErrors, isEmpty);
+
+    expect(find.text('Pastellzeichnungen und Druckgrafik aus der Sammlung'),
+        findsOneWidget);
+    expect(find.text('Event · Ended'), findsOneWidget);
+    expect(find.textContaining('Scheduled'), findsNothing);
+    expect(find.byKey(const ValueKey<String>('programme-schedule-head')),
+        findsOneWidget);
+    expect(find.text('Stadtgalerie, Ljubljana'), findsOneWidget);
+  });
+
+  testWidgets('a cancelled event carries a warning', (tester) async {
+    final event = KubusEvent(
+      id: 'event-cancelled-head',
+      title: 'Cancelled workshop',
+      startsAt: DateTime.utc(2030, 5, 6, 18),
+      endsAt: DateTime.utc(2030, 5, 6, 20),
+      scheduleStatus: 'cancelled',
+    );
+    await _pump(
+      tester,
+      size: const Size(390, 844),
+      child: EventDetailScreen(eventId: event.id, initialEvent: event),
+    );
+
+    expect(find.text('Event · Cancelled'), findsOneWidget);
+    expect(find.textContaining('Ended'), findsNothing);
+    expect(find.textContaining('Scheduled'), findsNothing);
+  });
+
+  testWidgets('an ordinary coming event does not say Scheduled',
+      (tester) async {
+    final event = KubusEvent(
+      id: 'event-coming-head',
+      title: 'Future workshop',
+      startsAt: DateTime.utc(2030, 5, 6, 18),
+      endsAt: DateTime.utc(2030, 5, 6, 20),
+      scheduleStatus: 'scheduled',
+    );
+    await _pump(
+      tester,
+      size: const Size(390, 844),
+      child: EventDetailScreen(eventId: event.id, initialEvent: event),
+    );
+
+    expect(find.textContaining('Scheduled'), findsNothing);
+    expect(find.textContaining('Postponed'), findsNothing);
+    expect(find.textContaining('Cancelled'), findsNothing);
+    expect(find.textContaining('Ended'), findsNothing);
+  });
+
+  testWidgets('a postponed event carries its warning', (tester) async {
+    final event = KubusEvent(
+      id: 'event-postponed-head',
+      title: 'Postponed workshop',
+      startsAt: DateTime.utc(2030, 5, 6, 18),
+      endsAt: DateTime.utc(2030, 5, 6, 20),
+      scheduleStatus: 'postponed',
+    );
+    await _pump(
+      tester,
+      size: const Size(390, 844),
+      child: EventDetailScreen(eventId: event.id, initialEvent: event),
+    );
+
+    expect(find.text('Event · Postponed'), findsOneWidget);
+    expect(find.textContaining('Scheduled'), findsNothing);
+    expect(find.textContaining('Ended'), findsNothing);
+  });
 }

@@ -62,7 +62,11 @@ class _Photos {
   }
 
   int get count => items.length;
-  Widget _photo(BuildContext context, int index) {
+  Widget _photo(
+    BuildContext context,
+    int index, {
+    ValueChanged<Size>? onImageSize,
+  }) {
     final l = AppLocalizations.of(context)!;
     final label = artwork.title.trim().isEmpty
         ? l.workPhoto
@@ -85,6 +89,7 @@ class _Photos {
       return ArtworkPrivatePreviewImage(
           authorizedBuilder: (image) =>
               KubusPressable(label: name, onPressed: open, child: image),
+          onImageDimensions: onImageSize,
           artworkId: artwork.id,
           isPublic: false,
           slot: items[index],
@@ -98,7 +103,8 @@ class _Photos {
         url: items[index],
         name: name,
         open: open,
-        fit: index == 0 ? BoxFit.contain : BoxFit.cover);
+        fit: index == 0 ? BoxFit.contain : BoxFit.cover,
+        onImageSize: onImageSize);
   }
 
   Map<String, dynamic>? _galleryMetaAt(int index) {
@@ -127,47 +133,41 @@ class _Photos {
       galleryIndex: sources[index].galleryIndex,
       compact: true);
   Widget cover(BuildContext context, KubusGrid grid) {
-    final desktop = grid.isDesktop;
     final empty = count == 0;
     final variant = familyPictureVariant(artwork.id);
     final theme = Theme.of(context).brightness.name;
-    return Padding(
-        padding: EdgeInsets.only(
-            left: desktop && empty ? grid.x(1) : 0,
-            top: desktop && empty ? 34 : 0),
-        child: _stack([
-          Center(
-              child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                      maxWidth: empty && !desktop ? 240 : double.infinity),
-                  child: AspectRatio(
-                      key: const Key('work-picture'),
-                      aspectRatio: empty ? 4 / 5 : 2 / 3,
-                      child: empty
-                          ? SvgPicture.asset(
-                              'assets/programme_covers/artwork-$variant-gallery-$theme.svg',
-                              excludeFromSemantics: true)
-                          : _photo(context, 0)))),
-          if (empty)
-            Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(AppLocalizations.of(context)!.workNoPhoto,
-                    key: const Key('work-missing'),
-                    style: KubusFamilyType.of(context).small)),
-          if (!private && !empty)
-            Padding(
-                key: const Key('work-credit'),
-                padding: EdgeInsets.only(
-                    left: !empty &&
-                            (desktop ||
-                                (KubusIslandScope.maybeOf(context)
-                                            ?.uprightInset ??
-                                        0) >
-                                    0)
-                        ? KubusIslandMetrics.uprightInset(grid.width)
-                        : 0),
-                child: _credit(0))
-        ]));
+    final drawing = empty
+        ? KeyedSubtree(
+            key: const Key('work-picture'),
+            child: SvgPicture.asset(
+              'assets/programme_covers/artwork-$variant-gallery-$theme.svg',
+              excludeFromSemantics: true,
+            ),
+          )
+        : const SizedBox.expand();
+    return ProgrammeCoverOpening(
+      grid: grid,
+      photographBuilder: empty
+          ? null
+          : (onImageSize) => KeyedSubtree(
+                key: const Key('work-picture'),
+                child: _photo(context, 0, onImageSize: onImageSize),
+              ),
+      photoIdentity: empty ? null : items.first,
+      drawing: drawing,
+      drawingAspectRatio: 4 / 5,
+      drawingCaption: empty
+          ? Text(
+              AppLocalizations.of(context)!.workNoPhoto,
+              key: const Key('work-missing'),
+              style: KubusFamilyType.of(context).small,
+            )
+          : null,
+      credit: !private && !empty
+          ? KeyedSubtree(key: const Key('work-credit'), child: _credit(0))
+          : null,
+      availableHeight: MediaQuery.sizeOf(context).height * .9,
+    );
   }
 
   Widget gallery(BuildContext context, bool desktop) {
@@ -206,6 +206,22 @@ class _Photos {
       }
     }
     final group = shared != null && captions.length == count - 1;
+    // R48: a credit already under the cover is not written again.
+    bool repeats(int i) =>
+        !private &&
+        ArtworkProvenanceSection(artwork: artwork).repeatsCoverCredit(
+            sources[i].galleryIndex,
+            coverIndex: sources.first.galleryIndex);
+    final sharedRepeats =
+        group && [for (var i = 1; i < count; i++) i].every(repeats);
+    String? captionAt(int i) {
+      final index = sources[i].galleryIndex;
+      final caption = index == null ? null : _galleryMetaAt(index)?['caption'];
+      return caption is String && caption.trim().isNotEmpty
+          ? caption.trim()
+          : null;
+    }
+
     final gap = desktop ? 21.0 : 13.0;
     return _stack([
       Row(
@@ -244,12 +260,19 @@ class _Photos {
                             child: Text(captions[i - 1],
                                 key: ValueKey('work-caption-$i'),
                                 style: type.small))
+                      else if (repeats(i))
+                        if (captionAt(i) case final caption?)
+                          Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Text(caption, style: type.small))
+                        else
+                          const SizedBox.shrink()
                       else if (!private)
                         _credit(i)
                     ])))
         ]);
       }),
-      if (group) ...[
+      if (group && !sharedRepeats) ...[
         const SizedBox(height: 8),
         Text(shared, key: const Key('work-source'), style: type.small),
         const SizedBox(height: 8),
@@ -265,10 +288,12 @@ class _PublicPhoto extends StatefulWidget {
       required this.url,
       required this.open,
       required this.name,
-      required this.fit});
+      required this.fit,
+      this.onImageSize});
   final String url, name;
   final VoidCallback open;
   final BoxFit fit;
+  final ValueChanged<Size>? onImageSize;
   @override
   State<_PublicPhoto> createState() => _PublicPhotoState();
 }
@@ -305,6 +330,7 @@ class _PublicPhotoState extends State<_PublicPhoto> {
             key: ValueKey(_attempt),
             imageUrl: widget.url,
             fit: widget.fit,
+            onImageDimensions: widget.onImageSize,
             errorBuilder: (_, __, ___) {
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 if (mounted && !_failed) setState(() => _failed = true);
