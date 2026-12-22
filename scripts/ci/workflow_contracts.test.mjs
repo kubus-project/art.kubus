@@ -371,6 +371,9 @@ test('the weekly browser, Windows and backend checks can start', () => {
   assert.match(artifact, /browsers=\$\{BROWSER_SET\/\/,\/-\}/);
   assert.ok(scheduled.indexOf('choco install unzip') > 0 &&
     scheduled.indexOf('choco install unzip') < scheduled.indexOf('subosito/flutter-action'));
+  // A job stopped at its time limit is cancelled: its pictures are kept too.
+  assert.match(jobBlock(scheduled, 'flutter_platform_matrix'),
+    /if: failure\(\) \|\| cancelled\(\)\n\s*uses: actions\/upload-artifact/);
   const backend = jobBlock(scheduled, 'trusted_backend');
   assert.ok(backend.indexOf('npm@${{ env.BACKEND_NPM_VERSION }}') > 0 &&
     backend.indexOf('npm@${{ env.BACKEND_NPM_VERSION }}') < backend.indexOf('run: npm ci'));
