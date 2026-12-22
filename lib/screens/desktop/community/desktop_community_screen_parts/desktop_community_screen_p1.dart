@@ -158,7 +158,7 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
 
     var keepPendingFollowBusy = false;
     try {
-      if (await _followOutbox.hasQueuedFollowForTarget(wallet)) {
+      if (await ProfilePackageController.hasQueuedFollow(wallet)) {
         if (!mounted || !fence.isCurrent) return;
         keepPendingFollowBusy = true;
         _applyState(() {
@@ -169,6 +169,8 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
             _followingWallets.remove(wallet);
           }
         });
+        // The queue may have been sent between its read and this entry.
+        scheduleMicrotask(_onSuggestedFollowOutboxChanged);
         return;
       }
       final mutation = await ProfilePackageController.setWalletFollowState(
@@ -256,7 +258,7 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
   ) async {
     final fence = CommunitySessionFence(context.read<CommunityHubProvider>());
     try {
-      if (await _followOutbox.hasQueuedFollowForTarget(wallet)) return;
+      if (await ProfilePackageController.hasQueuedFollow(wallet)) return;
       if (!mounted ||
           !fence.isCurrent ||
           _pendingSuggestedFollowTargets[actionKey] != wallet) {
@@ -266,18 +268,16 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
           await ProfilePackageController.fetchWalletFollowState(wallet);
       if (!mounted ||
           !fence.isCurrent ||
-          _pendingSuggestedFollowTargets[actionKey] != wallet ||
-          confirmed == null) {
+          _pendingSuggestedFollowTargets[actionKey] != wallet) {
         return;
       }
       _applyState(() {
         _pendingSuggestedFollowTargets.remove(actionKey);
         _followRequestsInFlight.remove(actionKey);
-        if (confirmed) {
-          _followingWallets.add(wallet);
-        } else {
-          _followingWallets.remove(wallet);
-        }
+        // An unreadable answer changes nothing shown, but the button works
+        // again: a repeated follow is one follow on the server.
+        if (confirmed == true) _followingWallets.add(wallet);
+        if (confirmed == false) _followingWallets.remove(wallet);
       });
     } catch (_) {}
   }

@@ -48,7 +48,7 @@ Future<Map<String, dynamic>?> _backendApiCreateDAOProposal(
 }) async {
   try {
     final walletAddress = (envelope['walletAddress'] ?? '').toString().trim();
-    await service._ensureAuthBeforeRequest(walletAddress: walletAddress);
+    await service._ensureAuthBeforeWrite(walletAddress: walletAddress);
     final response = await service._post(
       Uri.parse('${service.baseUrl}/api/dao/proposals'),
       headers: service._getHeaders(),
@@ -118,7 +118,7 @@ Future<Map<String, dynamic>?> _backendApiSubmitDAOVote(
 }) async {
   try {
     final walletAddress = (envelope['walletAddress'] ?? '').toString().trim();
-    await service._ensureAuthBeforeRequest(walletAddress: walletAddress);
+    await service._ensureAuthBeforeWrite(walletAddress: walletAddress);
     final response = await service._post(
       Uri.parse('${service.baseUrl}/api/dao/proposals/$proposalId/votes'),
       headers: service._getHeaders(),
@@ -168,7 +168,7 @@ Future<Map<String, dynamic>?> _backendApiDelegateVotingPower(
 }) async {
   try {
     final walletAddress = (envelope['walletAddress'] ?? '').toString().trim();
-    await service._ensureAuthBeforeRequest(walletAddress: walletAddress);
+    await service._ensureAuthBeforeWrite(walletAddress: walletAddress);
     final response = await service._post(
       Uri.parse('${service.baseUrl}/api/dao/delegations'),
       headers: service._getHeaders(),

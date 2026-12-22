@@ -8,8 +8,10 @@ import 'package:art_kubus/features/map/shared/map_screen_shared_helpers.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/models/artwork.dart';
+import 'package:art_kubus/models/exhibition.dart';
 import 'package:art_kubus/services/storage_config.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
+import 'package:art_kubus/utils/kubus_date_format.dart';
 import 'package:art_kubus/utils/media_failure_registry.dart';
 import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
 import 'package:art_kubus/widgets/common/kubus_marker_overlay_card.dart';
@@ -160,6 +162,58 @@ void main() {
     expect(find.text(description), findsOneWidget);
     expect(find.text('installation'), findsNothing);
     expect(find.text('Street Art'), findsNothing);
+  });
+
+  testWidgets('a programme card writes its dates in the chosen language',
+      (tester) async {
+    final marker = ArtMarker(
+      id: 'marker-exhibition',
+      name: 'Summer Show',
+      description: 'A show.',
+      position: const LatLng(46.0569, 14.5058),
+      type: ArtMarkerType.exhibition,
+      createdAt: DateTime(2026),
+      createdBy: 'fixture',
+      metadata: const <String, dynamic>{
+        'subjectType': 'exhibition',
+        'subjectId': 'exh-1',
+        'subjectTitle': 'Summer Show',
+      },
+    );
+    final startsAt = DateTime(2025, 6, 1);
+    final endsAt = DateTime(2025, 8, 10);
+    await tester.pumpWidget(_wrap(
+      Builder(
+        builder: (context) => KubusMarkerOverlayHelpers.buildOverlayCard(
+          context: context,
+          marker: marker,
+          artwork: null,
+          event: null,
+          exhibition: Exhibition(
+            id: 'exh-1',
+            title: 'Summer Show',
+            startsAt: startsAt,
+            endsAt: endsAt,
+          ),
+          baseColor: Colors.teal,
+          canPresentExhibition: true,
+          distanceText: null,
+          onClose: () {},
+          onOpenDetails: () {},
+          actions: const [],
+          stackCount: 1,
+          stackIndex: 0,
+          maxCardHeight: 420,
+        ),
+      ),
+      locale: const Locale('sl'),
+    ));
+    await tester.pumpAndSettle();
+
+    final slovene = KubusDateFormat.range(startsAt, endsAt, locale: 'sl')!;
+    expect(
+        slovene, isNot(KubusDateFormat.range(startsAt, endsAt, locale: 'en')));
+    expect(find.textContaining(slovene, findRichText: true), findsOneWidget);
   });
 
   testWidgets('institution marker without media uses its stable portrait',

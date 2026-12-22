@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:art_kubus/services/auth_session_coordinator.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/public_action_outbox_service.dart';
 import 'package:art_kubus/services/public_fallback_service.dart';
@@ -9,6 +10,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/account_session_fixture.dart';
 
 const _viewerA = 'synthetic_follow_viewer_a';
 const _followTarget = 'synthetic_follow_target';
@@ -60,7 +63,12 @@ void main() {
 
   test('queues an offline follow while viewer A still owns the signer',
       () async {
-    api.refreshAuthSessionForTesting(_tokenA);
+    api.refreshAuthSessionForTesting(
+      'synthetic.${base64Url.encode(utf8.encode(jsonEncode(<String, String>{
+            'id': '40000000-0000-4000-8000-0000000000a0',
+            'walletAddress': _viewerA,
+          })))}.synthetic',
+    );
     api.setHttpClient(
       MockClient((request) async {
         expect(request.method, 'POST');
@@ -148,4 +156,102 @@ void main() {
       );
     },
   );
+
+  test('an opaque session cannot reuse the previous wallet to queue', () async {
+    api.refreshAuthSessionForTesting(_tokenA);
+    api.refreshAuthSessionForTesting(_tokenB);
+    var requests = 0;
+    api.setHttpClient(
+      MockClient((request) async {
+        requests++;
+        expect(request.headers['authorization'], 'Bearer $_tokenB');
+        throw http.ClientException('synthetic offline', request.url);
+      }),
+    );
+
+    Object? failure;
+    try {
+      await api.followUserWithResponse(_followTarget);
+    } on http.ClientException catch (error) {
+      failure = error;
+    } on StateError catch (error) {
+      failure = error;
+    }
+    expect(requests, 1);
+    expect(await outbox.hasQueuedFollowForTarget(_followTarget), isFalse);
+    expect(outbox.queuedActionCount, 0);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getStringList('public_action_outbox_v1_$_viewerA'), isNull);
+    expect(failure, anyOf(isA<http.ClientException>(), isA<StateError>()));
+  });
+
+  group('a follow answered 401', () {
+    Future<List<String?>> followThrough(String restoredSession) async {
+      final sent = <String?>[];
+      api.refreshAuthSessionForTesting(
+        AccountSessionFixture.jwt(accountId: 'viewer-a', wallet: _viewerA),
+      );
+      api.setHttpClient(
+        MockClient((request) async {
+          if (request.url.path == '/api/community/follow/$_followTarget') {
+            sent.add(request.headers['authorization'] ??
+                request.headers['Authorization']);
+          }
+          return sent.length < 2
+              ? http.Response('{"success":false}', 401)
+              : http.Response('{"success":true,"isFollowing":true}', 200);
+        }),
+      );
+      api.bindAuthCoordinator(
+        _RestoreSession(
+            () => api.refreshAuthSessionForTesting(restoredSession)),
+      );
+      try {
+        await api.followUserWithResponse(_followTarget);
+      } on StateError {
+        // The owner of the action is gone.
+      }
+      return sent;
+    }
+
+    test('is not sent again as the account that signs in instead', () async {
+      final other = AccountSessionFixture.jwt(accountId: 'viewer-b');
+      final sent = await followThrough(other);
+      expect(sent, hasLength(1));
+      expect(sent, isNot(contains('Bearer $other')));
+      expect(outbox.queuedActionCount, 0);
+    });
+
+    test('is sent again once for the same account', () async {
+      final same = AccountSessionFixture.jwt(
+        accountId: 'viewer-a',
+        wallet: _viewerA,
+        email: 'viewer-a@example.test',
+      );
+      final sent = await followThrough(same);
+      expect(sent, hasLength(2));
+      expect(sent.last, 'Bearer $same');
+    });
+  });
+}
+
+class _RestoreSession implements AuthSessionCoordinator {
+  _RestoreSession(this._restore);
+
+  final void Function() _restore;
+
+  @override
+  bool get isResolving => false;
+
+  @override
+  Future<AuthReauthResult> handleAuthFailure(AuthFailureContext context) async {
+    _restore();
+    return const AuthReauthResult(AuthReauthOutcome.success);
+  }
+
+  @override
+  Future<AuthReauthResult?> waitForResolution() async => null;
+
+  @override
+  void reset() {}
 }

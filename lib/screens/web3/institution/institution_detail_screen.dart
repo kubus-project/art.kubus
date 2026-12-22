@@ -79,6 +79,8 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
   /// answers; it is only ever read for a verified link with an account UUID.
   bool? _accountIsFollowing;
   bool _accountFollowInFlight = false;
+  bool _accountFollowPending = false;
+  VoidCallback? _stopAccountFollowWatch;
   int _accountFollowRevision = 0;
   AccountCacheScope? _accountFollowViewer = AccountCacheScope.capture();
 
@@ -159,6 +161,7 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
 
   @override
   void dispose() {
+    _stopAccountFollowWatch?.call();
     AccountIdentity.removeListener(_clearAccountFollowForIdentityChange);
     AccountIdentity.removeSessionStartListener(
       _refreshAccountFollowForCurrentSession,
@@ -168,14 +171,19 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
 
   void _clearAccountFollowForIdentityChange() {
     if (!mounted) return;
+    _stopAccountFollowWatch?.call();
+    _stopAccountFollowWatch = null;
     _accountFollowRevision++;
     // A pending switch can be superseded before the cache generation changes.
     // The returning viewer then needs a fresh read of their cleared status.
     if (_api.hasPendingAccountSwitch) _accountFollowViewer = null;
-    if (_accountIsFollowing != null || _accountFollowInFlight) {
+    if (_accountIsFollowing != null ||
+        _accountFollowInFlight ||
+        _accountFollowPending) {
       setState(() {
         _accountIsFollowing = null;
         _accountFollowInFlight = false;
+        _accountFollowPending = false;
       });
     }
     scheduleMicrotask(_refreshAccountFollowForCurrentSession);
@@ -192,6 +200,7 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
     _accountFollowViewer = scope;
     final accountUserId = _institution?.verifiedAccountProfile?.userId;
     if (accountUserId != null) {
+      _watchAccountFollow(accountUserId);
       unawaited(_refreshAccountFollowState(accountUserId));
     }
   }
@@ -227,12 +236,21 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
       }
 
       if (!mounted) return;
+      final linkedUserId = institution?.verifiedAccountProfile?.userId;
+      if (linkedUserId != _institution?.verifiedAccountProfile?.userId) {
+        _stopAccountFollowWatch?.call();
+        _stopAccountFollowWatch = null;
+        _accountFollowRevision++;
+        _accountIsFollowing = null;
+        _accountFollowInFlight = false;
+        _accountFollowPending = false;
+      }
       setState(() {
         _institution = institution;
         _loading = false;
       });
-      final linkedUserId = institution?.verifiedAccountProfile?.userId;
       if (linkedUserId != null) {
+        _watchAccountFollow(linkedUserId);
         unawaited(_refreshAccountFollowState(linkedUserId));
       }
       if (institution != null) {
@@ -374,21 +392,42 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
     );
   }
 
-  Future<void> _refreshAccountFollowState(String accountUserId) async {
+  void _watchAccountFollow(String accountUserId) {
+    _stopAccountFollowWatch?.call();
+    _stopAccountFollowWatch = ProfilePackageController.watchAccountFollowQueue(
+      accountUserId: accountUserId,
+      scope: AccountCacheScope.capture(),
+      onChange: (queued) {
+        if (!mounted || _accountFollowInFlight) return;
+        if (queued) {
+          if (_accountFollowPending) _accountFollowRevision++;
+          setState(() => _accountFollowPending = true);
+        } else if (_accountFollowPending) {
+          unawaited(_refreshAccountFollowState(accountUserId, drained: true));
+        }
+      },
+    );
+  }
+
+  Future<void> _refreshAccountFollowState(
+    String accountUserId, {
+    bool drained = false,
+  }) async {
     final scope = AccountCacheScope.capture();
-    final revision = _accountFollowRevision;
+    final revision = ++_accountFollowRevision;
     final following = await ProfilePackageController.fetchAccountFollowState(
       accountUserId,
     );
     if (!mounted ||
         !scope.isCurrent ||
         revision != _accountFollowRevision ||
-        _accountFollowInFlight ||
-        following == null) {
+        _accountFollowInFlight) {
       return;
     }
-    _accountFollowRevision++;
-    setState(() => _accountIsFollowing = following);
+    setState(() {
+      if (following != null) _accountIsFollowing = following;
+      if (drained) _accountFollowPending = false;
+    });
   }
 
   /// Follow / unfollow the verified account by its users.id, through the same
@@ -399,7 +438,7 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
     required String accountUserId,
     required String accountName,
   }) async {
-    if (_accountFollowInFlight) return;
+    if (_accountFollowInFlight || _accountFollowPending) return;
     final actionRevision = ++_accountFollowRevision;
     final scope = AccountCacheScope.capture();
     final l10n = AppLocalizations.of(context)!;
@@ -418,7 +457,8 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
     if (!authenticated ||
         !mounted ||
         !scope.isCurrent ||
-        actionRevision != _accountFollowRevision) {
+        actionRevision != _accountFollowRevision ||
+        _accountFollowPending) {
       return;
     }
 
@@ -451,11 +491,14 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
     _accountFollowRevision++;
     setState(() {
       _accountFollowInFlight = false;
+      _accountFollowPending = pending;
       if (confirmed != null) _accountIsFollowing = confirmed;
     });
-    // A queued follow no longer holds the request lock, so the shared action
-    // row keeps Message available while the outbox still owns the follow.
-    if (pending) return;
+    if (pending) {
+      // Re-read even if the outbox drained before the request returned.
+      _watchAccountFollow(accountUserId);
+      return;
+    }
     if (confirmed == requestedIsFollowing) {
       messenger.showKubusSnackBar(
         SnackBar(
@@ -859,6 +902,7 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
         ? ProfileRelationshipActions(
             isFollowing: _accountIsFollowing ?? false,
             isFollowLoading: _accountFollowInFlight,
+            isFollowPending: _accountFollowPending,
             onFollow: followUserId == null
                 ? () {}
                 : () => unawaited(

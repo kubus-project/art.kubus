@@ -125,16 +125,19 @@ class CreatorShellNavigation {
     String? titleOverride,
     bool replace = false,
   }) async {
-    final isDesktop = DesktopBreakpoints.isDesktop(context);
+    final shellScope = DesktopShellScope.of(context);
     final l10n = AppLocalizations.of(context);
     final title = _textOrFallback(
       titleOverride ?? initialExhibition?.title,
       l10n?.commonViewDetails ?? l10n?.commonExhibition ?? 'Exhibition',
     );
     final screen = ExhibitionDetailScreen(
+      // Preserve detail state while openInShell swaps the desktop and phone
+      // wrappers.
+      key: GlobalKey(),
       exhibitionId: exhibitionId,
       initialExhibition: initialExhibition,
-      embedded: isDesktop,
+      embedded: shellScope != null,
     );
 
     await openInShell(
@@ -161,6 +164,8 @@ class CreatorShellNavigation {
     await openInShell(
       context,
       page: EventDetailScreen(
+        // One visit even when the shell changes layout during a resize.
+        key: GlobalKey(),
         eventId: eventId,
         initialEvent: initialEvent,
         programmePresentation: programmePresentation,
