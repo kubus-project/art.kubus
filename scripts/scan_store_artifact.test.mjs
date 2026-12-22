@@ -197,7 +197,7 @@ function apk(entries = []) {
 
 function aab(entries = []) {
   const files = new Map([
-    ['base/manifest/AndroidManifest.xml', Buffer.from([0x0a, ...Buffer.from('artkubuswalletconnect')])],
+    ['base/manifest/AndroidManifest.xml', Buffer.from([0x0a, ...Buffer.from('safe app bundle manifest')])],
     ['base/dex/classes.dex', Buffer.from('DEX\n035\0 safe code')],
     ['base/lib/arm64-v8a/libapp.so', Buffer.from([0x7f, 0x45, 0x4c, 0x46])],
     ['base/assets/flutter_assets/AssetManifest.bin', Buffer.from('flutter assets', 'utf8')],
@@ -341,6 +341,18 @@ test('Android App Bundle scans module entries and reports native-library bytes',
   assert.ok(result.report.scanned.androidNativeLibraries.entries > 0);
   assert.ok(result.report.scanned.androidNativeLibraries.bytes > 0);
   assert.match(result.report.notes.join(' '), /protobuf.*raw bytes/i);
+});
+
+test('clean synthetic Android App Bundle with base module paths passes required scanner categories', () => {
+  const result = scan(aab(), 'aab');
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(result.report.hits, []);
+  assert.equal(result.report.entryCount, 4);
+  assert.equal(result.report.scanned.androidManifest.entries, 1);
+  assert.equal(result.report.scanned.dex.entries, 1);
+  assert.equal(result.report.scanned.androidNativeLibraries.entries, 1);
+  assert.equal(result.report.scanned.flutterAssets.entries, 1);
+  assert.match(result.stderr, /STORE SCAN PASS: 0 forbidden hit\(s\) across 4 ZIP entries/);
 });
 
 test('nested APKs and archives under Flutter assets are scanned one level deep', () => {

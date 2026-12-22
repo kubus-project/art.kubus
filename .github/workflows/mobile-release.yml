@@ -108,7 +108,7 @@ jobs:
         run: node scripts/resolve_ci_build_metadata.mjs --github-output "$GITHUB_OUTPUT"
 
   android:
-    name: Sign Android APK and AAB
+    name: Sign Android APK
     needs: source
     if: ${{ needs.source.outputs.build_android == 'true' }}
     runs-on: ubuntu-24.04
@@ -165,29 +165,123 @@ jobs:
           KUBUS_COMMUNITY_VIDEO_POSTERS_ENABLED: ${{ vars.KUBUS_COMMUNITY_VIDEO_POSTERS_ENABLED }}
           KUBUS_SUPPORT_TICKETS_ENABLED: ${{ vars.KUBUS_SUPPORT_TICKETS_ENABLED }}
         run: node scripts/prepare_public_build_config.mjs
-      - name: Build signed packages
+      - name: Build signed APK
         run: |
           flutter build apk --release --build-name="${{ needs.source.outputs.version }}" --build-number="${{ needs.source.outputs.build_number }}" --dart-define-from-file=.dart_tool/public-build-defines.json
-          flutter build appbundle --release --build-name="${{ needs.source.outputs.version }}" --build-number="${{ needs.source.outputs.build_number }}" --dart-define-from-file=.dart_tool/public-build-defines.json
-      - name: Verify and package Android release
+      - name: Verify and package Android APK
         shell: bash
         run: |
           set -euo pipefail
           apk="$(find build/app/outputs/flutter-apk -type f -name '*release*.apk' -print -quit)"
-          aab="$(find build/app/outputs/bundle/release -type f -name '*.aab' -print -quit)"
-          test -f "$apk"; test -f "$aab"
+          test -f "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$apk"
-          aab_verification="$(jarsigner -verify -certs "$aab")"
-          printf '%s\n' "$aab_verification"
-          grep -Fqx 'jar verified.' <<< "$aab_verification"
           mkdir -p release/android
           cp "$apk" "release/android/art.kubus-${{ needs.source.outputs.tag }}-${{ needs.source.outputs.sha }}.apk"
-          cp "$aab" "release/android/art.kubus-${{ needs.source.outputs.tag }}-${{ needs.source.outputs.sha }}.aab"
           (cd release/android && sha256sum ./* > SHA256SUMS)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-release-${{ needs.source.outputs.sha }}
           path: release/android
+          if-no-files-found: error
+          retention-days: 30
+
+  android-store:
+    name: Sign Android store AAB
+    needs: source
+    if: ${{ needs.source.outputs.build_android == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    environment: android-release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+        with:
+          ref: ${{ needs.source.outputs.sha }}
+          submodules: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - run: npm install --global "npm@${NPM_VERSION}"
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with: { distribution: temurin, java-version: '21', cache: gradle }
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with: { flutter-version: '3.44.2', channel: stable, cache: true }
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: platform-tools
+      - name: Configure protected Android signing
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS_SECRET: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEYSTORE_PASSWORD_SECRET: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD_SECRET: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for value in "$ANDROID_KEYSTORE_BASE64" "$ANDROID_KEY_ALIAS_SECRET" "$ANDROID_KEYSTORE_PASSWORD_SECRET" "$ANDROID_KEY_PASSWORD_SECRET"; do test -n "$value"; done
+          key_path="$RUNNER_TEMP/art-kubus-release.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$key_path"
+          chmod 600 "$key_path"
+          printf 'ANDROID_KEYSTORE_PATH=%s\nANDROID_KEY_ALIAS=%s\nANDROID_KEYSTORE_PASSWORD=%s\nANDROID_KEY_PASSWORD=%s\nKUBUS_REQUIRE_RELEASE_SIGNING=true\n' "$key_path" "$ANDROID_KEY_ALIAS_SECRET" "$ANDROID_KEYSTORE_PASSWORD_SECRET" "$ANDROID_KEY_PASSWORD_SECRET" >> "$GITHUB_ENV"
+      - name: Prepare the locked store dependency profile and native inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/prepare_store_pubspec.mjs --check
+          cp pubspec.store.yaml pubspec.yaml
+          cp pubspec.store.lock pubspec.lock
+          flutter pub get --enforce-lockfile
+          cmp -s pubspec.store.lock pubspec.lock || { echo 'Store lock changed during enforced resolution.' >&2; exit 1; }
+          node scripts/assert_store_lock.mjs pubspec.lock
+          node scripts/prepare_store_native.mjs --apply
+          node scripts/prepare_store_native.mjs --check
+      - name: Prepare store build configuration
+        env:
+          KUBUS_BUILD_PROFILE: store
+          KUBUS_WEB3_ENABLED: 'false'
+          KUBUS_WALLETCONNECT_PROJECT_ID: ''
+          KUBUS_BACKEND_URL: ${{ vars.KUBUS_BACKEND_URL }}
+          KUBUS_GOOGLE_CLIENT_ID: ${{ vars.KUBUS_GOOGLE_CLIENT_ID }}
+          KUBUS_GOOGLE_WEB_CLIENT_ID: ${{ vars.KUBUS_GOOGLE_WEB_CLIENT_ID }}
+          KUBUS_GOOGLE_IOS_CLIENT_ID: ${{ vars.KUBUS_GOOGLE_IOS_CLIENT_ID }}
+          KUBUS_APP_VERSION: ${{ needs.source.outputs.version }}
+          KUBUS_BUILD_NUMBER: ${{ needs.source.outputs.build_number }}
+          KUBUS_BUILD_DATE: ${{ needs.source.outputs.build_date }}
+          KUBUS_ANALYTICS_APP_ENABLED: ${{ vars.KUBUS_ANALYTICS_APP_ENABLED }}
+          KUBUS_COMMUNITY_VIDEO_AUTOPLAY_ENABLED: ${{ vars.KUBUS_COMMUNITY_VIDEO_AUTOPLAY_ENABLED }}
+          KUBUS_COMMUNITY_VIDEO_POSTERS_ENABLED: ${{ vars.KUBUS_COMMUNITY_VIDEO_POSTERS_ENABLED }}
+          KUBUS_SUPPORT_TICKETS_ENABLED: ${{ vars.KUBUS_SUPPORT_TICKETS_ENABLED }}
+        run: node scripts/prepare_public_build_config.mjs
+      - name: Build signed store AAB
+        shell: bash
+        run: |
+          set -euo pipefail
+          build_args=(
+            --release
+            "--build-name=${{ needs.source.outputs.version }}"
+            "--build-number=${{ needs.source.outputs.build_number }}"
+            --dart-define-from-file=.dart_tool/public-build-defines.json
+            --dart-define=KUBUS_WEB3_ENABLED=false
+          )
+          KUBUS_WEB3_ENABLED=false node scripts/assert_store_build_define.mjs "${build_args[@]}"
+          flutter build appbundle "${build_args[@]}"
+      - name: Scan, verify and package Android store AAB
+        shell: bash
+        run: |
+          set -euo pipefail
+          aab="$(find build/app/outputs/bundle/release -type f -name '*.aab' -print -quit)"
+          test -f "$aab"
+          node scripts/scan_store_artifact.mjs "$aab"
+          aab_verification="$(jarsigner -verify -certs "$aab")"
+          printf '%s\n' "$aab_verification"
+          grep -Fqx 'jar verified.' <<< "$aab_verification"
+          mkdir -p release/android-store
+          cp "$aab" "release/android-store/art.kubus-${{ needs.source.outputs.tag }}-${{ needs.source.outputs.sha }}-store.aab"
+          (cd release/android-store && sha256sum ./* > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-store-release-${{ needs.source.outputs.sha }}
+          path: release/android-store
           if-no-files-found: error
           retention-days: 30
 
@@ -500,9 +594,9 @@ jobs:
 
   publish:
     name: Publish immutable GitHub Release
-    needs: [source, android, ios, ios-unsigned]
-    # A release is complete only with Android AND iOS. Publishing waits for
-    # every selected platform job and a skipped one never counts as success.
+    needs: [source, android, android-store, ios, ios-unsigned]
+    # A release is complete only with the web-profile Android APK, store-profile
+    # Android AAB and iOS package. A skipped job never counts as success.
     if: >-
       ${{
         always() &&
@@ -511,6 +605,7 @@ jobs:
         needs.source.outputs.build_android == 'true' &&
         needs.source.outputs.build_ios == 'true' &&
         needs.android.result == 'success' &&
+        needs.android-store.result == 'success' &&
         (needs.ios.result == 'success' || needs.ios-unsigned.result == 'success')
       }}
     runs-on: ubuntu-24.04
@@ -629,7 +724,7 @@ jobs:
           echo 'verified=true' >> "$GITHUB_OUTPUT"
           {
             echo "### Release $RELEASE_TAG published"
-            echo "Android APK + AAB (signed) and iOS IPA ($IOS_MODE) verified against \`SHA256SUMS\` and \`release-manifest.json\`."
+            echo "Android APK (web profile), store AAB (Web3 disabled), and iOS IPA ($IOS_MODE) verified against \`SHA256SUMS\` and \`release-manifest.json\`."
             [ "$IOS_MODE" = signed ] || echo "The iOS IPA is **unsigned**: it needs re-signing before it can be installed."
           } >> "$GITHUB_STEP_SUMMARY"
       # Any failure after the pre-check leaves nothing public: an unpublished

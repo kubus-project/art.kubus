@@ -623,10 +623,62 @@ test('every release tag builds Android and iOS, and iOS is never skipped', () =>
   assert.match(source, /ios_mode=unsigned; \[ "\$IOS_RELEASE_ENABLED" = true \] && ios_mode=signed/);
   assert.match(source, /build_android=true; build_ios=true/);
   assert.doesNotMatch(source, /build_ios=false; \[ "\$IOS_RELEASE_ENABLED"/);
+  assert.match(jobBlock(mobile, 'android-store'), /needs: source/);
   assert.match(jobBlock(mobile, 'ios'), /if: \$\{\{ needs\.source\.outputs\.ios_mode == 'signed' \}\}/);
   assert.match(jobBlock(mobile, 'ios-unsigned'), /if: \$\{\{ needs\.source\.outputs\.ios_mode == 'unsigned' \}\}/);
   // Publishing from a partial manual run is refused before anything builds.
   assert.match(source, /targets=both, so a published release never lacks a platform/);
+});
+
+test('release APK stays web-profile and a separate store job builds and scans the AAB before packaging', () => {
+  const mobile = workflow('mobile-release.yml');
+  const android = jobBlock(mobile, 'android');
+  const androidStore = jobBlock(mobile, 'android-store');
+
+  assert.match(android, /environment: android-release/);
+  assert.match(android, /KUBUS_BUILD_PROFILE: web/);
+  assert.match(android, /flutter build apk --release/);
+  assert.doesNotMatch(android, /flutter build appbundle/);
+  assert.match(android, /art\.kubus-\$\{\{ needs\.source\.outputs\.tag \}\}-\$\{\{ needs\.source\.outputs\.sha \}\}\.apk/);
+
+  assert.match(androidStore, /needs: source/);
+  assert.match(androidStore, /if: \$\{\{ needs\.source\.outputs\.build_android == 'true' \}\}/);
+  assert.match(androidStore, /environment: android-release/);
+  assert.match(androidStore, /actions\/checkout@[0-9a-f]{40}[\s\S]*?ref: \$\{\{ needs\.source\.outputs\.sha \}\}/);
+  const signingSecrets = [...androidStore.matchAll(/secrets\.([A-Z0-9_]+)/g)].map((match) => match[1]).sort();
+  assert.deepEqual(signingSecrets, [
+    'ANDROID_KEYSTORE_BASE64',
+    'ANDROID_KEY_ALIAS',
+    'ANDROID_KEYSTORE_PASSWORD',
+    'ANDROID_KEY_PASSWORD',
+  ].sort(), 'store AAB uses the existing Android signing secrets only');
+  assert.match(androidStore, /KUBUS_BUILD_PROFILE: store/);
+  assert.match(androidStore, /KUBUS_WEB3_ENABLED: 'false'/);
+  assert.match(androidStore, /KUBUS_WALLETCONNECT_PROJECT_ID: ''/);
+  assert.doesNotMatch(androidStore, /vars\.KUBUS_WALLETCONNECT_PROJECT_ID/);
+
+  const packageAt = androidStore.indexOf('cp "$aab" "release/android-store/art.kubus-');
+  const orderedGuards = [
+    'node scripts/prepare_store_pubspec.mjs --check',
+    'cp pubspec.store.yaml pubspec.yaml',
+    'cp pubspec.store.lock pubspec.lock',
+    'flutter pub get --enforce-lockfile',
+    'node scripts/assert_store_lock.mjs pubspec.lock',
+    'node scripts/prepare_store_native.mjs --apply',
+    'node scripts/prepare_store_native.mjs --check',
+    'node scripts/assert_store_build_define.mjs "${build_args[@]}"',
+    'flutter build appbundle "${build_args[@]}"',
+    'node scripts/scan_store_artifact.mjs "$aab"',
+  ].map((command) => {
+    const index = androidStore.indexOf(command);
+    assert.ok(index >= 0, `store AAB job runs ${command}`);
+    return index;
+  });
+  assert.ok(packageAt >= 0, 'store AAB is packaged with a store-specific name');
+  assert.match(androidStore, /art\.kubus-\$\{\{ needs\.source\.outputs\.tag \}\}-\$\{\{ needs\.source\.outputs\.sha \}\}-store\.aab/);
+  assert.deepEqual(orderedGuards, [...orderedGuards].sort((a, b) => a - b), 'store profile, lock, native, define, build and scan gates are ordered');
+  assert.ok(orderedGuards.at(-1) < packageAt, 'AAB scan finishes before the store package is copied');
+  assert.match(androidStore, /name: android-store-release-\$\{\{ needs\.source\.outputs\.sha \}\}/);
 });
 
 test('signed iOS uses the verified store artifact for App Store Connect', () => {
@@ -667,10 +719,11 @@ test('the unsigned release IPA job holds no secrets and no signing environment',
 
 test('publishing requires both platforms and verifies the manifest before and after', () => {
   const publish = jobBlock(workflow('mobile-release.yml'), 'publish');
-  assert.match(publish, /needs: \[source, android, ios, ios-unsigned\]/);
+  assert.match(publish, /needs: \[source, android, android-store, ios, ios-unsigned\]/);
   assert.match(publish, /needs\.source\.outputs\.build_android == 'true'/);
   assert.match(publish, /needs\.source\.outputs\.build_ios == 'true'/);
   assert.match(publish, /needs\.android\.result == 'success'/);
+  assert.match(publish, /needs\.android-store\.result == 'success'/);
   assert.match(publish, /needs\.ios\.result == 'success' \|\| needs\.ios-unsigned\.result == 'success'/);
   // A skipped platform job must never be accepted as success.
   assert.doesNotMatch(publish, /result == 'skipped'/);
