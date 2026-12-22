@@ -5,8 +5,8 @@ import '../../providers/main_tab_provider.dart';
 import '../../providers/notification_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../providers/collab_provider.dart';
-import '../../screens/desktop/desktop_shell.dart';
 import '../../utils/keyboard_inset_resolver.dart';
+import 'kubus_island.dart';
 import 'kubus_island_mount.dart';
 import 'kubus_place.dart';
 
@@ -29,7 +29,8 @@ class KubusPhoneDetailFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isPhone = !DesktopBreakpoints.isDesktop(context);
+    final isPhone =
+        MediaQuery.sizeOf(context).width < KubusIslandMetrics.uprightFrom;
     final keyboardVisible = KeyboardInsetResolver.isKeyboardVisible(context);
     final hasIslandProviders = context.read<ProfileProvider?>() != null &&
         context.read<NotificationProvider?>() != null &&

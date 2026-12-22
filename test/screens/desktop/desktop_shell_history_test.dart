@@ -11,6 +11,67 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../support/product_surface_harness.dart';
 
 void main() {
+  testWidgets('replace in shell keeps depth and Back reaches the prior page',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final links = DeepLinkProvider();
+    addTearDown(links.dispose);
+    final prior = FlutterError.onError;
+    final errors = await pumpProductSurface(
+      tester,
+      size: const Size(1440, 900),
+      extraProviders: [ChangeNotifierProvider.value(value: links)],
+      child: const DesktopShell(),
+    );
+    FlutterError.onError = prior;
+    expect(errors, isEmpty);
+
+    var scope =
+        tester.widget<DesktopShellScope>(find.byType(DesktopShellScope));
+    scope.pushScreen(const DesktopSubScreen(
+      title: 'Prior page',
+      child: Text('Page beneath creator'),
+    ));
+    await tester.pumpAndSettle();
+    scope = tester.widget<DesktopShellScope>(find.byType(DesktopShellScope));
+    scope.pushScreen(
+      Builder(
+        builder: (context) => Scaffold(
+          body: Center(
+            child: TextButton(
+              onPressed: () => openInShell(
+                context,
+                page: const Scaffold(
+                  body: Center(child: Text('Saved exhibition detail')),
+                ),
+                title: 'Saved exhibition',
+                replace: true,
+              ),
+              child: const Text('Save and view'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    scope = tester.widget<DesktopShellScope>(find.byType(DesktopShellScope));
+    final creatorIdentity = scope.currentScreenIdentity;
+
+    await tester.tap(find.text('Save and view'));
+    await tester.pumpAndSettle();
+
+    scope = tester.widget<DesktopShellScope>(find.byType(DesktopShellScope));
+    expect(scope.currentScreenIdentity, same(creatorIdentity));
+    expect(find.text('Saved exhibition detail'), findsOneWidget);
+    expect(find.text('Save and view'), findsNothing);
+
+    scope.popScreen();
+    await tester.pumpAndSettle();
+    expect(find.text('Page beneath creator'), findsOneWidget);
+    expect(find.text('Saved exhibition detail'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('shell removes the exact screen entry below the current page',
       (tester) async {
     SharedPreferences.setMockInitialValues({});

@@ -35,10 +35,14 @@ import '../support/qa_font_loader.dart';
 
 final GlobalKey _studioEvidenceKey = GlobalKey();
 
-// The pinned Linux and Windows Flutter engines rasterize the same font edges
-// differently. Each comparison remains pixel-exact for its rendering host.
-String _studioGolden(String name) =>
-    'goldens/${Platform.isLinux ? 'linux/' : ''}$name.png';
+// The pinned Linux, macOS and Windows Flutter engines rasterize the same font
+// edges differently. Each comparison remains pixel-exact for its rendering
+// host.
+String _studioGolden(String name) => Platform.isLinux
+    ? 'goldens/linux/$name.png'
+    : Platform.isMacOS
+        ? 'goldens/macos/$name.png'
+        : 'goldens/$name.png';
 
 class _TestSolanaWalletService extends SolanaWalletService {
   @override

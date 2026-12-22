@@ -24,11 +24,16 @@ bool _backendApiShouldQueuePublicActionAfterFailure(
 
 Future<void> _backendApiQueuePublicAction(
   BackendApiService service, {
+  required _BackendPublicActionOwnerSnapshot owner,
   required String actionType,
   required String entityType,
   required String entityId,
   Map<String, dynamic> payload = const <String, dynamic>{},
 }) async {
+  owner.throwIfSessionChanged(service);
+  if (!owner.canQueueForSession) {
+    throw StateError('The signed-in account does not own a queue signer.');
+  }
   await service._publicActionOutboxService.enqueueSignedAction(
     PublicActionDraftPayload(
       actionType: actionType,
@@ -36,7 +41,104 @@ Future<void> _backendApiQueuePublicAction(
       entityId: entityId,
       payload: payload,
     ),
+    expectedWalletAddress: owner.queueWalletAddress,
+    allowSignerFallback: owner.token.isEmpty && owner.accountKey.isEmpty,
+    ownerIsCurrent: () => owner.stillOwnsQueue(service),
   );
+}
+
+/// Identity captured before a queueable action's first asynchronous boundary.
+/// JWT account ids survive same-account token refreshes; opaque tokens can only
+/// be matched exactly. An initially empty owner can bind to one lazy
+/// credential-store restore only in its captured epoch.
+class _BackendPublicActionOwnerSnapshot {
+  _BackendPublicActionOwnerSnapshot._({
+    required this.sessionEpoch,
+    required this.accountKey,
+    required this.walletAddress,
+    required this.token,
+    required this.hadPendingAccountSwitch,
+  });
+
+  factory _BackendPublicActionOwnerSnapshot.capture(
+    BackendApiService service,
+  ) {
+    return _BackendPublicActionOwnerSnapshot._(
+      sessionEpoch: service.authSessionEpoch,
+      accountKey: service.pendingAuthAccountKey,
+      walletAddress: service.authWalletAddress.trim(),
+      token: (service.getAuthToken() ?? '').trim(),
+      hadPendingAccountSwitch: service.hasPendingAccountSwitch,
+    );
+  }
+
+  final int sessionEpoch;
+  final String accountKey;
+  final String walletAddress;
+  final String token;
+  final bool hadPendingAccountSwitch;
+  String? _coldRestoredToken;
+  String? _coldRestoredAccountKey;
+
+  bool get canQueueForSession =>
+      !hadPendingAccountSwitch &&
+      accountKey.isNotEmpty &&
+      walletAddress.isNotEmpty;
+
+  String? get queueWalletAddress =>
+      accountKey.isNotEmpty ? walletAddress : null;
+
+  bool stillOwnsSession(BackendApiService service) {
+    if (hadPendingAccountSwitch || service.hasPendingAccountSwitch) {
+      return false;
+    }
+
+    final currentToken = (service.getAuthToken() ?? '').trim();
+    final currentAccountKey = service.pendingAuthAccountKey;
+    if (accountKey.isNotEmpty) {
+      return currentAccountKey == accountKey;
+    }
+    if (token.isNotEmpty) {
+      return currentToken == token;
+    }
+
+    if (_coldRestoredToken != null) {
+      if (currentToken.isEmpty) return false;
+      final restoredAccountKey = _coldRestoredAccountKey ?? '';
+      return restoredAccountKey.isNotEmpty
+          ? currentAccountKey == restoredAccountKey
+          : currentToken == _coldRestoredToken;
+    }
+
+    if (service.authSessionEpoch != sessionEpoch) return false;
+    if (currentToken.isEmpty && currentAccountKey.isEmpty) return true;
+
+    // The only token adoption allowed for an initially empty owner is the
+    // lazy credential-store restore, which does not advance the auth epoch.
+    // Bind to that restored identity once; later account changes cannot be
+    // adopted.
+    if (currentToken.isNotEmpty) {
+      _coldRestoredToken = currentToken;
+      _coldRestoredAccountKey = currentAccountKey;
+      return true;
+    }
+    return false;
+  }
+
+  bool stillOwnsQueue(BackendApiService service) {
+    if (!stillOwnsSession(service)) return false;
+    if (accountKey.isEmpty) return true;
+    final currentWalletAddress = service.authWalletAddress.trim();
+    return walletAddress.isNotEmpty &&
+        currentWalletAddress.isNotEmpty &&
+        WalletUtils.equals(currentWalletAddress, walletAddress);
+  }
+
+  void throwIfSessionChanged(BackendApiService service) {
+    if (!stillOwnsSession(service)) {
+      throw StateError('Authentication session changed during public action.');
+    }
+  }
 }
 
 String _backendApiQueueUnavailableMessage(String entityType) {
@@ -153,12 +255,17 @@ Future<http.Response?> _backendApiSendQueueablePublicAction(
   Encoding? encoding,
   bool isIdempotent = false,
 }) async {
+  final owner = _BackendPublicActionOwnerSnapshot.capture(service);
+  owner.throwIfSessionChanged(service);
+
   if (service._publicFallbackService.mode == AppRuntimeMode.ipfsFallback) {
-    if (!service._publicActionOutboxService.canQueueSignedActions) {
+    if (!service._publicActionOutboxService.canQueueSignedActions ||
+        !owner.canQueueForSession) {
       throw Exception(_backendApiQueueUnavailableMessage(entityType));
     }
     await _backendApiQueuePublicAction(
       service,
+      owner: owner,
       actionType: actionType,
       entityType: entityType,
       entityId: entityId,
@@ -177,24 +284,47 @@ Future<http.Response?> _backendApiSendQueueablePublicAction(
     }
   }
 
+  owner.throwIfSessionChanged(service);
+
+  final requestAbort = Completer<void>();
+  void abortIfOwnerChanged() {
+    if (!owner.stillOwnsSession(service) && !requestAbort.isCompleted) {
+      requestAbort.complete();
+    }
+  }
+
+  AccountIdentity.addListener(abortIfOwnerChanged);
   http.Response? response;
   Object? error;
   try {
-    response = await service._sendWrite(
+    response = await service._request(
       method,
-      path,
+      service._buildApiUri(AppConfig.baseApiUrl, path),
       includeAuth: true,
       headers: service._getHeaders(),
       body: body,
       encoding: encoding,
       isIdempotent: isIdempotent,
+      abort: requestAbort,
+      onDispatch: () => owner.throwIfSessionChanged(service),
     );
   } catch (caughtError) {
     error = caughtError;
+  } finally {
+    AccountIdentity.removeListener(abortIfOwnerChanged);
   }
 
   if (response != null && service._isSuccessStatus(response.statusCode)) {
     return response;
+  }
+
+  if (!owner.stillOwnsSession(service)) {
+    if (error != null) throw error;
+    throw BackendApiRequestException(
+      statusCode: response?.statusCode ?? 0,
+      path: path,
+      body: response?.body ?? '',
+    );
   }
 
   if (_backendApiShouldQueuePublicActionAfterFailure(
@@ -202,7 +332,8 @@ Future<http.Response?> _backendApiSendQueueablePublicAction(
     response: response,
     error: error,
   )) {
-    if (!service._publicActionOutboxService.canQueueSignedActions) {
+    if (!service._publicActionOutboxService.canQueueSignedActions ||
+        !owner.canQueueForSession) {
       if (error != null) {
         throw error;
       }
@@ -214,6 +345,7 @@ Future<http.Response?> _backendApiSendQueueablePublicAction(
     }
     await _backendApiQueuePublicAction(
       service,
+      owner: owner,
       actionType: actionType,
       entityType: entityType,
       entityId: entityId,

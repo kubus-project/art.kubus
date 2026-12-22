@@ -28,6 +28,7 @@ import 'package:art_kubus/services/telemetry/telemetry_service.dart';
 import 'package:art_kubus/services/wallet_backup_passkey_service.dart';
 import 'package:art_kubus/services/wallet_session_sync_dependencies.dart';
 import 'package:art_kubus/services/wallet_session_sync_service.dart';
+import 'package:art_kubus/services/stored_wallet_address.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_accent_gradients.dart';
 import 'package:art_kubus/widgets/verification/artist_verification_panel.dart';
@@ -299,7 +300,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   /// recommendation is already satisfied we omit it so a fully-secured user is
   /// never nagged.
   bool get _shouldOfferWalletBackupIntro {
-    if (!_walletBackupOnboardingEnabled) return false;
+    if (!AppConfig.web3Enabled || !_walletBackupOnboardingEnabled) {
+      return false;
+    }
     final hasWalletShell = _walletBackupStatus.walletAddress != null ||
         _walletBackupStatus.hasWalletIdentity ||
         _walletBackupStatus.isSignedIn;
@@ -314,13 +317,16 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     return passkeyRecommendationAvailable;
   }
 
-  String _accountBody(AppLocalizations l10n) =>
-      AppConfig.allowsDestination(AppDestination.wallet)
-          ? l10n.onboardingFlowAccountBody
-          : l10n.authStoreRegistration;
+  String _accountBody(AppLocalizations l10n) => AppConfig.web3Enabled &&
+          AppConfig.allowsDestination(AppDestination.wallet)
+      ? l10n.onboardingFlowAccountBody
+      : l10n.authStoreRegistration;
 
   bool get _accountRequiresWalletSetup {
-    if (!AppConfig.allowsDestination(AppDestination.wallet)) return false;
+    if (!AppConfig.web3Enabled ||
+        !AppConfig.allowsDestination(AppDestination.wallet)) {
+      return false;
+    }
     // `walletConnect` is an explicit legacy/deep-link contract for the wallet
     // setup flow. Preserve it as an intentional capability request while
     // keeping ordinary account acquisition wallet-optional.
@@ -577,8 +583,13 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       // Infer branch from initialStepId so that tests and deep-links can jump
       // directly into account or guest steps without going through the welcome
       // wizard.
-      final initialStepId =
+      var initialStepId =
           AuthOnboardingService.normalizeStepId(widget.initialStepId);
+      if (!AppConfig.web3Enabled &&
+          const <String>{'walletConnect', 'walletBackupIntro', 'walletBackup'}
+              .contains(initialStepId)) {
+        initialStepId = 'account';
+      }
       if (initialStepId.isNotEmpty) {
         final accountStepIds = AuthOnboardingService.accountStepIds.toSet();
         const guestStepIds = {'guestPermissions'};
@@ -845,6 +856,10 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   Future<String?> _resolveWalletForBackupCheck({
     SharedPreferences? prefs,
   }) async {
+    if (!AppConfig.web3Enabled ||
+        !AppConfig.allowsDestination(AppDestination.wallet)) {
+      return null;
+    }
     final profileProvider =
         Provider.of<ProfileProvider>(context, listen: false);
     final walletProvider = Provider.of<WalletProvider>(context, listen: false);
@@ -856,13 +871,8 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     final fromSession = _currentSessionWalletAddress();
     if (fromSession.isNotEmpty) return fromSession;
     final resolvedPrefs = prefs ?? await SharedPreferences.getInstance();
-    final fallback = (resolvedPrefs.getString(PreferenceKeys.walletAddress) ??
-            resolvedPrefs.getString('wallet_address') ??
-            resolvedPrefs.getString('walletAddress') ??
-            resolvedPrefs.getString('wallet') ??
-            '')
-        .trim();
-    return fallback.isEmpty ? null : fallback;
+    return StoredWalletAddress.read(resolvedPrefs,
+        const <String>['wallet_address', 'walletAddress', 'wallet']);
   }
 
   Future<String?> _resolveFlowScopeKey({
@@ -891,7 +901,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       // Onboarding-record scope key, not an identity source.
       userId: (prefs.getString('user_id') ?? '').trim(),
     );
-    if (!_walletBackupOnboardingEnabled) {
+    if (!_walletBackupOnboardingEnabled ||
+        !AppConfig.web3Enabled ||
+        !AppConfig.allowsDestination(AppDestination.wallet)) {
       _walletBackupStatus = const WalletBackupStatusSnapshot.noWallet();
       _requiresWalletBackupStep = false;
       return;
@@ -935,6 +947,10 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     Object? userId,
     bool loadProfile = true,
   }) async {
+    if (!AppConfig.web3Enabled ||
+        !AppConfig.allowsDestination(AppDestination.wallet)) {
+      return;
+    }
     final sessionWallet = (preferredWalletAddress ?? '').trim().isNotEmpty
         ? (preferredWalletAddress ?? '').trim()
         : _currentSessionWalletAddress();
@@ -2733,9 +2749,10 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     if (!mounted || recoveryPassword == null) return;
 
     try {
-      await walletProvider.createEncryptedWalletBackup(
+      final definition = await walletProvider.createEncryptedWalletBackup(
         recoveryPassword: recoveryPassword,
       );
+      if (definition == null) return;
       await _syncWalletBackupRequirement();
       _refreshAuthDerivedSteps();
       if (!mounted) return;
@@ -2775,6 +2792,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       final passkey = await walletProvider.enrollEncryptedWalletBackupPasskey(
         nickname: nickname,
       );
+      if (passkey == null) return;
       await _syncWalletBackupRequirement();
       if (!mounted) return;
       messenger.showKubusSnackBar(
@@ -2834,12 +2852,13 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         final authToken = (api.getAuthToken() ?? '').trim();
         if (authToken.isNotEmpty) {
           final prefs = await SharedPreferences.getInstance();
-          final storedWallet = (_currentSessionWalletAddress().isNotEmpty
+          final storedWallet = AppConfig.web3Enabled
+              ? (_currentSessionWalletAddress().isNotEmpty
                   ? _currentSessionWalletAddress()
-                  : (prefs.getString('wallet_address') ??
-                      prefs.getString('walletAddress') ??
-                      ''))
-              .trim();
+                  : StoredWalletAddress.read(prefs,
+                          const <String>['wallet_address', 'walletAddress']) ??
+                      '')
+              : '';
           if (storedWallet.isNotEmpty) {
             try {
               await profileProvider

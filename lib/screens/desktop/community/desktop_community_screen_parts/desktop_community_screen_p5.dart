@@ -647,14 +647,17 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
     final deduped = <Map<String, dynamic>>[];
     for (final entry in source) {
       if (entry.isEmpty) continue;
-      final key = (entry['walletAddress'] ??
-              entry['wallet_address'] ??
-              entry['wallet'] ??
-              entry['id'] ??
-              entry['username'])
-          ?.toString()
+      final key = <Object?>[
+        entry['walletAddress'],
+        entry['wallet_address'],
+        entry['wallet'],
+        entry['id'],
+        entry['username'],
+      ]
+          .map((value) => value?.toString().trim() ?? '')
+          .firstWhere((value) => value.isNotEmpty, orElse: () => '')
           .toLowerCase();
-      if (key == null || key.isEmpty || seen.contains(key)) continue;
+      if (key.isEmpty || seen.contains(key)) continue;
       seen.add(key);
       deduped.add(entry);
       if (deduped.length >= take) break;
@@ -670,41 +673,63 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
             .toString();
     final isInstitutionSuggestion =
         entityType == PromotionEntityType.institution.apiValue;
-    final handle = (artist['username'] ??
-            artist['walletAddress'] ??
-            artist['wallet'] ??
-            '')
-        .toString();
-    final institutionId =
-        (artist['institutionId'] ?? artist['id'])?.toString() ?? '';
-    final walletAddress = (artist['profileTargetId'] ??
-            artist['walletAddress'] ??
+    final rawWallet = (artist['walletAddress'] ??
+            artist['wallet_address'] ??
             artist['wallet'])
         ?.toString();
+    final canonicalWallet = WalletUtils.looksLikeWallet(rawWallet) &&
+            !WalletUtils.isAccountUuid(rawWallet)
+        ? WalletUtils.canonical(rawWallet)
+        : '';
+    final rawId = (artist['id'] ?? '').toString().trim();
+    final hasExplicitUsername = const <String>[
+      'username',
+      'handle',
+      'userName',
+      'user_name',
+    ].any((key) => (artist[key]?.toString() ?? '').trim().isNotEmpty);
+    final idWallet = !isInstitutionSuggestion &&
+            !hasExplicitUsername &&
+            WalletUtils.looksLikeWallet(rawId) &&
+            !WalletUtils.isAccountUuid(rawId)
+        ? WalletUtils.canonical(rawId)
+        : '';
+    final resolvedWallet =
+        canonicalWallet.isNotEmpty ? canonicalWallet : idWallet;
+    final handle =
+        (artist['username'] ?? artist['handle'] ?? resolvedWallet).toString();
+    final institutionId =
+        (artist['institutionId'] ?? artist['id'])?.toString() ?? '';
+    final profileTargetId = artist['profileTargetId']?.toString();
+    final walletAddress = resolvedWallet.isEmpty ? null : resolvedWallet;
     final navigationId = isInstitutionSuggestion
         ? institutionId
-        : ((walletAddress ?? artist['id'])?.toString() ?? handle);
-    final canonicalWallet = WalletUtils.canonical(walletAddress);
-    final canFollow = canonicalWallet.isNotEmpty &&
-        !context.read<ProfileProvider>().isCurrentAccount(canonicalWallet);
-    final isFollowing =
-        canFollow && _followingWallets.contains(canonicalWallet);
+        : ((profileTargetId != null && profileTargetId.isNotEmpty)
+            ? profileTargetId
+            : ((walletAddress ?? artist['id'])?.toString() ?? handle));
+    final canFollow = resolvedWallet.isNotEmpty &&
+        !context.read<ProfileProvider>().isCurrentAccount(resolvedWallet);
+    final isFollowing = canFollow && _followingWallets.contains(resolvedWallet);
     final followingActionKey =
-        '${context.read<CommunityHubProvider>().session}:$canonicalWallet';
+        '${context.read<CommunityHubProvider>().session}:$resolvedWallet';
     final isFollowBusy =
         canFollow && _followRequestsInFlight.contains(followingActionKey);
     final identity = ProfileIdentityData.fromProfileMap(
-      artist,
+      <String, dynamic>{
+        ...artist,
+        'walletAddress': resolvedWallet,
+        'wallet': resolvedWallet,
+      },
       fallbackLabel: l10n.desktopHomeCreatorFallbackName,
       fallbackUserId: navigationId,
-    );
+    ).copyWith(walletSeed: resolvedWallet);
     final VoidCallback? openSuggestion = isInstitutionSuggestion
         ? (navigationId.isEmpty && walletAddress == null
             ? null
             : () => InstitutionNavigation.open(
                   context,
                   institutionId: navigationId,
-                  profileTargetId: walletAddress,
+                  profileTargetId: profileTargetId,
                   title: identity.label,
                   openProfileTarget: (profileTargetId) => _openUserProfileModal(
                     userId: profileTargetId,
@@ -724,7 +749,12 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
             ? KubusIdentityAvatar.forInstitution(identity,
                 institutionId: institutionId, cornerRadiusFactor: 0, radius: 17)
             : KubusIdentityAvatar.fromIdentity(identity,
-                cornerRadiusFactor: 0, showStatusIndicator: false, radius: 17));
+                wallet: resolvedWallet,
+                subjectId: navigationId,
+                fetchMissingAvatar: false,
+                cornerRadiusFactor: 0,
+                showStatusIndicator: false,
+                radius: 17));
     if (!canFollow) return person;
     final follow = TextButton(
         style: TextButton.styleFrom(
@@ -733,7 +763,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
         onPressed: isFollowBusy
             ? null
             : () => _toggleSuggestedFollow(
-                walletAddress: canonicalWallet, displayName: identity.label),
+                walletAddress: resolvedWallet, displayName: identity.label),
         child: Text(
             isFollowing
                 ? l10n.desktopCommunityFollowingButton

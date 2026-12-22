@@ -8,6 +8,7 @@ import '../screens/art/art_detail_screen.dart';
 import '../screens/desktop/art/desktop_artwork_detail_screen.dart';
 import '../screens/desktop/desktop_shell.dart';
 import '../services/share/share_types.dart';
+import '../features/web3/web3_entry_gate.dart';
 
 Future<void> openArtwork(
   BuildContext context,
@@ -18,6 +19,10 @@ Future<void> openArtwork(
 }) async {
   var id = artworkId.trim();
   if (id.isEmpty) return;
+  if (publicEntityType == ShareEntityType.nft &&
+      !Web3EntryGate.canOpenRoute('/n/$id')) {
+    return;
+  }
   final publicEntryId = id;
 
   if (publicEntityType == ShareEntityType.nft) {

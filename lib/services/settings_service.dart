@@ -92,9 +92,11 @@ class SettingsService {
       state.skipOnboarding,
     );
 
-    await prefs.setString('networkSelection', ApiKeys.defaultSolanaNetwork);
-    await prefs.remove(ApiKeys.retiredSolanaNetworkPreferenceKey);
-    await prefs.setBool('autoBackup', state.autoBackup);
+    if (AppConfig.web3Enabled) {
+      await prefs.setString('networkSelection', ApiKeys.defaultSolanaNetwork);
+      await prefs.remove(ApiKeys.retiredSolanaNetworkPreferenceKey);
+      await prefs.setBool('autoBackup', state.autoBackup);
+    }
   }
 
   static Future<bool> setSkipOnboarding(bool enabled) async {
@@ -366,7 +368,7 @@ class SettingsService {
       'refreshToken',
       'auth_refresh_token',
       'authRefreshToken',
-      if (!preserveWallet) ...const [
+      if (AppConfig.web3Enabled && !preserveWallet) ...const [
         'wallet_address',
         'wallet',
         'walletAddress',
@@ -437,6 +439,21 @@ class SettingsService {
     required WalletProvider walletProvider,
   }) async {
     final prefs = await SharedPreferences.getInstance();
+    if (!AppConfig.web3Enabled) {
+      final preservedWalletKeys =
+          prefs.getKeys().where(_isStorePreservedWalletPreference).toSet();
+      final keepBrowserLogout =
+          prefs.getBool(PreferenceKeys.browserSessionPendingLogoutV1) == true;
+      for (final key in prefs.getKeys()) {
+        if (preservedWalletKeys.contains(key) ||
+            (keepBrowserLogout &&
+                key == PreferenceKeys.browserSessionPendingLogoutV1)) {
+          continue;
+        }
+        await prefs.remove(key);
+      }
+      return;
+    }
     final keepPurge =
         prefs.getBool(WalletProvider.pendingMnemonicPurgeKey) == true ||
             await walletProvider.cachedMnemonicMayRemain();
@@ -449,6 +466,23 @@ class SettingsService {
     if (keepBrowserLogout) {
       await prefs.setBool(PreferenceKeys.browserSessionPendingLogoutV1, true);
     }
+  }
+
+  static bool _isStorePreservedWalletPreference(String key) {
+    final normalized = key.toLowerCase();
+    return normalized.startsWith('wallet') ||
+        normalized == 'has_wallet' ||
+        normalized == 'autobackup' ||
+        normalized == 'userealblockchain' ||
+        normalized == 'networkselection' ||
+        normalized == 'selected_network' ||
+        normalized == WalletProvider.pendingMnemonicPurgeKey ||
+        normalized.startsWith('public_action_outbox_v1_') ||
+        normalized == 'promotion_pending_kub8_payment_v1' ||
+        normalized.startsWith('user_persona_') ||
+        normalized.startsWith('notification_preference_') ||
+        key.startsWith('${PreferenceKeys.pendingAuthOnboarding}:wallet:') ||
+        key == OnboardingStateService.capabilityScopeKey;
   }
 
   /// Test seam for the prefs-clearing step of [resetApp].
@@ -498,7 +532,7 @@ class SettingsState {
       biometricsDeclined: false,
       useBiometricsOnUnlock: true,
       skipOnboarding: AppConfig.skipOnboardingForReturningUsers,
-      autoBackup: true,
+      autoBackup: AppConfig.web3Enabled,
     );
   }
 
@@ -526,7 +560,9 @@ class SettingsState {
           defaults.useBiometricsOnUnlock,
       skipOnboarding: prefs.getBool('skipOnboardingForReturningUsers') ??
           defaults.skipOnboarding,
-      autoBackup: prefs.getBool('autoBackup') ?? defaults.autoBackup,
+      autoBackup: AppConfig.web3Enabled
+          ? prefs.getBool('autoBackup') ?? defaults.autoBackup
+          : false,
     );
   }
 

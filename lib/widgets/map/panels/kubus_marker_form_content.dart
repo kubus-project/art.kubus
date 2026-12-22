@@ -64,6 +64,7 @@ class KubusMarkerFormContent extends StatefulWidget {
 class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
   late MarkerSubjectData _subjectData;
   late Map<MarkerSubjectType, List<MarkerSubjectOption>> _subjectOptionsByType;
+  String? _optionsLocale;
   late List<Artwork> _arEnabledArtworks;
 
   late final Set<MarkerSubjectType> _allowedTypes;
@@ -108,7 +109,6 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
     }
     _allowedTypes = widget.allowedSubjectTypes ?? defaultTypes;
     _subjectData = widget.subjectData;
-    _subjectOptionsByType = _buildOptions(_subjectData);
     _arEnabledArtworks = _subjectData.artworks
         .where(artworkSupportsAR)
         .where((art) => !widget.blockedArtworkIds.contains(art.id))
@@ -116,17 +116,9 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
 
     _selectedSubjectType =
         _resolveInitialSubjectType(widget.initialSubjectType);
-    _selectedSubject =
-        _subjectOptionsByType[_selectedSubjectType]?.isNotEmpty == true
-            ? _subjectOptionsByType[_selectedSubjectType]!.first
-            : null;
-    _selectedArAsset =
-        _resolveDefaultAsset(_selectedSubjectType, _selectedSubject);
     _selectedMarkerType = _selectedSubjectType.defaultMarkerType;
     _isCommunity = _isStreetArtSelection();
     _categoryController.text = _selectedSubjectType.defaultCategory;
-    _titleController.text = _selectedSubject?.title ?? '';
-    _descriptionController.text = _selectedSubject?.subtitle ?? '';
     _latController = TextEditingController(
         text: widget.initialPosition.latitude.toStringAsFixed(6));
     _lngController = TextEditingController(
@@ -135,6 +127,31 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _scheduleRefresh(force: true);
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    if (_optionsLocale == locale) return;
+    final firstLoad = _optionsLocale == null;
+    _optionsLocale = locale;
+    _subjectOptionsByType = _buildOptions(_subjectData, locale);
+    final options = _subjectOptionsByType[_selectedSubjectType];
+    if (firstLoad) {
+      _selectedSubject = options?.firstOrNull;
+      _selectedArAsset =
+          _resolveDefaultAsset(_selectedSubjectType, _selectedSubject);
+      _titleController.text = _selectedSubject?.title ?? '';
+      _descriptionController.text = _selectedSubject?.subtitle ?? '';
+    } else {
+      // Rebind translated options without replacing the user's draft or AR choice.
+      final selectedId = _selectedSubject?.id;
+      if (selectedId != null) {
+        _selectedSubject =
+            options?.where((option) => option.id == selectedId).firstOrNull;
+      }
+    }
   }
 
   @override
@@ -153,6 +170,7 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
 
   Map<MarkerSubjectType, List<MarkerSubjectOption>> _buildOptions(
     MarkerSubjectData data,
+    String locale,
   ) {
     return {
       for (final type in MarkerSubjectType.values)
@@ -168,6 +186,7 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
             institutions: data.institutions,
             events: data.events,
             delegates: data.delegates,
+            locale: locale,
           ),
     };
   }
@@ -218,7 +237,8 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
       if (!mounted) return;
       if (fresh != null) {
         _subjectData = fresh;
-        _subjectOptionsByType = _buildOptions(_subjectData);
+        _subjectOptionsByType = _buildOptions(
+            _subjectData, Localizations.localeOf(context).toLanguageTag());
         _arEnabledArtworks = _subjectData.artworks
             .where(artworkSupportsAR)
             .where((art) => !widget.blockedArtworkIds.contains(art.id))

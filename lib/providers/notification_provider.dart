@@ -5,11 +5,15 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../config/config.dart';
+import '../features/web3/web3_announcement_filter.dart';
+import '../features/web3/web3_entry_gate.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/app_localizations_en.dart';
 import '../l10n/app_localizations_sl.dart';
 import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
+import '../services/stored_wallet_address.dart';
 import '../services/socket_service.dart';
 import '../services/push_notification_service.dart';
 import '../utils/wallet_utils.dart';
@@ -140,8 +144,9 @@ class NotificationProvider extends ChangeNotifier {
     return languageCode == 'sl' ? AppLocalizationsSl() : AppLocalizationsEn();
   }
 
-  // Counts are always taken from the backend summary. ChatProvider owns
-  // conversation row state; this provider supplies app-wide unread totals.
+  // Web counts use the backend summary. Store builds filter unread notification
+  // rows by destination and retain the summary's separate message count.
+  // ChatProvider still owns conversation row state.
   int get unreadCount => _communityUnreadCount;
   int get messageUnreadCount => _messageUnreadCount;
   int get totalUnreadCount => _communityUnreadCount + _messageUnreadCount;
@@ -250,6 +255,7 @@ class NotificationProvider extends ChangeNotifier {
   }
 
   Future<String?> _resolveWallet(String? override) async {
+    if (!AppConfig.web3Enabled) return null;
     if (override != null && override.isNotEmpty) return override;
     try {
       if (_backend.hasAuthSession) {
@@ -283,14 +289,17 @@ class NotificationProvider extends ChangeNotifier {
 
     try {
       final prefs = await SharedPreferences.getInstance();
-      final stored =
-          prefs.getString('wallet_address') ?? prefs.getString('wallet');
-      if (stored != null && stored.isNotEmpty) return stored;
+      return StoredWalletAddress.read(
+          prefs, const <String>['wallet_address', 'wallet']);
     } catch (e) {
       debugPrint('NotificationProvider._resolveWallet: prefs read failed: $e');
     }
     return null;
   }
+
+  @visibleForTesting
+  Future<String?> resolveWalletForTesting(String? override) =>
+      _resolveWallet(override);
 
   void _registerSocketListeners() {
     if (!_socketListenersRegistered) {
@@ -567,9 +576,20 @@ class NotificationProvider extends ChangeNotifier {
           observedRevision != _summaryRevision) {
         return;
       }
+      var notificationUnreadCount = summary.notificationsUnreadCount;
+      if (!Web3EntryGate.enabled) {
+        final filteredCount = await _storeUnreadNotificationCount();
+        if (requestVersion != _summaryRequestVersion ||
+            observedRevision != _summaryRevision) {
+          return;
+        }
+        // Without a filtered count the last one stays, never the unfiltered
+        // one; the message count does not depend on it.
+        notificationUnreadCount = filteredCount ?? _communityUnreadCount;
+      }
       _applyUnreadSummary(<String, dynamic>{
         'notifications': <String, dynamic>{
-          'unreadCount': summary.notificationsUnreadCount,
+          'unreadCount': notificationUnreadCount,
         },
         'messages': <String, dynamic>{
           'unreadCount': summary.messagesUnreadCount,
@@ -585,6 +605,102 @@ class NotificationProvider extends ChangeNotifier {
     } finally {
       _refreshInFlight = false;
     }
+  }
+
+  Future<int?> _storeUnreadNotificationCount() async {
+    const pageSize = 100;
+    const maxPages = 100;
+    var visibleCount = 0;
+    try {
+      for (var page = 1; page <= maxPages; page++) {
+        final rows = await _backend.getNotificationsOrThrow(
+          page: page,
+          limit: pageSize,
+          unreadOnly: true,
+        );
+        for (final row in rows) {
+          final isRead = row['isRead'] ?? row['is_read'] ?? row['read'];
+          if (isRead is bool && isRead) continue;
+          final isUnread = row['isUnread'] ?? row['is_unread'];
+          if (isUnread is bool && !isUnread) continue;
+
+          final nestedPayload = _notificationMap(row['payload']);
+          final nestedData = _notificationMap(row['data']);
+          final rawEvent = _notificationMap(row['raw']);
+          String type = '';
+          for (final source in <Map<String, dynamic>>[
+            rawEvent,
+            _notificationMap(rawEvent['data']),
+            nestedPayload,
+            _notificationMap(nestedPayload['data']),
+            nestedData,
+            row,
+          ]) {
+            for (final key in const [
+              'type',
+              'interactionType',
+              'interaction_type',
+              'eventType',
+              'event_type',
+              'notificationType',
+              'notification_type',
+            ]) {
+              final candidate = source[key]?.toString().trim() ?? '';
+              if (candidate.isNotEmpty) {
+                type = candidate;
+                break;
+              }
+            }
+            if (type.isNotEmpty) break;
+          }
+          final normalizedType = Web3EntryGate.notificationKind(type);
+          if (normalizedType == 'message' ||
+              normalizedType == 'dm' ||
+              normalizedType == 'direct_message') {
+            continue;
+          }
+          final effectivePayload = <String, dynamic>{...row, ...rawEvent};
+          if (canShowAnnouncementRow(row) &&
+              Web3EntryGate.canHandleNotificationType(
+                type,
+                payload: effectivePayload,
+              )) {
+            visibleCount++;
+          }
+        }
+        if (rows.length < pageSize) return visibleCount;
+      }
+      // Avoid publishing a partial count if a pathological account exceeds
+      // the bounded paging window.
+      return null;
+    } catch (error) {
+      if (kDebugMode) {
+        debugPrint(
+            'NotificationProvider: filtered unread count failed: $error');
+      }
+      return null;
+    }
+  }
+
+  Map<String, dynamic> _notificationMap(Object? value) {
+    if (value is Map<String, dynamic>) return Map<String, dynamic>.from(value);
+    if (value is Map) {
+      return value.map((key, dynamic item) => MapEntry(key.toString(), item));
+    }
+    if (value is String && value.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(value);
+        if (decoded is Map<String, dynamic>) {
+          return Map<String, dynamic>.from(decoded);
+        }
+        if (decoded is Map) {
+          return decoded.map(
+            (key, dynamic item) => MapEntry(key.toString(), item),
+          );
+        }
+      } catch (_) {}
+    }
+    return const <String, dynamic>{};
   }
 
   bool _isAddressedToCurrentSession(Map<String, dynamic> payload) {
@@ -613,10 +729,15 @@ class NotificationProvider extends ChangeNotifier {
     if (!_hasAuthContext) return;
     if (!_isAddressedToCurrentSession(data)) return;
     try {
-      final typeRaw = (data['type'] ?? data['event'] ?? data['action'])
+      final typeRaw = (Web3EntryGate.enabled
+                  ? (data['type'] ?? data['event'] ?? data['action'])
+                  : _incomingNotificationType(data))
               ?.toString()
               .toLowerCase() ??
           '';
+      if (!Web3EntryGate.canHandleNotificationType(typeRaw, payload: data)) {
+        return;
+      }
       final isReadEvent = typeRaw.contains('read') && !typeRaw.contains('new');
       if (isReadEvent) {
         _summaryRevision++;
@@ -642,6 +763,48 @@ class NotificationProvider extends ChangeNotifier {
     }
   }
 
+  String _incomingNotificationType(Map<String, dynamic> payload) {
+    String from(Map<String, dynamic> source) {
+      for (final key in const [
+        'type',
+        'notificationType',
+        'notification_type',
+        'interactionType',
+        'interaction_type',
+        'eventType',
+        'event_type',
+        'event',
+        'action',
+      ]) {
+        final value = source[key]?.toString().trim() ?? '';
+        if (value.isNotEmpty) return value;
+      }
+      return '';
+    }
+
+    final topLevel = from(payload);
+    final nested = _notificationMap(payload['data']);
+    final wrappedPayload = _notificationMap(payload['payload']);
+    final raw = _notificationMap(payload['raw']);
+    final nestedType = from(nested);
+    if (topLevel.toLowerCase().startsWith('notification:')) {
+      return nestedType.isNotEmpty
+          ? nestedType
+          : from(wrappedPayload).isNotEmpty
+              ? from(wrappedPayload)
+              : from(raw).isNotEmpty
+                  ? from(raw)
+                  : topLevel;
+    }
+    return topLevel.isNotEmpty
+        ? topLevel
+        : nestedType.isNotEmpty
+            ? nestedType
+            : from(wrappedPayload).isNotEmpty
+                ? from(wrappedPayload)
+                : from(raw);
+  }
+
   void _handleUnreadSummary(Map<String, dynamic> payload) {
     if (!_hasAuthContext) return;
     if (!_isAddressedToCurrentSession(payload)) return;
@@ -650,6 +813,11 @@ class NotificationProvider extends ChangeNotifier {
     _scheduledServerSync?.cancel();
     _scheduledServerSync = null;
     _scheduledServerSyncDueAt = null;
+    if (!Web3EntryGate.enabled) {
+      unawaited(_syncUnreadCount(force: true));
+      _lastServerSync = DateTime.now();
+      return;
+    }
     _applyUnreadSummary(payload);
     _lastServerSync = DateTime.now();
   }
@@ -769,7 +937,7 @@ class NotificationProvider extends ChangeNotifier {
       // Work on a mutable copy for potential raw wrappers
       var parsedPayload = Map<String, dynamic>.from(payload);
       // `data` is not always a map (a string or a list must not throw here).
-      String typeOf(Map<String, dynamic> event) {
+      String legacyTypeOf(Map<String, dynamic> event) {
         final nested = event['data'];
         return (event['type'] ??
                 event['interactionType'] ??
@@ -778,25 +946,46 @@ class NotificationProvider extends ChangeNotifier {
             .toString();
       }
 
-      String resolvedType = typeOf(parsedPayload);
-      if (resolvedType.isEmpty && parsedPayload['raw'] != null) {
+      String resolvedType = Web3EntryGate.enabled
+          ? legacyTypeOf(parsedPayload)
+          : _incomingNotificationType(parsedPayload);
+      final shouldParseRaw = Web3EntryGate.enabled
+          ? resolvedType.isEmpty
+          : resolvedType.isEmpty ||
+              resolvedType.toLowerCase().startsWith('notification:');
+      if (shouldParseRaw && parsedPayload['raw'] != null) {
         try {
           final raw = parsedPayload['raw'];
           if (raw is String) {
             final parsed = jsonDecode(raw) as Map<String, dynamic>?;
             if (parsed != null) {
-              parsedPayload = Map<String, dynamic>.from(parsed);
+              parsedPayload = Web3EntryGate.enabled
+                  ? Map<String, dynamic>.from(parsed)
+                  : <String, dynamic>{...parsedPayload, ...parsed};
             }
           } else if (raw is Map) {
-            parsedPayload = Map<String, dynamic>.from(raw);
+            parsedPayload = Web3EntryGate.enabled
+                ? Map<String, dynamic>.from(raw)
+                : <String, dynamic>{
+                    ...parsedPayload,
+                    ...Map<String, dynamic>.from(raw),
+                  };
           }
         } catch (_) {}
-        resolvedType = typeOf(parsedPayload);
+        resolvedType = Web3EntryGate.enabled
+            ? legacyTypeOf(parsedPayload)
+            : _incomingNotificationType(parsedPayload);
       }
 
       if (!_isAddressedToCurrentSession(parsedPayload)) return;
 
       final normalizedType = resolvedType.toLowerCase();
+      if (!Web3EntryGate.canHandleNotificationType(
+        normalizedType,
+        payload: parsedPayload,
+      )) {
+        return;
+      }
       final data = (parsedPayload['data'] is Map)
           ? Map<String, dynamic>.from(parsedPayload['data'] as Map)
           : <String, dynamic>{};
@@ -1006,10 +1195,12 @@ class NotificationProvider extends ChangeNotifier {
                     identifier: true,
                   ) ??
                   '',
-              rewardTokens: readNumber(
-                <String>['rewardTokens'],
-                parseOptionalNonNegativeInt,
-              ),
+              rewardTokens: Web3EntryGate.enabled
+                  ? readNumber(
+                      <String>['rewardTokens'],
+                      parseOptionalNonNegativeInt,
+                    )
+                  : null,
             );
             break;
           default:

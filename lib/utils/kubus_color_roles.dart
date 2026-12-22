@@ -41,6 +41,7 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
     required this.lockedFeature,
     required this.statTeal,
     required this.statCoral,
+    required this.event,
     required this.statGreen,
     required this.statAmber,
     required this.statPurple,
@@ -124,6 +125,9 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
   /// Stat card accent colors (consistent palette)
   final Color statTeal;
   final Color statCoral;
+
+  /// Programme event accent, separate from errors and analytics coral.
+  final Color event;
   final Color statGreen;
   final Color statAmber;
   final Color statPurple;
@@ -300,6 +304,7 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
     lockedFeature: KubusColors.accentOrangeDark,
     statTeal: KubusColors.accentTealDark,
     statCoral: KubusColors.errorDark,
+    event: Color(0xFFFF6B6B),
     statGreen: KubusColors.successDark,
     statAmber: KubusColors.warningDark,
     statPurple: KubusColors.primaryVariantDark,
@@ -341,6 +346,7 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
     lockedFeature: KubusColors.accentOrangeLight,
     statTeal: KubusColors.accentTealLight,
     statCoral: KubusColors.error, // Red 600
+    event: Color(0xFFE53935),
     statGreen: KubusColors.success, // Green 600
     statAmber: KubusColors.warning, // Amber 700
     statBlue: KubusColors.accentBlue,
@@ -450,6 +456,7 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
     Color? lockedFeature,
     Color? statTeal,
     Color? statCoral,
+    Color? event,
     Color? statGreen,
     Color? statAmber,
     Color? statPurple,
@@ -489,6 +496,7 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
       lockedFeature: lockedFeature ?? this.lockedFeature,
       statTeal: statTeal ?? this.statTeal,
       statCoral: statCoral ?? this.statCoral,
+      event: event ?? this.event,
       statGreen: statGreen ?? this.statGreen,
       statAmber: statAmber ?? this.statAmber,
       statPurple: statPurple ?? this.statPurple,
@@ -536,6 +544,7 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
       lockedFeature: Color.lerp(lockedFeature, other.lockedFeature, t)!,
       statTeal: Color.lerp(statTeal, other.statTeal, t)!,
       statCoral: Color.lerp(statCoral, other.statCoral, t)!,
+      event: Color.lerp(event, other.event, t)!,
       statGreen: Color.lerp(statGreen, other.statGreen, t)!,
       statAmber: Color.lerp(statAmber, other.statAmber, t)!,
       statPurple: Color.lerp(statPurple, other.statPurple, t)!,

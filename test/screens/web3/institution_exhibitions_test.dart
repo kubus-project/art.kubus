@@ -2,10 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:art_kubus/screens/events/exhibition_detail_screen.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/screens/web3/institution/institution_detail_screen.dart';
 import 'package:art_kubus/screens/web3/institution/institution_exhibitions.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
+import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -190,9 +193,34 @@ void main() {
             .widget<ExhibitionDetailScreen>(find.byType(ExhibitionDetailScreen))
             .exhibitionId,
         _second);
+    expect(find.byType(KubusPhoneIsland), findsOneWidget);
+    expect(find.byKey(const Key('page_back')), findsOneWidget);
+
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(DesktopSubScreen), findsOneWidget);
+    expect(find.byType(KubusPhoneIsland), findsNothing);
+    expect(find.byType(KubusBackSquare), findsOneWidget);
+    expect(find.byKey(const Key('page_back')), findsOneWidget);
+
+    tester.view.physicalSize = const Size(350, 800);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(DesktopSubScreen), findsNothing);
+    expect(find.byType(KubusPhoneIsland), findsOneWidget);
+    expect(find.byKey(const Key('page_back')), findsOneWidget);
     // The detail's collaborators panel probes credential storage for one second.
     await tester.pump(const Duration(seconds: 2));
     await tester.pump();
+    await tester.pageBack();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(ExhibitionDetailScreen), findsNothing);
+    expect(find.byType(InstitutionDetailScreen), findsOneWidget);
   });
 
   testWidgets(

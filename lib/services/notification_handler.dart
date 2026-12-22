@@ -1,13 +1,12 @@
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
+
 import '../config/app_destination.dart';
 import 'notification_direct_target.dart';
 import 'push_notification_service.dart';
 
-/// Centralized notification handler for routing notification taps
-///
-/// This service handles all notification tap events and routes users
-/// to the appropriate screens based on notification type.
+/// Centralized notification handler for routing notification taps.
 class NotificationHandler {
   static final NotificationHandler _instance = NotificationHandler._internal();
   factory NotificationHandler() => _instance;
@@ -20,13 +19,13 @@ class NotificationHandler {
   // Signature avoids requiring a BuildContext so this handler stays platform-agnostic.
   ValueChanged<ResolvedDestination>? onNavigate;
 
-  /// Initialize notification handler
+  /// Initialize notification handler.
   void initialize() {
     _notificationService.addOnNotificationTapListener(_handleNotificationTap);
     debugPrint('NotificationHandler: Initialized');
   }
 
-  /// Handle notification tap events
+  /// Handle notification tap events.
   void _handleNotificationTap(String payload) {
     try {
       final data = jsonDecode(payload);
@@ -46,7 +45,7 @@ class NotificationHandler {
     _handleNotificationTap(payload);
   }
 
-  /// Dispose handler
+  /// Dispose handler.
   void dispose() {
     _notificationService.removeOnNotificationTapListener(
       _handleNotificationTap,

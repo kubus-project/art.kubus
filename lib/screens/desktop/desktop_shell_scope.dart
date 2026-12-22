@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../providers/main_tab_provider.dart';
 import '../../l10n/app_localizations.dart';
+import '../../widgets/navigation/kubus_island.dart';
+import '../../widgets/navigation/kubus_phone_detail_frame.dart';
 import '../../widgets/navigation/kubus_place.dart';
 
 import '../../utils/design_tokens.dart';
@@ -158,6 +161,7 @@ bool isCanonicalPublicEntityEntry(
 /// ```
 class DesktopShellScope extends InheritedWidget {
   final void Function(Widget screen) pushScreen;
+  final void Function(Widget screen)? replaceScreen;
 
   /// Pushes an owned screen and returns its exact shell entry identity.
   final Object? Function(Widget screen)? pushScreenReturningIdentity;
@@ -195,6 +199,7 @@ class DesktopShellScope extends InheritedWidget {
   const DesktopShellScope({
     super.key,
     required this.pushScreen,
+    this.replaceScreen,
     this.pushScreenReturningIdentity,
     this.currentScreenIdentity,
     this.removeScreen,
@@ -240,6 +245,31 @@ class DesktopShellScope extends InheritedWidget {
     );
   }
 
+  void replaceSubScreen({
+    required String title,
+    required Widget child,
+    List<Widget>? actions,
+    Key? key,
+  }) {
+    final screen = DesktopSubScreen(
+      key: key ?? UniqueKey(),
+      title: title,
+      actions: actions,
+      child: child,
+    );
+    final replace = replaceScreen;
+    if (replace == null) {
+      final identity = currentScreenIdentity;
+      if (identity != null && removeScreen?.call(identity) == true) {
+        pushScreen(screen);
+        return;
+      }
+      pushScreen(screen);
+    } else {
+      replace(screen);
+    }
+  }
+
   @override
   bool updateShouldNotify(DesktopShellScope oldWidget) {
     return canPop != oldWidget.canPop ||
@@ -259,6 +289,81 @@ bool openInDesktopShell(
   if (shellScope == null) return false;
   shellScope.pushSubScreen(title: title, child: child, actions: actions);
   return true;
+}
+
+Future<void> openInShell(
+  BuildContext context, {
+  required Widget page,
+  required String title,
+  Widget? phonePage,
+
+  /// The phone detail already owns its island and Back affordance.
+  bool phonePageOwnsIsland = false,
+  bool replace = false,
+}) async {
+  final shellScope = DesktopShellScope.of(context);
+  if (shellScope != null) {
+    if (replace) {
+      shellScope.replaceSubScreen(title: title, child: page);
+    } else {
+      shellScope.pushSubScreen(title: title, child: page);
+    }
+    return;
+  }
+
+  final routePage = _StandaloneShellRoute(
+    title: title,
+    page: page,
+    phonePage: phonePage,
+    phonePageOwnsIsland: phonePageOwnsIsland,
+    place: _currentPhonePlace(context),
+  );
+  final route = MaterialPageRoute<void>(builder: (_) => routePage);
+  if (replace) {
+    await Navigator.of(context).pushReplacement(route);
+    return;
+  }
+  await Navigator.of(context).push(route);
+}
+
+/// Keeps standalone detail routes in the native host for the current width.
+/// Resizing can move one open detail between phone Back/island and desktop
+/// shell presentation without pushing a second route or changing Navigator
+/// history.
+class _StandaloneShellRoute extends StatelessWidget {
+  const _StandaloneShellRoute({
+    required this.title,
+    required this.page,
+    required this.phonePage,
+    required this.phonePageOwnsIsland,
+    required this.place,
+  });
+
+  final String title;
+  final Widget page;
+  final Widget? phonePage;
+  final bool phonePageOwnsIsland;
+  final KubusPlace place;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDesktop =
+        MediaQuery.sizeOf(context).width >= KubusIslandMetrics.uprightFrom;
+    if (isDesktop) {
+      return DesktopSubScreen(title: title, child: page);
+    }
+    return KubusPhoneDetailFrame(
+      place: place,
+      showIsland: !phonePageOwnsIsland,
+      child: phonePage ?? page,
+    );
+  }
+}
+
+KubusPlace _currentPhonePlace(BuildContext context) {
+  final index = context.read<MainTabProvider?>()?.currentIndex ?? 0;
+  if (index < 0 || index >= KubusPlace.main.length) return KubusPlace.map;
+  return KubusPlace.main[index];
 }
 
 void popDesktopShellAware(BuildContext context) {
@@ -301,8 +406,8 @@ class DesktopSubScreen extends StatefulWidget {
   const DesktopSubScreen({
     super.key,
     required this.title,
-    required this.child,
     this.actions,
+    required this.child,
   });
 
   @override

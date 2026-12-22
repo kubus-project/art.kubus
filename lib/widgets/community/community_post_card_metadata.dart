@@ -93,6 +93,8 @@ class _PostMetadataSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final l10n = AppLocalizations.of(context)!;
+    final distance = formatOptionalDistanceKm(l10n, post.distanceKm);
     final subjectPreviews =
         (resolvedPreviews ?? _resolvePostSubjectPreviews(context, post))
             .where((preview) => preview.ref.key != excludeSubjectKey)
@@ -186,10 +188,10 @@ class _PostMetadataSection extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  if (post.distanceKm != null) ...[
+                  if (distance != null) ...[
                     const SizedBox(width: KubusSpacing.sm),
                     Text(
-                      '· ${post.distanceKm!.toStringAsFixed(1)} km',
+                      '· $distance',
                       style: KubusTextStyles.compactBadge.copyWith(
                         color:
                             scheme.onTertiaryContainer.withValues(alpha: 0.7),

@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:art_kubus/config/config.dart';
 
@@ -1104,7 +1105,8 @@ void main() {
           tester.renderObject<RenderParagraph>(find.text('AR')).text.style;
       expect(arBox.left, 113);
       expect(arBox.top, 276);
-      expect(arBox.right, closeTo(147, 0.001));
+      // A text width: the macOS test engine rounds it to 146.9915.
+      expect(arBox.right, closeTo(147, Platform.isMacOS ? 0.02 : 0.001));
       expect(arBox.bottom, closeTo(306, 0.001));
       expect(arStyle, expectedStyle);
       await mouse.moveTo(Offset.zero);

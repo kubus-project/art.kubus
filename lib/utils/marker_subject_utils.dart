@@ -3,6 +3,7 @@ import '../models/event.dart';
 import '../models/institution.dart';
 import '../models/dao.dart';
 import '../models/exhibition.dart';
+import 'kubus_date_format.dart';
 import '../models/map_marker_subject.dart';
 
 bool artworkSupportsAR(Artwork artwork) {
@@ -21,22 +22,6 @@ Artwork? findArtworkById(List<Artwork> artworks, String? artworkId) {
   }
 }
 
-String formatEventDate(DateTime date) {
-  final local = date.toLocal();
-  final month = local.month.toString().padLeft(2, '0');
-  final day = local.day.toString().padLeft(2, '0');
-  return '${local.year}-$month-$day';
-}
-
-String _formatDateRange(DateTime? from, DateTime? to) {
-  if (from == null && to == null) return '';
-  if (from != null && to != null) {
-    return '${formatEventDate(from)} → ${formatEventDate(to)}';
-  }
-  if (from != null) return formatEventDate(from);
-  return formatEventDate(to!);
-}
-
 List<MarkerSubjectOption> buildSubjectOptions({
   required MarkerSubjectType type,
   required List<Artwork> artworks,
@@ -44,6 +29,7 @@ List<MarkerSubjectOption> buildSubjectOptions({
   required List<Institution> institutions,
   required List<KubusEvent> events,
   required List<Delegate> delegates,
+  String locale = 'en',
 }) {
   switch (type) {
     case MarkerSubjectType.artwork:
@@ -64,30 +50,34 @@ List<MarkerSubjectOption> buildSubjectOptions({
     case MarkerSubjectType.streetArt:
       return const [];
     case MarkerSubjectType.exhibition:
-      return exhibitions
-          .map(
-            (ex) {
-              final when = _formatDateRange(ex.startsAt, ex.endsAt);
-              final subtitleParts = <String>[];
-              final loc = (ex.locationName ?? '').trim();
-              if (loc.isNotEmpty) subtitleParts.add(loc);
-              if (when.isNotEmpty) subtitleParts.add(when);
-              return MarkerSubjectOption(
-                type: type,
-                id: ex.id,
-                title: ex.title,
-                subtitle: subtitleParts.join(' • '),
-                metadata: {
-                  if ((ex.eventId ?? '').isNotEmpty) 'eventId': ex.eventId,
-                  if ((ex.locationName ?? '').isNotEmpty) 'locationName': ex.locationName,
-                  if (ex.lat != null) 'lat': ex.lat,
-                  if (ex.lng != null) 'lng': ex.lng,
-                  if ((ex.status ?? '').isNotEmpty) 'status': ex.status,
-                },
-              );
+      return exhibitions.map(
+        (ex) {
+          final when = KubusDateFormat.range(
+                ex.startsAt?.toLocal(),
+                ex.endsAt?.toLocal(),
+                locale: locale,
+              ) ??
+              '';
+          final subtitleParts = <String>[];
+          final loc = (ex.locationName ?? '').trim();
+          if (loc.isNotEmpty) subtitleParts.add(loc);
+          if (when.isNotEmpty) subtitleParts.add(when);
+          return MarkerSubjectOption(
+            type: type,
+            id: ex.id,
+            title: ex.title,
+            subtitle: subtitleParts.join(' • '),
+            metadata: {
+              if ((ex.eventId ?? '').isNotEmpty) 'eventId': ex.eventId,
+              if ((ex.locationName ?? '').isNotEmpty)
+                'locationName': ex.locationName,
+              if (ex.lat != null) 'lat': ex.lat,
+              if (ex.lng != null) 'lng': ex.lng,
+              if ((ex.status ?? '').isNotEmpty) 'status': ex.status,
             },
-          )
-          .toList();
+          );
+        },
+      ).toList();
     case MarkerSubjectType.institution:
       return institutions
           .map(
@@ -110,7 +100,12 @@ List<MarkerSubjectOption> buildSubjectOptions({
               subtitle: [
                 if ((event.locationName ?? '').trim().isNotEmpty)
                   event.locationName!.trim(),
-                if (event.startsAt != null) formatEventDate(event.startsAt!),
+                if (event.startsAt != null || event.endsAt != null)
+                  KubusDateFormat.range(
+                    event.startsAt?.toLocal(),
+                    event.endsAt?.toLocal(),
+                    locale: locale,
+                  ),
               ].join(' -> '),
               metadata: {
                 if ((event.status ?? '').trim().isNotEmpty)

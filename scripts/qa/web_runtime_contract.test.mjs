@@ -347,7 +347,7 @@ test('release artifact workflows propagate generated metadata to platform builds
   assert.match(web, /--build-number="\$\{\{ steps\.metadata\.outputs\.build_number \}\}"/);
   assert.match(web, /KUBUS_BUILD_DATE: \$\{\{ steps\.metadata\.outputs\.build_date \}\}/);
   assert.match(mobile, /build_number: \$\{\{ steps\.metadata\.outputs\.build_number \}\}/);
-  assert.equal((mobile.match(/--build-number="\$\{\{ needs\.source\.outputs\.build_number \}\}"/g) || []).length, 4);
+  assert.equal((mobile.match(/--build-number="?\$\{\{ needs\.source\.outputs\.build_number \}\}"/g) || []).length, 4);
   assert.match(config, /String\.fromEnvironment\(\s*'KUBUS_APP_VERSION'/);
   assert.match(config, /int\.fromEnvironment\(\s*'KUBUS_BUILD_NUMBER'/);
   assert.match(config, /String\.fromEnvironment\(\s*'KUBUS_BUILD_DATE'/);

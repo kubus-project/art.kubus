@@ -110,8 +110,9 @@ void main() {
   });
 
   test('compact formatting remains stable for large analytics counters', () {
-    expect(AnalyticsMetricRegistry.formatCompact(999), '999');
-    expect(AnalyticsMetricRegistry.formatCompact(1200), '1.2k');
-    expect(AnalyticsMetricRegistry.formatCompact(2500000), '2.5m');
+    expect(AnalyticsMetricRegistry.formatCompact(999, locale: 'en'), '999');
+    expect(AnalyticsMetricRegistry.formatCompact(1200, locale: 'en'), '1.2K');
+    expect(
+        AnalyticsMetricRegistry.formatCompact(2500000, locale: 'en'), '2.5M');
   });
 }

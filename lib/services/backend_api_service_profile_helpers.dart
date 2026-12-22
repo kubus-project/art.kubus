@@ -7,7 +7,7 @@ Future<Map<String, dynamic>> _backendApiUpdateProfileImpl(
 ) async {
   service._throwIfIpfsFallbackUnavailable('Profile editing');
   try {
-    await service._ensureAuthBeforeRequest(walletAddress: walletAddress);
+    await service._ensureAuthBeforeWrite(walletAddress: walletAddress);
     final payload = {'walletAddress': walletAddress, ...updates};
     final response = await service._post(
       Uri.parse('${service.baseUrl}/api/profiles'),
@@ -186,7 +186,7 @@ Future<Map<String, dynamic>> _backendApiRecordPresenceVisitImpl(
   String? walletAddress,
 }) async {
   try {
-    await service._ensureAuthBeforeRequest(walletAddress: walletAddress);
+    await service._ensureAuthBeforeWrite(walletAddress: walletAddress);
     final response = await service._post(
       Uri.parse('${service.baseUrl}/api/presence/visit'),
       headers: service._getHeaders(includeAuth: true),
@@ -217,7 +217,7 @@ Future<Map<String, dynamic>> _backendApiPingPresenceImpl(
   String? walletAddress,
 }) async {
   try {
-    await service._ensureAuthBeforeRequest(walletAddress: walletAddress);
+    await service._ensureAuthBeforeWrite(walletAddress: walletAddress);
     final response = await service._post(
       Uri.parse('${service.baseUrl}/api/presence/ping'),
       headers: service._getHeaders(includeAuth: true),
@@ -302,12 +302,15 @@ Future<Map<String, dynamic>> _backendApiSaveProfileImpl(
   final walletAddress =
       (profileData['walletAddress'] ?? profileData['wallet_address'])
           ?.toString();
-  await service._ensureAuthBeforeRequest(walletAddress: walletAddress);
+  await service._ensureAuthBeforeWrite(walletAddress: walletAddress);
 
+  // Waiting for the next attempt takes time: the profile stays this account's.
+  final writerToken = service._authToken;
   final sessionEpoch = service.authSessionEpoch;
   const int maxRetries = 3;
   int attempt = 0;
   while (true) {
+    service._throwIfWriterChanged(writerToken);
     attempt++;
     try {
       AppConfig.debugPrint(
@@ -372,6 +375,8 @@ Future<Map<String, dynamic>> _backendApiSaveProfileImpl(
           (e.statusCode == 401 || e.statusCode == 403)) {
         rethrow;
       }
+      // Another account is signed in now: there is nothing left to repeat.
+      service._throwIfWriterChanged(writerToken);
       // If we've exhausted retries, rethrow
       if (attempt >= maxRetries) {
         AppConfig.debugPrint(

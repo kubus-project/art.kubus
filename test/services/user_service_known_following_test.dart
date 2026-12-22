@@ -150,4 +150,106 @@ void main() {
       isNull,
     );
   });
+
+  test('a late account-id follow response cannot reconcile into account B',
+      () async {
+    const targetAccount = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    AccountIdentity.setAccountKey('account-id-follow-A');
+    BackendApiService().setAuthTokenForTesting('fixture-access-token');
+    final requestStarted = Completer<void>();
+    final response = Completer<http.Response>();
+    final api = BackendApiService()
+      ..setHttpClient(MockClient((request) async {
+        if (request.method == 'POST' &&
+            request.url.path ==
+                '/api/community/follow/account/$targetAccount') {
+          if (!requestStarted.isCompleted) requestStarted.complete();
+          return response.future;
+        }
+        return http.Response('Not found', 404);
+      }));
+
+    final mutation = UserService.setFollowStateByUserId(
+      targetAccount,
+      shouldFollow: true,
+    );
+    await requestStarted.future.timeout(const Duration(seconds: 3));
+    AccountIdentity.setAccountKey('account-id-follow-B');
+    AccountIdentity.notifyListenersChanged();
+    response.complete(
+      http.Response(
+        jsonEncode(<String, Object?>{
+          'success': true,
+          'data': <String, Object?>{
+            'isFollowing': true,
+            'targetUserId': targetAccount,
+            'targetWallet': WalletUtils.canonical(_followed),
+            'changed': true,
+            'actorFollowingCount': 20,
+          },
+        }),
+        200,
+        headers: const {'content-type': 'application/json'},
+      ),
+    );
+
+    final result = await mutation;
+    expect(result.pending, isTrue);
+    expect(result.isFollowing, isFalse);
+    expect(
+      await AccountCacheStore.read(
+        'following_users_${WalletUtils.canonical(_viewer)}',
+      ),
+      isNull,
+      reason: 'account A response does not write to account B cache',
+    );
+    api.setHttpClient(http.Client());
+  });
+
+  test('strict follow reconciliation stays unknown for guest or invalid status',
+      () async {
+    const targetAccount = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    final api = BackendApiService();
+    api.setAuthTokenForTesting(null);
+    api.setHttpClient(MockClient((request) async {
+      return http.Response('{"success":true}', 200);
+    }));
+
+    expect(
+      await UserService.fetchAuthoritativeFollowStateByUserId(targetAccount),
+      isNull,
+    );
+    expect(
+      await UserService.fetchAuthoritativeFollowState(_followed),
+      isNull,
+    );
+    expect(await api.isFollowing(_followed), isFalse,
+        reason: 'general guest reads keep their false contract');
+
+    api.setAuthTokenForTesting('fixture-access-token');
+    expect(
+      await UserService.fetchAuthoritativeFollowStateByUserId(targetAccount),
+      isNull,
+      reason: 'a 200 response without a boolean relationship is unknown',
+    );
+    expect(await UserService.fetchAuthoritativeFollowState(_followed), isNull);
+    api.setHttpClient(http.Client());
+  });
+
+  test('strict follow reconciliation stays unknown on a status failure',
+      () async {
+    const targetAccount = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    final api = BackendApiService();
+    api.setAuthTokenForTesting('fixture-access-token');
+    api.setHttpClient(MockClient((request) async {
+      return http.Response('session unavailable', 401);
+    }));
+
+    expect(
+      await UserService.fetchAuthoritativeFollowStateByUserId(targetAccount),
+      isNull,
+    );
+    expect(await UserService.fetchAuthoritativeFollowState(_followed), isNull);
+    api.setHttpClient(http.Client());
+  });
 }

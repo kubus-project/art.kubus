@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import '../config/config.dart';
+import '../features/web3/web3_entry_gate.dart';
 import '../utils/home/home_quick_action_executor.dart';
 import '../utils/home/home_quick_action_models.dart';
 import '../utils/home/home_quick_action_registry.dart';
@@ -26,6 +28,8 @@ enum NavigationScreenLabelKey {
   profile,
   marketplace,
   wallet,
+  events,
+  kubusNode,
   analytics,
   settings,
   myStats,
@@ -50,6 +54,10 @@ extension NavigationScreenLabelKeyX on NavigationScreenLabelKey {
         return l10n.navigationScreenMarketplace;
       case NavigationScreenLabelKey.wallet:
         return l10n.navigationScreenWallet;
+      case NavigationScreenLabelKey.events:
+        return l10n.mapMarkerTypeEvents;
+      case NavigationScreenLabelKey.kubusNode:
+        return l10n.kubusNodeEntryTitle;
       case NavigationScreenLabelKey.analytics:
         return l10n.navigationScreenAnalytics;
       case NavigationScreenLabelKey.settings:
@@ -89,16 +97,27 @@ class NavigationProvider with ChangeNotifier {
   static const String _visitCountKey = 'screen_visit_counts';
   static const String _lastVisitKey = 'screen_last_visit_times';
   static const Duration _visitDecayDuration = Duration(hours: 24);
+  static const Set<String> _web3VisitKeys = {
+    'wallet',
+    'marketplace',
+    'dao_hub',
+  };
 
   Map<String, int> _visitCounts = {};
   Map<String, DateTime> _lastVisitTimes = {};
+  // The first route can be visited before initialize finishes reading storage.
+  final Map<String, int> _pendingVisitCountDeltas = {};
+  final Map<String, DateTime> _pendingLastVisitTimes = {};
   List<String> _frequentScreens = [];
+  Future<void>? _initializeFuture;
+  bool _storedVisitCountsLoaded = false;
+  bool _storedVisitCountsReadFailed = false;
 
   Map<String, int> get visitCounts => _visitCounts;
   List<String> get frequentScreens => _frequentScreens;
 
   // Screen definitions with their display names and navigation actions
-  static final Map<String, ScreenDefinition> screenDefinitions = {
+  static final Map<String, ScreenDefinition> _allScreenDefinitions = {
     'ar': ScreenDefinition(
         labelKey: NavigationScreenLabelKey.createAr, icon: Icons.add_box),
     'map': ScreenDefinition(
@@ -107,13 +126,15 @@ class NavigationProvider with ChangeNotifier {
         labelKey: NavigationScreenLabelKey.community, icon: Icons.people),
     'profile': ScreenDefinition(
         labelKey: NavigationScreenLabelKey.profile, icon: Icons.person),
-    if (HomeQuickActionRegistry.contains('marketplace'))
+    if (AppConfig.allowsDestination('marketplace') &&
+        HomeQuickActionRegistry.contains('marketplace'))
       'marketplace': ScreenDefinition(
         labelKey: NavigationScreenLabelKey.marketplace,
         icon: KubusLabsFeature.marketplace.screenIcon,
         labsFeature: KubusLabsFeature.marketplace,
       ),
-    if (HomeQuickActionRegistry.contains('wallet'))
+    if (AppConfig.allowsDestination('wallet') &&
+        HomeQuickActionRegistry.contains('wallet'))
       'wallet': ScreenDefinition(
           labelKey: NavigationScreenLabelKey.wallet,
           icon: Icons.account_balance_wallet),
@@ -126,11 +147,22 @@ class NavigationProvider with ChangeNotifier {
     'achievements': ScreenDefinition(
         labelKey: NavigationScreenLabelKey.achievements,
         icon: Icons.emoji_events),
-    if (HomeQuickActionRegistry.contains('dao_hub'))
+    if (AppConfig.allowsDestination('governance') &&
+        HomeQuickActionRegistry.contains('dao_hub'))
       'dao_hub': ScreenDefinition(
         labelKey: NavigationScreenLabelKey.daoHub,
         icon: KubusLabsFeature.dao.screenIcon,
         labsFeature: KubusLabsFeature.dao,
+      ),
+    'events': ScreenDefinition(
+      labelKey: NavigationScreenLabelKey.events,
+      icon: Icons.event,
+    ),
+    if (!Web3EntryGate.enabled)
+      'kubus_node': ScreenDefinition(
+        labelKey: NavigationScreenLabelKey.kubusNode,
+        icon: Icons.dns,
+        labsFeature: KubusLabsFeature.node,
       ),
     'studio': ScreenDefinition(
         labelKey: NavigationScreenLabelKey.artistStudio, icon: Icons.palette),
@@ -139,14 +171,30 @@ class NavigationProvider with ChangeNotifier {
         icon: Icons.location_city),
   };
 
-  Future<void> initialize() async {
+  static Map<String, ScreenDefinition> get screenDefinitions {
+    if (Web3EntryGate.enabled) return _allScreenDefinitions;
+    return Map<String, ScreenDefinition>.unmodifiable(
+      Map<String, ScreenDefinition>.fromEntries(
+        _allScreenDefinitions.entries
+            .where((entry) => AppConfig.allowsDestination(entry.key))
+            .where((entry) => Web3EntryGate.canShowScreenKey(entry.key))
+            .where((entry) => entry.value.labsFeature?.isAvailable != false),
+      ),
+    );
+  }
+
+  Future<void> initialize() => _initializeFuture ??= _initialize();
+
+  Future<void> _initialize() async {
     await _loadVisitCounts();
-    _applyVisitDecay();
+    if (_storedVisitCountsLoaded) {
+      await _applyVisitDecay();
+    }
     _updateFrequentScreens();
   }
 
   /// Apply decay to visit counts - decrement counts for visits older than 24h
-  void _applyVisitDecay() {
+  Future<void> _applyVisitDecay() async {
     final now = DateTime.now();
     final keysToDecay = <String>[];
 
@@ -174,7 +222,7 @@ class NavigationProvider with ChangeNotifier {
       }
     }
 
-    _saveVisitCounts();
+    await _saveVisitCounts();
   }
 
   Future<void> _loadVisitCounts() async {
@@ -182,42 +230,59 @@ class NavigationProvider with ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
 
       // Load visit counts
+      final loadedVisitCounts = <String, int>{};
       final visitCountsJson = prefs.getString(_visitCountKey);
       if (visitCountsJson != null) {
-        final Map<String, dynamic> decoded = {};
         visitCountsJson.split(',').forEach((entry) {
           final parts = entry.split(':');
           if (parts.length == 2) {
-            decoded[parts[0]] = int.tryParse(parts[1]) ?? 0;
+            loadedVisitCounts[parts[0]] = int.tryParse(parts[1]) ?? 0;
           }
         });
-        _visitCounts = decoded.cast<String, int>();
       }
 
       // Load last visit times
+      final loadedLastVisitTimes = <String, DateTime>{};
       final lastVisitJson = prefs.getString(_lastVisitKey);
       if (lastVisitJson != null) {
-        final Map<String, DateTime> decoded = {};
         lastVisitJson.split(',').forEach((entry) {
           final parts = entry.split(':');
           if (parts.length == 2) {
             final timestamp = int.tryParse(parts[1]);
             if (timestamp != null) {
-              decoded[parts[0]] =
+              loadedLastVisitTimes[parts[0]] =
                   DateTime.fromMillisecondsSinceEpoch(timestamp);
             }
           }
         });
-        _lastVisitTimes = decoded;
       }
-    } catch (e) {
-      _visitCounts = {};
-      _lastVisitTimes = {};
+
+      _visitCounts = loadedVisitCounts;
+      for (final entry in _pendingVisitCountDeltas.entries) {
+        _visitCounts[entry.key] = (_visitCounts[entry.key] ?? 0) + entry.value;
+      }
+      _lastVisitTimes = loadedLastVisitTimes..addAll(_pendingLastVisitTimes);
+      _pendingVisitCountDeltas.clear();
+      _pendingLastVisitTimes.clear();
+      _dropStoreWeb3VisitData();
+      _storedVisitCountsLoaded = true;
+    } catch (_) {
+      _storedVisitCountsReadFailed = true;
     }
   }
 
+  void _dropStoreWeb3VisitData() {
+    if (AppConfig.web3Enabled) return;
+    _visitCounts.removeWhere((key, _) => _web3VisitKeys.contains(key));
+    _lastVisitTimes.removeWhere((key, _) => _web3VisitKeys.contains(key));
+  }
+
   Future<void> _saveVisitCounts() async {
+    // Never persist a partial view when the stored values are still loading.
+    if (!_storedVisitCountsLoaded || _storedVisitCountsReadFailed) return;
+
     try {
+      _dropStoreWeb3VisitData();
       final prefs = await SharedPreferences.getInstance();
 
       // Save visit counts
@@ -255,9 +320,19 @@ class NavigationProvider with ChangeNotifier {
 
   void trackScreenVisit(String screenKey) {
     if (screenDefinitions.containsKey(screenKey) &&
+        AppConfig.allowsDestination(screenKey) &&
         HomeQuickActionRegistry.contains(screenKey)) {
       _visitCounts[screenKey] = (_visitCounts[screenKey] ?? 0) + 1;
-      _lastVisitTimes[screenKey] = DateTime.now();
+      final visitedAt = DateTime.now();
+      _lastVisitTimes[screenKey] = visitedAt;
+      if (!_storedVisitCountsLoaded) {
+        _pendingVisitCountDeltas.update(
+          screenKey,
+          (count) => count + 1,
+          ifAbsent: () => 1,
+        );
+        _pendingLastVisitTimes[screenKey] = visitedAt;
+      }
       _updateFrequentScreens();
       _saveVisitCounts();
       notifyListeners();
@@ -271,7 +346,9 @@ class NavigationProvider with ChangeNotifier {
 
     _frequentScreens = sortedEntries
         .map((entry) => entry.key)
+        .where(AppConfig.allowsDestination)
         .where(HomeQuickActionRegistry.contains)
+        .where(screenDefinitions.containsKey)
         .take(4)
         .toList();
 
@@ -308,7 +385,11 @@ class NavigationProvider with ChangeNotifier {
   List<QuickActionScreen> getQuickActionScreens({int maxItems = 12}) {
     // Only include screens that have been visited (have visit count > 0)
     final visitedScreens = _visitCounts.entries
-        .where((e) => e.value > 0 && HomeQuickActionRegistry.contains(e.key))
+        .where((e) =>
+            e.value > 0 &&
+            AppConfig.allowsDestination(e.key) &&
+            screenDefinitions.containsKey(e.key) &&
+            HomeQuickActionRegistry.contains(e.key))
         .map((e) => e.key)
         .toList();
 

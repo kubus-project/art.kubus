@@ -20,6 +20,16 @@ concise evidence-based handoffs. Production actions and PR merges require author
 implementation, tests, merge, deployment, owner acceptance and release are separate states.
 Read the nearest scoped `AGENTS.md` before editing a folder that has one.
 
+For a local store-profile check, activate `pubspec.store.yaml` and
+`pubspec.store.lock`, run `flutter pub get --enforce-lockfile`,
+`node scripts/assert_store_lock.mjs pubspec.store.lock`, then
+`node scripts/prepare_store_native.mjs --apply` and `--check`. Build with
+`flutter build apk --release --dart-define=KUBUS_WEB3_ENABLED=false`; restore the
+normal pubspec files and native inputs afterwards. The dispatch-only store test
+workflow uploads artifacts only. A store job never receives
+`KUBUS_WALLETCONNECT_PROJECT_ID` and never signs with a store key without the
+owner's yes.
+
 ## One API
 
 - There is one production API host, `https://api.kubus.site`. The app takes a single

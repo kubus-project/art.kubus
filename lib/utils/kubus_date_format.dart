@@ -1,0 +1,51 @@
+import 'package:intl/intl.dart';
+
+import '../l10n/app_localizations.dart';
+
+class KubusDateFormat {
+  const KubusDateFormat._();
+
+  static String? range(
+    DateTime? start,
+    DateTime? end, {
+    required String locale,
+  }) {
+    if (start == null && end == null) return null;
+    final formatter = DateFormat.yMMMd(locale);
+    if (start == null) return formatter.format(end!);
+    if (end == null) return formatter.format(start);
+    if (start.year == end.year &&
+        start.month == end.month &&
+        start.day == end.day) {
+      return formatter.format(start);
+    }
+    return '${formatter.format(start)} \u2192 ${formatter.format(end)}';
+  }
+
+  static String relative(
+    AppLocalizations l10n,
+    DateTime timestamp, {
+    DateTime? now,
+  }) {
+    final elapsed = (now ?? DateTime.now()).difference(timestamp);
+    if (elapsed.isNegative || elapsed.inMinutes < 1) {
+      return l10n.commonTimeAgoJustNow;
+    }
+    if (elapsed.inHours < 1) {
+      return l10n.commonTimeAgoMinutes(elapsed.inMinutes);
+    }
+    if (elapsed.inDays < 1) {
+      return l10n.commonTimeAgoHours(elapsed.inHours);
+    }
+    if (elapsed.inDays < 7) {
+      return l10n.commonTimeAgoDays(elapsed.inDays);
+    }
+    if (elapsed.inDays < 30) {
+      return l10n.commonTimeAgoWeeks(elapsed.inDays ~/ 7);
+    }
+    if (elapsed.inDays < 365) {
+      return l10n.commonTimeAgoMonths(elapsed.inDays ~/ 30);
+    }
+    return l10n.commonTimeAgoYears(elapsed.inDays ~/ 365);
+  }
+}

@@ -158,12 +158,14 @@ class ProfileFixtures {
     List<Map<String, dynamic>> artistArtworks = const <Map<String, dynamic>>[],
     List<Map<String, dynamic>> artistCollections =
         const <Map<String, dynamic>>[],
+    List<Map<String, dynamic>> artistEvents = const <Map<String, dynamic>>[],
   }) {
     return ProfileExtendedPackage(
       initialPosts: initialPosts,
       authoredArtworksUnavailable: authoredArtworksUnavailable,
       artistArtworks: artistArtworks,
       artistCollections: artistCollections,
+      artistEvents: artistEvents,
       fetchedAt: fetchedAt,
     );
   }

@@ -402,6 +402,7 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
           institutions: data.institutions,
           events: data.events,
           delegates: data.delegates,
+          locale: Localizations.localeOf(context).toLanguageTag(),
         ),
     };
   }

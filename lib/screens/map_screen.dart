@@ -32,6 +32,7 @@ import '../features/map/shared/map_passive_chrome_visibility.dart';
 import '../features/map/shared/map_recenter_controller.dart';
 import '../features/map/shared/map_recenter_feedback.dart';
 import '../widgets/map/map_result_rows.dart';
+import '../widgets/map/map_holiday_snow.dart';
 import '../providers/artwork_provider.dart';
 import '../providers/task_provider.dart';
 import '../providers/wallet_provider.dart';
@@ -4520,6 +4521,7 @@ class _MapScreenState extends State<MapScreen>
                               ),
                       ),
                     ),
+                    if (kIsWeb) const Positioned.fill(child: MapHolidaySnow()),
                     if (_mapViewMounted &&
                         ui.contextSurface == MapContextSurface.none)
                       Positioned.fill(
@@ -5958,6 +5960,7 @@ class _MapScreenState extends State<MapScreen>
         );
     final presentation = resolveMarkerOverlayPresentation(
       marker: marker,
+      locale: Localizations.localeOf(context).toLanguageTag(),
       artwork: artwork,
       event: resolvedEvent,
       exhibition: hydratedExhibition,

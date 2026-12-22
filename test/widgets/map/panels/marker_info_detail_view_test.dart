@@ -3,6 +3,7 @@ import 'package:art_kubus/features/map/shared/map_marker_overlay_presentation.da
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/models/event.dart';
+import 'package:art_kubus/utils/kubus_date_format.dart';
 import 'package:art_kubus/widgets/common/marker_attribution_section.dart';
 import 'package:art_kubus/widgets/detail/detail_shell_components.dart';
 import 'package:art_kubus/widgets/map/panels/marker_info_detail_view.dart';
@@ -100,7 +101,7 @@ void main() {
         'A canvas installation stretched between two facades.',
       );
       expect(detail.locationLabel, 'Kino Siska');
-      expect(detail.dateRangeLabel, contains('2026-08'));
+      expect(detail.dateRangeLabel, 'Aug 1, 2026 → Aug 10, 2026');
       expect(detail.categoryLabel, 'Group show');
       expect(detail.distanceLabel, '420 m');
       expect(detail.linkedSubjectUnavailable, isTrue);
@@ -145,6 +146,60 @@ void main() {
       expect(detail.locationLabel, 'Canonical place');
       expect(detail.linkedSubjectUnavailable, isFalse);
     });
+
+    testWidgets('uses local calendar dates for raw and hydrated schedules',
+        (tester) async {
+      final rawStart = DateTime.utc(2026, 7, 31, 23, 30);
+      final rawEnd = DateTime.utc(2026, 8, 1, 23, 30);
+      final marker = ArtMarker.fromMap(<String, dynamic>{
+        'id': 'marker-local-date',
+        'name': 'Local date marker',
+        'description': 'Marker description.',
+        'latitude': 46.0,
+        'longitude': 14.5,
+        'markerType': 'event',
+        'createdAt': '2026-07-01T10:00:00.000Z',
+        'createdBy': 'tester',
+        'metadata': <String, dynamic>{
+          'subjectType': 'event',
+          'subjectId': 'evt-local-date',
+          'startsAt': rawStart.toIso8601String(),
+          'endsAt': rawEnd.toIso8601String(),
+        },
+      });
+
+      final rawDetail = await _resolve(tester, marker);
+      expect(
+        rawDetail.dateRangeLabel,
+        KubusDateFormat.range(
+          rawStart.toLocal(),
+          rawEnd.toLocal(),
+          locale: 'en',
+        ),
+      );
+
+      final hydratedStart = DateTime.utc(2026, 7, 31, 23, 30);
+      final hydratedEnd = DateTime.utc(2026, 8, 1, 23, 30);
+      final hydratedDetail = await _resolve(
+        tester,
+        marker,
+        event: KubusEvent(
+          id: 'evt-local-date',
+          title: 'Local date event',
+          startsAt: hydratedStart,
+          endsAt: hydratedEnd,
+        ),
+        unavailable: false,
+      );
+      expect(
+        hydratedDetail.dateRangeLabel,
+        KubusDateFormat.range(
+          hydratedStart.toLocal(),
+          hydratedEnd.toLocal(),
+          locale: 'en',
+        ),
+      );
+    });
   });
 
   group('MarkerInfoDetailSections', () {
@@ -176,7 +231,10 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('Kino Siska'), findsWidgets);
-      expect(find.textContaining('2026-08'), findsWidgets);
+      expect(
+        find.textContaining('Aug 1, 2026 → Aug 10, 2026'),
+        findsWidgets,
+      );
       expect(find.text('Group show'), findsOneWidget);
       expect(find.text('420 m'), findsOneWidget);
       expect(find.byType(MarkerAttributionSection), findsOneWidget);

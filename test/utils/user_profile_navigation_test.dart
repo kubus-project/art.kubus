@@ -11,6 +11,7 @@ import 'package:art_kubus/screens/desktop/community/desktop_profile_screen.dart'
 import 'package:art_kubus/screens/desktop/community/desktop_user_profile_screen.dart'
     as desktop_visitor;
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
+import 'package:art_kubus/screens/events/event_detail_screen.dart';
 import 'package:art_kubus/services/share/share_deep_link_parser.dart';
 import 'package:art_kubus/services/share/share_types.dart';
 import 'package:art_kubus/services/public_entity_load_outcome.dart';
@@ -22,6 +23,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:provider/provider.dart';
 import '../support/account_session_fixture.dart';
 import '../helpers/secure_storage_absent.dart';
+import '../support/profile_fixtures.dart';
+import '../support/profile_screen_harness.dart';
 
 const _accountId = '11111111-1111-4111-8111-111111111111';
 const _wallet = 'ArtistWallet111111111111111111111111111111111';
@@ -36,6 +39,36 @@ void main() {
     AccountSessionFixture.start(accountId: _accountId, wallet: _wallet);
   });
   tearDown(AccountSessionFixture.end);
+
+  testWidgets('profile event link uses the shell opener when one is present',
+      (tester) async {
+    const eventTitle = 'Shell event from profile navigation';
+    for (final size in <Size>[const Size(390, 844), const Size(1024, 900)]) {
+      await pumpProfileSurface(
+        tester,
+        surface: ProfileSurface.mobilePublicInShellStack,
+        size: size,
+        user: ProfileFixtures.user(isArtist: true),
+        artistEvents: const <Map<String, dynamic>>[
+          <String, dynamic>{'id': 'profile-nav-event', 'title': eventTitle},
+        ],
+      );
+
+      await tester.ensureVisible(find.text(eventTitle));
+      await tester.tap(find.text(eventTitle));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.byType(EventDetailScreen), findsOneWidget,
+          reason: '$size profile event is mounted in shell history');
+      await tester.tap(find.byKey(const Key('page_back')).first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byType(EventDetailScreen), findsNothing);
+      expect(find.text(eventTitle), findsOneWidget,
+          reason: '$size shell Back returns to the profile');
+    }
+  });
 
   testWidgets('username-only entry resolves the account before owner routing',
       (tester) async {

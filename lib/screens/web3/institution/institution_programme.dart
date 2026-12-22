@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -5,11 +7,10 @@ import 'package:provider/provider.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../models/event.dart';
 import '../../../providers/events_provider.dart';
+import '../../../utils/creator_shell_navigation.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../widgets/common/kubus_icon.dart';
 import '../../../widgets/inline_loading.dart';
-import '../../desktop/desktop_shell_scope.dart';
-import '../../events/event_detail_screen.dart';
 
 class InstitutionProgramme extends StatefulWidget {
   const InstitutionProgramme({super.key, required this.institutionId});
@@ -91,18 +92,14 @@ class _InstitutionProgrammeState extends State<InstitutionProgramme> {
                 label: event.title,
                 child: InkWell(
                   key: ValueKey('institution-programme-event-${event.id}'),
-                  onTap: () {
-                    final detail = EventDetailScreen(
+                  onTap: () => unawaited(
+                    CreatorShellNavigation.openEventDetailWorkspace(
+                      context,
                       eventId: event.id,
                       initialEvent: event,
                       programmePresentation: true,
-                    );
-                    if (!openInDesktopShell(context,
-                        title: l10n.commonEvent, child: detail)) {
-                      Navigator.of(context).push(
-                          MaterialPageRoute<void>(builder: (_) => detail));
-                    }
-                  },
+                    ),
+                  ),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                       vertical: KubusSpace.s8,
