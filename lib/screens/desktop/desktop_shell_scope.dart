@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/main_tab_provider.dart';
-import '../../l10n/app_localizations.dart';
 import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/navigation/kubus_phone_detail_frame.dart';
 import '../../widgets/navigation/kubus_place.dart';
@@ -17,7 +16,8 @@ import '../../services/share/share_deep_link_parser.dart';
 import '../../services/share/share_types.dart';
 
 /// Pages that draw their own heading implement this contract. Unmarked
-/// content uses the strip. A canonical entry always retains the brand strip.
+/// content uses the ordinary shell strip. Public-view data semantics do not
+/// change which page owns its heading.
 mixin DesktopPageHead on Widget {
   DesktopHeadOwner desktopHeadOwner(double availableWidth) =>
       DesktopHeadOwner.page;
@@ -40,7 +40,7 @@ abstract interface class DesktopStripTitle implements Widget {
 class DesktopPagePresentation extends InheritedWidget {
   const DesktopPagePresentation._({
     required this.owner,
-    required this.isCanonicalPublicEntry,
+    required this.isPublicEntityView,
     required this.onBack,
     required this.onBackHandlerChanged,
     required this.backHandlerTarget,
@@ -49,7 +49,7 @@ class DesktopPagePresentation extends InheritedWidget {
   }) : _host = host;
 
   final DesktopHeadOwner owner;
-  final bool isCanonicalPublicEntry;
+  final bool isPublicEntityView;
   final VoidCallback? onBack;
   final ValueChanged<bool Function()?> onBackHandlerChanged;
 
@@ -75,7 +75,7 @@ class DesktopPagePresentation extends InheritedWidget {
   @override
   bool updateShouldNotify(DesktopPagePresentation oldWidget) =>
       owner != oldWidget.owner ||
-      isCanonicalPublicEntry != oldWidget.isCanonicalPublicEntry ||
+      isPublicEntityView != oldWidget.isPublicEntityView ||
       onBack != oldWidget.onBack ||
       !identical(backHandlerTarget, oldWidget.backHandlerTarget);
 }
@@ -86,7 +86,9 @@ bool matchesCanonicalPublicEntry({
   required PublicEntityTakeoverTarget? seededTarget,
   required ShareDeepLinkTarget requestedTarget,
 }) {
-  if (seededTarget == null) return false;
+  if (seededTarget == null) {
+    return false;
+  }
 
   final requestedType = switch (requestedTarget.type) {
     ShareEntityType.artwork => 'artwork',
@@ -126,16 +128,108 @@ bool matchesCanonicalPublicEntry({
   return requestedPath == seededTarget.path;
 }
 
-/// Resolves the first-frame mode for a public canonical entity route on both
+/// Accepts either localized canonical address only when both still identify
+/// the exact public entry that seeded this app instance.
+bool matchesLocalizedCanonicalPublicEntryAddress({
+  required PublicEntityTakeoverTarget? seededTarget,
+  required ShareDeepLinkTarget requestedTarget,
+  required Uri browserUri,
+}) {
+  if (seededTarget == null) {
+    return false;
+  }
+  final pathSegments = Uri.tryParse(seededTarget.path)?.pathSegments;
+  final locale =
+      pathSegments == null || pathSegments.isEmpty ? null : pathSegments.first;
+  if ((locale != 'en' && locale != 'sl') ||
+      (requestedTarget.localeCode != 'en' &&
+          requestedTarget.localeCode != 'sl')) {
+    return false;
+  }
+  final seededLocaleTarget = ShareDeepLinkTarget(
+    type: requestedTarget.type,
+    id: requestedTarget.id,
+    localeCode: locale,
+  );
+  if (!matchesCanonicalPublicEntry(
+    seededTarget: seededTarget,
+    requestedTarget: seededLocaleTarget,
+  )) {
+    return false;
+  }
+
+  final englishPath = _localizedCanonicalPublicEntryPath(
+    requestedTarget.type,
+    requestedTarget.id,
+    'en',
+  );
+  final slovenianPath = _localizedCanonicalPublicEntryPath(
+    requestedTarget.type,
+    requestedTarget.id,
+    'sl',
+  );
+  // The language may change; the query and the fragment belong to the link.
+  final seededRoute = Uri.tryParse(seededTarget.browserRoute);
+  return seededRoute != null &&
+      browserUri.query == seededRoute.query &&
+      browserUri.fragment == seededRoute.fragment &&
+      (browserUri.path == englishPath || browserUri.path == slovenianPath);
+}
+
+String? _localizedCanonicalPublicEntryPath(
+  ShareEntityType type,
+  String id,
+  String locale,
+) {
+  final segment = switch (type) {
+    ShareEntityType.artwork => locale == 'sl' ? 'umetnine' : 'artworks',
+    ShareEntityType.profile => locale == 'sl' ? 'profili' : 'profiles',
+    ShareEntityType.event => locale == 'sl' ? 'dogodki' : 'events',
+    ShareEntityType.exhibition => locale == 'sl' ? 'razstave' : 'exhibitions',
+    ShareEntityType.collection => locale == 'sl' ? 'zbirke' : 'collections',
+    ShareEntityType.post => locale == 'sl' ? 'objave' : 'posts',
+    ShareEntityType.nft =>
+      locale == 'sl' ? 'zbirateljski-predmeti' : 'collectibles',
+    ShareEntityType.institution =>
+      locale == 'sl' ? 'institucije' : 'institutions',
+    ShareEntityType.marker => null,
+  };
+  if (segment == null) {
+    return null;
+  }
+  return '/$locale/$segment/${Uri.encodeComponent(id.trim())}';
+}
+
+/// Keeps the mobile Navigator route identifiable as the exact browser entry
+/// only while that entry still owns the address.
+String? canonicalPublicEntryRouteName({
+  required bool isWeb,
+  required PublicEntityTakeoverTarget? seededTarget,
+  required ShareDeepLinkTarget requestedTarget,
+  required Uri browserUri,
+}) {
+  if (!isWeb ||
+      seededTarget == null ||
+      !matchesLocalizedCanonicalPublicEntryAddress(
+        seededTarget: seededTarget,
+        requestedTarget: requestedTarget,
+        browserUri: browserUri,
+      )) {
+    return null;
+  }
+  return seededTarget.browserRoute;
+}
+
+/// Resolves whether this exact canonical entity is in its public view on both
 /// desktop and compact Flutter navigation. Desktop shell state wins when
 /// present; compact routes require the exact seeded type, stable ID and path.
-bool isCanonicalPublicEntityEntry(
+bool isCanonicalPublicEntityView(
   BuildContext context, {
   required String type,
   required String id,
 }) {
   final shellScope = DesktopShellScope.of(context);
-  if (shellScope?.isCanonicalPublicEntry ?? false) return true;
+  if (shellScope?.isPublicEntityView ?? false) return true;
 
   try {
     return context.read<PublicEntityTakeoverProvider>().matchesCanonicalPath(
@@ -193,8 +287,7 @@ class DesktopShellScope extends InheritedWidget {
   final void Function(Widget content) setFunctionsPanelContent;
   final VoidCallback closeFunctionsPanel;
   final bool canPop;
-  final bool isCanonicalPublicEntry;
-  final VoidCallback? onOpenPublicEntryNavigation;
+  final bool isPublicEntityView;
 
   const DesktopShellScope({
     super.key,
@@ -215,12 +308,9 @@ class DesktopShellScope extends InheritedWidget {
     required this.setFunctionsPanelContent,
     required this.closeFunctionsPanel,
     required this.canPop,
-    this.isCanonicalPublicEntry = false,
-    this.onOpenPublicEntryNavigation,
+    this.isPublicEntityView = false,
     required super.child,
   });
-
-  void openPublicEntryNavigation() => onOpenPublicEntryNavigation?.call();
 
   void setBackHandlerFor(Object identity, bool Function()? handler) =>
       onBackHandlerChanged?.call(identity, handler);
@@ -274,8 +364,7 @@ class DesktopShellScope extends InheritedWidget {
   bool updateShouldNotify(DesktopShellScope oldWidget) {
     return canPop != oldWidget.canPop ||
         !identical(currentScreenIdentity, oldWidget.currentScreenIdentity) ||
-        isCanonicalPublicEntry != oldWidget.isCanonicalPublicEntry ||
-        onOpenPublicEntryNavigation != oldWidget.onOpenPublicEntryNavigation;
+        isPublicEntityView != oldWidget.isPublicEntityView;
   }
 }
 
@@ -430,7 +519,7 @@ class _DesktopSubScreenState extends State<DesktopSubScreen> {
   Widget _buildPage(BuildContext context, double width) {
     final shell = DesktopShellScope.of(context);
     final backHandlerTarget = shell?.currentScreenIdentity ?? widget;
-    final canonical = shell?.isCanonicalPublicEntry ?? false;
+    final isPublicEntityView = shell?.isPublicEntityView ?? false;
     final pageContent = widget.child;
     // Keep stacked same-type pages' state tied to their own shell entry.
     final page = shell == null
@@ -439,7 +528,7 @@ class _DesktopSubScreenState extends State<DesktopSubScreen> {
             key: ObjectKey(backHandlerTarget),
             child: pageContent,
           );
-    final owner = !canonical && pageContent is DesktopPageHead
+    final owner = pageContent is DesktopPageHead
         ? pageContent.desktopHeadOwner(width)
         : DesktopHeadOwner.shell;
     final canPop = shell?.canPop ?? Navigator.canPop(context);
@@ -447,9 +536,8 @@ class _DesktopSubScreenState extends State<DesktopSubScreen> {
     const inset = DesktopSubScreen._inset;
     const height = KubusHeaderMetrics.actionHitArea + 2 * inset;
     const trailing = KubusHeaderMetrics.appBarHorizontalPadding * 2;
-    final ownBack = !canonical &&
-        pageContent is DesktopPageHead &&
-        pageContent.ownsDesktopBack;
+    final ownBack =
+        pageContent is DesktopPageHead && pageContent.ownsDesktopBack;
     final back = canPop && !ownBack
         ? KubusBackSquare(
             onPressed: _back,
@@ -457,15 +545,7 @@ class _DesktopSubScreenState extends State<DesktopSubScreen> {
             depth: KubusOffsetBlock.desktopDepth,
           )
         : null;
-    final actions = [
-      ...?widget.actions,
-      if (canonical)
-        IconButton(
-          onPressed: shell?.openPublicEntryNavigation,
-          icon: const Icon(Icons.menu),
-          tooltip: AppLocalizations.of(context)?.commonMore,
-        ),
-    ];
+    final actions = [...?widget.actions];
     final padding = EdgeInsetsDirectional.only(
       start: canPop ? inset : trailing,
       end: trailing,
@@ -480,12 +560,9 @@ class _DesktopSubScreenState extends State<DesktopSubScreen> {
           ? ColoredBox(
               color: roles.ground,
               child: KubusScreenHeaderBar(
-                title: canonical
-                    ? 'art.kubus'
-                    : pageContent is DesktopStripTitle
-                        ? pageContent.desktopStripTitle(context)
-                        : widget.title,
-                brandTitle: canonical,
+                title: pageContent is DesktopStripTitle
+                    ? pageContent.desktopStripTitle(context)
+                    : widget.title,
                 compact: true,
                 minHeight: KubusHeaderMetrics.actionHitArea,
                 titleStyle: KubusTextStyles.screenTitle,
@@ -507,7 +584,7 @@ class _DesktopSubScreenState extends State<DesktopSubScreen> {
     );
     return DesktopPagePresentation._(
       owner: owner,
-      isCanonicalPublicEntry: canonical,
+      isPublicEntityView: isPublicEntityView,
       onBack: canPop ? _back : null,
       backHandlerTarget: backHandlerTarget,
       onBackHandlerChanged: (handler) =>

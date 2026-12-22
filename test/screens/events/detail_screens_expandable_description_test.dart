@@ -712,7 +712,7 @@ void main() {
           setFunctionsPanelContent: (_) {},
           closeFunctionsPanel: () {},
           canPop: false,
-          isCanonicalPublicEntry: true,
+          isPublicEntityView: true,
           child: ExhibitionDetailScreen(
             exhibitionId: exhibition.id,
             initialExhibition: exhibition,
@@ -741,6 +741,59 @@ void main() {
         lessThan(tester.getTopLeft(find.text(description)).dy));
     expect(tester.widget<Text>(find.text(title)).style?.fontSize,
         greaterThanOrEqualTo(32));
+  });
+
+  testWidgets('public exhibition keeps the ordinary phone page frame',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final exhibition = Exhibition(id: 'shared-frame', title: 'Shared currents');
+    final provider = _PublicExhibitionProvider(exhibition);
+    addTearDown(provider.dispose);
+
+    await tester.pumpWidget(_wrap(
+      extraProviders: [
+        ChangeNotifierProvider<ExhibitionsProvider>.value(value: provider)
+      ],
+      child: Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => DesktopShellScope(
+                  pushScreen: (_) {},
+                  popScreen: () {},
+                  navigateToRoute: (_) {},
+                  openNotifications: () {},
+                  openFunctionsPanel: (_, {content}) {},
+                  setFunctionsPanelContent: (_) {},
+                  closeFunctionsPanel: () {},
+                  canPop: true,
+                  isPublicEntityView: true,
+                  child: ExhibitionDetailScreen(
+                    exhibitionId: exhibition.id,
+                    initialExhibition: exhibition,
+                  ),
+                ),
+              ),
+            ),
+            child: const Text('Open exhibition'),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('Open exhibition'));
+    await _settleNetwork(tester);
+
+    expect(find.byType(AppBar), findsNothing);
+    expect(find.byType(KubusPage), findsOneWidget);
+    expect(find.byType(KubusPhoneIsland), findsOneWidget);
+    expect(find.byKey(const Key('page_back')), findsOneWidget);
+    expect(find.byType(SafeArea), findsWidgets);
+    expect(find.text(exhibition.title), findsOneWidget);
+    await tester.tap(find.byKey(const Key('page_back')));
+    await tester.pumpAndSettle();
+    expect(find.text('Open exhibition'), findsOneWidget);
   });
 
   for (final wide in [false, true]) {
@@ -830,7 +883,7 @@ void main() {
           setFunctionsPanelContent: (_) {},
           closeFunctionsPanel: () {},
           canPop: false,
-          isCanonicalPublicEntry: true,
+          isPublicEntityView: true,
           child: ExhibitionDetailScreen(
             exhibitionId: exhibition.id,
             initialExhibition: exhibition,
@@ -918,7 +971,7 @@ void main() {
           setFunctionsPanelContent: (_) {},
           closeFunctionsPanel: () {},
           canPop: false,
-          isCanonicalPublicEntry: true,
+          isPublicEntityView: true,
           child: EventDetailScreen(eventId: event.id, initialEvent: event),
         ),
       ),
@@ -994,7 +1047,7 @@ void main() {
           setFunctionsPanelContent: (_) {},
           closeFunctionsPanel: () {},
           canPop: false,
-          isCanonicalPublicEntry: true,
+          isPublicEntityView: true,
           child: EventDetailScreen(eventId: event.id, initialEvent: event),
         ),
       ),

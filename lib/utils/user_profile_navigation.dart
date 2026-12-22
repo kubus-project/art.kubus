@@ -7,6 +7,7 @@ import '../screens/community/user_profile_screen.dart' as mobile;
 import '../screens/desktop/community/desktop_user_profile_screen.dart'
     as desktop;
 import '../screens/desktop/desktop_shell.dart';
+import '../core/public_entry_navigation.dart';
 import '../models/profile_package.dart';
 import '../core/mobile_shell_registry.dart';
 import '../providers/profile_provider.dart';
@@ -83,6 +84,7 @@ class UserProfileNavigation {
     String? username,
     String? heroTag,
     bool allowOwnerShortcut = true,
+    String? routeName,
   }) async {
     if (allowOwnerShortcut && isCurrentUser(context, userId)) {
       await _openOwnerProfile(context);
@@ -147,10 +149,14 @@ class UserProfileNavigation {
             initialCriticalPackageFuture: initialCriticalPackageFuture,
           );
 
-    await Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => profileScreen),
+    final route = MaterialPageRoute<void>(
+      settings: routeName == null ? null : RouteSettings(name: routeName),
+      builder: (_) => profileScreen,
     );
+    if (routeName != null) {
+      PublicEntryNavigation.instance.trackEntryRoute(route);
+    }
+    await Navigator.of(context).push(route);
   }
 
   /// Whether [targetId] is the signed-in account (stable account, wallet or

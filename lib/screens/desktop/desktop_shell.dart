@@ -160,11 +160,13 @@ class DesktopShellFrame extends StatelessWidget {
 class DesktopShell extends StatefulWidget {
   final int initialIndex;
   final MapEntryCamera? initialMapCamera;
+  final bool Function()? onPublicEntryResizeHandoffReady;
 
   const DesktopShell({
     super.key,
     this.initialIndex = 0,
     this.initialMapCamera,
+    this.onPublicEntryResizeHandoffReady,
   });
 
   @override
@@ -303,7 +305,7 @@ class _DesktopShellState extends State<DesktopShell> {
   bool _pendingRouteCorrection = false;
   bool _pendingProfileHydration = false;
   bool _sessionProfileHydrationAttempted = false;
-  PublicEntityTakeoverTarget? _canonicalPublicEntryTarget;
+  PublicEntityTakeoverTarget? _publicEntityViewTarget;
   bool _dispatchingInitialCanonicalEntry = false;
   String? _openingPublicEntrySignature;
   bool? _lastCommunityViewActive;
@@ -363,10 +365,8 @@ class _DesktopShellState extends State<DesktopShell> {
         _closeFunctionsPanel();
       }
     }
-    final canonicalWithoutRail = _dispatchingInitialCanonicalEntry &&
-        !context.read<PublicEntityTakeoverProvider>().restoreDesktopShell;
     PublicEntryNavigation.instance.recordShellRouteNavigation(
-      canonicalWithoutRail
+      _dispatchingInitialCanonicalEntry
           ? ShellRouteNavigation.canonicalForward
           : ShellRouteNavigation.forward,
     );
@@ -377,7 +377,7 @@ class _DesktopShellState extends State<DesktopShell> {
     setState(() {
       _screenStack.add(shellEntry);
       if (!_dispatchingInitialCanonicalEntry) {
-        _canonicalPublicEntryTarget = null;
+        _publicEntityViewTarget = null;
       }
     });
     _syncTelemetry();
@@ -408,7 +408,7 @@ class _DesktopShellState extends State<DesktopShell> {
     setState(() {
       shellEntry.screen = screen;
       if (!_dispatchingInitialCanonicalEntry) {
-        _canonicalPublicEntryTarget = null;
+        _publicEntityViewTarget = null;
       }
     });
     _syncTelemetry();
@@ -426,7 +426,7 @@ class _DesktopShellState extends State<DesktopShell> {
       setState(() {
         _history.removeLast().remove();
         _screenStack.removeLast();
-        _canonicalPublicEntryTarget = null;
+        _publicEntityViewTarget = null;
       });
       _syncTelemetry();
       _syncRefreshVisibility();
@@ -444,7 +444,7 @@ class _DesktopShellState extends State<DesktopShell> {
     _history.removeAt(index).remove();
     setState(() {
       _screenStack.removeAt(index);
-      if (wasTop) _canonicalPublicEntryTarget = null;
+      if (wasTop) _publicEntityViewTarget = null;
     });
     _syncTelemetry();
     _syncRefreshVisibility();
@@ -471,7 +471,7 @@ class _DesktopShellState extends State<DesktopShell> {
       _activeRoute = route;
       _clearScreens();
       if (!_dispatchingInitialCanonicalEntry) {
-        _canonicalPublicEntryTarget = null;
+        _publicEntityViewTarget = null;
       }
     });
     _syncTelemetry();
@@ -511,7 +511,7 @@ class _DesktopShellState extends State<DesktopShell> {
     setState(() {
       _functionsPanel = panel;
       _functionsPanelContent = nextContent;
-      _canonicalPublicEntryTarget = null;
+      _publicEntityViewTarget = null;
     });
     _syncRefreshVisibility();
   }
@@ -617,7 +617,7 @@ class _DesktopShellState extends State<DesktopShell> {
     setState(() {
       _activeRoute = route;
       _clearScreens();
-      _canonicalPublicEntryTarget = null;
+      _publicEntityViewTarget = null;
     });
     _syncTelemetry();
     _syncRefreshVisibility();
@@ -861,9 +861,6 @@ class _DesktopShellState extends State<DesktopShell> {
         _syncTelemetry();
       });
     }
-    final isCanonicalPublicEntry = _canonicalPublicEntryTarget != null &&
-        !context.read<PublicEntityTakeoverProvider>().restoreDesktopShell;
-
     final isCompact = DesktopBreakpoints.isCompact(context);
     final isLarge = DesktopBreakpoints.isLarge(context);
     final isExpanded = DesktopBreakpoints.isExpanded(context);
@@ -874,10 +871,8 @@ class _DesktopShellState extends State<DesktopShell> {
     final fadeDuration = media.disableAnimations
         ? Duration.zero
         : const Duration(milliseconds: 150);
-    final messengerPadding = isCanonicalPublicEntry
-        ? media.padding
-        : media.padding
-            .copyWith(left: KubusIslandMetrics.uprightInset(media.size.width));
+    final messengerPadding = media.padding
+        .copyWith(left: KubusIslandMetrics.uprightInset(media.size.width));
     const functionsPanelWidthLarge = 380.0;
     const functionsPanelWidthExpanded = 320.0;
     const functionsPanelWidthMedium = 300.0;
@@ -909,10 +904,8 @@ class _DesktopShellState extends State<DesktopShell> {
           setFunctionsPanelContent: _setFunctionsPanelContent,
           closeFunctionsPanel: _closeFunctionsPanel,
           canPop: _screenStack.isNotEmpty,
-          isCanonicalPublicEntry:
-              isCanonicalPublicEntry && _screenStack.isNotEmpty,
-          onOpenPublicEntryNavigation:
-              isCanonicalPublicEntry ? () => unawaited(_openPlaces()) : null,
+          isPublicEntityView:
+              _publicEntityViewTarget != null && _screenStack.isNotEmpty,
           child: Builder(
             builder: (shellContext) {
               _shellScopeContext = shellContext;
@@ -953,40 +946,34 @@ class _DesktopShellState extends State<DesktopShell> {
                           key: const ValueKey<String>(
                             'desktop-shell-fallback-backdrop',
                           ),
-                          color: isCanonicalPublicEntry
-                              ? KubusColorRoles.of(context).surface
-                              : KubusColorRoles.of(context).ground,
+                          color: KubusColorRoles.of(context).ground,
                         ),
                       ),
                       DesktopShellFrame(
                         fullWidth: mainScreen is DesktopMapScreen ||
                             DesktopShellFrame.usesRailBack(mainScreen),
                         messengerPadding: messengerPadding,
-                        island: isCanonicalPublicEntry
-                            ? null
-                            : _ordered(
-                                1,
-                                KubusUprightIslands(
-                                  selected: _selectedPlaces(),
-                                  onPressed: _onPlacePressed,
-                                  onOpen: () => unawaited(_openPlaces()),
-                                  onBack: _screenStack.lastOrNull?.screen
-                                              is KubusIslandAware ||
-                                          DesktopShellFrame.usesRailBack(
-                                              mainScreen)
-                                      ? () {
-                                          if (_backHandlers[
-                                                      _screenStack.lastOrNull]
-                                                  ?.call() !=
-                                              true) {
-                                            if (!_pageRefusesDeparture()) {
-                                              _popScreenFromStack();
-                                            }
-                                          }
-                                        }
-                                      : null,
-                                ),
-                              ),
+                        island: _ordered(
+                          1,
+                          KubusUprightIslands(
+                            selected: _selectedPlaces(),
+                            onPressed: _onPlacePressed,
+                            onOpen: () => unawaited(_openPlaces()),
+                            onBack: _screenStack.lastOrNull?.screen
+                                        is KubusIslandAware ||
+                                    DesktopShellFrame.usesRailBack(mainScreen)
+                                ? () {
+                                    if (_backHandlers[_screenStack.lastOrNull]
+                                            ?.call() !=
+                                        true) {
+                                      if (!_pageRefusesDeparture()) {
+                                        _popScreenFromStack();
+                                      }
+                                    }
+                                  }
+                                : null,
+                          ),
+                        ),
                         child: _ordered(
                           2,
                           Scaffold(
@@ -1003,32 +990,20 @@ class _DesktopShellState extends State<DesktopShell> {
                                       children: [
                                         // Main content area (dominant workspace)
                                         Expanded(
-                                          child: isCanonicalPublicEntry
-                                              ? Center(
-                                                  child: ConstrainedBox(
-                                                    constraints:
-                                                        const BoxConstraints(
-                                                      maxWidth: 1216,
-                                                    ),
-                                                    child: mainScreen,
-                                                  ),
-                                                )
-                                              : DesktopHomeSlot(
-                                                  showingMap: kIsWeb &&
-                                                      mainScreen
-                                                          is DesktopMapScreen,
-                                                  home: _clearOfIsland(context,
-                                                      const DesktopHomeScreen()),
-                                                  current: showingHome
-                                                      ? null
-                                                      : _clearOfIsland(
-                                                          context, mainScreen),
-                                                ),
+                                          child: DesktopHomeSlot(
+                                            showingMap: kIsWeb &&
+                                                mainScreen is DesktopMapScreen,
+                                            home: _clearOfIsland(context,
+                                                const DesktopHomeScreen()),
+                                            current: showingHome
+                                                ? null
+                                                : _clearOfIsland(
+                                                    context, mainScreen),
+                                          ),
                                         ),
 
                                         // Keep contextual panels available at medium widths.
-                                        if (!isCompact &&
-                                            !isCanonicalPublicEntry)
+                                        if (!isCompact)
                                           AnimatedContainer(
                                             duration: panelDuration,
                                             curve: Curves.easeOutCubic,
@@ -1152,9 +1127,35 @@ class _DesktopShellState extends State<DesktopShell> {
     // A browser traversal seeds the new route before pushAndRemoveUntil
     // disposes this shell. Only the current route may claim that shared link.
     final route = ModalRoute.of(shellContext);
-    if (route?.isCurrent == false) return false;
     final pending = shellContext.read<DeepLinkProvider?>()?.pending;
-    if (pending == null) return _openingPublicEntrySignature != null;
+    if (pending == null) {
+      if (_openingPublicEntrySignature != null) {
+        return true;
+      }
+      final takeover = shellContext.read<PublicEntityTakeoverProvider?>();
+      final target = const ShareDeepLinkParser().parse(Uri.base);
+      return kIsWeb &&
+          PublicEntryNavigation.instance.entryRouteIsActive &&
+          target != null &&
+          matchesLocalizedCanonicalPublicEntryAddress(
+            seededTarget: takeover?.target,
+            requestedTarget: target,
+            browserUri: Uri.base,
+          );
+    }
+
+    final takeover = shellContext.read<PublicEntityTakeoverProvider?>();
+    final openingPublicEntry = kIsWeb &&
+        takeover != null &&
+        matchesLocalizedCanonicalPublicEntryAddress(
+          seededTarget: takeover.target,
+          requestedTarget: pending,
+          browserUri: Uri.base,
+        );
+    final handoffNeedsRouteRemoval = openingPublicEntry &&
+        widget.onPublicEntryResizeHandoffReady != null &&
+        route?.isCurrent == false;
+    if (route?.isCurrent == false && !handoffNeedsRouteRemoval) return false;
 
     final signature = const ShareDeepLinkCodec().canonicalPathForTarget(
       pending,
@@ -1170,21 +1171,26 @@ class _DesktopShellState extends State<DesktopShell> {
     _lastDeepLinkSignature = signature;
     _lastDeepLinkHandledAt = now;
 
-    final takeover = shellContext.read<PublicEntityTakeoverProvider?>();
-    final openingPublicEntry = kIsWeb &&
-        takeover != null &&
-        !takeover.restoreDesktopShell &&
-        matchesCanonicalPublicEntry(
-          seededTarget: takeover.target,
-          requestedTarget: pending,
-        );
     if (openingPublicEntry) _openingPublicEntrySignature = signature;
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       var dispatchedCanonical = false;
       try {
-        if (!shellContext.mounted || route?.isCurrent == false) return;
+        if (!shellContext.mounted) return;
+        var removedEntryRoute = false;
+        if (handoffNeedsRouteRemoval) {
+          final removeEntryRoute = widget.onPublicEntryResizeHandoffReady;
+          if (removeEntryRoute == null || !removeEntryRoute()) {
+            // Something covered the record meanwhile. The next try, once it is
+            // on top again, is no repeat of a link already opened.
+            _lastDeepLinkSignature = null;
+            _lastDeepLinkHandledAt = null;
+            return;
+          }
+          removedEntryRoute = true;
+        }
+        if (route?.isCurrent == false && !removedEntryRoute) return;
         final links = shellContext.read<DeepLinkProvider?>();
         if (!identical(links?.pending, pending)) return;
         final target = links?.consumePending();
@@ -1192,13 +1198,16 @@ class _DesktopShellState extends State<DesktopShell> {
 
         final seededTarget =
             shellContext.read<PublicEntityTakeoverProvider?>()?.target;
-        dispatchedCanonical = matchesCanonicalPublicEntry(
-          seededTarget: seededTarget,
-          requestedTarget: target,
-        );
+        // A shared record stays in its public view when its language changed
+        // before the window grew.
+        dispatchedCanonical = openingPublicEntry ||
+            matchesCanonicalPublicEntry(
+              seededTarget: seededTarget,
+              requestedTarget: target,
+            );
         if (dispatchedCanonical && seededTarget != null) {
           setState(() {
-            _canonicalPublicEntryTarget = seededTarget;
+            _publicEntityViewTarget = seededTarget;
           });
           _dispatchingInitialCanonicalEntry = true;
         }
@@ -1210,7 +1219,7 @@ class _DesktopShellState extends State<DesktopShell> {
           _openingPublicEntrySignature = null;
           if (mounted && _screenStack.isEmpty) {
             setState(() {
-              if (dispatchedCanonical) _canonicalPublicEntryTarget = null;
+              if (dispatchedCanonical) _publicEntityViewTarget = null;
             });
           }
         }

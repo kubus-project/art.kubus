@@ -1296,12 +1296,12 @@ void main() {
     expect(find.text('Valence, France'), findsOneWidget);
   });
   testWidgets(
-      'a shared link page is 1216 wide and still has the drawn facts column',
+      'a shared link page uses full desktop width and still has the drawn facts column',
       (tester) async {
     final sample = SampleProvider()
       ..seedSpatialHistoryForTesting(
           artworkKey, const ArtworkSpatialHistory(history: []));
-    await showWork(tester, const Size(1216, 900), sample: sample);
+    await showWork(tester, const Size(1440, 900), sample: sample);
     final story = tester.getRect(part('story'));
     final date = tester.getRect(part('date'));
     expect(date.left, closeTo(story.right + 21, 1));

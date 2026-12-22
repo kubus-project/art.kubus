@@ -48,7 +48,6 @@ import '../../utils/media_url_resolver.dart';
 import '../../widgets/common/kubus_cached_image.dart';
 import '../../widgets/common/programme_cover_fallback.dart';
 import '../../widgets/common/programme_source_credit.dart';
-import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/collaboration_panel.dart';
 import '../../widgets/promotion/promotion_builder_sheet.dart';
 import '../../widgets/detail/detail_shell_components.dart';
@@ -297,8 +296,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     final events = context.read<EventsProvider>();
     final exhibitionsProvider = context.read<ExhibitionsProvider>();
     final isPublicEditorialEntry = widget.programmePresentation ||
-        isCanonicalPublicEntityEntry(context,
-            type: 'event', id: widget.eventId);
+        isCanonicalPublicEntityView(context, type: 'event', id: widget.eventId);
 
     try {
       await exhibitionsProvider.loadExhibitions(mine: true, refresh: true);
@@ -452,15 +450,13 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final colors = KubusFamilyColors.of(context);
-    final isCanonicalPublicEntry = isCanonicalPublicEntityEntry(
+    final isPublicEntityView = isCanonicalPublicEntityView(
       context,
       type: 'event',
       id: widget.eventId,
     );
     final isPublicEditorialEntry =
-        isCanonicalPublicEntry || widget.programmePresentation;
-    final isDesktopCanonicalPublicEntry =
-        DesktopShellScope.of(context)?.isCanonicalPublicEntry ?? false;
+        isPublicEntityView || widget.programmePresentation;
     final hosted = DesktopPagePresentation.maybeOf(context) != null;
     final events = context.watch<EventsProvider>();
     final isSignedIn = context.watch<ProfileProvider>().isSignedIn;
@@ -479,6 +475,30 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
         (_unavailableReason != null &&
             exactEvent == null &&
             !events.isDetailLoading)) {
+      final unavailable = UnavailableEntityScaffold(
+        entityLabel: l10n.mapMarkerSubjectTypeEvent,
+        reason: confirmedAbsent
+            ? UnavailableEntityReason.notFound
+            : _unavailableReason!,
+        publicEntityView: isPublicEntityView,
+        showAppBar: !hosted && !isPublicEntityView,
+        onRetry: () {
+          setState(() => _unavailableReason = null);
+          unawaited(_load());
+        },
+      );
+      final unavailablePage = !hosted && isPublicEntityView
+          ? KubusPage(
+              title: l10n.mapMarkerSubjectTypeEvent,
+              place: KubusPlace.map,
+              slivers: [
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: unavailable,
+                ),
+              ],
+            )
+          : unavailable;
       return PublicEntityTakeoverOutcome(
         type: ShareEntityType.event,
         entityId: widget.eventId,
@@ -487,18 +507,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                     loadedEvent == null)
             ? PublicEntityOutcome.notFound
             : PublicEntityOutcome.failed,
-        child: UnavailableEntityScaffold(
-          entityLabel: l10n.mapMarkerSubjectTypeEvent,
-          reason: confirmedAbsent
-              ? UnavailableEntityReason.notFound
-              : _unavailableReason!,
-          canonicalPublicEntry: isCanonicalPublicEntry,
-          showAppBar: !hosted && !isDesktopCanonicalPublicEntry,
-          onRetry: () {
-            setState(() => _unavailableReason = null);
-            unawaited(_load());
-          },
-        ),
+        child: unavailablePage,
       );
     }
     final event = exactEvent ??
@@ -512,14 +521,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     final canManage = loadedEvent != null && _canManageEvent(loadedEvent);
     final eventPoap = events.poapStatusFor(widget.eventId);
 
-    final embedded = isDesktopCanonicalPublicEntry || hosted;
-    final appBar =
-        !embedded && (isCanonicalPublicEntry || !Navigator.canPop(context))
-            ? AppBar(
-                backgroundColor: colors.ground,
-                title: KubusFamilyBrandText('art.kubus',
-                    style: KubusTextStyles.screenTitle))
-            : null;
+    final embedded = hosted;
     final content = IconButtonTheme(
       data: IconButtonThemeData(
           style: IconButton.styleFrom(
@@ -629,7 +631,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
         final details = _EventDetails(
           event: event,
           venueProjection: _venueProjectionForEvent(event),
-          showPublicationStatus: canManage && !isCanonicalPublicEntry,
+          showPublicationStatus: canManage && !isPublicEntityView,
           editorial: isPublicEditorialEntry,
           mapAction: mapAction,
           actions: actions,
@@ -732,12 +734,10 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
             title: event.title,
             place: KubusPlace.map,
             embedded: embedded,
-            appBar: appBar,
             actions: isWide ? null : more,
             cover: _EventCover(
                 event: event,
                 availableHeight: constraints.maxHeight -
-                    (appBar?.preferredSize.height ?? 0) -
                     MediaQuery.paddingOf(context).vertical),
             slivers: [SliverToBoxAdapter(child: body)],
           ),

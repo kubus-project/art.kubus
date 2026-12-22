@@ -48,7 +48,6 @@ import '../../widgets/common/kubus_square_title.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../widgets/common/kubus_cached_image.dart';
 import '../../widgets/common/programme_cover_fallback.dart';
-import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/navigation/kubus_page.dart';
 import '../../widgets/navigation/kubus_place.dart';
@@ -925,16 +924,13 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
   Widget _buildWithGallery(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final colors = KubusFamilyColors.of(context);
-    final isCanonicalPublicEntry = isCanonicalPublicEntityEntry(
+    final isPublicEntityView = isCanonicalPublicEntityView(
       context,
       type: 'exhibition',
       id: widget.exhibitionId,
     );
-    final isDesktopCanonicalPublicEntry =
-        DesktopShellScope.of(context)?.isCanonicalPublicEntry ?? false;
     final hosted = DesktopPagePresentation.maybeOf(context) != null;
-    final standalone =
-        !widget.embedded && !hosted && !isDesktopCanonicalPublicEntry;
+    final standalone = !widget.embedded && !hosted;
     final provider = context.watch<ExhibitionsProvider>();
     final savedItems = context.watch<SavedItemsProvider>();
     final isSignedIn = context.watch<ProfileProvider>().isSignedIn;
@@ -957,16 +953,14 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
       final unavailable = UnavailableEntityScaffold(
         entityLabel: l10n.commonExhibition,
         reason: _unavailableReason!,
-        canonicalPublicEntry: isCanonicalPublicEntry,
-        showAppBar: !(standalone && !isCanonicalPublicEntry) &&
-            !hosted &&
-            !isDesktopCanonicalPublicEntry,
+        publicEntityView: isPublicEntityView,
+        showAppBar: false,
         onRetry: () {
           setState(() => _unavailableReason = null);
           unawaited(_load());
         },
       );
-      final unavailablePage = standalone && !isCanonicalPublicEntry
+      final unavailablePage = standalone
           ? KubusPage(
               title: l10n.commonExhibition,
               place: KubusPlace.map,
@@ -994,13 +988,6 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
 
     final canManage = ex.canManage;
     final actions = _exhibitionActions(ex);
-    final appBar = standalone && isCanonicalPublicEntry
-        ? AppBar(
-            backgroundColor: colors.ground,
-            title: KubusFamilyBrandText('art.kubus',
-                style: KubusTextStyles.screenTitle),
-          )
-        : null;
     final content = IconButtonTheme(
       data: IconButtonThemeData(
           style: IconButton.styleFrom(
@@ -1032,7 +1019,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
                 tooltip: l10n.commonShare,
                 onPressed: () => _share(ex),
                 icon: const KubusIcon(KubusGlyph.share)),
-            if (isCanonicalPublicEntry && hasValidCoordinates)
+            if (isPublicEntityView && hasValidCoordinates)
               IconButton(
                 tooltip: l10n.commonOpenOnMap,
                 icon: const KubusIcon(KubusGlyph.map),
@@ -1157,12 +1144,10 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
             title: ex.title,
             place: KubusPlace.map,
             embedded: !standalone,
-            appBar: appBar,
             actions: isWide ? null : more,
             cover: _ExhibitionCoverFrame(
               exhibition: ex,
               availableHeight: constraints.maxHeight -
-                  (appBar?.preferredSize.height ?? 0) -
                   MediaQuery.paddingOf(context).vertical,
             ),
             slivers: [SliverToBoxAdapter(child: body)],

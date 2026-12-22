@@ -120,8 +120,8 @@ extension _Composition on _ArtworkDetailState {
     final large = MediaQuery.textScalerOf(context).scale(17) > 22;
     final hasStory =
         a.description.trim().isNotEmpty || hasPlace || photos.count > 1;
-    // Two columns of the shared-link page (1216 wide) are 171.8: it must get the
-    // drawn facts column too.
+    // At two desktop columns the reading width is 171.8, enough for the drawn
+    // facts column too.
     final parallel = desktop && hasStory && grid.span(2) >= 171 && !large;
     final sparse = a.hasCreatedAt &&
         a.reportedViewsCount != null &&

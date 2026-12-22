@@ -126,8 +126,8 @@ Widget _app(
   );
 }
 
-/// The shell scope a canonical public entry sits under: its header shows the
-/// brand label rather than the sub-screen title.
+/// A shell scope marking public record semantics while the normal page head
+/// owns the artwork title and Back.
 Widget _canonicalShell(Widget child) => DesktopShellScope(
       pushScreen: (_) {},
       popScreen: () {},
@@ -137,7 +137,7 @@ Widget _canonicalShell(Widget child) => DesktopShellScope(
       setFunctionsPanelContent: (_) {},
       closeFunctionsPanel: () {},
       canPop: false,
-      isCanonicalPublicEntry: true,
+      isPublicEntityView: true,
       child: child,
     );
 
@@ -347,8 +347,7 @@ void main() {
     expect(_textCount(_title), 1);
   });
 
-  testWidgets(
-      'canonical public entry: the header shows the brand label, so the body keeps the title',
+  testWidgets('shared artwork uses the normal page head without a brand strip',
       (tester) async {
     await pumpAt1440(
       tester,
@@ -359,7 +358,7 @@ void main() {
       ),
     );
 
-    expect(_textCount('art.kubus'), 1);
+    expect(_textCount('art.kubus'), 0);
     expect(_textCount(_title), 1);
   });
 

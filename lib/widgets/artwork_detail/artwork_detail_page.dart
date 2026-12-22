@@ -415,9 +415,6 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
   }
 
   Widget _withPhoneIsland(BuildContext context, Widget child) {
-    final entityType = widget.publicEntityType == ShareEntityType.nft
-        ? 'collectible'
-        : 'artwork';
     if (widget.desktop || DesktopPagePresentation.maybeOf(context) != null) {
       return child;
     }
@@ -426,9 +423,7 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
     if (MediaQuery.sizeOf(context).width >= KubusIslandMetrics.uprightFrom ||
         context.read<MainTabProvider?>() == null ||
         context.read<NotificationProvider?>() == null ||
-        context.read<CollabProvider?>() == null ||
-        isCanonicalPublicEntityEntry(context,
-            type: entityType, id: widget.publicEntryId)) {
+        context.read<CollabProvider?>() == null) {
       return child;
     }
     return Stack(fit: StackFit.expand, children: [
@@ -547,7 +542,6 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
                                                 .contentClearance(context))),
                               ])),
                       if (back != null &&
-                          host?.isCanonicalPublicEntry != true &&
                           (KubusIslandScope.maybeOf(context)?.uprightInset ??
                                   0) ==
                               0)

@@ -62,7 +62,11 @@ class UrlCoherenceObserver extends NavigatorObserver {
   final void Function(String url)? _reportReplace;
   final PublicEntryNavigation _entityUrls;
   final String? Function() _currentBrowserUrl;
+
+  /// Every open route in order: pages, and the dialogs, sheets and popups that
+  /// lie on them.
   final List<Route<dynamic>> _stack = <Route<dynamic>>[];
+  bool _syncAfterCover = false;
   String? _shownUrl;
   bool _scheduled = false;
   bool _pushedSinceSync = false;
@@ -91,51 +95,64 @@ class UrlCoherenceObserver extends NavigatorObserver {
     return null;
   }
 
+  /// Whether a dialog, sheet or popup lies on the top page. The page under it
+  /// is still the page the visitor is on, although its route is not current, so
+  /// the address waits until the cover closes.
+  bool get _topPageIsCovered =>
+      _stack.isNotEmpty && _stack.last is! PageRoute<dynamic>;
+
+  /// Dialogs, sheets and popups are not pages: they cannot change the address
+  /// and must not force a frame on a hot path, unless a change waited for them.
+  void _coverChanged() {
+    if (_syncAfterCover && !_topPageIsCovered) _schedule();
+  }
+
   void dispose() {
     if (_enabled) _entityUrls.removeListener(_schedule);
   }
 
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    // Dialogs, sheets and popups are not pages: they cannot change the URL and
-    // must not force a frame on a hot path.
+    _entityUrls.routeStack.changed();
+    _stack.add(route);
     if (route is! PageRoute<dynamic>) return;
     _pushedSinceSync = true;
-    _stack.add(route);
     if (_enabled) _entityUrls.pageOpened(route.settings.name);
     _schedule();
   }
 
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    if (route is! PageRoute<dynamic>) return;
+    _entityUrls.routeStack.changed();
     _stack.remove(route);
-    _schedule();
+    route is PageRoute<dynamic> ? _schedule() : _coverChanged();
   }
 
   @override
   void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    if (route is! PageRoute<dynamic>) return;
+    _entityUrls.routeStack.changed();
     _stack.remove(route);
-    _schedule();
+    route is PageRoute<dynamic> ? _schedule() : _coverChanged();
   }
 
   @override
   void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    _entityUrls.routeStack.changed();
+    final index = oldRoute == null ? -1 : _stack.indexOf(oldRoute);
+    if (newRoute == null) {
+      if (index >= 0) _stack.removeAt(index);
+    } else if (index >= 0) {
+      _stack[index] = newRoute;
+    } else {
+      _stack.add(newRoute);
+    }
     if (newRoute is! PageRoute<dynamic> && oldRoute is! PageRoute<dynamic>) {
+      _coverChanged();
       return;
     }
     _replacedSinceSync = true;
-    final index = oldRoute == null ? -1 : _stack.indexOf(oldRoute);
-    if (newRoute != null && newRoute is PageRoute<dynamic>) {
-      if (_enabled) _entityUrls.pageOpened(newRoute.settings.name);
-      if (index >= 0) {
-        _stack[index] = newRoute;
-      } else {
-        _stack.add(newRoute);
-      }
-    } else if (index >= 0) {
-      _stack.removeAt(index);
+    if (_enabled && newRoute is PageRoute<dynamic>) {
+      _entityUrls.pageOpened(newRoute.settings.name);
     }
     _schedule();
   }
@@ -152,13 +169,22 @@ class UrlCoherenceObserver extends NavigatorObserver {
     // claim is deliberately superseded.
     SchedulerBinding.instance.addPostFrameCallback((_) {
       _scheduled = false;
-      _sync();
+      if (!_syncUnlessCovered()) return;
       _pushedSinceSync = false;
       _replacedSinceSync = false;
-      SchedulerBinding.instance.addPostFrameCallback((_) => _sync());
+      SchedulerBinding.instance
+          .addPostFrameCallback((_) => _syncUnlessCovered());
       SchedulerBinding.instance.ensureVisualUpdate();
     });
     SchedulerBinding.instance.ensureVisualUpdate();
+  }
+
+  /// Syncs now, or once the dialog, sheet or popup on the top page has closed.
+  bool _syncUnlessCovered() {
+    _syncAfterCover = _topPageIsCovered;
+    if (_syncAfterCover) return false;
+    _sync();
+    return true;
   }
 
   void _sync() {

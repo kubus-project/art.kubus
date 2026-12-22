@@ -78,7 +78,7 @@ void main() {
         await pumpProfileSurface(
           tester,
           surface: ProfileSurface.mobilePublic,
-          canonicalPublicEntry: canonical,
+          publicEntityView: canonical,
           user: user,
           posts: ProfileFixtures.posts(),
           withAchievements: true,
@@ -101,7 +101,7 @@ void main() {
         await pumpProfileSurface(
           tester,
           surface: ProfileSurface.mobilePublic,
-          canonicalPublicEntry: canonical,
+          publicEntityView: canonical,
           user: user,
           posts: ProfileFixtures.posts(),
           withAchievements: true,
@@ -126,7 +126,7 @@ void main() {
         await pumpProfileSurface(
           tester,
           surface: ProfileSurface.desktopPublic,
-          canonicalPublicEntry: true,
+          publicEntityView: true,
           user: user,
           posts: ProfileFixtures.posts(),
           withAchievements: true,
@@ -195,7 +195,7 @@ void main() {
       await pumpProfileSurface(
         tester,
         surface: ProfileSurface.desktopPublic,
-        canonicalPublicEntry: true,
+        publicEntityView: true,
         user: user,
         posts: ProfileFixtures.posts(),
         withAchievements: true,

@@ -1298,10 +1298,10 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
       return body;
     }
 
-    final isCanonicalPublicEntry =
+    final isPublicEntityView =
         InstitutionNavigation.looksLikeInstitutionRecordId(
                 widget.institutionId) &&
-            isCanonicalPublicEntityEntry(
+            isCanonicalPublicEntityView(
               context,
               type: 'institution',
               id: widget.institutionId,
@@ -1309,10 +1309,9 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
 
     return KubusPhoneDetailFrame(
       place: KubusPlace.map,
-      showIsland: !isCanonicalPublicEntry,
       child: Scaffold(
         appBar: AppBar(
-          title: isCanonicalPublicEntry || name.isEmpty
+          title: isPublicEntityView || name.isEmpty
               ? Text(
                   name.isEmpty ? l10n.institutionDetailFallbackTitle : name,
                   style: KubusTextStyles.mobileAppBarTitle,

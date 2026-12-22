@@ -111,6 +111,24 @@ class ShellRoutes {
       target?.type == ShareEntityType.artwork ||
       target?.type == ShareEntityType.institution;
 
+  /// Whether a phone layout has just crossed into desktop while the exact
+  /// public entry still owns the address and its own route is still on top.
+  /// The caller rechecks route identity before removing it.
+  static bool shouldHandoffPhonePublicEntryToDesktop({
+    required bool isWeb,
+    required bool wasDesktopLayout,
+    required bool isDesktopLayout,
+    required String? entryPath,
+    required String browserPath,
+    required bool entryRouteIsTop,
+  }) =>
+      isWeb &&
+      !wasDesktopLayout &&
+      isDesktopLayout &&
+      entryPath != null &&
+      entryPath == browserPath &&
+      entryRouteIsTop;
+
   /// Resume the default map after an entity detail returns only when tab 0 is
   /// still selected. Other deep-link flows can have moved the shell to Home.
   static bool shouldMountMapAfterEntityEntryReturn({
