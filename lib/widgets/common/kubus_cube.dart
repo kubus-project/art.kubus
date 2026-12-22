@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../utils/design_tokens.dart';
+import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
 import 'kubus_icon.dart';
 import 'kubus_pressable.dart';
@@ -140,6 +141,7 @@ class KubusCube extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = KubusFamilyColors.of(context);
+    final roles = KubusColorRoles.of(context);
     final edge = edgeFor(width);
     final rising = slant == KubusSlant.rising;
     final glyph = item.glyph;
@@ -185,7 +187,11 @@ class KubusCube extends StatelessWidget {
               height: 2 * edge,
               child: CustomPaint(
                 painter: KubusCubePainter(
-                  top: item.isOpen ? null : colors.offset,
+                  top: item.isOpen
+                      ? null
+                      : glyph == null
+                          ? roles.userAccentSurface
+                          : colors.offset,
                   left: rising ? side : front,
                   right: rising ? front : side,
                   openEdge: colors.secondary,

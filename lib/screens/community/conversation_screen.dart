@@ -40,9 +40,17 @@ import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import '../../widgets/common/kubus_screen_header.dart';
 import '../../widgets/topbar_icon.dart';
-import '../../providers/themeprovider.dart';
 
 // Use AvatarWidget from widgets to render avatars safely
+
+@visibleForTesting
+Color conversationMessageBubbleColor(
+  KubusColorRoles roles, {
+  required bool isMine,
+}) =>
+    isMine
+        ? Color.lerp(roles.surfaceRaised, roles.userAccentSurface, 0.12)!
+        : roles.surfaceRaised;
 
 @visibleForTesting
 Key conversationMessageRowKey(ChatMessage message) {
@@ -927,11 +935,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
     return userId.isNotEmpty ? userId : '#$index';
   }
 
-  Color _readIndicatorColor(BuildContext context,
-      {required bool isMine, required bool isRead}) {
-    final accent =
-        Provider.of<ThemeProvider>(context, listen: false).accentColor;
-    return isRead ? accent : accent.withValues(alpha: 0.72);
+  /// Status keeps fixed colours: the personal choice tints only the bubble.
+  Color _readIndicatorColor(BuildContext context, {required bool isRead}) {
+    final roles = KubusColorRoles.of(context);
+    return isRead ? roles.active : roles.foregroundMuted;
   }
 
   Widget _wrapWithAnimation(Widget child, bool shouldAnimate,
@@ -1930,11 +1937,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
     final scheme = Theme.of(context).colorScheme;
     final roles = KubusColorRoles.of(context);
 
-    // Own messages sit on a restrained active tint; others on the raised
-    // surface. Both flat: the thread is private conversation, not cards.
-    final bubbleColor = isMe
-        ? Color.lerp(roles.surfaceRaised, roles.active, 0.12)!
-        : roles.surfaceRaised;
+    // Own messages carry a restrained personal tint; other messages keep the
+    // raised surface. Blue remains on active status and focus affordances.
+    final bubbleColor = conversationMessageBubbleColor(roles, isMine: isMe);
     final accent = roles.active;
 
     final senderLabelColor = scheme.onSurface.withValues(alpha: 0.92);
@@ -2062,8 +2067,6 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   Widget _buildMessageMeta(ChatMessage message, bool isMe,
       {required bool showTime}) {
-    final accent =
-        Provider.of<ThemeProvider>(context, listen: false).accentColor;
     final isRead = _hasReceivedRead(
       message.readers,
       message.senderWallet,
@@ -2078,7 +2081,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
             _formatTimeAgo(message.createdAt),
             style: KubusTextStyles.navMetaLabel.copyWith(
               fontSize: 10,
-              color: accent.withValues(alpha: 0.88),
+              color: KubusColorRoles.of(context).foregroundMuted,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -2087,7 +2090,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
           Icon(
             isRead ? Icons.done_all : Icons.done,
             size: 14,
-            color: _readIndicatorColor(context, isMine: true, isRead: isRead),
+            color: _readIndicatorColor(context, isRead: isRead),
           ),
           const SizedBox(width: 4),
           _buildReadersAvatars(
@@ -2103,9 +2106,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   Widget _buildReplyOverlay(ChatMessage message, bool isMe) {
     final l10n = AppLocalizations.of(context)!;
     final reply = message.replyTo!;
-    final scheme = Theme.of(context).colorScheme;
-    final accent =
-        Provider.of<ThemeProvider>(context, listen: false).accentColor;
+    final roles = KubusColorRoles.of(context);
 
     final fallbackName = reply.senderDisplayName ?? reply.messageId;
     final nameSource = _resolveReplyParticipantLabel(reply, fallbackName);
@@ -2114,18 +2115,14 @@ class _ConversationScreenState extends State<ConversationScreen> {
     final localizedName =
         resolvedName.isNotEmpty ? resolvedName : l10n.commonUser;
 
-    final overlayBase = isMe
-        ? accent.withValues(alpha: 0.12)
-        : scheme.surfaceContainerHighest.withValues(alpha: 0.82);
-
     return Container(
       padding: const EdgeInsets.all(10),
       margin: const EdgeInsets.only(bottom: 6),
       decoration: BoxDecoration(
-        color: overlayBase,
+        color: roles.ground,
         borderRadius: BorderRadius.circular(10),
         border: Border(
-          left: BorderSide(color: accent, width: 3),
+          left: BorderSide(color: roles.active, width: 3),
         ),
       ),
       child: Column(
@@ -2133,7 +2130,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
         children: [
           Row(
             children: [
-              Icon(Icons.reply, size: 14, color: accent),
+              Icon(Icons.reply, size: 14, color: roles.foregroundMuted),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
@@ -2143,7 +2140,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                   style: TextStyle(
                     fontWeight: FontWeight.w600,
                     fontSize: 12,
-                    color: accent,
+                    color: roles.foreground,
                   ),
                 ),
               ),
@@ -2158,7 +2155,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 12,
-              color: scheme.onSurface,
+              color: roles.foreground,
             ),
           ),
         ],

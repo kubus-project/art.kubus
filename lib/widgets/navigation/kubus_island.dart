@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_offset_block.dart';
@@ -184,6 +185,7 @@ class KubusIsland extends StatelessWidget {
           onSecondaryTap: onOpen,
           child: KubusOffsetBlock(
             color: colors.ink,
+            offsetColor: KubusColorRoles.of(context).userAccentSurface,
             child: Padding(
               padding: const EdgeInsets.all(KubusIslandMetrics.edge),
               child: LayoutBuilder(
