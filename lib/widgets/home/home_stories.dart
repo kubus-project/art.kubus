@@ -201,13 +201,14 @@ ProfileIdentityData homeFollowIdentity(
 
 class HomeProgrammeChapter extends StatelessWidget {
   const HomeProgrammeChapter(this.data, this.stair, this.retry, this.open,
-      {super.key, this.more, this.now});
+      {super.key, this.more, this.now, this.headingFocusNode});
   final HomeStories data;
   final List<KubusCubeItem> stair;
   final VoidCallback retry;
   final ValueChanged<KubusEvent> open;
   final VoidCallback? more;
   final DateTime? now;
+  final FocusNode? headingFocusNode;
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
@@ -246,6 +247,7 @@ class HomeProgrammeChapter extends StatelessWidget {
                         ]),
               falls: true,
               stair: stair,
+              headingFocusNode: headingFocusNode,
               link: cities.length == 1
                   ? Text(cities.first,
                       style: KubusFamilyType.of(context).rowTitle)

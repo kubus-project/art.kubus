@@ -9,6 +9,7 @@ import 'backend_api_service.dart';
 import 'account_cache_store.dart';
 import 'account_identity.dart';
 import 'profile_package_mutation_tracker.dart';
+import 'stored_wallet_address.dart';
 import 'stats_api_service.dart';
 import 'achievement_service.dart' as achievement_svc;
 import '../utils/avatar_media.dart';
@@ -256,6 +257,12 @@ class UserService {
   /// Some endpoints (like detailed achievements) are intentionally self-only on
   /// the backend and return 403 for other wallets. Public profile viewing must
   /// not call those endpoints.
+  static const List<String> _storedWalletAliases = <String>[
+    'wallet_address',
+    'wallet',
+    'walletAddress',
+  ];
+
   // The device wallet, not the signed-in account: this static service has no
   // provider access. It only decides whether to skip self-only endpoints.
   static Future<bool> _isCurrentUserWallet(String walletAddress) async {
@@ -264,12 +271,8 @@ class UserService {
 
     try {
       final prefs = await SharedPreferences.getInstance();
-      final stored = (prefs.getString(PreferenceKeys.walletAddress) ??
-              prefs.getString('wallet_address') ??
-              prefs.getString('wallet') ??
-              prefs.getString('walletAddress') ??
-              '')
-          .trim();
+      final stored =
+          StoredWalletAddress.read(prefs, _storedWalletAliases) ?? '';
       if (stored.isEmpty) return false;
       return WalletUtils.equals(stored, normalizedTarget);
     } catch (_) {
@@ -281,16 +284,15 @@ class UserService {
     try {
       final prefs = await SharedPreferences.getInstance();
       return WalletUtils.canonical(
-        prefs.getString(PreferenceKeys.walletAddress) ??
-            prefs.getString('wallet_address') ??
-            prefs.getString('wallet') ??
-            prefs.getString('walletAddress') ??
-            '',
-      );
+          StoredWalletAddress.read(prefs, _storedWalletAliases) ?? '');
     } catch (_) {
       return '';
     }
   }
+
+  @visibleForTesting
+  static Future<String> activeWalletAddressFromPrefsForTesting() =>
+      _activeWalletAddressFromPrefs();
 
   static String _followingKeyForWallet(String walletAddress) {
     final canonical = WalletUtils.canonical(walletAddress);

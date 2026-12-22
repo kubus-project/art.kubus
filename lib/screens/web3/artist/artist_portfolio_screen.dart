@@ -6,10 +6,10 @@ import 'package:provider/provider.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
+import '../../../config/config.dart';
 import '../../../models/artwork.dart';
 import '../../../models/promotion.dart';
 import '../../../models/portfolio_entry.dart';
-import '../../../config/config.dart';
 import '../../../providers/portfolio_provider.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../providers/wallet_provider.dart';
@@ -1074,6 +1074,7 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
         }
         return;
       case 'promote':
+        if (!AppConfig.web3Enabled) return;
         if (!_artworkCanBePromoted(artwork)) {
           messenger.showKubusSnackBar(
             SnackBar(content: Text(l10n.artistGalleryPromoteUnavailableToast)),
@@ -1124,7 +1125,7 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
             isPublished ? 'unpublish' : 'publish',
           ),
         ),
-        if (_artworkCanBePromoted(artwork))
+        if (AppConfig.web3Enabled && _artworkCanBePromoted(artwork))
           SubjectOptionsAction(
             id: 'promote',
             icon: Icons.campaign_outlined,

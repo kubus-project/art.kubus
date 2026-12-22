@@ -538,6 +538,7 @@ class _SecurityHubViewState extends State<SecurityHubView> {
       final passkey = await walletProvider.enrollEncryptedWalletBackupPasskey(
         nickname: nickname,
       );
+      if (passkey == null) return;
       if (!mounted) return;
       await _refresh();
       await widget.onBackupStateChanged?.call();
@@ -767,9 +768,10 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     if (!mounted || password == null) return;
     setState(() => _busy = true);
     try {
-      await walletProvider.createEncryptedWalletBackup(
+      final definition = await walletProvider.createEncryptedWalletBackup(
         recoveryPassword: password,
       );
+      if (definition == null) return;
       if (!mounted) return;
       await _refresh();
       await widget.onBackupStateChanged?.call();
@@ -803,9 +805,10 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     if (!mounted || password == null) return;
     setState(() => _busy = true);
     try {
-      await walletProvider.verifyEncryptedWalletBackup(
+      final mnemonic = await walletProvider.verifyEncryptedWalletBackup(
         recoveryPassword: password,
       );
+      if (mnemonic == null) return;
       if (!mounted) return;
       await _refresh();
       await widget.onBackupStateChanged?.call();

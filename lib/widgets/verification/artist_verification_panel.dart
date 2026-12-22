@@ -118,9 +118,10 @@ class ArtistVerificationPanel extends StatelessWidget {
 
     return KubusStatusPanel(
       title: l10n.verificationArtistCardTitle,
-      description: AppConfig.allowsDestination('wallet')
-          ? l10n.verificationArtistCardSubtitle
-          : l10n.storeArtistReview,
+      description:
+          AppConfig.web3Enabled && AppConfig.allowsDestination('wallet')
+              ? l10n.verificationArtistCardSubtitle
+              : l10n.storeArtistReview,
       statusLabel: statusLabel,
       tone: tone,
       isLoading: provider.isLoading,

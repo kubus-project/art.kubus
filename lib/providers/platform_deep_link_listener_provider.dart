@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import '../core/app_navigator.dart' show AppStartupGate, appNavigatorKey;
 import '../core/mobile_shell_registry.dart';
 import '../core/startup_trace.dart';
+import '../features/web3/web3_entry_gate.dart';
 import '../services/auth/auth_deep_link_parser.dart';
 import '../services/share/share_deep_link_parser.dart';
 import '../utils/share_deep_link_navigation.dart';
@@ -85,6 +86,15 @@ class PlatformDeepLinkListenerProvider extends ChangeNotifier {
   @visibleForTesting
   Future<void> handleInitialLinkForTesting(Uri? uri) => _handleInitialLink(uri);
 
+  @visibleForTesting
+  void setWalletProviderForTesting(WalletProvider? walletProvider) {
+    _walletProvider = walletProvider;
+  }
+
+  @visibleForTesting
+  void processUriForTesting(Uri uri) =>
+      _processUri(uri, allowImmediateNavigation: false);
+
   Future<void> _handleInitialLink(Uri? uri) async {
     if (uri == null) return;
     GuestSessionService.snapshotLaunchUrl(override: uri);
@@ -151,8 +161,17 @@ class PlatformDeepLinkListenerProvider extends ChangeNotifier {
     final raw = uri.toString().trim();
     if (raw.isEmpty) return;
 
-    if (ExternalWalletSignerService.instance.isWalletReturnUri(uri)) {
-      unawaited(_walletProvider?.dispatchExternalWalletReturn(uri));
+    final isWalletReturn = Web3EntryGate.enabled
+        ? ExternalWalletSignerService.instance.isWalletReturnUri(uri)
+        : uri.scheme.toLowerCase() ==
+                ExternalWalletSignerService.callbackScheme &&
+            (uri.host.isEmpty ||
+                uri.host.toLowerCase() ==
+                    ExternalWalletSignerService.callbackHost);
+    if (isWalletReturn) {
+      if (Web3EntryGate.enabled) {
+        unawaited(_walletProvider?.dispatchExternalWalletReturn(uri));
+      }
       return;
     }
 
