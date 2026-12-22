@@ -55,6 +55,7 @@ import 'account_closure_coordinator.dart';
 import 'auth_session_coordinator.dart';
 import 'http_client_factory.dart';
 import 'media_upload_optimizer.dart';
+import 'telemetry/browser_privacy_signal.dart';
 import 'telemetry/kubus_client_context.dart';
 import 'telemetry/optional_analytics_consent.dart';
 import 'telemetry/telemetry_uuid.dart';
@@ -11684,7 +11685,9 @@ class BackendApiService
     final generation = consentGeneration ?? consent.generation;
     final accountEpoch = accountSessionEpoch ?? authSessionEpoch;
     try {
-      if (!await consent.refresh() || generation != consent.generation) {
+      if (isPrivacySignalActive() ||
+          !await consent.refresh() ||
+          generation != consent.generation) {
         return null;
       }
       if (accountEpoch != authSessionEpoch) return null;
@@ -11701,7 +11704,11 @@ class BackendApiService
       final uri = Uri.parse('$baseUrl/api/analytics/app');
       // Optional measurement does not replay authenticated requests. The final
       // permission check precedes network handoff.
-      if (!consent.granted || generation != consent.generation) return null;
+      if (!consent.granted ||
+          generation != consent.generation ||
+          isPrivacySignalActive()) {
+        return null;
+      }
       return await _client
           .post(uri, headers: _getHeaders(includeAuth: false), body: jsonBody)
           .timeout(const Duration(seconds: 6));

@@ -256,6 +256,9 @@ jobs:
           path: test/**/failures/*.png
           if-no-files-found: ignore
           retention-days: 3
+      - name: Consented analytics contracts with analytics enabled
+        # The suite above runs with analytics compiled out, so these tests skip there.
+        run: flutter test --dart-define=ANALYTICS_APP_ENABLED=true test/services/attribution_actor_transition_test.dart test/services/consented_attribution_contract_test.dart
       - name: Community feature flag contracts in both configurations
         if: ${{ needs.changes.outputs.tier == 'full' }}
         run: |

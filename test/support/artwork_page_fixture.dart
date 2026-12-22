@@ -7,6 +7,7 @@ import 'package:art_kubus/models/artwork_comment.dart';
 import 'package:art_kubus/models/collab_member.dart';
 import 'package:art_kubus/models/saved_item.dart';
 import 'package:art_kubus/models/user_profile.dart';
+import 'package:art_kubus/providers/activation_prompt_provider.dart';
 import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/attendance_provider.dart';
@@ -21,6 +22,7 @@ import 'package:art_kubus/screens/desktop/art/desktop_artwork_detail_screen.dart
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -253,6 +255,9 @@ Future<SampleProvider> showWork(WidgetTester tester, Size size,
     {bool sl = false,
     bool sparse = false,
     SampleProvider? sample,
+    ValueListenable<Object>? screenIdentity,
+    ActivationPromptProvider? activationPromptProvider,
+    bool remountDetailPages = false,
     UserProfile? initialProfile,
     String accountId = 'fixture-owner',
     bool duplicateDetailPages = false,
@@ -286,6 +291,29 @@ Future<SampleProvider> showWork(WidgetTester tester, Size size,
   if (initialProfile != null) profile.setCurrentUser(initialProfile);
   final provider = sample ?? SampleProvider();
   provider.viewer = profile;
+  Widget shell(Widget child, Object identity) => DesktopShellScope(
+        currentScreenIdentity: identity,
+        pushScreen: provider.destinations.add,
+        pushScreenReturningIdentity: (screen) {
+          provider.destinations.add(screen);
+          return screen;
+        },
+        removeScreen: (identity) {
+          final index = provider.destinations
+              .indexWhere((screen) => identical(screen, identity));
+          if (index < 0) return false;
+          provider.destinations.removeAt(index);
+          return true;
+        },
+        popScreen: () => provider.calls.add('back'),
+        navigateToRoute: (route) => provider.calls.add(route),
+        openNotifications: () {},
+        openFunctionsPanel: (_, {content}) {},
+        setFunctionsPanelContent: (_) {},
+        closeFunctionsPanel: () {},
+        canPop: true,
+        child: child,
+      );
   final attendance = VisitProviderFake(provider.calls)
     ..bindAuthContext(identityOwner: profile, walletAddress: 'fixture-owner')
     ..updateProximity(
@@ -451,6 +479,9 @@ Future<SampleProvider> showWork(WidgetTester tester, Size size,
             create: (_) => ArtworkArConfigProvider()),
         ChangeNotifierProvider<AttendanceProvider>.value(value: attendance),
         ChangeNotifierProvider<ProfileProvider>.value(value: profile),
+        if (activationPromptProvider != null)
+          ChangeNotifierProvider<ActivationPromptProvider>.value(
+              value: activationPromptProvider),
         ChangeNotifierProvider<WalletProvider>(
             create: (_) => _Wallet(network, signerReady: signerReady)),
         ChangeNotifierProvider<PublicEntityTakeoverProvider>(
@@ -501,33 +532,36 @@ Future<SampleProvider> showWork(WidgetTester tester, Size size,
                     key: captureKey,
                     child: Material(
                         child: Stack(children: [
-                      DesktopShellScope(
-                          currentScreenIdentity: provider,
-                          pushScreen: provider.destinations.add,
-                          pushScreenReturningIdentity: (screen) {
-                            provider.destinations.add(screen);
-                            return screen;
-                          },
-                          removeScreen: (identity) {
-                            final index = provider.destinations.indexWhere(
-                                (screen) => identical(screen, identity));
-                            if (index < 0) return false;
-                            provider.destinations.removeAt(index);
-                            return true;
-                          },
-                          popScreen: () => provider.calls.add('back'),
-                          navigateToRoute: (route) => provider.calls.add(route),
-                          openNotifications: () {},
-                          openFunctionsPanel: (_, {content}) {},
-                          setFunctionsPanelContent: (_) {},
-                          closeFunctionsPanel: () {},
-                          canPop: true,
+                      if (screenIdentity == null)
+                        shell(
+                          DesktopSubScreen(
+                            title: 'Vrt na zidu',
+                            child: duplicateDetailPages
+                                ? _ArtworkDetailPageSwitcher(
+                                    first: page,
+                                    second: secondPage,
+                                    remount: remountDetailPages,
+                                  )
+                                : page,
+                          ),
+                          provider,
+                        )
+                      else
+                        ValueListenableBuilder<Object>(
+                          valueListenable: screenIdentity,
+                          builder: (context, identity, child) =>
+                              shell(child!, identity),
                           child: DesktopSubScreen(
-                              title: 'Vrt na zidu',
-                              child: duplicateDetailPages
-                                  ? _ArtworkDetailPageSwitcher(
-                                      first: page, second: secondPage)
-                                  : page)),
+                            title: 'Vrt na zidu',
+                            child: duplicateDetailPages
+                                ? _ArtworkDetailPageSwitcher(
+                                    first: page,
+                                    second: secondPage,
+                                    remount: remountDetailPages,
+                                  )
+                                : page,
+                          ),
+                        ),
                       if (chrome && desktop)
                         Positioned(
                             left: 40,
@@ -561,10 +595,12 @@ class _ArtworkDetailPageSwitcher extends StatefulWidget {
   const _ArtworkDetailPageSwitcher({
     required this.first,
     required this.second,
+    this.remount = false,
   });
 
   final Widget first;
   final Widget second;
+  final bool remount;
 
   @override
   State<_ArtworkDetailPageSwitcher> createState() =>
@@ -576,37 +612,39 @@ class _ArtworkDetailPageSwitcherState
   int _index = 0;
 
   @override
-  Widget build(BuildContext context) => Column(
-        children: [
-          Row(
-            children: [
-              TextButton(
-                key: const Key('artwork-page-first'),
-                onPressed: () => setState(() => _index = 0),
-                child: const Text('Page one'),
-              ),
-              TextButton(
-                key: const Key('artwork-page-second'),
-                onPressed: () => setState(() => _index = 1),
-                child: const Text('Page two'),
-              ),
-            ],
-          ),
-          Expanded(
-            child: IndexedStack(
-              index: _index,
-              children: [
-                KeyedSubtree(
-                  key: const ValueKey('artwork-page-one'),
-                  child: widget.first,
-                ),
-                KeyedSubtree(
-                  key: const ValueKey('artwork-page-two'),
-                  child: widget.second,
-                ),
-              ],
+  Widget build(BuildContext context) {
+    final children = <Widget>[
+      KeyedSubtree(
+        key: const ValueKey('artwork-page-one'),
+        child: widget.first,
+      ),
+      KeyedSubtree(
+        key: const ValueKey('artwork-page-two'),
+        child: widget.second,
+      ),
+    ];
+    return Column(
+      children: [
+        Row(
+          children: [
+            TextButton(
+              key: const Key('artwork-page-first'),
+              onPressed: () => setState(() => _index = 0),
+              child: const Text('Page one'),
             ),
-          ),
-        ],
-      );
+            TextButton(
+              key: const Key('artwork-page-second'),
+              onPressed: () => setState(() => _index = 1),
+              child: const Text('Page two'),
+            ),
+          ],
+        ),
+        Expanded(
+          child: widget.remount
+              ? children[_index]
+              : IndexedStack(index: _index, children: children),
+        ),
+      ],
+    );
+  }
 }
