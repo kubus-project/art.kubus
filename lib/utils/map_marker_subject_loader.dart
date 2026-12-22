@@ -51,7 +51,7 @@ class MarkerSubjectLoader {
     final artworkProvider = context.read<ArtworkProvider>();
     final institutionProvider = context.read<InstitutionProvider>();
     final eventsProvider = _tryReadEventsProvider();
-    final daoProvider = context.read<DAOProvider>();
+    final daoProvider = context.read<DAOProvider?>();
     final exhibitionsProvider = context.read<ExhibitionsProvider>();
     final walletProvider = context.read<WalletProvider>();
     final wallet = walletProvider.currentWalletAddress;
@@ -64,7 +64,8 @@ class MarkerSubjectLoader {
       institutions: markerSubjectInstitutions(institutionProvider.institutions),
       events:
           List<KubusEvent>.from(eventsProvider?.events ?? const <KubusEvent>[]),
-      delegates: List<Delegate>.from(daoProvider.delegates),
+      delegates:
+          List<Delegate>.from(daoProvider?.delegates ?? const <Delegate>[]),
     );
   }
 
@@ -72,7 +73,7 @@ class MarkerSubjectLoader {
     final artworkProvider = context.read<ArtworkProvider>();
     final institutionProvider = context.read<InstitutionProvider>();
     final eventsProvider = _tryReadEventsProvider();
-    final daoProvider = context.read<DAOProvider>();
+    final daoProvider = context.read<DAOProvider?>();
     final exhibitionsProvider = context.read<ExhibitionsProvider>();
     final walletProvider = context.read<WalletProvider>();
     final wallet = walletProvider.currentWalletAddress;
@@ -83,7 +84,8 @@ class MarkerSubjectLoader {
         force || institutionProvider.institutions.isEmpty;
     final shouldLoadEvents =
         eventsProvider != null && (force || !eventsProvider.initialized);
-    final shouldLoadDelegates = force || daoProvider.delegates.isEmpty;
+    final shouldLoadDelegates =
+        daoProvider != null && (force || daoProvider.delegates.isEmpty);
     final exhibitionsEnabled = AppConfig.isFeatureEnabled('exhibitions');
     final shouldLoadExhibitions =
         exhibitionsEnabled && (force || !exhibitionsProvider.initialized);
@@ -101,7 +103,7 @@ class MarkerSubjectLoader {
     if (shouldLoadEvents) {
       fetches.add(eventsProvider.initialize(refresh: true));
     }
-    if (shouldLoadDelegates) {
+    if (daoProvider != null && shouldLoadDelegates) {
       fetches.add(daoProvider.refreshData(force: true));
     }
 
@@ -124,7 +126,8 @@ class MarkerSubjectLoader {
             markerSubjectInstitutions(institutionProvider.institutions),
         events: List<KubusEvent>.from(
             eventsProvider?.events ?? const <KubusEvent>[]),
-        delegates: List<Delegate>.from(daoProvider.delegates),
+        delegates:
+            List<Delegate>.from(daoProvider?.delegates ?? const <Delegate>[]),
         wasRefreshed: true,
       );
     } catch (e) {

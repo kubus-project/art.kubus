@@ -10,6 +10,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../support/account_session_fixture.dart';
+
 class _FakeWalletService extends SolanaWalletService {
   _FakeWalletService(this.walletAddress);
 
@@ -205,6 +207,12 @@ void main() {
     final fallbackService = PublicFallbackService();
     final outboxService = PublicActionOutboxService();
     final api = BackendApiService();
+    // An offline action is only signed for a session that names its account
+    // and wallet.
+    api.refreshAuthSessionForTesting(AccountSessionFixture.jwt(
+      accountId: 'like-actor',
+      wallet: 'WalletTest111111111111111111111111111111',
+    ));
 
     api.setHttpClient(MockClient((request) async {
       if (request.url.path.contains('/api/artworks/') &&

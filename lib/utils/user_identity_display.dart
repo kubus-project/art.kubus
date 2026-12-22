@@ -33,9 +33,14 @@ class UserIdentityDisplayUtils {
           raw['full_name'],
     );
 
-    final username = CreatorDisplayFormat.normalizeUsername(
-      raw['username'] ?? raw['handle'] ?? raw['userName'] ?? raw['user_name'],
-    );
+    final rawUsername =
+        raw['username'] ?? raw['handle'] ?? raw['userName'] ?? raw['user_name'];
+    // Keep an explicit handle's case and accents. Multi-word creator labels
+    // still use the conservative normalization for imported summaries.
+    final handle = ProfileHandle.parse(rawUsername?.toString())?.value;
+    final username = handle != null && !handle.contains(RegExp(r'\s'))
+        ? handle
+        : CreatorDisplayFormat.normalizeUsername(rawUsername);
 
     if (displayName.isNotEmpty) {
       // Do not derive usernames. Only show a handle when explicitly present.
@@ -45,7 +50,7 @@ class UserIdentityDisplayUtils {
       );
     }
 
-    if (username != null && username.isNotEmpty) {
+    if (username != null && ProfileHandle.isPresentable(username)) {
       // If we only have a username, show it as the primary label too.
       return UserIdentityDisplay(
         name: username,

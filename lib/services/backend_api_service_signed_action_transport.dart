@@ -49,8 +49,8 @@ Future<void> _backendApiQueuePublicAction(
 
 /// Identity captured before a queueable action's first asynchronous boundary.
 /// JWT account ids survive same-account token refreshes; opaque tokens can only
-/// be matched exactly, and a guest remains the same guest only at the same
-/// session epoch.
+/// be matched exactly. An initially empty owner can bind to one lazy
+/// credential-store restore only in its captured epoch.
 class _BackendPublicActionOwnerSnapshot {
   _BackendPublicActionOwnerSnapshot._({
     required this.sessionEpoch,
@@ -77,10 +77,13 @@ class _BackendPublicActionOwnerSnapshot {
   final String walletAddress;
   final String token;
   final bool hadPendingAccountSwitch;
+  String? _coldRestoredToken;
+  String? _coldRestoredAccountKey;
 
   bool get canQueueForSession =>
       !hadPendingAccountSwitch &&
-      (accountKey.isEmpty || walletAddress.isNotEmpty);
+      accountKey.isNotEmpty &&
+      walletAddress.isNotEmpty;
 
   String? get queueWalletAddress =>
       accountKey.isNotEmpty ? walletAddress : null;
@@ -98,9 +101,28 @@ class _BackendPublicActionOwnerSnapshot {
     if (token.isNotEmpty) {
       return currentToken == token;
     }
-    return service.authSessionEpoch == sessionEpoch &&
-        currentToken.isEmpty &&
-        currentAccountKey.isEmpty;
+
+    if (_coldRestoredToken != null) {
+      if (currentToken.isEmpty) return false;
+      final restoredAccountKey = _coldRestoredAccountKey ?? '';
+      return restoredAccountKey.isNotEmpty
+          ? currentAccountKey == restoredAccountKey
+          : currentToken == _coldRestoredToken;
+    }
+
+    if (service.authSessionEpoch != sessionEpoch) return false;
+    if (currentToken.isEmpty && currentAccountKey.isEmpty) return true;
+
+    // The only token adoption allowed for an initially empty owner is the
+    // lazy credential-store restore, which does not advance the auth epoch.
+    // Bind to that restored identity once; later account changes cannot be
+    // adopted.
+    if (currentToken.isNotEmpty) {
+      _coldRestoredToken = currentToken;
+      _coldRestoredAccountKey = currentAccountKey;
+      return true;
+    }
+    return false;
   }
 
   bool stillOwnsQueue(BackendApiService service) {

@@ -32,6 +32,7 @@ import '../../providers/saved_items_provider.dart';
 import '../../providers/community_interactions_provider.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/profile_package_service.dart';
+import '../../services/stored_wallet_address.dart';
 import '../../services/account_identity.dart';
 import '../../services/share/share_service.dart';
 import '../../services/share/share_types.dart';
@@ -89,6 +90,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   late Animation<double> _fadeAnimation;
   late Animation<Offset> _slideAnimation;
   Future<List<CommunityPost>>? _postsFuture;
+  String _postsAccountId = '';
   bool _didScheduleDataFetch = false;
   bool _artistDataRequested = false;
   bool _artistDataLoading = false;
@@ -160,6 +162,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     _handleAccountIdentityChanged();
     if (!_didScheduleDataFetch) {
       _didScheduleDataFetch = true;
+      if (!AppConfig.web3Enabled) _postsAccountId = _currentPostsAccountId;
       _postsFuture = _loadUserPosts();
       // Trigger a background refresh of aggregated stats (followers/following/posts)
       // so the counts on the profile header update shortly after open.
@@ -204,6 +207,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   }
 
   void _handleAccountIdentityChanged() {
+    _reloadStorePostsIfAccountChanged();
     final identity = AccountIdentity.accountKey;
     if (identity == _artistDataIdentity) return;
     _artistDataIdentity = identity;
@@ -396,7 +400,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     required bool isArtist,
     required bool isInstitution,
   }) {
-    final web3Provider = Provider.of<Web3Provider>(context);
+    final web3Provider = Provider.of<Web3Provider?>(context);
     final profileProvider = Provider.of<ProfileProvider>(context);
     final l10n = AppLocalizations.of(context)!;
     final roles = KubusColorRoles.of(context);
@@ -549,9 +553,9 @@ class _ProfileScreenState extends State<ProfileScreen>
                 ),
                 // A wallet is optional: an account without one shows nothing here
                 // instead of a prompt to connect one.
-                if (web3Provider.hasWalletIdentity)
+                if (web3Provider?.hasWalletIdentity ?? false)
                   Text(
-                    web3Provider.formatAddress(web3Provider.walletAddress),
+                    web3Provider!.formatAddress(web3Provider.walletAddress),
                     style: KubusTextStyles.detailCaption.copyWith(
                       fontFamily: 'RobotoMono',
                       color: roles.foregroundSubtle,
@@ -761,6 +765,7 @@ class _ProfileScreenState extends State<ProfileScreen>
 
   void _handleProfilePreferencesChanged() {
     if (!mounted) return;
+    _reloadStorePostsIfAccountChanged();
     final profileProvider = Provider.of<ProfileProvider>(
       context,
       listen: false,
@@ -790,6 +795,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   }
 
   Future<String?> _resolveCurrentWallet() async {
+    if (!AppConfig.web3Enabled) return null;
     final profileProvider = Provider.of<ProfileProvider>(
       context,
       listen: false,
@@ -799,37 +805,56 @@ class _ProfileScreenState extends State<ProfileScreen>
       return wallet;
     }
     final prefs = await SharedPreferences.getInstance();
-    final storedWallet = prefs.getString('wallet_address');
-    if (storedWallet != null && storedWallet.isNotEmpty) {
-      return storedWallet;
-    }
-    return null;
+    return StoredWalletAddress.read(prefs, const <String>['wallet_address']);
   }
 
-  Future<List<CommunityPost>> _loadUserPosts({String? walletOverride}) async {
-    final wallet = walletOverride ?? await _resolveCurrentWallet();
-    if (!mounted) return [];
-    if (wallet == null || wallet.isEmpty) {
+  String get _currentPostsAccountId =>
+      _listenedProfileProvider?.currentUser?.accountId?.trim() ?? '';
+
+  void _reloadStorePostsIfAccountChanged() {
+    if (AppConfig.web3Enabled || !mounted || !_didScheduleDataFetch) return;
+    final accountId = _currentPostsAccountId;
+    if (_postsAccountId == accountId) return;
+    setState(() {
+      _postsAccountId = accountId;
+      _postsFuture = _loadUserPosts();
+    });
+  }
+
+  Future<List<CommunityPost>> _loadUserPosts() async {
+    final api = BackendApiService();
+    final accountId = AppConfig.web3Enabled ? '' : _currentPostsAccountId;
+    final epoch = api.authSessionEpoch;
+    final wallet = AppConfig.web3Enabled ? await _resolveCurrentWallet() : null;
+    bool isCurrentAccount() =>
+        AppConfig.web3Enabled ||
+        (epoch == api.authSessionEpoch && _currentPostsAccountId == accountId);
+    if (!mounted ||
+        !isCurrentAccount() ||
+        (AppConfig.web3Enabled
+            ? (wallet == null || wallet.isEmpty)
+            : accountId.isEmpty)) {
       return [];
     }
     try {
       final savedItemsProvider = context.read<SavedItemsProvider>();
-      final posts = await BackendApiService().getCommunityPosts(
-        page: 1,
-        limit: 50,
-        authorWallet: wallet,
-      );
+      final posts = AppConfig.web3Enabled
+          ? await api.getCommunityPosts(
+              page: 1, limit: 50, authorWallet: wallet)
+          : await CommunityService.loadAccountPosts(accountId);
+      if (!mounted || !isCurrentAccount()) return [];
       await CommunityService.loadSavedInteractions(
         posts,
         savedItemsProvider: savedItemsProvider,
+        isCurrentAccount: AppConfig.web3Enabled ? null : isCurrentAccount,
       );
-      if (mounted) {
-        context.read<CommunityInteractionsProvider>().hydratePostsFromServer(
-              posts,
-            );
-      }
+      if (!mounted || !isCurrentAccount()) return [];
+      context
+          .read<CommunityInteractionsProvider>()
+          .hydratePostsFromServer(posts);
       return posts;
     } catch (e) {
+      if (!mounted || !isCurrentAccount()) return [];
       debugPrint('Error loading user posts: $e');
       rethrow;
     }
@@ -1901,10 +1926,10 @@ class _ProfileScreenState extends State<ProfileScreen>
         context,
         listen: false,
       );
-      final web3Provider = Provider.of<Web3Provider>(context, listen: false);
-      if (web3Provider.hasWalletIdentity &&
-          web3Provider.walletAddress.isNotEmpty) {
-        await profileProvider.loadProfile(web3Provider.walletAddress);
+      final web3Provider = Provider.of<Web3Provider?>(context, listen: false);
+      final walletAddress = web3Provider?.walletAddress ?? '';
+      if (web3Provider?.hasWalletIdentity == true && walletAddress.isNotEmpty) {
+        await profileProvider.loadProfile(walletAddress);
         // Refresh artist data after profile edit
         setState(() {
           _artistDataRequested = false;

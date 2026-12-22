@@ -1,0 +1,389 @@
+name: Store profile test build
+# Builds installable store-profile test artifacts only. Android is signed with
+# a disposable key generated and deleted inside the job because an unsigned APK
+# cannot be installed; the store upload key is never used. The iOS IPA stays
+# unsigned for tester-side re-signing. No secrets, store uploads, or GitHub
+# Releases are used; both artifacts are retained only as workflow artifacts.
+# This follows ios-unsigned-build.yml: master may select a v* tag, dev or master;
+# an integration/* dispatch can build only that same branch's current head.
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: 'From master: a v* release tag, dev or master. From an integration/* branch: that same branch'
+        required: true
+        default: master
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: store-test-build-${{ inputs.source_ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: '3.44.2'
+  NODE_VERSION: '22.15.0'
+  NPM_VERSION: '11.7.0'
+
+jobs:
+  android:
+    name: Android installable test APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      KUBUS_BUILD_PROFILE: store
+      KUBUS_WEB3_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+        with: { fetch-depth: 0, submodules: false }
+      - id: source
+        name: Resolve the source commit
+        shell: bash
+        env:
+          EVENT_REF: ${{ github.ref }}
+          SOURCE_REF: ${{ inputs.source_ref }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          ref="$SOURCE_REF"
+          if [[ "$EVENT_REF" == refs/heads/integration/* ]]; then
+            [ "$ref" = "${EVENT_REF#refs/heads/}" ] || fail "From $EVENT_REF this workflow builds only that branch (got: $ref)."
+            git fetch --no-tags origin "$ref"
+            sha="$(git rev-parse --verify "refs/remotes/origin/$ref^{commit}")"
+            [ "$sha" = "$GITHUB_SHA" ] || fail 'The branch moved after the run was queued.'
+            git checkout --quiet --detach "$sha"
+          else
+            [ "$EVENT_REF" = refs/heads/master ] || fail "Run this workflow from master or from an integration/* branch (dispatched from $EVENT_REF)."
+            if [[ "$ref" =~ ^v[0-9A-Za-z._-]+$ && "$ref" != *..* ]]; then
+              sha="$(git rev-parse -q --verify "refs/tags/$ref^{commit}")" || fail "Tag $ref does not exist."
+            elif [ "$ref" = dev ] || [ "$ref" = master ]; then
+              sha="$(git rev-parse --verify "refs/remotes/origin/$ref^{commit}")"
+            else
+              fail "source_ref must be a v* tag, dev or master (got: $ref)."
+            fi
+            git checkout --quiet --detach "$sha"
+          fi
+          label="$(printf '%s' "$ref" | tr -c 'A-Za-z0-9._-' '-')"
+          printf 'sha=%s\nref=%s\nlabel=%s\n' "$sha" "$ref" "$label" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - id: metadata
+        run: node scripts/resolve_ci_build_metadata.mjs --github-output "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Prepare the locked store dependency profile
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/prepare_store_pubspec.mjs --check
+          cp pubspec.store.yaml pubspec.yaml
+          cp pubspec.store.lock pubspec.lock
+          flutter pub get --enforce-lockfile
+          node scripts/assert_store_lock.mjs pubspec.store.lock
+          cmp --silent pubspec.store.lock pubspec.lock || { echo 'Store lock changed during enforced resolution.' >&2; exit 1; }
+      - name: Materialize and verify store native inputs
+        run: |
+          node scripts/prepare_store_native.mjs --apply
+          node scripts/prepare_store_native.mjs --check
+      - name: Prepare public store build configuration
+        env:
+          KUBUS_BACKEND_URL: ${{ vars.KUBUS_BACKEND_URL }}
+          KUBUS_GOOGLE_CLIENT_ID: ${{ vars.KUBUS_GOOGLE_CLIENT_ID }}
+          KUBUS_GOOGLE_WEB_CLIENT_ID: ${{ vars.KUBUS_GOOGLE_WEB_CLIENT_ID }}
+          KUBUS_GOOGLE_IOS_CLIENT_ID: ${{ vars.KUBUS_GOOGLE_IOS_CLIENT_ID }}
+          KUBUS_APP_VERSION: ${{ steps.metadata.outputs.version }}
+          KUBUS_BUILD_NUMBER: ${{ steps.metadata.outputs.build_number }}
+          KUBUS_BUILD_DATE: ${{ steps.metadata.outputs.build_date }}
+          KUBUS_ANALYTICS_APP_ENABLED: ${{ vars.KUBUS_ANALYTICS_APP_ENABLED }}
+          KUBUS_COMMUNITY_MULTI_MEDIA_ENABLED: ${{ vars.KUBUS_COMMUNITY_MULTI_MEDIA_ENABLED }}
+          KUBUS_COMMUNITY_VIDEO_AUTOPLAY_ENABLED: ${{ vars.KUBUS_COMMUNITY_VIDEO_AUTOPLAY_ENABLED }}
+          KUBUS_COMMUNITY_VIDEO_POSTERS_ENABLED: ${{ vars.KUBUS_COMMUNITY_VIDEO_POSTERS_ENABLED }}
+          KUBUS_SUPPORT_TICKETS_ENABLED: ${{ vars.KUBUS_SUPPORT_TICKETS_ENABLED }}
+        run: node scripts/prepare_public_build_config.mjs
+      - name: Generate a disposable Android install key
+        shell: bash
+        run: |
+          set -euo pipefail
+          key_store="$RUNNER_TEMP/kubus-store-test.p12"
+          test_key_password="$(openssl rand -hex 24)"
+          keytool -genkeypair -noprompt -v \
+            -keystore "$key_store" -storetype PKCS12 \
+            -storepass "$test_key_password" -keypass "$test_key_password" \
+            -alias kubus-store-ci-test -keyalg RSA -keysize 2048 -validity 3 \
+            -dname 'CN=kubus disposable CI test key'
+          {
+            echo "ANDROID_KEYSTORE_PATH=$key_store"
+            echo "ANDROID_KEYSTORE_PASSWORD=$test_key_password"
+            echo 'ANDROID_KEY_ALIAS=kubus-store-ci-test'
+            echo "ANDROID_KEY_PASSWORD=$test_key_password"
+            echo 'KUBUS_REQUIRE_RELEASE_SIGNING=true'
+          } >> "$GITHUB_ENV"
+      - id: build
+        name: Build a release APK with the disposable key
+        shell: bash
+        run: |
+          set -euo pipefail
+          build_args=(
+            --release
+            "--build-name=${{ steps.metadata.outputs.version }}"
+            "--build-number=${{ steps.metadata.outputs.build_number }}"
+            --dart-define-from-file=.dart_tool/public-build-defines.json
+            --dart-define=KUBUS_WEB3_ENABLED=false
+          )
+          node scripts/assert_store_build_define.mjs "${build_args[@]}"
+          flutter build apk "${build_args[@]}"
+      - name: Record packaged native library 16 KB alignment
+        if: ${{ always() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk='build/app/outputs/flutter-apk/app-release.apk'
+          report='release/android/app-release.16kb-alignment.txt'
+          extract="$RUNNER_TEMP/store-native-libs"
+          mkdir -p release/android "$extract"
+          unzip -oq "$apk" 'lib/*/*.so' -d "$extract"
+          {
+            echo "16 KB page-size evidence for source commit ${{ steps.source.outputs.sha }}"
+            echo 'readelf PT_LOAD alignments for native libraries packaged in app-release.apk (report only; no release gate).'
+            found=false
+            for library in "$extract"/lib/*/*.so; do
+              [ -f "$library" ] || continue
+              found=true
+              relative="${library#"$extract"/}"
+              echo "$relative"
+              readelf -lW "$library" | awk '$1 == "LOAD" { print "  PT_LOAD align=" $NF }'
+            done
+            [ "$found" = true ] || echo 'No packaged .so files were found.'
+          } > "$report"
+          zipalign="$(find "$ANDROID_HOME/build-tools" -type f -name zipalign | sort -V | tail -n 1)"
+          [ -n "$zipalign" ] || { echo 'zipalign is unavailable on the Android runner.' >> "$report"; cat "$report" >> "$GITHUB_STEP_SUMMARY"; exit 1; }
+          if ! "$zipalign" -c -P 16 4 "$apk" >> "$report" 2>&1; then
+            echo 'zipalign -c -P 16 4 failed; the packaged APK needs review for 16 KB page-size alignment.' >> "$report"
+            cat "$report" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo 'zipalign -c -P 16 4 passed for the packaged APK.' >> "$report"
+          cat "$report" >> "$GITHUB_STEP_SUMMARY"
+      - id: scan
+        name: Scan the APK for forbidden Web3 artifacts
+        if: ${{ always() && steps.build.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          mkdir -p release/android
+          node scripts/scan_store_artifact.mjs build/app/outputs/flutter-apk/app-release.apk > release/android/app-release.scan-report.json
+      - name: Verify the APK signature and record its SHA-256
+        if: ${{ always() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk='build/app/outputs/flutter-apk/app-release.apk'
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          [ -n "$apksigner" ] || { echo 'apksigner is unavailable on the Android runner.' >&2; exit 1; }
+          "$apksigner" verify --verbose "$apk"
+          sha256sum "$apk" > release/android/app-release.apk.sha256
+      - name: Upload the Android APK and evidence
+        if: ${{ always() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: store-android-${{ steps.source.outputs.sha }}
+          path: |
+            build/app/outputs/flutter-apk/app-release.apk
+            release/android/app-release.apk.sha256
+            release/android/app-release.scan-report.json
+            release/android/app-release.16kb-alignment.txt
+          if-no-files-found: error
+          retention-days: 14
+      - name: Fail after preserving scanner evidence
+        if: ${{ always() }}
+        env:
+          SCAN_OUTCOME: ${{ steps.scan.outcome }}
+        run: test "$SCAN_OUTCOME" = success
+      - name: Delete the disposable Android signing key
+        if: ${{ always() }}
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/kubus-store-test.p12"
+
+  ios:
+    name: iOS unsigned test IPA
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      KUBUS_BUILD_PROFILE: store
+      KUBUS_WEB3_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+        with: { fetch-depth: 0, submodules: false }
+      - id: source
+        name: Resolve the source commit
+        shell: bash
+        env:
+          EVENT_REF: ${{ github.ref }}
+          SOURCE_REF: ${{ inputs.source_ref }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          ref="$SOURCE_REF"
+          if [[ "$EVENT_REF" == refs/heads/integration/* ]]; then
+            [ "$ref" = "${EVENT_REF#refs/heads/}" ] || fail "From $EVENT_REF this workflow builds only that branch (got: $ref)."
+            git fetch --no-tags origin "$ref"
+            sha="$(git rev-parse --verify "refs/remotes/origin/$ref^{commit}")"
+            [ "$sha" = "$GITHUB_SHA" ] || fail 'The branch moved after the run was queued.'
+            git checkout --quiet --detach "$sha"
+          else
+            [ "$EVENT_REF" = refs/heads/master ] || fail "Run this workflow from master or from an integration/* branch (dispatched from $EVENT_REF)."
+            if [[ "$ref" =~ ^v[0-9A-Za-z._-]+$ && "$ref" != *..* ]]; then
+              sha="$(git rev-parse -q --verify "refs/tags/$ref^{commit}")" || fail "Tag $ref does not exist."
+            elif [ "$ref" = dev ] || [ "$ref" = master ]; then
+              sha="$(git rev-parse --verify "refs/remotes/origin/$ref^{commit}")"
+            else
+              fail "source_ref must be a v* tag, dev or master (got: $ref)."
+            fi
+            git checkout --quiet --detach "$sha"
+          fi
+          label="$(printf '%s' "$ref" | tr -c 'A-Za-z0-9._-' '-')"
+          printf 'sha=%s\nref=%s\nlabel=%s\n' "$sha" "$ref" "$label" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - id: metadata
+        run: node scripts/resolve_ci_build_metadata.mjs --github-output "$GITHUB_OUTPUT"
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Prepare the locked store dependency profile
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/prepare_store_pubspec.mjs --check
+          cp pubspec.store.yaml pubspec.yaml
+          cp pubspec.store.lock pubspec.lock
+          flutter pub get --enforce-lockfile
+          node scripts/assert_store_lock.mjs pubspec.store.lock
+          cmp --silent pubspec.store.lock pubspec.lock || { echo 'Store lock changed during enforced resolution.' >&2; exit 1; }
+      - name: Materialize and verify store native inputs
+        run: |
+          node scripts/prepare_store_native.mjs --apply
+          node scripts/prepare_store_native.mjs --check
+      - name: Select and record the iOS toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          best="$(ls -d /Applications/Xcode_*.app | sed 's#.*/Xcode_##; s#\.app$##' | sort -V | awk -F. '$1 >= 26' | tail -n 1)"
+          [ -n "$best" ] || { echo '::error::No Xcode 26 or later is installed on this runner image.'; exit 1; }
+          sudo xcode-select -s "/Applications/Xcode_${best}.app"
+          {
+            echo '### iOS toolchain'
+            xcodebuild -version
+            echo "iphoneos SDK $(xcrun --sdk iphoneos --show-sdk-version)"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Prepare public store build configuration
+        env:
+          KUBUS_BACKEND_URL: ${{ vars.KUBUS_BACKEND_URL }}
+          KUBUS_GOOGLE_CLIENT_ID: ${{ vars.KUBUS_GOOGLE_CLIENT_ID }}
+          KUBUS_GOOGLE_WEB_CLIENT_ID: ${{ vars.KUBUS_GOOGLE_WEB_CLIENT_ID }}
+          KUBUS_GOOGLE_IOS_CLIENT_ID: ${{ vars.KUBUS_GOOGLE_IOS_CLIENT_ID }}
+          KUBUS_APP_VERSION: ${{ steps.metadata.outputs.version }}
+          KUBUS_BUILD_NUMBER: ${{ steps.metadata.outputs.build_number }}
+          KUBUS_BUILD_DATE: ${{ steps.metadata.outputs.build_date }}
+          KUBUS_ANALYTICS_APP_ENABLED: ${{ vars.KUBUS_ANALYTICS_APP_ENABLED }}
+          KUBUS_COMMUNITY_MULTI_MEDIA_ENABLED: ${{ vars.KUBUS_COMMUNITY_MULTI_MEDIA_ENABLED }}
+          KUBUS_COMMUNITY_VIDEO_AUTOPLAY_ENABLED: ${{ vars.KUBUS_COMMUNITY_VIDEO_AUTOPLAY_ENABLED }}
+          KUBUS_COMMUNITY_VIDEO_POSTERS_ENABLED: ${{ vars.KUBUS_COMMUNITY_VIDEO_POSTERS_ENABLED }}
+          KUBUS_SUPPORT_TICKETS_ENABLED: ${{ vars.KUBUS_SUPPORT_TICKETS_ENABLED }}
+        run: node scripts/prepare_public_build_config.mjs
+      - id: build
+        name: Build the iOS archive without code signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          build_args=(
+            --release
+            --no-codesign
+            "--build-name=${{ steps.metadata.outputs.version }}"
+            "--build-number=${{ steps.metadata.outputs.build_number }}"
+            --dart-define-from-file=.dart_tool/public-build-defines.json
+            --dart-define=KUBUS_WEB3_ENABLED=false
+          )
+          node scripts/assert_store_build_define.mjs "${build_args[@]}"
+          flutter build ipa "${build_args[@]}"
+      - id: package
+        name: Package and verify the unsigned IPA
+        if: ${{ always() && steps.build.outcome == 'success' }}
+        shell: bash
+        env:
+          EXPECTED_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID || 'com.art.kubus' }}
+          EXPECTED_VERSION: ${{ steps.metadata.outputs.version }}
+          EXPECTED_BUILD_NUMBER: ${{ steps.metadata.outputs.build_number }}
+          SOURCE_REF: ${{ steps.source.outputs.ref }}
+          SOURCE_LABEL: ${{ steps.source.outputs.label }}
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$2"; }
+          app='build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app'
+          [ -d "$app" ] || fail 'flutter build ipa --no-codesign produced no Runner.app'
+          [ "$(plist CFBundleIdentifier "$app/Info.plist")" = "$EXPECTED_BUNDLE_ID" ] || fail 'bundle identifier does not match'
+          [ "$(plist CFBundleShortVersionString "$app/Info.plist")" = "$EXPECTED_VERSION" ] || fail 'version does not match the source'
+          [ "$(plist CFBundleVersion "$app/Info.plist")" = "$EXPECTED_BUILD_NUMBER" ] || fail 'build number does not match the metadata'
+          [ ! -e "$app/embedded.mobileprovision" ] || fail 'an unsigned build must not embed a provisioning profile'
+          [ ! -d "$app/_CodeSignature" ] || fail 'an unsigned build must not carry a code signature'
+          executable="$(plist CFBundleExecutable "$app/Info.plist")"
+          [ -f "$app/$executable" ] || fail 'the main executable is missing'
+          lipo -archs "$app/$executable" | grep -qw arm64 || fail 'the main executable has no arm64 slice'
+          for framework in Flutter App; do
+            [ -d "$app/Frameworks/$framework.framework" ] || fail "Frameworks/$framework.framework is missing"
+            lipo -archs "$app/Frameworks/$framework.framework/$framework" | grep -qw arm64 || fail "$framework.framework has no arm64 slice"
+          done
+          [ -f "$app/Assets.car" ] || fail 'the compiled asset catalogue is missing'
+          [ -d "$app/Frameworks/App.framework/flutter_assets" ] || fail 'flutter_assets is missing'
+          if plutil -convert xml1 -o - "$app/Info.plist" | grep -F '$(' > /dev/null; then fail 'Info.plist still contains unresolved build variables'; fi
+          for key in NSCameraUsageDescription NSLocationWhenInUseUsageDescription NSFaceIDUsageDescription; do
+            plist "$key" "$app/Info.plist" > /dev/null || fail "$key is missing from Info.plist"
+          done
+          if codesign -d --entitlements - "$app" 2>/dev/null | grep -q '<key>'; then fail 'the unsigned app unexpectedly declares entitlements'; fi
+          staging="$RUNNER_TEMP/unsigned-ipa"
+          mkdir -p "$staging/Payload" release/ios-unsigned
+          cp -R "$app" "$staging/Payload/"
+          base="art.kubus-$SOURCE_LABEL-$SOURCE_SHA-store-unsigned"
+          (cd "$staging" && zip -qry "$GITHUB_WORKSPACE/release/ios-unsigned/$base.ipa" Payload)
+          ipa="release/ios-unsigned/$base.ipa"
+          unzip -tq "$ipa" > /dev/null || fail 'the IPA archive is corrupt'
+          [ "$(unzip -Z1 "$ipa" | cut -d/ -f1 | sort -u)" = Payload ] || fail 'the IPA must contain only Payload/'
+          shasum -a 256 "$ipa" > "$ipa.sha256"
+      - id: scan
+        name: Scan the IPA for forbidden Web3 artifacts
+        if: ${{ always() && steps.package.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          ipa="$(find release/ios-unsigned -maxdepth 1 -name '*.ipa' -print -quit)"
+          report="${ipa%.ipa}.scan-report.json"
+          node scripts/scan_store_artifact.mjs "$ipa" > "$report"
+      - name: Upload the unsigned IPA and evidence
+        if: ${{ always() && steps.package.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: store-ios-${{ steps.source.outputs.sha }}
+          path: release/ios-unsigned
+          if-no-files-found: error
+          retention-days: 14
+      - name: Fail after preserving scanner evidence
+        if: ${{ always() && steps.package.outcome == 'success' }}
+        env:
+          SCAN_OUTCOME: ${{ steps.scan.outcome }}
+        run: test "$SCAN_OUTCOME" = success

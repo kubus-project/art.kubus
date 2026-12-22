@@ -177,7 +177,6 @@ class ProfilePackageController extends ChangeNotifier {
   String? _followOutboxWatchedTargetId;
   AccountCacheScope? _followOutboxWatchedScope;
   bool _followOutboxSawQueuedTarget = false;
-  bool _followOutboxSawDrain = false;
   int _pendingFollowOutboxObservations = 0;
   bool _observingFollowOutbox = false;
   int _followCounterRevision = 0;
@@ -300,6 +299,7 @@ class ProfilePackageController extends ChangeNotifier {
       return;
     }
     unawaited(refreshFollowStateFromServer());
+    unawaited(_restoreQueuedFollow());
   }
 
   AchievementPreviewDataState get achievementPreviewDataState {
@@ -339,6 +339,7 @@ class ProfilePackageController extends ChangeNotifier {
           );
       if (cached != null && cached.isComplete) {
         applyCritical(cached);
+        unawaited(_restoreQueuedFollow());
         if (includeExtended) {
           unawaited(loadExtended(forceRefresh: false));
         }
@@ -375,6 +376,7 @@ class ProfilePackageController extends ChangeNotifier {
       if (!scope.isCurrent) {
         scheduleMicrotask(_refreshFollowStateForViewer);
       }
+      unawaited(_restoreQueuedFollow());
       if (includeExtended) {
         unawaited(loadExtended(forceRefresh: forceRefresh));
       }
@@ -429,9 +431,8 @@ class ProfilePackageController extends ChangeNotifier {
       return false;
     }
 
-    final preserveFollowState =
-        followRevision != _followStateRevision ||
-            _pendingFollowMutation != null;
+    final preserveFollowState = followRevision != _followStateRevision ||
+        _pendingFollowMutation != null;
     applyCritical(critical);
     if (preserveFollowState && current != null) {
       patchUser((latest) => latest.copyWith(
@@ -1067,7 +1068,6 @@ class ProfilePackageController extends ChangeNotifier {
     _followOutboxWatchedTargetId = actionTargetId;
     _followOutboxWatchedScope = scope;
     _followOutboxSawQueuedTarget = false;
-    _followOutboxSawDrain = false;
     bool isCurrent() =>
         !_disposed &&
         scope.isCurrent &&
@@ -1120,9 +1120,9 @@ class ProfilePackageController extends ChangeNotifier {
     if (!isCurrent()) return null;
     if (mutation.pending) {
       try {
-        if (await _followOutbox.hasQueuedFollowForTarget(actionTargetId)) {
-          _followOutboxSawQueuedTarget = true;
-        }
+        final queued = await hasQueuedFollow(actionTargetId);
+        if (!isCurrent()) return null;
+        if (queued) _followOutboxSawQueuedTarget = true;
       } catch (error) {
         if (kDebugMode) {
           debugPrint('ProfilePackageController.followOutboxChanged: $error');
@@ -1142,10 +1142,11 @@ class ProfilePackageController extends ChangeNotifier {
       _pendingFollowScope = scope;
       _pendingFollowCountRevision = followCounterRevision;
       _notifyListenersSafe();
-      if (_followOutboxSawDrain) {
-        _followOutboxSawDrain = false;
-        scheduleMicrotask(() => unawaited(_reconcilePendingFollow()));
-      }
+      // The queue may have drained before the first status read, before this
+      // pending state was installed. Re-read it now that reconciliation has a
+      // pending record to update. A still-queued or unreadable queue remains
+      // pending; only a readable empty queue proceeds to server status.
+      scheduleMicrotask(() => unawaited(_reconcilePendingFollow()));
     }
     return mutation;
   }
@@ -1207,7 +1208,7 @@ class ProfilePackageController extends ChangeNotifier {
                 targetId != _followOutboxWatchedTargetId)) {
           return;
         }
-        final queued = await _followOutbox.hasQueuedFollowForTarget(targetId);
+        final queued = await hasQueuedFollow(targetId);
         if (_disposed ||
             !scope.isCurrent ||
             (targetId != _pendingFollowTargetId &&
@@ -1216,13 +1217,10 @@ class ProfilePackageController extends ChangeNotifier {
         }
         if (queued) {
           _followOutboxSawQueuedTarget = true;
-          _followOutboxSawDrain = false;
         } else if (_followOutboxSawQueuedTarget) {
           _followOutboxSawQueuedTarget = false;
-          _followOutboxSawDrain = true;
           if (_pendingFollowMutation != null &&
               targetId == _pendingFollowTargetId) {
-            _followOutboxSawDrain = false;
             unawaited(_reconcilePendingFollow());
           }
         }
@@ -1244,6 +1242,46 @@ class ProfilePackageController extends ChangeNotifier {
     }
   }
 
+  /// A follow left waiting by an earlier visit is still waiting when the
+  /// profile opens again: show it as pending instead of offering a second one.
+  Future<void> _restoreQueuedFollow() async {
+    final target = user;
+    if (_disposed || target == null || _pendingFollowMutation != null) return;
+    final scope = AccountCacheScope.capture();
+    final identity = _followIdentity(target);
+    final targetId = _followActionTarget(target);
+    final bool queued;
+    try {
+      queued = await hasQueuedFollow(targetId);
+    } catch (_) {
+      return;
+    }
+    if (!queued ||
+        _disposed ||
+        !scope.isCurrent ||
+        _pendingFollowMutation != null ||
+        _activeFollowOperations.values
+            .any((operation) => operation.scope.isCurrent) ||
+        _followIdentity(user) != identity) {
+      return;
+    }
+    final isFollowing = user?.isFollowing ?? false;
+    _pendingFollowMutation = UserFollowMutationResult(
+      isFollowing: isFollowing,
+      targetWallet: targetId,
+      pending: true,
+      requestedIsFollowing: !isFollowing,
+    );
+    _pendingFollowTargetId = targetId;
+    _pendingFollowIdentity = identity;
+    _pendingFollowScope = scope;
+    _pendingFollowCountRevision = _followCounterRevision;
+    _followOutboxSawQueuedTarget = true;
+    _notifyListenersSafe();
+    // The queue may have been sent between the read and this line.
+    _handleFollowOutboxChanged();
+  }
+
   Future<bool?> _reconcilePendingFollow() async {
     if (_disposed) return null;
     if (_pendingFollowReconcileInFlight) {
@@ -1260,15 +1298,29 @@ class ProfilePackageController extends ChangeNotifier {
         scope == null) {
       return null;
     }
-    if (!scope.isCurrent ||
-        _pendingFollowIdentity != _followIdentity(target)) {
+    if (!scope.isCurrent || _pendingFollowIdentity != _followIdentity(target)) {
       _clearPendingFollow();
       return null;
     }
 
     _pendingFollowReconcileInFlight = true;
     try {
-      if (await _followOutbox.hasQueuedFollowForTarget(targetId)) {
+      final bool queued;
+      try {
+        queued = await hasQueuedFollow(targetId);
+      } catch (error) {
+        if (kDebugMode) {
+          debugPrint('ProfilePackageController.followOutboxChanged: $error');
+        }
+        return null;
+      }
+      if (_disposed ||
+          !scope.isCurrent ||
+          _pendingFollowMutation != pending ||
+          _pendingFollowIdentity != _followIdentity(user)) {
+        return null;
+      }
+      if (queued) {
         _followOutboxSawQueuedTarget = true;
         return null;
       }
@@ -1279,6 +1331,8 @@ class ProfilePackageController extends ChangeNotifier {
           _pendingFollowIdentity != _followIdentity(user)) {
         return null;
       }
+      // An unknown status is not success. It stays waiting, and an explicit
+      // refresh reads it again.
       if (confirmed == null) return null;
       final shouldAdjustFollowerCount =
           _pendingFollowCountRevision == _followCounterRevision;
@@ -1302,8 +1356,7 @@ class ProfilePackageController extends ChangeNotifier {
       return confirmed;
     } finally {
       _pendingFollowReconcileInFlight = false;
-      final retryRequested =
-          _pendingFollowReconcileRequested &&
+      final retryRequested = _pendingFollowReconcileRequested &&
           !_disposed &&
           _pendingFollowMutation != null;
       _pendingFollowReconcileRequested = false;
@@ -1329,7 +1382,6 @@ class ProfilePackageController extends ChangeNotifier {
     _followOutboxWatchedTargetId = null;
     _followOutboxWatchedScope = null;
     _followOutboxSawQueuedTarget = false;
-    _followOutboxSawDrain = false;
     _pendingFollowOutboxObservations = 0;
   }
 
@@ -1439,6 +1491,68 @@ class ProfilePackageController extends ChangeNotifier {
 
   static Future<bool?> fetchAccountFollowState(String accountUserId) =>
       UserService.fetchAuthoritativeFollowStateByUserId(accountUserId);
+
+  /// Whether the signed-in viewer still has a follow or unfollow of [targetId]
+  /// waiting to be sent. The session decides whose queue is read: a signer
+  /// kept from an earlier account must not lend its queue to this viewer, and
+  /// a locked signer is no proof that the action was sent.
+  static Future<bool> hasQueuedFollow(String targetId) {
+    final api = BackendApiService();
+    return PublicActionOutboxService().hasQueuedFollowForTarget(
+      targetId,
+      authenticatedWallet:
+          api.authAccountKey.isEmpty ? null : api.authWalletAddress,
+    );
+  }
+
+  /// Follow a linked account's queue without creating a partial user profile.
+  /// The first read also covers a replay completed before the listener attached.
+  static VoidCallback watchAccountFollowQueue({
+    required String accountUserId,
+    required AccountCacheScope scope,
+    required ValueChanged<bool> onChange,
+  }) {
+    final api = BackendApiService();
+    final wallet = api.authWalletAddress.trim();
+    if (wallet.isEmpty || !scope.isCurrent || api.hasPendingAccountSwitch) {
+      return () {};
+    }
+
+    final outbox = PublicActionOutboxService();
+    var revision = 0;
+    bool? previous;
+
+    Future<void> read() async {
+      final request = ++revision;
+      final bool queued;
+      try {
+        queued = await outbox.hasQueuedFollowForTarget(
+          accountUserId,
+          authenticatedWallet: wallet,
+        );
+      } catch (_) {
+        // An unreadable queue is no evidence that a pending action drained.
+        return;
+      }
+      if (request != revision ||
+          !scope.isCurrent ||
+          api.hasPendingAccountSwitch ||
+          wallet != api.authWalletAddress.trim() ||
+          previous == queued) {
+        return;
+      }
+      previous = queued;
+      onChange(queued);
+    }
+
+    void changed() => unawaited(read());
+    outbox.addListener(changed);
+    changed();
+    return () {
+      revision++;
+      outbox.removeListener(changed);
+    };
+  }
 
   static Future<bool?> fetchWalletFollowState(String walletAddress) =>
       UserService.fetchAuthoritativeFollowState(walletAddress);

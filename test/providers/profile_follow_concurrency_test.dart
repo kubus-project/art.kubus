@@ -107,8 +107,7 @@ void main() {
     }));
     final controller = ProfilePackageController(
       walletAddress: wallet,
-      followMutation: (target, shouldFollow) async =>
-          UserFollowMutationResult(
+      followMutation: (target, shouldFollow) async => UserFollowMutationResult(
         isFollowing: !shouldFollow,
         targetWallet: target.id,
         pending: true,
@@ -141,15 +140,20 @@ void main() {
     expect(controller.user?.isFollowing, isTrue);
     expect(controller.user?.followersCount, 13);
     expect(
-      ProfilePackageService.getCachedCriticalPackage(wallet)?.user.followersCount,
+      ProfilePackageService.getCachedCriticalPackage(wallet)
+          ?.user
+          .followersCount,
       13,
-      reason: 'the reconciled follower count must be persisted in profile cache',
+      reason:
+          'the reconciled follower count must be persisted in profile cache',
     );
 
     await controller.refreshFollowStateFromServer();
     expect(controller.user?.followersCount, 13);
     expect(
-      ProfilePackageService.getCachedCriticalPackage(wallet)?.user.followersCount,
+      ProfilePackageService.getCachedCriticalPackage(wallet)
+          ?.user
+          .followersCount,
       13,
       reason: 're-reading the same confirmed state must not count twice',
     );

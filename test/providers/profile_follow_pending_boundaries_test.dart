@@ -159,8 +159,7 @@ void main() {
     var statusReads = 0;
     final controller = ProfilePackageController(
       walletAddress: wallet,
-      followMutation: (target, shouldFollow) async =>
-          _pendingFollow(target.id),
+      followMutation: (target, shouldFollow) async => _pendingFollow(target.id),
       followStateResolver: (_) {
         statusReads += 1;
         if (!statusReadStarted.isCompleted) statusReadStarted.complete();
@@ -195,6 +194,127 @@ void main() {
 
     controller.dispose();
   });
+
+  ProfilePackageController reopened(FollowStateReads reads) =>
+      ProfilePackageController(
+        walletAddress: wallet,
+        initialCriticalPackageFuture: Future.value(
+          PublicEntityFound<ProfileCriticalPackage>(_critical(wallet: wallet)),
+        ),
+        followMutation: (target, _) async =>
+            throw StateError('a waiting follow must not be sent twice'),
+        followStateResolver: (_) async {
+          reads.count += 1;
+          return true;
+        },
+      );
+
+  test('a profile opened again shows the follow that still waits', () async {
+    await _queueFollow(actorWallet: actorWallet, targetId: wallet);
+    final reads = FollowStateReads();
+    final controller = reopened(reads);
+    await controller.load(includeExtended: false);
+    await pumpEventQueue();
+
+    expect(controller.isFollowPending, isTrue);
+    expect((await controller.toggleFollow())?.pending, isTrue);
+    expect(reads.count, 0);
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('public_action_outbox_v1_$actorWallet');
+    PublicActionOutboxService().notifyListeners();
+    await pumpEventQueue();
+
+    expect(reads.count, 1);
+    expect(controller.isFollowPending, isFalse);
+    expect(controller.user?.isFollowing, isTrue);
+    controller.dispose();
+  });
+
+  test('a profile opened again without a waiting follow stays open', () async {
+    await _queueFollow(actorWallet: actorWallet, targetId: 'someone-else');
+    final controller = reopened(FollowStateReads());
+    await controller.load(includeExtended: false);
+    await pumpEventQueue();
+
+    expect(controller.isFollowPending, isFalse);
+    controller.dispose();
+  });
+
+  test('a waiting follow is not shown to an account that arrives meanwhile',
+      () async {
+    AccountIdentity.setAccountKey('reopen-viewer-a');
+    await _queueFollow(actorWallet: actorWallet, targetId: wallet);
+    final controller = reopened(FollowStateReads());
+    await controller.load(includeExtended: false);
+    AccountIdentity.setAccountKey('reopen-viewer-b');
+    bindFollowQueueSigner('fake_next_account_signer');
+    await pumpEventQueue();
+
+    expect(controller.isFollowPending, isFalse);
+    controller.dispose();
+  });
+
+  // The queue is read asynchronously. Whatever moment the account changes in,
+  // the answer of the previous account must not look like a drained follow of
+  // the next one, whose own pending follow is then settled by any unrelated
+  // change of the queue.
+  for (final phase in <String>['press', 'refresh']) {
+    test('a queue read during $phase does not reach the next account',
+        () async {
+      for (var turns = 0; turns < 40; turns += 1) {
+        AccountIdentity.setAccountKey('queue-read-viewer-a-$turns');
+        // Each account has its own follow waiting in its own queue.
+        await _queueFollow(
+          actorWallet: 'fake_next_account_signer',
+          targetId: wallet,
+        );
+        await _queueFollow(actorWallet: actorWallet, targetId: wallet);
+        var statusReads = 0;
+        final controller = ProfilePackageController(
+          walletAddress: wallet,
+          followMutation: (target, _) async => _pendingFollow(target.id),
+          followStateResolver: (_) async {
+            statusReads += 1;
+            return true;
+          },
+        )..applyCritical(_critical(wallet: wallet));
+
+        final press = controller.toggleFollow();
+        if (phase == 'refresh') {
+          await press;
+          unawaited(controller.reconcileFollowState());
+        } else {
+          unawaited(press);
+        }
+        final next = Completer<UserFollowMutationResult?>();
+        void after(int remaining) {
+          if (remaining > 0) {
+            scheduleMicrotask(() => after(remaining - 1));
+            return;
+          }
+          AccountIdentity.setAccountKey('queue-read-viewer-b-$turns');
+          bindFollowQueueSigner('fake_next_account_signer');
+          next.complete(controller.toggleFollow());
+        }
+
+        after(turns);
+        await pumpEventQueue();
+        expect((await next.future)?.pending, isTrue);
+
+        PublicActionOutboxService().notifyListeners();
+        await pumpEventQueue();
+
+        expect(statusReads, 0, reason: 'account changed after $turns turns');
+        expect(controller.isFollowPending, isTrue);
+        controller.dispose();
+      }
+    });
+  }
+}
+
+class FollowStateReads {
+  int count = 0;
 }
 
 UserFollowMutationResult _pendingFollow(String targetId) =>

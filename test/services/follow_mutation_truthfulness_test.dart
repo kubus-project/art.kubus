@@ -17,8 +17,15 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../support/account_session_fixture.dart';
+
 const _actor = 'WalletTest111111111111111111111111111111';
 const _target = 'WalletTarget11111111111111111111111111111';
+
+/// The verified synthetic owner of [_actor]: an offline action is only signed
+/// for a session that names its account and wallet.
+final _verifiedSession =
+    AccountSessionFixture.jwt(accountId: 'follow-actor', wallet: _actor);
 
 class _FakeWalletService extends SolanaWalletService {
   @override
@@ -66,7 +73,7 @@ void main() {
     );
     await outbox.initialize();
     api.setPreferredWalletAddress(null);
-    api.setAuthTokenForTesting(null);
+    api.refreshAuthSessionForTesting(_verifiedSession);
     BackendApiService.disableHttpFailureDiagnosticsForTesting = true;
     UserService.setUsersInCacheAuthoritative([_targetProfile()]);
   });
@@ -117,7 +124,7 @@ void main() {
     'profile caller keeps a queued follow pending when status is still old',
     () async {
       var statusReads = 0;
-      api.setAuthTokenForTesting('tokenA');
+      api.refreshAuthSessionForTesting(_verifiedSession);
       api.setHttpClient(
         MockClient((request) async {
           if (request.method == 'POST' &&
@@ -165,7 +172,7 @@ void main() {
     () async {
       const accountId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
       var statusReads = 0;
-      api.setAuthTokenForTesting('tokenA');
+      api.refreshAuthSessionForTesting(_verifiedSession);
       api.setHttpClient(
         MockClient((request) async {
           if (request.method == 'POST' &&

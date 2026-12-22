@@ -11,7 +11,6 @@ import '../../providers/config_provider.dart';
 import '../../providers/account_verification_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../providers/stats_provider.dart';
-import '../../providers/web3provider.dart';
 import '../../utils/wallet_utils.dart';
 import '../../widgets/kubus_snackbar.dart';
 import '../../screens/settings_screen.dart';
@@ -195,10 +194,9 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
     final configProvider = context.watch<ConfigProvider>();
     final filtersProvider = context.watch<AnalyticsFiltersProvider>();
     final profileProvider = context.watch<ProfileProvider>();
-    final web3Provider = context.watch<Web3Provider>();
     final verification = context.watch<AccountVerificationProvider>();
 
-    final viewerWallet = _resolveViewerWallet(profileProvider, web3Provider);
+    final viewerWallet = _resolveViewerWallet(profileProvider);
     final subjectId = _resolveSubjectId(preset, viewerWallet);
     final currentProfile = profileProvider.currentUser;
     final isOwner = WalletUtils.equals(viewerWallet, subjectId);
@@ -600,7 +598,6 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
 
   String _resolveViewerWallet(
     ProfileProvider profileProvider,
-    Web3Provider web3Provider,
   ) {
     // "Me" is the signed-in account; a stored wallet with no session is not.
     return WalletUtils.canonical(profileProvider.currentUser?.walletAddress);

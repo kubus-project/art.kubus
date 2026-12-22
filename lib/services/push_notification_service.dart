@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/app_localizations_en.dart';
 import '../l10n/app_localizations_sl.dart';
+import '../features/web3/web3_entry_gate.dart';
 import '../models/art_marker.dart';
 import '../utils/reward_semantics.dart';
 import 'account_cache_store.dart';
@@ -44,6 +45,22 @@ class PushNotificationService {
     NotificationDetails? notificationDetails,
     String? payload,
   }) async {
+    if (payload != null) {
+      try {
+        final decoded = jsonDecode(payload);
+        if (decoded is Map) {
+          final data = decoded.map(
+            (key, dynamic value) => MapEntry(key.toString(), value),
+          );
+          final type = data['type']?.toString() ?? '';
+          if (!Web3EntryGate.canHandleNotificationType(type, payload: data)) {
+            return;
+          }
+        }
+      } catch (_) {
+        // Keep existing behavior for non-JSON local payloads.
+      }
+    }
     if (!await isDeviceNotificationEnabled()) return;
     await _flutterLocalNotificationsPlugin.show(
       id: id,
@@ -276,7 +293,13 @@ class PushNotificationService {
     if (payload != null) {
       try {
         final data = jsonDecode(payload) as Map<String, dynamic>;
-        final type = data['type'] as String?;
+        final type = Web3EntryGate.enabled
+            ? data['type'] as String?
+            : data['type']?.toString();
+        if (!Web3EntryGate.canHandleNotificationType(type ?? '',
+            payload: data)) {
+          return;
+        }
         _dispatchNotificationTap(payload);
 
         if (type != null) {
@@ -321,6 +344,22 @@ class PushNotificationService {
   }
 
   void _dispatchNotificationTap(String payload) {
+    try {
+      final decoded = jsonDecode(payload);
+      if (decoded is Map) {
+        final data = decoded.map(
+          (key, dynamic value) => MapEntry(key.toString(), value),
+        );
+        if (!Web3EntryGate.canHandleNotificationType(
+          data['type']?.toString() ?? '',
+          payload: data,
+        )) {
+          return;
+        }
+      }
+    } catch (_) {
+      // Preserve the existing tap delivery contract for non-JSON payloads.
+    }
     for (final listener in List<Function(String)>.from(
       _notificationTapListeners,
     )) {
@@ -637,6 +676,7 @@ class PushNotificationService {
     required String? reasonCode,
     String? currency,
   }) async {
+    if (!Web3EntryGate.canHandleNotificationType('reward')) return;
     if (!_permissionGranted) return;
     final l10n = _l10n;
     final hasKub8Unit = isExplicitKub8Currency(currency);
@@ -727,6 +767,7 @@ class PushNotificationService {
     // True when this device made the alert and no row in Updates matches it.
     bool localOnly = false,
   }) async {
+    if (!Web3EntryGate.canHandleNotificationType('nft_minting')) return;
     if (!_permissionGranted) return;
     final l10n = _l10n;
     final safeTitle = _notificationArtworkTitle(l10n, artworkTitle);
@@ -809,6 +850,7 @@ class PushNotificationService {
     // True when this device made the alert and no row in Updates matches it.
     bool localOnly = false,
   }) async {
+    if (!Web3EntryGate.canHandleNotificationType('trading')) return;
     final l10n = _l10n;
     final safeArtworkTitle = _notificationArtworkTitle(l10n, artworkTitle);
     final copy = tradingNotificationCopy(
@@ -900,17 +942,19 @@ class PushNotificationService {
     String? badgeIcon,
   }) async {
     if (!_permissionGranted) return;
+    if (!Web3EntryGate.canShowAchievement(achievementId)) return;
+    final visibleRewardTokens = Web3EntryGate.enabled ? rewardTokens : null;
     final copy = achievementCopy(
       _l10n,
       achievementId: achievementId,
-      rewardTokens: rewardTokens,
+      rewardTokens: visibleRewardTokens,
     );
     if (kIsWeb) {
       try {
         final mapData = {
           'type': 'achievement',
           'achievementId': achievementId,
-          if (rewardTokens != null) 'rewardTokens': rewardTokens,
+          if (visibleRewardTokens != null) 'rewardTokens': visibleRewardTokens,
           'actionUrl': 'app://achievement/$achievementId',
         };
         await webshow.showNotification(copy.title, copy.body, mapData);
@@ -1873,6 +1917,12 @@ class PushNotificationService {
     required String message,
     String? actionUrl,
   }) async {
+    if (!Web3EntryGate.canHandleNotificationType(
+      'system',
+      payload: <String, dynamic>{if (actionUrl != null) 'actionUrl': actionUrl},
+    )) {
+      return;
+    }
     if (!_permissionGranted) return;
     if (kIsWeb) {
       try {
@@ -1935,6 +1985,7 @@ class PushNotificationService {
     double? currentBid,
     String? bidderName,
   }) async {
+    if (!Web3EntryGate.canHandleNotificationType('auction')) return;
     final cacheAccount = AccountCacheStore.owner;
     final cacheGeneration = AccountCacheStore.generation;
     if (!_permissionGranted) return;
@@ -2393,6 +2444,7 @@ class PushNotificationService {
     double? rewardAmount,
     String? poolName,
   }) async {
+    if (!Web3EntryGate.canHandleNotificationType('staking')) return;
     final cacheAccount = AccountCacheStore.owner;
     final cacheGeneration = AccountCacheStore.generation;
     if (!_permissionGranted) return;
@@ -2498,6 +2550,9 @@ class PushNotificationService {
     String type,
     Map<String, dynamic> payload,
   ) async {
+    if (!Web3EntryGate.canHandleNotificationType(type, payload: payload)) {
+      return;
+    }
     if (account.isEmpty) {
       return;
     }
@@ -2538,6 +2593,10 @@ class PushNotificationService {
     return raw
         .whereType<Map>()
         .map((item) => Map<String, dynamic>.from(item))
+        .where((item) => Web3EntryGate.canHandleNotificationType(
+              item['type']?.toString() ?? '',
+              payload: item,
+            ))
         .where((item) {
       final timestamp = DateTime.tryParse(item['timestamp']?.toString() ?? '');
       return timestamp != null &&

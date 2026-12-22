@@ -201,6 +201,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
       {}; // Track which messages have been animated
   Timer? _readQueueTimer;
   final List<String> _readQueue = [];
+  // The account whose visible messages filled [_readQueue].
+  AccountCacheScope _readQueueScope = AccountCacheScope.capture();
   final int _readQueueDelayMs = 150; // milliseconds between queued read sends
   String? _conversationAvatar;
   String? _conversationTitleOverride;
@@ -546,6 +548,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
       } catch (e) {
         debugPrint('ConversationScreen._load: openConversation failed: $e');
       }
+      if (!mounted || !cacheScope.isCurrent) return;
 
       try {
         final mems = await _chatProvider.fetchMembers(widget.conversation.id);
@@ -2495,6 +2498,12 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   void _checkVisibleMessages() {
     if (!mounted) return;
+    // Before anything is compared with the pending marks: those of an earlier
+    // account must not hide a message this account sees for the first time.
+    if (!_readQueueScope.isCurrent) {
+      _dropReadQueue();
+      _readQueueScope = AccountCacheScope.capture();
+    }
     final profile = Provider.of<ProfileProvider>(context, listen: false);
     final myWallet = profile.currentUser?.walletAddress ?? '';
     final accountId = profile.currentUser?.accountId ?? '';
@@ -2535,11 +2544,24 @@ class _ConversationScreenState extends State<ConversationScreen> {
     }
   }
 
+  /// Forgets waiting read marks: they belong to the account that saw the
+  /// messages and are never sent with the next account's credential.
+  void _dropReadQueue() {
+    _readQueueTimer?.cancel();
+    _readQueueTimer = null;
+    _readQueue.clear();
+    _pendingReadMarks.clear();
+  }
+
   void _queueMarkMessageRead(String messageId) {
     if (_readQueue.contains(messageId)) return;
     _readQueue.add(messageId);
     _readQueueTimer ??=
         Timer.periodic(Duration(milliseconds: _readQueueDelayMs), (_) async {
+      if (!mounted || !_readQueueScope.isCurrent) {
+        _dropReadQueue();
+        return;
+      }
       if (_readQueue.isEmpty) {
         _readQueueTimer?.cancel();
         _readQueueTimer = null;

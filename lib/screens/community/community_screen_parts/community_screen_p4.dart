@@ -412,9 +412,8 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
       final walletProvider = ctx.read<WalletProvider?>();
       final prefs = await SharedPreferences.getInstance();
       if (!mounted || !fence.isCurrent) return false;
-      final walletAddress = prefs.getString('wallet') ??
-          prefs.getString('wallet_address') ??
-          prefs.getString('walletAddress');
+      final walletAddress = StoredWalletAddress.read(
+          prefs, const <String>['wallet', 'wallet_address', 'walletAddress']);
       if (walletAddress == null || walletAddress.isEmpty) {
         if (!mounted) return false;
         final l10n = AppLocalizations.of(context)!;

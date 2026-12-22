@@ -346,7 +346,8 @@ void main() {
           main.indexOf('if (ShellRoutes.shouldWrapInitialUri(uri))');
       final scheduled = main.indexOf(
           'ShellRoutes.scheduleColdNotificationRoute( uri, _dispatchColdNotificationRoute)');
-      final initializer = main.indexOf('AppInitializer(preferredShellRoute');
+      final initializer = main.indexOf(
+          'AppInitializer(preferredShellRoute: uri.path, initialUri: uri)');
       expect(wrapped, greaterThan(0));
       expect(scheduled, greaterThan(wrapped));
       expect(initializer, greaterThan(scheduled));

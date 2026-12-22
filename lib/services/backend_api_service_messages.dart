@@ -132,6 +132,7 @@ Future<Map<String, dynamic>> _backendApiUploadMessageAttachmentImpl(
   UploadCompressionPolicy? compressionPolicy,
   void Function(UploadCompressionProgress progress)? onCompressionProgress,
 }) async {
+  final writerToken = service._authToken;
   try {
     final uri =
         Uri.parse('${service.baseUrl}/api/messages/$conversationId/messages');
@@ -182,8 +183,11 @@ Future<Map<String, dynamic>> _backendApiUploadMessageAttachmentImpl(
       return request;
     }
 
-    final response =
-        await service._sendMultipart(buildRequest, includeAuth: true);
+    final response = await service._sendMultipart(
+      buildRequest,
+      includeAuth: true,
+      writerToken: writerToken,
+    );
     if (response.statusCode == 200 || response.statusCode == 201) {
       return jsonDecode(response.body) as Map<String, dynamic>;
     }
@@ -254,6 +258,7 @@ Future<Map<String, dynamic>> _backendApiUploadConversationAvatarImpl(
   UploadCompressionPolicy? compressionPolicy,
   void Function(UploadCompressionProgress progress)? onCompressionProgress,
 }) async {
+  final writerToken = service._authToken;
   try {
     var uri =
         Uri.parse('${service.baseUrl}/api/messages/$conversationId/avatar');
@@ -295,8 +300,11 @@ Future<Map<String, dynamic>> _backendApiUploadConversationAvatarImpl(
       return request;
     }
 
-    var response =
-        await service._sendMultipart(buildPrimary, includeAuth: true);
+    var response = await service._sendMultipart(
+      buildPrimary,
+      includeAuth: true,
+      writerToken: writerToken,
+    );
     if (response.statusCode == 200 || response.statusCode == 201) {
       return jsonDecode(response.body) as Map<String, dynamic>;
     }
@@ -317,7 +325,11 @@ Future<Map<String, dynamic>> _backendApiUploadConversationAvatarImpl(
       return request;
     }
 
-    response = await service._sendMultipart(buildFallback, includeAuth: true);
+    response = await service._sendMultipart(
+      buildFallback,
+      includeAuth: true,
+      writerToken: writerToken,
+    );
     if (response.statusCode == 200 || response.statusCode == 201) {
       return jsonDecode(response.body) as Map<String, dynamic>;
     }

@@ -28,7 +28,8 @@ void main() {
     AccountIdentity.resetForTesting();
     ProfilePackageService.clearMemoryCacheForTesting();
     await UserService.clearCache();
-    BackendApiService().setAuthTokenForTesting('synthetic-profile-follow-session');
+    BackendApiService()
+        .setAuthTokenForTesting('synthetic-profile-follow-session');
   });
 
   tearDown(() async {
@@ -56,8 +57,7 @@ void main() {
 
     final controller = ProfilePackageController(
       walletAddress: wallet,
-      followMutation: (target, shouldFollow) async =>
-          UserFollowMutationResult(
+      followMutation: (target, shouldFollow) async => UserFollowMutationResult(
         isFollowing: shouldFollow,
         targetWallet: target.id,
         followersCount: 42,
@@ -109,8 +109,7 @@ void main() {
     final controller = ProfilePackageController(
       walletAddress: wallet,
       initialCriticalPackage: _critical(wallet: wallet),
-      followMutation: (target, shouldFollow) async =>
-          UserFollowMutationResult(
+      followMutation: (target, shouldFollow) async => UserFollowMutationResult(
         isFollowing: shouldFollow,
         targetWallet: target.id,
         followersCount: 42,
@@ -289,8 +288,7 @@ void main() {
     var statusReads = 0;
     final controller = ProfilePackageController(
       walletAddress: wallet,
-      followMutation: (target, shouldFollow) async =>
-          UserFollowMutationResult(
+      followMutation: (target, shouldFollow) async => UserFollowMutationResult(
         isFollowing: !shouldFollow,
         targetWallet: target.id,
         pending: true,
@@ -407,8 +405,7 @@ Future<http.Response> _profilePackageResponse(
   }
   if (path.contains('/api/achievements/users/')) {
     await followStatusReadCompleted?.future;
-    if (achievementReadStarted != null &&
-        !achievementReadStarted.isCompleted) {
+    if (achievementReadStarted != null && !achievementReadStarted.isCompleted) {
       achievementReadStarted.complete();
     }
     await releaseAchievementRead?.future;

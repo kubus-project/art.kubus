@@ -1,7 +1,17 @@
+import 'package:art_kubus/config/api_keys.dart';
 import 'package:art_kubus/services/browser_solana_wallet_service.dart';
+import 'package:art_kubus/services/external_wallet_modal_connector.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('full profile keeps the external wallet callback URI', () {
+    expect(
+        ApiKeys.solanaDevnetChainId, 'solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1');
+    expect(kExternalWalletCallbackScheme, 'artkubus');
+    expect(kExternalWalletCallbackHost, 'walletconnect');
+    expect(kExternalWalletCallbackUri, 'artkubus://walletconnect');
+  });
+
   const phantom = BrowserSolanaWalletDefinition(
     id: 'phantom',
     name: 'Phantom',

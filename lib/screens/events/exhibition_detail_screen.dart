@@ -955,7 +955,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
             ? l10n.exhibitionDetailAttendanceAlreadyCheckedInToast
             : l10n.exhibitionDetailAttendanceConfirmedToast,
       ];
-      if (awarded != null && awarded > 0) {
+      if (AppConfig.web3Enabled && awarded != null && awarded > 0) {
         parts.add(
           l10n.exhibitionDetailAttendanceRewardPending(
             awarded.toStringAsFixed(awarded % 1 == 0 ? 0 : 1),
@@ -1598,7 +1598,7 @@ class _ExhibitionDetails extends StatelessWidget {
           code: poap!.poap.code,
           iconUrl: poap!.poap.iconUrl,
           rarityLabel: poap!.poap.rarity,
-          rewardLabel: poap!.poap.rewardKub8 > 0
+          rewardLabel: AppConfig.web3Enabled && poap!.poap.rewardKub8 > 0
               ? '+${poap!.poap.rewardKub8} KUB8'
               : null,
           stateLabel: poap!.claimed

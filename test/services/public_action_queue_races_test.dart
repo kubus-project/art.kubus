@@ -86,9 +86,8 @@ void main() {
         final results = requestActionIds.map((clientActionId) {
           return <String, dynamic>{
             'clientActionId': clientActionId,
-            'status': clientActionId == firstActionId
-                ? 'applied'
-                : 'retryable_error',
+            'status':
+                clientActionId == firstActionId ? 'applied' : 'retryable_error',
           };
         }).toList(growable: false);
         return http.Response(

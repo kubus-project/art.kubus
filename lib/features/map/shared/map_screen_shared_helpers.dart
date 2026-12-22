@@ -1080,6 +1080,7 @@ class KubusMarkerOverlayHelpers {
       artwork: artwork,
       event: event,
       exhibition: exhibition,
+      locale: l10n.localeName,
     );
 
     final model = artwork?.model3DURL ??

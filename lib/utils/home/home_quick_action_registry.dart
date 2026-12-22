@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../features/web3/web3_entry_gate.dart';
 import '../../screens/activity/advanced_analytics_screen.dart';
 import '../../screens/activity/advanced_stats_screen.dart';
 import '../../screens/community/profile_screen.dart';
@@ -12,6 +13,7 @@ import '../../screens/web3/dao/governance_hub.dart';
 import '../../screens/web3/institution/institution_hub.dart';
 import '../../screens/web3/marketplace/marketplace.dart';
 import '../../screens/web3/wallet/wallet_home.dart';
+import '../../screens/node/kubus_node_screen.dart';
 import '../../providers/navigation_provider.dart';
 import '../kubus_labs_feature.dart';
 import 'home_quick_action_models.dart';
@@ -109,6 +111,34 @@ class HomeQuickActionRegistry {
         desktopShellRoute: '/wallet',
       ),
     ),
+    'events': HomeQuickActionDefinition(
+      key: 'events',
+      labelKey: NavigationScreenLabelKey.events,
+      icon: Icons.event,
+      mobileTarget: HomeQuickActionTarget(
+        type: HomeQuickActionTargetType.homeSection,
+        initialSection: HomeSectionFocusTarget.programme,
+      ),
+      desktopTarget: const HomeQuickActionTarget(
+        type: HomeQuickActionTargetType.homeSection,
+        initialSection: HomeSectionFocusTarget.programme,
+      ),
+    ),
+    if (!Web3EntryGate.enabled)
+      'kubus_node': HomeQuickActionDefinition(
+        key: 'kubus_node',
+        labelKey: NavigationScreenLabelKey.kubusNode,
+        icon: Icons.dns,
+        labsFeature: KubusLabsFeature.node,
+        mobileTarget: HomeQuickActionTarget(
+          type: HomeQuickActionTargetType.pushScreen,
+          screenBuilder: _buildKubusNode,
+        ),
+        desktopTarget: HomeQuickActionTarget(
+          type: HomeQuickActionTargetType.desktopShellRoute,
+          desktopShellRoute: KubusLabsFeature.node.route,
+        ),
+      ),
     'analytics': HomeQuickActionDefinition(
       key: 'analytics',
       labelKey: NavigationScreenLabelKey.analytics,
@@ -206,11 +236,17 @@ class HomeQuickActionRegistry {
     ),
   };
 
-  static bool contains(String key) =>
-      _definitions.containsKey(key) && AppConfig.allowsDestination(key);
+  static bool contains(String key) => maybeOf(key) != null;
 
-  static HomeQuickActionDefinition? maybeOf(String key) =>
-      contains(key) ? _definitions[key] : null;
+  static HomeQuickActionDefinition? maybeOf(String key) {
+    if (!Web3EntryGate.canShowScreenKey(key) ||
+        !AppConfig.allowsDestination(key)) {
+      return null;
+    }
+    final definition = _definitions[key];
+    if (definition?.labsFeature?.isAvailable == false) return null;
+    return definition;
+  }
 
   static HomeQuickActionDefinition of(String key) {
     final definition = maybeOf(key);
@@ -255,3 +291,4 @@ Widget _buildGovernanceHub(BuildContext context) => const GovernanceHub();
 Widget _buildArtistStudio(BuildContext context) => const ArtistStudio();
 
 Widget _buildInstitutionHub(BuildContext context) => const InstitutionHub();
+Widget _buildKubusNode(BuildContext context) => const KubusNodeScreen();

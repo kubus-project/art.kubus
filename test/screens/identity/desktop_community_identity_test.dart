@@ -10,6 +10,7 @@ import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/public_action_outbox_service.dart';
 import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +20,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/account_session_fixture.dart';
+import '../../support/follow_queue_signer.dart';
 import '../../support/forced_sign_out_fixture.dart';
 import '../../support/product_surface_harness.dart';
 import '../../support/product_v5_qa_fixtures.dart';
@@ -470,4 +472,137 @@ void main() {
     await tester.pump(const Duration(milliseconds: 800));
     await tester.pumpAndSettle();
   });
+
+  for (final readable in <bool>[true, false]) {
+    testWidgets(
+        'a follow sent while its queue is read does not stay waiting '
+        '(status readable: $readable)', (tester) async {
+      final owner = qaOwner(isArtist: true);
+      const suggestedWallet = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM';
+      final queueKey = 'public_action_outbox_v1_${owner.walletAddress}';
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'wallet_address': owner.walletAddress,
+      });
+      final preferences = await SharedPreferences.getInstance();
+      AccountSessionFixture.start(
+        accountId: owner.userId ?? owner.id,
+        wallet: owner.walletAddress,
+      );
+      addTearDown(AccountSessionFixture.end);
+      bindFollowQueueSigner(owner.walletAddress);
+      final profile = ProfileProvider()..setCurrentUser(owner);
+      addTearDown(profile.dispose);
+      final suggestionsRequest = Completer<Future<void>>();
+      var drainAfter = 0;
+      final mock = MockClient((request) async {
+        final path = request.url.path;
+        if (!readable && path.endsWith('/status')) {
+          return http.Response('{"success":false}', 500);
+        }
+        if (path.startsWith('/api/community/follow/')) {
+          return http.Response('{"success":true,"isFollowing":true}', 200);
+        }
+        if (path.startsWith('/api/community/following/')) {
+          return http.Response('{"data":[]}', 200);
+        }
+        if (path.contains('/profiles/artists/list')) {
+          return http.Response(
+            jsonEncode(<String, Object>{
+              'data': <Map<String, String>>[
+                <String, String>{
+                  'id': suggestedWallet,
+                  'walletAddress': suggestedWallet,
+                  'displayName': 'Suggested artist',
+                  'username': 'suggested_artist',
+                },
+              ],
+            }),
+            200,
+          );
+        }
+        return http.Response('{"data":[]}', 404);
+      });
+      final api = BackendApiService()..setHttpClient(mock);
+      addTearDown(() {
+        api.setHttpClient(http.Client());
+        mock.close();
+      });
+
+      // The queued follow is sent [remaining] turns after the press.
+      void drain(int remaining) {
+        if (remaining > 0) {
+          scheduleMicrotask(() => drain(remaining - 1));
+          return;
+        }
+        unawaited(preferences.remove(queueKey));
+        PublicActionOutboxService().notifyListeners();
+      }
+
+      final previousOnError = FlutterError.onError;
+      await pumpProductSurface(
+        tester,
+        child: DesktopCommunityScreen(
+          onSuggestionsLoadForTesting: (request) {
+            if (!suggestionsRequest.isCompleted) {
+              suggestionsRequest.complete(request);
+            }
+          },
+          onFollowActionForTesting: (_) => drain(drainAfter),
+        ),
+        size: const Size(1440, 1000),
+        profileProvider: profile,
+        settle: Duration.zero,
+      );
+      FlutterError.onError = previousOnError;
+      final suggestionsLoad = await suggestionsRequest.future;
+      await tester.runAsync(() => suggestionsLoad);
+      await tester.pumpAndSettle();
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(DesktopCommunityScreen)),
+      )!;
+      final button = find.byWidgetPredicate((widget) {
+        final label = widget is TextButton ? widget.child : null;
+        return label is Text &&
+            (label.data == l10n.desktopCommunityFollowButton ||
+                label.data == l10n.desktopCommunityFollowingButton);
+      });
+      expect(button, findsOneWidget);
+
+      for (; drainAfter < 6; drainAfter += 1) {
+        await preferences.setStringList(queueKey, <String>[
+          jsonEncode(<String, Object?>{
+            'clientActionId': 'fake-suggested-follow',
+            'walletAddress': owner.walletAddress,
+            'actionType': 'follow',
+            'entityType': 'profile',
+            'entityId': suggestedWallet,
+            'createdAt': '2026-12-20T10:00:00.000Z',
+            'payload': <String, Object?>{},
+            'signature': 'fake-signature',
+            'publicKey': owner.walletAddress,
+          }),
+        ]);
+        // Real time, so the press, the queue read and the drain share one queue
+        // of turns and every order of them is reached.
+        await tester.runAsync(() async {
+          tester.widget<TextButton>(button).onPressed!();
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+        });
+        for (var i = 0; i < 6; i += 1) {
+          await tester.pump();
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 5)),
+          );
+        }
+        await tester.pump();
+        expect(
+          tester.widget<TextButton>(button).onPressed,
+          isNotNull,
+          reason: 'the queue was sent $drainAfter turns after the press',
+        );
+      }
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+    });
+  }
 }

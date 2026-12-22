@@ -1,4 +1,4 @@
-import 'package:solana/solana.dart' show Ed25519HDPublicKey;
+import 'package:kubus_web3_runtime/solana.dart' show Ed25519HDPublicKey;
 
 /// Represents the structured data embedded inside a scanned QR payload.
 class QRScanResult {
@@ -48,7 +48,8 @@ class QRScanResult {
         return null;
       }
 
-      final amountParam = uri.queryParameters['amount'] ?? uri.queryParameters['amt'];
+      final amountParam =
+          uri.queryParameters['amount'] ?? uri.queryParameters['amt'];
       final amount = amountParam != null ? double.tryParse(amountParam) : null;
 
       return QRScanResult(

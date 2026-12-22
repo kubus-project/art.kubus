@@ -17,6 +17,7 @@ import '../../../providers/account_verification_provider.dart';
 import '../../../providers/collab_provider.dart';
 import '../../../providers/notification_provider.dart';
 import '../../../providers/profile_provider.dart';
+import '../../../providers/wallet_provider.dart';
 import '../../../providers/web3provider.dart';
 import '../../../config/config.dart';
 import '../../../models/promotion.dart';
@@ -77,6 +78,7 @@ class _InstitutionHubState extends State<InstitutionHub> {
   // email-only accounts browse institutions without wallet education; the
   // help action still opens the same explanation on request.
   Future<void> _checkOnboarding() async {
+    if (!AppConfig.web3Enabled) return;
     if (!mounted || _resolveWalletAddress().isEmpty) return;
     if (!await isOnboardingNeeded(InstitutionHubOnboardingData.featureKey)) {
       return;
@@ -88,6 +90,7 @@ class _InstitutionHubState extends State<InstitutionHub> {
   }
 
   void _showOnboarding() {
+    if (!AppConfig.web3Enabled) return;
     final l10n = AppLocalizations.of(context)!;
     Navigator.push(
       context,
@@ -103,14 +106,23 @@ class _InstitutionHubState extends State<InstitutionHub> {
   }
 
   String _resolveWalletAddress({bool listen = false}) {
+    if (!AppConfig.web3Enabled ||
+        !AppConfig.allowsDestination(AppDestination.wallet)) {
+      return '';
+    }
     final profileProvider = listen
         ? context.watch<ProfileProvider>()
         : context.read<ProfileProvider>();
-    final web3Provider =
-        listen ? context.watch<Web3Provider>() : context.read<Web3Provider>();
+    final walletProvider = Provider.of<WalletProvider?>(
+      context,
+      listen: listen,
+    );
+    final web3Provider = Provider.of<Web3Provider?>(context, listen: listen);
     return WalletUtils.coalesce(
       walletAddress: profileProvider.currentUser?.walletAddress,
-      wallet: web3Provider.walletAddress,
+      wallet: walletProvider?.currentWalletAddress ??
+          web3Provider?.walletAddress ??
+          '',
     );
   }
 
@@ -140,7 +152,7 @@ class _InstitutionHubState extends State<InstitutionHub> {
     final membership = verification.selectedMembership;
     final hasInstitutionAccess = membership != null;
     final canSelfServeInstitutionPromotion =
-        membership != null && membership.canAdminister;
+        AppConfig.web3Enabled && membership != null && membership.canAdminister;
 
     final header = Column(
       children: [
@@ -181,14 +193,15 @@ class _InstitutionHubState extends State<InstitutionHub> {
               // No title: the dashboard header below is the page title
               // (and carries any Lab marker). The bar holds actions only.
               actions: [
-                TopBarIcon(
-                  tooltip: l10n.institutionHubHelpTooltip,
-                  icon: Icon(
-                    Icons.help_outline,
-                    color: Theme.of(context).colorScheme.onSurface,
+                if (AppConfig.web3Enabled)
+                  TopBarIcon(
+                    tooltip: l10n.institutionHubHelpTooltip,
+                    icon: Icon(
+                      Icons.help_outline,
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                    onPressed: _showOnboarding,
                   ),
-                  onPressed: _showOnboarding,
-                ),
                 TopBarIcon(
                   tooltip: l10n.manageMarkersTitle,
                   icon: Icon(
@@ -278,7 +291,7 @@ class _InstitutionHubState extends State<InstitutionHub> {
       lede: lede,
       actions: [
         // The embedded layout has no app bar, so the help entry lives here.
-        if (widget.embedded)
+        if (widget.embedded && AppConfig.web3Enabled)
           KubusButton(
             onPressed: _showOnboarding,
             icon: Icons.help_outline,
@@ -356,6 +369,7 @@ class _InstitutionHubState extends State<InstitutionHub> {
   }
 
   Future<void> _openInstitutionPromotionFlow() async {
+    if (!AppConfig.web3Enabled) return;
     final l10n = AppLocalizations.of(context)!;
     final unavailableReason = _institutionPromotionUnavailableReason();
     if (unavailableReason != null) {

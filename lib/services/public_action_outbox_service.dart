@@ -142,64 +142,51 @@ class PublicActionOutboxService extends ChangeNotifier {
 
   int get queuedActionCount => _queuedActionCount;
   AppRuntimeMode get lastSeenMode => _lastSeenMode;
-  bool get canQueueSignedActions {
+  bool get canQueueSignedActions => _activeSignerWallet != null;
+
+  String? get _activeSignerWallet {
     final signer = _walletService;
     if (signer == null || !signer.hasActiveKeyPair) {
-      return false;
+      return null;
     }
 
     final signerWallet = (signer.activePublicKey ?? '').trim();
     final resolvedWallet =
         ((_walletAddressResolver?.call() ?? '').trim()).ifEmpty(signerWallet);
-    return signerWallet.isNotEmpty &&
-        resolvedWallet.isNotEmpty &&
-        signerWallet == resolvedWallet;
+    return signerWallet.isNotEmpty && signerWallet == resolvedWallet
+        ? signerWallet
+        : null;
   }
 
-  Future<bool> hasQueuedFollowForTarget(String targetId) async {
+  /// A signed-in viewer can still see their pending action while the signer
+  /// is locked. The caller must check the session again after this read.
+  /// Without a session wallet, only the matching active signer can be read.
+  Future<bool> hasQueuedFollowForTarget(
+    String targetId, {
+    String? authenticatedWallet,
+  }) async {
+    if (!AppConfig.web3Enabled) return false;
     final target = targetId.trim();
     if (target.isEmpty) return false;
 
-    final signer = _walletService;
-    if (signer == null || !signer.hasActiveKeyPair) return false;
-
-    final signerWallet = (signer.activePublicKey ?? '').trim();
-    final resolvedWallet =
-        ((_walletAddressResolver?.call() ?? '').trim()).ifEmpty(signerWallet);
-    if (signerWallet.isEmpty ||
-        resolvedWallet.isEmpty ||
-        signerWallet != resolvedWallet) {
-      return false;
-    }
-
-    final prefs = await SharedPreferences.getInstance();
-    final rawQueue = prefs.getStringList('$_queueKeyPrefix$resolvedWallet') ??
-        const <String>[];
-    for (final entry in rawQueue) {
-      try {
-        final decoded = jsonDecode(entry);
-        if (decoded is! Map) continue;
-        final record = PublicQueuedActionRecord.fromJson(
-          Map<String, dynamic>.from(decoded),
-        );
-        if (record.walletAddress != resolvedWallet ||
-            record.publicKey != resolvedWallet) {
-          continue;
-        }
-        if (record.entityType.toLowerCase() == 'profile' &&
-            (record.actionType.toLowerCase() == 'follow' ||
-                record.actionType.toLowerCase() == 'unfollow') &&
-            record.entityId.trim() == target) {
-          return true;
-        }
-      } catch (_) {
-        // Ignore malformed stored entries, as the normal queue reader does.
-      }
-    }
-    return false;
+    final wallet = authenticatedWallet?.trim() ?? _activeSignerWallet;
+    if (wallet == null || wallet.isEmpty) return false;
+    final queue = await _loadQueueForWallet(wallet);
+    return queue.any((record) =>
+        record.walletAddress == wallet &&
+        record.publicKey == wallet &&
+        record.entityType.toLowerCase() == 'profile' &&
+        (record.actionType.toLowerCase() == 'follow' ||
+            record.actionType.toLowerCase() == 'unfollow') &&
+        record.entityId.trim() == target);
   }
 
+  @visibleForTesting
+  bool get hasSignerBindingForTesting =>
+      _walletService != null && _walletAddressResolver != null;
+
   Future<void> initialize() {
+    if (!AppConfig.web3Enabled) return Future<void>.value();
     final existing = _initializeFuture;
     if (existing != null) return existing;
 
@@ -225,6 +212,7 @@ class PublicActionOutboxService extends ChangeNotifier {
     required SolanaWalletService walletService,
     required String? Function() walletAddressResolver,
   }) {
+    if (!AppConfig.web3Enabled) return;
     _walletService = walletService;
     _walletAddressResolver = walletAddressResolver;
   }
@@ -235,6 +223,10 @@ class PublicActionOutboxService extends ChangeNotifier {
     bool allowSignerFallback = true,
     bool Function()? ownerIsCurrent,
   }) async {
+    if (!AppConfig.web3Enabled) {
+      throw StateError('Signed public actions are unavailable in this build.');
+    }
+
     final signer = _walletService;
     final signerWallet = (signer?.activePublicKey ?? '').trim();
     final resolvedWallet = (_walletAddressResolver?.call() ?? '').trim();
@@ -374,6 +366,13 @@ class PublicActionOutboxService extends ChangeNotifier {
   }
 
   Future<PublicActionFlushResultRecord> flush() async {
+    if (!AppConfig.web3Enabled) {
+      return PublicActionFlushResultRecord(
+        sentCount: 0,
+        removedCount: 0,
+        remainingCount: _queuedActionCount,
+      );
+    }
     if (_fallbackService.mode == AppRuntimeMode.ipfsFallback) {
       return PublicActionFlushResultRecord(
         sentCount: 0,
@@ -701,7 +700,8 @@ class PublicActionOutboxService extends ChangeNotifier {
   }
 
   void _scheduleFlushIfWritable() {
-    if (_queuedActionCount <= 0 ||
+    if (!AppConfig.web3Enabled ||
+        _queuedActionCount <= 0 ||
         _fallbackService.mode == AppRuntimeMode.ipfsFallback) {
       return;
     }

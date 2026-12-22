@@ -17,7 +17,6 @@ import 'providers/chat_provider.dart';
 import 'providers/glass_capabilities_provider.dart';
 import 'providers/app_mode_provider.dart';
 import 'providers/profile_provider.dart';
-import 'providers/web3provider.dart';
 import 'providers/themeprovider.dart';
 import 'features/map/session/kubus_map_session_memory.dart';
 import 'features/map/shared/map_entry_camera.dart';
@@ -28,7 +27,6 @@ import 'providers/artwork_drafts_provider.dart';
 import 'providers/artwork_ar_config_provider.dart';
 import 'providers/promotion_provider.dart';
 import 'providers/institution_provider.dart';
-import 'providers/dao_provider.dart';
 import 'providers/wallet_provider.dart';
 import 'providers/notification_provider.dart';
 import 'providers/recent_activity_provider.dart';
@@ -77,6 +75,8 @@ import 'providers/spatial_capture_provider.dart';
 import 'providers/spatial_library_provider.dart';
 import 'providers/availability_operator_provider.dart';
 import 'core/app_initializer.dart';
+import 'core/web3_provider_composition.dart';
+import 'features/web3/web3_entry_gate.dart';
 import 'core/browser_entry_router.dart';
 import 'core/browser_history_step.dart';
 import 'core/public_entry_navigation.dart';
@@ -117,7 +117,6 @@ import 'services/solana_wallet_service.dart';
 import 'services/socket_service.dart';
 import 'services/backend_api_service.dart';
 import 'services/diagnostics/unhandled_error_reporter.dart';
-import 'services/public_action_outbox_service.dart';
 import 'services/public_fallback_service.dart';
 import 'services/telemetry/telemetry_route_observer.dart';
 import 'services/telemetry/telemetry_service.dart';
@@ -496,11 +495,12 @@ class _AppLauncherState extends State<AppLauncher> {
             );
           }
 
+          final web3Composition = Web3ProviderComposition(
+            enabled: AppConfig.web3Enabled,
+          );
           return MultiProvider(
             providers: [
-              Provider<SolanaWalletService>(
-                create: (_) => SolanaWalletService(),
-              ),
+              ...web3Composition.foundationProviders,
               // Main mobile shell tab state (also used by deep-link flows).
               ChangeNotifierProvider(create: (context) => MainTabProvider()),
               // Marker deep links open inside the already-mounted MapScreen.
@@ -567,7 +567,9 @@ class _AppLauncherState extends State<AppLauncher> {
               ChangeNotifierProvider(create: (context) => PlatformProvider()),
               ChangeNotifierProvider(
                 create: (context) => WalletProvider(
-                  solanaWalletService: context.read<SolanaWalletService>(),
+                  solanaWalletService: web3Composition.enabled
+                      ? context.read<SolanaWalletService>()
+                      : null,
                 ),
               ),
               ChangeNotifierProxyProvider<WalletProvider, ProfileProvider>(
@@ -809,51 +811,9 @@ class _AppLauncherState extends State<AppLauncher> {
                   return provider;
                 },
               ),
-              ChangeNotifierProxyProvider<WalletProvider, DAOProvider>(
-                create: (context) => DAOProvider(
-                  solanaWalletService: context.read<SolanaWalletService>(),
-                ),
-                update: (context, walletProvider, daoProvider) {
-                  final provider = daoProvider ??
-                      DAOProvider(
-                        solanaWalletService:
-                            context.read<SolanaWalletService>(),
-                      );
-                  provider.bindWalletProvider(walletProvider);
-                  return provider;
-                },
-              ),
+              ...web3Composition.walletDependentProviders,
               ChangeNotifierProvider<InstitutionProvider>(
                 create: (context) => InstitutionProvider(),
-              ),
-              ListenableProxyProvider2<SolanaWalletService, WalletProvider,
-                  PublicActionOutboxService>(
-                lazy: false,
-                create: (context) => PublicActionOutboxService(),
-                update: (context, solanaWalletService, walletProvider, outbox) {
-                  final service = outbox ?? PublicActionOutboxService();
-                  service.bindSigner(
-                    walletService: solanaWalletService,
-                    walletAddressResolver: () =>
-                        walletProvider.currentWalletAddress,
-                  );
-                  unawaited(service.initialize());
-                  return service;
-                },
-              ),
-              ChangeNotifierProxyProvider<WalletProvider, Web3Provider>(
-                create: (context) => Web3Provider(
-                  solanaWalletService: context.read<SolanaWalletService>(),
-                ),
-                update: (context, walletProvider, web3Provider) {
-                  final provider = web3Provider ??
-                      Web3Provider(
-                        solanaWalletService:
-                            context.read<SolanaWalletService>(),
-                      );
-                  provider.bindWalletProvider(walletProvider);
-                  return provider;
-                },
               ),
               ChangeNotifierProxyProvider2<ProfileProvider, WalletProvider,
                   AttendanceProvider>(
@@ -1028,6 +988,10 @@ class ArtKubus extends StatefulWidget {
       _ArtKubusState._buildAppRoute(settings);
   const ArtKubus({super.key});
 
+  @visibleForTesting
+  static Route<dynamic> buildRouteForTesting(RouteSettings settings) =>
+      _ArtKubusState._buildAppRoute(settings);
+
   @override
   State<ArtKubus> createState() => _ArtKubusState();
 }
@@ -1155,8 +1119,9 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
         // The operator-token workflow is advanced setup, not the node's front
         // door. It keeps its own route rather than being what "kubus Node"
         // opens onto.
-        '/settings/availability-node/advanced': (context) =>
-            const AvailabilityNodeOperatorScreen(),
+        if (AppConfig.web3Enabled)
+          '/settings/availability-node/advanced': (context) =>
+              const AvailabilityNodeOperatorScreen(),
         // Post-auth return target for Support Center continuations. Arguments are
         // string-only and identify the section and request, never the draft.
         '/account-closure': (context) => const AccountClosureStatusScreen(),
@@ -1176,18 +1141,27 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
         '/sign-in': (context) {
           final args = ModalRoute.of(context)?.settings.arguments;
           if (args is Map) {
-            final redirectRoute = args['redirectRoute']?.toString();
+            final requestedRedirect = args['redirectRoute']?.toString();
             final redirectArguments = args['redirectArguments'];
             final email = args['email']?.toString();
+            final savedRequirements = ProtectedActionRequirements.fromStorage(
+              args['requirements']?.toString(),
+            );
+            final requiresWalletSetup = args['requiresWalletSetup'] == true;
+            if (!Web3EntryGate.canResumeAuth(
+              requestedRedirect,
+              requiresWallet: requiresWalletSetup ||
+                  savedRequirements?.requiresWallet == true,
+            )) {
+              return SignInScreen(initialEmail: email);
+            }
             return SignInScreen(
-              redirectRoute: redirectRoute,
+              redirectRoute: requestedRedirect,
               redirectArguments: redirectArguments,
               initialEmail: email,
-              requiresWalletSetup: args['requiresWalletSetup'] == true,
-              requirements: ProtectedActionRequirements.fromStorage(
-                    args['requirements']?.toString(),
-                  ) ??
-                  ProtectedActionRequirements.accountOnly,
+              requiresWalletSetup: requiresWalletSetup,
+              requirements:
+                  savedRequirements ?? ProtectedActionRequirements.accountOnly,
             );
           }
           return const SignInScreen();
@@ -1209,24 +1183,40 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
         '/onboarding': (context) {
           final args = ModalRoute.of(context)?.settings.arguments;
           if (args is Map) {
+            final requestedCompletion = args['completionRoute']?.toString();
+            final requirements = ProtectedActionRequirements.fromStorage(
+                  args['requirements']?.toString(),
+                ) ??
+                (AppConfig.web3Enabled
+                    ? null
+                    : ProtectedActionRequirements.accountOnly);
+            final requiresWalletSetup = args['requiresWalletSetup'] == true;
+            final preferredAuthMethod = PreferredAuthMethod.fromStorage(
+              args['preferredAuthMethod']?.toString(),
+            );
+            if (!Web3EntryGate.canResumeAuth(
+              requestedCompletion,
+              requiresWallet: requiresWalletSetup ||
+                  requirements?.requiresWallet == true ||
+                  preferredAuthMethod == PreferredAuthMethod.wallet,
+            )) {
+              return const AppInitializer(
+                  preferredShellRoute: ShellRoutes.main);
+            }
             return OnboardingFlowScreen(
               forceDesktop: DesktopBreakpoints.isDesktop(context),
               initialStepId: args['initialStepId']?.toString(),
               completionRoute: PendingActionIntent.isSafeInternalRoute(
-                args['completionRoute']?.toString(),
+                requestedCompletion,
               )
-                  ? args['completionRoute']!.toString()
+                  ? requestedCompletion
                   : null,
               completionArguments: PendingActionIntent.sanitizeReturnArguments(
                 args['completionArguments'],
               ),
-              requiresWalletSetup: args['requiresWalletSetup'] == true,
-              requirements: ProtectedActionRequirements.fromStorage(
-                args['requirements']?.toString(),
-              ),
-              preferredAuthMethod: PreferredAuthMethod.fromStorage(
-                args['preferredAuthMethod']?.toString(),
-              ),
+              requiresWalletSetup: requiresWalletSetup,
+              requirements: requirements,
+              preferredAuthMethod: preferredAuthMethod,
               completionNavigation: OnboardingCompletionNavigation.fromStorage(
                 args['completionNavigation']?.toString(),
               ),
@@ -1298,8 +1288,10 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
         },
       };
 
-  static Route<dynamic> _buildAppRoute(RouteSettings settings,
-      {ResolvedDestination? resolved}) {
+  static Route<dynamic> _buildAppRoute(
+    RouteSettings settings, {
+    ResolvedDestination? resolved,
+  }) {
     final name = (settings.name ?? '').trim();
     if (name.isEmpty) {
       return MaterialPageRoute(
@@ -1315,6 +1307,15 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
       return MaterialPageRoute(
         builder: (_) => const AppInitializer(),
         settings: const RouteSettings(name: '/'),
+      );
+    }
+
+    final failClosedDestination = Web3EntryGate.failClosedDestination(name);
+    if (failClosedDestination != null) {
+      return MaterialPageRoute<void>(
+        builder: (_) =>
+            const AppInitializer(preferredShellRoute: ShellRoutes.main),
+        settings: RouteSettings(name: failClosedDestination),
       );
     }
 

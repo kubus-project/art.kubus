@@ -28,8 +28,7 @@ class _ChatHttp {
 
   String? _keyFor(String method, String path) {
     if (method == 'PUT' &&
-        RegExp(r'^/api/messages/[^/]+/messages/[^/]+/read$')
-            .hasMatch(path)) {
+        RegExp(r'^/api/messages/[^/]+/messages/[^/]+/read$').hasMatch(path)) {
       return 'messageRead';
     }
     if (method == 'PUT' &&
@@ -163,8 +162,7 @@ void main() {
 
     expect(
       http.requests.where(
-        (request) =>
-            request == 'PUT /api/messages/convA/messages/m-old/read',
+        (request) => request == 'PUT /api/messages/convA/messages/m-old/read',
       ),
       hasLength(1),
     );

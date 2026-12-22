@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../l10n/app_localizations.dart';
 import '../models/exhibition.dart';
 import '../models/event.dart';
+import '../features/web3/web3_entry_gate.dart';
 import '../providers/artwork_drafts_provider.dart';
 import '../screens/art/collection_detail_screen.dart';
 import '../screens/art/collection_settings_screen.dart';
@@ -48,6 +49,7 @@ class CreatorShellNavigation {
     BuildContext context, {
     void Function(String collectionId)? onCreated,
   }) async {
+    if (!Web3EntryGate.canOpenRoute('/collection/create')) return;
     final shellScope = DesktopShellScope.of(context);
     final isDesktop =
         shellScope != null || DesktopBreakpoints.isDesktop(context);
@@ -125,16 +127,19 @@ class CreatorShellNavigation {
     String? titleOverride,
     bool replace = false,
   }) async {
-    final isDesktop = DesktopBreakpoints.isDesktop(context);
+    final shellScope = DesktopShellScope.of(context);
     final l10n = AppLocalizations.of(context);
     final title = _textOrFallback(
       titleOverride ?? initialExhibition?.title,
       l10n?.commonViewDetails ?? l10n?.commonExhibition ?? 'Exhibition',
     );
     final screen = ExhibitionDetailScreen(
+      // Preserve detail state while openInShell swaps the desktop and phone
+      // wrappers.
+      key: GlobalKey(),
       exhibitionId: exhibitionId,
       initialExhibition: initialExhibition,
-      embedded: isDesktop,
+      embedded: shellScope != null,
     );
 
     await openInShell(
@@ -161,6 +166,8 @@ class CreatorShellNavigation {
     await openInShell(
       context,
       page: EventDetailScreen(
+        // One visit even when the shell changes layout during a resize.
+        key: GlobalKey(),
         eventId: eventId,
         initialEvent: initialEvent,
         programmePresentation: programmePresentation,

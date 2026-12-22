@@ -948,7 +948,9 @@ class _AppInitializerState extends State<AppInitializer> {
           'onboarding_verification_email_v3',
         );
 
-        if (hasActiveAccountLinkGuard && hasValidSession) {
+        if (AppConfig.web3Enabled &&
+            hasActiveAccountLinkGuard &&
+            hasValidSession) {
           final hydratedProfileWallet =
               (profileProvider.heldProfile?.walletAddress ?? '').trim();
           final hasResolvedWallet = hydratedProfileWallet.isNotEmpty ||
@@ -1038,8 +1040,10 @@ class _AppInitializerState extends State<AppInitializer> {
             (profileProvider.heldProfile?.walletAddress ?? '').trim();
         final hasResolvedWallet = hydratedProfileWallet.isNotEmpty ||
             (walletAddress ?? '').trim().isNotEmpty;
-        if (!hasValidSession ||
-            (hasActiveAccountLinkGuard && !hasResolvedWallet)) {
+        final accountLinkNeedsWallet = AppConfig.web3Enabled &&
+            hasActiveAccountLinkGuard &&
+            !hasResolvedWallet;
+        if (!hasValidSession || accountLinkNeedsWallet) {
           final initialStepId = hasValidSession ? 'walletConnect' : 'account';
           if (kDebugMode) {
             debugPrint(
@@ -1052,9 +1056,12 @@ class _AppInitializerState extends State<AppInitializer> {
               builder: (context) => OnboardingFlowScreen(
                 forceDesktop: isDesktop,
                 initialStepId: initialStepId,
-                requiresWalletSetup:
-                    hasActiveAccountLinkGuard && hasValidSession,
-                requirements: hasActiveAccountLinkGuard && hasValidSession
+                requiresWalletSetup: AppConfig.web3Enabled &&
+                    hasActiveAccountLinkGuard &&
+                    hasValidSession,
+                requirements: AppConfig.web3Enabled &&
+                        hasActiveAccountLinkGuard &&
+                        hasValidSession
                     ? ProtectedActionRequirements.wallet
                     : resumeScope,
               ),

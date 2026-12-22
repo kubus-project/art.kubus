@@ -9,6 +9,7 @@ import 'package:art_kubus/screens/web3/institution/institution_detail_screen.dar
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/services/public_action_outbox_service.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/widgets/profile/profile_identity_hero.dart';
@@ -304,7 +305,8 @@ void main() {
     );
     expect(await _pump(tester, backend: backend), isEmpty);
     expect(find.text('Following'), findsOneWidget);
-    int reads() => backend.requests.where((r) => r == 'GET $_statusPath').length;
+    int reads() =>
+        backend.requests.where((r) => r == 'GET $_statusPath').length;
     final initialReads = reads();
 
     final superseded = expectLater(api.setAuthToken(other), throwsStateError);
@@ -327,6 +329,68 @@ void main() {
     expect(find.text('Following'), findsOneWidget);
     expect(find.text('Follow'), findsNothing);
     expect(backend.mutations, isEmpty);
+  });
+
+  group('stored action', () {
+    late SharedPreferences prefs;
+    late UserProfile viewer;
+    late String key;
+    late PublicActionOutboxService outbox;
+
+    setUp(() async {
+      viewer = qaOwner();
+      final wallet = viewer.walletAddress;
+      key = 'public_action_outbox_v1_$wallet';
+      outbox = PublicActionOutboxService();
+      await outbox.resetForTesting();
+      addTearDown(outbox.resetForTesting);
+      prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(key, [
+        jsonEncode({
+          'clientActionId': 'reopened-venue',
+          'walletAddress': wallet,
+          'actionType': 'follow',
+          'entityType': 'profile',
+          'entityId': _userId,
+          'createdAt': '2026-12-20T10:00:00.000Z',
+          'payload': <String, Object?>{},
+          'signature': 'synthetic',
+          'publicKey': wallet,
+        }),
+      ]);
+    });
+
+    testWidgets('a reopened venue waits for a saved follow with no signer',
+        (tester) async {
+      final backend = _AccountBackend(
+        institution: _institution(
+          verifiedAccountProfile:
+              _verifiedAccount(walletAddress: _accountWallet),
+        ),
+      );
+      final errors = await _pump(
+        tester,
+        backend: backend,
+        signedInProfile: viewer,
+      );
+      expect(errors, isEmpty);
+      expect(outbox.canQueueSignedActions, isFalse);
+      KubusButton button(String text) =>
+          tester.widget<KubusButton>(find.widgetWithText(KubusButton, text));
+      expect(button('Follow').onPressed, isNull);
+      expect(button('Message').onPressed, isNotNull);
+      expect(backend.mutations, isEmpty);
+
+      backend.following = true;
+      await tester.runAsync(() => prefs.remove(key));
+      outbox.notifyListeners();
+      await tester.pumpAndSettle();
+      expect(button('Following').onPressed, isNotNull);
+      expect(button('Message').onPressed, isNotNull);
+      expect(
+          backend.requests.where((r) => r == 'GET $_statusPath'), hasLength(2));
+      expect(backend.mutations, isEmpty);
+    });
   });
 
   testWidgets('Follow and Unfollow toggle through the account-id endpoints',

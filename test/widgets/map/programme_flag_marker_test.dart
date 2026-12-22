@@ -198,15 +198,14 @@ void main() {
         // Rows above the body (its top is at 10 + headroom).
         const above = 24 + 8;
 
-        final none = await decode(
-            tester, await renderLegacyGlyph(tester, dark: dark));
-        final x = await decode(
+        final none =
+            await decode(tester, await renderLegacyGlyph(tester, dark: dark));
+        final x = await decode(tester,
+            await renderLegacyGlyph(tester, dark: dark, exhibition: true));
+        final e = await decode(
+            tester, await renderLegacyGlyph(tester, dark: dark, event: true));
+        final xe = await decode(
             tester,
-            await renderLegacyGlyph(tester,
-                dark: dark, exhibition: true));
-        final e = await decode(tester,
-            await renderLegacyGlyph(tester, dark: dark, event: true));
-        final xe = await decode(tester,
             await renderLegacyGlyph(tester,
                 dark: dark, exhibition: true, event: true));
 
@@ -275,12 +274,10 @@ void main() {
           return n;
         }
 
-        final x = await decode(
-            tester,
-            await renderLegacyGlyph(tester,
-                dark: dark, exhibition: true));
-        final e = await decode(tester,
-            await renderLegacyGlyph(tester, dark: dark, event: true));
+        final x = await decode(tester,
+            await renderLegacyGlyph(tester, dark: dark, exhibition: true));
+        final e = await decode(
+            tester, await renderLegacyGlyph(tester, dark: dark, event: true));
         // Both pennants are 13 x 10 px; the notch takes about 22 px from one.
         expect(count(e, coral) - count(x, violet), greaterThan(12),
             reason: 'the exhibition pennant has a notch cut into its free end');
@@ -417,11 +414,11 @@ void main() {
           (tester) async {
         final states = <String, Uint8List>{
           'none': await renderCanonicalModel(tester, dark: dark),
-          'exhibition': await renderCanonicalModel(
-              tester, dark: dark, exhibition: true),
+          'exhibition':
+              await renderCanonicalModel(tester, dark: dark, exhibition: true),
           'event': await renderCanonicalModel(tester, dark: dark, event: true),
-          'both': await renderCanonicalModel(
-              tester, dark: dark, exhibition: true, event: true),
+          'both': await renderCanonicalModel(tester,
+              dark: dark, exhibition: true, event: true),
         };
         final plain = await decode(tester, states['none']!);
         final exhibition = await decode(tester, states['exhibition']!);
@@ -448,15 +445,16 @@ void main() {
         final coralAt = firstX(both, coral, belowY: aboveBody);
         expect(violetAt, isNotNull);
         expect(coralAt, isNotNull);
-        expect(violetAt!, lessThan(coralAt!), reason: 'exhibition stands first');
+        expect(violetAt!, lessThan(coralAt!),
+            reason: 'exhibition stands first');
 
         final uniqueStates = <String>{
           for (final png in states.values) png.join(','),
         };
         expect(uniqueStates, hasLength(4));
         expect(
-          await renderCanonicalModel(
-              tester, dark: dark, exhibition: true, event: true),
+          await renderCanonicalModel(tester,
+              dark: dark, exhibition: true, event: true),
           states['both'],
         );
 

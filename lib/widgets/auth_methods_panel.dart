@@ -648,6 +648,7 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
     int initialStep = 0,
     String? requiredWalletAddress,
   }) async {
+    if (!AppConfig.web3Enabled) return;
     if (_walletFlowOpening) {
       await _walletFlowCompleter?.future;
       return;
@@ -698,6 +699,7 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
   }
 
   Future<void> _showConnectWalletModal() async {
+    if (!AppConfig.web3Enabled) return;
     final l10n = AppLocalizations.of(context)!;
     if (!AppConfig.enableWalletConnect || !AppConfig.enableWeb3) {
       ScaffoldMessenger.of(context).showKubusSnackBar(
@@ -736,7 +738,8 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
     // (Previously lockedFeature -> likeAction, which rendered a jarring
     // orange/red backdrop amid the teal/emerald auth flow.)
     final isDark = theme.brightness == Brightness.dark;
-    final web3 = AppConfig.allowsDestination(AppDestination.wallet);
+    final web3 = AppConfig.web3Enabled &&
+        AppConfig.allowsDestination(AppDestination.wallet);
     final enableWallet = web3 && AppConfig.enableWalletConnect;
     final enableEmail = AppConfig.enableEmailAuth;
     final enableGoogle = AppConfig.enableGoogleAuth;
@@ -748,7 +751,7 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
       colorScheme: colorScheme,
       roles: roles,
       showCompactEmailForm: _showCompactEmailForm,
-      showInlineWalletFlow: _showInlineWalletFlow,
+      showInlineWalletFlow: AppConfig.web3Enabled && _showInlineWalletFlow,
       compactLayout: compactLayout,
       enableWallet: enableWallet,
       enableEmail: enableEmail,
@@ -850,7 +853,8 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
 
     return AuthEntryShell(
       title: l10n.authRegisterTitle,
-      subtitle: web3 ? l10n.authRegisterSubtitle : l10n.authStoreDiscovery,
+      subtitle:
+          web3 ? l10n.authRegisterSubtitle : l10n.authStoreRegisterSubtitle,
       heroIcon: Icons.person_add_alt_rounded,
       highlights: [
         web3 ? l10n.authHighlightOnboardingOptions : l10n.authStoreRegistration,
