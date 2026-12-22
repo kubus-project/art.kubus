@@ -97,7 +97,7 @@ class PlatformDeepLinkListenerProvider extends ChangeNotifier {
 
   Future<void> _handleInitialLink(Uri? uri) async {
     if (uri == null) return;
-    GuestSessionService.snapshotLaunchUrl(override: uri);
+    GuestSessionService.snapshotLaunchUrl(override: uri, isLaunchLink: true);
     await GuestSessionService.captureFromLaunchUrl();
     if (AppStartupGate.isReady) {
       _handleUri(uri);

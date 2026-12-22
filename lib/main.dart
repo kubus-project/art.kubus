@@ -1458,11 +1458,18 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
     // `main()` and this is a no-op, which is what keeps attribution
     // first-touch.
     //
-    // Only a URL that actually carries parameters is frozen: a bare platform
-    // route must not claim the snapshot, or a deep link delivered moments
-    // later as `initialUri` would be locked out by the first-touch guard.
+    // Query-bearing entries freeze immediately. A bare native non-root route
+    // is held as a candidate until Android/iOS resolves its initial link, so a
+    // richer link delivered moments later can still claim first touch.
     if (uri.queryParameters.isNotEmpty) {
       GuestSessionService.snapshotLaunchUrl(override: uri);
+      _startEntryAttributionBootstrap();
+    } else if (!kIsWeb &&
+        uri.path != '/' &&
+        GuestSessionService.normalizeEntryRoute(uri.path) != null) {
+      // Keep a bare non-root landing as a fallback until the native link probe
+      // resolves; a richer initial link must get first touch.
+      _bareInitialEntryUri ??= uri;
       _startEntryAttributionBootstrap();
     }
 
@@ -1513,6 +1520,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
   }
 
   Future<void>? _entryAttributionBootstrap;
+  Uri? _bareInitialEntryUri;
 
   void _startEntryAttributionBootstrap() {
     // A bare launch still represents an app entry. The post-frame fallback in
@@ -1534,17 +1542,20 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
   /// `/register` resolves straight to its screen and never builds
   /// `AppInitializer` at all — so its attribution was previously never written
   /// to storage and was lost on the first reload. `snapshotLaunchUrl` has
-  /// already frozen the launch URL in `main()`, so the values are the landing
-  /// ones no matter how much navigation has happened by now.
+  /// already frozen the launch URL (or the native initial route after link
+  /// resolution), so the values are the landing ones after later navigation.
   Future<void> _bootstrapEntryAttribution() async {
-    await _refreshEntryAttribution();
-    unawaited(TelemetryService().trackAppEntry());
+    await GuestSessionService.runEntryBootstrap(
+      refresh: _refreshEntryAttribution,
+      countEntry: () => TelemetryService().trackAppEntry(),
+    );
   }
 
   Future<void> _refreshEntryAttribution() async {
-    await GuestSessionService.waitForPlatformInitialLinkResolution();
     try {
-      await GuestSessionService.captureFromLaunchUrl();
+      await GuestSessionService.captureLaunchAttribution(
+        bareEntryUri: _bareInitialEntryUri,
+      );
     } catch (_) {
       // Attribution must never block startup.
     }

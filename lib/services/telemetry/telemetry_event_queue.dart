@@ -79,12 +79,18 @@ class SharedPreferencesTelemetryEventQueue implements TelemetryEventQueue {
   Future<void> _op = Future.value();
   Timer? _persistTimer;
 
+  Future<void> _removeSupersededQueues(SharedPreferences prefs) async {
+    for (final key in AppTelemetryConfig.supersededQueuePrefsKeys) {
+      await prefs.remove(key);
+    }
+  }
+
   @override
   Future<void> init() async {
     if (_initialized) return;
     _prefs = await SharedPreferences.getInstance();
     final prefs = _prefs!;
-    await prefs.remove('app_telemetry_queue_v2');
+    await _removeSupersededQueues(prefs);
     _encoded.clear();
     if (OptionalAnalyticsConsent.hasStoredPermission(prefs)) {
       final stored = prefs.getStringList(queueKey) ?? const <String>[];
@@ -173,7 +179,7 @@ class SharedPreferencesTelemetryEventQueue implements TelemetryEventQueue {
         final prefs = _prefs!;
         await prefs.remove(queueKey);
         await prefs.remove('${queueKey}_scope');
-        await prefs.remove('app_telemetry_queue_v2');
+        await _removeSupersededQueues(prefs);
       });
 
   bool _fresh(String raw) {

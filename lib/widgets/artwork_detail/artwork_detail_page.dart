@@ -94,6 +94,11 @@ typedef _ArtworkPageSessionCapture = ({
   int generation,
 });
 
+// Route and shell-entry keys keep visit effects stable across responsive
+// remounts without persisting view history.
+final Expando<Set<String>> _artworkPageVisitEffects =
+    Expando<Set<String>>('artworkPageVisitEffects');
+
 class _ArtworkPageOwnedSurfaces {
   final Map<Object, VoidCallback> _closeByKey = <Object, VoidCallback>{};
 
@@ -128,6 +133,10 @@ class ArtworkDetailPage extends StatefulWidget {
       required this.publicEntityType,
       required this.publicEntryId,
       this.attendanceMarkerId});
+
+  @visibleForTesting
+  static void Function(String artworkId)? artworkViewedRecorderForTesting;
+
   final String artworkId, publicEntryId;
   final String? attendanceMarkerId;
   final ShareEntityType publicEntityType;
@@ -138,6 +147,8 @@ class ArtworkDetailPage extends StatefulWidget {
 
 class _ArtworkDetailState extends State<ArtworkDetailPage> {
   final _ownedSurfaces = _ArtworkPageOwnedSurfaces();
+  final Set<String> _scheduledArtworkViewIds = <String>{};
+  final Set<String> _localArtworkViewEffects = <String>{};
   _ArtworkPageAccount? _session;
   int _sessionGeneration = 0;
   bool _expandedTeam = false, _writing = false, _sending = false;
@@ -172,6 +183,101 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
     if (!mounted || capture.generation != _sessionGeneration) return false;
     final account = _currentPageAccount;
     return account == capture.account && account == _session;
+  }
+
+  bool _isArtworkReadyForView(Artwork? artwork, String artworkId) {
+    if (_artworkLoading ||
+        _artworkError != null ||
+        _artworkNotFound ||
+        artwork == null ||
+        artwork.id != artworkId) {
+      return false;
+    }
+    return widget.publicEntityType != ShareEntityType.nft ||
+        (artwork.isNft && artwork.isPublic && artwork.isActive);
+  }
+
+  bool _claimArtworkPageVisitEffect(
+    String effect,
+    String artworkId,
+    Object? visitIdentity,
+  ) {
+    final key = '$effect:$artworkId';
+    if (visitIdentity == null) return _localArtworkViewEffects.add(key);
+    final effects = _artworkPageVisitEffects[visitIdentity] ?? <String>{};
+    _artworkPageVisitEffects[visitIdentity] = effects;
+    return effects.add(key);
+  }
+
+  void _scheduleArtworkViewAfterVisibleFrame({
+    required String artworkId,
+    required _ArtworkPageSessionCapture session,
+    required Object? visitIdentity,
+    required Object? shellIdentity,
+    required ModalRoute<dynamic>? route,
+  }) {
+    if (_scheduledArtworkViewIds.contains(artworkId)) return;
+    _scheduledArtworkViewIds.add(artworkId);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scheduledArtworkViewIds.remove(artworkId);
+      if (!_pageSessionStillHolds(session) ||
+          widget.artworkId != artworkId ||
+          (route != null && !route.isCurrent) ||
+          !_isArtworkReadyForView(
+            context.read<ArtworkProvider>().getArtworkById(artworkId),
+            artworkId,
+          )) {
+        return;
+      }
+      if (shellIdentity != null) {
+        final currentShellIdentity = context
+            .getInheritedWidgetOfExactType<DesktopShellScope>()
+            ?.currentScreenIdentity;
+        if (!identical(shellIdentity, currentShellIdentity)) return;
+      }
+
+      // Claim all effects before invoking providers: view-count updates may
+      // notify listeners synchronously and rebuild this page.
+      final shouldRecordViewCount = _claimArtworkPageVisitEffect(
+        'view_count',
+        artworkId,
+        visitIdentity,
+      );
+      final shouldReportOptionalView = _claimArtworkPageVisitEffect(
+        'artwork_viewed',
+        artworkId,
+        visitIdentity,
+      );
+      final shouldRecordPhoneEffects = !widget.desktop &&
+          _claimArtworkPageVisitEffect(
+            'phone_effects',
+            artworkId,
+            visitIdentity,
+          );
+
+      if (shouldReportOptionalView) {
+        final recorder = ArtworkDetailPage.artworkViewedRecorderForTesting;
+        if (recorder != null) {
+          recorder(artworkId);
+        } else {
+          unawaited(TelemetryService().trackArtworkViewed(artworkId));
+        }
+      }
+      if (shouldRecordViewCount) {
+        unawaited(
+          context.read<ArtworkProvider>().incrementViewCount(artworkId),
+        );
+      }
+      if (shouldRecordPhoneEffects) {
+        ActivationPromptProvider.recordEntityViewFor(context);
+        unawaited(
+          MetaConversionAdapter.instance.trackViewContent(
+            contentType: 'artwork',
+            contentId: artworkId,
+          ),
+        );
+      }
+    });
   }
 
   late TextEditingController _commentController;
@@ -357,20 +463,10 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
         await _loadArtworkDetails();
         if (!mounted) return;
         final provider = context.read<ArtworkProvider>();
-        provider.incrementViewCount(widget.artworkId);
         unawaited(provider.loadComments(widget.artworkId));
         return;
       }
       unawaited(_loadArtworkDetails());
-      context.read<ArtworkProvider>().incrementViewCount(widget.artworkId);
-      unawaited(TelemetryService().trackArtworkViewed(widget.artworkId));
-      ActivationPromptProvider.recordEntityViewFor(context);
-      unawaited(
-        MetaConversionAdapter.instance.trackViewContent(
-          contentType: 'artwork',
-          contentId: widget.artworkId,
-        ),
-      );
     });
   }
 
@@ -568,12 +664,8 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
                                 child: KubusOffsetBlock(child: moreFloating))),
                     ]));
                   })));
-      if (_artworkLoading ||
-          _artworkError != null ||
-          _artworkNotFound ||
-          artwork == null ||
-          (widget.publicEntityType == ShareEntityType.nft &&
-              (!artwork.isNft || !artwork.isPublic || !artwork.isActive))) {
+      if (artwork == null ||
+          !_isArtworkReadyForView(artwork, widget.artworkId)) {
         final failed = _artworkError != null;
         return _holdEntryUrl(
             frame((g) => Padding(
@@ -603,6 +695,21 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
                     ? PublicEntityOutcome.failed
                     : PublicEntityOutcome.notFound);
       }
+      final shellIdentity =
+          DesktopShellScope.of(context)?.currentScreenIdentity;
+      final route = ModalRoute.of(context);
+      final canonicalPublicRoute = host?.isCanonicalPublicEntry == true;
+      final visitIdentity = canonicalPublicRoute && route != null
+          ? route
+          : (shellIdentity ?? route);
+      _scheduleArtworkViewAfterVisibleFrame(
+        artworkId: widget.artworkId,
+        session: _capturePageSession(),
+        visitIdentity: visitIdentity,
+        shellIdentity:
+            identical(visitIdentity, shellIdentity) ? shellIdentity : null,
+        route: route,
+      );
       final links = _publicLinkSectionsFor(context);
       return PublicEntityTakeoverReady(
           type: widget.publicEntityType,

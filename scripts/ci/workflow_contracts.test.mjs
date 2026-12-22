@@ -956,6 +956,8 @@ test('PR validation workflow wires the tiers without weakening the required chec
   assert.doesNotMatch(flutter.slice(0, flutter.indexOf('steps:')), /outputs\.tier/);
   assert.match(flutter, /flutter analyze --fatal-infos --fatal-warnings/);
   assert.match(flutter, /flutter test --coverage; else flutter test/);
+  // These tests skip without the switch, so a step in every tier has to run them with it.
+  assert.match(flutter, /- name: Consented analytics contracts with analytics enabled\n(?:\s*#.*\n)*\s*run: flutter test --dart-define=ANALYTICS_APP_ENABLED=true test\/services\/attribution_actor_transition_test\.dart test\/services\/consented_attribution_contract_test\.dart/);
   for (const step of [
     'PRODUCT motion acceptance',
     'Community feature flag contracts in both configurations',

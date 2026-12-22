@@ -22,7 +22,7 @@ const _campaignPrefs = <String, Object>{
   OptionalAnalyticsConsent.prefsKey:
       '{"v":2,"granted":true,"revision":"fixture"}',
   'kubus_guest_mode_v1': true,
-  'kubus_entry_intent_v1': 'discover',
+  GuestSessionService.measuredIntentKey: 'discover',
   'kubus_entry_utm_utm_source': 'meta',
   'kubus_entry_utm_utm_medium': 'paid_social',
   'kubus_entry_utm_utm_campaign': 'summer-art',
@@ -370,7 +370,7 @@ void main() {
     expect(utm['utm_source'], 'meta');
     expect(utm['utm_campaign'], 'summer-art');
     expect(utm['utm_content'], 'creative-b');
-    expect(GuestSessionService.entryIntentSync(prefs), 'discover');
+    expect(GuestSessionService.measuredEntryIntentSync(prefs), 'discover');
   });
 
   group('map_engaged (first deliberate map interaction)', () {

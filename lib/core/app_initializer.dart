@@ -744,8 +744,8 @@ class _AppInitializerState extends State<AppInitializer> {
       // result is replayed by the platform listener after startup completes.
       await _safeStep<void>(
         'resolve platform initial link',
+        // Bounded in the service (platformInitialLinkWaitLimit).
         GuestSessionService.waitForPlatformInitialLinkResolution,
-        timeout: const Duration(seconds: 3),
       );
       if (!mounted || _didNavigate) return;
 
