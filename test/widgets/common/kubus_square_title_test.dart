@@ -12,42 +12,43 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../support/qa_font_loader.dart';
 
 /// Words of the approved boards: the square each is set in, and its width in
-/// columns of squares with the stop and the empty column after it.
+/// columns of squares with the stop and the empty column after it. N, P and l
+/// were redrawn on 22 December 2026 (N is five wide, l one), which moved eight.
 const _phoneBoards = <(String, double, int)>[
   ('Group', 10, 22),
   ('Shows', 10, 24),
   ('Hub', 10, 14),
   ('Reach', 10, 22),
   ('Event', 10, 20),
-  ('Wallet', 10, 24),
-  ('Node', 10, 19),
-  ('Pair', 10, 14),
+  ('Wallet', 10, 23),
+  ('Node', 10, 20),
+  ('Pair', 10, 15),
   ('Works', 10, 24),
   ('Visit', 10, 17),
   ('Events', 10, 24),
-  ('Follow', 10, 25),
+  ('Follow', 10, 24),
   ('Marker', 8, 27),
   ('Artwork', 8, 31),
   ('Messages', 8, 36),
   ('Updates', 8, 29),
-  ('Collection', 8, 36),
+  ('Collection', 8, 35),
   ('Manage', 8, 28),
   ('Settings', 8, 30),
-  ('Program', 8, 31),
-  ('Replies', 8, 27),
+  ('Program', 8, 32),
+  ('Replies', 8, 26),
 ];
 
 const _desktopBoards = <(String, double, int)>[
-  ('Near', 13, 18),
+  ('Near', 13, 19),
   ('Feed', 13, 18),
   ('You', 13, 13),
   ('Hub', 13, 14),
   ('Event', 13, 20),
-  ('Node', 13, 19),
+  ('Node', 13, 20),
   ('Reach', 13, 22),
   ('Visit', 13, 17),
   ('Events', 10, 24),
-  ('Follow', 10, 25),
+  ('Follow', 10, 24),
   ('Works', 10, 24),
   ('Marker', 10, 27),
   ('Artwork', 10, 31),
@@ -55,7 +56,7 @@ const _desktopBoards = <(String, double, int)>[
   ('Updates', 10, 29),
   ('Studio', 10, 23),
   ('Messages', 8, 36),
-  ('Collection', 8, 36),
+  ('Collection', 8, 35),
 ];
 
 const _block = ValueKey<String>('block');

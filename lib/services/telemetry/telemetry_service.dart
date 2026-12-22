@@ -22,6 +22,9 @@ import 'telemetry_event_queue.dart';
 import 'telemetry_sender.dart';
 import 'telemetry_uuid.dart';
 
+/// A grant and what was true at the moment it was given.
+typedef _ObservedGrant = ({Uri? url, String? revision, String accountKey});
+
 class TelemetryService {
   static final TelemetryService _instance = TelemetryService._internal();
   factory TelemetryService() => _instance;
@@ -43,6 +46,10 @@ class TelemetryService {
   bool _privacyBlocked = false;
   bool _enabled = false;
   bool? _enabledByBuildFlagOverride;
+  bool _observedConsentGranted = false;
+  String? _observedConsentRevision;
+  _ObservedGrant? _grantToStart;
+  Future<void>? _consentedStart;
 
   String? _actorUserId;
   late String _sessionId;
@@ -143,18 +150,22 @@ class TelemetryService {
     }
     await _queue.init();
     await consent.refresh();
-    if (!consent.granted) await _clearOptionalData();
+    if (!consent.granted || isPrivacySignalActive()) {
+      await _clearOptionalData();
+    }
     await _privacyCleanup;
     final prefs = await SharedPreferences.getInstance();
     await consent.refresh();
     await _privacyCleanup;
     // From this permission snapshot through context activation there is no await.
     _enabled = !_privacyBlocked &&
-        !browserPrivacySignal() &&
+        !isPrivacySignalActive() &&
         (_enabledByBuildFlagOverride ??
             AppTelemetryConfig.enabledByBuildFlag) &&
         consent.granted;
     _observedConsentGeneration = consent.generation;
+    _observedConsentGranted = consent.granted;
+    _observedConsentRevision = consent.revision;
     _initialized = true;
     if (!_enabled) return;
     _sessionId = TelemetryUuid.v4();
@@ -163,6 +174,11 @@ class TelemetryService {
     _restoreSession(prefs);
     _syncClientContext();
     _scheduleFlush(AppTelemetryConfig.flushOnEnqueueDelay);
+    final grant = _grantToStart;
+    _grantToStart = null;
+    if (grant != null && grant.revision == consent.revision) {
+      _startConsentedSession(grant);
+    }
   }
 
   /// The signed-in actor as the active sender defines it: the authenticated
@@ -216,12 +232,31 @@ class TelemetryService {
   }
 
   void _consentChanged() {
-    final generation = OptionalAnalyticsConsent.instance.generation;
+    final consent = OptionalAnalyticsConsent.instance;
+    final generation = consent.generation;
+    final freshGrant = consent.granted &&
+        !_observedConsentGranted &&
+        consent.revision != _observedConsentRevision;
+    _observedConsentGranted = consent.granted;
+    _observedConsentRevision = consent.revision;
     if (generation != _observedConsentGeneration && _enabled) {
       setAnalyticsPreferenceEnabled(false);
     }
     _observedConsentGeneration = generation;
-    setAnalyticsPreferenceEnabled(OptionalAnalyticsConsent.instance.granted);
+    // Read now: a grant made while the service is still starting is acted on
+    // when it has started, and the address may have changed by then.
+    if (freshGrant) {
+      _grantToStart = (
+        url: GuestSessionService.currentEntryUrl,
+        revision: consent.revision,
+        accountKey: AccountIdentity.accountKey,
+      );
+    } else if (_grantToStart?.revision != consent.revision ||
+        !consent.granted) {
+      _grantToStart = null;
+    }
+    setAnalyticsPreferenceEnabled(consent.granted);
+    if (_initialized) _grantToStart = null;
   }
 
   /// Whether optional analytics could be collected at all on this device: the
@@ -230,14 +265,14 @@ class TelemetryService {
   /// a visitor is never asked a question whose answer cannot take effect.
   bool get optionalCollectionPossible =>
       !_privacyBlocked &&
-      !browserPrivacySignal() &&
+      !isPrivacySignalActive() &&
       (_enabledByBuildFlagOverride ?? AppTelemetryConfig.enabledByBuildFlag);
 
   void setAnalyticsPreferenceEnabled(bool enabled) {
     final next = enabled &&
         OptionalAnalyticsConsent.instance.granted &&
         !_privacyBlocked &&
-        !browserPrivacySignal();
+        !isPrivacySignalActive();
     final previous = _enabled;
     _enabled = _initialized &&
         (_enabledByBuildFlagOverride ??
@@ -265,38 +300,59 @@ class TelemetryService {
         _sessionId = TelemetryUuid.v4();
         _sessionStartUtc = DateTime.now().toUtc();
         _refreshActorOnEnable();
-        unawaited(_startConsentedSessionFromCurrentState());
+        _startConsentedSession(_grantToStart);
       }
       _syncClientContext();
     }
   }
 
+  void _startConsentedSession(_ObservedGrant? grant) {
+    late final Future<void> start;
+    start = _startConsentedSessionFromCurrentState(grant)
+        .catchError((Object _) {})
+        .whenComplete(() {
+      if (identical(_consentedStart, start)) _consentedStart = null;
+    });
+    _consentedStart = start;
+    unawaited(start);
+  }
+
   /// A grant made after launch (the consent prompt or Settings) starts a new
-  /// consented session from the current state: the campaign parameters still
-  /// in the current address (web), the app entry, and the screen on display.
+  /// consented session from the current app entry and screen on display.
   ///
   /// Before 2026-11-05 analytics was on by default, so every launch sent its
-  /// entry and screens. Since it became an explicit choice, a visitor who
-  /// accepts after landing produced nothing until the next navigation and no
-  /// campaign attribution at all: the launch capture had already run, without
-  /// consent, and discarded it. Nothing observed before the grant is replayed;
-  /// a withdrawal or account change (new privacy epoch) stops this midway.
-  Future<void> _startConsentedSessionFromCurrentState() async {
+  /// entry and screens. With explicit choice, a grant starts measurement from
+  /// the current app state, while anything observed before the grant stays
+  /// discarded. A withdrawal or account change (new privacy epoch) stops this
+  /// midway.
+  Future<void> _startConsentedSessionFromCurrentState(
+    _ObservedGrant? grant,
+  ) async {
     final epoch = _privacyEpoch;
+    final accountKey = grant?.accountKey ?? AccountIdentity.accountKey;
     bool stillCurrent() => epoch == _privacyEpoch && _enabled;
     try {
       await _privacyCleanup;
     } catch (_) {}
     if (!stillCurrent()) return;
-    try {
-      await GuestSessionService.captureAttributionAtConsent();
-    } catch (_) {
-      // Attribution never blocks measurement.
+    Map<String, Object?>? appEntryAttribution;
+    if (grant != null) {
+      try {
+        appEntryAttribution =
+            await GuestSessionService.captureAttributionAtConsent(
+          currentUrl: grant.url,
+          expectedAccountKey: accountKey,
+          expectedRevision: grant.revision,
+        );
+      } catch (_) {
+        // A current-address read or storage failure must not block telemetry.
+        appEntryAttribution = const <String, Object?>{};
+      }
+      if (!stillCurrent() || AccountIdentity.accountKey != accountKey) return;
     }
-    if (!stillCurrent()) return;
     await refreshEntryAttribution();
     if (!stillCurrent()) return;
-    await trackAppEntry();
+    await _emitAppEntry(appEntryAttribution);
     final displayedName = _displayedScreenName;
     if (!stillCurrent() || displayedName == null) return;
     // A navigation during this sequence has already emitted the screen on
@@ -354,7 +410,8 @@ class TelemetryService {
     }
     try {
       await GuestSessionService.clearAcquisitionAttribution(
-          prefs: prefs, preserveFunctionalIntent: true);
+        prefs: prefs,
+      );
     } catch (error) {
       failure ??= error;
     }
@@ -383,10 +440,29 @@ class TelemetryService {
   }
 
   Future<bool> _permissionStillCurrent(int epoch) async {
+    if (isPrivacySignalActive()) {
+      _blockForPrivacySignal();
+      await _privacyCleanup;
+      return false;
+    }
     if (!_enabled || epoch != _privacyEpoch) return false;
     await _privacyCleanup;
+    if (isPrivacySignalActive()) {
+      _blockForPrivacySignal();
+      await _privacyCleanup;
+      return false;
+    }
     final allowed = await OptionalAnalyticsConsent.instance.refresh();
+    if (isPrivacySignalActive()) {
+      _blockForPrivacySignal();
+      await _privacyCleanup;
+      return false;
+    }
     return allowed && _enabled && epoch == _privacyEpoch;
+  }
+
+  void _blockForPrivacySignal() {
+    if (_enabled) setAnalyticsPreferenceEnabled(false);
   }
 
   /// Records the active UI locale so funnel reporting can compare the English
@@ -1026,7 +1102,7 @@ class TelemetryService {
       GuestSessionService.entryUtmSync(prefs).forEach((key, value) {
         attribution[key] = value;
       });
-      final intent = GuestSessionService.entryIntentSync(prefs);
+      final intent = GuestSessionService.measuredEntryIntentSync(prefs);
       if (intent != null) attribution['entry_intent'] = intent;
       // Landing surface for this visitor — path only, never the query string.
       // Answers "did this campaign land on /register or /map?" without storing
@@ -1062,8 +1138,44 @@ class TelemetryService {
   /// This is the denominator for direct-acquisition campaigns, which never
   /// emit [AppTelemetryEventTypes.guestAppLoaded] because they land straight on
   /// `/register` rather than through the guest map.
-  Future<void> trackAppEntry() async {
-    await _trackOncePerSession(AppTelemetryEventTypes.appEntry);
+  Future<void> trackAppEntry({
+    Map<String, Object?>? entryAttribution,
+  }) async {
+    final epoch = _privacyEpoch;
+    // A grant being acted on emits this session's entry with the address it was
+    // made under; the ordinary entry must not get in before it.
+    if (entryAttribution == null && _consentedStart != null) {
+      await _consentedStart;
+      if (epoch != _privacyEpoch) return;
+    }
+    await _emitAppEntry(entryAttribution);
+  }
+
+  Future<void> _emitAppEntry(Map<String, Object?>? entryAttribution) async {
+    final epoch = _privacyEpoch;
+    final prefs = await SharedPreferences.getInstance();
+    // Account, consent or privacy transitions during preference IO invalidate
+    // this entry snapshot before it can be attributed to the next actor.
+    if (epoch != _privacyEpoch) return;
+    final currentEntry =
+        entryAttribution ?? GuestSessionService.appEntryMetadataSync(prefs);
+    final extra = <String, Object?>{
+      // `_entryAttribution` remains available to later conversion stages, but
+      // this denominator describes only the current app entry. Null overrides
+      // prevent a valid earlier touch from bleeding onto a bare new entry.
+      for (final key in <String>[
+        ...GuestSessionService.utmKeys,
+        'entry_intent',
+        'entry_route',
+        'guest',
+      ])
+        key: null,
+      ...currentEntry,
+    };
+    await _trackOncePerSession(
+      AppTelemetryEventTypes.appEntry,
+      extra: extra,
+    );
   }
 
   Future<void> trackEvent(
@@ -1120,6 +1232,11 @@ class TelemetryService {
       if (!await _permissionStillCurrent(epoch)) return;
       await _queue.enqueue(payload);
     }
+
+    // Queue writes can await storage. Recheck after the await so a signal
+    // enabled during persistence clears the just-written event and stops the
+    // scheduled send.
+    if (!await _permissionStillCurrent(epoch)) return;
 
     _scheduleFlush(AppTelemetryConfig.flushOnEnqueueDelay);
   }
@@ -1180,6 +1297,7 @@ class TelemetryService {
 
     if (!await _permissionStillCurrent(epoch)) return;
     await _queue.enqueue(event);
+    if (!await _permissionStillCurrent(epoch)) return;
   }
 
   Future<void> _trackOncePerSession(
@@ -1252,6 +1370,18 @@ class TelemetryService {
       // allowlist; this is defence in depth at the point of capture.
       if (_looksSensitive(key)) continue;
       base[key] = entry.value;
+    }
+
+    // Every telemetry entry point converges here, including callers that pass
+    // attribution in an explicit event map rather than the stored snapshot.
+    for (final key in GuestSessionService.utmKeys) {
+      final value =
+          GuestSessionService.normalizeUtmValue(base[key]?.toString());
+      if (value == null) {
+        base.remove(key);
+      } else {
+        base[key] = value;
+      }
     }
 
     base.removeWhere((_, v) => v == null);

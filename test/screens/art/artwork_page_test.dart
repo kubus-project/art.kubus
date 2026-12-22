@@ -6,6 +6,7 @@ import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/collab_member.dart';
 import 'package:art_kubus/models/kubus_node_models.dart';
 import 'package:art_kubus/models/user_profile.dart';
+import 'package:art_kubus/providers/activation_prompt_provider.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/screens/art/artwork_edit_screen.dart';
 import 'package:art_kubus/screens/community/user_profile_screen.dart' as mobile;
@@ -39,6 +40,25 @@ UserProfile _profileForAccount(String accountId) => UserProfile(
       createdAt: DateTime.utc(2025),
       updatedAt: DateTime.utc(2026),
     );
+
+class _CachedNotFoundProvider extends SampleProvider {
+  @override
+  Future<Artwork?> refreshArtworkDetailMetadata(String artworkId) async => null;
+
+  @override
+  bool detailRefreshFoundNotFound(String artworkId) => true;
+}
+
+class _MismatchedDetailProvider extends SampleProvider {
+  @override
+  Artwork? getArtworkById(String artworkId) =>
+      artworkId == artworkKey ? null : super.getArtworkById(artworkId);
+
+  @override
+  Future<Artwork?> fetchArtworkIfNeeded(String artworkId) async =>
+      super.getArtworkById(artworkId)?.copyWith(id: 'resolved-$artworkId');
+}
+
 Finder part(String id) => find.byKey(Key('work-$id'));
 Future<void> press(WidgetTester tester, String id) async {
   final target = part(id);
@@ -54,6 +74,9 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(QaFontLoader.ensureLoaded);
+  tearDown(() {
+    ArtworkDetailPage.artworkViewedRecorderForTesting = null;
+  });
   test('equal and unknown creation dates sort by artwork id', () {
     final provider = SampleProvider();
     Artwork work(String id, {bool hasCreatedAt = true}) => Artwork(
@@ -393,6 +416,8 @@ void main() {
     });
     testWidgets('held load, offline retry, thread failure and refresh $size',
         (tester) async {
+      final viewedArtworkIds = <String>[];
+      ArtworkDetailPage.artworkViewedRecorderForTesting = viewedArtworkIds.add;
       final ready = Completer<void>();
       final p = SampleProvider()
         ..offline = true
@@ -404,10 +429,16 @@ void main() {
       ready.complete();
       await tester.pumpAndSettle();
       expect(part('retry'), findsOneWidget);
+      expect(viewedArtworkIds, isEmpty);
+      expect(p.calls.where((s) => s == 'view'), isEmpty);
       p.offline = false;
       await press(tester, 'retry');
       expect(find.byType(ArtworkName), findsOneWidget);
+      expect(viewedArtworkIds, [artworkKey]);
       expect(p.calls.where((s) => s == 'view'), hasLength(1));
+      p.notifyListeners();
+      await tester.pumpAndSettle();
+      expect(viewedArtworkIds, [artworkKey]);
       await press(tester, 'comments');
       expect(part('root-first'), findsOneWidget);
       expect(part('empty'), findsNothing);
@@ -415,6 +446,115 @@ void main() {
       expect(part('retry-thread'), findsNothing);
       expect(p.calls, contains('refresh'));
     });
+    testWidgets('cached not-found detail is never reported $size',
+        (tester) async {
+      final viewedArtworkIds = <String>[];
+      ArtworkDetailPage.artworkViewedRecorderForTesting = viewedArtworkIds.add;
+      final provider = await showWork(
+        tester,
+        size,
+        sample: _CachedNotFoundProvider(),
+      );
+
+      expect(find.byType(ArtworkName), findsNothing);
+      expect(part('retry'), findsNothing);
+      expect(viewedArtworkIds, isEmpty);
+      expect(provider.calls.where((s) => s == 'view'), isEmpty);
+    });
+    testWidgets('a fetched row for a different id is never reported $size',
+        (tester) async {
+      final viewedArtworkIds = <String>[];
+      ArtworkDetailPage.artworkViewedRecorderForTesting = viewedArtworkIds.add;
+      final provider = await showWork(
+        tester,
+        size,
+        sample: _MismatchedDetailProvider(),
+      );
+
+      expect(find.byType(ArtworkName), findsNothing);
+      expect(viewedArtworkIds, isEmpty);
+      expect(provider.calls.where((s) => s == 'view'), isEmpty);
+    });
+    testWidgets('a successful detail is reported once across resize $size',
+        (tester) async {
+      final viewedArtworkIds = <String>[];
+      ArtworkDetailPage.artworkViewedRecorderForTesting = viewedArtworkIds.add;
+      final provider = await showWork(tester, size);
+
+      expect(viewedArtworkIds, [artworkKey]);
+      provider.notifyListeners();
+      await tester.pumpAndSettle();
+      tester.view.physicalSize =
+          size.width < 1024 ? const Size(1440, 900) : const Size(390, 844);
+      await tester.pumpAndSettle();
+
+      expect(viewedArtworkIds, [artworkKey]);
+      expect(provider.calls.where((s) => s == 'view'), hasLength(1));
+    });
+    if (size.width < 1024) {
+      testWidgets('artwork visit effects survive a page remount $size',
+          (tester) async {
+        final viewedArtworkIds = <String>[];
+        final visitIdentity = ValueNotifier<Object>(Object());
+        final activation = ActivationPromptProvider();
+        addTearDown(visitIdentity.dispose);
+        addTearDown(activation.dispose);
+        ArtworkDetailPage.artworkViewedRecorderForTesting =
+            viewedArtworkIds.add;
+
+        final provider = await showWork(
+          tester,
+          size,
+          duplicateDetailPages: true,
+          remountDetailPages: true,
+          screenIdentity: visitIdentity,
+          activationPromptProvider: activation,
+        );
+        expect(viewedArtworkIds, [artworkKey]);
+        expect(provider.calls.where((call) => call == 'view'), hasLength(1));
+        expect(activation.entityViews, 1);
+
+        await tester.tap(find.byKey(const Key('artwork-page-second')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('artwork-page-first')));
+        await tester.pumpAndSettle();
+
+        expect(viewedArtworkIds, [artworkKey]);
+        expect(provider.calls.where((call) => call == 'view'), hasLength(1));
+        expect(activation.entityViews, 1);
+      });
+      testWidgets('a new shell visit records the same work again $size',
+          (tester) async {
+        final viewedArtworkIds = <String>[];
+        final visitIdentity = ValueNotifier<Object>(Object());
+        final activation = ActivationPromptProvider();
+        addTearDown(visitIdentity.dispose);
+        addTearDown(activation.dispose);
+        ArtworkDetailPage.artworkViewedRecorderForTesting =
+            viewedArtworkIds.add;
+
+        final provider = await showWork(
+          tester,
+          size,
+          duplicateDetailPages: true,
+          remountDetailPages: true,
+          screenIdentity: visitIdentity,
+          activationPromptProvider: activation,
+        );
+        expect(viewedArtworkIds, [artworkKey]);
+        expect(provider.calls.where((call) => call == 'view'), hasLength(1));
+        expect(activation.entityViews, 1);
+
+        await tester.tap(find.byKey(const Key('artwork-page-second')));
+        await tester.pumpAndSettle();
+        visitIdentity.value = Object();
+        await tester.pumpAndSettle();
+
+        expect(viewedArtworkIds, [artworkKey, artworkKey]);
+        expect(provider.calls.where((call) => call == 'view'), hasLength(2));
+        expect(activation.entityViews, 2);
+      });
+    }
     testWidgets(
         'guest protected actions can be declined without a mutation $size',
         (tester) async {
@@ -521,11 +661,15 @@ void main() {
 
     testWidgets('two artwork pages disable a shared reservation $size',
         (tester) async {
+      final viewedArtworkIds = <String>[];
+      ArtworkDetailPage.artworkViewedRecorderForTesting = viewedArtworkIds.add;
       final provider = await showWork(
         tester,
         size,
         duplicateDetailPages: true,
       );
+      expect(viewedArtworkIds, [artworkKey]);
+      expect(provider.calls.where((s) => s == 'view'), hasLength(1));
       final reservation = provider.takeArtworkReservation(
         artworkKey,
         ArtworkReservationKind.publication,
@@ -558,6 +702,8 @@ void main() {
       await tester.tap(find.byKey(const Key('artwork-page-second')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
+      expect(viewedArtworkIds, [artworkKey]);
+      expect(provider.calls.where((s) => s == 'view'), hasLength(1));
       await expectUnpublishDisabled();
     });
     testWidgets('a changed account id closes the same profile row dialog $size',
@@ -583,6 +729,8 @@ void main() {
     });
     testWidgets('stale artwork load failure is discarded after account change',
         (tester) async {
+      final viewedArtworkIds = <String>[];
+      ArtworkDetailPage.artworkViewedRecorderForTesting = viewedArtworkIds.add;
       final ready = Completer<void>();
       final provider = SampleProvider()
         ..readBarrier = ready
@@ -593,10 +741,12 @@ void main() {
       provider.viewer.signOut();
       await tester.pump(const Duration(milliseconds: 350));
       await tester.pump();
+      expect(viewedArtworkIds, isEmpty);
       ready.complete();
       await tester.pumpAndSettle();
       expect(find.byType(ArtworkName), findsOneWidget);
       expect(find.text(l10n.artDetailLoadFailedMessage), findsNothing);
+      expect(viewedArtworkIds, [artworkKey]);
     });
 
     testWidgets('stale visit failure is discarded after account change',

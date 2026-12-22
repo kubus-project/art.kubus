@@ -110,7 +110,7 @@ jobs:
         run: |
           npm run verify:toolchain:node
           npm run verify:architecture
-          node --test scripts/ci/workflow_contracts.test.mjs scripts/ci/locale_shells.test.mjs test/public_flutter_takeover.test.js test/takeover_locale_sanitizer.test.js test/takeover_status_design_parity.test.js test/takeover_design_sync.test.js test/flutter_bootstrap_engine_gate.test.js test/flutter_bootstrap_failure_signal.test.js scripts/qa/web_runtime_contract.test.mjs scripts/qa/map_request_policy.test.mjs test/spatial_viewer_asset_contract.test.js
+          node --test scripts/ci/workflow_contracts.test.mjs scripts/ci/ios_store_contract.test.mjs scripts/ci/locale_shells.test.mjs test/public_flutter_takeover.test.js test/takeover_locale_sanitizer.test.js test/takeover_status_design_parity.test.js test/takeover_design_sync.test.js test/flutter_bootstrap_engine_gate.test.js test/flutter_bootstrap_failure_signal.test.js scripts/qa/web_runtime_contract.test.mjs scripts/qa/map_request_policy.test.mjs test/spatial_viewer_asset_contract.test.js
           node --test scripts/qa/staging/isolation.test.mjs
           node scripts/ci/backend_gitlink_contract.mjs
       - name: Check the store package and native profile
@@ -266,6 +266,9 @@ jobs:
           path: test/**/failures/*.png
           if-no-files-found: ignore
           retention-days: 3
+      - name: Consented analytics contracts with analytics enabled
+        # The suite above runs with analytics compiled out, so these tests skip there.
+        run: flutter test --dart-define=ANALYTICS_APP_ENABLED=true test/services/attribution_actor_transition_test.dart test/services/consented_attribution_contract_test.dart
       - name: Community feature flag contracts in both configurations
         if: ${{ needs.changes.outputs.tier == 'full' }}
         run: |
@@ -453,6 +456,18 @@ jobs:
             sdkmanager --install 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools'
           fi
       - run: flutter pub get
+      - name: Type-check the store profile
+        # The store build swaps the wallet packages for a stand-in. Nothing else on
+        # Linux compiles lib against it, so a member the stand-in lacks would first
+        # show up in a store build.
+        run: |
+          set -euo pipefail
+          cp pubspec.store.yaml pubspec.yaml
+          cp pubspec.store.lock pubspec.lock
+          flutter pub get --enforce-lockfile
+          flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings lib
+          git checkout -- pubspec.yaml pubspec.lock
+          flutter pub get --enforce-lockfile
       - name: Retry transient Gradle dependency resolution
         shell: bash
         working-directory: android
@@ -523,6 +538,14 @@ jobs:
     if: ${{ needs.changes.outputs.tier == 'full' && (needs.changes.outputs.full == 'true' || needs.changes.outputs.ios == 'true') }}
     runs-on: macos-15
     timeout-minutes: 45
+    # The App Store build has its own dependencies and native inputs, so a
+    # change can compile as one profile and break the other. Each profile gets
+    # a clean machine: Flutter and CocoaPods leave files in ios/ that belong to
+    # the dependencies of the build before.
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [standard, store]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
         with: { submodules: false }
@@ -531,7 +554,22 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
-      - run: flutter pub get
+      - if: ${{ matrix.profile == 'standard' }}
+        run: flutter pub get
+      - name: Prepare the store profile
+        if: ${{ matrix.profile == 'store' }}
+        env:
+          KUBUS_BUILD_PROFILE: store
+          KUBUS_WEB3_ENABLED: 'false'
+        run: |
+          set -euo pipefail
+          node scripts/prepare_store_pubspec.mjs --check
+          cp pubspec.store.yaml pubspec.yaml
+          cp pubspec.store.lock pubspec.lock
+          flutter pub get --enforce-lockfile
+          node scripts/assert_store_lock.mjs pubspec.store.lock
+          node scripts/prepare_store_native.mjs --apply
+          node scripts/prepare_store_native.mjs --check
       - name: Select and record the iOS toolchain
         run: |
           set -euo pipefail
@@ -546,7 +584,22 @@ jobs:
             xcodebuild -version
             echo "iphoneos SDK $(xcrun --sdk iphoneos --show-sdk-version)"
           } | tee -a "$GITHUB_STEP_SUMMARY"
-      - run: flutter build ios --release --no-codesign
+      # Without a signing team Flutter reports every failed Xcode build as a
+      # missing team, so the build's own errors are printed from its full log.
+      - name: Compile the ${{ matrix.profile }} profile
+        env:
+          KUBUS_BUILD_PROFILE: ${{ matrix.profile == 'store' && 'store' || '' }}
+          WEB3_DEFINE: ${{ matrix.profile == 'store' && '--dart-define=KUBUS_WEB3_ENABLED=false' || '' }}
+        run: |
+          log="$RUNNER_TEMP/ios-build.log"
+          status=0
+          # shellcheck disable=SC2086 # empty for the standard profile
+          flutter build ios --release --no-codesign -v $WEB3_DEFINE > "$log" 2>&1 || status=$?
+          if [ "$status" -ne 0 ]; then
+            grep -nE '(error|fatal error|Error): |BUILD FAILED|build commands failed' -A 4 "$log" | head -n 120 || true
+          fi
+          tail -n 25 "$log"
+          exit "$status"
 
   web_routing:
     name: Apache production routing contract
