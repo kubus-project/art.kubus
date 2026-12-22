@@ -249,6 +249,91 @@ void main() {
         expect(statusReads, 2);
       },
     );
+
+    testWidgets(
+      'a sent follow stays locked until its state could really be read',
+      (tester) async {
+        final outbox = PublicActionOutboxService();
+        final firstRead = Completer<void>();
+        final failedRead = Completer<void>();
+        var statusReads = 0;
+        var serverAnswers = false;
+
+        BackendApiService().setHttpClient(MockClient((request) async {
+          final path = request.url.path;
+          if (path == '/api/institutions') {
+            return _json(<String, Object?>{
+              'success': true,
+              'institutions': <Object>[_institution()],
+            });
+          }
+          if (path == _statusPath) {
+            statusReads++;
+            if (statusReads == 1) {
+              firstRead.complete();
+              return _json(<String, Object?>{
+                'success': true,
+                'isFollowing': false,
+              });
+            }
+            if (!serverAnswers) {
+              if (!failedRead.isCompleted) failedRead.complete();
+              return _json(<String, Object?>{'success': false},
+                  statusCode: 400);
+            }
+            return _json(<String, Object?>{
+              'success': true,
+              'isFollowing': true,
+            });
+          }
+          return _json(<String, Object?>{
+            'success': true,
+            'data': <String, Object?>{'events': <Object>[]},
+          });
+        }));
+
+        final errors = await pumpProductSurface(
+          tester,
+          signedInProfile: qaOwner(),
+          child: const InstitutionDetailScreen(institutionId: _institutionId),
+        );
+        expect(errors, isEmpty);
+        await waitForSignal(tester, firstRead, 'firstRead');
+        final followButton = find
+            .byWidgetPredicate((w) => w is KubusButton && w.label == 'Follow');
+        for (var i = 0;
+            i < 20 &&
+                (followButton.evaluate().isEmpty ||
+                    tester.widget<KubusButton>(followButton).onPressed != null);
+            i++) {
+          await _waitForAsync(tester);
+        }
+
+        await tester.runAsync(() async {
+          await preferences.remove(_queueKey);
+          outbox.notifyListeners();
+        });
+        await waitForSignal(tester, failedRead, 'failedRead');
+        await _waitForAsync(tester);
+        await _waitForAsync(tester);
+        expect(
+          tester.widget<KubusButton>(followButton).onPressed,
+          isNull,
+          reason: 'the follow was sent, so Follow must not be offered again '
+              'while nobody knows the real state',
+        );
+
+        serverAnswers = true;
+        // The outbox reports from real time, so the retry waits in real time.
+        for (var i = 0;
+            i < 150 && find.text('Following').evaluate().isEmpty;
+            i++) {
+          await _waitForAsync(tester);
+        }
+        expect(find.text('Following'), findsOneWidget);
+        expect(followButton, findsNothing);
+      },
+    );
   });
 
   testWidgets(

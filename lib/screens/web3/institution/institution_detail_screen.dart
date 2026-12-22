@@ -80,6 +80,15 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
   bool? _accountIsFollowing;
   bool _accountFollowInFlight = false;
   bool _accountFollowPending = false;
+
+  /// Reads left to confirm a follow that was sent but whose state could not be
+  /// read back. Reloading the page starts again.
+  static const List<Duration> _followConfirmDelays = <Duration>[
+    Duration(seconds: 2),
+    Duration(seconds: 8),
+    Duration(seconds: 30),
+  ];
+  Timer? _followConfirmRetry;
   VoidCallback? _stopAccountFollowWatch;
   int _accountFollowRevision = 0;
   AccountCacheScope? _accountFollowViewer = AccountCacheScope.capture();
@@ -162,6 +171,7 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
   @override
   void dispose() {
     _stopAccountFollowWatch?.call();
+    _followConfirmRetry?.cancel();
     AccountIdentity.removeListener(_clearAccountFollowForIdentityChange);
     AccountIdentity.removeSessionStartListener(
       _refreshAccountFollowForCurrentSession,
@@ -173,6 +183,7 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
     if (!mounted) return;
     _stopAccountFollowWatch?.call();
     _stopAccountFollowWatch = null;
+    _followConfirmRetry?.cancel();
     _accountFollowRevision++;
     // A pending switch can be superseded before the cache generation changes.
     // The returning viewer then needs a fresh read of their cleared status.
@@ -240,6 +251,7 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
       if (linkedUserId != _institution?.verifiedAccountProfile?.userId) {
         _stopAccountFollowWatch?.call();
         _stopAccountFollowWatch = null;
+        _followConfirmRetry?.cancel();
         _accountFollowRevision++;
         _accountIsFollowing = null;
         _accountFollowInFlight = false;
@@ -394,12 +406,14 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
 
   void _watchAccountFollow(String accountUserId) {
     _stopAccountFollowWatch?.call();
+    _followConfirmRetry?.cancel();
     _stopAccountFollowWatch = ProfilePackageController.watchAccountFollowQueue(
       accountUserId: accountUserId,
       scope: AccountCacheScope.capture(),
       onChange: (queued) {
         if (!mounted || _accountFollowInFlight) return;
         if (queued) {
+          _followConfirmRetry?.cancel();
           if (_accountFollowPending) _accountFollowRevision++;
           setState(() => _accountFollowPending = true);
         } else if (_accountFollowPending) {
@@ -412,7 +426,9 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
   Future<void> _refreshAccountFollowState(
     String accountUserId, {
     bool drained = false,
+    int attempt = 0,
   }) async {
+    _followConfirmRetry?.cancel();
     final scope = AccountCacheScope.capture();
     final revision = ++_accountFollowRevision;
     final following = await ProfilePackageController.fetchAccountFollowState(
@@ -425,9 +441,25 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
       return;
     }
     setState(() {
-      if (following != null) _accountIsFollowing = following;
-      if (drained) _accountFollowPending = false;
+      if (following != null) {
+        _accountIsFollowing = following;
+        // A queued follow that is gone from the queue was sent; only the
+        // server's own answer may unlock the button again.
+        if (drained) _accountFollowPending = false;
+      }
     });
+    if (drained && following == null && attempt < _followConfirmDelays.length) {
+      _followConfirmRetry = Timer(_followConfirmDelays[attempt], () {
+        if (!mounted || !scope.isCurrent || !_accountFollowPending) return;
+        unawaited(
+          _refreshAccountFollowState(
+            accountUserId,
+            drained: true,
+            attempt: attempt + 1,
+          ),
+        );
+      });
+    }
   }
 
   /// Follow / unfollow the verified account by its users.id, through the same
