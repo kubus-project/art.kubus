@@ -17,12 +17,13 @@ import { resolveBuildMetadata } from '../../scripts/resolve_ci_build_metadata.mj
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-test('only city names use the square face on the bundled styles, with reload and fallback', async () => {
+test('only city names use the square face on the bundled styles, with reload and fallback', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1e12 });
   const { installGlobeAtmosphere } = await import('../../web/kubus_globe_atmosphere.mjs');
   const { EventEmitter } = await import('node:events');
   const events = [];
   const pen = {
-    measureText: () => ({ width: 90 }),
+    measureText: name => ({ width: name.startsWith('San ') ? 300 : 90 }),
     scale() {},
     transform: (...args) => events.push(['transform', ...args]),
     strokeText() {},
@@ -32,14 +33,26 @@ test('only city names use the square face on the bundled styles, with reload and
   const runtime = {
     Map: class extends EventEmitter {
       images = new Map();
+      moving = false;
+      width = 390;
+      height = 844;
+      zoom = 5;
+      cities = [];
       getStyle() { return this.style; }
       setLayoutProperty(id, key, value) {
         this.style.layers.find(layer => layer.id === id).layout[key] = value;
       }
       hasImage(id) { return this.images.has(id); }
       getSource(id) { return this.style.sources[id]; }
-      isMoving() { return false; }
-      querySourceFeatures() { return [{ properties: { name: 'Wien', name_en: 'Vienna' } }]; }
+      getLayer(id) { return this.style.layers.find(layer => layer.id === id); }
+      isMoving() { return this.moving; }
+      getZoom() { return this.zoom; }
+      getContainer() { return { clientWidth: this.width, clientHeight: this.height }; }
+      project([x, y]) { return { x, y }; }
+      querySourceFeatures(source, { sourceLayer, filter }) {
+        assert.deepEqual([source, sourceLayer, filter], ['openmaptiles', 'place', ['==', 'class', 'city']]);
+        return this.cities;
+      }
       removeImage(id) { this.images.delete(id); }
       addImage(id, image, options) { this.images.set(id, { image, options }); }
     },
@@ -54,9 +67,13 @@ test('only city names use the square face on the bundled styles, with reload and
   for (const theme of ['dark', 'light']) {
     const original = readStyle(theme);
     map.style = readStyle(theme);
-    map.images.clear();
+    // A changed style keeps the pictures that were added while it ran, and its
+    // tiles may ask before the face is ready.
     map.emit('style.load');
+    map.emit('styleimagemissing', { id: 'kubus-place:' + theme + ':Early' });
     await new Promise(resolve => setImmediate(resolve));
+    // The other theme's pictures are gone, and nothing is drawn yet.
+    assert.deepEqual([...map.images.keys()], []);
     for (const [index, layer] of map.style.layers.entries()) {
       const base = original.layers[index];
       if (!/^place_(city|city_major|capital)$/.test(layer.id)) {
@@ -70,30 +87,172 @@ test('only city names use the square face on the bundled styles, with reload and
       assert.equal(layer.layout['icon-allow-overlap'], undefined);
       assert.deepEqual(layer.layout['symbol-sort-key'], base.layout['symbol-sort-key']);
     }
-    const id = 'kubus-place:' + theme + ':Črna na Koroškem';
-    for (const key of [id, id, 'artwork', 'kubus-place:' + theme + ':' + 'X'.repeat(85)]) {
-      map.emit('styleimagemissing', { id: key });
+    const prefix = 'kubus-place:' + theme + ':';
+    const city = (name, coordinates, properties) => ({
+      geometry: { type: 'Point', coordinates }, properties: { name, rank: 5, ...properties },
+    });
+    const ask = (...names) => names.forEach(name => map.emit('styleimagemissing', { id: prefix + name }));
+    const shown = () => [...map.images.keys()].map(id => id.slice(prefix.length)).sort();
+    const long = 'X'.repeat(85);
+    map.cities = [
+      city('Črna na Koroškem', [100, 100]),
+      city('Wien', [200, 200], { name_en: 'Vienna', capital: 2, rank: 1 }),
+      city('Brno', [300, 300], { rank: 9 }),
+      city('Sydney', [5000, 200]),
+      city('Lisboa', [-900, 200]),
+      city('Tromsø', [200, -900]),
+      city('Cairo', [200, 5000]),
+      city(long, [120, 120]),
+      city('Early', [140, 140]),
+    ];
+    map.moving = false;
+    map.zoom = 5;
+    ask('Črna na Koroškem', 'Vienna', 'Brno', 'Sydney', 'Lisboa', 'Tromsø', 'Cairo', long);
+    map.emit('styleimagemissing', { id: 'artwork' });
+    // Asking draws nothing. The first view is about to be left by the opening
+    // flight, so nothing is drawn for it either.
+    assert.deepEqual(shown(), []);
+    if (theme === 'dark') {
+      // However long a slow connection takes to load the first view.
+      t.mock.timers.tick(20000);
+      map.emit('moveend');
+      t.mock.timers.tick(1000);
+      assert.deepEqual(shown(), []);
+      map.emit('load');
+      t.mock.timers.tick(100);
+      map.moving = true;
+      t.mock.timers.tick(1000);
+      assert.deepEqual(shown(), []);
+      map.moving = false;
+      map.emit('moveend');
     }
-    assert.equal(map.images.size, 1);
+    t.mock.timers.tick(1000);
+    // Only named cities on screen: four are outside it, Brno is named from 7.
+    assert.deepEqual(shown(), ['Early', 'Vienna', 'Črna na Koroškem'].sort());
+    const id = prefix + 'Črna na Koroškem';
     assert.equal(map.images.get(id).options.pixelRatio, 2);
-    assert.equal(events.at(-2)[2], Math.tan(Math.PI / 6));
-    assert.equal(events.at(-1)[1], 'Črna na Koroškem');
-    assert.match(events.at(-1)[2], /kubus squares/);
-    assert.equal(events.at(-1)[3], theme === 'dark' ? '#d4dddc' : '#38484b');
-    const active = 'kubus-place:' + theme + ':Vienna';
-    map.emit('styleimagemissing', { id: active });
-    for (let i = 0; i < 80; i++) {
-      map.emit('styleimagemissing', { id: id + i });
-    }
-    map.emit('idle');
-    assert.equal(map.images.size, 82);
+    const drawn = events.findLastIndex(event => event[1] === 'Črna na Koroškem');
+    assert.equal(events[drawn - 1][2], Math.tan(Math.PI / 6));
+    assert.match(events[drawn][2], /kubus squares/);
+    assert.equal(events[drawn][3], theme === 'dark' ? '#d4dddc' : '#38484b');
+    map.zoom = 7;
     map.emit('moveend');
-    if (theme === 'dark') map.emit('idle');
-    else map.emit('sourcedata', { sourceId: 'openmaptiles', isSourceLoaded: true });
-    assert.deepEqual([...map.images.keys()], [active]);
+    t.mock.timers.tick(1000);
+    assert.ok(map.hasImage(prefix + 'Brno'));
+    // The layers decide where names begin and end, whatever the app sets them to.
+    const capital = map.getLayer('place_capital');
+    const { minzoom, maxzoom } = capital;
+    map.cities = [city('Capital', [100, 100], { capital: 2, rank: 1 }), city('Late', [150, 150])];
+    ask('Capital', 'Late');
+    for (const [zoom, drawn] of [[minzoom - .1, false], [maxzoom, false], [minzoom, true]]) {
+      map.zoom = zoom;
+      map.emit('moveend');
+      t.mock.timers.tick(1000);
+      assert.equal(map.hasImage(prefix + 'Capital'), drawn, 'zoom ' + zoom);
+    }
+    assert.ok(!map.hasImage(prefix + 'Late'));
+    capital.minzoom = 3.7;
+    map.cities = [city('Raised', [100, 100], { capital: 2, rank: 1 })];
+    ask('Raised');
+    map.zoom = 3.6;
+    t.mock.timers.tick(1000);
+    assert.ok(!map.hasImage(prefix + 'Raised'));
+    capital.minzoom = minzoom;
+    // A long name still reaches the screen from further away than a short one.
+    map.zoom = 5;
+    map.cities = [city('San Fernando del Valle de Catamarca', [-350, 100]), city('Sucre', [-350, 100]),
+      city('San Salvador de Jujuy', [-600, 100])];
+    map.emit('moveend');
+    t.mock.timers.tick(1000);
+    assert.ok(map.hasImage(prefix + 'San Fernando del Valle de Catamarca'));
+    assert.ok(!map.hasImage(prefix + 'Sucre'));
+    assert.ok(!map.hasImage(prefix + 'San Salvador de Jujuy'));
+    // A map that grows while it moves reports only the new size.
+    map.cities = [city('Wider', [900, 100]), city('Taller', [100, 1200])];
+    map.emit('moveend');
+    t.mock.timers.tick(1000);
+    assert.ok(!map.hasImage(prefix + 'Wider') && !map.hasImage(prefix + 'Taller'));
+    map.moving = true;
+    [map.width, map.height] = [1440, 1300];
+    map.emit('resize');
+    t.mock.timers.tick(5001);
+    assert.ok(map.hasImage(prefix + 'Wider') && map.hasImage(prefix + 'Taller'));
+    map.moving = false;
+    [map.width, map.height] = [390, 844];
+    // World zoom: hundreds of requests and no name on the map.
+    const before = map.images.size;
+    map.zoom = 1.9;
+    map.cities = Array.from({ length: 400 }, (_, i) => city('City ' + i, [i % 390, i]));
+    ask(...map.cities.map(({ properties }) => properties.name));
+    t.mock.timers.tick(1000);
+    assert.equal(map.images.size, before);
+    // A crowded screen keeps the most important ones, and pictures that left
+    // the screen are released once there are too many.
+    map.zoom = 5;
+    map.cities.forEach(({ properties }, i) => { properties.rank = i < 120 ? 2 : 6; });
+    map.emit('moveend');
+    t.mock.timers.tick(1000);
+    assert.deepEqual(shown().filter(name => name.startsWith('City')),
+      Array.from({ length: 120 }, (_, i) => 'City ' + i).sort());
+    // The far side of the globe is not on screen, whatever it projects to.
+    map.transform = { isLocationOccluded: ({ lng }) => lng === 200 };
+    map.cities = [city('Near', [100, 100]), city('Far', [200, 200])];
+    ask('Near', 'Far');
+    t.mock.timers.tick(1000);
+    assert.ok(map.hasImage(prefix + 'Near'));
+    assert.ok(!map.hasImage(prefix + 'Far'));
+    delete map.transform;
+    // A camera that follows a walk never rests, and still gets its names.
+    map.moving = true;
+    map.cities = [city('Kranj', [100, 100])];
+    ask('Kranj');
+    t.mock.timers.tick(4000);
+    assert.ok(!map.hasImage(prefix + 'Kranj'));
+    // Nor may tiles that keep arriving put it off for good.
+    for (let i = 0; i < 10; i++) {
+      t.mock.timers.tick(100);
+      ask('Other');
+      map.emit('sourcedata', { sourceId: 'openmaptiles', isSourceLoaded: true });
+    }
+    t.mock.timers.tick(1);
+    assert.ok(map.hasImage(prefix + 'Kranj'));
+    map.moving = false;
+    // Enough large pictures: what left the screen is released.
+    map.cities = Array.from({ length: 160 }, (_, i) => city('Big ' + i, [i, i]));
+    ask(...map.cities.map(({ properties }) => properties.name));
+    t.mock.timers.tick(1000);
+    map.cities = map.cities.slice(80);
+    map.emit('sourcedata', { sourceId: 'openmaptiles', isSourceLoaded: true });
+    t.mock.timers.tick(1000);
+    map.cities = [city('Last', [10, 10])];
+    ask('Last');
+    t.mock.timers.tick(1000);
+    assert.ok(map.images.size < 160);
+    assert.ok(map.hasImage(prefix + 'Last'));
+    // The same style loaded again keeps its pictures and still counts them.
+    const kept = map.images.size;
+    map.style = readStyle(theme);
+    map.cities.push(city('Again', [20, 20]));
+    map.emit('style.load');
+    // Asked while the face loads, with no event after it.
+    ask('Again');
+    t.mock.timers.tick(1000);
+    assert.ok(!map.hasImage(prefix + 'Again'));
+    await new Promise(resolve => setImmediate(resolve));
+    t.mock.timers.tick(1000);
+    assert.equal(map.images.size, kept + 1);
+    assert.ok(map.hasImage(prefix + 'Again'));
   }
+  // Nothing may be drawn after the map is gone.
+  map.cities = [{ geometry: { type: 'Point', coordinates: [1, 1] }, properties: { name: 'Late', rank: 1 } }];
+  map.emit('styleimagemissing', { id: 'kubus-place:light:Late' });
   map.emit('remove');
-  assert.equal(map.listenerCount('styleimagemissing'), 0);
+  t.mock.timers.tick(10000);
+  assert.ok(!map.hasImage('kubus-place:light:Late'));
+  for (const event of map.eventNames()) {
+    assert.notEqual(event, 'styleimagemissing');
+    assert.notEqual(event, 'resize');
+  }
   let release;
   platform.loadFace = () => new Promise(resolve => { release = resolve; });
   const removed = new runtime.Map();
