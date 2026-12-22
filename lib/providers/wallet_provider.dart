@@ -3834,22 +3834,6 @@ class WalletProvider extends ChangeNotifier {
     }
   }
 
-  Future<String> signAndSendTransactionBase64(String transactionBase64) async {
-    if (_reportWalletUnavailable()) return '';
-    if (!canTransact) {
-      throw StateError('A ready signer is required to submit transactions.');
-    }
-    if (hasLocalSigner) {
-      return _solanaWalletService!.signAndSendTransactionBase64(
-        transactionBase64,
-      );
-    }
-    final signedTransaction = await signTransactionBase64(transactionBase64);
-    return _solanaWalletService!.submitSignedTransactionBase64(
-      signedTransaction,
-    );
-  }
-
   Future<WalletTransactionSubmissionResult?> swapTokens({
     required String fromToken,
     required String toToken,
@@ -4673,18 +4657,6 @@ class WalletProvider extends ChangeNotifier {
 
     // Refresh wallet data after airdrop
     await refreshData();
-  }
-
-  void switchSolanaNetwork(String network) {
-    if (_reportWalletUnavailable()) return;
-    _solanaWalletService!.switchNetwork(network);
-
-    // Refresh data with new network
-    if (_currentWalletAddress != null) {
-      unawaited(_loadData());
-    }
-    _clearLastError();
-    notifyListeners();
   }
 
   String get currentSolanaNetwork => _solanaWalletService?.currentNetwork ?? '';
