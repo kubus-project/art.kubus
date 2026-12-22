@@ -32,7 +32,8 @@ class _Visits extends EventsProvider {
   Future<EventPoapStatus?> fetchEventPoap(
     String eventId, {
     bool force = false,
-  }) async => null;
+  }) async =>
+      null;
 
   @override
   Future<List<Exhibition>> loadEventExhibitions(
@@ -40,11 +41,13 @@ class _Visits extends EventsProvider {
     bool refresh = true,
     int limit = 50,
     int offset = 0,
-  }) async => const [];
+  }) async =>
+      const [];
 }
 
 void main() {
-  testWidgets('one event visit across desktop to phone and back', (tester) async {
+  testWidgets('one event visit across desktop to phone and back',
+      (tester) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     final events = _Visits();
     addTearDown(events.dispose);
@@ -52,7 +55,9 @@ void main() {
     final errors = await pumpProductSurface(
       tester,
       size: const Size(1440, 900),
-      extraProviders: [ChangeNotifierProvider<EventsProvider>.value(value: events)],
+      extraProviders: [
+        ChangeNotifierProvider<EventsProvider>.value(value: events)
+      ],
       child: Builder(
         builder: (context) => Center(
           child: TextButton(

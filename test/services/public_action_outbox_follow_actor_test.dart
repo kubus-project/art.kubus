@@ -103,7 +103,9 @@ void main() {
         ownerWallet: actorB,
         targetId: targetAccountId,
       ),
-    ], extraEntries: const <String>['{malformed synthetic json']);
+    ], extraEntries: const <String>[
+      '{malformed synthetic json'
+    ]);
 
     expect(
       await outboxService.hasQueuedFollowForTarget(targetAccountId),

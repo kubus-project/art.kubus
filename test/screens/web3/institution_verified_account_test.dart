@@ -305,7 +305,8 @@ void main() {
     );
     expect(await _pump(tester, backend: backend), isEmpty);
     expect(find.text('Following'), findsOneWidget);
-    int reads() => backend.requests.where((r) => r == 'GET $_statusPath').length;
+    int reads() =>
+        backend.requests.where((r) => r == 'GET $_statusPath').length;
     final initialReads = reads();
 
     final superseded = expectLater(api.setAuthToken(other), throwsStateError);
@@ -363,7 +364,8 @@ void main() {
         (tester) async {
       final backend = _AccountBackend(
         institution: _institution(
-          verifiedAccountProfile: _verifiedAccount(walletAddress: _accountWallet),
+          verifiedAccountProfile:
+              _verifiedAccount(walletAddress: _accountWallet),
         ),
       );
       final errors = await _pump(
@@ -385,7 +387,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(button('Following').onPressed, isNotNull);
       expect(button('Message').onPressed, isNotNull);
-      expect(backend.requests.where((r) => r == 'GET $_statusPath'), hasLength(2));
+      expect(
+          backend.requests.where((r) => r == 'GET $_statusPath'), hasLength(2));
       expect(backend.mutations, isEmpty);
     });
   });

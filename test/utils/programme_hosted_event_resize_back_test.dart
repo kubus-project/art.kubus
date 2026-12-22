@@ -14,7 +14,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/product_surface_harness.dart';
 
-const _event = KubusEvent(id: 'hosted-programme-event', title: 'Print workshop');
+const _event =
+    KubusEvent(id: 'hosted-programme-event', title: 'Print workshop');
 
 class _Visits extends EventsProvider {
   final views = <String>[];

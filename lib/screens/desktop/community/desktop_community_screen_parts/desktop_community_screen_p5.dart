@@ -752,7 +752,9 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                 wallet: resolvedWallet,
                 subjectId: navigationId,
                 fetchMissingAvatar: false,
-                cornerRadiusFactor: 0, showStatusIndicator: false, radius: 17));
+                cornerRadiusFactor: 0,
+                showStatusIndicator: false,
+                radius: 17));
     if (!canFollow) return person;
     final follow = TextButton(
         style: TextButton.styleFrom(
