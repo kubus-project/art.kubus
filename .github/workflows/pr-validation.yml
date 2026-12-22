@@ -522,7 +522,15 @@ jobs:
     needs: [changes, guardrails]
     if: ${{ needs.changes.outputs.tier == 'full' && (needs.changes.outputs.full == 'true' || needs.changes.outputs.ios == 'true') }}
     runs-on: macos-15
-    timeout-minutes: 75
+    timeout-minutes: 45
+    # The App Store build has its own dependencies and native inputs, so a
+    # change can compile as one profile and break the other. Each profile gets
+    # a clean machine: Flutter and CocoaPods leave files in ios/ that belong to
+    # the dependencies of the build before.
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [standard, store]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
         with: { submodules: false }
@@ -531,7 +539,22 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
-      - run: flutter pub get
+      - if: ${{ matrix.profile == 'standard' }}
+        run: flutter pub get
+      - name: Prepare the store profile
+        if: ${{ matrix.profile == 'store' }}
+        env:
+          KUBUS_BUILD_PROFILE: store
+          KUBUS_WEB3_ENABLED: 'false'
+        run: |
+          set -euo pipefail
+          node scripts/prepare_store_pubspec.mjs --check
+          cp pubspec.store.yaml pubspec.yaml
+          cp pubspec.store.lock pubspec.lock
+          flutter pub get --enforce-lockfile
+          node scripts/assert_store_lock.mjs pubspec.store.lock
+          node scripts/prepare_store_native.mjs --apply
+          node scripts/prepare_store_native.mjs --check
       - name: Select and record the iOS toolchain
         run: |
           set -euo pipefail
@@ -546,23 +569,22 @@ jobs:
             xcodebuild -version
             echo "iphoneos SDK $(xcrun --sdk iphoneos --show-sdk-version)"
           } | tee -a "$GITHUB_STEP_SUMMARY"
-      - run: flutter build ios --release --no-codesign
-      # The App Store build has its own dependencies and native inputs, so a
-      # change can compile above and still break it.
-      - name: Compile the store profile
+      # Without a signing team Flutter reports every failed Xcode build as a
+      # missing team, so the build's own errors are printed from its full log.
+      - name: Compile the ${{ matrix.profile }} profile
         env:
-          KUBUS_BUILD_PROFILE: store
-          KUBUS_WEB3_ENABLED: 'false'
+          KUBUS_BUILD_PROFILE: ${{ matrix.profile == 'store' && 'store' || '' }}
+          WEB3_DEFINE: ${{ matrix.profile == 'store' && '--dart-define=KUBUS_WEB3_ENABLED=false' || '' }}
         run: |
-          set -euo pipefail
-          node scripts/prepare_store_pubspec.mjs --check
-          cp pubspec.store.yaml pubspec.yaml
-          cp pubspec.store.lock pubspec.lock
-          flutter pub get --enforce-lockfile
-          node scripts/assert_store_lock.mjs pubspec.store.lock
-          node scripts/prepare_store_native.mjs --apply
-          node scripts/prepare_store_native.mjs --check
-          flutter build ios --release --no-codesign --dart-define=KUBUS_WEB3_ENABLED=false
+          log="$RUNNER_TEMP/ios-build.log"
+          status=0
+          # shellcheck disable=SC2086 # empty for the standard profile
+          flutter build ios --release --no-codesign -v $WEB3_DEFINE > "$log" 2>&1 || status=$?
+          if [ "$status" -ne 0 ]; then
+            grep -nE '(error|fatal error|Error): |BUILD FAILED|build commands failed' -A 4 "$log" | head -n 120 || true
+          fi
+          tail -n 25 "$log"
+          exit "$status"
 
   web_routing:
     name: Apache production routing contract

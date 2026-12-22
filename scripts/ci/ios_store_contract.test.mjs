@@ -78,16 +78,16 @@ test('the privacy manifest is bundled, denies tracking and names what is collect
 test('pull requests compile the store profile for iOS too', () => {
   const workflow = read('.github/workflows/pr-validation.yml');
   const job = workflow.slice(workflow.indexOf('\n  ios:\n'), workflow.indexOf('\n  web_routing:\n'));
-  const store = job.slice(job.indexOf('- name: Compile the store profile'));
-  assert.ok(job.includes('- name: Compile the store profile'), 'the store compile step is missing');
+  assert.match(job, /profile: \[standard, store\]/);
   for (const command of [
     'cp pubspec.store.yaml pubspec.yaml',
     'cp pubspec.store.lock pubspec.lock',
     'flutter pub get --enforce-lockfile',
     'node scripts/assert_store_lock.mjs pubspec.store.lock',
     'node scripts/prepare_store_native.mjs --apply',
-    'flutter build ios --release --no-codesign --dart-define=KUBUS_WEB3_ENABLED=false',
+    'flutter build ios --release --no-codesign -v $WEB3_DEFINE',
+    "matrix.profile == 'store' && '--dart-define=KUBUS_WEB3_ENABLED=false'",
   ]) {
-    assert.ok(store.includes(command), command);
+    assert.ok(job.includes(command), command);
   }
 });
