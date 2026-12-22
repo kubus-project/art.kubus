@@ -180,7 +180,9 @@ jobs:
     needs: [changes, guardrails]
     if: ${{ needs.changes.outputs.full == 'true' || needs.changes.outputs.frontend == 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # A release candidate runs the whole suite with coverage (about 36 minutes),
+    # then the motion and Community checks: together a little over an hour.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
         with: { fetch-depth: 0, submodules: false }
