@@ -1,5 +1,5 @@
-import 'package:art_kubus/screens/desktop/components/desktop_notifications_panel.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell.dart';
+import 'package:art_kubus/utils/notification_activity_filter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -8,7 +8,7 @@ void main() {
 
   test('fallback helper returns unavailable only when fallback and empty', () {
     expect(
-      DesktopNotificationsPanel.shouldShowUnavailableInFallback(
+      shouldShowHomeUpdatesUnavailableInFallback(
         isIpfsFallbackMode: true,
         activityCount: 0,
       ),
@@ -16,7 +16,7 @@ void main() {
     );
 
     expect(
-      DesktopNotificationsPanel.shouldShowUnavailableInFallback(
+      shouldShowHomeUpdatesUnavailableInFallback(
         isIpfsFallbackMode: true,
         activityCount: 2,
       ),
@@ -24,7 +24,7 @@ void main() {
     );
 
     expect(
-      DesktopNotificationsPanel.shouldShowUnavailableInFallback(
+      shouldShowHomeUpdatesUnavailableInFallback(
         isIpfsFallbackMode: false,
         activityCount: 0,
       ),

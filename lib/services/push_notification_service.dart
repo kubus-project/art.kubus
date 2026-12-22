@@ -1,16 +1,19 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
+import 'package:flutter/foundation.dart'
+    show kDebugMode, kIsWeb, visibleForTesting;
+import 'notification_direct_target.dart';
 import 'notification_helper.dart';
 import 'notification_show_helper.dart' as webshow;
+import 'device_notification_preference.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/app_localizations_en.dart';
 import '../l10n/app_localizations_sl.dart';
+import '../features/web3/web3_entry_gate.dart';
 import '../models/art_marker.dart';
 import '../utils/reward_semantics.dart';
 import 'account_cache_store.dart';
@@ -30,15 +33,58 @@ class PushNotificationService {
   bool _permissionRequestInProgress = false;
   Completer<void>? _permissionRequestCompleter;
   String? _pendingLaunchTapPayload;
+  String _languageCode = 'en';
 
-  AppLocalizations get _l10n {
-    final languageCode =
-        ui.PlatformDispatcher.instance.locale.languageCode.toLowerCase();
-    return languageCode == 'sl' ? AppLocalizationsSl() : AppLocalizationsEn();
+  AppLocalizations get _l10n =>
+      _languageCode == 'sl' ? AppLocalizationsSl() : AppLocalizationsEn();
+
+  Future<void> _showLocalNotification({
+    required int id,
+    String? title,
+    String? body,
+    NotificationDetails? notificationDetails,
+    String? payload,
+  }) async {
+    if (payload != null) {
+      try {
+        final decoded = jsonDecode(payload);
+        if (decoded is Map) {
+          final data = decoded.map(
+            (key, dynamic value) => MapEntry(key.toString(), value),
+          );
+          final type = data['type']?.toString() ?? '';
+          if (!Web3EntryGate.canHandleNotificationType(type, payload: data)) {
+            return;
+          }
+        }
+      } catch (_) {
+        // Keep existing behavior for non-JSON local payloads.
+      }
+    }
+    if (!await isDeviceNotificationEnabled()) return;
+    await _flutterLocalNotificationsPlugin.show(
+      id: id,
+      title: title,
+      body: body,
+      notificationDetails: notificationDetails,
+      payload: payload,
+    );
   }
 
+  /// Push copy follows the selected app language, which is bound centrally by
+  /// RecentActivityProvider from LocaleProvider.
+  void setAppLanguageCode(String languageCode) {
+    final normalized = languageCode.toLowerCase().split('-').first;
+    _languageCode = normalized == 'sl' ? 'sl' : 'en';
+  }
+
+  @visibleForTesting
+  AppLocalizations get localizationsForTesting => _l10n;
+
+  @visibleForTesting
+  set permissionGrantedForTesting(bool granted) => _permissionGranted = granted;
+
   // Callbacks for notification actions
-  Function(String)? onNotificationTap;
   Function(String, Map<String, dynamic>)? onNotificationReceived;
 
   final List<Function(String)> _notificationTapListeners = <Function(String)>[];
@@ -247,7 +293,13 @@ class PushNotificationService {
     if (payload != null) {
       try {
         final data = jsonDecode(payload) as Map<String, dynamic>;
-        final type = data['type'] as String?;
+        final type = Web3EntryGate.enabled
+            ? data['type'] as String?
+            : data['type']?.toString();
+        if (!Web3EntryGate.canHandleNotificationType(type ?? '',
+            payload: data)) {
+          return;
+        }
         _dispatchNotificationTap(payload);
 
         if (type != null) {
@@ -283,10 +335,31 @@ class PushNotificationService {
     _dispatchPendingLaunchTapIfReady();
   }
 
+  @visibleForTesting
+  void handleNotificationTapForTesting(String payload) {
+    _onNotificationTapped(NotificationResponse(
+      notificationResponseType: NotificationResponseType.selectedNotification,
+      payload: payload,
+    ));
+  }
+
   void _dispatchNotificationTap(String payload) {
     try {
-      onNotificationTap?.call(payload);
-    } catch (_) {}
+      final decoded = jsonDecode(payload);
+      if (decoded is Map) {
+        final data = decoded.map(
+          (key, dynamic value) => MapEntry(key.toString(), value),
+        );
+        if (!Web3EntryGate.canHandleNotificationType(
+          data['type']?.toString() ?? '',
+          payload: data,
+        )) {
+          return;
+        }
+      }
+    } catch (_) {
+      // Preserve the existing tap delivery contract for non-JSON payloads.
+    }
     for (final listener in List<Function(String)>.from(
       _notificationTapListeners,
     )) {
@@ -304,6 +377,11 @@ class PushNotificationService {
     required double distance,
   }) async {
     if (!_permissionGranted) return;
+    final copy = arArtworkNearbyCopy(
+      _l10n,
+      artworkTitle: marker.name,
+      distanceMeters: distance.round(),
+    );
     if (kIsWeb) {
       try {
         final mapData = {
@@ -314,8 +392,8 @@ class PushNotificationService {
           'actionUrl': 'app://artwork/${marker.artworkId}',
         };
         await webshow.showNotification(
-          'AR Artwork Nearby! 🎨',
-          '${marker.name} is ${distance.round()}m away',
+          copy.title,
+          copy.body,
           mapData,
         );
         return;
@@ -358,10 +436,10 @@ class PushNotificationService {
       'actionUrl': 'app://artwork/${marker.artworkId}',
     });
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: marker.id.hashCode,
-      title: 'AR Artwork Nearby! 🎨',
-      body: '${marker.name} is ${distance.round()}m away',
+      title: copy.title,
+      body: copy.body,
       notificationDetails: details,
       payload: payload,
     );
@@ -375,6 +453,11 @@ class PushNotificationService {
     String? imageUrl,
   }) async {
     if (!_permissionGranted) return;
+    final copy = communityPostCopy(
+      _l10n,
+      authorName: authorName,
+      content: content,
+    );
 
     const AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
@@ -415,8 +498,8 @@ class PushNotificationService {
           'actionUrl': 'app://posts/$postId',
         };
         await webshow.showNotification(
-          'New post from $authorName',
-          content.length > 60 ? '${content.substring(0, 60)}...' : content,
+          copy.title,
+          copy.body,
           mapData,
         );
         return;
@@ -427,10 +510,10 @@ class PushNotificationService {
       }
     }
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: postId.hashCode,
-      title: 'New post from $authorName',
-      body: content.length > 60 ? '${content.substring(0, 60)}...' : content,
+      title: copy.title,
+      body: copy.body,
       notificationDetails: details,
       payload: payload,
     );
@@ -444,6 +527,9 @@ class PushNotificationService {
     required String conversationId,
     required String senderName,
     required String content,
+    // The alert comes from the chat socket, not from a notification row, so
+    // there may be no row in Updates: the tap opens the conversation itself.
+    bool localOnly = true,
   }) async {
     if (!_permissionGranted) return;
     final l10n = _l10n;
@@ -461,6 +547,7 @@ class PushNotificationService {
       'eventId': eventId,
       'conversationId': conversationId,
       'actionUrl': actionUrl,
+      if (localOnly) notificationDirectTargetKey: true,
     });
     final title = l10n.notificationDirectMessageTitle(safeSender);
 
@@ -471,6 +558,7 @@ class PushNotificationService {
           'eventId': eventId,
           'conversationId': conversationId,
           'actionUrl': actionUrl,
+          if (localOnly) notificationDirectTargetKey: true,
         });
         return;
       } catch (e) {
@@ -496,7 +584,7 @@ class PushNotificationService {
         presentSound: true,
       ),
     );
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: eventId.hashCode,
       title: title,
       body: preview,
@@ -513,21 +601,25 @@ class PushNotificationService {
   }) async {
     if (!_permissionGranted) return;
     final l10n = _l10n;
-    final body = artist.trim().isEmpty
-        ? l10n.notificationArtworkDiscoveredTitleOnlyBody(title)
-        : l10n.notificationArtworkDiscoveredBody(title, artist);
+    final safeTitle = _notificationArtworkTitle(l10n, title);
+    final safeArtist = artist.trim();
+    final copy = artworkDiscoveryCopy(
+      l10n,
+      artworkTitle: title,
+      artist: artist,
+    );
     if (kIsWeb) {
       try {
         final mapData = {
           'type': 'artwork_discovery',
           'artworkId': artworkId,
-          'title': title,
-          'artist': artist,
+          'title': safeTitle,
+          'artist': safeArtist,
           'actionUrl': 'app://artwork/$artworkId',
         };
         await webshow.showNotification(
-          l10n.notificationArtworkDiscoveredTitle,
-          body,
+          copy.title,
+          copy.body,
           mapData,
         );
         return;
@@ -568,10 +660,10 @@ class PushNotificationService {
       'actionUrl': 'app://artwork/$artworkId',
     });
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: artworkId.hashCode,
-      title: l10n.notificationArtworkDiscoveredTitle,
-      body: body,
+      title: copy.title,
+      body: copy.body,
       notificationDetails: details,
       payload: payload,
     );
@@ -580,29 +672,29 @@ class PushNotificationService {
   /// Show token reward notification
   Future<void> showRewardNotification({
     required String title,
-    required int amount,
-    required String reason,
+    required int? amount,
+    required String? reasonCode,
     String? currency,
   }) async {
+    if (!Web3EntryGate.canHandleNotificationType('reward')) return;
     if (!_permissionGranted) return;
     final l10n = _l10n;
     final hasKub8Unit = isExplicitKub8Currency(currency);
-    final reasonText = reason.trim();
-    final body = hasKub8Unit
-        ? '+$amount KUB8${reasonText.isEmpty ? '' : ' - $reasonText'}'
-        : (reasonText.isEmpty
-            ? l10n.recentActivityNewRecognitionDescription
-            : reasonText);
+    final copy = rewardCopy(
+      l10n,
+      amount: amount,
+      reasonCode: reasonCode,
+      currency: currency,
+    );
     if (kIsWeb) {
       try {
         final mapData = {
           'type': 'reward',
-          if (hasKub8Unit) 'amount': amount,
+          if (hasKub8Unit && amount != null) 'amount': amount,
           if (hasKub8Unit) 'currency': 'KUB8',
-          'reason': reason,
           'actionUrl': 'app://rewards',
         };
-        await webshow.showNotification(title, body, mapData);
+        await webshow.showNotification(title, copy.body, mapData);
         return;
       } catch (e) {
         debugPrint(
@@ -642,10 +734,10 @@ class PushNotificationService {
       'actionUrl': 'app://rewards',
     });
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: DateTime.now().millisecondsSinceEpoch,
       title: title,
-      body: body,
+      body: copy.body,
       notificationDetails: details,
       payload: payload,
     );
@@ -672,36 +764,31 @@ class PushNotificationService {
     required String artworkTitle,
     required String status, // 'started', 'success', 'failed'
     String? transactionId,
+    // True when this device made the alert and no row in Updates matches it.
+    bool localOnly = false,
   }) async {
+    if (!Web3EntryGate.canHandleNotificationType('nft_minting')) return;
     if (!_permissionGranted) return;
     final l10n = _l10n;
+    final safeTitle = _notificationArtworkTitle(l10n, artworkTitle);
+    final normalizedStatus = status.trim().toLowerCase();
+    final copy = nftMintingCopy(
+      l10n,
+      artworkTitle: safeTitle,
+      status: normalizedStatus,
+    );
     if (kIsWeb) {
       try {
         final mapData = {
           'type': 'nft_minting',
           'artworkId': artworkId,
-          'artworkTitle': artworkTitle,
-          'status': status,
+          'artworkTitle': safeTitle,
+          'status': normalizedStatus,
           'transactionId': transactionId,
           'actionUrl': 'app://artwork/$artworkId',
+          if (localOnly) notificationDirectTargetKey: true,
         };
-        String titleText = '';
-        String bodyText = '';
-        switch (status) {
-          case 'started':
-            titleText = l10n.pushArchiveObjectCreatingTitle;
-            bodyText = l10n.pushArchiveObjectCreatingBody(artworkTitle);
-            break;
-          case 'success':
-            titleText = l10n.pushArchiveObjectCreatedTitle;
-            bodyText = l10n.pushArchiveObjectCreatedBody(artworkTitle);
-            break;
-          case 'failed':
-            titleText = l10n.pushArchiveObjectCreationFailedTitle;
-            bodyText = l10n.pushArchiveObjectCreationFailedBody(artworkTitle);
-            break;
-        }
-        await webshow.showNotification(titleText, bodyText, mapData);
+        await webshow.showNotification(copy.title, copy.body, mapData);
         return;
       } catch (e) {
         debugPrint(
@@ -737,33 +824,16 @@ class PushNotificationService {
     final payload = jsonEncode({
       'type': 'nft_minting',
       'artworkId': artworkId,
-      'status': status,
+      'status': normalizedStatus,
       if (transactionId != null) 'transactionId': transactionId,
       'actionUrl': 'app://artwork/$artworkId',
+      if (localOnly) notificationDirectTargetKey: true,
     });
 
-    String title = '';
-    String body = '';
-
-    switch (status) {
-      case 'started':
-        title = l10n.pushArchiveObjectCreatingTitle;
-        body = l10n.pushArchiveObjectCreatingBody(artworkTitle);
-        break;
-      case 'success':
-        title = l10n.pushArchiveObjectCreatedTitle;
-        body = l10n.pushArchiveObjectCreatedBody(artworkTitle);
-        break;
-      case 'failed':
-        title = l10n.pushArchiveObjectCreationFailedTitle;
-        body = l10n.pushArchiveObjectCreationFailedBody(artworkTitle);
-        break;
-    }
-
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: artworkId.hashCode + status.hashCode,
-      title: title,
-      body: body,
+      title: copy.title,
+      body: copy.body,
       notificationDetails: details,
       payload: payload,
     );
@@ -772,13 +842,33 @@ class PushNotificationService {
   /// Show trading notification
   Future<void> showTradingNotification({
     required String tradeId,
-    required String
-        type, // 'offer_received', 'offer_accepted', 'sale_completed'
+    required String? type,
     required String artworkTitle,
-    required double amount,
+    required double? amount,
     String? buyerName,
     String? sellerName,
+    // True when this device made the alert and no row in Updates matches it.
+    bool localOnly = false,
   }) async {
+    if (!Web3EntryGate.canHandleNotificationType('trading')) return;
+    final l10n = _l10n;
+    final safeArtworkTitle = _notificationArtworkTitle(l10n, artworkTitle);
+    final copy = tradingNotificationCopy(
+      l10n,
+      type: type,
+      artworkTitle: safeArtworkTitle,
+      amount: amount,
+      buyerName: buyerName,
+    );
+    if (copy == null) {
+      if (kDebugMode) {
+        debugPrint(
+          'PushNotificationService: Ignoring unsupported trading notification type '
+          '${type ?? '(missing)'}.',
+        );
+      }
+      return;
+    }
     if (!_permissionGranted) return;
     if (kIsWeb) {
       try {
@@ -786,30 +876,15 @@ class PushNotificationService {
           'type': 'trading',
           'tradeId': tradeId,
           'tradeType': type,
-          'artworkTitle': artworkTitle,
-          'amount': amount,
+          'artworkTitle': safeArtworkTitle,
+          if (amount != null && amount.isFinite && amount >= 0)
+            'amount': amount,
           'buyerName': buyerName,
           'sellerName': sellerName,
           'actionUrl': 'app://trade/$tradeId',
+          if (localOnly) notificationDirectTargetKey: true,
         };
-        String titleText = '';
-        String bodyText = '';
-        switch (type) {
-          case 'offer_received':
-            titleText = 'New Offer! 💰';
-            bodyText =
-                '${buyerName ?? 'Someone'} offered $amount SOL for "$artworkTitle"';
-            break;
-          case 'offer_accepted':
-            titleText = 'Offer Accepted! ✅';
-            bodyText = 'Your offer for "$artworkTitle" was accepted';
-            break;
-          case 'sale_completed':
-            titleText = 'Sale Complete! 🎊';
-            bodyText = 'You sold "$artworkTitle" for $amount SOL';
-            break;
-        }
-        await webshow.showNotification(titleText, bodyText, mapData);
+        await webshow.showNotification(copy.title, copy.body, mapData);
         return;
       } catch (e) {
         debugPrint(
@@ -846,33 +921,15 @@ class PushNotificationService {
       'type': 'trading',
       'tradeId': tradeId,
       'tradeType': type,
-      'artworkTitle': artworkTitle,
+      'artworkTitle': safeArtworkTitle,
       'actionUrl': 'app://trade/$tradeId',
+      if (localOnly) notificationDirectTargetKey: true,
     });
 
-    String title = '';
-    String body = '';
-
-    switch (type) {
-      case 'offer_received':
-        title = 'New Offer! 💰';
-        body =
-            '${buyerName ?? 'Someone'} offered $amount SOL for "$artworkTitle"';
-        break;
-      case 'offer_accepted':
-        title = 'Offer Accepted! ✅';
-        body = 'Your offer for "$artworkTitle" was accepted';
-        break;
-      case 'sale_completed':
-        title = 'Sale Complete! 🎊';
-        body = 'You sold "$artworkTitle" for $amount SOL';
-        break;
-    }
-
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: tradeId.hashCode,
-      title: title,
-      body: body,
+      title: copy.title,
+      body: copy.body,
       notificationDetails: details,
       payload: payload,
     );
@@ -881,27 +938,26 @@ class PushNotificationService {
   /// Show achievement notification
   Future<void> showAchievementNotification({
     required String achievementId,
-    required String title,
-    required String description,
-    required int rewardTokens,
+    required int? rewardTokens,
     String? badgeIcon,
   }) async {
     if (!_permissionGranted) return;
+    if (!Web3EntryGate.canShowAchievement(achievementId)) return;
+    final visibleRewardTokens = Web3EntryGate.enabled ? rewardTokens : null;
+    final copy = achievementCopy(
+      _l10n,
+      achievementId: achievementId,
+      rewardTokens: visibleRewardTokens,
+    );
     if (kIsWeb) {
       try {
         final mapData = {
           'type': 'achievement',
           'achievementId': achievementId,
-          'title': title,
-          'description': description,
-          'rewardTokens': rewardTokens,
+          if (visibleRewardTokens != null) 'rewardTokens': visibleRewardTokens,
           'actionUrl': 'app://achievement/$achievementId',
         };
-        await webshow.showNotification(
-          '🏆 Achievement Unlocked!',
-          '$title - $description (+$rewardTokens KUB8)',
-          mapData,
-        );
+        await webshow.showNotification(copy.title, copy.body, mapData);
         return;
       } catch (e) {
         debugPrint(
@@ -940,10 +996,10 @@ class PushNotificationService {
       'actionUrl': 'app://achievement/$achievementId',
     });
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: achievementId.hashCode,
-      title: '🏆 Achievement Unlocked!',
-      body: '$title - $description (+$rewardTokens KUB8)',
+      title: copy.title,
+      body: copy.body,
       notificationDetails: details,
       payload: payload,
     );
@@ -1016,7 +1072,7 @@ class PushNotificationService {
       }
     }
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: '$postId-$type-${DateTime.now().millisecondsSinceEpoch}'.hashCode,
       title: title,
       body: body,
@@ -1042,37 +1098,596 @@ class PushNotificationService {
       case 'like':
         return (
           title: l10n.notificationCommunityLikeTitle,
-          body: l10n.notificationCommunityLikeBody(name),
+          body: _fitNotificationBody(
+            (values) => l10n.notificationCommunityLikeBody(values['name']!),
+            <String, String>{'name': name},
+          ),
         );
       case 'comment':
         final text = _truncateNotificationText(comment?.trim() ?? '', 60);
         return (
           title: l10n.notificationCommunityCommentTitle,
           body: text.isEmpty
-              ? l10n.notificationCommunityCommentBody(name)
-              : l10n.notificationCommunityCommentWithTextBody(name, text),
+              ? _fitNotificationBody(
+                  (values) =>
+                      l10n.notificationCommunityCommentBody(values['name']!),
+                  <String, String>{'name': name},
+                )
+              : _fitNotificationBody(
+                  (values) => l10n.notificationCommunityCommentWithTextBody(
+                    values['name']!,
+                    values['comment']!,
+                  ),
+                  <String, String>{'name': name, 'comment': text},
+                ),
         );
       case 'share':
         return (
           title: l10n.notificationCommunityShareTitle,
-          body: l10n.notificationCommunityShareBody(name),
+          body: _fitNotificationBody(
+            (values) => l10n.notificationCommunityShareBody(values['name']!),
+            <String, String>{'name': name},
+          ),
         );
       case 'repost':
         return (
           title: l10n.notificationCommunityRepostTitle,
-          body: l10n.notificationCommunityRepostBody(name),
+          body: _fitNotificationBody(
+            (values) => l10n.notificationCommunityRepostBody(values['name']!),
+            <String, String>{'name': name},
+          ),
         );
       case 'mention':
         return (
           title: l10n.notificationCommunityMentionTitle,
-          body: l10n.notificationCommunityMentionBody(name),
+          body: _fitNotificationBody(
+            (values) => l10n.notificationCommunityMentionBody(values['name']!),
+            <String, String>{'name': name},
+          ),
         );
       default:
         return (
           title: l10n.notificationCommunityActivityTitle,
-          body: l10n.notificationCommunityActivityBody(name),
+          body: _fitNotificationBody(
+            (values) => l10n.notificationCommunityActivityBody(values['name']!),
+            <String, String>{'name': name},
+          ),
         );
     }
+  }
+
+  @visibleForTesting
+  static ({String title, String body}) arArtworkNearbyCopy(
+    AppLocalizations l10n, {
+    required String artworkTitle,
+    required int distanceMeters,
+  }) {
+    final safeTitle = _notificationArtworkTitle(l10n, artworkTitle);
+    return (
+      title: l10n.pushArArtworkNearbyTitle,
+      body: _fitNotificationBody(
+        (values) => l10n.pushArArtworkNearbyBody(
+          values['artworkTitle']!,
+          distanceMeters,
+        ),
+        <String, String>{'artworkTitle': safeTitle},
+      ),
+    );
+  }
+
+  @visibleForTesting
+  static ({String title, String body}) artworkDiscoveryCopy(
+    AppLocalizations l10n, {
+    required String artworkTitle,
+    required String artist,
+  }) {
+    final safeTitle = _notificationArtworkTitle(l10n, artworkTitle);
+    final safeArtist = artist.trim();
+    return (
+      title: l10n.notificationArtworkDiscoveredTitle,
+      body: safeArtist.isEmpty
+          ? l10n.notificationArtworkDiscoveredTitleOnlyBody(safeTitle)
+          : l10n.notificationArtworkDiscoveredBody(safeTitle, safeArtist),
+    );
+  }
+
+  @visibleForTesting
+  static ({String title, String body}) nftMintingCopy(
+    AppLocalizations l10n, {
+    required String artworkTitle,
+    required String status,
+  }) {
+    final safeTitle = _notificationArtworkTitle(l10n, artworkTitle);
+    return switch (status.trim().toLowerCase()) {
+      'started' => (
+          title: l10n.pushArchiveObjectCreatingTitle,
+          body: l10n.pushArchiveObjectCreatingBody(safeTitle),
+        ),
+      'success' => (
+          title: l10n.pushArchiveObjectCreatedTitle,
+          body: l10n.pushArchiveObjectCreatedBody(safeTitle),
+        ),
+      'failed' => (
+          title: l10n.pushArchiveObjectCreationFailedTitle,
+          body: l10n.pushArchiveObjectCreationFailedBody(safeTitle),
+        ),
+      _ => (
+          title: l10n.recentActivityArchiveObjectUpdateTitle,
+          body: l10n.recentActivityArchiveObjectFallbackDescription(safeTitle),
+        ),
+    };
+  }
+
+  @visibleForTesting
+  static ({String title, String body}) communityPostCopy(
+    AppLocalizations l10n, {
+    required String authorName,
+    required String content,
+  }) {
+    final name = _notificationActorName(l10n, authorName);
+    final preview = content.trim();
+    return (
+      title: _fitNotificationBody(
+        (values) => l10n.pushCommunityNewPostTitle(values['authorName']!),
+        <String, String>{'authorName': name},
+      ),
+      body: preview.isEmpty
+          ? l10n.pushCommunityNewPostWithoutPreviewBody
+          : _fitNotificationBody(
+              (values) => l10n.pushCommunityNewPostBody(
+                values['postPreview']!,
+              ),
+              <String, String>{'postPreview': preview},
+            ),
+    );
+  }
+
+  @visibleForTesting
+  static ({String title, String body}) achievementCopy(
+    AppLocalizations l10n, {
+    required String achievementId,
+    required int? rewardTokens,
+  }) {
+    final achievementTitle = localizedAchievementTitle(l10n, achievementId);
+    final body = achievementTitle == null
+        ? rewardTokens == null
+            ? l10n.pushAchievementUnlockedUnknownWithoutRewardBody
+            : l10n.pushAchievementUnlockedUnknownBody(rewardTokens)
+        : rewardTokens == null
+            ? l10n.pushAchievementUnlockedKnownWithoutRewardBody(
+                achievementTitle,
+              )
+            : l10n.pushAchievementUnlockedKnownBody(
+                achievementTitle,
+                rewardTokens,
+              );
+    return (title: l10n.pushAchievementUnlockedTitle, body: body);
+  }
+
+  @visibleForTesting
+  static ({String title, String body}) rewardCopy(
+    AppLocalizations l10n, {
+    required int? amount,
+    required String? reasonCode,
+    String? currency,
+  }) {
+    final reason = localizedAchievementTitle(l10n, reasonCode);
+    final hasKub8Unit = isExplicitKub8Currency(currency);
+    final body = hasKub8Unit && amount != null && amount >= 0
+        ? reason == null
+            ? l10n.pushRecognitionRewardWithoutReasonBody(amount)
+            : l10n.pushRecognitionRewardWithReasonBody(amount, reason)
+        : reason ?? l10n.recentActivityNewRecognitionDescription;
+    return (title: l10n.notificationRecognitionRecordedTitle, body: body);
+  }
+
+  @visibleForTesting
+  static ({String title, String body}) tradingReceivedOfferCopy(
+    AppLocalizations l10n, {
+    required String artworkTitle,
+    required double? amount,
+    String? buyerName,
+  }) {
+    final safeArtworkTitle = artworkTitle.trim().isEmpty
+        ? l10n.recentActivityFallbackArtworkTitle
+        : artworkTitle.trim();
+    final safeBuyerName = _notificationActorName(l10n, buyerName);
+    final validAmount =
+        amount != null && amount.isFinite && amount >= 0 ? amount : null;
+    final body = validAmount == null
+        ? l10n.pushTradeOfferReceivedWithoutAmountBody(safeArtworkTitle)
+        : _fitNotificationBody(
+            (values) => l10n.pushTradeOfferReceivedBody(
+              values['buyerName']!,
+              values['amount']!,
+              values['artworkTitle']!,
+            ),
+            <String, String>{
+              'buyerName': safeBuyerName,
+              'amount': validAmount.toString(),
+              'artworkTitle': safeArtworkTitle,
+            },
+          );
+    return (title: l10n.pushTradeOfferReceivedTitle, body: body);
+  }
+
+  @visibleForTesting
+  static ({String title, String body})? tradingNotificationCopy(
+    AppLocalizations l10n, {
+    required String? type,
+    required String artworkTitle,
+    required double? amount,
+    String? buyerName,
+  }) {
+    switch (type) {
+      case 'offer_received':
+        return tradingReceivedOfferCopy(
+          l10n,
+          artworkTitle: artworkTitle,
+          amount: amount,
+          buyerName: buyerName,
+        );
+      case 'offer_accepted':
+        return (
+          title: 'Offer Accepted! ✅',
+          body: 'Your offer for "$artworkTitle" was accepted',
+        );
+      case 'sale_completed':
+        return (
+          title: 'Sale Complete! 🎊',
+          body: tradingSaleCompletedBody(
+            l10n,
+            artworkTitle: artworkTitle,
+            amount: amount,
+          ),
+        );
+      default:
+        return null;
+    }
+  }
+
+  @visibleForTesting
+  static String tradingSaleCompletedBody(
+    AppLocalizations l10n, {
+    required String artworkTitle,
+    required double? amount,
+  }) {
+    final validAmount =
+        amount != null && amount.isFinite && amount >= 0 ? amount : null;
+    return validAmount == null
+        ? l10n.pushTradeSaleCompletedWithoutAmountBody
+        : 'You sold "$artworkTitle" for $validAmount SOL';
+  }
+
+  /// Maps the app's stable achievement identifiers to app-language labels.
+  /// Unrecognized server text is deliberately not echoed into user-facing copy.
+  static String? localizedAchievementTitle(
+    AppLocalizations l10n,
+    Object? rawCode,
+  ) {
+    var code = rawCode?.toString().trim().toLowerCase() ?? '';
+    if (code.startsWith('achievement:')) {
+      code = code.substring('achievement:'.length);
+    }
+    return switch (code) {
+      'first_discovery' => l10n.pushAchievementFirstDiscoveryTitle,
+      'art_explorer' => l10n.pushAchievementArtExplorerTitle,
+      'art_master' => l10n.pushAchievementArtMasterTitle,
+      'art_legend' => l10n.pushAchievementArtLegendTitle,
+      'first_ar_view' => l10n.pushAchievementFirstArViewTitle,
+      'ar_enthusiast' => l10n.pushAchievementArEnthusiastTitle,
+      'ar_pro' => l10n.pushAchievementArProTitle,
+      'first_nft_mint' => l10n.pushAchievementFirstNftMintTitle,
+      'nft_collector' => l10n.pushAchievementNftCollectorTitle,
+      'nft_trader' => l10n.pushAchievementNftTraderTitle,
+      'first_post' => l10n.pushAchievementFirstPostTitle,
+      'influencer' => l10n.pushAchievementInfluencerTitle,
+      'community_builder' => l10n.pushAchievementCommunityBuilderTitle,
+      'first_like' => l10n.pushAchievementFirstLikeTitle,
+      'popular_creator' => l10n.pushAchievementPopularCreatorTitle,
+      'first_comment' => l10n.pushAchievementFirstCommentTitle,
+      'commentator' => l10n.pushAchievementCommentatorTitle,
+      'first_trade' => l10n.pushAchievementFirstTradeTitle,
+      'smart_trader' => l10n.pushAchievementSmartTraderTitle,
+      'market_master' => l10n.pushAchievementMarketMasterTitle,
+      'early_adopter' => l10n.pushAchievementEarlyAdopterTitle,
+      'beta_tester' => l10n.pushAchievementBetaTesterTitle,
+      'art_supporter' => l10n.pushAchievementArtSupporterTitle,
+      'event_attendee' => l10n.pushAchievementEventAttendeeTitle,
+      'gallery_visitor' => l10n.pushAchievementGalleryVisitorTitle,
+      'workshop_participant' => l10n.pushAchievementWorkshopParticipantTitle,
+      'street_art_spotter' => l10n.pushAchievementStreetArtSpotterTitle,
+      'street_art_scout' => l10n.pushAchievementStreetArtScoutTitle,
+      'street_art_curator' => l10n.pushAchievementStreetArtCuratorTitle,
+      'street_art_patron' => l10n.pushAchievementStreetArtPatronTitle,
+      _ => null,
+    };
+  }
+
+  @visibleForTesting
+  static ({String title, String body}) collectionCopy(
+    AppLocalizations l10n, {
+    required String type,
+    required String artworkTitle,
+    required String collectorName,
+    int? collectionCount,
+  }) {
+    final safeCollectionCount = collectionCount != null && collectionCount >= 0
+        ? collectionCount
+        : null;
+    switch (type) {
+      case 'added':
+        final name = _notificationActorName(l10n, collectorName);
+        final safeTitle = _notificationArtworkTitle(l10n, artworkTitle);
+        return (
+          title: l10n.pushCollectionAddedTitle,
+          body: _fitNotificationBody(
+            (values) => l10n.pushCollectionAddedBody(
+              values['collectorName']!,
+              values['artworkTitle']!,
+            ),
+            <String, String>{
+              'collectorName': name,
+              'artworkTitle': safeTitle,
+            },
+          ),
+        );
+      case 'milestone':
+        return (
+          title: l10n.pushCollectionMilestoneTitle,
+          body: safeCollectionCount == null
+              ? l10n.pushCollectionMilestoneWithoutCountBody
+              : l10n.pushCollectionMilestoneBody(safeCollectionCount),
+        );
+      default:
+        return (title: '', body: '');
+    }
+  }
+
+  @visibleForTesting
+  static ({String title, String body}) auctionCopy(
+    AppLocalizations l10n, {
+    required String type,
+    required String artworkTitle,
+    double? currentBid,
+    String? bidderName,
+  }) {
+    final safeTitle = _notificationArtworkTitle(l10n, artworkTitle);
+    final name = _notificationActorName(l10n, bidderName);
+    final safeCurrentBid =
+        currentBid != null && currentBid.isFinite && currentBid >= 0
+            ? currentBid
+            : null;
+    final body = switch (type) {
+      'started' => _fitNotificationBody(
+          (values) => l10n.pushAuctionStartedBody(values['artworkTitle']!),
+          <String, String>{'artworkTitle': safeTitle},
+        ),
+      'bid_placed' => safeCurrentBid == null
+          ? l10n.pushAuctionBidPlacedWithoutAmountBody(name)
+          : _fitNotificationBody(
+              (values) => l10n.pushAuctionBidPlacedBody(
+                values['bidderName']!,
+                safeCurrentBid,
+              ),
+              <String, String>{'bidderName': name},
+            ),
+      'outbid' => _fitNotificationBody(
+          (values) => l10n.pushAuctionOutbidBody(values['artworkTitle']!),
+          <String, String>{'artworkTitle': safeTitle},
+        ),
+      'won' => l10n.recentActivityAuctionWonDescription(safeTitle),
+      'ended' => _fitNotificationBody(
+          (values) => l10n.pushAuctionEndedBody(values['artworkTitle']!),
+          <String, String>{'artworkTitle': safeTitle},
+        ),
+      _ => '',
+    };
+    return (title: l10n.pushAuctionUpdateTitle, body: body);
+  }
+
+  @visibleForTesting
+  static ({String title, String body}) collaborationCopy(
+    AppLocalizations l10n, {
+    required String type,
+    required String projectTitle,
+    String? collaboratorName,
+  }) {
+    final name = _notificationActorName(l10n, collaboratorName);
+    final safeProjectTitle = projectTitle.trim();
+    final body = switch (type) {
+      'invited' => safeProjectTitle.isEmpty
+          ? l10n.recentActivityCollaborationInvitedWithoutTitleDescription(name)
+          : _fitNotificationBody(
+              (values) => l10n.pushCollaborationInvitedBody(
+                values['collaboratorName']!,
+                values['projectTitle']!,
+              ),
+              <String, String>{
+                'collaboratorName': name,
+                'projectTitle': safeProjectTitle,
+              },
+            ),
+      'contribution' => safeProjectTitle.isEmpty
+          ? l10n.recentActivityCollaborationContributionWithoutTitleDescription(
+              name,
+            )
+          : _fitNotificationBody(
+              (values) => l10n.pushCollaborationContributionBody(
+                values['collaboratorName']!,
+                values['projectTitle']!,
+              ),
+              <String, String>{
+                'collaboratorName': name,
+                'projectTitle': safeProjectTitle,
+              },
+            ),
+      'completed' => safeProjectTitle.isEmpty
+          ? l10n.recentActivityCollaborationCompletedWithoutTitleDescription
+          : _fitNotificationBody(
+              (values) => l10n.pushCollaborationCompletedBody(
+                values['projectTitle']!,
+              ),
+              <String, String>{'projectTitle': safeProjectTitle},
+            ),
+      _ => '',
+    };
+    return (title: l10n.pushCollaborationTitle, body: body);
+  }
+
+  @visibleForTesting
+  static ({String title, String body}) collabInviteCopy(
+    AppLocalizations l10n, {
+    required String entityType,
+    String? inviterName,
+    String? entityTitle,
+  }) {
+    final type = switch (entityType.trim().toLowerCase()) {
+      'event' || 'events' => 'Event',
+      'exhibition' || 'exhibitions' => 'Exhibition',
+      _ => 'Item',
+    };
+    final name = _notificationActorName(l10n, inviterName);
+    final title = entityTitle?.trim() ?? '';
+    final body = title.isEmpty
+        ? switch (type) {
+            'Event' => l10n.pushCollabInviteEventBody(name),
+            'Exhibition' => l10n.pushCollabInviteExhibitionBody(name),
+            _ => l10n.pushCollabInviteItemBody(name),
+          }
+        : _fitNotificationBody(
+            (values) => switch (type) {
+              'Event' => l10n.pushCollabInviteNamedEventBody(
+                  values['inviterName']!,
+                  values['entityTitle']!,
+                ),
+              'Exhibition' => l10n.pushCollabInviteNamedExhibitionBody(
+                  values['inviterName']!,
+                  values['entityTitle']!,
+                ),
+              _ => l10n.pushCollabInviteNamedItemBody(
+                  values['inviterName']!,
+                  values['entityTitle']!,
+                ),
+            },
+            <String, String>{'inviterName': name, 'entityTitle': title},
+          );
+    return (title: l10n.pushCollabInviteTitle, body: body);
+  }
+
+  @visibleForTesting
+  static ({String title, String body}) arEventCopy(
+    AppLocalizations l10n, {
+    required String type,
+    required String eventTitle,
+  }) {
+    final safeTitle = eventTitle.trim();
+    final body = safeTitle.isEmpty
+        ? l10n.recentActivityArFallbackDescription
+        : switch (type) {
+            'starting_soon' => _fitNotificationBody(
+                (values) => l10n.pushArEventStartingSoonBody(
+                  values['eventTitle']!,
+                ),
+                <String, String>{'eventTitle': safeTitle},
+              ),
+            'live' => _fitNotificationBody(
+                (values) => l10n.pushArEventLiveBody(values['eventTitle']!),
+                <String, String>{'eventTitle': safeTitle},
+              ),
+            'reminder' => _fitNotificationBody(
+                (values) => l10n.pushArEventReminderBody(values['eventTitle']!),
+                <String, String>{'eventTitle': safeTitle},
+              ),
+            'ended' => _fitNotificationBody(
+                (values) => l10n.pushArEventEndedBody(values['eventTitle']!),
+                <String, String>{'eventTitle': safeTitle},
+              ),
+            _ => '',
+          };
+    return (title: l10n.pushArEventTitle, body: body);
+  }
+
+  @visibleForTesting
+  static ({String title, String body}) challengeCopy(
+    AppLocalizations l10n, {
+    required String type,
+    required String challengeTitle,
+    int? progress,
+    int? total,
+  }) {
+    final safeTitle = challengeTitle.trim();
+    final body = switch (type) {
+      'available' => safeTitle.isEmpty
+          ? l10n.recentActivityChallengeAvailableWithoutTitleDescription
+          : _fitNotificationBody(
+              (values) => l10n.pushChallengeAvailableBody(
+                values['challengeTitle']!,
+              ),
+              <String, String>{'challengeTitle': safeTitle},
+            ),
+      'progress' => progress == null || total == null
+          ? l10n.pushChallengeProgressWithoutCountsBody
+          : l10n.pushChallengeProgressBody(progress, total),
+      'completed' => safeTitle.isEmpty
+          ? l10n.recentActivityChallengeCompletedWithoutTitleDescription
+          : _fitNotificationBody(
+              (values) => l10n.pushChallengeCompletedBody(
+                values['challengeTitle']!,
+              ),
+              <String, String>{'challengeTitle': safeTitle},
+            ),
+      _ => '',
+    };
+    return (title: l10n.pushChallengeTitle, body: body);
+  }
+
+  @visibleForTesting
+  static ({String title, String body}) stakingCopy(
+    AppLocalizations l10n, {
+    required String type,
+    double? rewardAmount,
+    String? poolName,
+  }) {
+    final pool = poolName?.trim() ?? '';
+    final hasPool = pool.isNotEmpty;
+    final safeRewardAmount =
+        rewardAmount != null && rewardAmount.isFinite && rewardAmount >= 0
+            ? rewardAmount
+            : null;
+    final body = switch (type) {
+      'reward' => safeRewardAmount == null
+          ? hasPool
+              ? _fitNotificationBody(
+                  (values) => l10n.pushStakingRewardWithoutAmountBody(
+                    values['poolName']!,
+                  ),
+                  <String, String>{'poolName': pool},
+                )
+              : l10n.pushStakingRewardWithoutDetailsBody
+          : hasPool
+              ? _fitNotificationBody(
+                  (values) => l10n.pushStakingRewardBody(
+                    safeRewardAmount,
+                    values['poolName']!,
+                  ),
+                  <String, String>{'poolName': pool},
+                )
+              : l10n.pushStakingRewardWithoutPoolBody(safeRewardAmount),
+      'unstake_ready' => hasPool
+          ? l10n.recentActivityStakingUnstakeReadyDescription(pool)
+          : l10n.recentActivityStakingUnstakeReadyWithoutPoolDescription,
+      'pool_update' => hasPool
+          ? _fitNotificationBody(
+              (values) => l10n.pushStakingPoolUpdatedBody(
+                values['poolName']!,
+              ),
+              <String, String>{'poolName': pool},
+            )
+          : l10n.pushStakingPoolUpdatedWithoutNameBody,
+      _ => '',
+    };
+    return (title: l10n.pushStakingUpdateTitle, body: body);
   }
 
   /// Localized title/body for a new follower.
@@ -1086,13 +1701,72 @@ class PushNotificationService {
         trimmedName.isNotEmpty ? trimmedName : l10n.notificationSomeoneFallback;
     return (
       title: l10n.notificationFollowerTitle,
-      body: l10n.notificationFollowerBody(name),
+      body: _fitNotificationBody(
+        (values) => l10n.notificationFollowerBody(values['name']!),
+        <String, String>{'name': name},
+      ),
     );
   }
 
   static String _truncateNotificationText(String text, int maxRunes) {
     if (text.runes.length <= maxRunes) return text;
-    return '${String.fromCharCodes(text.runes.take(maxRunes))}...';
+    final visibleRunes = maxRunes > 1 ? maxRunes - 1 : 0;
+    return '${String.fromCharCodes(text.runes.take(visibleRunes))}…';
+  }
+
+  static String _notificationActorName(
+    AppLocalizations l10n,
+    String? value,
+  ) {
+    final trimmed = value?.trim() ?? '';
+    return trimmed.isEmpty ? l10n.notificationSomeoneFallback : trimmed;
+  }
+
+  static String _notificationArtworkTitle(
+    AppLocalizations l10n,
+    String value,
+  ) {
+    final trimmed = value.trim();
+    return trimmed.isEmpty ? l10n.recentActivityFallbackArtworkTitle : trimmed;
+  }
+
+  static String _fitNotificationBody(
+    String Function(Map<String, String> values) render,
+    Map<String, String> textValues,
+  ) {
+    final values = <String, String>{
+      for (final entry in textValues.entries)
+        entry.key: _truncateNotificationText(entry.value.trim(), 60),
+    };
+    var body = render(values);
+    while (body.runes.length > 90) {
+      String? longestKey;
+      var longestValueLength = 0;
+      for (final entry in values.entries) {
+        final length = entry.value.runes.length;
+        if (length > longestValueLength) {
+          longestKey = entry.key;
+          longestValueLength = length;
+        }
+      }
+      if (longestKey == null || longestValueLength <= 1) break;
+
+      final excess = body.runes.length - 90;
+      final nextLength = longestValueLength - excess;
+      final nextLimit = nextLength > 0 ? nextLength : 1;
+      var shortened = _truncateNotificationText(values[longestKey]!, nextLimit);
+      if (shortened == values[longestKey]) {
+        shortened = _truncateNotificationText(
+          values[longestKey]!,
+          longestValueLength - 1,
+        );
+      }
+      values[longestKey] = shortened;
+      final nextBody = render(values);
+      if (nextBody == body) break;
+      body = nextBody;
+    }
+    return body;
   }
 
   /// Show follower notification
@@ -1153,7 +1827,7 @@ class PushNotificationService {
       'actionUrl': 'app://user/$userId',
     });
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: userId.hashCode,
       title: copy.title,
       body: copy.body,
@@ -1170,30 +1844,28 @@ class PushNotificationService {
     int? collectionCount,
   }) async {
     if (!_permissionGranted) return;
+    final safeTitle = _notificationArtworkTitle(_l10n, artworkTitle);
+    final safeCollectionCount = collectionCount != null && collectionCount >= 0
+        ? collectionCount
+        : null;
+    final copy = collectionCopy(
+      _l10n,
+      type: type,
+      artworkTitle: safeTitle,
+      collectorName: collectorName ?? '',
+      collectionCount: safeCollectionCount,
+    );
     if (kIsWeb) {
       try {
         final mapData = {
           'type': 'collection',
           'collectionType': type,
-          'artworkTitle': artworkTitle,
+          'artworkTitle': safeTitle,
           'collectorName': collectorName,
-          'collectionCount': collectionCount,
+          'collectionCount': safeCollectionCount,
           'actionUrl': 'app://collections',
         };
-        String titleText = '';
-        String bodyText = '';
-        switch (type) {
-          case 'added':
-            titleText = '⭐ Added to Collection';
-            bodyText =
-                '${collectorName ?? 'Someone'} added "$artworkTitle" to their collection';
-            break;
-          case 'milestone':
-            titleText = '🎯 Collection Milestone!';
-            bodyText = 'You\'ve collected $collectionCount artworks!';
-            break;
-        }
-        await webshow.showNotification(titleText, bodyText, mapData);
+        await webshow.showNotification(copy.title, copy.body, mapData);
         return;
       } catch (e) {
         debugPrint(
@@ -1230,25 +1902,10 @@ class PushNotificationService {
       'actionUrl': 'app://collections',
     });
 
-    String title = '';
-    String body = '';
-
-    switch (type) {
-      case 'added':
-        title = '⭐ Added to Collection';
-        body =
-            '${collectorName ?? 'Someone'} added "$artworkTitle" to their collection';
-        break;
-      case 'milestone':
-        title = '🎯 Collection Milestone!';
-        body = 'You\'ve collected $collectionCount artworks!';
-        break;
-    }
-
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: DateTime.now().millisecondsSinceEpoch,
-      title: title,
-      body: body,
+      title: copy.title,
+      body: copy.body,
       notificationDetails: details,
       payload: payload,
     );
@@ -1260,6 +1917,12 @@ class PushNotificationService {
     required String message,
     String? actionUrl,
   }) async {
+    if (!Web3EntryGate.canHandleNotificationType(
+      'system',
+      payload: <String, dynamic>{if (actionUrl != null) 'actionUrl': actionUrl},
+    )) {
+      return;
+    }
     if (!_permissionGranted) return;
     if (kIsWeb) {
       try {
@@ -1302,7 +1965,7 @@ class PushNotificationService {
       if (actionUrl != null) 'actionUrl': actionUrl,
     });
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: DateTime.now().millisecondsSinceEpoch,
       title: title,
       body: message,
@@ -1322,30 +1985,22 @@ class PushNotificationService {
     double? currentBid,
     String? bidderName,
   }) async {
+    if (!Web3EntryGate.canHandleNotificationType('auction')) return;
     final cacheAccount = AccountCacheStore.owner;
     final cacheGeneration = AccountCacheStore.generation;
     if (!_permissionGranted) return;
-
-    String titleText = 'Auction Update';
-    String bodyText = '';
-    switch (type) {
-      case 'started':
-        bodyText = 'Auction started for "$artworkTitle"';
-        break;
-      case 'bid_placed':
-        bodyText =
-            '${bidderName ?? 'Someone'} placed a bid of ${currentBid ?? 0}';
-        break;
-      case 'outbid':
-        bodyText = 'You were outbid for "$artworkTitle"';
-        break;
-      case 'won':
-        bodyText = 'You won the auction for "$artworkTitle"';
-        break;
-      case 'ended':
-        bodyText = 'Auction ended for "$artworkTitle"';
-        break;
-    }
+    final safeTitle = _notificationArtworkTitle(_l10n, artworkTitle);
+    final safeCurrentBid =
+        currentBid != null && currentBid.isFinite && currentBid >= 0
+            ? currentBid
+            : null;
+    final copy = auctionCopy(
+      _l10n,
+      type: type,
+      artworkTitle: safeTitle,
+      currentBid: safeCurrentBid,
+      bidderName: bidderName,
+    );
 
     if (kIsWeb) {
       try {
@@ -1353,14 +2008,18 @@ class PushNotificationService {
           'type': 'auction',
           'auctionId': auctionId,
           'eventType': type,
-          'artworkTitle': artworkTitle,
-          'currentBid': currentBid,
+          'artworkTitle': safeTitle,
+          if (safeCurrentBid != null) 'currentBid': safeCurrentBid,
           'bidderName': bidderName,
           'actionUrl': 'app://auction/$auctionId',
         };
-        await webshow.showNotification(titleText, bodyText, mapData);
-        await _storeInAppNotification(cacheAccount, cacheGeneration, 'auction',
-            titleText, bodyText, mapData);
+        await webshow.showNotification(copy.title, copy.body, mapData);
+        await _storeInAppNotification(
+          cacheAccount,
+          cacheGeneration,
+          'auction',
+          mapData,
+        );
         return;
       } catch (e) {
         debugPrint(
@@ -1397,22 +2056,26 @@ class PushNotificationService {
       'type': 'auction',
       'auctionId': auctionId,
       'eventType': type,
-      'artworkTitle': artworkTitle,
-      if (currentBid != null) 'currentBid': currentBid,
+      'artworkTitle': safeTitle,
+      if (safeCurrentBid != null) 'currentBid': safeCurrentBid,
       if (bidderName != null) 'bidderName': bidderName,
       'actionUrl': 'app://auction/$auctionId',
     };
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: auctionId.hashCode,
-      title: titleText,
-      body: bodyText,
+      title: copy.title,
+      body: copy.body,
       notificationDetails: details,
       payload: jsonEncode(payloadData),
     );
 
-    await _storeInAppNotification(cacheAccount, cacheGeneration, 'auction',
-        titleText, bodyText, payloadData);
+    await _storeInAppNotification(
+      cacheAccount,
+      cacheGeneration,
+      'auction',
+      payloadData,
+    );
   }
 
   /// Push notification for collaborative art projects
@@ -1426,22 +2089,12 @@ class PushNotificationService {
     final cacheAccount = AccountCacheStore.owner;
     final cacheGeneration = AccountCacheStore.generation;
     if (!_permissionGranted) return;
-
-    String titleText = 'Collaboration';
-    String bodyText = '';
-    switch (type) {
-      case 'invited':
-        bodyText =
-            '${collaboratorName ?? 'Someone'} invited you to collaborate on "$projectTitle"';
-        break;
-      case 'contribution':
-        bodyText =
-            '${collaboratorName ?? 'Someone'} contributed to "$projectTitle"';
-        break;
-      case 'completed':
-        bodyText = 'Your project "$projectTitle" was completed';
-        break;
-    }
+    final copy = collaborationCopy(
+      _l10n,
+      type: type,
+      projectTitle: projectTitle,
+      collaboratorName: collaboratorName,
+    );
 
     if (kIsWeb) {
       try {
@@ -1453,13 +2106,11 @@ class PushNotificationService {
           'collaboratorName': collaboratorName,
           'actionUrl': 'app://project/$projectId',
         };
-        await webshow.showNotification(titleText, bodyText, mapData);
+        await webshow.showNotification(copy.title, copy.body, mapData);
         await _storeInAppNotification(
           cacheAccount,
           cacheGeneration,
           'collaboration',
-          titleText,
-          bodyText,
           mapData,
         );
         return;
@@ -1501,10 +2152,10 @@ class PushNotificationService {
       'actionUrl': 'app://project/$projectId',
     };
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: projectId.hashCode,
-      title: titleText,
-      body: bodyText,
+      title: copy.title,
+      body: copy.body,
       notificationDetails: details,
       payload: jsonEncode(payloadData),
     );
@@ -1513,8 +2164,6 @@ class PushNotificationService {
       cacheAccount,
       cacheGeneration,
       'collaboration',
-      titleText,
-      bodyText,
       payloadData,
     );
   }
@@ -1532,22 +2181,12 @@ class PushNotificationService {
     final cacheAccount = AccountCacheStore.owner;
     final cacheGeneration = AccountCacheStore.generation;
     if (!_permissionGranted) return;
-
-    final normalizedType = entityType.trim().toLowerCase();
-    final itemLabel = (normalizedType == 'events' || normalizedType == 'event')
-        ? 'event'
-        : ((normalizedType == 'exhibitions' || normalizedType == 'exhibition')
-            ? 'exhibition'
-            : 'item');
-
-    final safeInviter =
-        (inviterName ?? '').trim().isNotEmpty ? inviterName!.trim() : 'Someone';
-    final safeTitle = (entityTitle ?? '').trim();
-
-    const titleText = 'New invite';
-    final bodyText = safeTitle.isNotEmpty
-        ? '$safeInviter invited you to help manage "$safeTitle" ($itemLabel).'
-        : '$safeInviter invited you to help manage an $itemLabel.';
+    final copy = collabInviteCopy(
+      _l10n,
+      entityType: entityType,
+      inviterName: inviterName,
+      entityTitle: entityTitle,
+    );
 
     final payloadData = {
       'type': 'collab_invite',
@@ -1562,13 +2201,11 @@ class PushNotificationService {
 
     if (kIsWeb) {
       try {
-        await webshow.showNotification(titleText, bodyText, payloadData);
+        await webshow.showNotification(copy.title, copy.body, payloadData);
         await _storeInAppNotification(
           cacheAccount,
           cacheGeneration,
           'collab_invite',
-          titleText,
-          bodyText,
           payloadData,
         );
         return;
@@ -1601,10 +2238,10 @@ class PushNotificationService {
       iOS: iosDetails,
     );
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: inviteId.hashCode,
-      title: titleText,
-      body: bodyText,
+      title: copy.title,
+      body: copy.body,
       notificationDetails: details,
       payload: jsonEncode(payloadData),
     );
@@ -1613,8 +2250,6 @@ class PushNotificationService {
       cacheAccount,
       cacheGeneration,
       'collab_invite',
-      titleText,
-      bodyText,
       payloadData,
     );
   }
@@ -1630,23 +2265,11 @@ class PushNotificationService {
     final cacheAccount = AccountCacheStore.owner;
     final cacheGeneration = AccountCacheStore.generation;
     if (!_permissionGranted) return;
-
-    String titleText = 'AR Event';
-    String bodyText = '';
-    switch (type) {
-      case 'starting_soon':
-        bodyText = 'AR event starting soon: $eventTitle';
-        break;
-      case 'live':
-        bodyText = 'AR event live: $eventTitle';
-        break;
-      case 'reminder':
-        bodyText = 'Reminder: $eventTitle';
-        break;
-      case 'ended':
-        bodyText = 'AR event ended: $eventTitle';
-        break;
-    }
+    final copy = arEventCopy(
+      _l10n,
+      type: type,
+      eventTitle: eventTitle,
+    );
 
     if (kIsWeb) {
       try {
@@ -1658,9 +2281,13 @@ class PushNotificationService {
           'startTime': startTime?.toIso8601String(),
           'actionUrl': 'app://ar_event/$eventId',
         };
-        await webshow.showNotification(titleText, bodyText, mapData);
-        await _storeInAppNotification(cacheAccount, cacheGeneration, 'ar_event',
-            titleText, bodyText, mapData);
+        await webshow.showNotification(copy.title, copy.body, mapData);
+        await _storeInAppNotification(
+          cacheAccount,
+          cacheGeneration,
+          'ar_event',
+          mapData,
+        );
         return;
       } catch (e) {
         debugPrint(
@@ -1700,16 +2327,20 @@ class PushNotificationService {
       'actionUrl': 'app://ar_event/$eventId',
     };
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: eventId.hashCode,
-      title: titleText,
-      body: bodyText,
+      title: copy.title,
+      body: copy.body,
       notificationDetails: details,
       payload: jsonEncode(payloadData),
     );
 
-    await _storeInAppNotification(cacheAccount, cacheGeneration, 'ar_event',
-        titleText, bodyText, payloadData);
+    await _storeInAppNotification(
+      cacheAccount,
+      cacheGeneration,
+      'ar_event',
+      payloadData,
+    );
   }
 
   /// Push notification for challenges
@@ -1724,20 +2355,13 @@ class PushNotificationService {
     final cacheAccount = AccountCacheStore.owner;
     final cacheGeneration = AccountCacheStore.generation;
     if (!_permissionGranted) return;
-
-    String titleText = 'Challenge';
-    String bodyText = '';
-    switch (type) {
-      case 'available':
-        bodyText = 'New challenge available: $challengeTitle';
-        break;
-      case 'progress':
-        bodyText = 'Challenge progress: ${progress ?? 0}/${total ?? 0}';
-        break;
-      case 'completed':
-        bodyText = 'Challenge completed: $challengeTitle';
-        break;
-    }
+    final copy = challengeCopy(
+      _l10n,
+      type: type,
+      challengeTitle: challengeTitle,
+      progress: progress,
+      total: total,
+    );
 
     if (kIsWeb) {
       try {
@@ -1750,13 +2374,11 @@ class PushNotificationService {
           'total': total,
           'actionUrl': 'app://challenge/$challengeId',
         };
-        await webshow.showNotification(titleText, bodyText, mapData);
+        await webshow.showNotification(copy.title, copy.body, mapData);
         await _storeInAppNotification(
           cacheAccount,
           cacheGeneration,
           'challenge',
-          titleText,
-          bodyText,
           mapData,
         );
         return;
@@ -1799,10 +2421,10 @@ class PushNotificationService {
       'actionUrl': 'app://challenge/$challengeId',
     };
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: challengeId.hashCode,
-      title: titleText,
-      body: bodyText,
+      title: copy.title,
+      body: copy.body,
       notificationDetails: details,
       payload: jsonEncode(payloadData),
     );
@@ -1811,8 +2433,6 @@ class PushNotificationService {
       cacheAccount,
       cacheGeneration,
       'challenge',
-      titleText,
-      bodyText,
       payloadData,
     );
   }
@@ -1824,38 +2444,37 @@ class PushNotificationService {
     double? rewardAmount,
     String? poolName,
   }) async {
+    if (!Web3EntryGate.canHandleNotificationType('staking')) return;
     final cacheAccount = AccountCacheStore.owner;
     final cacheGeneration = AccountCacheStore.generation;
     if (!_permissionGranted) return;
-
-    String titleText = 'Staking Update';
-    String bodyText = '';
-    switch (type) {
-      case 'reward':
-        bodyText =
-            'You earned ${rewardAmount ?? 0} from staking in ${poolName ?? 'the pool'}';
-        break;
-      case 'unstake_ready':
-        bodyText =
-            'Your staked tokens are ready to withdraw from ${poolName ?? 'the pool'}';
-        break;
-      case 'pool_update':
-        bodyText = 'Pool update: ${poolName ?? ''}';
-        break;
-    }
+    final safeRewardAmount =
+        rewardAmount != null && rewardAmount.isFinite && rewardAmount >= 0
+            ? rewardAmount
+            : null;
+    final copy = stakingCopy(
+      _l10n,
+      type: type,
+      rewardAmount: safeRewardAmount,
+      poolName: poolName,
+    );
 
     if (kIsWeb) {
       try {
         final mapData = {
           'type': 'staking',
           'eventType': type,
-          'rewardAmount': rewardAmount,
+          if (safeRewardAmount != null) 'rewardAmount': safeRewardAmount,
           'poolName': poolName,
           'actionUrl': 'app://staking',
         };
-        await webshow.showNotification(titleText, bodyText, mapData);
-        await _storeInAppNotification(cacheAccount, cacheGeneration, 'staking',
-            titleText, bodyText, mapData);
+        await webshow.showNotification(copy.title, copy.body, mapData);
+        await _storeInAppNotification(
+          cacheAccount,
+          cacheGeneration,
+          'staking',
+          mapData,
+        );
         return;
       } catch (e) {
         debugPrint(
@@ -1889,46 +2508,51 @@ class PushNotificationService {
     final payloadData = {
       'type': 'staking',
       'eventType': type,
-      if (rewardAmount != null) 'rewardAmount': rewardAmount,
+      if (safeRewardAmount != null) 'rewardAmount': safeRewardAmount,
       if (poolName != null) 'poolName': poolName,
       'actionUrl': 'app://staking',
     };
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: DateTime.now().millisecondsSinceEpoch,
-      title: titleText,
-      body: bodyText,
+      title: copy.title,
+      body: copy.body,
       notificationDetails: details,
       payload: jsonEncode(payloadData),
     );
 
-    await _storeInAppNotification(cacheAccount, cacheGeneration, 'staking',
-        titleText, bodyText, payloadData);
+    await _storeInAppNotification(
+      cacheAccount,
+      cacheGeneration,
+      'staking',
+      payloadData,
+    );
   }
 
   /// Dispose service
   void dispose() {
-    onNotificationTap = null;
     onNotificationReceived = null;
   }
 
   @visibleForTesting
-  Future<void> storeInAppNotificationForTesting(String title) =>
+  Future<void> storeInAppNotificationForTesting({
+    String type = 'synthetic',
+    Map<String, dynamic> payload = const <String, dynamic>{},
+  }) =>
       _storeInAppNotification(
-          AccountCacheStore.owner,
-          AccountCacheStore.generation,
-          'synthetic',
-          title,
-          'Synthetic body', <String, dynamic>{});
+          AccountCacheStore.owner, AccountCacheStore.generation, type, payload);
+
+  static int _localNotificationSequence = 0;
 
   Future<void> _storeInAppNotification(
     String account,
     int generation,
     String type,
-    String title,
-    String body,
     Map<String, dynamic> payload,
   ) async {
+    if (!Web3EntryGate.canHandleNotificationType(type, payload: payload)) {
+      return;
+    }
     if (account.isEmpty) {
       return;
     }
@@ -1937,12 +2561,15 @@ class PushNotificationService {
         generation != AccountCacheStore.generation) {
       return;
     }
+    final storedAt = DateTime.now().toUtc();
     existing.insert(0, <String, dynamic>{
+      // Stable and language-free: read marks are keyed by this id.
+      'id': 'local-$type-${storedAt.microsecondsSinceEpoch}-'
+          '${_localNotificationSequence++}',
+      'source': 'local_notification',
       'type': type,
-      'title': title,
-      'body': body,
       'payload': payload,
-      'timestamp': DateTime.now().toUtc().toIso8601String(),
+      'timestamp': storedAt.toIso8601String(),
     });
     await AccountCacheStore.write(
         'in_app_notifications', existing.take(100).toList(),
@@ -1966,6 +2593,10 @@ class PushNotificationService {
     return raw
         .whereType<Map>()
         .map((item) => Map<String, dynamic>.from(item))
+        .where((item) => Web3EntryGate.canHandleNotificationType(
+              item['type']?.toString() ?? '',
+              payload: item,
+            ))
         .where((item) {
       final timestamp = DateTime.tryParse(item['timestamp']?.toString() ?? '');
       return timestamp != null &&

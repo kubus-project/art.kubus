@@ -40,7 +40,7 @@ import '../../../widgets/promotion/promotion_builder_sheet.dart';
 bool _artworkCanBePromoted(Artwork artwork) =>
     artwork.isPublic && artwork.isActive;
 
-class ArtistPortfolioScreen extends StatefulWidget {
+class ArtistPortfolioScreen extends StatefulWidget with DesktopPageHead {
   final String walletAddress;
   final VoidCallback? onCreateRequested;
 

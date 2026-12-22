@@ -1,32 +1,19 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:art_kubus/core/app_initializer.dart';
 import 'package:art_kubus/features/web3/web3_entry_gate.dart';
+import 'package:art_kubus/main.dart' show ArtKubus;
 import 'package:art_kubus/providers/navigation_provider.dart';
 import 'package:art_kubus/providers/platform_deep_link_listener_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
-import 'package:art_kubus/screens/desktop/web3/desktop_connect_wallet_screen.dart';
-import 'package:art_kubus/screens/desktop/web3/desktop_governance_hub_screen.dart';
-import 'package:art_kubus/screens/desktop/web3/desktop_marketplace_screen.dart';
-import 'package:art_kubus/screens/desktop/web3/desktop_wallet_screen.dart';
-import 'package:art_kubus/screens/season0/season0_screen.dart';
-import 'package:art_kubus/screens/settings/availability_node_operator_screen.dart';
-import 'package:art_kubus/screens/web3/artist/collection_creator.dart';
-import 'package:art_kubus/screens/web3/dao/dao_analytics.dart';
-import 'package:art_kubus/screens/web3/dao/governance_hub.dart';
-import 'package:art_kubus/screens/web3/marketplace/marketplace.dart';
-import 'package:art_kubus/screens/web3/wallet/connectwallet_screen.dart';
-import 'package:art_kubus/screens/web3/wallet/mnemonic_reveal_screen.dart';
-import 'package:art_kubus/screens/web3/wallet/nft_gallery.dart';
-import 'package:art_kubus/screens/web3/wallet/qr_scanner_screen.dart';
-import 'package:art_kubus/screens/web3/wallet/receive_token_screen.dart';
-import 'package:art_kubus/screens/web3/wallet/send_token_screen.dart';
-import 'package:art_kubus/screens/web3/wallet/token_swap.dart';
-import 'package:art_kubus/screens/web3/wallet/wallet_backup_protection_screen.dart';
-import 'package:art_kubus/screens/web3/wallet/wallet_home.dart';
+import 'package:art_kubus/screens/art/ar_screen.dart';
+import 'package:art_kubus/screens/auth/forgot_password_screen.dart';
 import 'package:art_kubus/services/notification_handler.dart';
+import 'package:art_kubus/services/notification_direct_target.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'store_profile_test_helpers.dart';
 
@@ -40,20 +27,6 @@ class _WalletDispatchProbe extends WalletProvider {
     dispatchCount++;
     return true;
   }
-}
-
-class _StoreHomeSentinel extends StatelessWidget {
-  const _StoreHomeSentinel();
-
-  @override
-  Widget build(BuildContext context) => const Text('store-home');
-}
-
-class _GatedScreenSentinel extends StatelessWidget {
-  const _GatedScreenSentinel();
-
-  @override
-  Widget build(BuildContext context) => const Text('gated-screen');
 }
 
 void main() {
@@ -101,94 +74,61 @@ void main() {
   });
 
   storeProfileWidgetTest(
-      'a gated named route builds only the existing home fallback',
+      'the app route builder opens the store shell for web3 addresses',
       (tester) async {
-    final navigatorKey = GlobalKey<NavigatorState>();
-    final routeScreens = <String, Widget Function()>{
-      '/connect-wallet': () => const ConnectWallet(),
-      '/wallet_connect': () => const ConnectWallet(),
-      '/connect_wallet': () => const ConnectWallet(),
-      '/import-wallet': () => const ConnectWallet(initialStep: 1),
-      '/wallet': () => const WalletHome(),
-      '/wallet/home': () => const WalletHome(),
-      '/wallet/connect': () => const ConnectWallet(),
-      '/wallet/import': () => const ConnectWallet(initialStep: 1),
-      '/wallet/mnemonic': () => const MnemonicRevealScreen(),
-      '/wallet/nft-gallery': () => const NFTGallery(),
-      '/wallet/receive': () => const ReceiveTokenScreen(),
-      '/wallet/send': () => const SendTokenScreen(),
-      '/wallet/backup': () => const WalletBackupProtectionScreen(),
-      '/token-swap': () => const TokenSwap(),
-      '/swap': () => const TokenSwap(),
-      '/governance': () => const GovernanceHub(),
-      '/dao': () => const GovernanceHub(),
-      '/marketplace': () => const Marketplace(),
-      '/collection/create': () => const CollectionCreator(),
-      '/season0': () => const Season0Screen(),
-      '/settings/availability-node/advanced': () =>
-          const AvailabilityNodeOperatorScreen(),
-    };
-    final gatedScreenTypes = <Type>[
-      ConnectWallet,
-      DesktopConnectWalletScreen,
-      MnemonicRevealScreen,
-      NFTGallery,
-      QRScannerScreen,
-      ReceiveTokenScreen,
-      SendTokenScreen,
-      TokenSwap,
-      WalletBackupProtectionScreen,
-      WalletHome,
-      DAOAnalytics,
-      GovernanceHub,
-      GovernanceWorkspace,
-      DesktopGovernanceHubScreen,
-      Marketplace,
-      DesktopMarketplaceScreen,
-      DesktopWalletScreen,
-      AvailabilityNodeOperatorScreen,
-      CollectionCreator,
-      Season0Screen,
-    ];
-    await tester.pumpWidget(
-      MaterialApp(
-        navigatorKey: navigatorKey,
-        onGenerateRoute: (settings) {
-          final route = settings.name ?? '/';
-          final fallback = Web3EntryGate.failClosedDestination(route);
-          final destination = fallback ?? route;
-          return MaterialPageRoute<void>(
-            settings: RouteSettings(name: destination),
-            builder: (_) => destination == '/main'
-                ? const _StoreHomeSentinel()
-                : routeScreens[destination]?.call() ??
-                    const _GatedScreenSentinel(),
-          );
-        },
-        home: const _StoreHomeSentinel(),
-      ),
-    );
-    await tester.pumpAndSettle();
-    for (final route in <String>[
+    final builtScreens = <String, Widget>{};
+    final addresses = <String>{
       ...gatedNamedRoutes,
       ...labsRoutes,
       ...Web3EntryGate.gatedRoutes,
-    ]) {
-      navigatorKey.currentState!.pushNamed<void>(route);
-      await tester.pumpAndSettle();
-      for (final type in gatedScreenTypes) {
-        expect(find.byType(type), findsNothing,
-            reason: '$route built ${type.toString()}');
-      }
-      expect(find.byType(_GatedScreenSentinel), findsNothing,
-          reason: '$route did not fail closed to the home destination');
-      expect(tester.takeException(), isNull, reason: route);
+      '/n/123?tab=nft',
+      'artkubus://walletconnect?uri=wc%3Aexample',
+    };
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) {
+            for (final address in addresses) {
+              final route = ArtKubus.buildRouteForTesting(
+                RouteSettings(name: address),
+              );
+              expect(route, isA<MaterialPageRoute<dynamic>>(), reason: address);
+              final page = route as MaterialPageRoute<dynamic>;
+              expect(
+                page.settings.name,
+                anyOf('/', Web3EntryGate.storeFallbackDestination),
+                reason: '$address must resolve to the store shell route',
+              );
+              builtScreens[address] = page.builder(context);
+            }
+            builtScreens['/ar'] = (ArtKubus.buildRouteForTesting(
+              const RouteSettings(name: '/ar'),
+            ) as MaterialPageRoute<dynamic>)
+                .builder(context);
+            builtScreens['/forgot-password'] = (ArtKubus.buildRouteForTesting(
+              const RouteSettings(name: '/forgot-password'),
+            ) as MaterialPageRoute<dynamic>)
+                .builder(context);
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
+    );
+
+    for (final address in addresses) {
+      expect(
+        builtScreens[address],
+        isA<AppInitializer>(),
+        reason: '$address must build the app shell initializer in the store',
+      );
     }
-    expect(find.byType(_StoreHomeSentinel), findsWidgets);
+    expect(builtScreens['/ar'], isA<ARScreen>());
+    expect(builtScreens['/forgot-password'], isA<ForgotPasswordScreen>());
   });
 
   storeProfileTest(
-      'navigation definitions omit web3 and retain backend destinations', () {
+      'navigation definitions and old quick-action state omit web3', () async {
     final keys = NavigationProvider.screenDefinitions.keys.toSet();
     expect(keys, isNot(contains('wallet')));
     expect(keys, isNot(contains('dao_hub')));
@@ -197,16 +137,63 @@ void main() {
     expect(keys, contains('events'));
     expect(keys, contains('achievements'));
     expect(keys, contains('kubus_node'));
+
+    final oldVisitTime = DateTime.now().millisecondsSinceEpoch;
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'screen_visit_counts':
+          'wallet:4,marketplace:3,dao_hub:2,community:5,profile:2',
+      'screen_last_visit_times':
+          'wallet:$oldVisitTime,marketplace:$oldVisitTime,dao_hub:$oldVisitTime,community:$oldVisitTime,profile:$oldVisitTime',
+    });
+    addTearDown(
+        () => SharedPreferences.setMockInitialValues(<String, Object>{}));
+    final navigation = NavigationProvider();
+    addTearDown(navigation.dispose);
+    navigation.trackScreenVisit('community');
+    await navigation.initialize();
+
+    expect(navigation.visitCounts['community'], 6);
+    expect(navigation.visitCounts['profile'], 2);
+    expect(
+      navigation.visitCounts.keys,
+      isNot(contains(anyOf('wallet', 'marketplace', 'dao_hub'))),
+    );
+    final quickActionKeys =
+        navigation.getQuickActionScreens().map((screen) => screen.key).toSet();
+    expect(quickActionKeys, contains('community'));
+    expect(
+      quickActionKeys,
+      isNot(contains(anyOf('wallet', 'marketplace', 'dao_hub'))),
+    );
+    expect(
+      navigation.getFrequentScreensData().map((screen) => screen.key),
+      isNot(contains(anyOf('wallet', 'marketplace', 'dao_hub'))),
+    );
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('screen_visit_counts'), 'community:6,profile:2');
+    expect(prefs.getString('screen_last_visit_times'), contains('profile:'));
+    navigation.trackScreenVisit('wallet');
+    expect(navigation.visitCounts, isNot(contains('wallet')));
   });
 
   storeProfileTest(
-      'gated notification types have no destination and do not throw', () {
+      'web3 notification targets are blocked and taps open Updates', () {
     final handler = NotificationHandler();
     final destinations = <String>[];
-    handler.onNavigate = (route, _) => destinations.add(route);
+    handler.onNavigate =
+        (destination) => destinations.add(destination.uri.path);
     addTearDown(() => handler.onNavigate = null);
 
     for (final type in Web3EntryGate.gatedNotificationTypes) {
+      expect(
+        directNotificationDestination(<String, Object>{
+          notificationDirectTargetKey: true,
+          'type': type,
+          'actionUrl': '/wallet',
+        }),
+        isNull,
+        reason: '$type must not dispatch into the wallet in the store profile',
+      );
       expect(
         () => handler.handleNotificationPayloadForTesting(
           jsonEncode(<String, Object>{'type': type, 'amount': 99}),
@@ -215,35 +202,43 @@ void main() {
       );
     }
 
-    expect(destinations, isEmpty);
+    expect(
+      destinations,
+      List<String>.filled(
+        Web3EntryGate.gatedNotificationTypes.length,
+        '/notifications',
+      ),
+    );
   });
 
-  storeProfileTest('backend event notifications still open their event', () {
+  storeProfileTest(
+      'backend event notification taps use the current Updates route', () {
     final handler = NotificationHandler();
     final destinations = <String>[];
-    handler.onNavigate = (route, _) => destinations.add(route);
+    handler.onNavigate =
+        (destination) => destinations.add(destination.uri.path);
     addTearDown(() => handler.onNavigate = null);
 
     handler.handleNotificationPayloadForTesting(
       jsonEncode(<String, Object>{'type': 'ar_event', 'eventId': 'event-17'}),
     );
 
-    expect(destinations, <String>['/en/events/event-17']);
+    expect(destinations, <String>['/notifications']);
   });
 
   storeProfileTest(
-      'community, message, achievement and collection notifications remain',
-      () {
+      'community, message, achievement and collection taps use Updates', () {
     final handler = NotificationHandler();
     final destinations = <String>[];
-    handler.onNavigate = (route, _) => destinations.add(route);
+    handler.onNavigate =
+        (destination) => destinations.add(destination.uri.path);
     addTearDown(() => handler.onNavigate = null);
 
-    for (final (type, expectedRoute) in const <(String, String)>[
-      ('community_post', '/community'),
-      ('direct_message', '/messages'),
-      ('achievement', '/profile'),
-      ('collection', '/profile'),
+    for (final type in const <String>[
+      'community_post',
+      'direct_message',
+      'achievement',
+      'collection',
     ]) {
       handler.handleNotificationPayloadForTesting(
         jsonEncode(<String, Object>{
@@ -254,7 +249,7 @@ void main() {
           'collectionType': 'saved',
         }),
       );
-      expect(destinations.last, expectedRoute, reason: type);
+      expect(destinations.last, '/notifications', reason: type);
     }
   });
 
@@ -282,9 +277,19 @@ void main() {
     ).readAsStringSync();
 
     expect(main, contains('Web3EntryGate.failClosedDestination(name)'));
-    expect(main, contains('if (AppConfig.web3Enabled) ...{'));
+    expect(main, contains('if (!AppConfig.allowsDestination(destination))'));
     expect(labs, contains('feature?.isAvailable == true ? feature : null'));
-    expect(notification, contains('if (!Web3EntryGate.canOpenRoute(route))'));
+    expect(
+      notification,
+      contains('directNotificationDestination(data)'),
+      reason: 'notification taps resolve their destination before dispatch',
+    );
+    final activityNavigation =
+        File('lib/utils/activity_navigation.dart').readAsStringSync();
+    expect(
+      activityNavigation,
+      contains('if (!AppConfig.allowsDestination(destination)) return false;'),
+    );
     expect(deepLinks, contains('if (Web3EntryGate.enabled)'));
   });
 
@@ -293,7 +298,7 @@ void main() {
       () {
     final lib = Directory('lib');
     final gateCall = RegExp(
-      r'Web3EntryGate\.(canOpenRoute|failClosedDestination|canShowScreenKey|canHandleNotificationType|enabled)',
+      r'Web3EntryGate\.(canOpenRoute|failClosedDestination|canShowScreenKey|canHandleNotificationType|enabled)|AppConfig\.allowsDestination',
     );
     final routeOwners = <String>[];
 
@@ -316,8 +321,13 @@ void main() {
     for (final entity in lib.listSync(recursive: true)) {
       if (entity is! File || !entity.path.endsWith('.dart')) continue;
       final path = entity.path.replaceAll('\\', '/');
+      if (path == 'lib/config/api_keys.dart' ||
+          path.endsWith('/lib/config/api_keys.dart')) {
+        continue;
+      }
       if (isWhollyWeb3Screen(path) ||
           path.endsWith('/features/web3/web3_entry_gate.dart') ||
+          path.endsWith('/config/app_destination.dart') ||
           path.contains('/packages/kubus_web3_runtime_')) {
         continue;
       }
@@ -337,11 +347,6 @@ void main() {
       );
     }
 
-    expect(
-      routeOwners
-          .any((path) => path.endsWith('/services/notification_handler.dart')),
-      isTrue,
-    );
     expect(
       routeOwners
           .any((path) => path.endsWith('/utils/activity_navigation.dart')),

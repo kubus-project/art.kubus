@@ -160,8 +160,7 @@ void main() {
     expect(
       find.text('Public collection'),
       findsOneWidget,
-      reason:
-          'the sub-screen header owns the name; the body does not repeat it',
+      reason: 'the embedded record heading owns the name',
     );
   });
 

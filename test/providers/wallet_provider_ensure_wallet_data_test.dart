@@ -76,16 +76,16 @@ void main() {
     expect(service.balanceCalls, 2, reason: 'stale data is reloaded');
   });
 
-  test('a network change makes the cached result stale', () async {
+  test('an unsupported network does not stale the cached Devnet result',
+      () async {
     provider.setCurrentWalletAddressForTesting(_wallet);
     await provider.ensureWalletData();
     expect(service.balanceCalls, 1);
 
-    service.switchNetwork(
-      service.currentNetwork == 'devnet' ? 'mainnet' : 'devnet',
-    );
+    service.switchNetwork('mainnet');
+    expect(service.currentNetwork, 'devnet');
     await provider.ensureWalletData();
-    expect(service.balanceCalls, 2);
+    expect(service.balanceCalls, 1);
   });
 
   test('a remembered read-only wallet restores without any RPC', () async {

@@ -1,14 +1,20 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
-import '../utils/design_tokens.dart';
+import '../l10n/app_localizations.dart';
 import '../models/artwork.dart';
+import '../utils/design_tokens.dart';
+import '../utils/kubus_family_tokens.dart';
 import 'artwork_private_preview_image.dart';
+import 'common/kubus_icon.dart';
+import 'detail/artwork_provenance_section.dart';
 import 'disk_cached_artwork_image.dart';
 
 class ArtworkGalleryView extends StatefulWidget {
   final List<String> imageUrls;
+  final Artwork? creditArtwork;
   final double height;
   final String? semanticLabel;
   final Artwork? privateArtwork;
@@ -17,6 +23,7 @@ class ArtworkGalleryView extends StatefulWidget {
   const ArtworkGalleryView({
     super.key,
     required this.imageUrls,
+    this.creditArtwork,
     this.height = 260,
     this.semanticLabel,
     this.privateArtwork,
@@ -25,6 +32,38 @@ class ArtworkGalleryView extends StatefulWidget {
 
   @override
   State<ArtworkGalleryView> createState() => _ArtworkGalleryViewState();
+
+  static void openLightbox(
+    BuildContext context, {
+    required List<String> urls,
+    required String semanticLabel,
+    int initialIndex = 0,
+    Artwork? creditArtwork,
+    bool includesCover = false,
+    List<int?>? galleryMetaIndices,
+    Artwork? privateArtwork,
+    List<String>? privateSlots,
+    void Function(Route<dynamic>? route)? onRouteOpened,
+  }) {
+    if (urls.isEmpty) return;
+    showDialog<void>(
+      context: context,
+      barrierColor: Theme.of(context).colorScheme.scrim.withValues(alpha: 0.92),
+      builder: (context) {
+        onRouteOpened?.call(ModalRoute.of(context));
+        return _ArtworkLightboxDialog(
+          urls: urls,
+          creditArtwork: creditArtwork,
+          includesCover: includesCover,
+          galleryMetaIndices: galleryMetaIndices,
+          initialIndex: initialIndex,
+          semanticLabel: semanticLabel,
+          privateArtwork: privateArtwork,
+          privateSlots: privateSlots,
+        );
+      },
+    );
+  }
 }
 
 class _ArtworkGalleryViewState extends State<ArtworkGalleryView>
@@ -104,20 +143,14 @@ class _ArtworkGalleryViewState extends State<ArtworkGalleryView>
   }
 
   void _openLightbox(int initialIndex) {
-    final urls = widget.imageUrls;
-    if (urls.isEmpty) return;
-
-    final scheme = Theme.of(context).colorScheme;
-    showDialog<void>(
-      context: context,
-      barrierColor: scheme.scrim.withValues(alpha: 0.92),
-      builder: (context) => _ArtworkLightboxDialog(
-        urls: urls,
-        initialIndex: initialIndex,
-        semanticLabel: _semanticSubject,
-        privateArtwork: widget.privateArtwork,
-        privateSlots: widget.privateSlots,
-      ),
+    ArtworkGalleryView.openLightbox(
+      context,
+      urls: widget.imageUrls,
+      creditArtwork: widget.creditArtwork,
+      initialIndex: initialIndex,
+      semanticLabel: _semanticSubject,
+      privateArtwork: widget.privateArtwork,
+      privateSlots: widget.privateSlots,
     );
   }
 
@@ -201,6 +234,15 @@ class _ArtworkGalleryViewState extends State<ArtworkGalleryView>
     final width = MediaQuery.of(context).size.width;
     final isWide = width >= 900;
     final height = widget.height;
+    final credit = widget.creditArtwork;
+    final mainUrl = urls[_index.clamp(0, urls.length - 1)];
+    final attribution = credit == null
+        ? null
+        : ArtworkProvenanceSection(
+            key: ValueKey(mainUrl),
+            artwork: credit,
+            galleryUrl: mainUrl,
+          );
 
     if (!isWide && urls.length > 1) {
       return Column(
@@ -250,12 +292,12 @@ class _ArtworkGalleryViewState extends State<ArtworkGalleryView>
               ),
             ),
           ),
+          if (attribution != null) attribution,
         ],
       );
     }
 
     // Desktop / wide layout: main image + thumbnail strip.
-    final mainUrl = urls[_index.clamp(0, urls.length - 1)];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -306,14 +348,14 @@ class _ArtworkGalleryViewState extends State<ArtworkGalleryView>
                                 width: selected ? 2 : 1,
                               ),
                             ),
-                            child: _DiskCachedArtworkImage(
+                            child: _imageAt(
+                              index: idx,
                               url: url,
                               fit: BoxFit.cover,
                               showProgress: false,
                               errorIconColor: Theme.of(
                                 context,
                               ).colorScheme.outline.withValues(alpha: 0.6),
-                              excludeFromSemantics: true,
                             ),
                           ),
                         ),
@@ -325,6 +367,7 @@ class _ArtworkGalleryViewState extends State<ArtworkGalleryView>
             ),
           ),
         ],
+        if (attribution != null) attribution,
       ],
     );
   }
@@ -337,7 +380,13 @@ class _ArtworkLightboxDialog extends StatefulWidget {
   final Artwork? privateArtwork;
   final List<String>? privateSlots;
 
+  final Artwork? creditArtwork;
+  final bool includesCover;
+  final List<int?>? galleryMetaIndices;
   const _ArtworkLightboxDialog({
+    this.creditArtwork,
+    this.includesCover = false,
+    this.galleryMetaIndices,
     required this.urls,
     required this.initialIndex,
     required this.semanticLabel,
@@ -350,9 +399,9 @@ class _ArtworkLightboxDialog extends StatefulWidget {
 }
 
 class _ArtworkLightboxDialogState extends State<_ArtworkLightboxDialog> {
+  final _transforms = <int, TransformationController>{};
   late final PageController _controller;
   late int _index;
-
   @override
   void initState() {
     super.initState();
@@ -365,6 +414,9 @@ class _ArtworkLightboxDialogState extends State<_ArtworkLightboxDialog> {
 
   @override
   void dispose() {
+    for (final c in _transforms.values) {
+      c.dispose();
+    }
     _controller.dispose();
     super.dispose();
   }
@@ -384,70 +436,137 @@ class _ArtworkLightboxDialogState extends State<_ArtworkLightboxDialog> {
     }
   }
 
-  String _imageSemanticLabel(int index, int total) {
-    final clampedTotal = total < 1 ? 1 : total;
-    final ordinal = (index + 1).clamp(1, clampedTotal);
-    if (clampedTotal == 1) return widget.semanticLabel;
-    return '${widget.semanticLabel} $ordinal of $clampedTotal';
-  }
-
   @override
   Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
     final urls = widget.urls;
+    final grid = KubusGrid.of(context);
+    final compact = MediaQuery.sizeOf(context).height < 600;
+    final edge = compact ? KubusSpace.s8 : grid.gutter;
+    final head = compact ? 56.0 : KubusSpace.s89;
+    final creditHeight = compact ? 76.0 : (grid.isDesktop ? 112.0 : 131.0);
+    final credit = widget.creditArtwork;
     final scheme = Theme.of(context).colorScheme;
+    void move(int delta) {
+      final page = _index + delta;
+      if (page >= 0 && page < urls.length) _controller.jumpToPage(page);
+    }
 
+    void zoom(double by) {
+      final t = _transforms[_index];
+      if (t == null) return;
+      final scale =
+          by == 1 ? 1.0 : (t.value.getMaxScaleOnAxis() * by).clamp(.8, 4.0);
+      t.value = Matrix4.diagonal3Values(scale, scale, scale);
+    }
+
+    Widget button(String label, KubusGlyph glyph, VoidCallback? tap,
+            {int turns = 0}) =>
+        IconButton(
+            constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+            tooltip: label,
+            onPressed: tap,
+            icon: KubusIcon(glyph, quarterTurns: turns));
+    String subject(int i) => urls.length == 1
+        ? widget.semanticLabel
+        : l.workPhotoPosition(widget.semanticLabel, i + 1, urls.length);
     return Semantics(
-      namesRoute: true,
-      label: 'Viewing ${_imageSemanticLabel(_index, urls.length)}',
-      child: Dialog(
-        insetPadding: EdgeInsets.zero,
-        backgroundColor: Colors.transparent,
-        child: Stack(
-          children: [
-            PageView.builder(
-              controller: _controller,
-              itemCount: urls.length,
-              onPageChanged: (idx) {
-                setState(() => _index = idx);
-                _prefetchAround(idx);
-              },
-              itemBuilder: (context, idx) {
-                final url = urls[idx];
-                return Semantics(
-                  image: true,
-                  label: _imageSemanticLabel(idx, urls.length),
-                  child: ExcludeSemantics(
-                    child: InteractiveViewer(
-                      minScale: 0.8,
-                      maxScale: 4,
-                      child: Center(
-                        child: _imageAt(url: url, index: idx, scheme: scheme),
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-            Positioned(
-              top: KubusSpacing.sm,
-              right: KubusSpacing.sm,
-              child: IconButton(
-                tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-                onPressed: () => Navigator.of(context).pop(),
-                icon: Container(
-                  padding: const EdgeInsets.all(KubusSpacing.xs + 2),
-                  decoration: BoxDecoration(
-                    color: scheme.inverseSurface.withValues(alpha: 0.35),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(Icons.close, color: scheme.onInverseSurface),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+        container: true,
+        namesRoute: true,
+        explicitChildNodes: true,
+        label: l.workPhotoViewing(subject(_index)),
+        child: CallbackShortcuts(
+            bindings: {
+              const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
+                  move(-1),
+              const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
+                  move(1),
+              const SingleActivator(LogicalKeyboardKey.escape): () =>
+                  Navigator.pop(context)
+            },
+            child: Focus(
+                autofocus: true,
+                child: Dialog.fullscreen(
+                    backgroundColor: KubusFamilyColors.of(context).ground,
+                    child: SafeArea(
+                        minimum: EdgeInsets.only(
+                            left: edge, right: edge, bottom: edge),
+                        child: Column(children: [
+                          SizedBox(
+                              height: head,
+                              child: Padding(
+                                  padding: EdgeInsets.only(top: edge),
+                                  child: Align(
+                                      alignment: Alignment.topRight,
+                                      child: button(
+                                          l.commonClose,
+                                          KubusGlyph.close,
+                                          () => Navigator.pop(context))))),
+                          Expanded(
+                              child: PageView.builder(
+                                  controller: _controller,
+                                  itemCount: urls.length,
+                                  onPageChanged: (index) {
+                                    setState(() => _index = index);
+                                    _prefetchAround(index);
+                                  },
+                                  itemBuilder: (context, index) => Semantics(
+                                      image: true,
+                                      label: subject(index),
+                                      child: InteractiveViewer(
+                                          alignment: Alignment.center,
+                                          transformationController:
+                                              _transforms.putIfAbsent(index,
+                                                  TransformationController.new),
+                                          minScale: .8,
+                                          maxScale: 4,
+                                          child: Center(
+                                              child: _imageAt(
+                                                  url: urls[index],
+                                                  index: index,
+                                                  scheme: scheme)))))),
+                          if (credit != null)
+                            SizedBox(
+                                width: double.infinity,
+                                height: creditHeight,
+                                child: SingleChildScrollView(
+                                    padding: EdgeInsets.only(
+                                        top: 5,
+                                        left: grid.isDesktop
+                                            ? grid.readingX - edge
+                                            : 0),
+                                    child: ArtworkProvenanceSection(
+                                        artwork: credit,
+                                        galleryIndex:
+                                            widget.galleryMetaIndices?[_index],
+                                        galleryUrl:
+                                            widget.galleryMetaIndices == null
+                                                ? widget.includesCover &&
+                                                        _index == 0
+                                                    ? null
+                                                    : urls[_index]
+                                                : null,
+                                        compact: true))),
+                          Wrap(spacing: 8, children: [
+                            if (urls.length > 1)
+                              button(l.workPhotoPrevious, KubusGlyph.back,
+                                  _index == 0 ? null : () => move(-1)),
+                            button(l.workPhotoZoomOut, KubusGlyph.minus,
+                                () => zoom(.8)),
+                            button(l.workPhotoFit, KubusGlyph.fullscreen,
+                                () => zoom(1)),
+                            button(l.workPhotoZoomIn, KubusGlyph.add,
+                                () => zoom(1.25)),
+                            if (urls.length > 1)
+                              button(
+                                  l.workPhotoNext,
+                                  KubusGlyph.back,
+                                  _index == urls.length - 1
+                                      ? null
+                                      : () => move(1),
+                                  turns: 2)
+                          ])
+                        ]))))));
   }
 
   Widget _imageAt({

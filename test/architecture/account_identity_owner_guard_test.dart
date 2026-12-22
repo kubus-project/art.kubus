@@ -199,6 +199,10 @@ void main() {
           'lib/providers/profile_provider.dart',
           // Reads that email from the owner for the custody panel.
           'lib/widgets/wallet_custody_status_panel.dart',
+          // Reads the live owner email for the desktop security section.
+          'lib/screens/desktop/desktop_settings_screen_parts/desktop_settings_screen_p1.dart',
+          // Reads the live owner email for the phone security section.
+          'lib/screens/settings_screen_parts/settings_screen_p4.dart',
         },
       ),
       isEmpty,
@@ -301,6 +305,7 @@ void main() {
       'lib/providers/community_comments_provider.dart',
       'lib/providers/community_hub_provider.dart',
       'lib/providers/community_interactions_provider.dart',
+      'lib/providers/community_session.dart',
       'lib/providers/marker_management_provider.dart',
       'lib/providers/notification_provider.dart',
       'lib/providers/saved_items_provider.dart',
@@ -311,6 +316,8 @@ void main() {
       'lib/services/artwork_private_preview_client.dart',
       'lib/services/block_list_service.dart',
       'lib/services/guest_session_service.dart',
+      // Private recent-action history is stored under the session account key.
+      'lib/services/user_action_service.dart',
       'lib/services/telemetry/telemetry_service.dart',
       // Staleness tokens of an in-flight artist-data load.
       'lib/screens/community/profile_screen.dart',
@@ -345,6 +352,24 @@ void main() {
       isEmpty,
       reason: 'ownership of a post, comment or group goes through '
           'ProfileProvider.isCurrentAccountActor',
+    );
+  });
+
+  test('scoped account keys are limited to storage plumbing', () {
+    const scopedStorageReaders = <String>{
+      'lib/community/community_interactions.dart',
+      'lib/services/block_list_service.dart',
+      'lib/services/user_action_service.dart',
+    };
+    expect(
+      filesMatching(
+        allLib,
+        RegExp(r'AccountIdentity\.scopedKey'),
+        except: scopedStorageReaders,
+      ),
+      isEmpty,
+      reason: 'use ProfileProvider.currentUser for identity; scoped keys are '
+          'only for per-account storage',
     );
   });
 

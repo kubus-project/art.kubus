@@ -4,12 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../features/map/shared/marker_overlay_card_metrics.dart';
+import '../../features/map/detail/work_category_label.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/art_marker.dart';
 import '../../models/artwork.dart';
 import '../../utils/app_animations.dart';
-import '../../utils/app_color_utils.dart';
+
 import '../../utils/artwork_media_resolver.dart';
+import '../../utils/avatar_media.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/keyboard_activation_tracker.dart';
 import '../../utils/kubus_color_roles.dart';
@@ -19,6 +21,10 @@ import '../inline_loading.dart';
 import '../map/overlays/kubus_marker_overlay_card_wrapper.dart';
 import '../map/overlays/venue_programme_menu.dart';
 import 'kubus_cached_image.dart';
+import '../avatar_widget.dart';
+import '../../utils/kubus_family_tokens.dart';
+import 'kubus_icon.dart';
+import 'kubus_pressable.dart';
 import 'marker_attribution_section.dart';
 
 part 'kubus_marker_overlay_card_focus.dart';
@@ -77,6 +83,8 @@ class KubusMarkerOverlayCard extends StatelessWidget {
     required this.onPrimaryAction,
     required this.primaryActionIcon,
     required this.primaryActionLabel,
+    this.onNearby,
+    this.nearbyCount,
     this.onCardTap,
     this.onTitleTap,
     this.artwork,
@@ -132,10 +140,20 @@ class KubusMarkerOverlayCard extends StatelessWidget {
   final VoidCallback onPrimaryAction;
   final IconData primaryActionIcon;
   final String primaryActionLabel;
+  final VoidCallback? onNearby;
+  final int? nearbyCount;
   final VoidCallback? onCardTap;
   final VoidCallback? onTitleTap;
 
   final List<MarkerOverlayActionSpec> actions;
+
+  bool get _isInstitutionCard =>
+      marker.type == ArtMarkerType.institution ||
+      actions.any((s) => s.id == 'marker_institution_save');
+
+  // On 003/040 the row centre is 64 px above the primary action.
+  double get _boardActionGap => MarkerOverlayCardMetrics.boardActionGap(
+      isInstitution: _isInstitutionCard, hasActions: actions.isNotEmpty);
 
   /// Stacked markers paging (optional).
   final int stackCount;
@@ -220,6 +238,7 @@ class KubusMarkerOverlayCard extends StatelessWidget {
       hasByline: artwork != null,
       hasPlace: (placeText ?? '').trim().isNotEmpty,
       secondaryActionRows: actions.isEmpty ? 0 : 1,
+      isInstitution: _isInstitutionCard,
       hasPager: stackCount > 1,
     );
   }
@@ -234,7 +253,12 @@ class KubusMarkerOverlayCard extends StatelessWidget {
 
   Widget _buildCard(BuildContext context, FocusNode entryFocusNode) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
+    final colors = KubusFamilyColors.of(context);
+    final scheme = Theme.of(context).colorScheme.copyWith(
+        surface: colors.ground,
+        onSurface: colors.ink,
+        onSurfaceVariant: colors.secondary,
+        surfaceContainerHighest: colors.photo);
     const cardPadding = MarkerOverlayCardMetrics.cardPadding;
 
     final badgeCount = _badgeCount();
@@ -267,12 +291,8 @@ class KubusMarkerOverlayCard extends StatelessWidget {
     final resolvedCardTap = onCardTap ?? onPrimaryAction;
     final resolvedTitleTap = onTitleTap ?? onPrimaryAction;
 
-    // `Flexible` may only be used when the incoming height is bounded; an
-    // unbounded column with a flex child throws. Callers that place the card in
-    // an unbounded slot get the natural (non-absorbing) composition instead.
     Widget buildCardSurface(
       MarkerOverlayCardComposition composition, {
-      required bool hasBoundedHeight,
       required String visibleDescription,
     }) {
       final imageHeight = composition.mediaHeight;
@@ -289,7 +309,7 @@ class KubusMarkerOverlayCard extends StatelessWidget {
           ? _buildImage(
               baseColor: baseColor,
               scheme: scheme,
-              marker: marker,
+              placeholder: KubusFamilyColors.of(context).photo,
               imageUrl: imageUrl,
               imageVersion: imageVersion,
               cacheWidth: cacheWidth,
@@ -318,29 +338,14 @@ class KubusMarkerOverlayCard extends StatelessWidget {
         if (showDescription) ...[
           if (!overhang && (cover != null || badgeCount > 0))
             const SizedBox(height: MarkerOverlayCardMetrics.innerGap),
-          // Flexible, not scrollable: the description block absorbs whatever
-          // slack the reserved height leaves and clips with an ellipsis when the
-          // viewport is tighter than the estimate. Full text stays reachable
-          // through the card's primary action.
-          if (hasBoundedHeight && !overhang)
-            Flexible(
-              fit: FlexFit.loose,
-              child: _buildBody(
-                context: context,
-                scheme: scheme,
-                visibleDescription: visibleDescription,
-                maxLines: composition.descriptionMaxLines,
-              ),
-            )
-          else
-            _buildBody(
-              context: context,
-              scheme: scheme,
-              visibleDescription: visibleDescription,
-              maxLines: composition.descriptionMaxLines,
-            ),
+          _buildBody(
+            context: context,
+            scheme: scheme,
+            visibleDescription: visibleDescription,
+            maxLines: composition.descriptionMaxLines,
+          ),
         ],
-        if (composition.showAttribution)
+        if (composition.showAttribution && !overhang)
           MarkerAttributionSection.fromMarkerAndArtwork(marker, artwork),
       ];
 
@@ -408,6 +413,10 @@ class KubusMarkerOverlayCard extends StatelessWidget {
             math.max(reservedCoverInset, MarkerOverlayCardMetrics.coverLift);
         final coverAction = _CardTapArea(onTap: resolvedCardTap, child: cover!);
         return SizedBox(
+          // The cover is positioned, so it does not contribute to the stack's
+          // natural width. Expand the board to the bounded overlay slot so the
+          // footer and pager use the full card width.
+          width: double.infinity,
           height: composition.contentHeight + inset,
           child: Stack(
             clipBehavior: Clip.none,
@@ -440,7 +449,14 @@ class KubusMarkerOverlayCard extends StatelessWidget {
                       start: MarkerOverlayCardMetrics.boardInset,
                       end: MarkerOverlayCardMetrics.boardInset,
                       top: composition.previewTop,
-                      child: previewContent,
+                      bottom: MarkerOverlayCardMetrics.boardInset +
+                          _boardActionGap +
+                          MarkerOverlayCardMetrics.touchTargetHeight *
+                              (actions.isEmpty ? 1 : 2),
+                      child: SingleChildScrollView(
+                          key: const ValueKey<String>('marker_overlay_preview'),
+                          primary: false,
+                          child: previewContent),
                     ),
                     PositionedDirectional(
                       start: MarkerOverlayCardMetrics.pagerStart,
@@ -476,28 +492,46 @@ class KubusMarkerOverlayCard extends StatelessWidget {
                 child: offsetBlock,
               ),
               Material(
-                color: scheme.surface,
-                child: Padding(
-                  padding: const EdgeInsets.all(cardPadding),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      header,
-                      const SizedBox(
-                          height: MarkerOverlayCardMetrics.sectionGap),
-                      if (previewChildren.isNotEmpty)
-                        if (hasBoundedHeight)
-                          Flexible(fit: FlexFit.loose, child: previewContent)
-                        else
-                          previewContent,
-                      const SizedBox(
-                          height: MarkerOverlayCardMetrics.sectionGap),
-                      footer,
-                    ],
-                  ),
-                ),
-              ),
+                  color: scheme.surface,
+                  child: Padding(
+                      padding: const EdgeInsets.all(cardPadding),
+                      child: LayoutBuilder(builder: (context, box) {
+                        final content = Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              header,
+                              if (previewChildren.isNotEmpty) ...[
+                                const SizedBox(
+                                    height:
+                                        MarkerOverlayCardMetrics.sectionGap),
+                                previewContent
+                              ],
+                            ]);
+                        const gap = SizedBox(
+                            height: MarkerOverlayCardMetrics.sectionGap);
+                        if (box.hasBoundedHeight &&
+                            box.maxHeight >= 320 &&
+                            (textScale <= 1.05 || actions.isEmpty) &&
+                            actions.length <= 6) {
+                          return Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Flexible(
+                                    child: SingleChildScrollView(
+                                        primary: false, child: content)),
+                                gap,
+                                footer
+                              ]);
+                        }
+                        return SingleChildScrollView(
+                            primary: false,
+                            child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [content, gap, footer]));
+                      }))),
             ],
           ),
         ),
@@ -523,36 +557,22 @@ class KubusMarkerOverlayCard extends StatelessWidget {
           textScale: textScale,
           cardWidth: resolvedMaxWidth,
         );
-        final coverInset = hitRegions?.coverInset ??
-            (composition.coverOverhang
-                ? MarkerOverlayCardMetrics.coverLift
-                : 0);
 
         final cardSurface = buildCardSurface(
           composition,
-          hasBoundedHeight:
-              !composition.needsViewportScale && resolvedMaxHeight != null,
           visibleDescription: spec.description,
         );
-
-        if (composition.needsViewportScale && resolvedMaxWidth != null) {
-          return FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.topCenter,
-            child: SizedBox(
-              width: resolvedMaxWidth,
-              height: composition.contentHeight + coverInset,
-              child: cardSurface,
-            ),
-          );
-        }
 
         return ConstrainedBox(
           constraints: BoxConstraints(
             maxWidth: resolvedMaxWidth ?? double.infinity,
             maxHeight: resolvedMaxHeight == null
                 ? double.infinity
-                : resolvedMaxHeight + coverInset,
+                : resolvedMaxHeight +
+                    (hitRegions?.coverInset ??
+                        (composition.coverOverhang
+                            ? MarkerOverlayCardMetrics.coverLift
+                            : 0)),
           ),
           child: cardSurface,
         );

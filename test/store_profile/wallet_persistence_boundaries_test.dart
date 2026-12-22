@@ -19,19 +19,26 @@ import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/security_gate_provider.dart';
 import 'package:art_kubus/widgets/community/community_posting_wallet.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'store_profile_test_helpers.dart';
-import '../helpers/secure_storage_absent.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  installEmptySecureStorage();
 
   const walletAddress = 'PreviousBuildWallet11111111111111111111111111';
   const queueKey = 'public_action_outbox_v1_$walletAddress';
+  const cachedMnemonicKey = 'cached_mnemonic';
+  const cachedMnemonicTimestampKey = 'cached_mnemonic_ts';
+  const cachedMnemonic = 'fake-store-wallet-credential-preserve-me';
+  const cachedMnemonicTimestamp = '1760000000000';
 
   setUp(() {
+    FlutterSecureStorage.setMockInitialValues(<String, String>{
+      cachedMnemonicKey: cachedMnemonic,
+      cachedMnemonicTimestampKey: cachedMnemonicTimestamp,
+    });
     SharedPreferences.setMockInitialValues(<String, Object>{
       'wallet_address': walletAddress,
       'walletAddress': walletAddress,
@@ -72,8 +79,10 @@ void main() {
 
     expect(wallet.currentWalletAddress, isNull);
     final settings = await SettingsService.loadSettings();
-    expect(settings.networkSelection, isEmpty);
     expect(settings.autoBackup, isFalse);
+    expect(prefs.getString('networkSelection'), isEmpty);
+    expect(prefs.getString('selected_network'), isNull);
+    expect(AppConfig.allowsDestination('wallet'), isFalse);
 
     final config = ConfigProvider();
     addTearDown(config.dispose);
@@ -83,12 +92,10 @@ void main() {
     await config.setUseRealBlockchain(true);
     expect(config.useRealBlockchain, isFalse);
 
-    await SettingsService.saveSettings(
-      settings.copyWith(networkSelection: 'Devnet'),
-    );
+    await SettingsService.saveSettings(settings);
 
-    expect(prefs.getString('networkSelection'), 'Mainnet');
-    expect(prefs.getString('selected_network'), 'testnet');
+    expect(prefs.getString('networkSelection'), isEmpty);
+    expect(prefs.getString('selected_network'), isNull);
     expect(prefs.getBool('autoBackup'), isTrue);
     expect(prefs.getBool('useRealBlockchain'), isTrue);
     expect(prefs.getStringList(queueKey), <String>[
@@ -174,6 +181,12 @@ void main() {
     expect(
       prefs.getBool('notification_preference_enabled_$walletAddress'),
       isFalse,
+    );
+    final secureStorage = FlutterSecureStorage();
+    expect(await secureStorage.read(key: cachedMnemonicKey), cachedMnemonic);
+    expect(
+      await secureStorage.read(key: cachedMnemonicTimestampKey),
+      cachedMnemonicTimestamp,
     );
     expect(prefs.getStringList(queueKey), <String>[
       '{"signature":"previous-build-signature"}',
@@ -364,13 +377,21 @@ void main() {
     await SettingsService.clearPreferencesKeepingPendingPurgeForTesting(
       walletProvider: wallet,
     );
+    final secureStorage = FlutterSecureStorage();
+    expect(await secureStorage.read(key: cachedMnemonicKey), cachedMnemonic);
+    expect(
+      await secureStorage.read(key: cachedMnemonicTimestampKey),
+      cachedMnemonicTimestamp,
+    );
 
     expect(prefs.getString('wallet_address'), walletAddress);
     expect(prefs.getString('walletAddress'), walletAddress);
     expect(prefs.getString('wallet'), walletAddress);
     expect(prefs.getBool('has_wallet'), isTrue);
-    expect(prefs.getString('networkSelection'), 'Mainnet');
-    expect(prefs.getString('selected_network'), 'testnet');
+    final settings = await SettingsService.loadSettings();
+    expect(settings.autoBackup, isFalse);
+    expect(prefs.getString('networkSelection'), isEmpty);
+    expect(prefs.getString('selected_network'), isNull);
     expect(prefs.getBool('autoBackup'), isTrue);
     expect(prefs.getBool('useRealBlockchain'), isTrue);
     expect(
@@ -397,6 +418,12 @@ void main() {
     expect(prefs.getStringList(queueKey), <String>[
       '{"signature":"previous-build-signature"}',
     ]);
+    expect(await wallet.clearCachedMnemonic(), isFalse);
+    expect(await secureStorage.read(key: cachedMnemonicKey), cachedMnemonic);
+    expect(
+      await secureStorage.read(key: cachedMnemonicTimestampKey),
+      cachedMnemonicTimestamp,
+    );
     expect(prefs.getBool('unrelated-preference'), isNull);
   });
 }

@@ -28,7 +28,6 @@ typedef ArtworkMapOpenCallback = void Function(
   String? initialSubjectId,
   String? initialSubjectType,
   String? initialTargetLabel,
-  bool preserveDesktopBackStack,
 });
 
 typedef ArtworkCanLaunchUri = Future<bool> Function(Uri uri);
@@ -236,6 +235,7 @@ class MapDestination {
     ArtworkLaunchUri? launcher,
     ArtworkClipboardWriter? clipboardWriter,
     ArtworkWalkingOpenCallback? walkingOpener,
+    String? navigationTitle,
   }) async {
     if (!isValid) return;
     final l10n = AppLocalizations.of(context)!;
@@ -299,7 +299,7 @@ class MapDestination {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    l10n.artDetailNavigateToTitle(title),
+                    navigationTitle ?? l10n.artDetailNavigateToTitle(title),
                     style: KubusTextStyles.sectionTitle,
                     textAlign: TextAlign.center,
                   ),

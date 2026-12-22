@@ -6,6 +6,26 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('saved former default follows the family blue', () async {
+    SharedPreferences.setMockInitialValues({'accent_color': 0xFF00766A});
+    final provider = ThemeProvider();
+    addTearDown(provider.dispose);
+    await pumpEventQueue();
+    expect(provider.accentColor, const Color(0xFF1F5FD0));
+    await provider.setThemeMode(ThemeMode.dark);
+    expect(provider.accentColor, const Color(0xFF3F83FF));
+    expect(provider.selectedAccentChoice,
+        ThemeProvider.availableAccentColors.first);
+    await provider.setAccentColor(ThemeProvider.availableAccentColors.last);
+    expect(provider.accentColor, ThemeProvider.availableAccentColors.last);
+    expect(
+        provider.lightTheme.scaffoldBackgroundColor, const Color(0xFFF4F5F2));
+    expect(provider.darkTheme.scaffoldBackgroundColor, const Color(0xFF11181B));
+    for (final theme in [provider.lightTheme, provider.darkTheme]) {
+      expect(theme.scaffoldBackgroundColor, theme.colorScheme.surface);
+    }
+  });
+
   test('first-run theme follows the platform brightness', () async {
     SharedPreferences.setMockInitialValues(const <String, Object>{});
     final provider = ThemeProvider();

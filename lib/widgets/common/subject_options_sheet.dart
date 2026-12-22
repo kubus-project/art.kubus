@@ -40,6 +40,7 @@ Future<void> showSubjectOptionsSheet({
   String? subtitle,
   required List<SubjectOptionsAction> actions,
   SubjectOptionsPresentation presentation = SubjectOptionsPresentation.adaptive,
+  void Function(Route<dynamic>?)? onRouteOpened,
 }) async {
   if (actions.isEmpty) return;
 
@@ -49,6 +50,7 @@ Future<void> showSubjectOptionsSheet({
       title: title,
       subtitle: subtitle,
       actions: actions,
+      onRouteOpened: onRouteOpened,
     );
     chosen?.onSelected();
     return;
@@ -79,6 +81,7 @@ Future<void> showSubjectOptionsSheet({
     isScrollControlled: true,
     useSafeArea: false,
     builder: (sheetContext) {
+      onRouteOpened?.call(ModalRoute.of(sheetContext));
       final media = MediaQuery.of(sheetContext);
       final isWide = media.size.width >= 720;
       final bottomInset = media.viewInsets.bottom;
@@ -227,6 +230,7 @@ Future<SubjectOptionsAction?> _showSubjectOptionsDialog({
   required String title,
   String? subtitle,
   required List<SubjectOptionsAction> actions,
+  void Function(Route<dynamic>?)? onRouteOpened,
 }) {
   final reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
   // The control that opened the dialog gets focus back when it closes.
@@ -246,21 +250,24 @@ Future<SubjectOptionsAction?> _showSubjectOptionsDialog({
         .withValues(alpha: KubusGlassEffects.backdropDimming),
     transitionDuration:
         reduceMotion ? Duration.zero : const Duration(milliseconds: 180),
-    pageBuilder: (routeContext, animation, secondaryAnimation) => SafeArea(
-      child: Center(
-        child: _buildSubjectOptionsDialog(
-          routeContext,
-          title: title,
-          subtitle: subtitle,
-          actions: actions,
-          onChoose: (action) {
-            if (selectionMade) return;
-            selectionMade = true;
-            Navigator.of(routeContext).pop(action);
-          },
+    pageBuilder: (routeContext, animation, secondaryAnimation) {
+      onRouteOpened?.call(ModalRoute.of(routeContext));
+      return SafeArea(
+        child: Center(
+          child: _buildSubjectOptionsDialog(
+            routeContext,
+            title: title,
+            subtitle: subtitle,
+            actions: actions,
+            onChoose: (action) {
+              if (selectionMade) return;
+              selectionMade = true;
+              Navigator.of(routeContext).pop(action);
+            },
+          ),
         ),
-      ),
-    ),
+      );
+    },
     transitionBuilder: (routeContext, animation, secondaryAnimation, child) {
       final curved = CurvedAnimation(
         parent: animation,

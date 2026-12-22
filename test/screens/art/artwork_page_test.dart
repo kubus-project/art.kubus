@@ -1,0 +1,1337 @@
+import 'dart:async';
+
+import 'package:art_kubus/config/config.dart';
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/artwork.dart';
+import 'package:art_kubus/models/collab_member.dart';
+import 'package:art_kubus/models/kubus_node_models.dart';
+import 'package:art_kubus/models/user_profile.dart';
+import 'package:art_kubus/providers/artwork_provider.dart';
+import 'package:art_kubus/screens/art/artwork_edit_screen.dart';
+import 'package:art_kubus/screens/community/user_profile_screen.dart' as mobile;
+import 'package:art_kubus/screens/desktop/community/desktop_user_profile_screen.dart'
+    as wide;
+import 'package:art_kubus/screens/web3/artist/artwork_ar_manager_screen.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/widgets/artwork_detail/artwork_detail_page.dart';
+import 'package:art_kubus/widgets/collaboration_panel.dart';
+import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
+import 'package:art_kubus/widgets/common/kubus_pressable.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../support/artwork_page_fixture.dart';
+import '../../support/qa_font_loader.dart';
+
+UserProfile _profileForAccount(String accountId) => UserProfile(
+      id: 'same-profile-row',
+      userId: accountId,
+      walletAddress: 'fixture-owner',
+      username: 'owner',
+      displayName: 'Owner',
+      bio: '',
+      avatar: '',
+      createdAt: DateTime.utc(2025),
+      updatedAt: DateTime.utc(2026),
+    );
+Finder part(String id) => find.byKey(Key('work-$id'));
+Future<void> press(WidgetTester tester, String id) async {
+  final target = part(id);
+  expect(target, findsOneWidget);
+  await Scrollable.ensureVisible(tester.element(target), alignment: .5);
+  await tester.pump();
+  await tester.tap(target);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUpAll(QaFontLoader.ensureLoaded);
+  test('equal and unknown creation dates sort by artwork id', () {
+    final provider = SampleProvider();
+    Artwork work(String id, {bool hasCreatedAt = true}) => Artwork(
+          id: id,
+          walletAddress: 'fixture-owner',
+          title: id,
+          artist: 'Maker',
+          description: '',
+          rewards: 0,
+          position: const LatLng(0, 0),
+          createdAt: DateTime.utc(2025, 1, 1),
+          hasCreatedAt: hasCreatedAt,
+          isPublic: true,
+        );
+    provider.seedArtworksForTesting(<Artwork>[
+      work('z-known'),
+      work('a-unknown', hasCreatedAt: false),
+      work('a-known'),
+      work('z-unknown', hasCreatedAt: false),
+    ]);
+
+    expect(
+      provider.artworksForWallet('fixture-owner').map((artwork) => artwork.id),
+      <String>['a-known', 'z-known', 'a-unknown', 'z-unknown'],
+    );
+  });
+  test(
+      'unknown record facts survive cache and copy without becoming zero or today',
+      () {
+    final work = parseArtworkFromBackendJson({
+      'id': 'unreported',
+      'likesCount': 0,
+      'ratings_count': 3,
+      'average_rating': 4.5
+    });
+    final stored = work.toMap();
+    expect(stored, isNot(contains('artworkFactPresenceVersion')));
+    final cached = Artwork.fromMap(stored).copyWith(title: 'Changed');
+    expect(cached.reportedLikesCount, 0);
+    expect(cached.reportedViewsCount, isNull);
+    expect(cached.reportedDiscoveryCount, isNull);
+    expect(cached.reportedCommentsCount, isNull);
+    expect(cached.hasCreatedAt, isFalse);
+    expect(cached.reportedRatingsCount, 3);
+    expect(cached.averageRating, 4.5);
+  });
+  test('public presentation omits unknown dates and full records replace it',
+      () {
+    final provider = SampleProvider();
+    provider.seedPublicPresentation({
+      'id': 'presented-without-date',
+      'title': 'Presented work',
+      'primaryMedia': {'url': photo(0)}
+    });
+    expect(provider.getArtworkById('presented-without-date')!.hasCreatedAt,
+        isFalse);
+
+    final later = Artwork(
+      id: 'later-known',
+      walletAddress: 'fixture-owner',
+      title: 'Known date',
+      artist: 'Maker',
+      description: '',
+      rewards: 0,
+      position: const LatLng(0, 0),
+      createdAt: DateTime.utc(2025, 1, 1),
+      isPublic: true,
+    );
+    final unknown = Artwork(
+      id: 'unknown-date',
+      walletAddress: 'fixture-owner',
+      title: 'Unknown date',
+      artist: 'Maker',
+      description: '',
+      rewards: 0,
+      position: const LatLng(0, 0),
+      createdAt: DateTime.utc(2026, 12, 20),
+      hasCreatedAt: false,
+      isPublic: true,
+    );
+    provider.addOrUpdateArtwork(later);
+    provider.addOrUpdateArtwork(unknown);
+    provider.addOrUpdateArtwork(parseArtworkFromBackendJson({
+      'id': 'presented-without-date',
+      'walletAddress': 'fixture-owner',
+      'title': 'Presented work',
+      'artist': 'Maker',
+      'createdAt': '2020-06-07T00:00:00.000Z'
+    }));
+    final replacement = provider.getArtworkById('presented-without-date')!;
+    expect(replacement.hasCreatedAt, isTrue);
+    expect(replacement.createdAt, DateTime.utc(2020, 6, 7));
+    expect(provider.artworksForWallet('fixture-owner').map((a) => a.id),
+        ['later-known', 'presented-without-date', 'unknown-date']);
+
+    provider.seedPublicPresentation({
+      'id': 'presented-with-date',
+      'title': 'Dated work',
+      'createdAt': '2017-08-03T00:00:00.000Z',
+      'primaryMedia': {'url': photo(0)}
+    });
+    expect(provider.getArtworkById('presented-with-date')!.createdAt,
+        DateTime.utc(2017, 8, 3));
+  });
+  for (final desktop in [false, true]) {
+    final size = desktop ? const Size(1440, 900) : const Size(390, 844);
+    testWidgets(
+        'photo credits follow the promoted gallery source and swipe $size',
+        (tester) async {
+      final provider = await showWork(tester, size);
+      final original = provider.getArtworkById(artworkKey)!;
+      provider.addOrUpdateArtwork(original.copyWith(
+        clearImageUrl: true,
+        metadata: const <String, dynamic>{},
+        galleryUrls: [photo(1), photo(2)],
+        galleryMeta: [
+          {
+            'author': 'Promoted source',
+            'license': 'CC0',
+            'sourceUrl': 'https://source.example.test/promoted'
+          },
+          {
+            'author': 'Gallery source',
+            'license': 'CC BY 4.0',
+            'sourceUrl': 'https://source.example.test/gallery'
+          }
+        ],
+      ));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Promoted source'), findsOneWidget);
+      expect(find.textContaining('CC0'), findsOneWidget);
+      expect(find.textContaining('https://source.example.test/promoted'),
+          findsOneWidget);
+      expect(find.textContaining('Gallery source'), findsOneWidget);
+
+      await tester.tap(find.bySemanticsLabel('Open photo 1 of 2'));
+      await tester.pump(const Duration(milliseconds: 350));
+      final viewer = find.byType(Dialog);
+      expect(
+          find.descendant(
+              of: viewer, matching: find.textContaining('Promoted source')),
+          findsOneWidget);
+      if (size.width < 900) {
+        await tester.fling(
+            find.descendant(of: viewer, matching: find.byType(PageView)).first,
+            const Offset(-300, 0),
+            1800);
+      } else {
+        await tester.tap(find.byTooltip('Next photo'));
+      }
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(
+          find.descendant(
+              of: viewer, matching: find.textContaining('Gallery source')),
+          findsOneWidget);
+      expect(
+          find.descendant(
+              of: viewer,
+              matching:
+                  find.textContaining('https://source.example.test/gallery')),
+          findsOneWidget);
+      await tester.tap(find.byTooltip('Close').last);
+      await tester.pump(const Duration(milliseconds: 350));
+
+      final promoted = provider.getArtworkById(artworkKey)!;
+      provider.addOrUpdateArtwork(promoted.copyWith(
+        imageUrl: photo(0),
+        galleryUrls: [photo(0), photo(2)],
+        galleryMeta: [
+          {
+            'url': photo(0),
+            'author': 'Gallery credit cannot replace cover',
+            'license': 'CC BY',
+            'sourceUrl': 'https://source.example.test/wrong-cover'
+          },
+          {
+            'url': photo(2),
+            'author': 'Second gallery source',
+            'license': 'CC BY 4.0'
+          },
+        ],
+        metadata: <String, dynamic>{
+          ...?promoted.metadata,
+          'imageAuthor': 'Explicit cover source',
+          'imageLicense': 'CC0',
+        },
+      ));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Explicit cover source'), findsOneWidget);
+      expect(find.textContaining('Gallery credit cannot replace cover'),
+          findsNothing);
+
+      provider.addOrUpdateArtwork(promoted.copyWith(
+        imageUrl: photo(0),
+        galleryUrls: [photo(1), photo(1), photo(2)],
+        galleryMeta: [
+          {'author': 'First duplicate source', 'license': 'CC0'},
+          {'author': 'Second duplicate source', 'license': 'CC BY'},
+          {'author': 'Third source', 'license': 'CC BY 4.0'},
+        ],
+      ));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('First duplicate source'), findsOneWidget);
+      expect(find.textContaining('Second duplicate source'), findsNothing);
+      expect(find.textContaining('Third source'), findsOneWidget);
+    });
+  }
+
+  for (final desktop in [false, true]) {
+    final size = desktop ? const Size(1440, 900) : const Size(390, 844);
+    testWidgets('round 2 rectangles and headings $size', (tester) async {
+      final fixture = await showWork(tester, size);
+      expect(find.byType(KubusBackSquare), findsOneWidget);
+      expect(find.byType(ArtworkName), findsOneWidget);
+      expect(find.text('Vrt na zidu'), findsOneWidget);
+      expect(
+          tester
+              .widget<KubusSquareTitle>(find.byType(KubusSquareTitle))
+              .headingLevel,
+          2);
+      expect(
+          find.byWidgetPredicate(
+              (w) => w is Semantics && w.properties.headingLevel == 1),
+          findsOneWidget);
+      expect(fixture.calls.where((s) => s == 'view'), hasLength(1));
+      void check(String id, double x, double y, double w, double h) {
+        final rect = tester.getRect(part(id));
+        for (final (actual, expected) in [
+          (rect.left, x),
+          (rect.top, y),
+          (rect.width, w),
+          (rect.height, h)
+        ]) {
+          expect(actual, closeTo(expected, 1), reason: '$id $rect');
+        }
+      }
+
+      if (desktop) {
+        check('picture', 0, 0, 479.33, 719);
+        check('name', 500.33, 82, 784.58, 66);
+        check('responses', 500.33, 213, 324.25, 48);
+        check('map', 730.48, 377, 209.17, 48);
+        check('directions', 960.66, 377, 209.17, 48);
+        check('visit', 500.33, 481, 209.16, 48);
+        check('gallery-1', 500.33, 626, 209.17, 167.33);
+        check('gallery-2', 730.48, 647, 209.17, 167.33);
+        check('gallery-3', 960.66, 668, 209.17, 167.33);
+        check('views', 1190.83, 282, 94.08, 69);
+        check('discoveries', 1305.91, 282, 94.08, 69);
+      } else {
+        check('picture', 21, 0, 348, 522);
+        check('name', 21, 601, 348, 48);
+        check('responses', 21, 714, 348, 48);
+        check('map', 21, 985, 167.5, 48);
+        check('directions', 201.5, 985, 167.5, 48);
+        check('visit', 21, 1088, 167.5, 48);
+        check('gallery-1', 21, 1229, 107.33, 134.17);
+        check('gallery-2', 141.33, 1250, 107.33, 134.17);
+        check('gallery-3', 261.66, 1271, 107.33, 134.17);
+        check('views', 21, 1547.17, 167.5, 59);
+        check('discoveries', 201.5, 1547.17, 167.5, 59);
+      }
+      for (final id in [
+        'like',
+        'comments',
+        'share',
+        'save',
+        'map',
+        'directions',
+        'visit',
+        'scan',
+        'more',
+        'disclosure',
+        'refresh'
+      ]) {
+        final button = tester.widget<KubusPressable>(part(id));
+        expect(button.label, isNotEmpty);
+        expect(button.onPressed, isNotNull);
+        await Scrollable.ensureVisible(tester.element(part(id)), alignment: .5);
+        await tester.pump();
+        expect(find.bySemanticsLabel(button.label), findsOneWidget);
+      }
+      await tester.tap(find.byType(KubusBackSquare));
+      expect(fixture.calls, contains('back'));
+    });
+    testWidgets(
+        'viewer opens the chosen frame, changes credit and supports keys and zoom $size',
+        (tester) async {
+      await showWork(tester, size);
+      await press(tester, 'gallery-2');
+      final modal = find.byType(Dialog);
+      Finder caption(String label) =>
+          find.descendant(of: modal, matching: find.text(label));
+      expect(caption('Leaves'), findsOneWidget);
+      Future<void> tap(String label) async {
+        await tester.tap(find.byTooltip(label));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.pump();
+      }
+
+      await tap('Next photo');
+      expect(caption('Signature'), findsOneWidget);
+      await tap('Previous photo');
+      expect(caption('Leaves'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump();
+      expect(caption('Roofline'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump();
+      expect(caption('Leaves'), findsOneWidget);
+      double zoom() => tester
+          .widget<InteractiveViewer>(find.byType(InteractiveViewer))
+          .transformationController!
+          .value
+          .getMaxScaleOnAxis();
+      await tap('Zoom in');
+      expect(zoom(), greaterThan(1));
+      await tap('Fit whole photo');
+      expect(zoom(), 1);
+      await tap('Zoom out');
+      expect(zoom(), lessThan(1));
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump();
+      expect(modal, findsNothing);
+      await press(tester, 'picture');
+      expect(caption('Leaves'), findsNothing);
+      await tap('Close');
+      expect(modal, findsNothing);
+    });
+    testWidgets('held load, offline retry, thread failure and refresh $size',
+        (tester) async {
+      final ready = Completer<void>();
+      final p = SampleProvider()
+        ..offline = true
+        ..readBarrier = ready
+        ..threadFailed = true;
+      await showWork(tester, size, sample: p);
+      expect(find.byType(ArtworkName), findsNothing);
+      expect(part('retry'), findsNothing);
+      ready.complete();
+      await tester.pumpAndSettle();
+      expect(part('retry'), findsOneWidget);
+      p.offline = false;
+      await press(tester, 'retry');
+      expect(find.byType(ArtworkName), findsOneWidget);
+      expect(p.calls.where((s) => s == 'view'), hasLength(1));
+      await press(tester, 'comments');
+      expect(part('root-first'), findsOneWidget);
+      expect(part('empty'), findsNothing);
+      await press(tester, 'retry-thread');
+      expect(part('retry-thread'), findsNothing);
+      expect(p.calls, contains('refresh'));
+    });
+    testWidgets(
+        'guest protected actions can be declined without a mutation $size',
+        (tester) async {
+      final p = await showWork(tester, size, sparse: true);
+      await press(tester, 'comments');
+      for (final id in ['join', 'like', 'save']) {
+        await press(tester, id);
+        await tester.pumpAndSettle();
+        expect(find.byType(BottomSheet), findsOneWidget);
+        Navigator.of(tester.element(find.byType(BottomSheet))).pop();
+        await tester.pumpAndSettle();
+        expect(find.byType(ArtworkName), findsOneWidget);
+      }
+      expect(p.calls.where((c) => c.contains(':')), isEmpty);
+    });
+    testWidgets('edition action respects devnet and build flags $size',
+        (tester) async {
+      for (final network in ['devnet', 'mainnet-beta']) {
+        await showWork(tester, size, network: network);
+        final l =
+            AppLocalizations.of(tester.element(find.byType(ArtworkName)))!;
+        await press(tester, 'more');
+        final enabled = network == 'devnet' &&
+            AppConfig.enableWeb3 &&
+            AppConfig.enableNFTMinting;
+        expect(find.text(l.artworkDetailMintNft),
+            enabled ? findsOneWidget : findsNothing);
+        Navigator.of(tester.element(find.byType(BottomSheet))).pop();
+        await tester.pumpAndSettle();
+      }
+    });
+    testWidgets(
+        'profile, setup and owner edit preserve their different identities $size',
+        (tester) async {
+      final p = await showWork(tester, size, inspectRoutes: true);
+      await press(tester, 'maker');
+      final profile = p.destinations.single;
+      expect(
+          desktop
+              ? (profile as wide.UserProfileScreen).userId
+              : (profile as mobile.UserProfileScreen).userId,
+          'maker');
+      await press(tester, 'setup');
+      expect((p.destinations.last as ArtworkArManagerScreen).artworkId,
+          artworkKey);
+      await press(tester, 'more');
+      await tester.tap(find.text('Edit').last);
+      await tester.pump(const Duration(milliseconds: 350));
+      expect((p.destinations.last as ArtworkEditScreen).artworkId, artworkKey);
+    });
+    testWidgets('options stand where they are drawn $size', (tester) async {
+      await showWork(tester, size);
+      expect(
+          tester.getRect(part('more')),
+          desktop
+              ? const Rect.fromLTWH(1352, 40, 48, 48)
+              : const Rect.fromLTWH(321, 21, 48, 48));
+      expect(
+          find.ancestor(
+              of: part('more'), matching: find.byType(KubusOffsetBlock)),
+          desktop ? findsNothing : findsOneWidget,
+          reason: 'the offset block only lifts them off the phone picture');
+      final name = tester.getTopLeft(part('name')).dy;
+      await tester.drag(
+          find.byType(CustomScrollView).first, const Offset(0, -200));
+      await tester.pump();
+      final moved = tester.getTopLeft(part('name')).dy - name;
+      expect(moved, lessThan(-100));
+      expect(tester.getTopLeft(part('more')).dy,
+          closeTo(desktop ? 40 + moved : 21, .01));
+    });
+    testWidgets('a screen reader meets Back and the options first $size',
+        (tester) async {
+      await showWork(tester, size);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(ArtworkName)))!;
+      final spoken = tester.semantics
+          .simulatedAccessibilityTraversal()
+          .map((node) => node.label)
+          .where((label) => label.isNotEmpty)
+          .toList();
+      expect(spoken.take(2), [l10n.commonBack, l10n.commonActions]);
+    });
+    testWidgets('an open photo closes when the account changes $size',
+        (tester) async {
+      final provider = await showWork(tester, size);
+      await press(tester, 'gallery-2');
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      provider.viewer.signOut();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump();
+      expect(find.byType(InteractiveViewer), findsNothing);
+    });
+    testWidgets('owner AR setup route closes on account change',
+        (tester) async {
+      final provider = await showWork(tester, size, arDraft: true);
+      await press(tester, 'setup');
+      expect(find.byType(ArtworkArManagerScreen), findsOneWidget);
+      provider.viewer.signOut();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump();
+      expect(find.byType(ArtworkArManagerScreen), findsNothing);
+    });
+
+    testWidgets('two artwork pages disable a shared reservation $size',
+        (tester) async {
+      final provider = await showWork(
+        tester,
+        size,
+        duplicateDetailPages: true,
+      );
+      final reservation = provider.takeArtworkReservation(
+        artworkKey,
+        ArtworkReservationKind.publication,
+      )!;
+      addTearDown(() => provider.releaseArtworkReservation(
+            artworkKey,
+            ArtworkReservationKind.publication,
+            reservation,
+          ));
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(ArtworkName)))!;
+      final closeTooltip =
+          MaterialLocalizations.of(tester.element(find.byType(ArtworkName)))
+              .closeButtonTooltip;
+
+      Future<void> expectUnpublishDisabled() async {
+        await press(tester, 'more');
+        final unpublishRow = find.ancestor(
+          of: find.text(l10n.commonUnpublish),
+          matching: find.byType(ListTile),
+        );
+        expect(unpublishRow, findsOneWidget);
+        expect(tester.widget<ListTile>(unpublishRow).onTap, isNull);
+        await tester.tap(find.byTooltip(closeTooltip).last);
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pump();
+      }
+
+      await expectUnpublishDisabled();
+      await tester.tap(find.byKey(const Key('artwork-page-second')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await expectUnpublishDisabled();
+    });
+    testWidgets('a changed account id closes the same profile row dialog $size',
+        (tester) async {
+      final provider = await showWork(
+        tester,
+        size,
+        accountId: 'account-a',
+        initialProfile: _profileForAccount('account-a'),
+      );
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(ArtworkName)))!;
+
+      await press(tester, 'more');
+      await tester.tap(find.text(l10n.commonDelete).last);
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text(l10n.artistGalleryDeleteArtworkTitle), findsOneWidget);
+
+      provider.viewer.setCurrentUser(_profileForAccount('account-b'));
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump();
+      expect(find.text(l10n.artistGalleryDeleteArtworkTitle), findsNothing);
+    });
+    testWidgets('stale artwork load failure is discarded after account change',
+        (tester) async {
+      final ready = Completer<void>();
+      final provider = SampleProvider()
+        ..readBarrier = ready
+        ..failStaleReadOnAccountChange = true;
+      await showWork(tester, size, sample: provider);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(Scaffold).first))!;
+      provider.viewer.signOut();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump();
+      ready.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(ArtworkName), findsOneWidget);
+      expect(find.text(l10n.artDetailLoadFailedMessage), findsNothing);
+    });
+
+    testWidgets('stale visit failure is discarded after account change',
+        (tester) async {
+      final provider = await showWork(tester, size);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(ArtworkName)))!;
+      final gate = Completer<void>();
+      provider.visit.confirmBarrier = gate;
+      await press(tester, 'visit');
+      provider.viewer.signOut();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump();
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.workVisitFailed), findsNothing);
+    });
+
+    testWidgets('save ignores a second tap until the first result $size',
+        (tester) async {
+      final gate = Completer<void>();
+      final provider = await showWork(
+        tester,
+        size,
+        sample: SampleProvider()..saveBarrier = gate,
+      );
+      final firstTap = tester.widget<KubusPressable>(part('save')).onPressed!;
+
+      firstTap();
+      await tester.pump();
+      expect(tester.widget<KubusPressable>(part('save')).onPressed, isNull);
+      firstTap();
+      await tester.pump();
+      expect(
+        provider.calls.where((call) => call.startsWith('save:')),
+        hasLength(1),
+      );
+
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(
+        provider.calls.where((call) => call.startsWith('save:')),
+        hasLength(1),
+      );
+    });
+
+    testWidgets('visit ignores a second tap and shows the first result $size',
+        (tester) async {
+      final provider = await showWork(tester, size);
+      final gate = Completer<void>();
+      provider.visit.confirmBarrier = gate;
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(ArtworkName)))!;
+      final firstTap = tester.widget<KubusPressable>(part('visit')).onPressed!;
+
+      firstTap();
+      await tester.pump();
+      expect(tester.widget<KubusPressable>(part('visit')).onPressed, isNull);
+      firstTap();
+      await tester.pump();
+      expect(
+        provider.calls.where((call) => call.startsWith('visit:')),
+        hasLength(1),
+      );
+      expect(find.text(l10n.workVisitFailed), findsNothing);
+
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.workVisitFailed), findsOneWidget);
+    });
+    testWidgets(
+        'edition controllers dispose when the account closes the form $size',
+        (tester) async {
+      if (!AppConfig.isFeatureEnabled('web3') ||
+          !AppConfig.isFeatureEnabled('nftMinting')) {
+        return;
+      }
+      final provider = await showWork(tester, size, signerReady: true);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(ArtworkName)))!;
+      await press(tester, 'more');
+      await tester.tap(find.text(l10n.artworkDetailMintNft).last);
+      await tester.pump(const Duration(milliseconds: 350));
+      final controllers = tester
+          .widgetList<TextField>(find.byType(TextField))
+          .map((field) => field.controller!)
+          .toList();
+      expect(controllers, hasLength(5));
+
+      provider.viewer.signOut();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsNothing);
+      for (final controller in controllers) {
+        expect(() => controller.addListener(() {}), throwsFlutterError);
+      }
+    });
+    testWidgets(
+        'delete and edition reservations disable duplicate menu actions $size',
+        (tester) async {
+      if (!AppConfig.isFeatureEnabled('web3') ||
+          !AppConfig.isFeatureEnabled('nftMinting')) {
+        return;
+      }
+      final provider = await showWork(tester, size, signerReady: true);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(ArtworkName)))!;
+
+      await press(tester, 'more');
+      await tester.tap(find.text(l10n.commonDelete).last);
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.byType(Dialog), findsOneWidget);
+      tester.widget<KubusPressable>(part('more')).onPressed!();
+      await tester.pump(const Duration(milliseconds: 350));
+      final deleteRow = find.ancestor(
+        of: find.text(l10n.commonDelete).last,
+        matching: find.byType(ListTile),
+      );
+      expect(tester.widget<ListTile>(deleteRow).enabled, isFalse);
+      Navigator.of(tester.element(find.byType(BottomSheet).last)).pop();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.tap(find.text(l10n.commonCancel).last);
+      await tester.pumpAndSettle();
+
+      await press(tester, 'more');
+      await tester.tap(find.text(l10n.artworkDetailMintNft).last);
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.byType(Dialog), findsOneWidget);
+      tester.widget<KubusPressable>(part('more')).onPressed!();
+      await tester.pump(const Duration(milliseconds: 350));
+      final editionRow = find.ancestor(
+        of: find.text(l10n.artworkDetailMintNft).last,
+        matching: find.byType(ListTile),
+      );
+      expect(tester.widget<ListTile>(editionRow).enabled, isFalse);
+      Navigator.of(tester.element(find.byType(BottomSheet).last)).pop();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.tap(find.text(l10n.commonCancel).last);
+      await tester.pumpAndSettle();
+      expect(provider.publishCallCount, 0);
+    });
+
+    testWidgets('pending publication disables a second owner action $size',
+        (tester) async {
+      final gate = Completer<void>();
+      final provider = SampleProvider()..publishBarrier = gate;
+      await showWork(tester, size, sample: provider, signerReady: true);
+      provider.addOrUpdateArtwork(
+          provider.getArtworkById(artworkKey)!.copyWith(isPublic: false));
+      await tester.pump();
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(ArtworkName)))!;
+
+      await press(tester, 'more');
+      await tester.tap(find.text(l10n.commonPublish).last);
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.tap(find.text(l10n.commonPublish).last);
+      await tester.pump();
+      await tester.pump();
+      expect(provider.publishCallCount, 1);
+
+      await press(tester, 'more');
+      final row = find.ancestor(
+        of: find.text(l10n.commonPublish).last,
+        matching: find.byType(ListTile),
+      );
+      expect(tester.widget<ListTile>(row).enabled, isFalse);
+      await tester.tap(find.text(l10n.commonPublish).last);
+      await tester.pump();
+      expect(provider.publishCallCount, 1);
+
+      Navigator.of(tester.element(find.byType(BottomSheet))).pop();
+      await tester.pump(const Duration(milliseconds: 350));
+      gate.complete();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('private artwork share explains why no link is available $size',
+        (tester) async {
+      final provider = await showWork(tester, size);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(ArtworkName)))!;
+      await press(tester, 'more');
+      expect(find.text('Share'), findsOneWidget);
+      final artwork = provider.getArtworkById(artworkKey)!;
+      provider.addOrUpdateArtwork(artwork.copyWith(isPublic: false));
+      await tester.pump();
+      await tester.tap(find.text('Share').last);
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text(l10n.workShareUnavailable), findsOneWidget);
+    });
+    testWidgets('unknown artwork facts stay absent in the page',
+        (tester) async {
+      await showWork(tester, size, unknownFacts: true);
+      expect(find.byKey(const Key('work-date')), findsNothing);
+      expect(part('views'), findsNothing);
+      expect(part('discoveries'), findsNothing);
+      final like = tester.widget<KubusPressable>(part('like'));
+      final comments = tester.widget<KubusPressable>(part('comments'));
+      expect(like.label, isNot(contains('18')));
+      expect(comments.label, isNot(contains('0')));
+    });
+
+    testWidgets(
+        'artwork like is disabled without changing its label while pending $size',
+        (tester) async {
+      final gate = Completer<void>();
+      final provider = SampleProvider()..likeBarrier = gate;
+      await showWork(tester, size, sample: provider);
+      final before = tester.widget<KubusPressable>(part('like'));
+      final label = before.label;
+      await press(tester, 'like');
+      final pending = tester.widget<KubusPressable>(part('like'));
+      expect(provider.calls, contains('like:$artworkKey'));
+      expect(pending.onPressed, isNull);
+      expect(pending.label, label);
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(tester.widget<KubusPressable>(part('like')).onPressed, isNotNull);
+    });
+    testWidgets('comment reaction targets have 48 pixel hit areas',
+        (tester) async {
+      await showWork(tester, size);
+      await press(tester, 'comments');
+      for (final id in ['like-first', 'reply-first']) {
+        final target = part(id);
+        await Scrollable.ensureVisible(tester.element(target), alignment: .5);
+        await tester.pump();
+        expect(tester.getSize(target).height, greaterThanOrEqualTo(48));
+      }
+    });
+
+    testWidgets('collaborator without a profile name uses the agreed fallback',
+        (tester) async {
+      final provider = SampleProvider()
+        ..collaborators = const [CollabMember(userId: '', role: 'viewer')];
+      await showWork(tester, size, sample: provider);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(Scaffold).first))!;
+      await press(tester, 'team');
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.workCollaborator), findsOneWidget);
+    });
+    testWidgets('a collaborator role fits its menu in large text $size',
+        (tester) async {
+      // The opened menu is a route of its own: it takes the device's text size.
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      for (final role in [
+        'viewer',
+        'publisher',
+        'VIEWER',
+        'owner',
+        'reviewer'
+      ]) {
+        final provider = SampleProvider()
+          ..collaborators = [CollabMember(userId: 'ana', role: role)];
+        await showWork(tester, size, sample: provider, scale: 2, sl: true);
+        final l10n =
+            AppLocalizations.of(tester.element(find.byType(Scaffold).first))!;
+        await press(tester, 'team');
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: role);
+        final menu = find.byKey(const ValueKey<String>('memberRole:ana'));
+        expect(
+            find.descendant(
+                of: menu,
+                matching: find.text(switch (role) {
+                  'publisher' => l10n.collabRolePublisher,
+                  'owner' => l10n.commonOwner,
+                  'reviewer' => 'reviewer',
+                  _ => l10n.collabRoleViewer,
+                })),
+            findsOneWidget,
+            reason: role);
+        if (role != 'publisher') continue;
+        await tester.ensureVisible(menu);
+        await tester.pumpAndSettle();
+        await tester.tap(menu);
+        await tester.pumpAndSettle();
+        expect(find.text(l10n.collabRoleAdmin), findsOneWidget,
+            reason: 'the menu is open');
+        for (final label in [
+          l10n.collabRoleViewer,
+          l10n.collabRoleCurator,
+          l10n.collabRoleEditor,
+          l10n.collabRolePublisher,
+          l10n.collabRoleAdmin,
+        ]) {
+          final option = find.text(label).last;
+          final text = tester.renderObject<RenderParagraph>(
+              find.descendant(of: option, matching: find.byType(RichText)));
+          expect(text.size.width,
+              greaterThanOrEqualTo(text.getMaxIntrinsicWidth(double.infinity)),
+              reason: '$label is cut off');
+        }
+        expect(tester.takeException(), isNull);
+      }
+    });
+    testWidgets('account switch closes the opened edit route $size',
+        (tester) async {
+      final provider = await showWork(tester, size);
+      await press(tester, 'more');
+      await tester.tap(find.text('Edit').last);
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump(const Duration(milliseconds: 350));
+      if (desktop) {
+        expect(
+            provider.destinations.whereType<ArtworkEditScreen>(), hasLength(1));
+      } else {
+        expect(find.byType(ArtworkEditScreen), findsOneWidget);
+      }
+
+      provider.viewer.signOut();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump();
+      if (desktop) {
+        expect(provider.destinations.whereType<ArtworkEditScreen>(), isEmpty);
+      } else {
+        expect(find.byType(ArtworkEditScreen), findsNothing);
+      }
+    });
+
+    testWidgets('long description and collaborators expand independently $size',
+        (tester) async {
+      final p = await showWork(tester, size,
+          description: List.filled(20, 'One line').join('\n'));
+      final l = AppLocalizations.of(tester.element(find.byType(ArtworkName)))!;
+      for (final label in [l.detailShowMore, l.detailShowLess]) {
+        final action = find.text(label);
+        await Scrollable.ensureVisible(tester.element(action), alignment: .5);
+        await tester.pump();
+        await tester.tap(action);
+        await tester.pumpAndSettle();
+      }
+      expect(find.text(l.detailShowMore), findsOneWidget);
+      await press(tester, 'team');
+      expect(p.calls, contains('members:artworks:$artworkKey'));
+      expect(find.text(l.collabPanelNoCollaborators), findsOneWidget);
+      await press(tester, 'team');
+      expect(find.text(l.collabPanelNoCollaborators), findsNothing);
+    });
+    testWidgets('name ladder and gallery cardinality $size', (tester) async {
+      for (final (n, name) in [
+        'Vrt na zidu',
+        'Spomenik žrtvam vseh vojn',
+        longName,
+        'Vrt na zidu pod zadnjo ulično svetilko na robu starega mesta'
+      ].indexed) {
+        await showWork(tester, size, name: name, extras: n);
+        expect(tester.widget<Text>(part('name')).style!.fontSize,
+            n < 2 ? (desktop ? 63 : 44) : (desktop ? 44 : 34));
+        expect(find.text(name), findsOneWidget);
+        for (int i = 1; i <= 3; i++) {
+          expect(part('gallery-$i'), i <= n ? findsOneWidget : findsNothing);
+        }
+      }
+    });
+    testWidgets('attendance, save, like, reply, edit history and refresh $size',
+        (tester) async {
+      final p = await showWork(tester, size, edited: true);
+      for (final id in [
+        'like',
+        'save',
+        'visit',
+        'comments',
+        'refresh',
+        'like-first',
+        'reply-first'
+      ]) {
+        await press(tester, id);
+      }
+      expect(
+          p.calls,
+          containsAllInOrder([
+            'like:$artworkKey',
+            'save:$artworkKey',
+            'visit:$marker',
+            'refresh',
+            'react:first'
+          ]));
+      expect(find.text('Replying to Neža'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), ' reply ');
+      await tester.ensureVisible(find.text('Post comment'));
+      await tester.pump();
+      await tester.tap(find.text('Post comment'));
+      await tester.pump();
+      expect(p.calls, contains('post:first:reply'));
+      await press(tester, 'history-first');
+      expect(find.text('Earlier observation'), findsOneWidget);
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      await press(tester, 'more-first');
+      expect(find.text('Edit'), findsOneWidget);
+      expect(find.text('Delete'), findsOneWidget);
+    });
+    testWidgets(
+        'comment edits, confirmation and deletion reach only the owner row $size',
+        (tester) async {
+      final p = await showWork(tester, size, edited: true);
+      await press(tester, 'comments');
+      expect(part('more-second'), findsNothing);
+      Future<void> choose(String label) async {
+        await tester.tap(find.text(label).last);
+        await tester.pumpAndSettle();
+      }
+
+      await press(tester, 'more-first');
+      await choose('Edit');
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
+          p.discussion.first.content);
+      await tester.enterText(find.byType(TextField), '   ');
+      await choose('Save');
+      expect(p.calls.where((c) => c.startsWith('edit:')), isEmpty);
+      await tester.enterText(find.byType(TextField), '  New words ');
+      await choose('Save');
+      expect(p.calls, contains('edit:first:New words'));
+      for (final confirm in [false, true]) {
+        await press(tester, 'more-first');
+        await choose('Delete');
+        await choose(confirm ? 'Delete' : 'Cancel');
+        expect(p.calls.contains('delete:first'), confirm);
+      }
+    });
+    testWidgets('reply cancellation, retry and draft lifetime $size',
+        (tester) async {
+      final p = await showWork(tester, size);
+      await press(tester, 'comments');
+      await press(tester, 'reply-first');
+      expect(find.byType(BottomSheet), desktop ? findsNothing : findsOneWidget);
+      await tester.enterText(find.byType(TextField), '@Neža my note');
+      await tester.tap(part('cancel-reply'));
+      await tester.pump();
+      expect(find.text('my note'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      await press(tester, 'compose');
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
+          isEmpty);
+      await tester.enterText(find.byType(TextField), 'Keep this');
+      for (final fail in [true, false]) {
+        p.failPost = fail;
+        await tester.ensureVisible(find.text('Post comment'));
+        await tester.pump();
+        await tester.tap(find.text('Post comment'));
+        await tester.pumpAndSettle();
+        expect(find.byType(TextField), fail ? findsOneWidget : findsNothing);
+        if (fail) expect(find.text('Keep this'), findsOneWidget);
+      }
+      expect(p.calls.where((c) => c == 'post:null:Keep this'), hasLength(2));
+    });
+    testWidgets('private and inactive work cannot open share surfaces $size',
+        (tester) async {
+      final provider = await showWork(tester, size);
+      provider.addOrUpdateArtwork(
+          provider.getArtworkById(artworkKey)!.copyWith(isPublic: false));
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(part('share'), findsNothing);
+      await press(tester, 'more');
+      expect(find.text('Share'), findsNothing);
+      await tester.tap(find.byTooltip('Close').last);
+      await tester.pump(const Duration(milliseconds: 350));
+
+      provider.addOrUpdateArtwork(provider
+          .getArtworkById(artworkKey)!
+          .copyWith(isPublic: true, isActive: false));
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(part('share'), findsNothing);
+      await press(tester, 'more');
+      expect(find.text('Share'), findsNothing);
+    });
+
+    testWidgets(
+        'account switch closes owner dialogs and collaborator surface $size',
+        (tester) async {
+      for (final (option, isPublic) in [
+        ('Unpublish', true),
+        ('Publish', false),
+        ('Delete', true)
+      ]) {
+        final provider = await showWork(tester, size);
+        if (!isPublic) {
+          provider.addOrUpdateArtwork(
+              provider.getArtworkById(artworkKey)!.copyWith(isPublic: false));
+          await tester.pump(const Duration(milliseconds: 350));
+        }
+        await press(tester, 'more');
+        await tester.tap(find.text(option).last);
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(find.byType(Dialog), findsOneWidget);
+
+        provider.viewer.signOut();
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pump();
+        expect(find.byType(Dialog), findsNothing);
+      }
+
+      final provider = await showWork(tester, size);
+      await press(tester, 'team');
+      expect(find.byType(CollaborationPanel), findsOneWidget);
+      provider.viewer.signOut();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump();
+      expect(find.byType(CollaborationPanel), findsNothing);
+    });
+
+    testWidgets('account switch leaves unrelated dialog open $size',
+        (tester) async {
+      final provider = await showWork(tester, size);
+      await press(tester, 'more');
+      await tester.tap(find.text('Delete').last);
+      await tester.pump(const Duration(milliseconds: 350));
+      final l = AppLocalizations.of(tester.element(find.byType(ArtworkName)))!;
+      expect(find.text(l.artistGalleryDeleteArtworkTitle), findsOneWidget);
+
+      unawaited(showDialog<void>(
+        context: tester.element(find.byType(ArtworkName)),
+        builder: (_) => const AlertDialog(
+          key: Key('unrelated-dialog'),
+          content: Text('Unrelated dialog remains'),
+        ),
+      ));
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.byKey(const Key('unrelated-dialog')), findsOneWidget);
+
+      provider.viewer.signOut();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump();
+      expect(find.text(l.artistGalleryDeleteArtworkTitle), findsNothing);
+      expect(find.byKey(const Key('unrelated-dialog')), findsOneWidget);
+    });
+    testWidgets('share rechecks visibility after an owner menu is open $size',
+        (tester) async {
+      final provider = await showWork(tester, size);
+      await press(tester, 'more');
+      expect(find.text('Share'), findsOneWidget);
+      provider.addOrUpdateArtwork(
+          provider.getArtworkById(artworkKey)!.copyWith(isPublic: false));
+      await tester.pump();
+      await tester.tap(find.text('Share').last);
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.textContaining('Copy link'), findsNothing);
+    });
+
+    testWidgets('share copy rechecks current artwork visibility $size',
+        (tester) async {
+      final provider = await showWork(tester, size);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(ArtworkName)))!;
+      final clipboardCalls = <MethodCall>[];
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') clipboardCalls.add(call);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(
+            SystemChannels.platform,
+            null,
+          ));
+
+      await press(tester, 'share');
+      expect(find.text(l10n.postDetailCopyLink), findsOneWidget);
+      final artwork = provider.getArtworkById(artworkKey)!;
+      provider.addOrUpdateArtwork(artwork.copyWith(isPublic: false));
+      await tester.pump();
+      await tester.ensureVisible(find.text(l10n.postDetailCopyLink));
+      await tester.tap(find.text(l10n.postDetailCopyLink));
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump();
+
+      expect(clipboardCalls, isEmpty);
+      expect(find.text(l10n.workShareUnavailable), findsOneWidget);
+      expect(find.text(l10n.shareLinkCopiedToast), findsNothing);
+    });
+    testWidgets(
+        'account switch closes owner routes and the comment editor $size',
+        (tester) async {
+      final provider = await showWork(tester, size);
+      await press(tester, 'more');
+      expect(find.text('Delete'), findsOneWidget);
+      provider.viewer.signOut();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump();
+      expect(find.text('Edit'), findsNothing);
+      expect(find.text('Delete'), findsNothing);
+
+      final second = await showWork(tester, size);
+      await press(tester, 'comments');
+      await press(tester, 'compose');
+      expect(find.byType(TextField), findsOneWidget);
+      second.postBarrier = Completer<void>();
+      await tester.enterText(find.byType(TextField), 'Pending comment');
+      await tester.tap(find.text('Post comment'));
+      await tester.pump();
+      expect(
+          second.calls.where((call) => call.startsWith('post:')), hasLength(1));
+
+      second.viewer.signOut();
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsNothing);
+      second.postBarrier!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Comment posted'), findsNothing);
+    });
+
+    testWidgets(
+        'owner actions require confirmation and menu share opens the real sheet $size',
+        (tester) async {
+      final p = await showWork(tester, size);
+      for (final option in ['Delete', 'Unpublish', 'Share']) {
+        await press(tester, 'more');
+        await tester.tap(find.text(option).last);
+        await tester.pump(const Duration(milliseconds: 350));
+        if (option == 'Share') {
+          expect(find.textContaining('Copy link'), findsWidgets);
+        } else {
+          await tester.tap(find.text('Cancel'));
+          await tester.pumpAndSettle();
+          expect(p.calls, isNot(contains('back')));
+          expect(find.byType(ArtworkName), findsOneWidget);
+        }
+      }
+    });
+    testWidgets('owner, route sheet, share and AR $size', (tester) async {
+      final p = await showWork(tester, size);
+      await press(tester, 'map');
+      expect(p.calls, contains('/explore'));
+      final request = p.map.takeShellRequest()!;
+      expect(request.target.artworkId, artworkKey);
+      expect(request.target.minZoom, 16);
+      expect(request.autoFollow, isFalse);
+      for (final id in ['more', 'directions', 'share', 'scan']) {
+        await press(tester, id);
+        switch (id) {
+          case 'more':
+            for (final label in ['Edit', 'Share', 'Unpublish', 'Delete']) {
+              expect(find.text(label), findsOneWidget);
+            }
+          case 'directions':
+            expect(find.textContaining('OpenStreetMap'), findsWidgets);
+            expect(find.text('Directions to Vrt na zidu'), findsOneWidget);
+          case 'share':
+            expect(find.textContaining('Copy link'), findsWidgets);
+          case 'scan':
+            expect(find.text('scanner destination'), findsOneWidget);
+        }
+        Navigator.of(
+                tester.element(find.byType(ArtworkName, skipOffstage: false)))
+            .pop();
+        await tester.pumpAndSettle();
+      }
+    });
+    testWidgets('no photograph, no place, guest, empty thread $size',
+        (tester) async {
+      await showWork(tester, size, sparse: true);
+      expect(find.text('Artist unknown'), findsOneWidget);
+      expect(find.text('No photo yet'), findsOneWidget);
+      expect(tester.getSize(part('picture')).width,
+          closeTo(desktop ? 324.25 : 240, 1));
+      for (final id in [
+        'map',
+        'directions',
+        'visit',
+        'more',
+        'team',
+        'gallery',
+        'scan'
+      ]) {
+        expect(part(id), findsNothing);
+      }
+      await press(tester, 'comments');
+      expect(part('join'), findsOneWidget);
+      await press(tester, 'disclosure');
+      expect(part('join'), findsNothing);
+    });
+    testWidgets('failed request keeps the photograph frame $size',
+        (tester) async {
+      await showWork(tester, size, fail: true, extras: 0);
+      expect(find.text('The photo didn’t load.'), findsOneWidget);
+      final frame = tester.getRect(part('picture'));
+      await press(tester, 'retry-photo');
+      expect(tester.getSize(part('picture')), frame.size);
+    });
+  }
+  test('the written place of a full record reaches the page', () {
+    final work = parseArtworkFromBackendJson({
+      'id': 'placed',
+      'location': {'lat': 46.05, 'lng': 14.5, 'name': 'Vodnikov trg, Ljubljana'}
+    });
+    expect(work.metadata?['locationName'], 'Vodnikov trg, Ljubljana');
+  });
+  testWidgets('inside the app the recorded place stands above the coordinates',
+      (tester) async {
+    await showWork(tester, const Size(1440, 900),
+        recordedPlace: 'Valence, France');
+    expect(find.text('Valence, France'), findsOneWidget);
+  });
+  testWidgets(
+      'a shared link page is 1216 wide and still has the drawn facts column',
+      (tester) async {
+    final sample = SampleProvider()
+      ..seedSpatialHistoryForTesting(
+          artworkKey, const ArtworkSpatialHistory(history: []));
+    await showWork(tester, const Size(1216, 900), sample: sample);
+    final story = tester.getRect(part('story'));
+    final date = tester.getRect(part('date'));
+    expect(date.left, closeTo(story.right + 21, 1));
+    final archive = tester.getRect(find.text('Spatial archive'));
+    expect(archive.top - story.bottom, greaterThanOrEqualTo(89));
+    expect(archive.left, closeTo(story.left, 1));
+    expect(tester.takeException(), isNull);
+  });
+  for (final size in [
+    const Size(360, 780),
+    const Size(390, 844),
+    const Size(430, 932),
+    const Size(844, 390),
+    const Size(1024, 768),
+    const Size(1216, 900),
+    const Size(1440, 900),
+    const Size(2400, 1300)
+  ]) {
+    testWidgets('wraps and scales at $size', (tester) async {
+      for (final scale in [1.0, 1.3, 2.0]) {
+        for (final sl in [true, false]) {
+          for (final dark in [false, true]) {
+            await showWork(tester, size,
+                scale: scale, dark: dark, sl: sl, long: true);
+            await press(tester, 'comments');
+            expect(tester.takeException(), isNull,
+                reason: '$size $scale sl=$sl dark=$dark');
+          }
+        }
+      }
+    });
+  }
+}

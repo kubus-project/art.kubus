@@ -1,10 +1,69 @@
+import 'dart:io';
+
+import 'package:art_kubus/config/config.dart';
+import 'package:art_kubus/core/app_navigator.dart';
 import 'package:art_kubus/core/shell_routes.dart';
 import 'package:art_kubus/features/map/shared/map_entry_camera.dart';
+import 'package:art_kubus/services/share/share_types.dart';
 import 'package:art_kubus/screens/activity/advanced_analytics_screen.dart';
+import 'package:art_kubus/services/share/share_deep_link_parser.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test(
+      'public artwork and institution entries can defer the hidden initial map',
+      () {
+    expect(
+      ShellRoutes.shouldDeferInitialMapForEntityEntry(
+        const ShareDeepLinkTarget(type: ShareEntityType.artwork, id: 'art-1'),
+      ),
+      isTrue,
+    );
+    expect(
+      ShellRoutes.shouldDeferInitialMapForEntityEntry(
+        const ShareDeepLinkTarget(
+            type: ShareEntityType.institution, id: 'place-1'),
+      ),
+      isTrue,
+    );
+    expect(
+      ShellRoutes.shouldDeferInitialMapForEntityEntry(
+        const ShareDeepLinkTarget(type: ShareEntityType.marker, id: 'marker-1'),
+      ),
+      isFalse,
+    );
+    expect(ShellRoutes.shouldDeferInitialMapForEntityEntry(null), isFalse);
+  });
+
+  test(
+      'a deferred map resumes after detail return only while tab 0 is selected',
+      () {
+    expect(
+      ShellRoutes.shouldMountMapAfterEntityEntryReturn(
+        wasDeferred: true,
+        currentTab: 0,
+      ),
+      isTrue,
+      reason: 'artwork detail returns to the still-selected map tab',
+    );
+    expect(
+      ShellRoutes.shouldMountMapAfterEntityEntryReturn(
+        wasDeferred: true,
+        currentTab: 3,
+      ),
+      isFalse,
+      reason: 'institution detail leaves the shell on Home',
+    );
+    expect(
+      ShellRoutes.shouldMountMapAfterEntityEntryReturn(
+        wasDeferred: false,
+        currentTab: 0,
+      ),
+      isFalse,
+    );
+  });
+
   test('shell cold starts accept only benign launch parameters', () {
     expect(ShellRoutes.shouldWrapInitialUri(Uri.parse('/map')), isTrue);
     expect(
@@ -112,5 +171,115 @@ void main() {
     expect(built!.contexts, <AnalyticsExperienceContext>[
       AnalyticsExperienceContext.home,
     ]);
+  });
+
+  group('notification clicks that cold-load the browser', () {
+    setUp(AppStartupGate.reset);
+    tearDown(AppStartupGate.reset);
+
+    test('go through AppInitializer, then open their destination', () {
+      final opened = <ResolvedDestination>[];
+      final conversation =
+          Uri.parse('/messages?conversationId=conversation+42');
+      final updates = Uri.parse('/notifications');
+      for (final uri in [conversation, updates]) {
+        expect(ShellRoutes.shouldWrapInitialUri(uri), isTrue, reason: '$uri');
+        expect(
+            ShellRoutes.scheduleColdNotificationRoute(uri, opened.add), isTrue);
+      }
+      // Nothing opens while providers are still hydrating.
+      expect(opened, isEmpty);
+
+      AppStartupGate.markShellEntered();
+      AppStartupGate.markReady();
+      // The gate completes through a microtask.
+      return Future<void>.delayed(Duration.zero).then((_) {
+        expect(opened, hasLength(2));
+        expect(opened.first.kind, AppDestination.messages);
+        expect(opened.first.id, 'conversation 42');
+        expect(opened.last.uri.path, notificationUpdatesRoutePath);
+        expect(opened.last.id, isNull);
+      });
+    });
+
+    test('nothing opens over onboarding, sign-in or wallet setup', () {
+      final opened = <ResolvedDestination>[];
+      for (final uri in [
+        Uri.parse('/messages?conversationId=conversation-42'),
+        Uri.parse('/notifications'),
+      ]) {
+        expect(
+            ShellRoutes.scheduleColdNotificationRoute(uri, opened.add), isTrue);
+      }
+      // AppInitializer ended on a step the person must finish: no shell.
+      AppStartupGate.markReady();
+      return Future<void>.delayed(Duration.zero).then((_) {
+        expect(opened, isEmpty);
+      });
+    });
+
+    test('the initializer records a shell entry on every shell exit', () {
+      final source = File('lib/core/app_initializer.dart')
+          .readAsStringSync()
+          .replaceAll(RegExp(r'\s+'), ' ');
+      expect(
+          source,
+          contains('void _replaceWithShell(NavigatorState navigator, '
+              'String route) { AppStartupGate.markShellEntered();'));
+      // Each push of a shell widget (pending public target, public deep
+      // link) is marked just before it.
+      expect(
+          source,
+          contains(': const MainApp(); _didNavigate = true; '
+              'AppStartupGate.markShellEntered(); navigator.pushReplacement('));
+      expect(
+          source,
+          contains("caller: 'AppInitializer', ); "
+              'AppStartupGate.markShellEntered(); navigator.pushReplacement('));
+      // No shell widget is pushed without the mark.
+      final shellPushes =
+          RegExp(r'builder: \(_\) => destination,').allMatches(source).length;
+      expect(shellPushes, 2);
+      // The three shell exits above are the only places that set the mark.
+      expect(
+          'AppStartupGate.markShellEntered()'.allMatches(source), hasLength(3));
+    });
+
+    test('other cold routes and unsafe conversations are left alone', () {
+      final opened = <ResolvedDestination>[];
+      for (final uri in [
+        Uri.parse('/map'),
+        Uri.parse('/unknown'),
+        Uri.parse('/messages-other'),
+        Uri.parse('/messages?conversationId=${'c' * 129}'),
+      ]) {
+        expect(ShellRoutes.coldNotificationDestination(uri), isNull,
+            reason: '$uri');
+        expect(ShellRoutes.scheduleColdNotificationRoute(uri, opened.add),
+            isFalse);
+      }
+      AppStartupGate.markReady();
+      expect(opened, isEmpty);
+    });
+
+    test('the app wires the cold route behind the initializer', () {
+      final main = File('lib/main.dart')
+          .readAsStringSync()
+          .replaceAll(RegExp(r'\s+'), ' ');
+      final wrapped =
+          main.indexOf('if (ShellRoutes.shouldWrapInitialUri(uri))');
+      final scheduled = main.indexOf(
+          'ShellRoutes.scheduleColdNotificationRoute( uri, _dispatchColdNotificationRoute)');
+      final initializer = main.indexOf('AppInitializer(preferredShellRoute');
+      expect(wrapped, greaterThan(0));
+      expect(scheduled, greaterThan(wrapped));
+      expect(initializer, greaterThan(scheduled));
+    });
+
+    test('a bare /messages cold load is also initialised first', () {
+      expect(
+          ShellRoutes.coldNotificationDestination(Uri.parse('/messages'))?.kind,
+          AppDestination.messages);
+    });
   });
 }

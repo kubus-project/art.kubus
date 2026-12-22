@@ -46,6 +46,7 @@ import '../config/config.dart';
 import 'encrypted_wallet_backup_service.dart';
 import 'public_action_outbox_service.dart';
 import 'public_fallback_service.dart';
+import 'account_cache_store.dart';
 import 'user_action_logger.dart';
 import 'auth_gating_service.dart';
 import 'auth_credential_store.dart';
@@ -65,6 +66,7 @@ import '../models/spatial_source_intake.dart';
 import '../models/spatial_mask_review.dart';
 
 part 'backend_api_service_auth_helpers.dart';
+part 'backend_api_service_institution_follow.dart';
 part 'backend_api_service_auth_account_helpers.dart';
 part 'backend_api_service_auth_transport.dart';
 part 'backend_api_service_domain_transports.dart';
@@ -120,6 +122,15 @@ bool _isNoArtistApplicationBody(String body) {
     return false;
   }
 }
+
+/// A preflight refusal (including snapshot mode) and a definite server
+/// rejection have no missing acknowledgement to check.
+bool isUncertainCommentResponse(Object error) => switch (error) {
+      TimeoutException() || http.ClientException() || FormatException() => true,
+      BackendApiRequestException(:final statusCode) =>
+        const {0, 408, 502, 504, 522, 524}.contains(statusCode),
+      _ => false,
+    };
 
 class BackendApiRequestException implements Exception {
   final int statusCode;
@@ -1114,6 +1125,12 @@ class BackendApiService
   }
 
   @visibleForTesting
+  void refreshAuthSessionForTesting(String token) {
+    _authSessionEpoch += 1;
+    setAuthTokenForTesting(token);
+  }
+
+  @visibleForTesting
   Duration? get lastMultipartTimeoutForTesting =>
       _lastMultipartTimeoutForTesting;
 
@@ -1154,6 +1171,9 @@ class BackendApiService
   }
 
   int? _tryParseRequestFailedStatus(Object error) {
+    if (error is BackendApiRequestException && error.statusCode != 0) {
+      return error.statusCode;
+    }
     // _fetchJson throws Exception('Request failed: <code>')
     final message = error.toString();
     final match = RegExp(r'Request failed: (\d{3})').firstMatch(message);
@@ -1950,6 +1970,7 @@ class BackendApiService
     bool allowRestrictionReadRetry = true,
     int? expectedSessionEpoch,
     Completer<void>? abort,
+    void Function()? onDispatch,
   }) async {
     assert(boundedBody == null || method.toUpperCase() == 'GET');
 
@@ -2014,6 +2035,7 @@ class BackendApiService
       includeAuth: includeAuth,
     );
     final requestSessionEpoch = _authSessionEpoch;
+    onDispatch?.call();
 
     if (kDebugMode &&
         includeAuth &&
@@ -2730,6 +2752,7 @@ class BackendApiService
   Future<Map<String, dynamic>> _fetchJson(
     Uri uri, {
     bool includeAuth = true,
+    void Function()? onDispatch,
     bool allowOrbitFallback = false,
     bool orbitAnswerIsAuthoritative = false,
   }) async {
@@ -2752,6 +2775,7 @@ class BackendApiService
         'GET',
         uri,
         includeAuth: includeAuth,
+        onDispatch: onDispatch,
         headers: headers,
         isIdempotent: true,
       );
@@ -3120,6 +3144,19 @@ class BackendApiService
     String datasetKey,
   ) async {
     final records = await _publicFallbackService.loadDatasetArray(datasetKey);
+    return records
+        .whereType<Map>()
+        .map((entry) => Map<String, dynamic>.from(entry))
+        .toList(growable: false);
+  }
+
+  Future<List<Map<String, dynamic>>?> _loadSnapshotDatasetMapsIfAvailable(
+    String datasetKey,
+  ) async {
+    final records = await _publicFallbackService.loadDatasetArrayIfAvailable(
+      datasetKey,
+    );
+    if (records == null) return null;
     return records
         .whereType<Map>()
         .map((entry) => Map<String, dynamic>.from(entry))
@@ -5138,7 +5175,17 @@ class BackendApiService
   /// Get map markers linked through the authoritative artwork relation.
   /// GET /api/art-markers/by-artwork/:artworkId
   @override
-  Future<List<ArtMarker>> getArtMarkersByArtwork(String artworkId) async {
+  Future<List<ArtMarker>> getArtMarkersByArtwork(String artworkId) =>
+      _readArtworkMarkers(artworkId, requireLive: false);
+
+  /// Only a live answer can confirm an empty relation for direct map entry.
+  Future<List<ArtMarker>> getArtMarkersByArtworkOrThrow(String artworkId) =>
+      _readArtworkMarkers(artworkId, requireLive: true);
+
+  Future<List<ArtMarker>> _readArtworkMarkers(
+    String artworkId, {
+    required bool requireLive,
+  }) async {
     final id = artworkId.trim();
     if (id.isEmpty) return const <ArtMarker>[];
 
@@ -5157,6 +5204,7 @@ class BackendApiService
 
     try {
       return await _performPublicRead<List<ArtMarker>>(
+        allowSnapshot: !requireLive,
         liveRead: (candidateBaseUrl) async {
           final data = await _fetchJsonFromBaseUrl(
             candidateBaseUrl,
@@ -5170,6 +5218,9 @@ class BackendApiService
           );
           final dynamic payload =
               data['data'] ?? data['markers'] ?? data['artMarkers'];
+          if (requireLive && payload is! List) {
+            throw const FormatException('Missing artwork marker list');
+          }
           final markerList = payload is List ? payload : const <dynamic>[];
           return markerList
               .whereType<Map>()
@@ -5182,6 +5233,7 @@ class BackendApiService
         snapshotRead: readSnapshot,
       );
     } catch (e) {
+      if (requireLive) rethrow;
       // This endpoint is additive. During a rolling deployment an older API
       // can legitimately not expose it yet, while the public marker snapshot
       // still contains the authoritative artwork relation.
@@ -7200,6 +7252,7 @@ class BackendApiService
 
   /// Get community posts
   /// GET /api/community/posts
+  /// [onRawPageCount] receives the live page length before ID filtering.
   Future<List<CommunityPost>> getCommunityPosts({
     int page = 1,
     int limit = 20,
@@ -7210,6 +7263,7 @@ class BackendApiService
     String? surface,
     String? tag,
     String? sort,
+    void Function(int rawPageCount)? onRawPageCount,
   }) async {
     try {
       if (followingOnly == true) {
@@ -7258,11 +7312,17 @@ class BackendApiService
             candidateBaseUrl,
             '/api/community/posts',
             queryParameters: queryParams,
-            includeAuth: followingOnly == true,
+            includeAuth: followingOnly == true ||
+                ((surface == 'discover' || tag != null) && hasAuthSession),
             allowOrbitFallback: allowFallback,
           );
           final posts = data['data'] as List<dynamic>? ?? <dynamic>[];
-          return posts
+          onRawPageCount?.call(posts.length);
+          final validPosts = filterRowsWithNonEmptyStringIds(
+            posts,
+            'community posts page $page',
+          );
+          return validPosts
               .map(
                 (json) =>
                     _communityPostFromBackendJson(json as Map<String, dynamic>),
@@ -7277,8 +7337,15 @@ class BackendApiService
           }
 
           final snapshots = await _loadSnapshotDatasetMaps('communityFeed');
-          var posts =
-              snapshots.map(_communityPostFromBackendJson).where((post) {
+          final validSnapshots = filterRowsWithNonEmptyStringIds(
+            snapshots,
+            'community feed snapshot page $page',
+          );
+          var posts = validSnapshots
+              .map((json) => _communityPostFromBackendJson(
+                    json as Map<String, dynamic>,
+                  ))
+              .where((post) {
             if (arOnly == true &&
                 post.category.toLowerCase() != 'art' &&
                 post.artwork == null) {
@@ -7415,6 +7482,7 @@ class BackendApiService
   /// The backend-authenticated result is authoritative; callers may keep a
   /// short-lived optimistic overlay while the request is in flight.
   Future<CommunityInteractionStateBatch> getCommunityInteractionStates({
+    void Function()? onDispatch,
     Iterable<String> postIds = const <String>[],
     Iterable<String> commentIds = const <String>[],
     Iterable<String> artworkIds = const <String>[],
@@ -7464,6 +7532,7 @@ class BackendApiService
           '$baseUrl/api/community/interactions/state',
         ).replace(queryParameters: queryParams),
         includeAuth: true,
+        onDispatch: onDispatch,
       );
       final payload = data['data'] ?? data;
       if (payload is Map<String, dynamic>) {
@@ -7499,6 +7568,7 @@ class BackendApiService
     double? locationLat,
     double? locationLng,
   }) async {
+    final actionScope = AccountCacheScope.capture();
     _throwIfIpfsFallbackUnavailable('Posting');
     try {
       final aggregatedMedia = <String>[];
@@ -7547,8 +7617,8 @@ class BackendApiService
         final decoratedPost = achievementResult == null
             ? createdPost
             : createdPost.copyWith(achievementResult: achievementResult);
-        try {
-          await UserActionLogger.logPostCreated(
+        if (actionScope.isCurrent) {
+          unawaited(UserActionLogger.logPostCreated(
             postId: decoratedPost.id,
             content: decoratedPost.content,
             mediaUrls: aggregatedMedia.isNotEmpty
@@ -7556,9 +7626,8 @@ class BackendApiService
                 : (decoratedPost.imageUrl != null
                     ? <String>[decoratedPost.imageUrl!]
                     : null),
-          );
-        } catch (e) {
-          AppConfig.debugPrint('UserActionLogger.logPostCreated failed: $e');
+            scope: actionScope,
+          ));
         }
         return decoratedPost;
       } else {
@@ -7764,6 +7833,7 @@ class BackendApiService
   }
 
   /// Load art-centric feed filtered by geolocation
+  /// [onRawPageCount] receives the live page length before ID filtering.
   Future<List<CommunityPost>> getCommunityArtFeed({
     required double latitude,
     required double longitude,
@@ -7772,6 +7842,7 @@ class BackendApiService
     int page = 1,
     String sort = 'hybrid',
     bool includeGeneral = false,
+    void Function(int rawPageCount)? onRawPageCount,
   }) async {
     try {
       final params = <String, String>{
@@ -7794,7 +7865,11 @@ class BackendApiService
         allowOrbitFallback: false,
       );
       final posts = data['data'] as List<dynamic>? ?? <dynamic>[];
-      return posts
+      onRawPageCount?.call(posts.length);
+      return filterRowsWithNonEmptyStringIds(
+        posts,
+        'community art feed page $page',
+      )
           .map(
             (json) =>
                 _communityPostFromBackendJson(json as Map<String, dynamic>),
@@ -7825,6 +7900,7 @@ class BackendApiService
     int page = 1,
     int limit = 20,
     String? search,
+    void Function()? onDispatch,
   }) async {
     try {
       final queryParams = <String, String>{
@@ -7841,33 +7917,26 @@ class BackendApiService
         uri,
         includeAuth: true,
         allowOrbitFallback: false,
+        onDispatch: onDispatch,
       );
       final dynamic payload =
           jsonData['data'] ?? jsonData['groups'] ?? jsonData['results'];
+      if (jsonData['success'] == false) {
+        throw const FormatException('Group request failed');
+      }
       final List<dynamic> rows;
       if (payload is List) {
         rows = payload;
       } else if (payload is Map<String, dynamic> && payload['data'] is List) {
         rows = payload['data'] as List<dynamic>;
       } else {
-        rows = <dynamic>[];
+        throw const FormatException('Missing group list');
       }
       return rows
-          .whereType<Map<String, dynamic>>()
+          .cast<Map<String, dynamic>>()
           .map(_communityGroupSummaryFromJson)
           .toList();
     } catch (e) {
-      final status = _tryParseRequestFailedStatus(e);
-      // Older deployments may not implement /api/groups yet, or the DB schema may be missing.
-      // Treat as "feature unavailable" instead of surfacing as a hard error.
-      if (status == 404 || status == 501 || status == 503) {
-        if (kDebugMode) {
-          AppConfig.debugPrint(
-            'BackendApiService: community groups unavailable (HTTP $status)',
-          );
-        }
-        return <CommunityGroupSummary>[];
-      }
       AppConfig.debugPrint('BackendApiService.listCommunityGroups failed: $e');
       rethrow;
     }
@@ -7955,10 +8024,13 @@ class BackendApiService
   }
 
   /// Fetch posts for a specific group
+  /// [onRawPageCount] receives the live page length before ID filtering.
   Future<List<CommunityPost>> getGroupPosts(
     String groupId, {
+    void Function()? onDispatch,
     int page = 1,
     int limit = 50,
+    void Function(int rawPageCount)? onRawPageCount,
   }) async {
     try {
       final qp = {'page': page.toString(), 'limit': limit.toString()};
@@ -7967,11 +8039,16 @@ class BackendApiService
       ).replace(queryParameters: qp);
       final data = await _fetchJson(
         uri,
-        includeAuth: false,
+        includeAuth: true,
+        onDispatch: onDispatch,
         allowOrbitFallback: false,
       );
       final posts = data['data'] as List<dynamic>? ?? <dynamic>[];
-      return posts
+      onRawPageCount?.call(posts.length);
+      return filterRowsWithNonEmptyStringIds(
+        posts,
+        'group posts page $page',
+      )
           .map(
             (json) =>
                 _communityPostFromBackendJson(json as Map<String, dynamic>),
@@ -8004,6 +8081,7 @@ class BackendApiService
     double? locationLat,
     double? locationLng,
   }) async {
+    final actionScope = AccountCacheScope.capture();
     _throwIfIpfsFallbackUnavailable('Posting');
     try {
       try {
@@ -8056,8 +8134,8 @@ class BackendApiService
           final decoratedPost = achievementResult == null
               ? created
               : created.copyWith(achievementResult: achievementResult);
-          try {
-            await UserActionLogger.logPostCreated(
+          if (actionScope.isCurrent) {
+            unawaited(UserActionLogger.logPostCreated(
               postId: decoratedPost.id,
               content: decoratedPost.content,
               mediaUrls: aggregatedMedia.isNotEmpty
@@ -8065,11 +8143,8 @@ class BackendApiService
                   : (decoratedPost.imageUrl != null
                       ? <String>[decoratedPost.imageUrl!]
                       : null),
-            );
-          } catch (e) {
-            AppConfig.debugPrint(
-              'BackendApiService.createGroupPost: UserActionLogger failed: $e',
-            );
+              scope: actionScope,
+            ));
           }
           return decoratedPost;
         }
@@ -8305,6 +8380,22 @@ class BackendApiService
     }
   }
 
+  // Only decoding a 2xx acknowledgement is ambiguous. Preflight and
+  // rejected requests keep their original error.
+  Comment _commentAcknowledgement(http.Response response) {
+    try {
+      final parsed = jsonDecode(response.body) as Map<String, dynamic>;
+      final row = parsed['comment'] ??
+          parsed['data'] ??
+          parsed['result'] ??
+          parsed['payload'] ??
+          parsed;
+      return _commentFromBackendJson(row as Map<String, dynamic>);
+    } catch (_) {
+      throw const FormatException('Unreadable comment acknowledgement');
+    }
+  }
+
   /// Create a comment on a post
   /// POST /api/community/posts/:id/comments
   Future<Comment> createComment({
@@ -8326,27 +8417,13 @@ class BackendApiService
         }),
       );
 
-      if (response.statusCode == 201) {
-        final parsed = jsonDecode(response.body);
-        if (parsed is Map<String, dynamic>) {
-          final commentJson = parsed['comment'] ??
-              parsed['data'] ??
-              parsed['result'] ??
-              parsed['payload'];
-          if (commentJson is Map<String, dynamic>) {
-            return _commentFromBackendJson(commentJson);
-          }
-          // Some endpoints may return the comment fields at root level
-          if (parsed.containsKey('id') && parsed.containsKey('content')) {
-            return _commentFromBackendJson(parsed);
-          }
-        }
-        throw Exception(
-          'Unexpected response when creating comment: ${response.body}',
-        );
-      } else {
-        throw Exception('Failed to create comment: ${response.statusCode}');
+      if (_isSuccessStatus(response.statusCode)) {
+        return _commentAcknowledgement(response);
       }
+      throw BackendApiRequestException(
+          statusCode: response.statusCode,
+          path: '/api/community/posts/$postId/comments',
+          body: response.body);
     } catch (e) {
       if (kDebugMode) {
         AppConfig.debugPrint('BackendApiService.createComment failed: $e');
@@ -8361,6 +8438,7 @@ class BackendApiService
     required String commentId,
     required String content,
   }) async {
+    _throwIfIpfsFallbackUnavailable('Comments');
     try {
       try {
         await _ensureAuthWithStoredWallet();
@@ -8372,23 +8450,8 @@ class BackendApiService
         body: jsonEncode({'content': content}),
       );
 
-      if (response.statusCode == 200) {
-        final parsed = jsonDecode(response.body);
-        if (parsed is Map<String, dynamic>) {
-          final commentJson = parsed['comment'] ??
-              parsed['data'] ??
-              parsed['result'] ??
-              parsed['payload'];
-          if (commentJson is Map<String, dynamic>) {
-            return _commentFromBackendJson(commentJson);
-          }
-          if (parsed.containsKey('id') && parsed.containsKey('content')) {
-            return _commentFromBackendJson(parsed);
-          }
-        }
-        throw Exception(
-          'Unexpected response when editing comment: ${response.body}',
-        );
+      if (_isSuccessStatus(response.statusCode)) {
+        return _commentAcknowledgement(response);
       }
 
       throw BackendApiRequestException(
@@ -8408,9 +8471,12 @@ class BackendApiService
     required String postId,
     int page = 1,
     int limit = 50,
+    bool allowSnapshot = true,
+    void Function()? onSnapshot,
   }) async {
     try {
       return await _performPublicRead<List<Comment>>(
+        allowSnapshot: allowSnapshot,
         liveRead: (candidateBaseUrl) async {
           final uri = _buildApiUri(
             candidateBaseUrl,
@@ -8435,14 +8501,20 @@ class BackendApiService
             );
           }
           final parsed = jsonDecode(response.body);
-          final raw = parsed is Map<String, dynamic>
-              ? parsed['comments'] ??
-                  parsed['data'] ??
-                  parsed['result'] ??
-                  parsed['payload'] ??
-                  const <dynamic>[]
-              : const <dynamic>[];
-          if (raw is! List) return <Comment>[];
+          final raw =
+              parsed is Map<String, dynamic> && parsed['success'] != false
+                  ? parsed['comments'] ??
+                      parsed['data'] ??
+                      parsed['result'] ??
+                      parsed['payload']
+                  : null;
+          // A malformed answer is not evidence that a deletion succeeded.
+          if (raw is! List ||
+              raw.any((row) =>
+                  row is! Map<String, dynamic> ||
+                  (row['id']?.toString().trim() ?? '').isEmpty)) {
+            throw const FormatException('Invalid comment list');
+          }
           return _nestComments(
             raw
                 .whereType<Map<String, dynamic>>()
@@ -8461,6 +8533,10 @@ class BackendApiService
               )
               .map(_commentFromBackendJson)
               .toList(growable: false);
+          if (page == 1 && matching.isEmpty) {
+            throw const FormatException('No snapshot for this thread');
+          }
+          onSnapshot?.call();
           final start = ((page - 1) * limit).clamp(0, matching.length).toInt();
           final end = (start + limit).clamp(0, matching.length).toInt();
           return _nestComments(matching.sublist(start, end));
@@ -8468,22 +8544,31 @@ class BackendApiService
       );
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.getComments failed: $e');
-      return <Comment>[];
+      // Only a successful read can establish that there are no comments.
+      rethrow;
     }
   }
 
   /// Delete a comment
   /// DELETE /api/community/comments/:id
   Future<void> deleteComment(String commentId) async {
+    _throwIfIpfsFallbackUnavailable('Comments');
     try {
       try {
         await _ensureAuthWithStoredWallet();
       } catch (_) {}
-      await _delete(
+      final response = await _delete(
         Uri.parse('$baseUrl/api/community/comments/$commentId'),
         headers: _getHeaders(),
         isIdempotent: true,
       );
+      if (!_isSuccessStatus(response.statusCode)) {
+        throw BackendApiRequestException(
+          statusCode: response.statusCode,
+          path: '/api/community/comments/$commentId',
+          body: response.body,
+        );
+      }
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.deleteComment failed: $e');
       rethrow;
@@ -8623,11 +8708,12 @@ class BackendApiService
     String? fallbackTargetWallet,
   }) {
     final decoded = _backendApiDecodeJsonMap(response?.body);
-    return FollowMutationRecord.fromJson(
+    final mutation = FollowMutationRecord.fromJson(
       decoded,
       fallbackIsFollowing: fallbackIsFollowing,
       fallbackTargetWallet: fallbackTargetWallet,
     );
+    return mutation;
   }
 
   /// Follow a user
@@ -9950,6 +10036,57 @@ class BackendApiService
     String? hostUserId,
     int limit = 50,
     int offset = 0,
+  }) =>
+      _listEvents(
+        upcoming: upcoming,
+        from: from,
+        to: to,
+        lat: lat,
+        lng: lng,
+        radiusKm: radiusKm,
+        hostUserId: hostUserId,
+        limit: limit,
+        offset: offset,
+        preserveFailure: false,
+      );
+
+  /// Home needs to distinguish an empty programme from an unavailable read.
+  /// Other callers keep [listEvents]'s established empty-on-failure contract.
+  Future<List<Map<String, dynamic>>> listEventsForHome({
+    bool? upcoming,
+    String? from,
+    String? to,
+    double? lat,
+    double? lng,
+    double? radiusKm,
+    String? hostUserId,
+    int limit = 50,
+    int offset = 0,
+  }) =>
+      _listEvents(
+        upcoming: upcoming,
+        from: from,
+        to: to,
+        lat: lat,
+        lng: lng,
+        radiusKm: radiusKm,
+        hostUserId: hostUserId,
+        limit: limit,
+        offset: offset,
+        preserveFailure: true,
+      );
+
+  Future<List<Map<String, dynamic>>> _listEvents({
+    bool? upcoming,
+    String? from,
+    String? to,
+    double? lat,
+    double? lng,
+    double? radiusKm,
+    String? hostUserId,
+    required int limit,
+    required int offset,
+    required bool preserveFailure,
   }) async {
     try {
       final query = <String, String>{'limit': '$limit', 'offset': '$offset'};
@@ -9994,6 +10131,13 @@ class BackendApiService
 
           if (response.statusCode == 404) {
             _eventsApiAvailable = null;
+            if (preserveFailure) {
+              throw BackendApiRequestException(
+                statusCode: response.statusCode,
+                path: uri.path,
+                body: response.body,
+              );
+            }
             return [];
           }
 
@@ -10050,13 +10194,30 @@ class BackendApiService
             }
 
             _eventsApiAvailable = null;
+            if (preserveFailure) {
+              throw BackendApiRequestException(
+                statusCode: retryRes.statusCode,
+                path: retryUri.path,
+                body: retryRes.body,
+              );
+            }
             return [];
           }
 
-          throw Exception('Request failed: ${response.statusCode}');
+          throw BackendApiRequestException(
+            statusCode: response.statusCode,
+            path: uri.path,
+            body: response.body,
+          );
         },
         snapshotRead: () async {
-          var events = await _loadSnapshotDatasetMaps('events');
+          final availableEvents = preserveFailure
+              ? await _loadSnapshotDatasetMapsIfAvailable('events')
+              : await _loadSnapshotDatasetMaps('events');
+          if (preserveFailure && availableEvents == null) {
+            throw StateError('Public events snapshot is unavailable');
+          }
+          var events = availableEvents ?? const <Map<String, dynamic>>[];
           events = events.where((entry) {
             if (hostUserId != null &&
                 hostUserId.trim().isNotEmpty &&
@@ -10083,9 +10244,11 @@ class BackendApiService
           final end = (start + limit).clamp(0, events.length).toInt();
           return events.sublist(start, end);
         },
+        allowSnapshot: true,
       );
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.listEvents failed: $e');
+      if (preserveFailure) rethrow;
       return [];
     }
   }
@@ -10374,11 +10537,18 @@ class BackendApiService
 
   /// Reads the public map projection for an exact institution record.
   /// The response is accepted only when the returned venue repeats that ID.
+  /// With [throwOnFailure], only a successful empty roster returns null.
   Future<PublicVenueProjection?> getPublicVenueProjection(
-    String institutionId,
-  ) async {
+    String institutionId, {
+    bool throwOnFailure = false,
+  }) async {
+    PublicVenueProjection? unavailable() {
+      if (throwOnFailure) throw StateError('Public venue unavailable');
+      return null;
+    }
+
     final id = institutionId.trim();
-    if (id.isEmpty) return null;
+    if (id.isEmpty) return unavailable();
     final uri = Uri.parse('$baseUrl/api/public-map/venues').replace(
       queryParameters: <String, String>{'institutionId': id},
     );
@@ -10387,11 +10557,12 @@ class BackendApiService
       includeAuth: false,
       headers: _getHeaders(includeAuth: false),
     );
-    if (response.statusCode != 200) return null;
+    if (response.statusCode != 200) return unavailable();
     final decoded = jsonDecode(response.body);
-    if (decoded is! Map) return null;
+    if (decoded is! Map || decoded['success'] == false) return unavailable();
     final data = decoded['data'];
-    if (data is! Map || data['venues'] is! List) return null;
+    if (data is! Map || data['venues'] is! List) return unavailable();
+    if ((data['venues'] as List).isEmpty) return null;
     final venues = (data['venues'] as List)
         .whereType<Map>()
         .map((venue) => PublicVenueProjection.fromJson(
@@ -10400,14 +10571,37 @@ class BackendApiService
             ))
         .whereType<PublicVenueProjection>()
         .toList(growable: false);
-    return venues.length == 1 ? venues.single : null;
+    return venues.length == 1 ? venues.single : unavailable();
   }
 
-  /// Reads at most 200 public programme venues inside one settled viewport.
+  /// Public programme venues read per request (the route's maximum).
+  static const int publicVenuePageSize = 200;
+
+  /// Most pages one viewport read follows: 5 x 200 = 1000 venues. A viewport
+  /// holding more than this is cut here, and says so once in debug output.
+  static const int publicVenueMaxPages = 5;
+
+  int _publicVenueCeilingHits = 0;
+  bool _publicVenueCeilingLogged = false;
+
+  /// How often a viewport read stopped at [publicVenueMaxPages] with venues
+  /// left over (so flags for the rest are missing). For tests and debugging.
+  @visibleForTesting
+  int get debugPublicVenueCeilingHits => _publicVenueCeilingHits;
+
+  /// Reads the public programme venues inside one settled viewport, following
+  /// the route's pages until it is exhausted or [publicVenueMaxPages] is hit.
   /// World scale views are deliberately rejected to prevent a global scan.
+  ///
+  /// [isSuperseded] is asked before each further page: a viewport that has
+  /// since been replaced stops costing requests. [onTruncated] is called when
+  /// the read stops at [publicVenueMaxPages] with venues left over, so the
+  /// caller does not take the result as complete.
   Future<List<PublicVenueProjection>> getPublicVenueProjectionsInBounds(
-    GeoBounds bounds,
-  ) async {
+    GeoBounds bounds, {
+    bool Function()? isSuperseded,
+    void Function()? onTruncated,
+  }) async {
     final longitudeSpan = bounds.crossesDateline
         ? 360 - bounds.west + bounds.east
         : bounds.east - bounds.west;
@@ -10423,40 +10617,77 @@ class BackendApiService
         bounds.east < -180 ||
         bounds.east > 180 ||
         longitudeSpan <= 0 ||
-        bounds.north - bounds.south > 20 ||
-        longitudeSpan > 30) {
+        !isPublicVenueBoundsReadable(bounds)) {
       return const [];
     }
-    final uri = Uri.parse('$baseUrl/api/public-map/venues').replace(
-      queryParameters: <String, String>{
-        'minLat': '${bounds.south}',
-        'maxLat': '${bounds.north}',
-        'minLng': '${bounds.west}',
-        'maxLng': '${bounds.east}',
-        'limit': '200',
-        'offset': '0',
-      },
-    );
-    final response = await _get(uri,
-        includeAuth: false, headers: _getHeaders(includeAuth: false));
-    if (response.statusCode != 200) {
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: uri.path,
-        body: response.body,
+    final venues = <PublicVenueProjection>[];
+    final seenMarkers = <String>{};
+    var offset = 0;
+    for (var page = 0; page < publicVenueMaxPages; page++) {
+      if (page > 0 && (isSuperseded?.call() ?? false)) return venues;
+      final uri = Uri.parse('$baseUrl/api/public-map/venues').replace(
+        queryParameters: <String, String>{
+          'minLat': '${bounds.south}',
+          'maxLat': '${bounds.north}',
+          'minLng': '${bounds.west}',
+          'maxLng': '${bounds.east}',
+          'limit': '$publicVenuePageSize',
+          'offset': '$offset',
+        },
       );
+      final response = await _get(uri,
+          includeAuth: false, headers: _getHeaders(includeAuth: false));
+      if (response.statusCode != 200) {
+        throw BackendApiRequestException(
+          statusCode: response.statusCode,
+          path: uri.path,
+          body: response.body,
+        );
+      }
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map ||
+          decoded['data'] is! Map ||
+          decoded['data']['venues'] is! List) {
+        throw BackendApiRequestException(
+          statusCode: 502,
+          path: uri.path,
+          body: response.body,
+        );
+      }
+      final data = decoded['data'] as Map;
+      final received = data['venues'] as List;
+      for (final venue in PublicVenueProjection.listFromJson(received)) {
+        if (seenMarkers.add(venue.markerId)) venues.add(venue);
+      }
+      final pagination = data['pagination'];
+      final bool hasMore;
+      final int nextOffset;
+      if (pagination is Map && pagination['hasMore'] is bool) {
+        hasMore = pagination['hasMore'] as bool;
+        final next = pagination['nextOffset'];
+        nextOffset = next is int ? next : offset + publicVenuePageSize;
+      } else {
+        // A response without pagination: a full page may have more behind it.
+        hasMore = received.length >= publicVenuePageSize;
+        nextOffset = offset + publicVenuePageSize;
+      }
+      if (!hasMore || received.isEmpty) return venues;
+      if (nextOffset <= offset) return venues;
+      offset = nextOffset;
+      if (page == publicVenueMaxPages - 1) {
+        onTruncated?.call();
+        _publicVenueCeilingHits += 1;
+        if (!_publicVenueCeilingLogged) {
+          _publicVenueCeilingLogged = true;
+          AppConfig.debugPrint(
+            'BackendApiService: public venue read stopped at '
+            '$publicVenueMaxPages pages (${venues.length} venues); venues '
+            'beyond that get no programme flags in this viewport.',
+          );
+        }
+      }
     }
-    final decoded = jsonDecode(response.body);
-    if (decoded is! Map ||
-        decoded['data'] is! Map ||
-        decoded['data']['venues'] is! List) {
-      throw BackendApiRequestException(
-        statusCode: 502,
-        path: uri.path,
-        body: response.body,
-      );
-    }
-    return PublicVenueProjection.listFromJson(decoded['data']['venues']);
+    return venues;
   }
 
   /// Create exhibition
@@ -11872,33 +12103,52 @@ class BackendApiService
     String? type,
   }) async {
     try {
-      final queryParams = <String, String>{
-        'page': page.toString(),
-        'limit': limit.toString(),
-        'unreadOnly': unreadOnly.toString(),
-      };
-
-      if (type != null) {
-        queryParams['type'] = type;
-      }
-
-      final uri = Uri.parse(
-        '$baseUrl/api/notifications',
-      ).replace(queryParameters: queryParams);
-      final response = await _get(uri, headers: _getHeaders());
-
-      if (response.statusCode == 200) {
-        final jsonData = jsonDecode(response.body) as Map<String, dynamic>;
-        final notifications = jsonData['data'] as List<dynamic>;
-        return notifications.map((e) => e as Map<String, dynamic>).toList();
-      } else {
-        throw Exception(
-          'Failed to fetch notifications: ${response.statusCode}',
-        );
-      }
+      return await getNotificationsOrThrow(
+        page: page,
+        limit: limit,
+        unreadOnly: unreadOnly,
+        type: type,
+      );
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.getNotifications failed: $e');
       return [];
+    }
+  }
+
+  /// Get user notifications while preserving request and response failures.
+  ///
+  /// Most callers use [getNotifications] and keep its historical empty-on-
+  /// failure contract. State owners that need to distinguish an empty list
+  /// from an unavailable read use this method.
+  Future<List<Map<String, dynamic>>> getNotificationsOrThrow({
+    int page = 1,
+    int limit = 50,
+    bool unreadOnly = false,
+    String? type,
+  }) async {
+    final queryParams = <String, String>{
+      'page': page.toString(),
+      'limit': limit.toString(),
+      'unreadOnly': unreadOnly.toString(),
+    };
+
+    if (type != null) {
+      queryParams['type'] = type;
+    }
+
+    final uri = Uri.parse(
+      '$baseUrl/api/notifications',
+    ).replace(queryParameters: queryParams);
+    final response = await _get(uri, headers: _getHeaders());
+
+    if (response.statusCode == 200) {
+      final jsonData = jsonDecode(response.body) as Map<String, dynamic>;
+      final notifications = jsonData['data'] as List<dynamic>;
+      return notifications.map((e) => e as Map<String, dynamic>).toList();
+    } else {
+      throw Exception(
+        'Failed to fetch notifications: ${response.statusCode}',
+      );
     }
   }
 
@@ -12339,6 +12589,7 @@ class BackendApiService
     required String query,
     int limit = 10,
     bool includeCollections = false,
+    bool throwOnFailure = false,
   }) async {
     try {
       final queryParams = <String, String>{
@@ -12395,11 +12646,9 @@ class BackendApiService
           return suggestions.whereType<Map<String, dynamic>>().toList();
         }
       }
-      AppConfig.debugPrint(
-        'BackendApiService.getSearchSuggestions: unexpected payload for "$query"',
-      );
-      return const [];
+      throw const FormatException('Missing search suggestions');
     } catch (e) {
+      if (throwOnFailure) rethrow;
       AppConfig.debugPrint(
         'BackendApiService.getSearchSuggestions failed for "$query": $e',
       );
@@ -12779,7 +13028,12 @@ Artwork parseArtworkFromBackendJson(Map<String, dynamic> json) {
           json['artist_byline'] ??
           json['artistByline'],
     );
-    addMeta('locationName', json['locationName']);
+    // Artwork reads carry the written place inside `location`.
+    final place = json['location'];
+    addMeta(
+      'locationName',
+      json['locationName'] ?? (place is Map ? place['name'] : null),
+    );
     addMeta('nft', json['nft']);
     addMeta('price', json['price']);
     addMeta('currency', json['currency']);
@@ -12816,6 +13070,12 @@ Artwork parseArtworkFromBackendJson(Map<String, dynamic> json) {
       'imageSourceUrl',
       json['imageSourceUrl'] ?? json['image_source_url'],
     );
+    addMeta('attributionNote', json['attributionNote']);
+    addMeta('pageHeading', json['pageHeading']);
+    addMeta('canonicalId', json['canonicalId']);
+    if (place is Map) {
+      addMeta('locationIsApproximate', place['isApproximate']);
+    }
 
     return metadata;
   }
@@ -12901,27 +13161,23 @@ Artwork parseArtworkFromBackendJson(Map<String, dynamic> json) {
       intVal(json['likes']) ??
       intVal(json['likes_count']) ??
       intVal(stats?['likes']) ??
-      intVal(stats?['likesCount']) ??
-      0;
+      intVal(stats?['likesCount']);
 
   final commentsCount = intVal(json['commentsCount']) ??
       intVal(json['comments']) ??
       intVal(json['comments_count']) ??
       intVal(stats?['comments']) ??
-      intVal(stats?['commentsCount']) ??
-      0;
+      intVal(stats?['commentsCount']);
 
   final viewsCount = intVal(json['viewsCount']) ??
       intVal(json['viewCount']) ??
       intVal(json['views']) ??
       intVal(stats?['views']) ??
-      intVal(stats?['viewCount']) ??
-      0;
+      intVal(stats?['viewCount']);
 
   final discoveryCount = intVal(json['discoveryCount']) ??
       intVal(json['discoveries']) ??
-      intVal(stats?['discoveries']) ??
-      0;
+      intVal(stats?['discoveries']);
 
   final resolvedTags = () {
     final rawTags = json['tags'];
@@ -13047,10 +13303,86 @@ Artwork parseArtworkFromBackendJson(Map<String, dynamic> json) {
     return const <Map<String, dynamic>>[];
   }
 
-  final galleryMeta = parseGalleryMeta(
+  final legacyGalleryMeta = parseGalleryMeta(
     json['galleryMeta'] ?? json['gallery_meta'],
   );
 
+  // Match photos by the same URL the gallery displays. Dart's Uri normalizes
+  // host case, default ports and path segments without discarding the query.
+  String? imageKey(Object? raw) {
+    if (raw is! String || raw.trim().isEmpty) return null;
+    final resolved = MediaUrlResolver.resolveDisplayUrl(raw.trim());
+    if (resolved == null || resolved.isEmpty) return null;
+    final uri = Uri.tryParse(resolved);
+    if (uri == null ||
+        !uri.hasAuthority ||
+        uri.host.isEmpty ||
+        (uri.scheme != 'https' && uri.scheme != 'http')) {
+      return null;
+    }
+    return uri.normalizePath().toString();
+  }
+
+  // The first appearance fixes the position. Only nonempty fields supplied
+  // for this exact photo can supersede an earlier credit.
+  final photos = <String, Map<String, dynamic>>{};
+  for (final image in parseGalleryMeta(json['images'])) {
+    final url = imageKey(image['url']);
+    if (url == null) continue;
+    final entry = photos.putIfAbsent(url, () => {'url': url});
+    for (final field in image.entries) {
+      final value = field.value;
+      if (field.key == 'url' ||
+          value == null ||
+          (value is String && value.trim().isEmpty)) {
+        continue;
+      }
+      entry.putIfAbsent(field.key, () => value);
+    }
+  }
+  final galleryMeta = <Map<String, dynamic>>[];
+  if (photos.isEmpty) {
+    galleryMeta.addAll(legacyGalleryMeta);
+  } else {
+    final urls = {...photos.keys, ...galleryUrls};
+    galleryUrls
+      ..clear()
+      ..addAll(urls);
+    galleryMeta.addAll(photos.values);
+    for (final legacy in legacyGalleryMeta) {
+      final photo = photos[imageKey(legacy['url'])];
+      if (photo == null) {
+        galleryMeta.add(legacy);
+      } else {
+        for (final field in legacy.entries) {
+          photo.putIfAbsent(field.key, () => field.value);
+        }
+      }
+    }
+  }
+
+  final coverPhotoKey = imageKey(normalizedImageUrl);
+  final coverPhoto = coverPhotoKey == null ? null : photos[coverPhotoKey];
+  if (coverPhoto != null) {
+    void copyCoverField(String target, List<String> sources) {
+      final existing = metadata[target];
+      if (existing is String && existing.trim().isNotEmpty) return;
+      for (final source in sources) {
+        final value = coverPhoto[source];
+        if (value is String && value.trim().isNotEmpty) {
+          metadata[target] = value.trim();
+          return;
+        }
+      }
+    }
+
+    copyCoverField('imageAuthor', const ['imageAuthor', 'author']);
+    copyCoverField('imageLicense', const ['imageLicense', 'license']);
+    copyCoverField(
+        'imageAttribution', const ['imageAttribution', 'creditText']);
+    copyCoverField('imageSourceUrl',
+        const ['imageSourceUrl', 'sourceUrl', 'sourceRevisionUrl']);
+  }
   final poapJson = json['poap'] is Map<String, dynamic>
       ? (json['poap'] as Map<String, dynamic>)
       : (json['poap'] is Map
@@ -13145,8 +13477,7 @@ Artwork parseArtworkFromBackendJson(Map<String, dynamic> json) {
     nftJson?['metadata_uri'],
     nftJson?['uri'],
   ]);
-  final createdAt =
-      parseDate(json['createdAt'] ?? json['created_at']) ?? DateTime.now();
+  final createdAt = parseDate(json['createdAt'] ?? json['created_at']);
   final updatedAt = parseDate(json['updatedAt'] ?? json['updated_at']);
   final discoveredAt = parseDate(json['discoveredAt'] ?? json['discovered_at']);
   final discoveryUserId = nullableString(
@@ -13241,7 +13572,14 @@ Artwork parseArtworkFromBackendJson(Map<String, dynamic> json) {
     isNft: isNft,
     nftMintAddress: nftMintAddress,
     nftMetadataUri: nftMetadataUri,
-    createdAt: createdAt,
+    createdAt: createdAt ?? DateTime.now(),
+    hasCreatedAt: createdAt != null,
+    averageRating: doubleVal(json['averageRating'] ??
+        json['average_rating'] ??
+        stats?['averageRating']),
+    ratingsCount: intVal(json['ratingsCount'] ??
+        json['ratings_count'] ??
+        stats?['ratingsCount']),
     updatedAt: updatedAt,
     discoveredAt: discoveredAt,
     discoveryUserId: discoveryUserId,
@@ -13308,6 +13646,34 @@ Map<String, dynamic> _buildCommunityPostPayload({
     locationLat: locationLat,
     locationLng: locationLng,
   );
+}
+
+/// Keeps list rows with a usable raw string ID before strict model parsing.
+/// Non-map rows remain for each caller's existing shape validation to handle.
+List<dynamic> filterRowsWithNonEmptyStringIds(
+  List<dynamic> rows,
+  String label,
+) {
+  final kept = <dynamic>[];
+  var dropped = 0;
+  for (final row in rows) {
+    if (row is! Map) {
+      kept.add(row);
+      continue;
+    }
+    final id = row['id'];
+    if (id is String && id.trim().isNotEmpty) {
+      kept.add(row);
+    } else {
+      dropped++;
+    }
+  }
+  if (dropped > 0) {
+    AppConfig.debugPrint(
+      'BackendApiService: $label dropped $dropped rows with invalid IDs',
+    );
+  }
+  return kept;
 }
 
 CommunityPost _communityPostFromBackendJson(Map<String, dynamic> json) {

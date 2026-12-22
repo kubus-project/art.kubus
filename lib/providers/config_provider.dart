@@ -41,6 +41,7 @@ class ConfigProvider extends ChangeNotifier {
 
   // Getters
   bool get useRealBlockchain => _useRealBlockchain;
+  bool get analyticsChoiceStored => _analyticsConsent.choiceStored;
   bool get enableAnalytics => _enableAnalytics;
   bool get enableCrashReporting => _enableCrashReporting;
   String? get serverVersion => _serverVersion;

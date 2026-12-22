@@ -45,8 +45,6 @@ class SolanaWalletService {
   static int debugConstructionCount = 0;
 
   static const String _devnetUrl = ApiKeys.solanaDevnetRpc;
-  static const String _testnetUrl = ApiKeys.solanaTestnetRpc;
-  static const String _mainnetUrl = ApiKeys.solanaMainnetRpc;
   static const int _lamportsPerSol = 1000000000;
   static const int _maxAccountsPerBatch = 64;
   static final Map<String, DerivedKeyPairResult> _mnemonicCache = {};
@@ -332,25 +330,15 @@ class SolanaWalletService {
 
   // Network Management
   void switchNetwork(String network) {
-    switch (network.toLowerCase()) {
-      case 'mainnet':
-        _currentRpcUrl = _mainnetUrl;
-        _network = 'mainnet';
-        break;
-      case 'devnet':
-        _currentRpcUrl = _devnetUrl;
-        _network = 'devnet';
-        break;
-      case 'testnet':
-        _currentRpcUrl = _testnetUrl;
-        _network = 'testnet';
-        break;
-      default:
-        _currentRpcUrl = _devnetUrl;
-        _network = 'devnet';
+    if (network.trim().toLowerCase() != ApiKeys.defaultSolanaNetwork &&
+        kDebugMode) {
+      AppConfig.debugPrint(
+        'SolanaWalletService: ignored unsupported network selection: $network',
+      );
     }
 
-    // Initialize RPC client with the selected network
+    _currentRpcUrl = _devnetUrl;
+    _network = ApiKeys.defaultSolanaNetwork;
     _rpcClient = RpcClient(_currentRpcUrl);
   }
 
@@ -363,12 +351,7 @@ class SolanaWalletService {
     if (trimmed.isEmpty) {
       return ApiKeys.solanaExplorerBaseUrl;
     }
-    final query = switch (_network) {
-      'devnet' => '?cluster=devnet',
-      'testnet' => '?cluster=testnet',
-      _ => '',
-    };
-    return '${ApiKeys.solanaExplorerBaseUrl}/tx/$trimmed$query';
+    return 'https://explorer.solana.com/tx/$trimmed?cluster=devnet';
   }
 
   // Mnemonic and Wallet Generation
@@ -596,7 +579,7 @@ class SolanaWalletService {
     }
   }
 
-  // Request airdrop on devnet/testnet
+  // Request airdrops on Devnet only.
   Future<String> requestDevnetAirdrop(String publicKey,
       {double amount = 1.0}) async {
     try {
@@ -791,10 +774,6 @@ class SolanaWalletService {
   }
 
   Future<String> requestAirdrop(String publicKey, {double amount = 1.0}) async {
-    if (_network != 'devnet' && _network != 'testnet') {
-      throw Exception('Airdrop only available on devnet and testnet');
-    }
-
     try {
       final lamports = (amount * 1000000000).toInt(); // Convert SOL to lamports
       final response =

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import '../../../widgets/inline_loading.dart';
 import 'package:provider/provider.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -21,7 +22,7 @@ import '../../../widgets/common/subject_options_sheet.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 
-class EventManager extends StatefulWidget {
+class EventManager extends StatefulWidget with DesktopPageHead {
   /// When `true` the screen wraps in a frosted glass body because the
   /// surrounding shell (e.g. [DesktopSubScreen]) already provides a header
   /// and gradient background.

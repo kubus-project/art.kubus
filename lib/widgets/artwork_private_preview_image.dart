@@ -23,8 +23,12 @@ class ArtworkPrivatePreviewImage extends StatefulWidget {
     this.descriptorProvided = false,
     this.fit = BoxFit.cover,
     this.client,
+    this.authorizedBuilder,
   });
 
+  /// Only an authorized image can be enlarged. Loading and denial retain
+  /// their own semantics outside the control.
+  final Widget Function(Widget image)? authorizedBuilder;
   final String artworkId;
   final bool isPublic;
   final String slot;
@@ -179,12 +183,13 @@ class _ArtworkPrivatePreviewImageState
     final l10n = AppLocalizations.of(context)!;
     final provider = _imageProvider;
     if (_bytes != null && provider != null) {
-      return Image(
+      final image = Image(
         key: const ValueKey<String>('private-artwork-preview-bytes'),
         image: provider,
         fit: widget.fit,
         excludeFromSemantics: true,
       );
+      return widget.authorizedBuilder?.call(image) ?? image;
     }
     return _privatePlaceholder(l10n, loading: _loading);
   }

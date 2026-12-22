@@ -457,7 +457,7 @@ void main() {
 
     final context = tester.element(find.byType(ArtistStudio));
     final l10n = AppLocalizations.of(context)!;
-    expect(find.bySemanticsLabel('Studio.'), findsOneWidget);
+    expect(find.bySemanticsLabel('Studio'), findsOneWidget);
     expect(find.text(l10n.artistStudioTabGallery), findsOneWidget);
     expect(find.text(l10n.artistStudioTabCreate), findsNothing);
     expect(find.text(l10n.artistStudioNewWorkLabel), findsOneWidget);

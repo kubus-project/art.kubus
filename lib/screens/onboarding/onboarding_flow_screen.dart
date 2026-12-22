@@ -50,6 +50,7 @@ import 'package:art_kubus/widgets/onboarding/onboarding_wallet_connect_step.dart
 import 'package:art_kubus/widgets/user_persona_picker_content.dart';
 import 'package:art_kubus/widgets/wallet_backup_prompts.dart';
 import 'package:flutter/foundation.dart';
+import 'package:art_kubus/providers/deferred_onboarding_provider.dart';
 import 'package:flutter/material.dart';
 import '../../widgets/inline_loading.dart';
 import 'package:geolocator/geolocator.dart';
@@ -316,8 +317,16 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     return passkeyRecommendationAvailable;
   }
 
+  String _accountBody(AppLocalizations l10n) => AppConfig.web3Enabled &&
+          AppConfig.allowsDestination(AppDestination.wallet)
+      ? l10n.onboardingFlowAccountBody
+      : l10n.authStoreRegistration;
+
   bool get _accountRequiresWalletSetup {
-    if (!AppConfig.web3Enabled) return false;
+    if (!AppConfig.web3Enabled ||
+        !AppConfig.allowsDestination(AppDestination.wallet)) {
+      return false;
+    }
     // `walletConnect` is an explicit legacy/deep-link contract for the wallet
     // setup flow. Preserve it as an intentional capability request while
     // keeping ordinary account acquisition wallet-optional.
@@ -515,6 +524,14 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   bool get _requiresVerificationStep {
     final persona = _effectivePersona;
     return persona == UserPersona.creator || persona == UserPersona.institution;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    context
+        .read<DeferredOnboardingProvider?>()
+        ?.trackAccountStep(ModalRoute.of(context));
   }
 
   @override
@@ -839,7 +856,10 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   Future<String?> _resolveWalletForBackupCheck({
     SharedPreferences? prefs,
   }) async {
-    if (!AppConfig.web3Enabled) return null;
+    if (!AppConfig.web3Enabled ||
+        !AppConfig.allowsDestination(AppDestination.wallet)) {
+      return null;
+    }
     final profileProvider =
         Provider.of<ProfileProvider>(context, listen: false);
     final walletProvider = Provider.of<WalletProvider>(context, listen: false);
@@ -851,7 +871,8 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     final fromSession = _currentSessionWalletAddress();
     if (fromSession.isNotEmpty) return fromSession;
     final resolvedPrefs = prefs ?? await SharedPreferences.getInstance();
-    return StoredWalletAddress.read(resolvedPrefs);
+    return StoredWalletAddress.read(resolvedPrefs,
+        const <String>['wallet_address', 'walletAddress', 'wallet']);
   }
 
   Future<String?> _resolveFlowScopeKey({
@@ -880,7 +901,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       // Onboarding-record scope key, not an identity source.
       userId: (prefs.getString('user_id') ?? '').trim(),
     );
-    if (!_walletBackupOnboardingEnabled) {
+    if (!_walletBackupOnboardingEnabled ||
+        !AppConfig.web3Enabled ||
+        !AppConfig.allowsDestination(AppDestination.wallet)) {
       _walletBackupStatus = const WalletBackupStatusSnapshot.noWallet();
       _requiresWalletBackupStep = false;
       return;
@@ -924,6 +947,10 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     Object? userId,
     bool loadProfile = true,
   }) async {
+    if (!AppConfig.web3Enabled ||
+        !AppConfig.allowsDestination(AppDestination.wallet)) {
+      return;
+    }
     final sessionWallet = (preferredWalletAddress ?? '').trim().isNotEmpty
         ? (preferredWalletAddress ?? '').trim()
         : _currentSessionWalletAddress();
@@ -2828,7 +2855,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
           final storedWallet = AppConfig.web3Enabled
               ? (_currentSessionWalletAddress().isNotEmpty
                   ? _currentSessionWalletAddress()
-                  : StoredWalletAddress.read(prefs) ?? '')
+                  : StoredWalletAddress.read(prefs,
+                          const <String>['wallet_address', 'walletAddress']) ??
+                      '')
               : '';
           if (storedWallet.isNotEmpty) {
             try {
@@ -3136,9 +3165,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
             Provider.of<ProfileProvider>(context, listen: false).heldProfile;
         content = _AccountStep(
           title: l10n.onboardingFlowAccountTitle,
-          body: AppConfig.web3Enabled
-              ? l10n.onboardingFlowAccountBody
-              : l10n.onboardingFlowAccountStoreBody,
+          body: _accountBody(l10n),
           verifyHint: l10n.onboardingFlowAccountVerifyHint,
           profileDisplayName: (_localProfileDraft['displayName'] ??
                   currentProfile?.displayName ??
@@ -3616,9 +3643,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
                                 discoverBody:
                                     l10n.onboardingWelcomeDiscoverBody,
                                 createTitle: l10n.commonCreateAccount,
-                                createBody: AppConfig.web3Enabled
-                                    ? l10n.onboardingFlowAccountBody
-                                    : l10n.onboardingFlowAccountStoreBody,
+                                createBody: _accountBody(l10n),
                                 onSelectGuest: _selectGuestBranch,
                                 onSelectAccount: _selectAccountBranch,
                                 onSignIn: () {
@@ -3660,9 +3685,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
                                 discoverBody:
                                     l10n.onboardingWelcomeDiscoverBody,
                                 createTitle: l10n.commonCreateAccount,
-                                createBody: AppConfig.web3Enabled
-                                    ? l10n.onboardingFlowAccountBody
-                                    : l10n.onboardingFlowAccountStoreBody,
+                                createBody: _accountBody(l10n),
                                 onSelectGuest: _selectGuestBranch,
                                 onSelectAccount: _selectAccountBranch,
                                 onSignIn: () {
@@ -3698,9 +3721,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
                                 discoverBody:
                                     l10n.onboardingWelcomeDiscoverBody,
                                 createTitle: l10n.commonCreateAccount,
-                                createBody: AppConfig.web3Enabled
-                                    ? l10n.onboardingFlowAccountBody
-                                    : l10n.onboardingFlowAccountStoreBody,
+                                createBody: _accountBody(l10n),
                                 onSelectGuest: _selectGuestBranch,
                                 onSelectAccount: _selectAccountBranch,
                                 onSignIn: () {
@@ -4774,7 +4795,9 @@ class _FinishVerificationSignInPanelState
       if (!mounted) return;
       if (_isEmailPasswordNotConfigured(error)) {
         setState(() {
-          _inlineError = l10n.authWalletOnlyAccountSignInHint;
+          _inlineError = AppConfig.allowsDestination(AppDestination.wallet)
+              ? l10n.authWalletOnlyAccountSignInHint
+              : l10n.authEmailSignInFailed;
         });
         return;
       }

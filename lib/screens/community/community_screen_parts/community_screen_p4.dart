@@ -308,8 +308,9 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
 
   Future<CommunityGroupSummary?> _showGroupPicker() async {
     final hub = Provider.of<CommunityHubProvider>(context, listen: false);
+    final fence = CommunitySessionFence(hub);
     await _ensureGroupsLoaded();
-    if (!mounted) return null;
+    if (!mounted || !fence.isCurrent) return null;
     final joined = hub.groups.where((g) => g.isMember || g.isOwner).toList();
     if (joined.isEmpty) {
       if (!mounted) return null;
@@ -347,9 +348,10 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
 
   Future<void> _captureDraftLocation(StateSetter setModalState) async {
     final hub = Provider.of<CommunityHubProvider>(context, listen: false);
+    final fence = CommunitySessionFence(hub);
     final l10n = AppLocalizations.of(context)!;
     final locationData = await _obtainCurrentLocation();
-    if (locationData == null) return;
+    if (locationData == null || !fence.isCurrent) return;
     final lat = locationData.latitude;
     final lng = locationData.longitude;
     final label = (lat != null && lng != null)
@@ -370,6 +372,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
     String? initialLabel,
   }) async {
     final hub = Provider.of<CommunityHubProvider>(context, listen: false);
+    final fence = CommunitySessionFence(hub);
     final controller = TextEditingController(text: initialLabel ?? '');
     final l10n = AppLocalizations.of(context)!;
     final result = await showKubusDialog<String>(
@@ -393,7 +396,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
         ],
       ),
     );
-    if (result == null || result.isEmpty) return;
+    if (result == null || result.isEmpty || !fence.isCurrent) return;
     hub.setDraftLocation(location, label: result);
   }
 
@@ -404,10 +407,13 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
     BuildContext ctx,
     CommunityHubProvider hub,
   ) async {
+    final fence = CommunitySessionFence(hub);
     try {
       final walletProvider = ctx.read<WalletProvider?>();
       final prefs = await SharedPreferences.getInstance();
-      final walletAddress = StoredWalletAddress.read(prefs);
+      if (!mounted || !fence.isCurrent) return false;
+      final walletAddress = StoredWalletAddress.read(
+          prefs, const <String>['wallet', 'wallet_address', 'walletAddress']);
       if (walletAddress == null || walletAddress.isEmpty) {
         if (!mounted) return false;
         final l10n = AppLocalizations.of(context)!;
@@ -420,7 +426,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
           onAuthJourneyStarted: () =>
               hub.rememberComposeIntentForAuth(CommunityComposeIntent.post),
         );
-        if (!canPost || !mounted) return false;
+        if (!canPost || !mounted || !fence.isCurrent) return false;
         if (!context.read<ProfileProvider>().isSignedIn) {
           _showSnack(l10n.communityPostingNeedsWalletToast);
           return false;
@@ -429,6 +435,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
       }
       final api = BackendApiService();
       await api.restoreExistingSession(allowRefresh: false);
+      if (!fence.isCurrent) return false;
       final currentAuthWallet =
           (api.getCurrentAuthWalletAddress() ?? '').trim();
       final hasMatchingSession = (api.getAuthToken() ?? '').trim().isNotEmpty &&
@@ -440,10 +447,17 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
               walletProvider.currentWalletAddress,
               walletAddress,
             );
-        if (!signerReady ||
-            !await walletProvider.ensureBackendSessionForActiveSigner(
-              walletAddress: walletAddress,
-            )) {
+        if (!signerReady) {
+          throw StateError(
+            'A ready signer is required to authenticate posting.',
+          );
+        }
+        final sessionReady =
+            await walletProvider.ensureBackendSessionForActiveSigner(
+          walletAddress: walletAddress,
+        );
+        if (!fence.isCurrent) return false;
+        if (!sessionReady) {
           throw StateError(
             'A ready signer is required to authenticate posting.',
           );
@@ -451,6 +465,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
       }
       return true;
     } catch (e) {
+      if (!fence.isCurrent) return false;
       if (kDebugMode) {
         debugPrint('CommunityScreen: wallet auth failed: $e');
       }
@@ -535,6 +550,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
     required CommunityHubProvider hub,
   }) async {
     if (_composerSubmitting) return;
+    final fence = CommunitySessionFence(hub);
     _composerSubmitting = true;
     try {
       await _runComposerSubmit(
@@ -543,7 +559,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
         hub: hub,
       );
     } finally {
-      _composerSubmitting = false;
+      if (fence.isCurrent) _composerSubmitting = false;
     }
   }
 
@@ -552,6 +568,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
     required StateSetter setModalState,
     required CommunityHubProvider hub,
   }) async {
+    final fence = CommunitySessionFence(hub);
     final messenger = ScaffoldMessenger.of(sheetContext);
     final navigator = Navigator.of(sheetContext);
     final l10n = AppLocalizations.of(sheetContext)!;
@@ -578,7 +595,9 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
       return;
     }
 
-    if (!await _ensurePostingIdentity(sheetContext, hub)) return;
+    if (!await _ensurePostingIdentity(sheetContext, hub) || !fence.isCurrent) {
+      return;
+    }
     if (appModeProvider?.isIpfsFallbackMode ?? false) {
       messenger.showKubusSnackBar(
         SnackBar(
@@ -601,7 +620,11 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
 
       final api = BackendApiService();
       final createdPost = await _composerMedia.publish<CommunityPost>(
-        upload: (item) => uploadCommunityComposerMediaItem(api, item),
+        upload: (item, isCurrentSession) => uploadCommunityComposerMediaItem(
+          api,
+          item,
+          isCurrentSession: isCurrentSession,
+        ),
         submit: (mediaUrls) => _submitCommunityPost(
           hub: hub,
           content: content.isEmpty
@@ -615,6 +638,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
         ),
       );
 
+      if (!fence.isCurrent) throw const CommunitySessionChanged();
       setModalState(() => _isPostingNew = false);
       loadingCleared = true;
       if (!mounted) return;
@@ -631,11 +655,15 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
           ),
         ),
       );
+    } on CommunityPublishCancelled {
+      return;
+    } on CommunitySessionChanged {
+      return;
     } catch (e) {
       if (kDebugMode) {
         debugPrint('CommunityScreen: create post failed: $e');
       }
-      if (!mounted) return;
+      if (!mounted || !fence.isCurrent) return;
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(
@@ -650,7 +678,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
         ),
       );
     } finally {
-      if (!loadingCleared) {
+      if (!loadingCleared && fence.isCurrent) {
         setModalState(() => _isPostingNew = false);
       }
     }
@@ -734,10 +762,13 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
     hub.resetDraft();
     if (!mounted) return;
     subjectProvider.primeFromPosts([resolvedPost]);
+    final restartFirstLoad = !isGroupPost && _timeline.loading;
     _applyState(() {
       _newPostController.clear();
       _composerMedia.clear();
-      if (!isGroupPost) {
+      if (restartFirstLoad) {
+        _timeline.reset();
+      } else if (!isGroupPost) {
         if (resolvedPost.id.isNotEmpty) {
           _recentlyCreatedPostIds.add(resolvedPost.id);
         }
@@ -750,6 +781,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
         }
       }
     });
+    if (restartFirstLoad) unawaited(_loadCommunityData());
   }
 
   // Interaction methods
@@ -765,6 +797,9 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
     final wasLiked = post.isLiked;
     final l10n = AppLocalizations.of(context)!;
     final pending = readPendingActionsOrNull(context);
+    final interactions =
+        Provider.of<CommunityInteractionsProvider>(context, listen: false);
+    final fence = CommunitySessionFence(interactions);
     final authenticated = await const ContextualAuthGate().ensureAuthenticated(
       context,
       actionLabel: l10n.commonLikes.toLowerCase(),
@@ -779,13 +814,13 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
       onAuthJourneyStarted: () =>
           pending?.rememberFocusReturn('like:${post.id}'),
     );
-    if (!authenticated || !mounted) return;
-
+    if (!authenticated || !mounted || !fence.isCurrent) return;
     try {
-      await Provider.of<CommunityInteractionsProvider>(context, listen: false)
-          .togglePostLike(post);
+      final confirmedLike = await interactions.togglePostLike(post);
 
-      if (!mounted) return;
+      if (!mounted || !fence.isCurrent || (!wasLiked && !confirmedLike)) {
+        return;
+      }
       // Rebuild UI to reflect the updated post state
       _applyState(() {});
 
@@ -799,6 +834,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
         ),
       );
     } catch (e) {
+      if (!fence.isCurrent) return;
       if (kDebugMode) {
         debugPrint('CommunityScreen: togglePostLike failed: $e');
       }
@@ -813,16 +849,6 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
         ),
       );
     }
-  }
-
-  /// Reads the viewer's own likes for [posts] (the feed is read anonymously)
-  /// and repaints when they land; the lists are not reloaded.
-  void _refreshViewerStates(List<CommunityPost> posts) {
-    final interactions =
-        Provider.of<CommunityInteractionsProvider>(context, listen: false);
-    unawaited(interactions.refreshPostStates(posts, force: true).then((_) {
-      if (mounted) _applyState(() {});
-    }));
   }
 
   /// Every copy of the post in the feed's lists, once each.
@@ -873,10 +899,11 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
     if (!mounted) return;
     final interactions =
         Provider.of<CommunityInteractionsProvider>(context, listen: false);
+    final fence = CommunitySessionFence(interactions);
     final copies = _feedCopiesOf(postId).toList(growable: false);
     if (copies.isEmpty) return;
     unawaited(interactions.refreshPostStates(copies, force: true).then((_) {
-      if (mounted) _applyState(() {});
+      if (mounted && fence.isCurrent) _applyState(() {});
     }));
   }
 
@@ -897,7 +924,8 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
       title: title,
       loader: loader,
       formatTimeAgo: _getTimeAgo,
-      errorMessage: 'Failed to load likes',
+      errorMessage:
+          AppLocalizations.of(context)!.postDetailLoadLikesFailedMessage,
       unnamedUserLabel: 'Unnamed User',
       showDetailedError: true,
       allowFabricatedFallback: true,
@@ -909,6 +937,9 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
 
     final post = _communityPosts[index];
     final l10n = AppLocalizations.of(context)!;
+    final fence = CommunitySessionFence(
+      context.read<CommunityHubProvider>(),
+    );
     final authenticated = await const ContextualAuthGate().ensureAuthenticated(
       context,
       actionLabel: l10n.commonSave.toLowerCase(),
@@ -918,14 +949,12 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
       targetId: post.id,
       sourceScreen: 'community_feed',
     );
-    if (!authenticated || !mounted) return;
+    if (!authenticated || !mounted || !fence.isCurrent) return;
     try {
       await CommunityPostSaveController.toggle(context, post);
-      if (!mounted) return;
+      if (!mounted || !fence.isCurrent) return;
 
-      _applyState(() {
-        _bookmarkedPosts[index] = post.isBookmarked;
-      });
+      _applyState(() {});
 
       ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(
@@ -938,6 +967,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
         ),
       );
     } catch (error) {
+      if (!fence.isCurrent) return;
       if (kDebugMode) {
         debugPrint('CommunityScreen: bookmark toggle failed: $error');
       }

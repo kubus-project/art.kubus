@@ -74,6 +74,15 @@ class KubusMapMarkerOverlayLayer extends StatelessWidget {
 
     final Widget overlaySwitcher = AnimatedSwitcher(
       duration: transitionDuration,
+      // Both records share the live projection. Only the active card may
+      // follow it. Keep the final outgoing transition for an actual close.
+      layoutBuilder: (current, outgoing) => Stack(
+        fit: StackFit.expand,
+        children: [
+          if (!isVisible && outgoing.isNotEmpty) outgoing.last,
+          if (current != null) current,
+        ],
+      ),
       switchInCurve: transitionCurve,
       switchOutCurve: Curves.easeInCubic,
       transitionBuilder: (child, animation) {

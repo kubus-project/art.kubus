@@ -1742,7 +1742,9 @@ class ChatProvider extends ChangeNotifier {
   /// Wallet persisted by the auth/profile flow. `user_id` is an account key
   /// and may not be a wallet, so it must never be used as a socket room id.
   static String storedWalletFromPrefs(SharedPreferences prefs) =>
-      StoredWalletAddress.read(prefs) ?? '';
+      StoredWalletAddress.read(
+          prefs, const <String>['wallet_address', 'wallet']) ??
+      '';
 
   Map<String, dynamic>? _normalizeIncomingMessagePayload(
     Map<String, dynamic> data,

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:art_kubus/models/pending_action_intent.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/pending_action_provider.dart';
@@ -30,6 +32,22 @@ class RecordingExecutor implements PendingActionExecutor {
     calls += 1;
     executed.add(intent);
     return PendingActionExecutionResult(outcome);
+  }
+}
+
+class _GatedExecutor implements PendingActionExecutor {
+  final Completer<void> started = Completer<void>();
+  final Completer<PendingActionExecutionResult> result =
+      Completer<PendingActionExecutionResult>();
+
+  @override
+  Future<PendingActionExecutionResult> execute({
+    required PendingActionIntent intent,
+    required ArtworkProvider artworkProvider,
+    required SavedItemsProvider savedItemsProvider,
+  }) {
+    started.complete();
+    return result.future;
   }
 }
 
@@ -98,6 +116,40 @@ void main() {
     expect(provider.pending, isNull);
     expect(provider.isAwaitingConfirmation, isFalse);
     expect(await const PendingActionService().read(), isNull);
+  });
+
+  test('disposing during confirmation cancels before completion is recorded',
+      () async {
+    final gatedExecutor = _GatedExecutor();
+    final subject = PendingActionProvider(executor: gatedExecutor);
+    var disposed = false;
+    addTearDown(() {
+      if (!disposed) subject.dispose();
+    });
+    await subject.capture(_saveArtwork());
+    final intent = await subject.restore();
+    expect(intent, isNotNull);
+    var notifications = 0;
+    subject.addListener(() => notifications++);
+
+    final pending = subject.confirm(
+      artworkProvider: artworkProvider,
+      savedItemsProvider: savedItemsProvider,
+    );
+    await gatedExecutor.started.future;
+    subject.dispose();
+    disposed = true;
+    final notificationsAtDispose = notifications;
+    gatedExecutor.result.complete(
+      const PendingActionExecutionResult(PendingActionOutcome.completed),
+    );
+
+    final result = await pending;
+    expect(result.outcome, PendingActionOutcome.cancelled);
+    expect(notifications, notificationsAtDispose);
+    expect(await const PendingActionService().isCompleted(intent!), isFalse);
+    expect(subject.settledRevision, 0);
+    expect(subject.lastSettled, isNull);
   });
 
   test('a second confirmation does not run the action again', () async {

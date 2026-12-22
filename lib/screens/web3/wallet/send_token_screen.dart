@@ -17,6 +17,7 @@ import '../../../config/api_keys.dart';
 import '../../../models/qr_scan_result.dart';
 import '../../../models/wallet.dart';
 import '../../../services/solana_wallet_service.dart';
+import '../../../services/external_wallet_signer_service.dart';
 import '../../../utils/wallet_action_guard.dart';
 import 'qr_scanner_screen.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
@@ -1061,6 +1062,10 @@ class _SendTokenScreenState extends State<SendTokenScreen>
           debugPrint('SendTokenScreen: rpc logs: ${error.logs.join(' | ')}');
         }
       }
+    }
+
+    if (error is ExternalWalletNetworkMismatchException) {
+      return l10n.sendTokenSendFailedToast;
     }
 
     final rawMessage =

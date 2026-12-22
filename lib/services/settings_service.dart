@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../config/api_keys.dart';
 import '../config/config.dart';
 import '../providers/notification_provider.dart';
 import '../providers/profile_provider.dart';
@@ -17,21 +18,58 @@ import 'telemetry/telemetry_service.dart';
 
 /// Centralized storage and side-effect helpers for settings.
 class SettingsService {
-  static const Set<String> _criticalWalletKeys = {
-    'has_wallet',
-    'wallet_address',
-    'wallet',
-    'walletAddress',
-    'private_key',
-    'mnemonic',
-    'cached_mnemonic',
-    'cached_mnemonic_ts',
+  static const int defaultAutoLockSeconds = 300;
+
+  /// Stored labels and durations shared by Settings UI and legacy migration.
+  static const Map<String, int> autoLockSecondsByLabel = <String, int>{
+    'Immediately': -1,
+    '10 seconds': 10,
+    '30 seconds': 30,
+    '1 minute': 60,
+    '5 minutes': 300,
+    '15 minutes': 900,
+    '30 minutes': 1800,
+    '1 hour': 3600,
+    '3 hours': 10800,
+    '6 hours': 21600,
+    '12 hours': 43200,
+    '1 day': 86400,
+    'Never': 0,
   };
 
+  static int? tryAutoLockSecondsForLabel(String label) {
+    final normalized = label.trim().toLowerCase();
+    for (final entry in autoLockSecondsByLabel.entries) {
+      if (entry.key.toLowerCase() == normalized) {
+        return entry.value;
+      }
+    }
+    return null;
+  }
+
+  static int? autoLockSecondsForLabel(String label) {
+    final seconds = tryAutoLockSecondsForLabel(label);
+    assert(seconds != null, 'Unknown auto-lock label: $label');
+    return seconds;
+  }
+
+  static const List<String> _retiredPreferenceKeys = [
+    'accountType',
+    'twoFactorAuth',
+    'sessionTimeout',
+    'loginNotifications',
+    'dataRetention',
+  ];
+
   /// Load settings from SharedPreferences with safe defaults.
-  static Future<SettingsState> loadSettings({String? fallbackNetwork}) async {
+  static Future<SettingsState> loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
-    return SettingsState.fromPrefs(prefs, fallbackNetwork: fallbackNetwork);
+    for (final key in _retiredPreferenceKeys) {
+      await prefs.remove(key);
+    }
+    await prefs.remove(ApiKeys.retiredSolanaNetworkPreferenceKey);
+    await prefs.setString('networkSelection', ApiKeys.defaultSolanaNetwork);
+    return SettingsState.fromPrefs(prefs);
   }
 
   /// Persist the provided settings snapshot.
@@ -39,43 +77,142 @@ class SettingsService {
     final prefs = await SharedPreferences.getInstance();
 
     await prefs.setBool('pushNotifications', state.pushNotifications);
-    await prefs.setBool('emailNotifications', state.emailNotifications);
     await prefs.setBool('marketingEmails', state.marketingEmails);
-    await prefs.setBool('loginNotifications', state.loginNotifications);
-
-    await prefs.setBool('dataCollection', state.dataCollection);
-    await prefs.setBool('personalizedAds', state.personalizedAds);
-    await prefs.setBool('locationTracking', state.locationTracking);
-    await prefs.setString('dataRetention', state.dataRetention);
-
-    await prefs.setBool('twoFactorAuth', state.twoFactorAuth);
-    await prefs.setBool('sessionTimeout', state.sessionTimeout);
-    await prefs.setString('autoLockTime', state.autoLockTime);
-    await prefs.setInt('autoLockSeconds', state.autoLockSeconds);
-    await prefs.setBool('loginNotifications', state.loginNotifications);
+    if (tryAutoLockSecondsForLabel(state.autoLockTime) != null) {
+      await prefs.setString('autoLockTime', state.autoLockTime);
+      await prefs.setInt('autoLockSeconds', state.autoLockSeconds);
+    }
     await prefs.setBool('requirePin', state.requirePin);
     await prefs.setBool('biometricAuth', state.biometricAuth);
     await prefs.setBool('biometricsDeclined', state.biometricsDeclined);
     await prefs.setBool('useBiometricsOnUnlock', state.useBiometricsOnUnlock);
-    await prefs.setBool('privacyMode', state.privacyMode);
 
     await prefs.setBool(
-        'skipOnboardingForReturningUsers', state.skipOnboarding);
+      'skipOnboardingForReturningUsers',
+      state.skipOnboarding,
+    );
 
     if (AppConfig.web3Enabled) {
-      await prefs.setString('networkSelection', state.networkSelection);
-    }
-    if (AppConfig.web3Enabled) {
+      await prefs.setString('networkSelection', ApiKeys.defaultSolanaNetwork);
+      await prefs.remove(ApiKeys.retiredSolanaNetworkPreferenceKey);
       await prefs.setBool('autoBackup', state.autoBackup);
     }
+  }
 
-    await prefs.setString('profileVisibility', state.profileVisibility);
-    await prefs.setBool('showAchievements', state.showAchievements);
-    await prefs.setBool('showFriends', state.showFriends);
-    await prefs.setBool('allowMessages', state.allowMessages);
+  static Future<bool> setSkipOnboarding(bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    return _storeOrTakeBack(
+        prefs, () => prefs.setBool('skipOnboardingForReturningUsers', enabled));
+  }
 
-    await prefs.setString('accountType', state.accountType);
-    await prefs.setBool('publicProfile', state.publicProfile);
+  static Future<void> setPushNotificationsEnabled(bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    // The alert gate reads this value, so it has to be the stored one.
+    final stored = await _storeOrTakeBack(
+      prefs,
+      () => prefs.setBool('pushNotifications', enabled),
+    );
+    if (!stored) {
+      throw StateError('Could not store the device notification preference.');
+    }
+  }
+
+  /// SharedPreferences changes its cache before the write: after a write that
+  /// was not stored, this takes back the values that really are.
+  static Future<bool> _storeOrTakeBack(
+    SharedPreferences prefs,
+    Future<bool> Function() write,
+  ) async {
+    var stored = false;
+    try {
+      stored = await write();
+    } finally {
+      if (!stored) {
+        try {
+          await prefs.reload();
+        } catch (_) {}
+      }
+    }
+    return stored;
+  }
+
+  static const String _legacyChoiceResolvedAccountsKey =
+      'profileVisibilityResolvedAccounts';
+
+  /// The earlier "private" or "friends" choice was stored for the device and
+  /// names no account, so one account's answer never speaks for another.
+  /// Returns the accounts it is settled for, or null when there is no such
+  /// choice on this device.
+  static Future<Set<String>?> legacyPrivateProfileResolvedAccounts() async {
+    final prefs = await SharedPreferences.getInstance();
+    final visibility =
+        prefs.getString('profileVisibility')?.trim().toLowerCase();
+    if (visibility != 'private' && visibility != 'friends') return null;
+    return <String>{
+      ...?prefs.getStringList(_legacyChoiceResolvedAccountsKey),
+    };
+  }
+
+  /// Privacy actions belong to the signed-in account, including across token
+  /// refreshes that keep the same account key. Another account's sign-in ends
+  /// them when it starts, not when its credential has been stored.
+  static bool isCurrentAccountProfileSession(
+    ProfileProvider profileProvider, {
+    required String accountKey,
+  }) {
+    final backend = BackendApiService();
+    return profileProvider.isSignedIn &&
+        backend.hasAuthSession &&
+        backend.authAccountKey == accountKey &&
+        backend.isSessionOfAccount(accountKey);
+  }
+
+  static Future<bool> hasLegacyPrivateProfileChoiceForSession(
+    ProfileProvider profileProvider, {
+    required String accountKey,
+  }) async {
+    bool isCurrent() => isCurrentAccountProfileSession(
+          profileProvider,
+          accountKey: accountKey,
+        );
+    if (!isCurrent()) return false;
+    try {
+      final resolved = await legacyPrivateProfileResolvedAccounts();
+      return isCurrent() && resolved != null && !resolved.contains(accountKey);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Settles the device choice for this account only, and only while the
+  /// account still has the expected server-confirmed privacy state.
+  static Future<bool> resolveLegacyPrivateProfileChoiceForSession(
+    ProfileProvider profileProvider, {
+    required String accountKey,
+    required bool expectedPrivate,
+  }) async {
+    bool isCurrent() =>
+        isCurrentAccountProfileSession(
+          profileProvider,
+          accountKey: accountKey,
+        ) &&
+        profileProvider.confirmedPrivateProfile == expectedPrivate;
+    if (!isCurrent()) return false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final resolved = await legacyPrivateProfileResolvedAccounts();
+      if (!isCurrent()) return false;
+      if (resolved == null || resolved.contains(accountKey)) return true;
+      return await _storeOrTakeBack(
+        prefs,
+        () => prefs.setStringList(
+          _legacyChoiceResolvedAccountsKey,
+          <String>[...resolved, accountKey],
+        ),
+      );
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Load-modify-save of the stored settings for a single change. Returns the
@@ -84,8 +221,71 @@ class SettingsService {
     SettingsState Function(SettingsState current) change,
   ) async {
     final current = await loadSettings();
-    await saveSettings(change(current));
-    return loadSettings();
+    final next = change(current);
+    final prefs = await SharedPreferences.getInstance();
+    // Never replay an unrelated preference from an earlier snapshot. The
+    // duration is authoritative. Only update its label after it was stored.
+    try {
+      if (next.autoLockTime != current.autoLockTime ||
+          next.autoLockSeconds != current.autoLockSeconds) {
+        final previousSeconds = prefs.getInt('autoLockSeconds');
+        if (tryAutoLockSecondsForLabel(next.autoLockTime) !=
+                next.autoLockSeconds ||
+            !await _storeOrTakeBack(prefs,
+                () => prefs.setInt('autoLockSeconds', next.autoLockSeconds))) {
+          return SettingsState.fromPrefs(prefs);
+        }
+        var labelStored = false;
+        try {
+          labelStored = await _storeOrTakeBack(
+              prefs, () => prefs.setString('autoLockTime', next.autoLockTime));
+        } finally {
+          if (!labelStored &&
+              prefs.getInt('autoLockSeconds') == next.autoLockSeconds) {
+            await _storeOrTakeBack(
+                prefs,
+                () => previousSeconds == null
+                    ? prefs.remove('autoLockSeconds')
+                    : prefs.setInt('autoLockSeconds', previousSeconds));
+          }
+        }
+        if (!labelStored) return SettingsState.fromPrefs(prefs);
+      }
+      for (final (key, before, after) in [
+        ('requirePin', current.requirePin, next.requirePin),
+        (
+          'biometricsDeclined',
+          current.biometricsDeclined,
+          next.biometricsDeclined
+        ),
+        (
+          'useBiometricsOnUnlock',
+          current.useBiometricsOnUnlock,
+          next.useBiometricsOnUnlock
+        ),
+        ('biometricAuth', current.biometricAuth, next.biometricAuth),
+        (
+          'pushNotifications',
+          current.pushNotifications,
+          next.pushNotifications
+        ),
+        ('marketingEmails', current.marketingEmails, next.marketingEmails),
+        (
+          'skipOnboardingForReturningUsers',
+          current.skipOnboarding,
+          next.skipOnboarding
+        ),
+        ('autoBackup', current.autoBackup, next.autoBackup),
+      ]) {
+        if (before != after &&
+            !await _storeOrTakeBack(prefs, () => prefs.setBool(key, after))) {
+          break;
+        }
+      }
+    } catch (_) {
+      // _storeOrTakeBack has already restored the preferences cache.
+    }
+    return SettingsState.fromPrefs(prefs);
   }
 
   /// Keeps the stored security fields in [state] instead of the values a
@@ -113,41 +313,6 @@ class SettingsService {
     if (seconds < 0) return -1;
     if (seconds == 0) return 1 << 40; // never locks automatically
     return seconds;
-  }
-
-  static Future<void> saveProfileVisibility(String visibility) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('profileVisibility', visibility);
-  }
-
-  /// Clear non-critical caches while preserving wallet credentials.
-  static Future<void> clearNonCriticalCaches(
-      {Set<String> preserveKeys = const {}}) async {
-    final prefs = await SharedPreferences.getInstance();
-    final keep = {..._criticalWalletKeys, ...preserveKeys};
-    for (final key in prefs.getKeys()) {
-      if (!keep.contains(key) &&
-          (AppConfig.web3Enabled || !_isStorePreservedWalletPreference(key))) {
-        await prefs.remove(key);
-      }
-    }
-  }
-
-  /// Reset stored permission/service flags (location, camera, notifications, etc.).
-  static Future<void> resetPermissionFlags() async {
-    final prefs = await SharedPreferences.getInstance();
-    for (final key in prefs.getKeys()) {
-      final normalized = key.toLowerCase();
-      if (_criticalWalletKeys.contains(key)) continue;
-      if (normalized.contains('permission') ||
-          normalized.contains('service') ||
-          normalized.contains('location') ||
-          normalized.contains('camera') ||
-          normalized.contains('_requested') ||
-          normalized.contains('gps')) {
-        await prefs.remove(key);
-      }
-    }
   }
 
   /// Clear all local session/auth data and disconnect wallet.
@@ -235,7 +400,13 @@ class SettingsService {
 
     // Telemetry must stop attributing events to the account that just left.
     TelemetryService().setActorUserId(null);
-    await TelemetryService().rotateSession();
+    try {
+      await TelemetryService()
+          .rotateSession()
+          .timeout(const Duration(seconds: 2));
+    } catch (_) {
+      debugPrint('SettingsService.logout: telemetry rotation is pending');
+    }
 
     // Keep onboarding state intact on logout so returning users are not
     // forced through onboarding again unless they explicitly reset it.
@@ -243,13 +414,13 @@ class SettingsService {
   }
 
   /// Clear as much local state as possible while preserving secure wallet storage.
-  static Future<void> resetApp({
+  static Future<bool> resetApp({
     required WalletProvider walletProvider,
     required BackendApiService backendApi,
     NotificationProvider? notificationProvider,
     ProfileProvider? profileProvider,
   }) async {
-    await logout(
+    final browserSessionRevoked = await logout(
       walletProvider: walletProvider,
       backendApi: backendApi,
       notificationProvider: notificationProvider,
@@ -258,6 +429,7 @@ class SettingsService {
     await _clearPreferencesKeepingPendingPurge(walletProvider: walletProvider);
     final prefs = await SharedPreferences.getInstance();
     await OnboardingStateService.reset(prefs: prefs);
+    return browserSessionRevoked;
   }
 
   /// Clears all preferences, but keeps a pending recovery-phrase purge alive
@@ -323,127 +495,61 @@ class SettingsService {
 
 class SettingsState {
   final bool pushNotifications;
-  final bool emailNotifications;
   final bool marketingEmails;
-  final bool loginNotifications;
 
-  final bool dataCollection;
-  final bool personalizedAds;
-  final bool locationTracking;
-  final String dataRetention;
-
-  final bool twoFactorAuth;
-  final bool sessionTimeout;
   final String autoLockTime;
   final int autoLockSeconds;
   final bool requirePin;
   final bool biometricAuth;
   final bool biometricsDeclined;
   final bool useBiometricsOnUnlock;
-  final bool privacyMode;
 
   final bool skipOnboarding;
 
-  final String networkSelection;
   final bool autoBackup;
-
-  final String profileVisibility;
-  final bool showAchievements;
-  final bool showFriends;
-  final bool allowMessages;
-
-  final String accountType;
-  final bool publicProfile;
 
   const SettingsState({
     required this.pushNotifications,
-    required this.emailNotifications,
     required this.marketingEmails,
-    required this.loginNotifications,
-    required this.dataCollection,
-    required this.personalizedAds,
-    required this.locationTracking,
-    required this.dataRetention,
-    required this.twoFactorAuth,
-    required this.sessionTimeout,
     required this.autoLockTime,
     required this.autoLockSeconds,
     required this.requirePin,
     required this.biometricAuth,
     required this.biometricsDeclined,
     required this.useBiometricsOnUnlock,
-    required this.privacyMode,
     required this.skipOnboarding,
-    required this.networkSelection,
     required this.autoBackup,
-    required this.profileVisibility,
-    required this.showAchievements,
-    required this.showFriends,
-    required this.allowMessages,
-    required this.accountType,
-    required this.publicProfile,
   });
 
-  factory SettingsState.defaults({String? fallbackNetwork}) {
+  factory SettingsState.defaults() {
     return SettingsState(
       pushNotifications: true,
-      emailNotifications: true,
       marketingEmails: false,
-      loginNotifications: true,
-      dataCollection: true,
-      personalizedAds: true,
-      locationTracking: true,
-      dataRetention: '1 Year',
-      twoFactorAuth: false,
-      sessionTimeout: true,
       autoLockTime: '5 minutes',
-      autoLockSeconds: _autoLockSecondsForLabel('5 minutes'),
+      autoLockSeconds: SettingsService.autoLockSecondsByLabel['5 minutes']!,
       requirePin: false,
       biometricAuth: false,
       biometricsDeclined: false,
       useBiometricsOnUnlock: true,
-      privacyMode: false,
       skipOnboarding: AppConfig.skipOnboardingForReturningUsers,
-      networkSelection:
-          AppConfig.web3Enabled ? fallbackNetwork ?? 'Mainnet' : '',
-      autoBackup: true,
-      profileVisibility: 'Public',
-      showAchievements: true,
-      showFriends: true,
-      allowMessages: true,
-      accountType: 'Standard',
-      publicProfile: true,
+      autoBackup: AppConfig.web3Enabled,
     );
   }
 
-  factory SettingsState.fromPrefs(SharedPreferences prefs,
-      {String? fallbackNetwork}) {
-    final defaults = SettingsState.defaults(fallbackNetwork: fallbackNetwork);
+  factory SettingsState.fromPrefs(SharedPreferences prefs) {
+    final defaults = SettingsState.defaults();
 
     final storedAutoLockLabel =
         prefs.getString('autoLockTime') ?? defaults.autoLockTime;
     final storedAutoLockSeconds = prefs.getInt('autoLockSeconds') ??
-        _autoLockSecondsForLabel(storedAutoLockLabel);
+        SettingsService.tryAutoLockSecondsForLabel(storedAutoLockLabel) ??
+        SettingsService.defaultAutoLockSeconds;
 
     return SettingsState(
       pushNotifications:
           prefs.getBool('pushNotifications') ?? defaults.pushNotifications,
-      emailNotifications:
-          prefs.getBool('emailNotifications') ?? defaults.emailNotifications,
       marketingEmails:
           prefs.getBool('marketingEmails') ?? defaults.marketingEmails,
-      loginNotifications:
-          prefs.getBool('loginNotifications') ?? defaults.loginNotifications,
-      dataCollection:
-          prefs.getBool('dataCollection') ?? defaults.dataCollection,
-      personalizedAds:
-          prefs.getBool('personalizedAds') ?? defaults.personalizedAds,
-      locationTracking:
-          prefs.getBool('locationTracking') ?? defaults.locationTracking,
-      dataRetention: prefs.getString('dataRetention') ?? defaults.dataRetention,
-      twoFactorAuth: prefs.getBool('twoFactorAuth') ?? defaults.twoFactorAuth,
-      sessionTimeout:
-          prefs.getBool('sessionTimeout') ?? defaults.sessionTimeout,
       autoLockTime: storedAutoLockLabel,
       autoLockSeconds: storedAutoLockSeconds,
       requirePin: prefs.getBool('requirePin') ?? defaults.requirePin,
@@ -452,67 +558,29 @@ class SettingsState {
           prefs.getBool('biometricsDeclined') ?? defaults.biometricsDeclined,
       useBiometricsOnUnlock: prefs.getBool('useBiometricsOnUnlock') ??
           defaults.useBiometricsOnUnlock,
-      privacyMode: prefs.getBool('privacyMode') ?? defaults.privacyMode,
       skipOnboarding: prefs.getBool('skipOnboardingForReturningUsers') ??
           defaults.skipOnboarding,
-      networkSelection: AppConfig.web3Enabled
-          ? prefs.getString('networkSelection') ??
-              prefs.getString('selected_network') ??
-              defaults.networkSelection
-          : '',
       autoBackup: AppConfig.web3Enabled
           ? prefs.getBool('autoBackup') ?? defaults.autoBackup
           : false,
-      profileVisibility:
-          prefs.getString('profileVisibility') ?? defaults.profileVisibility,
-      showAchievements:
-          prefs.getBool('showAchievements') ?? defaults.showAchievements,
-      showFriends: prefs.getBool('showFriends') ?? defaults.showFriends,
-      allowMessages: prefs.getBool('allowMessages') ?? defaults.allowMessages,
-      accountType: prefs.getString('accountType') ?? defaults.accountType,
-      publicProfile: prefs.getBool('publicProfile') ?? defaults.publicProfile,
     );
   }
 
   SettingsState copyWith({
     bool? pushNotifications,
-    bool? emailNotifications,
     bool? marketingEmails,
-    bool? loginNotifications,
-    bool? dataCollection,
-    bool? personalizedAds,
-    bool? locationTracking,
-    String? dataRetention,
-    bool? twoFactorAuth,
-    bool? sessionTimeout,
     String? autoLockTime,
     int? autoLockSeconds,
     bool? requirePin,
     bool? biometricAuth,
     bool? biometricsDeclined,
     bool? useBiometricsOnUnlock,
-    bool? privacyMode,
     bool? skipOnboarding,
-    String? networkSelection,
     bool? autoBackup,
-    String? profileVisibility,
-    bool? showAchievements,
-    bool? showFriends,
-    bool? allowMessages,
-    String? accountType,
-    bool? publicProfile,
   }) {
     return SettingsState(
       pushNotifications: pushNotifications ?? this.pushNotifications,
-      emailNotifications: emailNotifications ?? this.emailNotifications,
       marketingEmails: marketingEmails ?? this.marketingEmails,
-      loginNotifications: loginNotifications ?? this.loginNotifications,
-      dataCollection: dataCollection ?? this.dataCollection,
-      personalizedAds: personalizedAds ?? this.personalizedAds,
-      locationTracking: locationTracking ?? this.locationTracking,
-      dataRetention: dataRetention ?? this.dataRetention,
-      twoFactorAuth: twoFactorAuth ?? this.twoFactorAuth,
-      sessionTimeout: sessionTimeout ?? this.sessionTimeout,
       autoLockTime: autoLockTime ?? this.autoLockTime,
       autoLockSeconds: autoLockSeconds ?? this.autoLockSeconds,
       requirePin: requirePin ?? this.requirePin,
@@ -520,49 +588,8 @@ class SettingsState {
       biometricsDeclined: biometricsDeclined ?? this.biometricsDeclined,
       useBiometricsOnUnlock:
           useBiometricsOnUnlock ?? this.useBiometricsOnUnlock,
-      privacyMode: privacyMode ?? this.privacyMode,
       skipOnboarding: skipOnboarding ?? this.skipOnboarding,
-      networkSelection: networkSelection ?? this.networkSelection,
       autoBackup: autoBackup ?? this.autoBackup,
-      profileVisibility: profileVisibility ?? this.profileVisibility,
-      showAchievements: showAchievements ?? this.showAchievements,
-      showFriends: showFriends ?? this.showFriends,
-      allowMessages: allowMessages ?? this.allowMessages,
-      accountType: accountType ?? this.accountType,
-      publicProfile: publicProfile ?? this.publicProfile,
     );
-  }
-}
-
-int _autoLockSecondsForLabel(String label) {
-  switch (label.toLowerCase()) {
-    case 'immediately':
-      return -1;
-    case '10 seconds':
-      return 10;
-    case '30 seconds':
-      return 30;
-    case '1 minute':
-      return 60;
-    case '5 minutes':
-      return 5 * 60;
-    case '15 minutes':
-      return 15 * 60;
-    case '30 minutes':
-      return 30 * 60;
-    case '1 hour':
-      return 60 * 60;
-    case '3 hours':
-      return 3 * 60 * 60;
-    case '6 hours':
-      return 6 * 60 * 60;
-    case '12 hours':
-      return 12 * 60 * 60;
-    case '1 day':
-      return 24 * 60 * 60;
-    case 'never':
-      return 0;
-    default:
-      return 5 * 60;
   }
 }

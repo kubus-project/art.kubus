@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:art_kubus/config/api_keys.dart';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/services/external_wallet_modal_connector.dart';
@@ -10,12 +12,8 @@ void main() {
   storeProfileTest('store build omits wallet network and project defaults', () {
     expect(AppConfig.web3Enabled, isFalse);
 
-    expect(ApiKeys.solanaMainnetRpc, isEmpty);
     expect(ApiKeys.solanaDevnetRpc, isEmpty);
-    expect(ApiKeys.solanaTestnetRpc, isEmpty);
     expect(ApiKeys.defaultSolanaNetwork, isEmpty);
-    expect(ApiKeys.solanaMainnetChainId, isEmpty);
-    expect(ApiKeys.solanaTestnetChainId, isEmpty);
     expect(ApiKeys.solanaDevnetChainId, isEmpty);
     expect(ApiKeys.splTokenProgramId, isEmpty);
     expect(ApiKeys.kub8MintAddress, isEmpty);
@@ -39,5 +37,18 @@ void main() {
 
     expect(AppConfig.defaultNetwork, isEmpty);
     expect(AppConfig.rpcUrls, isEmpty);
+  });
+
+  // Web3 is devnet only in every build, so these settings do not exist at all.
+  storeProfileTest('no build carries a mainnet or testnet setting', () {
+    final source =
+        File('lib/config/api_keys.dart').readAsStringSync().toLowerCase();
+    // The token list path of the SOL picture names its folder "mainnet".
+    final settings =
+        source.replaceAll('token-list/main/assets/mainnet/', 'token-list/');
+    expect(settings, isNot(contains('mainnet')));
+    expect(settings, isNot(contains('testnet')));
+    expect(settings, isNot(contains('5eykt4usfv8p8njdtrepy1vzqkqzkvdp')));
+    expect(settings, isNot(contains('4uhcvjyu9pjkvqys88urdiswhxscky3z')));
   });
 }

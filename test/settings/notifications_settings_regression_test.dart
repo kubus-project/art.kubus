@@ -14,13 +14,48 @@ import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_settings_screen.dart';
 import 'package:art_kubus/screens/settings_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/device_notification_preference.dart';
 import 'package:art_kubus/services/settings_service.dart';
+import '../support/settings_navigation.dart';
 import 'package:art_kubus/services/solana_wallet_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter/services.dart'
+    show MethodCall, MethodChannel, PlatformException;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import '../support/account_session_fixture.dart';
+import '../support/qa_platform_provider.dart';
+
+class _FalsePushPreferenceStore extends InMemorySharedPreferencesStore {
+  _FalsePushPreferenceStore()
+      : super.withData(<String, Object>{'flutter.pushNotifications': true});
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async {
+    if (valueType == 'Bool' && key == 'flutter.pushNotifications') {
+      return false;
+    }
+    return super.setValue(valueType, key, value);
+  }
+}
+
+/// Stores "off" but refuses to go back to "on".
+class _NoWayBackPushPreferenceStore extends InMemorySharedPreferencesStore {
+  _NoWayBackPushPreferenceStore()
+      : super.withData(<String, Object>{'flutter.pushNotifications': true});
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async {
+    if (key == 'flutter.pushNotifications' && value == true) return false;
+    return super.setValue(valueType, key, value);
+  }
+}
 
 UserProfile _signedInProfile() => UserProfile(
       id: 'notification-settings-profile',
@@ -97,6 +132,20 @@ void main() {
     expect(enabled.pushNotifications, isTrue);
   });
 
+  test('device notification write rejects a false SharedPreferences answer',
+      () async {
+    SharedPreferences.resetStatic();
+    final store = _FalsePushPreferenceStore();
+    SharedPreferencesStorePlatform.instance = store;
+
+    await expectLater(
+      SettingsService.setPushNotificationsEnabled(false),
+      throwsStateError,
+    );
+    expect((await store.getAll())['flutter.pushNotifications'], isTrue);
+    expect(await isDeviceNotificationEnabled(), isTrue);
+  });
+
   testWidgets('desktop settings still exposes notifications section',
       (tester) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -124,7 +173,7 @@ void main() {
       solanaWalletService: solana,
       deferInit: true,
     );
-    final platformProvider = PlatformProvider();
+    final platformProvider = qaPlatformProvider();
     final notificationProvider = NotificationProvider();
     final navigationProvider = NavigationProvider();
     final localeProvider = LocaleProvider();
@@ -152,16 +201,26 @@ void main() {
     await tester.tap(notificationsNav);
     await pumpFrames(tester, count: 6);
 
-    expect(find.text('Push notifications'), findsWidgets);
+    expect(find.text('Device notifications'), findsWidgets);
     expect(find.text('Promotion activity'), findsWidgets);
     expect(find.text('Promotion notifications'), findsWidgets);
   });
 
   testWidgets(
-      'mobile account management exposes promotion email and app alerts',
+      'mobile account management exposes email preferences and the root keeps device alerts',
       (tester) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    AndroidFlutterLocalNotificationsPlugin.registerWith();
     BackendApiService().setAuthTokenForTesting(null);
+    BackendApiService().setHttpClient(
+      MockClient(
+        (_) async => http.Response(
+          '{}',
+          404,
+          headers: const {'content-type': 'application/json'},
+        ),
+      ),
+    );
     tester.view.devicePixelRatio = 1.0;
     await tester.binding.setSurfaceSize(const Size(430, 900));
     addTearDown(() async => tester.binding.setSurfaceSize(null));
@@ -185,7 +244,7 @@ void main() {
       solanaWalletService: solana,
       deferInit: true,
     );
-    final platformProvider = PlatformProvider();
+    final platformProvider = qaPlatformProvider();
     final notificationProvider = NotificationProvider();
     final navigationProvider = NavigationProvider();
     final localeProvider = LocaleProvider();
@@ -215,8 +274,164 @@ void main() {
     await tester.tap(accountManagementTile);
     await pumpFrames(tester, count: 6);
 
-    expect(find.text('Account management'), findsWidgets);
+    expect(
+        find.byKey(const Key('settings_detail_notifications')), findsWidgets);
     expect(find.text('Promotion activity'), findsOneWidget);
     expect(find.text('Promotion notifications'), findsOneWidget);
+    await tester.tap(
+      find.byKey(const Key('page_back')),
+    );
+    await pumpFrames(tester, count: 6);
+
+    const channel = MethodChannel(
+      'dexterous.com/flutter/local_notifications',
+    );
+    final calls = <MethodCall>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    await openSetting(tester, 'settings_tile_account_management');
+    final deviceSwitch = find.byKey(const Key('settings_device_notifications'));
+    await tester.ensureVisible(deviceSwitch);
+    final visibleDeviceToggle = tester.widget<SettingsCheck>(deviceSwitch);
+    expect(visibleDeviceToggle.value, isTrue);
+    expect(visibleDeviceToggle.onChanged, isNotNull);
+    visibleDeviceToggle.onChanged!(false);
+    await pumpFrames(tester, count: 8);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool('pushNotifications'), isFalse);
+    expect(tester.widget<SettingsCheck>(deviceSwitch).value, isFalse);
+
+    expect(
+      calls.where((call) => call.method == 'cancelAll'),
+      hasLength(1),
+      reason: 'plugin calls: ${calls.map((call) => call.method).toList()}',
+    );
+    expect(
+      find.text(
+          AppLocalizations.of(tester.element(find.byType(SettingsScreen)))!
+              .commonActionFailedToast),
+      findsNothing,
+    );
+    expect(
+      find.text(
+        'Show alerts on this device. Turning this off stops new alerts here '
+        'and clears the scheduled ones. Your notifications stay in the app.',
+      ),
+      findsOneWidget,
+    );
   });
+
+  for (final (mobile, stuckOff) in <(bool, bool)>[
+    (true, false),
+    (false, false),
+    (true, true),
+    (false, true),
+  ]) {
+    testWidgets(
+      '${mobile ? 'phone' : 'desktop'} '
+      '${stuckOff ? 'shows the stored value when alerts cannot be restored' : 'restores device alerts after false preference writes'}',
+      (tester) async {
+        SharedPreferences.resetStatic();
+        SharedPreferencesStorePlatform.instance = stuckOff
+            ? _NoWayBackPushPreferenceStore()
+            : _FalsePushPreferenceStore();
+        if (stuckOff) AndroidFlutterLocalNotificationsPlugin.registerWith();
+        BackendApiService().setAuthTokenForTesting(null);
+        tester.view.devicePixelRatio = 1.0;
+        await tester.binding.setSurfaceSize(
+          mobile ? const Size(430, 900) : const Size(1600, 1200),
+        );
+        addTearDown(() async => tester.binding.setSurfaceSize(null));
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final solana = SolanaWalletService();
+        final profileProvider = ProfileProvider();
+        await profileProvider.initialize();
+        addTearDown(profileProvider.dispose);
+        await tester.pumpWidget(
+          _wrapWithApp(
+            home:
+                mobile ? const SettingsScreen() : const DesktopSettingsScreen(),
+            themeProvider: ThemeProvider(),
+            profileProvider: profileProvider,
+            web3Provider: Web3Provider(solanaWalletService: solana),
+            walletProvider: WalletProvider(
+              solanaWalletService: solana,
+              deferInit: true,
+            ),
+            platformProvider: qaPlatformProvider(),
+            notificationProvider: NotificationProvider(),
+            navigationProvider: NavigationProvider(),
+            localeProvider: LocaleProvider(),
+            statsProvider: StatsProvider(),
+          ),
+        );
+        await pumpFrames(tester, count: 8);
+        final l10n = AppLocalizations.of(
+          tester.element(find.byType(
+            mobile ? SettingsScreen : DesktopSettingsScreen,
+          )),
+        )!;
+
+        final MethodChannel channel = const MethodChannel(
+          'dexterous.com/flutter/local_notifications',
+        );
+        final calls = <MethodCall>[];
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          calls.add(call);
+          if (stuckOff && call.method == 'cancelAll') {
+            throw PlatformException(code: 'cancel-failed');
+          }
+          return null;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+        final Finder deviceSwitch;
+        if (mobile) {
+          await openSetting(
+              tester,
+              find
+                      .byKey(const Key('settings_tile_account_management'))
+                      .evaluate()
+                      .isEmpty
+                  ? 'settings_row_data'
+                  : 'settings_tile_account_management');
+          deviceSwitch = find.byKey(const Key('settings_device_notifications'));
+        } else {
+          await openSetting(
+              tester,
+              find
+                      .byKey(const Key('desktop_settings_sidebar_item_2'))
+                      .evaluate()
+                      .isEmpty
+                  ? 'settings_category_data'
+                  : 'desktop_settings_sidebar_item_2');
+          deviceSwitch = settingsCheck(l10n.settingsPushNotificationsTitle);
+        }
+        await tester.ensureVisible(deviceSwitch);
+        final toggle = tester.widget<SettingsCheck>(deviceSwitch);
+        expect(toggle.value, isTrue);
+        toggle.onChanged!(false);
+        await pumpFrames(tester, count: 8);
+
+        expect(await isDeviceNotificationEnabled(), !stuckOff);
+        expect(tester.widget<SettingsCheck>(deviceSwitch).value, !stuckOff);
+        expect(tester.widget<SettingsCheck>(deviceSwitch).onChanged, isNotNull);
+        expect(find.text(l10n.commonActionFailedToast), findsOneWidget);
+        expect(
+          calls.where((call) => call.method == 'cancelAll'),
+          hasLength(stuckOff ? 1 : 0),
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 }

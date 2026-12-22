@@ -46,6 +46,7 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
     required this.statPurple,
     required this.statBlue,
     required this.achievementGold,
+    required this.exhibition,
     required this.artistStudioRed,
   });
 
@@ -67,7 +68,7 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
   final Color rule;
   final Color ruleStrong;
 
-  /// Family primary (kubus teal): active/selection, focus, primary action.
+  /// Family blue for selection, focus and primary actions.
   /// Independent of the personal accent.
   final Color active;
   final Color onActive;
@@ -87,7 +88,7 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
   final Color error;
   final Color onError;
 
-  /// Like/favorite action color - RED across all screens
+  /// A selected heart uses the same blue as a selected bookmark.
   final Color likeAction;
 
   /// Tag/chip background color used across the app.
@@ -118,6 +119,10 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
 
   /// Achievement/reward gold accent
   final Color achievementGold;
+
+  /// Exhibitions: their markers, flags, cards and chips. Violet in both themes,
+  /// apart from the street-art amber and the event coral.
+  final Color exhibition;
 
   /// Artist Studio red accent
   final Color artistStudioRed;
@@ -204,7 +209,7 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
 
   /// Resolve a semantic screen accent from a shared key.
   ///
-  /// Kubus teal ([active]) is the family identity for structural screens
+  /// Family blue ([active]) identifies structural screens
   /// (home, settings, profile, wallet shell, map). Contextual hubs keep their
   /// orientation colours. The personal accent never drives a screen accent.
   Color screenAccentForKey(String key) {
@@ -270,11 +275,11 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
     focus: KubusProductPalette.focusDark,
     destructive: KubusProductPalette.destructiveDark,
     onDestructive: Color(0xFF26090B),
-    success: KubusProductPalette.successDark,
-    warning: KubusProductPalette.warningDark,
-    error: KubusProductPalette.destructiveDark,
-    onError: Color(0xFF26090B),
-    likeAction: KubusColors.errorDark, // Coral red - consistent across app
+    success: KubusProductPalette.foregroundDark,
+    warning: KubusProductPalette.foregroundDark,
+    error: KubusProductPalette.foregroundDark,
+    onError: KubusProductPalette.surfaceDark,
+    likeAction: KubusProductPalette.activeDark,
     tagChipBackground: KubusProductPalette.surfaceRaisedDark,
     tagChipForeground: KubusProductPalette.foregroundDark,
     positiveAction: KubusColors.successDark,
@@ -288,6 +293,7 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
     statPurple: KubusColors.primaryVariantDark,
     statBlue: KubusColors.accentBlue,
     achievementGold: KubusColors.achievementGoldDark,
+    exhibition: KubusColors.exhibitionDark,
     artistStudioRed: KubusColors.errorDark,
   );
 
@@ -310,11 +316,11 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
     focus: KubusProductPalette.focusLight,
     destructive: KubusProductPalette.destructiveLight,
     onDestructive: Colors.white,
-    success: KubusProductPalette.successLight,
-    warning: KubusProductPalette.warningLight,
-    error: KubusProductPalette.destructiveLight,
-    onError: Colors.white,
-    likeAction: KubusColors.error, // Material red 600
+    success: KubusProductPalette.foregroundLight,
+    warning: KubusProductPalette.foregroundLight,
+    error: KubusProductPalette.foregroundLight,
+    onError: KubusProductPalette.surfaceLight,
+    likeAction: KubusProductPalette.activeLight,
     tagChipBackground: KubusProductPalette.surfaceRaisedLight,
     tagChipForeground: KubusProductPalette.foregroundLight,
     positiveAction: KubusColors.success, // Green 600
@@ -328,6 +334,7 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
     statBlue: KubusColors.accentBlue,
     statPurple: KubusColors.primaryVariantLight,
     achievementGold: KubusColors.achievementGoldLight,
+    exhibition: KubusColors.exhibitionLight,
     artistStudioRed: KubusColors.error,
   );
 
@@ -375,6 +382,7 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
     Color? statPurple,
     Color? statBlue,
     Color? achievementGold,
+    Color? exhibition,
     Color? artistStudioRed,
   }) {
     return KubusColorRoles(
@@ -413,6 +421,7 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
       statPurple: statPurple ?? this.statPurple,
       statBlue: statBlue ?? this.statBlue,
       achievementGold: achievementGold ?? this.achievementGold,
+      exhibition: exhibition ?? this.exhibition,
       artistStudioRed: artistStudioRed ?? this.artistStudioRed,
     );
   }
@@ -459,6 +468,7 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
       statPurple: Color.lerp(statPurple, other.statPurple, t)!,
       statBlue: Color.lerp(statBlue, other.statBlue, t)!,
       achievementGold: Color.lerp(achievementGold, other.achievementGold, t)!,
+      exhibition: Color.lerp(exhibition, other.exhibition, t)!,
       artistStudioRed: Color.lerp(artistStudioRed, other.artistStudioRed, t)!,
     );
   }

@@ -4,6 +4,7 @@ import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import '../../../widgets/common/kubus_screen_header.dart';
 import 'package:flutter/material.dart';
 import '../../../widgets/profile/profile_identity_hero.dart';
+import '../../../widgets/profile/profile_owner_roles.dart';
 import '../../../widgets/profile/profile_owner_identity.dart';
 import '../../../utils/profile_data_key.dart';
 import '../../../widgets/inline_loading.dart';
@@ -29,7 +30,6 @@ import '../../../services/share/share_types.dart';
 import '../../../utils/artwork_navigation.dart';
 import '../../../utils/app_color_utils.dart';
 import '../../../widgets/detail/profile_utility_actions.dart';
-import '../../../utils/media_url_resolver.dart';
 import '../../../utils/profile_showcase_normalizer.dart';
 import '../../../community/community_interactions.dart';
 import '../../web3/achievements/achievements_page.dart';
@@ -71,11 +71,19 @@ import 'package:url_launcher/url_launcher.dart';
 
 /// Desktop profile screen with clean card-based layout
 /// Features: Profile header, stats cards, achievements, posts feed
-class ProfileScreen extends StatefulWidget {
+class ProfileScreen extends StatefulWidget with DesktopPageHead {
   const ProfileScreen({super.key});
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileBody extends StatelessWidget with DesktopPageHead {
+  const _ProfileBody({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
 }
 
 class _ProfileScreenState extends State<ProfileScreen>
@@ -202,22 +210,6 @@ class _ProfileScreenState extends State<ProfileScreen>
     });
   }
 
-  bool _hasArtistRole(
-    ProfileProvider profileProvider,
-    AccountVerificationProvider verification,
-  ) {
-    if (profileProvider.currentUser?.isArtist ?? false) return true;
-    return verification.isArtist;
-  }
-
-  bool _hasInstitutionRole(
-    ProfileProvider profileProvider,
-    AccountVerificationProvider verification,
-  ) {
-    if (profileProvider.currentUser?.isInstitution ?? false) return true;
-    return verification.hasInstitutionAccess;
-  }
-
   @override
   Widget build(BuildContext context) => GalleryHostScope(
         type: GalleryHostType.profile,
@@ -230,12 +222,14 @@ class _ProfileScreenState extends State<ProfileScreen>
     final profileProvider = Provider.of<ProfileProvider>(context);
     final verification = Provider.of<AccountVerificationProvider>(context);
     final animationTheme = context.animationTheme;
-    final isEmbeddedSubScreen = DesktopShellScope.of(context)?.canPop ?? false;
+    final hosted = DesktopPagePresentation.maybeOf(context) != null;
+    final isEmbeddedSubScreen =
+        !hosted && (DesktopShellScope.of(context)?.canPop ?? false);
     final screenWidth = MediaQuery.of(context).size.width;
     final isLarge = screenWidth >= 1200;
 
-    final isArtist = _hasArtistRole(profileProvider, verification);
-    final isInstitution = _hasInstitutionRole(profileProvider, verification);
+    final (:isArtist, :isInstitution) =
+        ownerProfileRoles(profileProvider.currentUser, verification);
 
     final body = Scaffold(
       backgroundColor: Colors.transparent,
@@ -271,7 +265,12 @@ class _ProfileScreenState extends State<ProfileScreen>
                                 : DetailSpacing.xl,
                           ),
                           if (!isEmbeddedSubScreen && !useDesktopBoard) ...[
-                            _buildHeader(),
+                            if (hosted)
+                              Align(
+                                  alignment: AlignmentDirectional.centerEnd,
+                                  child: _buildUtilityActions())
+                            else
+                              _buildHeader(),
                             const SizedBox(height: DetailSpacing.xl),
                           ],
                           _buildProfileCard(themeProvider, profileProvider,
@@ -331,14 +330,13 @@ class _ProfileScreenState extends State<ProfileScreen>
       )),
     );
 
-    // Pushed inside the desktop shell the profile owns the one header row:
-    // Back + title from the shared sub-screen bar, and its utilities as that
-    // bar's actions. Never a second action-only band under a shell title.
+    // The shell pushes the owner directly. Keep its utilities in the shared
+    // Back row and let the identity block carry the name.
     if (isEmbeddedSubScreen) {
       return DesktopSubScreen(
         title: AppLocalizations.of(context)!.navigationScreenProfile,
         actions: [_buildUtilityActions()],
-        child: body,
+        child: _ProfileBody(child: body),
       );
     }
     return body;
@@ -693,7 +691,9 @@ class _ProfileScreenState extends State<ProfileScreen>
                       imageUrl: artwork.imageUrl,
                       title: artwork.title,
                       subtitle: artwork.artist,
-                      meta: l10n.userProfileLikesLabel(artwork.likesCount),
+                      meta: artwork.reportedLikesCount == null
+                          ? null
+                          : l10n.userProfileLikesLabel(artwork.likesCount),
                       onTap: () => openArtwork(
                         context,
                         artwork.id,
@@ -809,7 +809,8 @@ class _ProfileScreenState extends State<ProfileScreen>
     final web3Provider = Provider.of<Web3Provider?>(context);
     final l10n = AppLocalizations.of(context)!;
     final roles = KubusColorRoles.of(context);
-    final coverImageUrl = MediaUrlResolver.resolveDisplayUrl(user?.coverImage);
+    final media = ProfileCover.owner(user,
+        isArtist: isArtist, isInstitution: isInstitution);
     final wallet = user?.walletAddress ?? '';
     const avatarRadius = 104.5;
     final displayName = user?.displayName ?? user?.username ?? 'Art Enthusiast';
@@ -822,7 +823,6 @@ class _ProfileScreenState extends State<ProfileScreen>
           handle: user?.username,
           isArtist: isArtist,
           isInstitution: isInstitution,
-          coverImageUrl: coverImageUrl,
           roleLabel: isInstitution
               ? l10n.settingsRoleInstitutionTitle
               : isArtist
@@ -844,7 +844,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                   isArtist: isArtist,
                   isInstitution: isInstitution,
                   cover: ProfileCoverMedia(
-                    imageUrl: coverImageUrl,
+                    cover: media,
                     semanticLabel: displayName,
                   ),
                 )
@@ -928,6 +928,8 @@ class _ProfileScreenState extends State<ProfileScreen>
             ],
           ),
           avatar: AvatarWidget(
+            subjectId: media.subjectId,
+            isInstitution: isInstitution,
             wallet: wallet,
             displayName: user?.displayName,
             avatarUrl: user?.avatar,
@@ -942,10 +944,9 @@ class _ProfileScreenState extends State<ProfileScreen>
             onEdit: _editProfile,
           ),
         ),
-        if (!useDesktopBoard && coverImageUrl?.isNotEmpty == true) ...[
+        if (!useDesktopBoard && media.hasMedia) ...[
           const SizedBox(height: DetailSpacing.lg),
-          ProfileCoverMedia(
-              imageUrl: coverImageUrl, semanticLabel: displayName),
+          ProfileCoverMedia(cover: media, semanticLabel: displayName),
         ],
       ],
     );
@@ -1632,11 +1633,12 @@ class _ProfileScreenState extends State<ProfileScreen>
                   createdLabel,
                   Icons.create_outlined,
                 ),
-                _buildPerformanceStatCard(
-                  l10n.desktopProfilePerformanceNftsOwnedTitle,
-                  nftsLabel,
-                  Icons.token_outlined,
-                ),
+                if (AppConfig.allowsDestination('editions'))
+                  _buildPerformanceStatCard(
+                    l10n.desktopProfilePerformanceNftsOwnedTitle,
+                    nftsLabel,
+                    Icons.token_outlined,
+                  ),
                 _buildPerformanceStatCard(
                   l10n.profilePerformancePublicStreetArtAddedTitle,
                   publicStreetArtAddedLabel,
@@ -1937,7 +1939,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     final wallet = profileProvider.currentUser?.walletAddress;
     if (wallet != null && wallet.isNotEmpty) return wallet;
     final prefs = await SharedPreferences.getInstance();
-    return StoredWalletAddress.read(prefs);
+    return StoredWalletAddress.read(prefs, const <String>['wallet_address']);
   }
 
   String get _currentPostsAccountId =>
@@ -2015,8 +2017,8 @@ class _ProfileScreenState extends State<ProfileScreen>
 
     final verification =
         Provider.of<AccountVerificationProvider>(context, listen: false);
-    final isArtist = _hasArtistRole(profileProvider, verification);
-    final isInstitution = _hasInstitutionRole(profileProvider, verification);
+    final (:isArtist, :isInstitution) =
+        ownerProfileRoles(profileProvider.currentUser, verification);
     if (_artistDataLoading && !force) return;
     if (_artistDataRequested && !force) return;
 

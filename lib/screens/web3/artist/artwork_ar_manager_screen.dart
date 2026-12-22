@@ -6,6 +6,7 @@ import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import '../../../widgets/inline_loading.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -25,7 +26,7 @@ import '../../../utils/wallet_utils.dart';
 const int _kMinMarkerPx = 512;
 const int _kMaxMarkerPx = 4096;
 
-class ArtworkArManagerScreen extends StatefulWidget {
+class ArtworkArManagerScreen extends StatefulWidget with DesktopPageHead {
   final String artworkId;
 
   const ArtworkArManagerScreen({
@@ -216,14 +217,16 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen> {
         : (MediaUrlResolver.resolveDisplayUrl(config!.markerAssetUrl!));
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          l10n.arMarkerManagerTitle,
-          style: KubusTextStyles.mobileAppBarTitle.copyWith(
-            color: scheme.onSurface,
-          ),
-        ),
-      ),
+      appBar: DesktopPagePresentation.maybeOf(context) != null
+          ? null
+          : AppBar(
+              title: Text(
+                l10n.arMarkerManagerTitle,
+                style: KubusTextStyles.mobileAppBarTitle.copyWith(
+                  color: scheme.onSurface,
+                ),
+              ),
+            ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(
           KubusSpacing.md,

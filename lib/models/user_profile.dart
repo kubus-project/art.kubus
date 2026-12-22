@@ -1,4 +1,5 @@
 import '../config/config.dart';
+import '../utils/avatar_media.dart';
 import 'promotion.dart';
 
 class UserProfile {
@@ -134,7 +135,10 @@ class UserProfile {
       displayName:
           (json['displayName'] ?? json['display_name'] ?? '').toString(),
       bio: (json['bio'] ?? '').toString(),
-      avatar: (json['avatar'] ?? json['avatar_url'] ?? '').toString(),
+      avatar: AvatarMedia.generated(json)
+          ? ''
+          : (json['avatar'] ?? json['avatar_url'] ?? json['avatarUrl'] ?? '')
+              .toString(),
       coverImage: coverRaw?.toString(),
       social: socialMap,
       isArtist: json['isArtist'] ?? json['is_artist'] ?? false,
@@ -257,6 +261,10 @@ class ProfilePreferences {
     this.persona,
   });
 
+  /// Unknown or legacy audiences, including `friends`, stay private until a
+  /// supported server audience is selected explicitly.
+  bool get isPrivate => privacy.trim().toLowerCase() != 'public';
+
   ProfilePreferences copyWith({
     String? privacy,
     bool? notifications,
@@ -378,8 +386,11 @@ class NotificationPreferenceSettings {
       return NotificationPreferenceSettings(enabled: fallbackEnabled);
     }
 
-    bool readBool(String key, bool fallback,
-        [List<String> aliases = const []]) {
+    bool readBool(
+      String key,
+      bool fallback, [
+      List<String> aliases = const [],
+    ]) {
       final dynamic direct = json[key];
       if (direct is bool) return direct;
       for (final alias in aliases) {
@@ -392,32 +403,27 @@ class NotificationPreferenceSettings {
     return NotificationPreferenceSettings(
       enabled: readBool('enabled', fallbackEnabled),
       art: readBool('art', true, ['artNotifications', 'art_notifications']),
-      community: readBool(
-        'community',
-        true,
-        ['communityNotifications', 'community_notifications'],
-      ),
+      community: readBool('community', true, [
+        'communityNotifications',
+        'community_notifications',
+      ]),
       dao: readBool('dao', true, ['daoNotifications', 'dao_notifications']),
-      artistHub: readBool(
-        'artistHub',
-        true,
-        ['artistHubNotifications', 'artist_hub'],
-      ),
-      institutionHub: readBool(
-        'institutionHub',
-        true,
-        ['institutionHubNotifications', 'institution_hub'],
-      ),
-      account: readBool(
-        'account',
-        true,
-        ['accountNotifications', 'account_notifications'],
-      ),
-      promotion: readBool(
-        'promotion',
-        true,
-        ['promotionNotifications', 'promotion_notifications'],
-      ),
+      artistHub: readBool('artistHub', true, [
+        'artistHubNotifications',
+        'artist_hub',
+      ]),
+      institutionHub: readBool('institutionHub', true, [
+        'institutionHubNotifications',
+        'institution_hub',
+      ]),
+      account: readBool('account', true, [
+        'accountNotifications',
+        'account_notifications',
+      ]),
+      promotion: readBool('promotion', true, [
+        'promotionNotifications',
+        'promotion_notifications',
+      ]),
     );
   }
 

@@ -7,11 +7,14 @@ import 'package:latlong2/latlong.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
 import '../../../config/config.dart';
+import '../map_view_mode_prefs.dart';
 import '../../../models/art_marker.dart';
 import '../../../utils/debouncer.dart';
 import '../../../utils/map_tap_gating.dart';
+import '../../../widgets/map_marker_style_config.dart';
 import 'camera_arrival_tracker.dart';
 import '../shared/map_marker_collision_config.dart';
+import '../shared/map_screen_constants.dart';
 import '../shared/map_marker_overlay_acknowledgement.dart';
 import '../shared/map_marker_collision_utils.dart';
 import '../shared/map_marker_entrance_tracker.dart';
@@ -215,6 +218,7 @@ class KubusMapController {
     this.supportsPendingMarker = false,
     this.dismissSelectionOnUserGesture = true,
     this.clusterTopologyZoomFor,
+    this.viewPixelRatio,
     Set<String>? managedLayerIdsOut,
     Set<String>? managedSourceIdsOut,
     Set<String>? registeredMapImagesOut,
@@ -246,6 +250,27 @@ class KubusMapController {
   /// zoom-out). Cluster taps must resolve their feature id at this zoom: the id
   /// carries the grid level it was rendered with. Null means the camera zoom.
   final double Function(double cameraZoom)? clusterTopologyZoomFor;
+  final double Function()? viewPixelRatio;
+
+  // MapLibre keeps registered images for the controller lifetime. Freeze the
+  // density so moving a window to another display cannot resize existing pins.
+  late final double symbolRasterPixelRatio =
+      MapMarkerStyleConfig.markerIconRasterPixelRatio(
+    viewPixelRatio?.call() ?? 1,
+    web: kIsWeb,
+  );
+
+  /// Android's native MapLibre projection reports physical pixels. Web and
+  /// iOS already use logical units. Apply this once for the card and detail.
+  static Offset overlayPoint(
+    Offset point, {
+    required double devicePixelRatio,
+    required TargetPlatform platform,
+    required bool web,
+  }) =>
+      !web && platform == TargetPlatform.android && devicePixelRatio > 0
+          ? point / devicePixelRatio
+          : point;
 
   final Distance _distance;
 
@@ -316,11 +341,11 @@ class KubusMapController {
   math.Point<double>? get lastFeatureTapPoint => _lastFeatureTapPoint;
 
   // Camera state.
-  KubusMapCameraState _camera = const KubusMapCameraState(
-    center: LatLng(46.056946, 14.505751),
+  KubusMapCameraState _camera = KubusMapCameraState(
+    center: const LatLng(46.056946, 14.505751),
     zoom: 16.0,
-    bearing: 0.0,
-    pitch: 0.0,
+    bearing: MapViewModePrefs.initialBearing,
+    pitch: MapViewModePrefs.initialPitch,
   );
 
   bool _programmaticCameraMove = false;
@@ -376,10 +401,9 @@ class KubusMapController {
   int _lastHoverUpdateMs = 0;
   math.Point<double>? _lastHoverPoint;
   Timer? _hoverUpdateTimer;
-  String? _pressedMarkerId;
-  Timer? _pressedClearTimer;
 
-  final ValueNotifier<double> bearingDegrees = ValueNotifier<double>(0.0);
+  final ValueNotifier<double> bearingDegrees =
+      ValueNotifier<double>(MapViewModePrefs.initialBearing);
 
   /// Screen-space anchor for the selected marker. Used by both mobile and desktop overlays.
   final ValueNotifier<Offset?> selectedMarkerAnchor =
@@ -563,7 +587,7 @@ class KubusMapController {
   }
 
   String? get hoveredMarkerId => _hoveredMarkerId;
-  String? get pressedMarkerId => _pressedMarkerId;
+  String? get pressedMarkerId => null;
 
   Map<String, Object?> get debugResourceSnapshot {
     final layersStats = _layersManager?.stats;
@@ -575,7 +599,6 @@ class KubusMapController {
       'managedSourceCount': managedSourceIds.length,
       'registeredImageCount': registeredMapImages.length,
       'activeTimers': <String, bool>{
-        'pressedClear': _pressedClearTimer?.isActive ?? false,
         'viewportInitRetry': _viewportInitRetryTimer?.isActive ?? false,
         'entryAnimationTicker': _entryAnimationTicker?.isActive ?? false,
         'entryAnimationSync': _entryAnimationSyncTimer?.isActive ?? false,
@@ -687,11 +710,27 @@ class KubusMapController {
     scheduleMicrotask(() => selectMarker(marker));
   }
 
-  void setMarkers(List<ArtMarker> markers) {
+  bool hasPaintedMarker(String id) => _findMarkerById(id) != null;
+
+  /// Offscreen neighbours are already loaded when a pan starts. Keep
+  /// the active selection and leave the visible frame alone on a cache hit.
+  bool updatePaintMargin(List<ArtMarker> markers) {
+    if (markers.length == _markers.length &&
+        markers.every((m) => _paintIds.contains(m.id))) {
+      return false;
+    }
+    setMarkers(markers, preloaded: true);
+    return true;
+  }
+
+  Set<String> _paintIds = const {};
+
+  void setMarkers(List<ArtMarker> markers, {bool preloaded = false}) {
     final incomingIds = markers.map((marker) => marker.id).toSet();
+    _paintIds = incomingIds;
     _markerEntranceTracker.observeIncoming(
       incomingIds,
-      viewportInitialized: _viewportStateInitialized,
+      viewportInitialized: !preloaded && _viewportStateInitialized,
     );
     _markers = markers;
     _resolvePendingSelection();
@@ -787,6 +826,18 @@ class KubusMapController {
     detachMapController();
 
     _mapController = controller;
+    // The first platform frame often just repeats the opening camera.
+    // Compare against that camera, so a late fix still owns follow unless
+    // the visitor actually moved the map.
+    final initial = controller.cameraPosition;
+    if (initial != null) {
+      _camera = KubusMapCameraState(
+        center: LatLng(initial.target.latitude, initial.target.longitude),
+        zoom: initial.zoom,
+        bearing: initial.bearing,
+        pitch: initial.tilt,
+      );
+    }
 
     _layersManager = MapLayersManager(
       controller: MapLibreLayersController(controller),
@@ -795,6 +846,7 @@ class KubusMapController {
       managedLayerIdsOut: managedLayerIds,
       managedSourceIdsOut: managedSourceIds,
       registeredMapImagesOut: registeredMapImages,
+      symbolRasterPixelRatio: symbolRasterPixelRatio,
     );
 
     _bindFeatureTapController(controller);
@@ -841,10 +893,6 @@ class KubusMapController {
     managedLayerIds.clear();
     managedSourceIds.clear();
 
-    // Clear in-flight pressed timer.
-    _pressedClearTimer?.cancel();
-    _pressedClearTimer = null;
-    _pressedMarkerId = null;
     _hoverUpdateTimer?.cancel();
     _hoverUpdateTimer = null;
     _pendingHoverMarkerId = null;
@@ -1301,7 +1349,7 @@ class KubusMapController {
 
       final features = await controller.queryRenderedFeaturesInRect(
         rect,
-        <String>[ids.layers.markerHitboxLayerId],
+        _markerHitboxQueryLayerIds(),
         null,
       );
 
@@ -1377,7 +1425,8 @@ class KubusMapController {
         ? null
         : resolveKubusClusterActivationPlan(
             markers: _markers
-                .where((marker) => _markerTypeVisibility[marker.type] ?? true)
+                .where((marker) =>
+                    _markerTypeVisibility[marker.displayType] ?? true)
                 .toList(growable: false),
             clusterFeatureId: featureId,
             clusterIdPrefix: tapConfig.clusterIdPrefix,
@@ -1430,8 +1479,6 @@ class KubusMapController {
 
     selectedMarkerAnchor.value = null;
 
-    _startPressedMarkerFeedback(effective.id);
-
     onSelectionChanged?.call(selectionState);
     onRequestMarkerLayerStyleUpdate?.call();
 
@@ -1449,10 +1496,6 @@ class KubusMapController {
     _selectedMarkerStackIndex = 0;
 
     selectedMarkerAnchor.value = null;
-
-    _pressedClearTimer?.cancel();
-    _pressedClearTimer = null;
-    _pressedMarkerId = null;
 
     onSelectionChanged?.call(selectionState);
     onRequestMarkerLayerStyleUpdate?.call();
@@ -1493,20 +1536,6 @@ class KubusMapController {
     _maybeAutoExpandSelectedSameLocation();
   }
 
-  void _startPressedMarkerFeedback(String markerId) {
-    _pressedClearTimer?.cancel();
-    _pressedClearTimer = null;
-
-    _pressedMarkerId = markerId;
-    onRequestMarkerLayerStyleUpdate?.call();
-
-    _pressedClearTimer = Timer(const Duration(milliseconds: 120), () {
-      if (_pressedMarkerId != markerId) return;
-      _pressedMarkerId = null;
-      onRequestMarkerLayerStyleUpdate?.call();
-    });
-  }
-
   void queueOverlayAnchorRefresh({bool force = false}) {
     if (_selectedMarkerData == null) return;
     if (!_styleInitialized) return;
@@ -1526,6 +1555,8 @@ class KubusMapController {
   Future<void> _refreshActiveMarkerAnchor() async {
     final controller = _mapController;
     final marker = _selectedMarkerData;
+    final token = _markerSelectionToken;
+    final epoch = _styleEpoch;
     if (controller == null || marker == null) return;
     if (!_styleInitialized) return;
 
@@ -1535,7 +1566,18 @@ class KubusMapController {
       final screen = await controller.toScreenLocation(
         ml.LatLng(renderedPosition.latitude, renderedPosition.longitude),
       );
-      final next = Offset(screen.x.toDouble(), screen.y.toDouble());
+      // Another selection or a style reload can overtake a native projection.
+      if (token != _markerSelectionToken ||
+          epoch != _styleEpoch ||
+          marker.id != _selectedMarkerId ||
+          controller != _mapController) {
+        return;
+      }
+      final next = overlayPoint(
+          Offset(screen.x.toDouble(), screen.y.toDouble()),
+          devicePixelRatio: viewPixelRatio?.call() ?? 1,
+          platform: defaultTargetPlatform,
+          web: kIsWeb);
       if (selectedMarkerAnchor.value == next) return;
       selectedMarkerAnchor.value = next;
     } catch (_) {
@@ -1551,7 +1593,8 @@ class KubusMapController {
 
     final visibleMarkers = _markers
         .where((m) =>
-            m.hasValidPosition && (_markerTypeVisibility[m.type] ?? true))
+            m.hasValidPosition &&
+            (_markerTypeVisibility[m.displayType] ?? true))
         .toList(growable: false);
 
     // Prefer the same coordinate-key grouping used by marker rendering and
@@ -1605,17 +1648,18 @@ class KubusMapController {
     return List<ArtMarker>.unmodifiable(stacked);
   }
 
+  bool _isRenderedMarkerCandidate(ArtMarker marker) =>
+      marker.hasValidPosition &&
+      ((_markerTypeVisibility[marker.displayType] ?? true) ||
+          marker.id == _selectedMarkerId);
+
   List<KubusRenderedMarker> buildRenderedMarkers() {
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     // The selected marker is always rendered: hiding its content layer while
     // it is selected must not make the selection invisible on the map (the
     // filter pipeline pins it for the same reason).
-    final visibleMarkers = _markers
-        .where((m) =>
-            m.hasValidPosition &&
-            ((_markerTypeVisibility[m.type] ?? true) ||
-                m.id == _selectedMarkerId))
-        .toList(growable: false);
+    final visibleMarkers =
+        _markers.where(_isRenderedMarkerCandidate).toList(growable: false);
 
     final rendered = <KubusRenderedMarker>[];
     for (final marker in visibleMarkers) {
@@ -1718,7 +1762,7 @@ class KubusMapController {
       final visibleMarkers = _markers.where(
         (m) =>
             m.hasValidPosition &&
-            (_markerTypeVisibility[m.type] ?? true) &&
+            (_markerTypeVisibility[m.displayType] ?? true) &&
             _isMarkerWithinBounds(m.position, bounds),
       );
       final grouped = groupMarkersByCoordinateKey(visibleMarkers);
@@ -1965,7 +2009,8 @@ class KubusMapController {
   List<ArtMarker> _markersForCoordinateKey(String coordinateKey) {
     final visible = _markers
         .where((m) =>
-            m.hasValidPosition && (_markerTypeVisibility[m.type] ?? true))
+            m.hasValidPosition &&
+            (_markerTypeVisibility[m.displayType] ?? true))
         .toList(growable: false);
     final grouped = groupMarkersByCoordinateKey(visible);
     final markers = grouped[coordinateKey] ?? const <ArtMarker>[];
@@ -1994,7 +2039,8 @@ class KubusMapController {
 
     final initialVisible = _markers
         .where((m) =>
-            m.hasValidPosition && (_markerTypeVisibility[m.type] ?? true))
+            m.hasValidPosition &&
+            (_markerTypeVisibility[m.displayType] ?? true))
         .map((m) => m.id)
         .toSet();
 
@@ -2022,13 +2068,14 @@ class KubusMapController {
       final visibleMarkers = _markers.where(
         (m) =>
             m.hasValidPosition &&
-            (_markerTypeVisibility[m.type] ?? true) &&
+            (_markerTypeVisibility[m.displayType] ?? true) &&
             _isMarkerWithinBounds(m.position, bounds),
       );
       final nextVisible = visibleMarkers.map((m) => m.id).toSet();
       final eligibleMarkerIds = _markers
           .where((m) =>
-              m.hasValidPosition && (_markerTypeVisibility[m.type] ?? true))
+              m.hasValidPosition &&
+              (_markerTypeVisibility[m.displayType] ?? true))
           .map((m) => m.id)
           .toSet();
 
@@ -2074,11 +2121,7 @@ class KubusMapController {
       }
       final visibleSetChanged = entered.isNotEmpty || exited.isNotEmpty;
       _visibleMarkerIds = nextVisible;
-      // A marker that re-enters the viewport (not a first-time entrance) has no
-      // animation to trigger a source write, yet its rendered entry opacity
-      // depends on being in the visible set. Without this it stayed invisible
-      // until some unrelated sync, e.g. after zooming from a world view to a
-      // street.
+      // Refresh cover priority and spatial grouping independently of opacity.
       if (visibleSetChanged && trueEntrances.isEmpty) {
         _requestMarkerDataSync();
       }
@@ -2088,7 +2131,8 @@ class KubusMapController {
       if (!_viewportStateInitialized) {
         final fallbackVisible = _markers
             .where((m) =>
-                m.hasValidPosition && (_markerTypeVisibility[m.type] ?? true))
+                m.hasValidPosition &&
+                (_markerTypeVisibility[m.displayType] ?? true))
             .map((m) => m.id)
             .toSet();
         _viewportStateInitialized = true;
@@ -2241,13 +2285,13 @@ class KubusMapController {
     final state = _entryAnimationByMarkerId[markerId];
     if (state == null) {
       if (!_viewportStateInitialized) return hidden;
-      if (_spiderfiedPositionByMarkerId.containsKey(markerId)) {
-        return const _MarkerEntryValues(scale: 1.0, opacity: 1.0, serial: 0);
+      // MapLibre clips the viewport. Keep already loaded symbols painted
+      // beyond its edges instead of waiting for a source write on pan-back.
+      if (!_spiderfiedPositionByMarkerId.containsKey(markerId) &&
+          _markerEntranceTracker.awaitsFirstReveal(markerId)) {
+        return hidden;
       }
-      if (_visibleMarkerIds.contains(markerId)) {
-        return const _MarkerEntryValues(scale: 1.0, opacity: 1.0, serial: 0);
-      }
-      return hidden;
+      return const _MarkerEntryValues(scale: 1.0, opacity: 1.0, serial: 0);
     }
 
     final durationMs = state.durationMs;
@@ -2408,35 +2452,79 @@ class KubusMapController {
     return false;
   }
 
+  List<String> _markerHitboxQueryLayerIds() {
+    final layerIds = <String>[ids.layers.markerHitboxLayerId];
+    final manager = _layersManager;
+    if (manager?.hasLayer(ids.layers.markerHitboxClusterLayerId) == true) {
+      layerIds.add(ids.layers.markerHitboxClusterLayerId);
+    }
+    return layerIds;
+  }
+
   Future<ArtMarker?> _fallbackPickMarkerAtPoint(
       math.Point<double> point) async {
     final controller = _mapController;
     if (controller == null) return null;
 
-    final double maxDistance = kIsWeb
+    ArtMarker? best;
+    double bestDistance = double.infinity;
+    bool bestIsSelected = false;
+    var bestScreenRow = -1 << 62;
+    var bestVisibleOrder = -1;
+    final fallbackRadius = kIsWeb
         ? MapMarkerCollisionConfig.webFallbackPickRadiusForZoom(_camera.zoom)
         : 22.0 * (_camera.zoom / 15.0).clamp(0.7, 1.4);
+    final isIsometricView = AppConfig.isFeatureEnabled('mapIsometricView') &&
+        _camera.pitch > MapScreenConstants.cubePitchThreshold;
+    final tapPoint = Offset(point.x, point.y);
 
-    ArtMarker? best;
-    double bestDistance = maxDistance;
+    final visibleMarkers = _markers.where(_isRenderedMarkerCandidate);
 
-    final visibleMarkers = _markers.where(
-      (m) => _markerTypeVisibility[m.type] ?? true,
-    );
-
+    var visibleOrder = 0;
     for (final marker in visibleMarkers) {
+      final markerVisibleOrder = visibleOrder++;
       try {
         final renderedPosition =
             _spiderfiedPositionByMarkerId[marker.id] ?? marker.position;
         final screen = await controller.toScreenLocation(
           ml.LatLng(renderedPosition.latitude, renderedPosition.longitude),
         );
+        final markerPoint = math.Point<double>(
+          screen.x.toDouble(),
+          screen.y.toDouble(),
+        );
+        final hitbox = MapMarkerCollisionConfig.hitboxRectForProjectedPoint(
+          markerPoint,
+          _camera.zoom,
+          web: kIsWeb,
+        );
         final dx = screen.x.toDouble() - point.x;
         final dy = screen.y.toDouble() - point.y;
         final distance = math.sqrt(dx * dx + dy * dy);
-        if (distance <= bestDistance) {
+        if (!hitbox.contains(tapPoint) && distance > fallbackRadius) continue;
+
+        final isSelected = marker.id == _selectedMarkerId;
+        final selectedWinsTie = isSelected && !bestIsSelected;
+        final laterWinsTie = isSelected == bestIsSelected &&
+            markerVisibleOrder > bestVisibleOrder;
+        // GL JS 5.24.0 sorts auto-z symbols by viewport Y rounded to a whole
+        // pixel, then reverse feature index. The later draw is on top: the
+        // larger screen row wins and an earlier source feature wins a tie in
+        // the same row. Native same-row order is not verified:
+        // https://github.com/maplibre/maplibre-gl-js/blob/v5.24.0/src/data/bucket/symbol_bucket.ts#L3574-L3609
+        final markerScreenRow = markerPoint.y.round();
+        final winsEqualDistance = distance == bestDistance &&
+            (isIsometricView
+                ? markerScreenRow > bestScreenRow ||
+                    (markerScreenRow == bestScreenRow &&
+                        markerVisibleOrder < bestVisibleOrder)
+                : selectedWinsTie || laterWinsTie);
+        if (distance < bestDistance || winsEqualDistance) {
           bestDistance = distance;
           best = marker;
+          bestIsSelected = isSelected;
+          bestScreenRow = markerScreenRow;
+          bestVisibleOrder = markerVisibleOrder;
         }
       } catch (_) {
         // Ignore.
@@ -2480,17 +2568,16 @@ class KubusMapController {
     final double nextTilt = tilt ?? _camera.pitch;
 
     try {
-      await controller.animateCamera(
-        ml.CameraUpdate.newCameraPosition(
-          ml.CameraPosition(
-            target: mlTarget,
-            zoom: nextZoom,
-            bearing: nextBearing,
-            tilt: nextTilt,
-          ),
-        ),
-        duration: duration,
-      );
+      final update = ml.CameraUpdate.newCameraPosition(ml.CameraPosition(
+          target: mlTarget,
+          zoom: nextZoom,
+          bearing: nextBearing,
+          tilt: nextTilt));
+      if (_reduceMotion && nextZoom != _camera.zoom) {
+        await controller.moveCamera(update);
+      } else {
+        await controller.animateCamera(update, duration: duration);
+      }
     } catch (e) {
       if (kDebugMode) {
         AppConfig.debugPrint('KubusMapController: animateTo failed: $e');
@@ -2507,9 +2594,11 @@ class KubusMapController {
 
     final shouldEnable =
         enabled && AppConfig.isFeatureEnabled('mapIsometricView');
-    final targetPitch = shouldEnable ? 54.736 : 0.0;
+    final targetPitch = shouldEnable ? MapViewModePrefs.initialPitch : 0.0;
     final targetBearing = shouldEnable
-        ? (_camera.bearing.abs() < 1.0 ? 18.0 : _camera.bearing)
+        ? (_camera.bearing.abs() < 1.0
+            ? MapViewModePrefs.initialBearing
+            : _camera.bearing)
         : 0.0;
 
     double targetZoom = _camera.zoom;

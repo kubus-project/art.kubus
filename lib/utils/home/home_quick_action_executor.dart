@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/mobile_shell_registry.dart';
+import '../../config/config.dart';
 import '../../features/web3/web3_entry_gate.dart';
 import '../../core/shell_entry_screen.dart';
 import '../../core/shell_routes.dart';
@@ -27,7 +28,10 @@ class HomeQuickActionExecutor {
     String key, {
     required HomeQuickActionSurface source,
   }) async {
-    if (!Web3EntryGate.canShowScreenKey(key)) return false;
+    if (!Web3EntryGate.canShowScreenKey(key) ||
+        !AppConfig.allowsDestination(key)) {
+      return false;
+    }
     final definition = HomeQuickActionRegistry.maybeOf(key);
     if (definition == null) {
       _showUnknownAction(context, key);
@@ -104,7 +108,9 @@ class HomeQuickActionExecutor {
     if (builder == null) return false;
 
     final shellScope = DesktopShellScope.of(context);
-    if (shellScope != null && definition.key == 'achievements') {
+    if (shellScope != null) {
+      // Some destinations (such as achievements) own their page title and
+      // back control. Keep them in the shell stack without adding a second bar.
       shellScope.pushScreen(builder(context));
       return true;
     }

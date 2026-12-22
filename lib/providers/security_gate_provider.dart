@@ -1100,7 +1100,8 @@ class SecurityGateProvider extends ChangeNotifier
 
     try {
       final prefs = await SharedPreferences.getInstance();
-      return StoredWalletAddress.read(prefs);
+      return StoredWalletAddress.read(
+          prefs, const <String>['wallet_address', 'wallet', 'walletAddress']);
     } catch (_) {}
     return null;
   }

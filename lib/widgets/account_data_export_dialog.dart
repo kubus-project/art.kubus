@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 
 import '../screens/support_center_screen.dart';
 import '../services/account_data_export_service.dart';
+import '../services/account_identity.dart';
+import '../services/backend_api_service.dart';
 import '../utils/design_tokens.dart';
 import 'glass_components.dart';
 import 'inline_loading.dart';
@@ -18,6 +20,7 @@ Future<void> showAccountDataExportDialog(
 }) async {
   final choice = await showKubusDialog<_ExportChoice>(
     context: context,
+    useBackdropFilterOverride: false,
     builder: (_) => _AccountDataExportDialog(
         service: service ?? AccountDataExportService()),
   );
@@ -40,6 +43,28 @@ class _AccountDataExportDialog extends StatefulWidget {
 }
 
 class _AccountDataExportDialogState extends State<_AccountDataExportDialog> {
+  final _account = BackendApiService().authAccountKey;
+  bool get _changed =>
+      BackendApiService().hasPendingAccountSwitch ||
+      BackendApiService().authAccountKey != _account;
+  @override
+  void initState() {
+    super.initState();
+    AccountIdentity.addListener(_identityChanged);
+  }
+
+  @override
+  void dispose() {
+    AccountIdentity.removeListener(_identityChanged);
+    super.dispose();
+  }
+
+  void _identityChanged() {
+    if (!mounted || !_changed) return;
+    final route = ModalRoute.of(context);
+    if (route != null && route.isActive) route.navigator?.removeRoute(route);
+  }
+
   final GlobalKey _downloadKey = GlobalKey();
   bool _busy = false;
   AccountDataExportOutcome? _outcome;
@@ -53,7 +78,7 @@ class _AccountDataExportDialogState extends State<_AccountDataExportDialog> {
   }
 
   Future<void> _download() async {
-    if (_busy) return;
+    if (_busy || _changed) return;
     // Measured before the first await: the dialog may rebuild while the file
     // is being prepared.
     final origin = _shareOrigin();
@@ -62,7 +87,7 @@ class _AccountDataExportDialogState extends State<_AccountDataExportDialog> {
       _outcome = null;
     });
     final outcome = await widget.service.run(shareOrigin: origin);
-    if (!mounted) return;
+    if (!mounted || _changed) return;
     setState(() {
       _busy = false;
       _outcome = outcome;
@@ -93,6 +118,7 @@ class _AccountDataExportDialogState extends State<_AccountDataExportDialog> {
     final saved = _outcome == AccountDataExportOutcome.saved;
 
     return KubusAlertDialog(
+      shape: const RoundedRectangleBorder(),
       size: KubusDialogSize.compact,
       backgroundColor: scheme.surface,
       title: Text(

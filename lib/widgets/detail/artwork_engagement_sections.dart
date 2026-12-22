@@ -267,7 +267,9 @@ class _ArtworkCommentsExpandableCardState
               children: [
                 Expanded(
                   child: Text(
-                    '${l10n.commonComments} (${widget.artwork.commentsCount})',
+                    widget.artwork.reportedCommentsCount == null
+                        ? l10n.commonComments
+                        : '${l10n.commonComments} (${widget.artwork.commentsCount})',
                     style: DetailTypography.sectionTitle(context),
                   ),
                 ),

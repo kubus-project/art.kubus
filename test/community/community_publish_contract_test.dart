@@ -91,8 +91,7 @@ void main() {
   });
 
   group('rejected publish feedback', () {
-    test('names the server validation problem instead of a generic failure',
-        () {
+    test('rejected posts keep the draft notice without server details', () {
       final error = _rejected(
         '{"success":false,"error":"Validation failed","details":['
         '{"field":"content","message":"Content must be 1-1000 characters",'
@@ -102,14 +101,46 @@ void main() {
           'Content must be 1-1000 characters');
       expect(
         communityComposerFailureMessage(en, error),
-        'The server did not accept this post: Content must be 1-1000 '
-        'characters. Your draft is kept.',
+        'Use 1 to 1,000 characters for your post. You still have your draft.',
       );
       expect(
         communityComposerFailureMessage(sl, error),
-        'Strežnik objave ni sprejel: Content must be 1-1000 characters. '
-        'Osnutek je ohranjen.',
+        'Objava naj vsebuje od 1 do 1000 znakov. Osnutek je še vedno na voljo.',
       );
+    });
+
+    test(
+        'known media limits are actionable and unknown rejections stay private',
+        () {
+      final error =
+          _rejected('{"error":"Media URLs must be an array of up to 10"}');
+      expect(communityComposerFailureMessage(sl, error),
+          'V objavo lahko dodaš največ 10 fotografij ali videoposnetkov.');
+      for (final l10n in [en, sl]) {
+        expect(communityComposerFailureMessage(l10n, error),
+            l10n.communityComposerMediaLimitReached(10));
+        expect(
+            communityComposerFailureMessage(
+                l10n, _rejected('{"error":"internal detail"}')),
+            l10n.communityComposerValidationRejected);
+      }
+    });
+
+    test('other known rejections use local guidance without server details',
+        () {
+      final length = _rejected(
+          '{"details":[{"message":"internal detail"},{"message":"Content must be 1-2200 characters"}]}');
+      expect(communityComposerFailureMessage(en, length),
+          en.communityComposerContentRange('2,200'));
+      expect(communityComposerFailureMessage(sl, length),
+          sl.communityComposerContentRange('2200'));
+      final size = _rejected('{"details":[{"message":"File too large"}]}');
+      for (final l10n in [en, sl]) {
+        expect(
+            communityComposerFailureMessage(l10n, size,
+                unuploadedMediaCount: 1),
+            l10n.communityComposerFileTooLarge);
+      }
     });
 
     test('lists distinct problems once each, at most three', () {
@@ -145,11 +176,11 @@ void main() {
       );
     });
 
-    test('a media upload failure keeps its file-count copy', () {
+    test('an unknown upload failure keeps its file-count copy', () {
       expect(
         communityComposerFailureMessage(
           en,
-          _rejected('{"details":[{"message":"File too large"}]}'),
+          _rejected('{"details":[{"message":"Unknown failure"}]}'),
           unuploadedMediaCount: 1,
         ),
         en.communityComposerMediaUploadFailed(1),

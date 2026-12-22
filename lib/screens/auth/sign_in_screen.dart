@@ -9,8 +9,10 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../config/config.dart';
 import '../../services/auth_redirect_controller.dart';
+import '../../providers/deferred_onboarding_provider.dart';
 import '../../providers/wallet_provider.dart';
 import '../../services/backend_api_service.dart';
+import '../../services/auth/two_factor_required.dart';
 import '../../services/google_auth_service.dart';
 import '../../services/post_auth_coordinator.dart';
 import '../../services/public_entity_takeover_bridge.dart';
@@ -37,6 +39,17 @@ import 'package:art_kubus/widgets/kubus_snackbar.dart';
 String signInCancellationRoute(String? redirectRoute) {
   final normalized = (redirectRoute ?? '').trim();
   return normalized.isEmpty ? '/main' : normalized;
+}
+
+@visibleForTesting
+String signInPasskeyError(AppLocalizations l10n, Object error) {
+  final failure = mapBackendPasskeyException(error);
+  if (!AppConfig.allowsDestination(AppDestination.wallet) &&
+      (failure.code == PasskeyErrorCode.unavailable ||
+          failure.code == PasskeyErrorCode.unknown)) {
+    return '${l10n.authPasskeySignInFailed}. ${l10n.authStoreMethods}';
+  }
+  return failure.message;
 }
 
 class SignInScreen extends StatefulWidget {
@@ -103,6 +116,16 @@ class _SignInScreenState extends State<SignInScreen> {
       widget.googleAuthOrigin == 'onboarding'
           ? AuthOrigin.googleOnboarding
           : AuthOrigin.google;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!widget.embedded) {
+      context
+          .read<DeferredOnboardingProvider?>()
+          ?.trackAccountStep(ModalRoute.of(context));
+    }
+  }
 
   @override
   void initState() {
@@ -373,10 +396,18 @@ class _SignInScreenState extends State<SignInScreen> {
         ScaffoldMessenger.of(context).showKubusSnackBar(
           SnackBar(
             content: Text(
-              l10n.authWalletOnlyAccountSignInHint,
+              AppConfig.allowsDestination(AppDestination.wallet)
+                  ? l10n.authWalletOnlyAccountSignInHint
+                  : l10n.authEmailSignInFailed,
             ),
           ),
           tone: KubusSnackBarTone.error,
+        );
+        return;
+      }
+      if (isTwoFactorRequiredError(e)) {
+        ScaffoldMessenger.of(context).showKubusSnackBar(
+          SnackBar(content: Text(l10n.authTwoStepNeedsUpdate)),
         );
         return;
       }
@@ -441,7 +472,7 @@ class _SignInScreenState extends State<SignInScreen> {
       await _handleAuthSuccess(result, origin: AuthOrigin.passkey);
       unawaited(TelemetryService().trackSignInSuccess(method: 'passkey'));
     } catch (e) {
-      final message = passkeyUserMessage(e);
+      final message = signInPasskeyError(l10n, e);
       unawaited(TelemetryService().trackSignInFailure(
         method: 'passkey',
         errorClass:
@@ -516,7 +547,14 @@ class _SignInScreenState extends State<SignInScreen> {
           method: 'google', errorClass: e.runtimeType.toString()));
       if (!mounted) return;
       ScaffoldMessenger.of(context).showKubusSnackBar(
-          SnackBar(content: Text(l10n.authGoogleSignInFailed)));
+        SnackBar(
+          content: Text(signInFailureMessage(
+            e,
+            fallbackMessage: l10n.authGoogleSignInFailed,
+            twoStepMessage: l10n.authTwoStepNeedsUpdate,
+          )),
+        ),
+      );
     } finally {
       if (mounted) setState(() => _isGoogleSubmitting = false);
     }
@@ -581,6 +619,44 @@ class _SignInScreenState extends State<SignInScreen> {
     await _handleAuthSuccess(result, origin: _googlePostAuthOrigin);
     _setGoogleAuthDiagnostics('success');
   }
+
+  Future<void> _handleWebGoogleAuthResult(
+    GoogleAuthResult googleResult,
+  ) async {
+    if (_isGoogleSubmitting) return;
+    if (mounted) setState(() => _isGoogleSubmitting = true);
+    _setGoogleAuthDiagnostics('web_auth_event');
+    try {
+      unawaited(TelemetryService().trackSignInAttempt(method: 'google'));
+      await _completeGoogleSignIn(googleResult);
+      _setGoogleAuthDiagnostics('success');
+      unawaited(TelemetryService().trackSignInSuccess(method: 'google'));
+    } catch (error) {
+      _setGoogleAuthDiagnostics('web_error', code: _googleErrorCode(error));
+      unawaited(TelemetryService().trackSignInFailure(
+        method: 'google',
+        errorClass: error.runtimeType.toString(),
+      ));
+      if (mounted) {
+        final l10n = AppLocalizations.of(context)!;
+        ScaffoldMessenger.of(context).showKubusSnackBar(
+          SnackBar(
+            content: Text(signInFailureMessage(
+              error,
+              fallbackMessage: l10n.authGoogleSignInFailed,
+              twoStepMessage: l10n.authTwoStepNeedsUpdate,
+            )),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isGoogleSubmitting = false);
+    }
+  }
+
+  @visibleForTesting
+  Future<void> debugHandleWebGoogleAuthResult(GoogleAuthResult result) =>
+      _handleWebGoogleAuthResult(result);
 
   Future<void> _showConnectWalletFlow({
     int initialStep = 0,
@@ -649,7 +725,9 @@ class _SignInScreenState extends State<SignInScreen> {
     final colorScheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
     final isDark = theme.brightness == Brightness.dark;
-    final enableWallet = AppConfig.enableWeb3 && AppConfig.enableWalletConnect;
+    final web3 = AppConfig.web3Enabled &&
+        AppConfig.allowsDestination(AppDestination.wallet);
+    final enableWallet = web3 && AppConfig.enableWalletConnect;
     final enableEmail = AppConfig.enableEmailAuth;
     final enableGoogle = AppConfig.enableGoogleAuth;
     final enablePasskey = AppConfig.isFeatureEnabled('passkeySignIn') && kIsWeb;
@@ -675,17 +753,13 @@ class _SignInScreenState extends State<SignInScreen> {
 
     return AuthEntryShell(
       title: l10n.authSignInTitle,
-      subtitle: AppConfig.web3Enabled
-          ? l10n.authSignInSubtitle
-          : l10n.authStoreSubtitle,
+      subtitle: web3 ? l10n.authSignInSubtitle : l10n.authStoreSubtitle,
       heroIcon: Icons.login_rounded,
       allowMobilePageScroll: false,
       highlights: [
-        AppConfig.web3Enabled
-            ? l10n.authHighlightSignInMethods
-            : l10n.authStoreMethodsHighlight,
+        web3 ? l10n.authHighlightSignInMethods : l10n.authStoreMethods,
         l10n.authHighlightNoFees,
-        l10n.authHighlightControl,
+        web3 ? l10n.authHighlightControl : l10n.authStoreCommunity,
       ],
       topAction: postAuthLoading == null
           ? TextButton(
@@ -802,7 +876,9 @@ class _SignInScreenState extends State<SignInScreen> {
           Text(
             showEmailForm
                 ? l10n.authOrLogInWithEmailOrUsername
-                : l10n.authHighlightSignInMethods,
+                : AppConfig.allowsDestination(AppDestination.wallet)
+                    ? l10n.authHighlightSignInMethods
+                    : l10n.authStoreMethods,
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
                   color: colorScheme.onSurface,
                   fontWeight: FontWeight.w800,
@@ -810,7 +886,8 @@ class _SignInScreenState extends State<SignInScreen> {
           ),
           const SizedBox(height: KubusSpacing.xs),
           Text(
-            AppConfig.web3Enabled
+            AppConfig.web3Enabled &&
+                    AppConfig.allowsDestination(AppDestination.wallet)
                 ? l10n.authSignInSubtitle
                 : l10n.authStoreSubtitle,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
@@ -825,45 +902,7 @@ class _SignInScreenState extends State<SignInScreen> {
             GoogleSignInWebButton(
               colorScheme: colorScheme,
               isLoading: _isGoogleSubmitting,
-              onAuthResult: (GoogleAuthResult googleResult) async {
-                if (_isGoogleSubmitting) {
-                  return;
-                }
-                if (mounted) {
-                  setState(() => _isGoogleSubmitting = true);
-                }
-                _setGoogleAuthDiagnostics('web_auth_event');
-                try {
-                  unawaited(
-                    TelemetryService().trackSignInAttempt(method: 'google'),
-                  );
-                  await _completeGoogleSignIn(googleResult);
-                  _setGoogleAuthDiagnostics('success');
-                  unawaited(
-                    TelemetryService().trackSignInSuccess(method: 'google'),
-                  );
-                } catch (error) {
-                  _setGoogleAuthDiagnostics(
-                    'web_error',
-                    code: _googleErrorCode(error),
-                  );
-                  unawaited(
-                    TelemetryService().trackSignInFailure(
-                      method: 'google',
-                      errorClass: error.runtimeType.toString(),
-                    ),
-                  );
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showKubusSnackBar(
-                      SnackBar(content: Text(l10n.authGoogleSignInFailed)),
-                    );
-                  }
-                } finally {
-                  if (mounted) {
-                    setState(() => _isGoogleSubmitting = false);
-                  }
-                }
-              },
+              onAuthResult: _handleWebGoogleAuthResult,
               onAuthError: (Object error) {
                 _setGoogleAuthDiagnostics(
                   'web_plugin_error',
@@ -878,7 +917,13 @@ class _SignInScreenState extends State<SignInScreen> {
                 if (!mounted) return;
                 setState(() => _isGoogleSubmitting = false);
                 ScaffoldMessenger.of(context).showKubusSnackBar(
-                  SnackBar(content: Text(l10n.authGoogleSignInFailed)),
+                  SnackBar(
+                    content: Text(signInFailureMessage(
+                      error,
+                      fallbackMessage: l10n.authGoogleSignInFailed,
+                      twoStepMessage: l10n.authTwoStepNeedsUpdate,
+                    )),
+                  ),
                 );
               },
             )

@@ -10,6 +10,7 @@ import '../../../config/api_keys.dart';
 import '../../../models/swap_quote.dart';
 import '../../../models/wallet.dart';
 import '../../../providers/wallet_provider.dart';
+import '../../../services/external_wallet_signer_service.dart';
 import '../../../utils/wallet_presentation_state.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../utils/design_tokens.dart';
@@ -1310,7 +1311,9 @@ class _TokenSwapState extends State<TokenSwap> {
         SnackBar(
           content: Text(
             l10n.walletSwapFailedToast(
-              e.toString().replaceFirst('Exception: ', ''),
+              e is ExternalWalletNetworkMismatchException
+                  ? l10n.walletTransactionStatusFailed
+                  : e.toString().replaceFirst('Exception: ', ''),
             ),
           ),
           backgroundColor: Theme.of(context).colorScheme.error,

@@ -44,6 +44,13 @@ owner's yes.
 - When the API is unreachable the app may show eligible public data from the read-only
   public snapshot (DNSLink/IPFS); writes are never sent to another origin.
 
+## Family shell
+
+Use `KubusPage`, `KubusIslandMetrics`, `KubusSquareTitle` and `KubusIcon` for
+family screens. Read the shared family tokens and keep the island clear.
+The family switcher uses `KubusFamilyWord` for drawn marks and sentinel's eyes.
+The following convention governs authored text.
+
 ## Official wordmark convention
 
 Official wordmarks are art.***kubus***, ***kubus*** and ***kubus*** Node: only `kubus` is bold

@@ -7,46 +7,59 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
   String _tabLabel(AppLocalizations l10n, String tabKey) {
     switch (tabKey) {
       case 'discover':
-        return l10n.desktopCommunityTabDiscover;
+        return l10n.communityForYouTab;
       case 'following':
-        return l10n.desktopCommunityTabFollowing;
+        return l10n.communityFollowingTab;
       case 'groups':
-        return l10n.desktopCommunityTabGroups;
+        return l10n.communityGroupsTab;
       case 'art':
-        return l10n.desktopCommunityTabArt;
+        return l10n.communityArtTab;
       default:
         return tabKey;
     }
   }
 
-  void _startInitialCommunityLoad() {
-    unawaited(() async {
-      await _loadFeed();
+  void _startInitialCommunityLoad({bool startupWork = true}) {
+    scheduleMicrotask(() {
       if (!mounted) return;
-      _schedulePostFeedStartupWork();
-    }());
+      unawaited(() async {
+        await _loadFeed();
+        if (!mounted) return;
+        if (startupWork) _schedulePostFeedStartupWork();
+      }());
+    });
   }
 
   void _schedulePostFeedStartupWork() {
+    _sidebarStartup?.cancel();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      unawaited(Future<void>.delayed(
+      if (!mounted) return;
+      _sidebarStartup = Timer(
         const Duration(milliseconds: 250),
         () async {
           if (!mounted) return;
           if (kDebugMode) {
             debugPrint('DesktopCommunityScreen: post-feed startup work');
           }
-          await _loadSidebarData();
-          if (!mounted) return;
-          unawaited(_syncFollowingWallets());
+          _startSidebarRefresh();
         },
-      ));
+      );
     });
   }
 
+  void _startSidebarRefresh() {
+    final fence = CommunitySessionFence(context.read<CommunityHubProvider>());
+    unawaited(_loadSidebarData().then((_) {
+      if (mounted && fence.isCurrent) unawaited(_syncFollowingWallets());
+    }));
+  }
+
   void _handleSearchControllerChanged() {
-    if (!mounted) return;
-    _applyState(() {});
+    // The overlay listens for focus separately. A field being unmounted also
+    // releases its anchor, which must not invalidate the screen during dispose.
+    final query = _communitySearchController.state.query.trim().toLowerCase();
+    if (!mounted || query == _feedQuery) return;
+    _applyState(() => _feedQuery = query);
   }
 
   void _onAppRefreshTriggered() {
@@ -61,21 +74,27 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     _lastGlobalRefreshVersion = globalVersion;
 
     if (_refreshInFlight) return;
+    final fence = CommunitySessionFence(
+      context.read<CommunityHubProvider>(),
+    );
     _refreshInFlight = true;
     unawaited(() async {
       try {
         await _loadFeed();
         await _syncFollowingWallets();
       } finally {
-        _refreshInFlight = false;
+        if (fence.isCurrent) _refreshInFlight = false;
       }
     }());
   }
 
   Future<void> _syncFollowingWallets() async {
+    final fence = CommunitySessionFence(
+      context.read<CommunityHubProvider>(),
+    );
     try {
       final wallets = await UserService.getFollowingUsers();
-      if (!mounted) return;
+      if (!mounted || !fence.isCurrent) return;
       _applyState(() {
         _followingWallets = wallets
             .map(WalletUtils.canonical)
@@ -86,6 +105,18 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
   }
 
   Future<void> _toggleSuggestedFollow({
+    required String walletAddress,
+    required String displayName,
+  }) {
+    final request = _performSuggestedFollow(
+      walletAddress: walletAddress,
+      displayName: displayName,
+    );
+    widget.onFollowActionForTesting?.call(request);
+    return request;
+  }
+
+  Future<void> _performSuggestedFollow({
     required String walletAddress,
     required String displayName,
   }) async {
@@ -107,13 +138,19 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
 
     final wallet = WalletUtils.canonical(walletAddress);
     if (wallet.isEmpty) return;
-    if (_followRequestsInFlight.contains(wallet)) return;
+    final fence = CommunitySessionFence(
+      context.read<CommunityHubProvider>(),
+    );
+    final actorWalletAddress =
+        context.read<WalletProvider?>()?.currentWalletAddress ?? '';
+    final actionKey = '${fence.session}:$wallet';
+    if (_followRequestsInFlight.contains(actionKey)) return;
 
     final wasFollowing = _followingWallets.contains(wallet);
     final shouldFollow = !wasFollowing;
 
     _applyState(() {
-      _followRequestsInFlight.add(wallet);
+      _followRequestsInFlight.add(actionKey);
       if (shouldFollow) {
         _followingWallets.add(wallet);
       } else {
@@ -124,11 +161,20 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     // Optimistically persist local follow state so it survives reloads.
     try {
       if (shouldFollow) {
-        await UserService.followUser(wallet);
+        await UserService.followUser(
+          wallet,
+          actorWalletAddress: actorWalletAddress,
+        );
       } else {
-        await UserService.unfollowUser(wallet);
+        await UserService.unfollowUser(
+          wallet,
+          actorWalletAddress: actorWalletAddress,
+        );
       }
-    } catch (_) {}
+      if (!fence.isCurrent) return;
+    } catch (_) {
+      if (!fence.isCurrent) return;
+    }
 
     final backend = BackendApiService();
     try {
@@ -137,9 +183,8 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
       } else {
         await backend.unfollowUser(wallet);
       }
-
-      if (!mounted) return;
-      _applyState(() => _followRequestsInFlight.remove(wallet));
+      if (!mounted || !fence.isCurrent) return;
+      _applyState(() => _followRequestsInFlight.remove(actionKey));
       _appRefreshProvider?.triggerCommunity();
       _appRefreshProvider?.triggerProfile();
 
@@ -154,18 +199,25 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
         ),
       );
     } catch (_) {
+      if (!fence.isCurrent) return;
       // Roll back optimistic state on failure.
       try {
         if (shouldFollow) {
-          await UserService.unfollowUser(wallet);
+          await UserService.unfollowUser(
+            wallet,
+            actorWalletAddress: actorWalletAddress,
+          );
         } else {
-          await UserService.followUser(wallet);
+          await UserService.followUser(
+            wallet,
+            actorWalletAddress: actorWalletAddress,
+          );
         }
       } catch (_) {}
 
-      if (!mounted) return;
+      if (!mounted || !fence.isCurrent) return;
       _applyState(() {
-        _followRequestsInFlight.remove(wallet);
+        _followRequestsInFlight.remove(actionKey);
         if (shouldFollow) {
           _followingWallets.remove(wallet);
         } else {
@@ -179,6 +231,10 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
           duration: const Duration(seconds: 3),
         ),
       );
+    } finally {
+      if (mounted && fence.isCurrent) {
+        _applyState(() => _followRequestsInFlight.remove(actionKey));
+      }
     }
   }
 
@@ -220,9 +276,8 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     final currentTab = _tabs[_tabController.index];
     switch (currentTab) {
       case 'following':
-        if (!_followingFeedLoaded && !_isLoadingFollowing) {
-          unawaited(_loadFollowingFeed());
-        }
+        _following.demand(
+            context.read<CommunityInteractionsProvider>(), _loadFollowingFeed);
         break;
       case 'groups':
         final communityProvider = context.read<CommunityHubProvider>();
@@ -236,9 +291,8 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
         break;
       case 'discover':
       default:
-        if (!_discoverFeedLoaded && !_isLoadingDiscover) {
-          unawaited(_loadDiscoverFeed());
-        }
+        _discover.demand(
+            context.read<CommunityInteractionsProvider>(), _loadDiscoverFeed);
         break;
     }
   }
@@ -317,65 +371,30 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     });
   }
 
-  Future<List<CommunityPost>> _filterBlockedPosts(
-      List<CommunityPost> posts) async {
-    final blocked = await BlockListService().loadBlockedWallets();
-    if (blocked.isEmpty) return posts;
-    return posts.where((post) {
-      return !BlockListService.blocksAuthor(
-        blocked,
-        wallet: post.authorWallet,
-        accountId: post.authorUserId,
-      );
-    }).toList();
+  Future<void> _loadDiscoverFeed({String? sortOverride}) {
+    if (sortOverride != null) _discoverSortMode = sortOverride;
+    return _loadTimeline(_discover, _discoverSortMode);
   }
 
-  Future<void> _loadDiscoverFeed({String? sortOverride}) async {
-    if (_isLoadingDiscover) return;
-    final sort = sortOverride ?? _discoverSortMode;
-    if (sortOverride != null) {
-      _discoverSortMode = sortOverride;
+  Future<void> _loadTimeline(CommunityTimeline list, String sort) {
+    if (!list.loaded &&
+        list.following &&
+        context.read<HomeFollowingProvider?>()?.isFollowingEnabled == false) {
+      return Future<void>.value();
     }
-    _applyState(() {
-      _isLoadingDiscover = true;
-      _discoverError = null;
-    });
-    try {
-      if (kDebugMode) {
-        debugPrint(
-            'DesktopCommunityScreen: active feed fetch discover limit=24');
-      }
-      final posts = await BackendApiService().getCommunityPosts(
-        page: 1,
-        limit: 24,
-        followingOnly: false,
-        surface: 'discover',
+    return list.read(context.read<CommunityInteractionsProvider>(),
         sort: sort,
-      );
-      final filtered = await _filterBlockedPosts(posts);
-      if (mounted) {
-        _primeSubjectPreviews(filtered);
-        context
-            .read<CommunityInteractionsProvider>()
-            .hydratePostsFromServer(filtered);
-        _refreshViewerStates(filtered);
-      }
-      if (mounted) {
-        _applyState(() {
-          _discoverPosts = List<CommunityPost>.of(filtered);
-          _discoverFeedLoaded = true;
-          _isLoadingDiscover = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        _applyState(() {
-          _discoverError = e.toString();
-          _discoverFeedLoaded = true;
-          _isLoadingDiscover = false;
-        });
-      }
-    }
+        mounted: () => mounted,
+        changed: () => _applyState(() {}),
+        prime: _primeSubjectPreviews,
+        fetch: _arOnly.contains(list.following ? 'following' : 'discover')
+            ? (_) => _backendApi.getCommunityPosts(
+                limit: math.max(24, list.posts.length),
+                followingOnly: list.following,
+                surface: list.following ? 'following' : 'discover',
+                arOnly: true,
+                sort: sort)
+            : null);
   }
 
   Future<void> _loadSidebarData() async {
@@ -390,6 +409,7 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
 
   Future<void> _loadTrendingTopics() async {
     if (!mounted) return;
+    final fence = CommunitySessionFence(context.read<CommunityHubProvider>());
     _applyState(() {
       _isLoadingTrending = true;
       _trendingError = null;
@@ -409,8 +429,10 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
           ? await backend.getTrendingSearches(limit: 24)
           : const <Map<String, dynamic>>[];
 
+      if (!mounted || !fence.isCurrent) return;
       var normalized = _normalizeTrendingTopics(
-          tagResults.isNotEmpty ? tagResults : searchResults);
+          tagResults.isNotEmpty ? tagResults : searchResults,
+          communityTags: tagResults.isNotEmpty);
       var usedFallback = false;
       final fallback = _buildFallbackTrendingTopics();
       final fallbackCounts = {
@@ -443,13 +465,14 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
         final count = (entry['count'] ?? 0) as num;
         if (count == 0 && fallbackCounts.containsKey(tag)) {
           entry['count'] = fallbackCounts[tag]!;
+          usedFallback = true;
         }
       }
 
       if (normalized.length > 12) {
         normalized = normalized.sublist(0, 12);
       }
-      if (mounted) {
+      if (mounted && fence.isCurrent) {
         _applyState(() {
           _trendingTopics = normalized;
           _isLoadingTrending = false;
@@ -457,7 +480,7 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
         });
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && fence.isCurrent) {
         _applyState(() {
           _trendingError = e.toString();
           _isLoadingTrending = false;
@@ -467,8 +490,15 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     }
   }
 
-  Future<void> _loadSuggestions() async {
+  Future<void> _loadSuggestions() {
+    final request = _performLoadSuggestions();
+    widget.onSuggestionsLoadForTesting?.call(request);
+    return request;
+  }
+
+  Future<void> _performLoadSuggestions() async {
     if (!mounted) return;
+    final fence = CommunitySessionFence(context.read<CommunityHubProvider>());
     final locale = Localizations.localeOf(context).languageCode;
     _applyState(() {
       _isLoadingSuggestions = true;
@@ -515,14 +545,14 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
       }
 
       final artists = _dedupeSuggestedProfiles(aggregated, take: 8);
-      if (mounted) {
+      if (mounted && fence.isCurrent) {
         _applyState(() {
           _suggestedArtists = artists;
           _isLoadingSuggestions = false;
         });
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && fence.isCurrent) {
         _applyState(() {
           _suggestionsError = e.toString();
           _isLoadingSuggestions = false;
@@ -531,129 +561,11 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     }
   }
 
-  Future<void> _loadFollowingFeed({String? sortOverride}) async {
-    if (_isLoadingFollowing) return;
-    final sort = sortOverride ?? _followingSortMode;
-    if (sortOverride != null) {
-      _followingSortMode = sortOverride;
-    }
-    _applyState(() {
-      _isLoadingFollowing = true;
-      _followingError = null;
-    });
-    try {
-      if (kDebugMode) {
-        debugPrint(
-            'DesktopCommunityScreen: active feed fetch following limit=24');
-      }
-      final posts = await BackendApiService().getCommunityPosts(
-        page: 1,
-        limit: 24,
-        followingOnly: true,
-        surface: 'following',
-        sort: sort,
-      );
-      final filtered = await _filterBlockedPosts(posts);
-      if (mounted) {
-        _primeSubjectPreviews(filtered);
-        context
-            .read<CommunityInteractionsProvider>()
-            .hydratePostsFromServer(filtered);
-        _refreshViewerStates(filtered);
-      }
-      if (mounted) {
-        _applyState(() {
-          _followingPosts = List<CommunityPost>.of(filtered);
-          _followingFeedLoaded = true;
-          _isLoadingFollowing = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        _applyState(() {
-          _followingError = e.toString();
-          _followingFeedLoaded = true;
-          _isLoadingFollowing = false;
-        });
-      }
-    }
-  }
-
-  Widget _buildMainFeed(
-      ThemeProvider themeProvider, AppAnimationTheme animationTheme) {
-    final bool hasPane = _paneStack.isNotEmpty;
-    final _PaneRoute? activePane = hasPane ? _paneStack.last : null;
-    final Widget homePane = _buildHomeContent(themeProvider);
-    final Widget overlayPane = hasPane
-        ? _buildPaneView(activePane!, themeProvider)
-        : const SizedBox.shrink(key: ValueKey('community-pane-empty'));
-
-    return FadeTransition(
-      opacity: CurvedAnimation(
-        parent: _animationController,
-        curve: animationTheme.fadeCurve,
-      ),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Offstage(
-            offstage: hasPane,
-            child: homePane,
-          ),
-          Positioned.fill(
-            child: AnimatedSwitcher(
-              duration: animationTheme.medium,
-              switchInCurve: animationTheme.emphasisCurve,
-              switchOutCurve: animationTheme.fadeCurve,
-              layoutBuilder: (currentChild, previousChildren) => Stack(
-                fit: StackFit.expand,
-                children: [
-                  ...previousChildren
-                      .map((child) => Positioned.fill(child: child)),
-                  if (currentChild != null)
-                    Positioned.fill(child: currentChild),
-                ],
-              ),
-              child: overlayPane,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildHomeContent(ThemeProvider themeProvider) {
-    return Stack(
-      key: const ValueKey('community-home-pane'),
-      children: [
-        NestedScrollView(
-          headerSliverBuilder: (BuildContext context, bool innerBoxIsScrolled) {
-            return [
-              SliverToBoxAdapter(
-                child: Column(
-                  children: [
-                    _buildHeader(themeProvider),
-                    _buildSortControls(themeProvider),
-                  ],
-                ),
-              ),
-            ];
-          },
-          body: TabBarView(
-            controller: _tabController,
-            children:
-                _tabs.map((tab) => _buildFeedList(tab, themeProvider)).toList(),
-          ),
-        ),
-
-        // Floating actions
-        Positioned(
-          bottom: KubusSpacing.lg,
-          right: KubusSpacing.lg,
-          child: _buildFloatingActions(themeProvider),
-        ),
-      ],
-    );
+  Future<void> _loadFollowingFeed({String? sortOverride}) {
+    if (sortOverride != null) _followingSortMode = sortOverride;
+    final request = _loadTimeline(_following, _followingSortMode);
+    widget.onFollowingReadForTesting?.call(request);
+    return request;
   }
 
   Widget _buildPaneView(_PaneRoute route, ThemeProvider themeProvider) {
@@ -709,319 +621,62 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     return tintedSurface.withValues(alpha: isDark ? 0.96 : 0.92);
   }
 
-  Widget _buildTagFeedPane(String tag, ThemeProvider themeProvider) {
-    final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final sanitized = _sanitizeTagValue(tag);
-    if (sanitized == null) {
-      return Container(
-        key: const ValueKey('tag-pane-invalid'),
-        color: _paneBackdropColor(themeProvider),
-        child: Column(
+  Widget _buildTagFeedPane(String tag, ThemeProvider theme) {
+    final l = AppLocalizations.of(context)!;
+    final type = KubusFamilyType.of(context);
+    // _openTagFeed validates the tag before pushing a route.
+    final key = tag.toLowerCase();
+    final list = _tagFeeds.putIfAbsent(key, _TagFeedState.new);
+    final posts = _sortPosts(list.posts, list.sortMode);
+    final count = _trendingTopics
+        .where((topic) => topic['tag']?.toString().toLowerCase() == key)
+        .firstOrNull?['count'];
+    Future<void> refresh() => _loadTagFeed(tag, forceRefresh: true);
+    list.demand(context.read<CommunityInteractionsProvider>(), refresh);
+    Widget heading() => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildTagFeedHeader(
-              displayTag: '#$tag',
-              tagValue: tag,
-              themeProvider: themeProvider,
-              isLoading: false,
-              tagCount: null,
-            ),
-            Expanded(
-              child: _buildScrollablePlaceholder(
-                _buildEmptyState(
-                  themeProvider,
-                  Icons.local_offer_outlined,
-                  l10n.desktopCommunityTagUnavailableTitle,
-                  l10n.desktopCommunityTagUnavailableBody,
-                ),
-              ),
-            ),
+            Row(children: [
+              _feedIcon(KubusGlyph.back, l.desktopCommunityBackToFeedTooltip,
+                  _popPane),
+              Expanded(child: Text('#$tag', style: type.subheading)),
+              if (count is num && count > 0)
+                Flexible(
+                    child: Text(l.desktopCommunityTagCount(count.toInt()),
+                        style: type.small)),
+              _feedIcon(KubusGlyph.refresh, l.commonRefresh, refresh),
+            ]),
+            const SizedBox(height: KubusSpace.s21),
+            if (list.loading)
+              _feedLoading(l.desktopCommunityTagFeedLoadingPostsLabel(tag))
+            else if (list.error != null)
+              _feedNotice(l.userProfilePostsLoadFailedDescription,
+                  l.commonRetry, refresh)
+            else if (posts.isEmpty)
+              _feedNotice(l.desktopCommunityTagFeedNoPostsFoundError(tag),
+                  l.commonRefresh, refresh),
           ],
-        ),
-      );
-    }
-
-    final tagKey = sanitized.toLowerCase();
-    final tagState = _tagFeeds[tagKey] ?? const _TagFeedState();
-    final posts = tagState.posts;
-    final isLoading = tagState.isLoading;
-    final error = tagState.error;
-    final sortMode = tagState.sortMode;
-    final followingOnly = tagState.followingOnly;
-    final arOnly = tagState.arOnly;
-    final Map<String, dynamic> trendEntry = _trendingTopics.firstWhere(
-      (topic) => (topic['tag'] ?? '').toString().toLowerCase() == tagKey,
-      orElse: () => <String, dynamic>{},
-    );
-    num? taggedCount;
-    final rawCount = trendEntry['count'] ??
-        trendEntry['post_count'] ??
-        trendEntry['search_count'] ??
-        trendEntry['frequency'];
-    if (rawCount is num) {
-      taggedCount = rawCount;
-    } else if (rawCount != null) {
-      taggedCount = num.tryParse(rawCount.toString());
-    }
-
-    if (!isLoading && posts.isEmpty && error == null) {
-      Future.microtask(() => _loadTagFeed(sanitized));
-    }
-
-    Widget buildBody() {
-      if (isLoading && posts.isEmpty) {
-        return _buildScrollablePlaceholder(
-          _buildLoadingState(
-            themeProvider,
-            l10n.desktopCommunityTagFeedLoadingPostsLabel(sanitized),
-          ),
         );
-      }
-      if (error != null && posts.isEmpty) {
-        return _buildScrollablePlaceholder(
-          _buildErrorState(
-            themeProvider,
-            error,
-            () => _loadTagFeed(sanitized, forceRefresh: true),
-          ),
-        );
-      }
-      if (posts.isEmpty) {
-        return _buildScrollablePlaceholder(
-          _buildEmptyState(
-            themeProvider,
-            Icons.local_offer_outlined,
-            l10n.desktopCommunityTagFeedEmptyTitle(sanitized),
-            l10n.desktopCommunityTagFeedEmptyBody(sanitized),
-          ),
-        );
-      }
-
-      return ListView.separated(
-        key: ValueKey('tag-feed-$tagKey'),
+    return RefreshIndicator(
+      key: ValueKey('tag-pane-$key'),
+      onRefresh: refresh,
+      color: KubusFamilyColors.of(context).active,
+      child: ListView.builder(
+        key: PageStorageKey('tag-feed-$key'),
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+        padding: const EdgeInsets.only(bottom: KubusSpace.s55),
         itemCount: posts.length + 1,
-        separatorBuilder: (_, __) => const SizedBox(height: 8),
-        itemBuilder: (context, index) {
-          if (index == 0) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  l10n.desktopCommunityTagFeedTopPostsTitle(sanitized),
-                  style: KubusTextStyles.sectionTitle
-                      .copyWith(color: scheme.onSurface),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  l10n.desktopCommunityTagFeedSortedByPopularityDescription,
-                  style: KubusTextStyles.sectionSubtitle.copyWith(
-                    color: scheme.onSurface.withValues(alpha: 0.65),
-                  ),
-                ),
-                if (taggedCount != null) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    l10n.desktopCommunityTagFeedTaggedPostsAcrossCommunityLabel(
-                      taggedCount.toInt(),
-                    ),
-                    style: KubusTextStyles.navMetaLabel.copyWith(
-                      color: scheme.onSurface.withValues(alpha: 0.55),
-                    ),
-                  ),
-                ],
-              ],
-            );
-          }
-          final post = posts[index - 1];
-          final rank = index;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: themeProvider.accentColor.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(KubusRadius.md),
-                    ),
-                    child: Text(
-                      '#$rank',
-                      style: KubusTextStyles.compactBadge.copyWith(
-                        color: themeProvider.accentColor,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    l10n.desktopCommunityPopularForTagTitle(sanitized),
-                    style: KubusTextStyles.navMetaLabel.copyWith(
-                      color: scheme.onSurface.withValues(alpha: 0.6),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              _buildPostCard(post, themeProvider),
-            ],
-          );
-        },
-      );
-    }
-
-    return Container(
-      key: ValueKey('tag-pane-$tagKey'),
-      color: _paneBackdropColor(themeProvider),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _buildTagFeedHeader(
-            displayTag: '#$sanitized',
-            tagValue: sanitized,
-            themeProvider: themeProvider,
-            isLoading: isLoading,
-            tagCount: taggedCount,
-            sortMode: sortMode,
-            followingOnly: followingOnly,
-            arOnly: arOnly,
-          ),
-          _buildTagFilters(
-            themeProvider: themeProvider,
-            tagValue: sanitized,
-            followingOnly: followingOnly,
-            arOnly: arOnly,
-            sortMode: sortMode,
-          ),
-          Expanded(
-            child: RefreshIndicator(
-              onRefresh: () => _loadTagFeed(sanitized, forceRefresh: true),
-              color: themeProvider.accentColor,
-              child: buildBody(),
-            ),
-          ),
-        ],
+        itemBuilder: (_, index) => index == 0
+            ? Padding(
+                padding: const EdgeInsets.only(
+                    left: CommunityPostCard.flatActionReach),
+                child: heading())
+            : IndexedSemantics(
+                index: index - 1,
+                child: _buildPostCard(posts[index - 1], theme)),
+        addSemanticIndexes: false,
+        semanticChildCount: posts.length,
       ),
-    );
-  }
-
-  Widget _buildTagFeedHeader({
-    required String displayTag,
-    required String tagValue,
-    required ThemeProvider themeProvider,
-    required bool isLoading,
-    num? tagCount,
-    String sortMode = 'popularity',
-    bool followingOnly = false,
-    bool arOnly = false,
-  }) {
-    final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final isPopularity = sortMode == 'popularity';
-    final sortLabel = isPopularity
-        ? l10n.desktopCommunitySortPopularity
-        : l10n.desktopCommunitySortRecent;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-      child: Row(
-        children: [
-          IconButton(
-            tooltip:
-                AppLocalizations.of(context)!.desktopCommunityBackToFeedTooltip,
-            onPressed: _popPane,
-            icon: Icon(
-              Icons.arrow_back,
-              color: scheme.onSurface.withValues(alpha: 0.7),
-            ),
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  displayTag,
-                  style: KubusTextStyles.sectionTitle.copyWith(
-                    color: scheme.onSurface,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 2),
-                Row(
-                  children: [
-                    Text(
-                      sortLabel,
-                      style: KubusTextStyles.navMetaLabel.copyWith(
-                        color: scheme.onSurface.withValues(alpha: 0.6),
-                      ),
-                    ),
-                    if (tagCount != null) ...[
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        child: Icon(
-                          Icons.circle,
-                          size: 4,
-                          color: scheme.onSurface.withValues(alpha: 0.4),
-                        ),
-                      ),
-                      Text(
-                        l10n.desktopCommunityTaggedPostsLabel(
-                            tagCount.toInt().toString()),
-                        style: KubusTextStyles.navMetaLabel.copyWith(
-                          color: scheme.onSurface.withValues(alpha: 0.6),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ],
-            ),
-          ),
-          IconButton(
-            tooltip: isPopularity
-                ? l10n.desktopCommunitySortedByPopularityTooltip
-                : l10n.desktopCommunitySortedByRecentTooltip,
-            onPressed: isLoading
-                ? null
-                : () => _updateTagFeedFilters(
-                      tagValue,
-                      sortMode:
-                          sortMode == 'popularity' ? 'recent' : 'popularity',
-                    ),
-            icon: Icon(
-              sortMode == 'popularity' ? Icons.bar_chart : Icons.schedule,
-              color: scheme.onSurface.withValues(alpha: 0.7),
-            ),
-          ),
-          IconButton(
-            tooltip: isLoading ? l10n.commonLoading : l10n.commonRefresh,
-            onPressed: isLoading
-                ? null
-                : () => _loadTagFeed(tagValue, forceRefresh: true),
-            icon: isLoading
-                ? SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: InlineLoading(
-                        tileSize: 4, color: themeProvider.accentColor),
-                  )
-                : Icon(
-                    Icons.refresh,
-                    color: scheme.onSurface.withValues(alpha: 0.6),
-                  ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildScrollablePlaceholder(Widget child) {
-    return ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-      children: [child],
     );
   }
 
@@ -1085,15 +740,12 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     final sanitized = _sanitizeTagValue(tag);
     if (sanitized == null) return;
     final key = sanitized.toLowerCase();
-    final previous = _tagFeeds[key] ?? const _TagFeedState();
-    final nextState = previous.copyWith(
-      followingOnly: followingOnly ?? previous.followingOnly,
+    final previous = _tagFeeds[key]!;
+    _tagFeeds[key] = _TagFeedState(
+      followingOnly: followingOnly ?? previous.following,
       arOnly: arOnly ?? previous.arOnly,
       sortMode: sortMode ?? previous.sortMode,
-    );
-    _applyState(() {
-      _tagFeeds[key] = nextState;
-    });
+    )..posts = previous.posts;
     await _loadTagFeed(sanitized, forceRefresh: true);
   }
 
@@ -1101,121 +753,47 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     final sanitized = _sanitizeTagValue(tag);
     if (sanitized == null) return;
     final key = sanitized.toLowerCase();
-    final previous = _tagFeeds[key] ?? const _TagFeedState();
-    final sortMode = previous.sortMode;
-    final followingOnly = previous.followingOnly;
-    final arOnly = previous.arOnly;
-    final isFresh = previous.lastFetched != null &&
-        DateTime.now().difference(previous.lastFetched!) <
-            const Duration(minutes: 5);
-    if (!forceRefresh && previous.isLoading) return;
+    final list = _tagFeeds.putIfAbsent(key, _TagFeedState.new);
+    final fetched = list.lastFetched;
     if (!forceRefresh &&
-        isFresh &&
-        previous.error == null &&
-        previous.posts.isNotEmpty) {
+        fetched != null &&
+        list.posts.isNotEmpty &&
+        DateTime.now().difference(fetched) < const Duration(minutes: 5)) {
       return;
     }
-
-    if (!mounted) return;
-    _applyState(() {
-      _tagFeeds[key] = previous.copyWith(isLoading: true, error: null);
-    });
-
-    try {
-      final posts = await _backendApi.getCommunityPosts(
-        page: 1,
-        limit: 50,
-        tag: sanitized,
-        sort: sortMode,
-        followingOnly: followingOnly,
-        arOnly: arOnly,
-      );
-      final chosenPosts =
-          posts.isNotEmpty ? posts : _filterLocalPostsByTag(sanitized);
-      final filtered = await _filterBlockedPosts(chosenPosts);
-      if (mounted) {
-        _primeSubjectPreviews(filtered);
-      }
-      if (!mounted) return;
-      _applyState(() {
-        _tagFeeds[key] = previous.copyWith(
-          posts: _sortPosts(filtered, sortMode),
-          isLoading: false,
-          error: filtered.isEmpty
-              ? AppLocalizations.of(context)!
-                  .desktopCommunityTagFeedNoPostsFoundError(sanitized)
-              : null,
-          lastFetched: DateTime.now(),
-        );
-      });
-    } catch (e) {
-      final fallback = _filterLocalPostsByTag(sanitized);
-      final filtered = await _filterBlockedPosts(fallback);
-      if (mounted) {
-        _primeSubjectPreviews(filtered);
-      }
-      if (!mounted) return;
-      _applyState(() {
-        _tagFeeds[key] = previous.copyWith(
-          posts: _sortPosts(filtered, sortMode),
-          isLoading: false,
-          error: filtered.isEmpty ? e.toString() : null,
-        );
-      });
-    }
-  }
-
-  Widget _buildHeader(ThemeProvider themeProvider) {
-    final l10n = AppLocalizations.of(context)!;
-    final roles = KubusColorRoles.of(context);
-
-    // Flat screen header on the page ground (no tinted glass card, gradient
-    // or decorative icon tile); search stays beside the title.
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        KubusSpacing.md,
-        KubusSpacing.md,
-        KubusSpacing.md,
-        KubusSpacing.sm,
-      ),
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: KubusSpacing.sm,
-              vertical: KubusSpacing.sm,
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: KubusHeaderText(
-                    title: l10n.navigationScreenCommunity,
-                    subtitle: l10n.desktopCommunityHeaderSubtitle,
-                    titleStyle: KubusTextStyles.heroTitle.copyWith(
-                      color: roles.foreground,
-                      letterSpacing: -0.5,
-                    ),
-                    subtitleStyle: KubusTextStyles.sectionSubtitle.copyWith(
-                      color: roles.foregroundMuted,
-                    ),
-                    maxTitleLines: 1,
-                  ),
-                ),
-                const SizedBox(width: KubusSpacing.lg),
-                CommunitySearchBar(
-                  controller: _communitySearchController,
-                  hintText: l10n.desktopCommunitySearchHint,
-                  semanticsLabel: 'desktop_community_search_input',
-                  onSubmitted: _handleSearchSubmit,
-                  width: 300,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: KubusSpacing.sm),
-          _buildTabBar(themeProvider),
-        ],
-      ),
-    );
+    final owner = context.read<CommunityInteractionsProvider>();
+    final person = owner.session;
+    bool current() =>
+        mounted && owner.session == person && identical(list, _tagFeeds[key]);
+    await list.read(owner,
+        sort: list.sortMode,
+        mounted: current,
+        changed: () => _applyState(() {}),
+        prime: _primeSubjectPreviews,
+        fetch: (quiet) async {
+          try {
+            final rows = await _backendApi.getCommunityPosts(
+                page: 1,
+                limit: 50,
+                tag: sanitized,
+                sort: list.sortMode,
+                followingOnly: list.following,
+                arOnly: list.arOnly);
+            // A local tag match cannot prove a follow relationship or AR.
+            if (quiet ||
+                rows.isNotEmpty ||
+                !current() ||
+                list.following ||
+                list.arOnly) {
+              return rows;
+            }
+          } catch (_) {
+            if (quiet || !current() || list.following || list.arOnly) rethrow;
+            final local = _filterLocalPostsByTag(sanitized);
+            if (local.isEmpty) rethrow;
+            return local;
+          }
+          return _filterLocalPostsByTag(sanitized);
+        });
   }
 }

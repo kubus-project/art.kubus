@@ -25,6 +25,7 @@ import '../../../utils/design_tokens.dart';
 import '../../../utils/kubus_color_roles.dart';
 import '../../../utils/wallet_presentation_state.dart';
 import '../../../widgets/common/kubus_screen_header.dart';
+import '../../../widgets/common/kubus_family_brand.dart';
 import '../../../widgets/wallet_custody_status_panel.dart';
 import '../../../widgets/wallet_transaction_card.dart';
 import '../../../widgets/attestation_badge_panel.dart';
@@ -461,7 +462,7 @@ class _DesktopWalletScreenState extends State<DesktopWalletScreen>
                     runSpacing: DetailSpacing.sm,
                     alignment: WrapAlignment.end,
                     children: [
-                      _buildNetworkSelector(themeProvider, walletProvider),
+                      _buildNetworkSelector(),
                       _buildHeaderActionButton(
                         icon: Icons.refresh,
                         label: l10n.commonRefresh,
@@ -719,46 +720,26 @@ class _DesktopWalletScreenState extends State<DesktopWalletScreen>
     );
   }
 
-  Widget _buildNetworkSelector(
-    ThemeProvider themeProvider,
-    WalletProvider walletProvider,
-  ) {
-    final network = walletProvider.currentSolanaNetwork.toLowerCase();
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: KubusSpacing.md,
-        vertical: KubusSpacing.sm,
-      ),
-      decoration: BoxDecoration(
-        color: KubusColorRoles.of(context).surface,
-        borderRadius: BorderRadius.circular(KubusRadius.control),
-        border: Border.all(color: KubusColorRoles.of(context).rule),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          value: network,
-          icon: Icon(
-            Icons.keyboard_arrow_down,
-            size: 18,
-            color: KubusColorRoles.of(context).foregroundMuted,
+  Widget _buildNetworkSelector() {
+    final l10n = AppLocalizations.of(context)!;
+    final roles = KubusColorRoles.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Text(
+          '${l10n.settingsNetworkDevnetTitle}: Devnet',
+          style: KubusTextStyles.sectionTitle.copyWith(
+            color: roles.foreground,
           ),
-          isDense: true,
-          dropdownColor: Theme.of(context).colorScheme.surface,
-          style: KubusTextStyles.machineValue.copyWith(
-            color: KubusColorRoles.of(context).foreground,
-          ),
-          items: const [
-            DropdownMenuItem(value: 'mainnet', child: Text('Mainnet')),
-            DropdownMenuItem(value: 'devnet', child: Text('Devnet')),
-            DropdownMenuItem(value: 'testnet', child: Text('Testnet')),
-          ],
-          onChanged: (value) {
-            if (value != null) {
-              walletProvider.switchSolanaNetwork(value);
-            }
-          },
         ),
-      ),
+        KubusFamilyBrandText(
+          l10n.settingsNetworkDevnetSubtitle,
+          style: KubusTextStyles.sectionSubtitle.copyWith(
+            color: roles.foregroundMuted,
+          ),
+          semanticsLabel: l10n.settingsNetworkDevnetSubtitle,
+        ),
+      ],
     );
   }
 
@@ -1050,7 +1031,7 @@ class _DesktopWalletScreenState extends State<DesktopWalletScreen>
           'image': resolvedImage,
           'creator': series?.creatorAddress,
           'artist': series?.creatorAddress,
-          'rarity': series?.rarity.name,
+          'rarity': series?.rarity?.name,
         };
       }).toList();
 

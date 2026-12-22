@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' as foundation;
 
-import 'build_features.dart';
+import 'app_destination.dart';
+export 'app_destination.dart';
 
 /// Production-ready configuration for art.kubus app
 /// Manages feature flags, debug settings, and environment configuration
@@ -88,7 +89,11 @@ class AppConfig {
   );
 
   /// Web3 and Marketplace features
-  static const bool web3Enabled = BuildFeatures.web3Enabled;
+  /// Store builds pass `--dart-define=KUBUS_WEB3_ENABLED=false`.
+  static const bool web3Enabled = bool.fromEnvironment(
+    'KUBUS_WEB3_ENABLED',
+    defaultValue: true,
+  );
   static const bool enableWeb3 = web3Enabled;
   static const bool enableMarketplace = web3Enabled;
   static const bool enableNFTMinting = web3Enabled;
@@ -145,6 +150,15 @@ class AppConfig {
   /// Pitched mode renders stable screen-space pedestals beneath the canonical
   /// clustered marker badges; it does not generate per-zoom world geometry.
   static const bool enableMapIsometricView = true;
+
+  /// Web product map: seasonal one-shot holiday snow decoration.
+  ///
+  /// Deployments can disable it with
+  /// `--dart-define=MAP_HOLIDAY_SNOW_ENABLED=false`.
+  static const bool enableMapHolidaySnow = bool.fromEnvironment(
+    'MAP_HOLIDAY_SNOW_ENABLED',
+    defaultValue: true,
+  );
 
   /// Map: render the basemap as a globe where the renderer supports it.
   ///
@@ -514,6 +528,11 @@ class AppConfig {
   // HELPER METHODS
   // ===========================================
 
+  static bool allowsDestination(Object address, {bool? web3}) {
+    final destination = AppDestination.resolve(address);
+    return !destination.requiresWeb3 || (web3 ?? isFeatureEnabled('web3'));
+  }
+
   /// Check if feature is enabled
   static bool isFeatureEnabled(String feature) {
     switch (feature) {
@@ -548,7 +567,8 @@ class AppConfig {
       case 'multiAuth':
         return enableMultiAuthEntry;
       case 'walletBackupOnboarding':
-        return enableWalletBackupOnboarding;
+        return enableWalletBackupOnboarding &&
+            allowsDestination(AppDestination.wallet);
       case 'encryptedWalletBackup':
         return enableEncryptedWalletBackup;
       case 'walletBackupPasskeyWeb':
@@ -619,6 +639,8 @@ class AppConfig {
         return enableRePromptLoginOnExpiry;
       case 'mapIsometricView':
         return enableMapIsometricView;
+      case 'mapHolidaySnow':
+        return enableMapHolidaySnow;
       case 'mapGlobe':
         return enableMapGlobe;
       case 'mapWalkingNavigation':
@@ -682,15 +704,15 @@ class AppInfo {
   static const String appName = 'art.kubus';
   static const String version = String.fromEnvironment(
     'KUBUS_APP_VERSION',
-    defaultValue: '0.8.8',
+    defaultValue: '0.8.9',
   );
   static const int buildNumber = int.fromEnvironment(
     'KUBUS_BUILD_NUMBER',
-    defaultValue: 26112301,
+    defaultValue: 26121901,
   );
   static const String buildDate = String.fromEnvironment(
     'KUBUS_BUILD_DATE',
-    defaultValue: '2026-11-23',
+    defaultValue: '2026-12-19',
   );
 
   /// Get full version string
@@ -731,7 +753,6 @@ class PreferenceKeys {
 
   /// Marks that persona onboarding has been completed (stored per-wallet).
   static const String userPersonaOnboardedV1 = 'user_persona_onboarded_v1';
-  static const String selectedNetwork = 'selected_network';
   static const String soundEnabled = 'sound_enabled';
   static const String hapticsEnabled = 'haptics_enabled';
   static const String animationsEnabled = 'animations_enabled';

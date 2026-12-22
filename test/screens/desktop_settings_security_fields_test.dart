@@ -18,7 +18,9 @@ import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_settings_screen.dart';
-import 'package:art_kubus/widgets/detail/shared_settings_widgets.dart';
+import '../support/settings_navigation.dart';
+import '../support/account_session_fixture.dart';
+import '../support/qa_font_loader.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -27,6 +29,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../support/qa_platform_provider.dart';
 
 class _Wallet extends WalletProvider {
   _Wallet({this.walletLinked = true}) : super(deferInit: true);
@@ -66,6 +69,10 @@ Widget _app(
   bool reduceMotion = false,
   bool walletLinked = true,
 }) {
+  AccountSessionFixture.start(
+      accountId: 'settings-security-profile',
+      wallet: walletLinked ? 'wallet123' : null);
+  addTearDown(AccountSessionFixture.end);
   final wallet = _Wallet(walletLinked: walletLinked);
   final web3Provider = Web3Provider()..bindWalletProvider(wallet);
   return MultiProvider(
@@ -81,14 +88,15 @@ Widget _app(
       ),
       ChangeNotifierProvider<WalletProvider>.value(value: wallet),
       ChangeNotifierProvider<Web3Provider>.value(value: web3Provider),
-      ChangeNotifierProvider<PlatformProvider>(
-        create: (_) => PlatformProvider(),
+      ChangeNotifierProvider<PlatformProvider>.value(
+        value: qaPlatformProvider(),
       ),
       ChangeNotifierProvider<ProfileProvider>(
         create: (_) => ProfileProvider()
           ..setCurrentUser(
             UserProfile(
               id: 'settings-security-profile',
+              userId: 'settings-security-profile',
               walletAddress: walletLinked ? 'wallet123' : '',
               username: 'tester',
               displayName: 'Tester',
@@ -134,20 +142,15 @@ class _FakeEmailPreferencesProvider extends EmailPreferencesProvider {
 }
 
 Future<void> _openSecurity(WidgetTester tester) async {
-  await tester
-      .tap(find.byKey(const ValueKey('desktop_settings_sidebar_item_3')));
+  await tester.tap(
+    find.byKey(const ValueKey('desktop_settings_sidebar_item_3')),
+  );
   await tester.pump(const Duration(milliseconds: 300));
 }
 
-Finder _switchFor(String title) => find.descendant(
-      of: find.ancestor(
-        of: find.text(title),
-        matching: find.byType(SharedSettingsToggleRow),
-      ),
-      matching: find.byType(Switch),
-    );
-
+Finder _switchFor(String title) => settingsCheck(title);
 void main() {
+  setUpAll(QaFontLoader.ensureLoaded);
   TestWidgetsFlutterBinding.ensureInitialized();
   final l10n = AppLocalizationsEn();
 
@@ -170,12 +173,15 @@ void main() {
   });
 
   Future<void> pumpSettings(
-      WidgetTester tester, SecurityGateProvider gate) async {
+    WidgetTester tester,
+    SecurityGateProvider gate, {
+    Locale locale = const Locale('en'),
+  }) async {
     tester.view.devicePixelRatio = 1.0;
     await tester.binding.setSurfaceSize(const Size(1600, 1200));
     addTearDown(() async => tester.binding.setSurfaceSize(null));
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(_app(gate));
+    await tester.pumpWidget(_app(gate, locale: locale));
     await tester.pump();
     await tester.pump(const Duration(seconds: 2));
     await _openSecurity(tester);
@@ -188,142 +194,217 @@ void main() {
     (const Locale('en'), AppLocalizationsEn(), 900.0, true),
     (const Locale('sl'), AppLocalizationsSl(), 1199.0, false),
   ]) {
-    testWidgets('compact Settings opens Security and Log out in $locale',
-        (tester) async {
+    testWidgets('compact Settings opens Security and Log out in $locale', (
+      tester,
+    ) async {
       await tester.binding.setSurfaceSize(Size(width, 900));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(
-        _app(_RefusingGate(),
-            locale: locale, reduceMotion: true, walletLinked: walletLinked),
+        _app(
+          _RefusingGate(),
+          locale: locale,
+          reduceMotion: true,
+          walletLinked: walletLinked,
+        ),
       );
       await tester.pump(const Duration(seconds: 2));
-      final menu = find.byKey(const ValueKey('desktop_settings_section_menu'));
+      final menu = find.byKey(const Key('settings_search'));
       expect(menu, findsOneWidget);
-      expect(tester.widget<PopupMenuButton<int>>(menu).popUpAnimationStyle,
-          AnimationStyle.noAnimation);
-      expect(tester.widget<PopupMenuButton<int>>(menu).initialValue, 0);
       expect(find.byTooltip(strings.commonBack), findsOneWidget);
       final profile =
           Provider.of<ProfileProvider>(tester.element(menu), listen: false);
       final profileId = profile.heldProfile?.id;
       expect(profileId, 'settings-security-profile');
-
-      Finder menuEntry(String title) => find.descendant(
-            of: find.byType(PopupMenuItem<int>),
-            matching: find.text(title),
-          );
-      bool menuHasFocus() {
+      expect(MediaQuery.disableAnimationsOf(tester.element(menu)), isTrue);
+      final security = find.byKey(const Key('desktop_settings_sidebar_item_3'));
+      bool focused() {
         var found = false;
-        FocusManager.instance.primaryFocus?.context?.visitAncestorElements(
-          (element) {
-            found = element.widget.key ==
-                const ValueKey('desktop_settings_section_menu');
-            return !found;
-          },
-        );
+        FocusManager.instance.primaryFocus?.context?.visitAncestorElements((e) {
+          found = e.widget.key == const Key('settings_search');
+          return !found;
+        });
         return found;
       }
 
-      for (var i = 0; i < 12 && !menuHasFocus(); i++) {
+      for (var i = 0; i < 18 && !focused(); i++) {
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);
         await tester.pump();
       }
-      expect(menuHasFocus(), isTrue);
+      expect(focused(), isTrue);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
-      for (final section in [
+      for (final title in [
         strings.settingsWalletSectionTitle,
-        strings.settingsAppearanceSectionTitle,
-        strings.permissionsNotificationsTitle,
-        strings.settingsSecuritySettingsTileTitle,
-        strings.settingsPrivacySettingsTileTitle,
+        strings.settingsPageLooks,
+        strings.commonNotifications,
+        strings.settingsPageSecurity,
+        strings.settingsPagePrivacy,
         strings.userProfileAchievementsTitle,
         strings.settingsPlatformFeaturesSectionTitle,
-        strings.settingsSupportDialogTitle,
-        strings.settingsAboutSectionTitle,
-        strings.settingsDangerZoneSectionTitle,
+        strings.settingsAboutSupportTileTitle,
+        strings.settingsPageAbout,
+        strings.settingsPageExit
       ]) {
-        expect(menuEntry(section), findsOneWidget,
-            reason: 'compact Settings must expose $section');
+        await tester.enterText(find.byType(TextField), title);
+        await tester.pump();
+        expect(
+            find.descendant(
+                of: find.byType(ListView), matching: find.text(title)),
+            findsOneWidget);
       }
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
+      expect(find.byType(Dialog), findsNothing);
+      expect(security, findsOneWidget);
+      await openSetting(tester, 'desktop_settings_sidebar_item_3');
+      final removedSecurityLabels = locale.languageCode == 'sl'
+          ? const [
+              'Vrsta ra\u010duna',
+              'Simulacija vlog',
+              'Dvostopenjska avtentikacija',
+              '\u010casovna omejitev seje',
+              'Obvestila o prijavi',
+              'Hramba podatkov',
+            ]
+          : const [
+              'Account type',
+              'Role simulation',
+              'Two-factor authentication',
+              'Session timeout',
+              'Login notifications',
+              'Data retention',
+            ];
+      for (final label in removedSecurityLabels) {
+        expect(find.text(label), findsNothing, reason: '$label was removed');
+      }
+      expect(find.text('Premium'), findsNothing);
+      expect(find.text('Enterprise'), findsNothing);
+      expect(find.text(strings.settingsAutoLockTileTitle), findsOneWidget);
       expect(
-          menuEntry(strings.settingsSecuritySettingsTileTitle), findsNothing);
-      expect(tester.widget<PopupMenuButton<int>>(menu).initialValue, 0);
-
-      await tester.tap(menu);
-      await tester.pumpAndSettle();
-      await tester.tap(menuEntry(strings.settingsSecuritySettingsTileTitle));
-      await tester.pumpAndSettle();
-      expect(_switchFor(strings.settingsTwoFactorTitle), findsOneWidget);
-      expect(tester.widget<PopupMenuButton<int>>(menu).initialValue, 3);
+          find
+                  .byKey(const Key('settings_detail_security'))
+                  .evaluate()
+                  .isNotEmpty ||
+              find.text(strings.settingsPageSecurity).evaluate().length == 2,
+          isTrue);
+      if (width < 1024) await openSetting(tester, 'page_back');
+      await openSetting(tester,
+          width < 1024 ? 'settings_row_exit' : 'settings_category_exit');
+      if (width < 1024) {
+        await openSetting(tester, 'settings_row_logout');
+      } else {
+        await tester.tap(find.text(strings.commonContinue));
+        await tester.pumpAndSettle();
+      }
       expect(
-        find.descendant(
-          of: menu,
-          matching: find.text(strings.settingsSecuritySettingsTileTitle),
-        ),
-        findsOneWidget,
-      );
-
-      await tester.tap(menu);
-      await tester.pumpAndSettle();
-      await tester.tap(menuEntry(strings.settingsLogoutButton));
-      await tester.pumpAndSettle();
-      expect(
-        find.text(walletLinked
-            ? strings.settingsLogoutDialogBody
-            : strings.settingsLogoutDialogBodyAccountOnly),
-        findsOneWidget,
-      );
+          find.text(walletLinked
+              ? strings.settingsLogoutDialogBody
+              : strings.settingsLogoutDialogBodyAccountOnly),
+          findsOneWidget);
       await tester.tap(find.text(strings.commonCancel));
       await tester.pumpAndSettle();
-      expect(_switchFor(strings.settingsTwoFactorTitle), findsOneWidget);
-      expect(tester.widget<PopupMenuButton<int>>(menu).initialValue, 3);
+      expect(find.text(removedSecurityLabels[2]), findsNothing);
       expect(profile.heldProfile?.id, profileId);
-
-      await tester.tap(menu);
-      await tester.pumpAndSettle();
-      await tester.tap(menuEntry(strings.settingsDangerZoneSectionTitle));
-      await tester.pumpAndSettle();
-      expect(tester.widget<PopupMenuButton<int>>(menu).initialValue, 9);
-      expect(find.text(strings.settingsDataExportTileTitle), findsOneWidget);
       expect(find.text(strings.settingsDeleteAccountTileTitle), findsOneWidget);
+      if (width < 1024) await openSetting(tester, 'page_back');
+      await openSetting(tester,
+          width < 1024 ? 'settings_row_data' : 'settings_category_data');
+      expect(find.text(strings.settingsDataExportTileTitle), findsOneWidget);
       expect(ModalRoute.of(tester.element(menu))?.isCurrent, isTrue);
       expect(profile.heldProfile?.id, profileId);
     });
   }
 
   testWidgets(
-      'unrelated toggle does not write back a PIN change made elsewhere',
-      (tester) async {
-    await pumpSettings(tester, _AllowingGate());
-    expect(find.byKey(const ValueKey('desktop_settings_section_menu')),
-        findsNothing);
-    expect(find.byKey(const ValueKey('desktop_settings_sidebar_item_3')),
-        findsOneWidget);
+    'unrelated toggle does not write back a PIN change made elsewhere',
+    (tester) async {
+      await pumpSettings(tester, _AllowingGate());
+      expect(
+        find.byKey(const ValueKey('desktop_settings_section_menu')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('desktop_settings_sidebar_item_3')),
+        findsOneWidget,
+      );
 
-    // The Security Hub turns the PIN requirement off while Settings is alive.
-    await tester.runAsync(() async {
+      // The Security Hub turns the PIN requirement off while Settings is alive.
+      await tester.runAsync(() async {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool('requirePin', false);
+      });
+
+      await tester.tap(
+        find.byKey(const ValueKey('desktop_settings_sidebar_item_4')),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      await openSetting(tester, 'settings_category_data');
+      await tester.tap(_switchFor(l10n.settingsAnalyticsTileTitle));
+      await tester.pump(const Duration(milliseconds: 300));
+
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool('requirePin', false);
+      expect(
+        prefs.getBool('requirePin'),
+        isFalse,
+        reason: 'the stale screen must not restore its own requirePin',
+      );
+      expect(prefs.getBool('biometricAuth'), isTrue);
+    },
+  );
+
+  for (final locale in const [Locale('en'), Locale('sl')]) {
+    testWidgets('login notice control is absent in $locale', (tester) async {
+      await pumpSettings(tester, _RefusingGate(), locale: locale);
+
+      await tester.tap(
+        find.byKey(const ValueKey('desktop_settings_sidebar_item_2')),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(
+        find.text(
+          locale.languageCode == 'sl'
+              ? 'Obvestila o prijavi'
+              : 'Login notifications',
+        ),
+        findsNothing,
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('desktop_settings_sidebar_item_4')),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(
+        find.text(
+          locale.languageCode == 'sl' ? 'Hramba podatkov' : 'Data retention',
+        ),
+        findsNothing,
+      );
     });
+  }
 
-    await tester.tap(_switchFor(l10n.settingsTwoFactorTitle));
-    await tester.pump(const Duration(milliseconds: 300));
-
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getBool('requirePin'), isFalse,
-        reason: 'the stale screen must not restore its own requirePin');
-    expect(prefs.getBool('biometricAuth'), isTrue);
-  });
-
-  testWidgets('auto-lock to Never is refused and leaves storage unchanged',
-      (tester) async {
+  testWidgets('the existing auto-lock dropdown still writes seconds', (
+    tester,
+  ) async {
     await pumpSettings(tester, _RefusingGate());
 
-    await tester.tap(find.byType(DropdownButton<String>).first);
+    await tester.tap(find.text(l10n.settingsAutoLockTileTitle));
     await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text(l10n.settingsAutoLock1Minute).last);
+    await tester.pump(const Duration(milliseconds: 400));
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getInt('autoLockSeconds'), 60);
+    expect(prefs.getString('autoLockTime'), '1 minute');
+  });
+
+  testWidgets('auto-lock to Never is refused and leaves storage unchanged', (
+    tester,
+  ) async {
+    await pumpSettings(tester, _RefusingGate());
+
+    await tester.tap(find.text(l10n.settingsAutoLockTileTitle));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.ensureVisible(find.text(l10n.settingsAutoLockNever).last);
     await tester.tap(find.text(l10n.settingsAutoLockNever).last);
     await tester.pump(const Duration(milliseconds: 400));
 
@@ -332,8 +413,9 @@ void main() {
     expect(prefs.getString('autoLockTime'), '5 minutes');
   });
 
-  testWidgets('biometric off is refused and leaves storage unchanged',
-      (tester) async {
+  testWidgets('biometric off is refused and leaves storage unchanged', (
+    tester,
+  ) async {
     await pumpSettings(tester, _RefusingGate());
 
     await tester.tap(_switchFor(l10n.settingsBiometricTileTitle));
@@ -343,8 +425,9 @@ void main() {
     expect(prefs.getBool('biometricAuth'), isTrue);
   });
 
-  testWidgets('biometric off is written once local verification passes',
-      (tester) async {
+  testWidgets('biometric off is written once local verification passes', (
+    tester,
+  ) async {
     await pumpSettings(tester, _AllowingGate());
 
     await tester.tap(_switchFor(l10n.settingsBiometricTileTitle));

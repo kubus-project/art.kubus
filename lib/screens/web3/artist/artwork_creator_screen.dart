@@ -13,6 +13,7 @@ import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 import 'package:provider/provider.dart';
 
 import '../../../config/config.dart';
+import '../../../features/map/map_view_mode_prefs.dart';
 import '../../../models/artwork.dart';
 import '../../../providers/app_refresh_provider.dart';
 import '../../../providers/artwork_drafts_provider.dart';
@@ -169,6 +170,10 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
   }
 
   String _resolveWalletAddress(BuildContext context) {
+    if (!AppConfig.web3Enabled ||
+        !AppConfig.allowsDestination('wallet')) {
+      return '';
+    }
     final profileProvider = context.read<ProfileProvider>();
     final walletProvider = context.read<WalletProvider?>();
     final web3Provider = context.read<Web3Provider?>();
@@ -337,6 +342,10 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
         ml.CameraPosition(
           target: ml.LatLng(target.latitude, target.longitude),
           zoom: 15,
+          tilt:
+              controller.cameraPosition?.tilt ?? MapViewModePrefs.initialPitch,
+          bearing: controller.cameraPosition?.bearing ??
+              MapViewModePrefs.initialBearing,
         ),
       ),
       duration: const Duration(milliseconds: 240),
@@ -1154,7 +1163,9 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
         ),
         const CreatorFieldSpacing(),
 
-        if (AppConfig.web3Enabled)
+        // --- Digital edition toggle ---
+        if (AppConfig.web3Enabled &&
+            AppConfig.allowsDestination('editions'))
           CreatorSwitchTile(
             title: l10n.artworkCreatorCreateDigitalEdition,
             subtitle: (AppConfig.isFeatureEnabled('web3') &&
@@ -1173,7 +1184,9 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
             activeColor: accent,
           ),
 
-        if (AppConfig.web3Enabled && draft.mintNftAfterPublish) ...[
+        if (AppConfig.web3Enabled &&
+            AppConfig.allowsDestination('editions') &&
+            draft.mintNftAfterPublish) ...[
           const CreatorFieldSpacing(),
           CreatorTextField(
             controller: _nftSeriesNameController,

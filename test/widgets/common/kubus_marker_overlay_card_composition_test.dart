@@ -8,10 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 
-/// Hotfix requirement E: the floating quick card must never scroll internally,
-/// must keep a useful media area, and must stay inside its bounds on compact and
-/// short viewports. The reserved height and the rendered layout both come from
-/// [MarkerOverlayCardMetrics], so these tests assert they agree.
+/// Narrow cards reflow without reducing the requested text size.
 
 ArtMarker _eventMarker({
   String description = 'A short marker description.',
@@ -222,7 +219,7 @@ void main() {
       );
     });
 
-    testWidgets('an irreducible card scales into a short viewport',
+    testWidgets('a short viewport scrolls to the action without reducing type',
         (tester) async {
       final marker = _eventMarker(description: _words(120));
 
@@ -235,8 +232,10 @@ void main() {
       );
 
       expect(tester.takeException(), isNull);
-      expect(find.byType(FittedBox), findsOneWidget);
-      expect(find.text('More info'), findsOneWidget);
+      expect(find.byType(FittedBox), findsNothing);
+      await tester.ensureVisible(find.text('More info'));
+      await tester.pumpAndSettle();
+      expect(find.text('More info').hitTestable(), findsOneWidget);
     });
 
     test('a short description produces a short card, not an empty one', () {
@@ -289,6 +288,7 @@ void main() {
         availableHeight: 640,
         isCompactWidth: false,
         textScale: 1.0,
+        cardWidth: desktopWidth,
       );
 
       final estimated = KubusMarkerOverlayHelpers.estimateCardHeight(
@@ -301,7 +301,7 @@ void main() {
         hasSecondaryActions: true,
       );
 
-      expect(estimated, greaterThanOrEqualTo(expected.estimatedHeight));
+      expect(estimated, expected.estimatedHeight);
       expect(estimated, lessThanOrEqualTo(640));
     });
 
@@ -356,10 +356,17 @@ void main() {
       );
       expect(
         MarkerOverlayCardMetrics.titleLinesFor(
-          'A considerably longer marker title that has to wrap',
+          'A marker title long enough to wrap',
           isCompactWidth: false,
         ),
         2,
+      );
+      expect(
+        MarkerOverlayCardMetrics.titleLinesFor(
+          'A considerably longer marker title that needs a third line',
+          isCompactWidth: false,
+        ),
+        MarkerOverlayCardMetrics.headerTitleLines,
       );
     });
 
@@ -388,7 +395,7 @@ void main() {
   });
 
   group('rendered card', () {
-    testWidgets('contains no internal vertical scroller', (tester) async {
+    testWidgets('narrow fallback has one reading direction', (tester) async {
       final marker = _eventMarker(description: _words(160));
       await tester.pumpWidget(
         _host(
@@ -398,13 +405,13 @@ void main() {
         ),
       );
 
-      expect(find.byType(SingleChildScrollView), findsNothing);
       expect(find.byType(ListView), findsNothing);
-      expect(find.byType(Scrollable), findsNothing);
+      expect(tester.widget<Scrollable>(find.byType(Scrollable)).axisDirection,
+          AxisDirection.down);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('keeps the full media area on a normal-height card',
+    testWidgets('keeps the lifted board cover inside its reserved media area',
         (tester) async {
       final marker = _eventMarker(description: _words(60));
       await tester.pumpWidget(
@@ -418,7 +425,11 @@ void main() {
       final mediaBox = tester.getSize(
         find.byKey(const ValueKey<String>('marker_overlay_media')),
       );
-      expect(mediaBox.height, MarkerOverlayCardMetrics.mediaHeightRegular);
+      expect(mediaBox.height, MarkerOverlayCardMetrics.coverHeight);
+      expect(
+        mediaBox.height,
+        lessThan(MarkerOverlayCardMetrics.mediaHeightRegular),
+      );
       expect(tester.takeException(), isNull);
     });
 
@@ -446,8 +457,17 @@ void main() {
       );
       expect(descriptionFinder, findsOneWidget);
       final descriptionText = tester.widget<Text>(descriptionFinder);
-      expect(descriptionText.maxLines, greaterThan(5));
-
+      expect(descriptionText.maxLines, 2);
+      expect(find.byType(MarkerAttributionSection), findsNothing);
+      final more = find.byKey(
+        const ValueKey<String>('marker_overlay_action_overflow'),
+      );
+      expect(more, findsOneWidget);
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      final l10n = AppLocalizations.of(tester.element(more))!;
+      await tester.tap(find.text(l10n.institutionDetailPhotoCreditsAction));
+      await tester.pumpAndSettle();
       expect(find.byType(MarkerAttributionSection), findsOneWidget);
       expect(find.textContaining('Kino Siska'), findsWidgets);
       expect(tester.takeException(), isNull);
@@ -570,7 +590,9 @@ void main() {
           isNull,
           reason: 'overflow at ${size.width}x${size.height}',
         );
-        expect(find.byType(SingleChildScrollView), findsNothing);
+        await tester.ensureVisible(find.text('More info'));
+        await tester.pumpAndSettle();
+        expect(find.text('More info').hitTestable(), findsOneWidget);
         expect(find.text('More info'), findsOneWidget);
       }
     });
@@ -597,7 +619,9 @@ void main() {
       await tester.pump();
 
       expect(tester.takeException(), isNull);
-      expect(find.byType(SingleChildScrollView), findsNothing);
+      await tester.ensureVisible(find.text('More info'));
+      await tester.pumpAndSettle();
+      expect(find.text('More info').hitTestable(), findsOneWidget);
     });
 
     testWidgets('mobile and desktop widths use the same presentation rules',
@@ -623,14 +647,16 @@ void main() {
         );
         await tester.pump();
         expect(tester.takeException(), isNull);
-        expect(find.byType(SingleChildScrollView), findsNothing);
+        await tester.ensureVisible(find.text('More info'));
+        await tester.pumpAndSettle();
+        expect(find.text('More info').hitTestable(), findsOneWidget);
         expect(
           tester
               .getSize(
                 find.byKey(const ValueKey<String>('marker_overlay_media')),
               )
               .height,
-          MarkerOverlayCardMetrics.mediaHeightRegular,
+          MarkerOverlayCardMetrics.coverHeight,
         );
       }
 

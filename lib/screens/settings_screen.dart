@@ -1,23 +1,23 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../widgets/inline_loading.dart';
+import '../widgets/empty_state_card.dart';
 import '../widgets/legal_document_link_action.dart';
 import 'moderation/my_reports_screen.dart';
-import 'package:flutter/foundation.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
 import '../providers/themeprovider.dart';
 import '../providers/config_provider.dart';
 import '../providers/glass_capabilities_provider.dart';
-import '../utils/app_color_utils.dart';
 import '../providers/notification_provider.dart';
 import '../providers/web3provider.dart';
 import '../providers/wallet_provider.dart';
 import '../utils/wallet_presentation_state.dart';
 import '../providers/platform_provider.dart';
 import '../providers/profile_provider.dart';
-import '../providers/navigation_provider.dart';
 import '../providers/security_gate_provider.dart';
 import '../providers/email_preferences_provider.dart';
 import '../providers/saved_items_provider.dart';
@@ -26,231 +26,256 @@ import '../models/user_profile.dart';
 import '../models/wallet.dart';
 import '../utils/design_tokens.dart';
 import '../utils/kubus_color_roles.dart';
+import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
+import '../services/device_notification_preference.dart';
 import '../services/push_notification_service.dart';
 import '../services/security/pin_management.dart';
 import '../services/settings_service.dart';
-import '../widgets/platform_aware_widgets.dart';
-import '../widgets/common/keyboard_inset_padding.dart';
+import 'settings_dev_controls.dart';
 import '../widgets/glass_components.dart';
 import '../widgets/account_closure_flow.dart';
 import '../widgets/wallet_custody_status_panel.dart';
-import '../widgets/email_verification_status_badge.dart';
 import '../widgets/account_data_export_dialog.dart';
-import '../widgets/common/kubus_screen_header.dart';
 import '../widgets/common/kubus_family_brand.dart';
-import '../widgets/detail/shared_section_widgets.dart';
-import '../widgets/detail/shared_settings_widgets.dart';
 import 'onboarding/onboarding_flow_screen.dart';
 import 'web3/wallet/connectwallet_screen.dart';
 import 'community/profile_edit_screen.dart';
+import 'auth/forgot_password_screen.dart';
 import '../widgets/identity/kubus_identity_avatar.dart';
-import '../widgets/empty_state_card.dart';
+import '../widgets/debug/settings_developer_section.dart';
 import 'support_center_screen.dart';
 import 'web3/wallet/wallet_backup_protection_screen.dart';
-import '../utils/app_animations.dart';
 import '../../config/config.dart';
-import '../utils/map_performance_debug.dart';
 import '../providers/locale_provider.dart';
 import '../utils/wallet_backup_status.dart';
 import '../utils/wallet_action_guard.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/utils/wallet_reconnect_action.dart';
 
+import '../widgets/common/kubus_icon.dart';
+import '../widgets/common/kubus_square_title.dart';
+import '../widgets/navigation/kubus_island.dart';
+import '../utils/kubus_family_tokens.dart';
+import '../widgets/disk_cached_artwork_image.dart';
+import '../providers/stats_provider.dart';
+import '../providers/task_provider.dart';
+import '../services/achievement_service.dart' as achievement_svc;
+import '../models/achievement_progress.dart';
+import 'desktop/desktop_shell_scope.dart';
+import 'web3/achievements/achievements_page.dart';
+import '../widgets/settings_confirmation.dart';
+import 'settings/settings_check.dart';
+
+part 'settings/settings_layout.dart';
+part 'settings/settings_catalog.dart';
+part 'settings/settings_preferences.dart';
 part 'settings_screen_parts/settings_screen_p1.dart';
 part 'settings_screen_parts/settings_screen_p2.dart';
 part 'settings_screen_parts/settings_screen_p3.dart';
 part 'settings_screen_parts/settings_screen_p4.dart';
 
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key});
+  const SettingsScreen(
+      {super.key, this.desktop = false, this.embeddedInShell = false});
+  final bool desktop;
+  final bool embeddedInShell;
+
+  @visibleForTesting
+  static bool showsInfrastructureGroup({
+    required bool hasAccountContext,
+    required bool devControls,
+    required bool wallet,
+    required bool availabilityNodes,
+  }) =>
+      hasAccountContext && (devControls || wallet || availabilityNodes);
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsScreenState extends State<SettingsScreen>
-    with TickerProviderStateMixin {
-  /// setState shim for methods extracted into part-file extensions
-  /// (State.setState is @protected and not callable from extensions).
+class _SettingsScreenState extends State<SettingsScreen> {
   void _applyState(VoidCallback fn) => setState(fn);
-
-  late AnimationController _animationController;
-  late Animation<double> _fadeAnimation;
-  late Animation<Offset> _slideAnimation;
-  bool _didAnimateEntrance = false;
-
-  // Profile settings state
-  String _profileVisibility = 'Public';
-
-  // Privacy settings state
-  bool _dataCollection = true;
-  bool _personalizedAds = true;
-  bool _locationTracking = true;
-  String _dataRetention = '1 Year';
-
+  final _scroll = ScrollController();
+  final _anchors = <String, GlobalKey>{};
+  String? _selected;
+  LocalHistoryEntry? _history;
+  final _keys = FocusNode(debugLabel: 'Settings', skipTraversal: true);
+  VoidCallback? _leaveShellBack;
+  bool _loaded = false;
+  bool _verified = false;
+  bool _emailUnverified = false;
+  bool _statusKnown = false;
+  int _generation = 0;
+  String? _account;
+  String? _resolvingFor;
+  final _pending = <String>{};
+  final _failed = <String, Object>{};
+  bool get _changing => BackendApiService().hasPendingAccountSwitch;
+  AppLocalizations get l => AppLocalizations.of(context)!;
+  KubusFamilyColors get colors => KubusFamilyColors.of(context);
+  KubusFamilyType get type => KubusFamilyType.of(context);
   // Security settings state
-  bool _twoFactorAuth = false;
-  bool _sessionTimeout = true;
   String _autoLockTime = '5 minutes';
-  bool _loginNotifications = true;
   bool _requirePin = false;
   bool _biometricAuth = false;
-  bool _biometricsDeclined = false;
   bool _useBiometricsOnUnlock = true;
-  bool _privacyMode = false;
   bool _hasPin = false;
   bool _biometricsSupported = false;
 
   // Account settings state
-  bool _emailNotifications = true;
-  bool _pushNotifications = true;
-  bool _marketingEmails = false;
-  String _accountType = 'Standard';
-  bool _publicProfile = true;
+  bool? _pushNotifications;
+  bool _pushNotificationsUpdating = false;
+
+  /// Accounts the device's earlier private choice is settled for; null when
+  /// there is no such choice.
+  Set<String>? _legacyPrivateChoiceResolvedFor;
+  bool get _legacyPrivateProfileChoice =>
+      _legacyPrivateChoiceResolvedFor
+          ?.contains(BackendApiService().authAccountKey) ==
+      false;
+
+  void _markLegacyPrivateChoiceResolved(String accountKey) => _applyState(() {
+        _legacyPrivateChoiceResolvedFor = <String>{
+          ...?_legacyPrivateChoiceResolvedFor,
+          accountKey,
+        };
+        _failed.remove('account:privacyLegacy');
+      });
 
   // App settings state
   bool _skipOnboardingForReturningUsers = true;
 
   // Wallet settings state
-  String _networkSelection = 'Mainnet';
-  bool _autoBackup = true;
   WalletBackupStatusSnapshot _walletBackupStatus =
       const WalletBackupStatusSnapshot.pending();
   final WalletBackupStatusTracker _walletBackupTracker =
       WalletBackupStatusTracker();
 
   // Profile interaction settings
-  bool _showAchievements = true;
-  bool _showFriends = true;
-  bool _allowMessages = true;
   bool _secureAccountHasEmail = false;
   bool _secureAccountHasPassword = false;
+  String? _secureAccountEmail;
 
   @override
   void initState() {
     super.initState();
-    final isWidgetTestBinding = WidgetsBinding.instance.runtimeType
-        .toString()
-        .contains('TestWidgetsFlutterBinding');
-    final animationTheme = AppAnimationTheme.defaults;
-    _animationController = AnimationController(
-      duration: animationTheme.long,
-      vsync: this,
-    );
-    _configureAnimations(animationTheme);
-    if (isWidgetTestBinding) {
-      _didAnimateEntrance = true;
-      _animationController.value = 1.0;
+    AccountIdentity.addListener(_identityChanged);
+  }
+
+  final _accountDialogs = <Route<dynamic>>{};
+  bool _stillCurrent(int generation) =>
+      mounted && !_changing && generation == _generation;
+
+  Future<T?> _accountDialog<T>(
+      {required BuildContext context,
+      required WidgetBuilder builder,
+      bool barrierDismissible = true}) async {
+    final generation = _generation;
+    Route<dynamic>? route;
+    try {
+      return await showKubusDialog<T>(
+          context: context,
+          useBackdropFilterOverride: false,
+          barrierDismissible: barrierDismissible,
+          builder: (ctx) {
+            route = ModalRoute.of(ctx);
+            if (route != null) _accountDialogs.add(route!);
+            if (!_stillCurrent(generation)) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (route?.isActive == true) {
+                  route?.navigator?.removeRoute(route!);
+                }
+              });
+              return const SizedBox.shrink();
+            }
+            return builder(ctx);
+          });
+    } finally {
+      _accountDialogs.remove(route);
     }
-    _loadAllSettings();
+  }
+
+  void _identityChanged() {
+    if (!mounted) return;
+    setState(() => _bind(notified: true));
+  }
+
+  // AccountIdentity also fires at the start of a credential write. A
+  // ProfileProvider rebuild can arrive first on a restored session.
+  void _bind({bool notified = false}) {
+    final id = BackendApiService().authAccountKey;
+    if (!_changing && _account == id) return;
+    if (_account != null) {
+      _generation++;
+      _account = null;
+      _pending.removeWhere((k) => k.startsWith('account:'));
+      _failed.removeWhere((k, v) => k.startsWith('account:'));
+      _emailUnverified = _verified = _statusKnown = _loaded = _hasPin = false;
+      _secureAccountHasEmail = _secureAccountHasPassword = false;
+      _secureAccountEmail = _resolvingFor = null;
+      final dialogs = _accountDialogs.toList();
+      final entry = _history;
+      final closePage = entry != null &&
+          const {
+            'privacy',
+            'security',
+            'notifications',
+            'exit',
+            'profile',
+            'wallet'
+          }.contains(_selected);
+      if (closePage) _selected = null;
+      void dismiss() {
+        for (final route in dialogs) {
+          if (route.isActive) route.navigator?.removeRoute(route);
+        }
+        if (mounted && closePage && entry == _history) entry.remove();
+      }
+
+      if (notified) {
+        dismiss();
+      } else {
+        WidgetsBinding.instance.addPostFrameCallback((_) => dismiss());
+      }
+    }
+    if (_changing) return;
+    _account = id;
+    unawaited(_loadAllSettings(++_generation));
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // Subscribes this screen to the wallet and profile providers: a change to
-    // any backup input, or a profile sign-in flip, re-resolves the backup row
-    // (see _syncWalletBackupStatus).
     context.watch<WalletProvider>();
     context.watch<ProfileProvider>();
+    _bind();
     _syncWalletBackupStatus();
-    final animationTheme = context.animationTheme;
-    if (_animationController.duration != animationTheme.long) {
-      _animationController.duration = animationTheme.long;
-    }
-    _configureAnimations(animationTheme);
-    if (!_didAnimateEntrance) {
-      _didAnimateEntrance = true;
-      _animationController.forward(from: 0);
+    if (widget.embeddedInShell && _leaveShellBack == null) {
+      final shell = DesktopShellScope.of(context);
+      final target = shell?.currentScreenIdentity;
+      if (shell != null && target != null) {
+        // The rail's Back goes up one step before it leaves Settings.
+        shell.setBackHandlerFor(target, () {
+          final entry = _history;
+          entry?.remove();
+          return entry != null;
+        });
+        _leaveShellBack = () => shell.setBackHandlerFor(target, null);
+      }
     }
   }
 
   @override
   void dispose() {
-    _animationController.dispose();
+    AccountIdentity.removeListener(_identityChanged);
+    _leaveShellBack?.call();
+    _dropStep();
+    _scroll.dispose();
+    _keys.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final isSignedIn = context.watch<ProfileProvider>().isSignedIn;
-    final walletProvider = context.watch<WalletProvider>();
-    final hasWalletAccountContext = walletProvider.hasWalletIdentity;
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: SafeArea(
-        child: AnimatedBuilder(
-          animation: _animationController,
-          builder: (context, child) {
-            return FadeTransition(
-              opacity: _fadeAnimation,
-              child: SlideTransition(
-                position: _slideAnimation,
-                child: CustomScrollView(
-                  slivers: [
-                    _buildAppBar(l10n),
-                    SliverPadding(
-                      padding: const EdgeInsets.all(KubusSpacing.lg),
-                      sliver: SliverList(
-                        delegate: SliverChildListDelegate([
-                          if (isSignedIn) ...[
-                            _buildSettingsGroupHeading(
-                                l10n.settingsGroupAccount),
-                            _buildUserSection(l10n),
-                            const SizedBox(height: 24),
-                            _buildProfileSection(l10n),
-                            const SizedBox(height: 24),
-                            _buildSecuritySection(l10n),
-                            const SizedBox(height: 40),
-                          ],
-                          _buildSettingsGroupHeading(
-                              l10n.settingsGroupExperience),
-                          _buildThemeSection(l10n),
-                          const SizedBox(height: 24),
-                          _buildLanguageSection(l10n),
-                          const SizedBox(height: 40),
-                          // Analytics consent applies with or without an
-                          // account, so it is always reachable.
-                          _buildPrivacySection(l10n),
-                          const SizedBox(height: 40),
-                          if (isSignedIn || hasWalletAccountContext) ...[
-                            _buildSettingsGroupHeading(
-                                l10n.settingsGroupInfrastructure),
-                            _buildPlatformCapabilitiesSection(l10n),
-                            if (AppConfig.web3Enabled) ...[
-                              const SizedBox(height: 24),
-                              _buildWalletSection(l10n),
-                            ],
-                            const SizedBox(height: 40),
-                          ],
-                          _buildAboutSection(l10n),
-                          const SizedBox(height: 24),
-                          if (isSignedIn) _buildDangerZone(l10n),
-                          const SizedBox(height: 40),
-                        ]),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
-class _ProfileVisibilityOption {
-  final String value;
-  final String label;
-  final String description;
-
-  const _ProfileVisibilityOption({
-    required this.value,
-    required this.label,
-    required this.description,
-  });
+  Widget build(BuildContext context) => _page(_catalog());
 }

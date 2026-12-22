@@ -12,6 +12,7 @@ import 'profile_package_mutation_tracker.dart';
 import 'stored_wallet_address.dart';
 import 'stats_api_service.dart';
 import 'achievement_service.dart' as achievement_svc;
+import '../utils/avatar_media.dart';
 import '../utils/media_url_resolver.dart';
 import '../utils/wallet_utils.dart';
 import 'user_action_logger.dart';
@@ -256,6 +257,12 @@ class UserService {
   /// Some endpoints (like detailed achievements) are intentionally self-only on
   /// the backend and return 403 for other wallets. Public profile viewing must
   /// not call those endpoints.
+  static const List<String> _storedWalletAliases = <String>[
+    'wallet_address',
+    'wallet',
+    'walletAddress',
+  ];
+
   // The device wallet, not the signed-in account: this static service has no
   // provider access. It only decides whether to skip self-only endpoints.
   static Future<bool> _isCurrentUserWallet(String walletAddress) async {
@@ -264,7 +271,8 @@ class UserService {
 
     try {
       final prefs = await SharedPreferences.getInstance();
-      final stored = StoredWalletAddress.read(prefs) ?? '';
+      final stored =
+          StoredWalletAddress.read(prefs, _storedWalletAliases) ?? '';
       if (stored.isEmpty) return false;
       return WalletUtils.equals(stored, normalizedTarget);
     } catch (_) {
@@ -275,7 +283,8 @@ class UserService {
   static Future<String> _activeWalletAddressFromPrefs() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      return WalletUtils.canonical(StoredWalletAddress.read(prefs) ?? '');
+      return WalletUtils.canonical(
+          StoredWalletAddress.read(prefs, _storedWalletAliases) ?? '');
     } catch (_) {
       return '';
     }
@@ -663,7 +672,7 @@ class UserService {
             : 'Joined recently',
         achievementProgress: achievementSummary.progress,
         achievementDefinitions: achievementSummary.definitions,
-        profileImageUrl: _extractAvatarCandidate(profile['avatar'], userId),
+        profileImageUrl: _profilePicture(profile),
         coverImageUrl: _extractMediaCandidate(
           profile['coverImage'] ??
               profile['coverImageUrl'] ??
@@ -745,8 +754,10 @@ class UserService {
         achievementDefinitions: profile.achievementDefinitions,
       );
 
-  // Helper to extract avatar string from various payload shapes that may be returned
-  static String? _extractAvatarCandidate(dynamic candidate, String wallet) {
+  static String? _profilePicture(Map<String, dynamic> profile) {
+    if (AvatarMedia.generated(profile)) return null;
+    final candidate =
+        profile['avatar'] ?? profile['avatar_url'] ?? profile['avatarUrl'];
     try {
       String? url;
       if (candidate == null) return null;
@@ -775,7 +786,7 @@ class UserService {
       if (url == null) return null;
       final trimmed = url.trim();
       if (trimmed.isEmpty) return null;
-      // Treat DiceBear/placeholder URLs as missing so UI renders local initials instead of remote SVGs
+      // Treat DiceBear/placeholder URLs as missing so UI renders local portraits instead of remote SVGs
       if (isPlaceholderAvatarUrl(trimmed)) return null;
       if (trimmed.contains('api.dicebear.com') && trimmed.contains('/svg')) {
         return trimmed.replaceAll('/svg', '/png');
@@ -1306,8 +1317,6 @@ class UserService {
 
       final resolvedUsername =
           (profile['username'] ?? lookup).toString().replaceAll('@', '');
-      final avatarCandidate =
-          profile['avatar'] ?? profile['avatar_url'] ?? profile['avatarUrl'];
       final profileRoles = ProfileIdentityRoles.fromProfileMap(profile);
 
       UserAchievementSummaryPayload achievementSummary =
@@ -1351,7 +1360,7 @@ class UserService {
         joinedDate: joinedDate,
         achievementProgress: achievementSummary.progress,
         achievementDefinitions: achievementSummary.definitions,
-        profileImageUrl: _extractAvatarCandidate(avatarCandidate, wallet),
+        profileImageUrl: _profilePicture(profile),
         coverImageUrl: _extractMediaCandidate(
           profile['coverImage'] ??
               profile['coverImageUrl'] ??
@@ -1473,12 +1482,12 @@ class UserService {
   static Future<void> _saveFollowingUsers(
     List<String> wallets, {
     String? walletAddress,
+    AccountCacheScope? scope,
   }) async {
+    final capturedScope = scope ?? AccountCacheScope.capture();
     final activeWallet = WalletUtils.canonical(
         walletAddress ?? await _activeWalletAddressFromPrefs());
-    if (activeWallet.isEmpty) return;
-    final account = AccountCacheStore.owner;
-    final generation = AccountCacheStore.generation;
+    if (activeWallet.isEmpty || !capturedScope.isCurrent) return;
     final canonicalWallets = wallets
         .map(WalletUtils.canonical)
         .where((wallet) => wallet.isNotEmpty)
@@ -1486,28 +1495,59 @@ class UserService {
         .toList(growable: false);
     await AccountCacheStore.write(
         _followingKeyForWallet(activeWallet), canonicalWallets,
-        account: account, generation: generation);
+        account: capturedScope.account, generation: capturedScope.generation);
   }
 
-  static Future<void> followUser(String walletAddress) async {
+  static Future<void> _updateFollowingUsersCache(
+    String walletAddress, {
+    required bool shouldFollow,
+    String? actorWalletAddress,
+  }) async {
     if (walletAddress.isEmpty) return;
     final targetWallet = WalletUtils.canonical(walletAddress);
     if (targetWallet.isEmpty) return;
-    final followingList = await _loadFollowingUsersFromPrefs();
-    if (!followingList.contains(targetWallet)) {
-      followingList.add(targetWallet);
-      await _saveFollowingUsers(followingList);
+    final scope = AccountCacheScope.capture();
+    final actorWallet = WalletUtils.canonical(
+      actorWalletAddress ?? await _activeWalletAddressFromPrefs(),
+    );
+    if (actorWallet.isEmpty || !scope.isCurrent) return;
+    final followingList = await _loadFollowingUsersFromPrefs(
+      walletAddress: actorWallet,
+    );
+    if (!scope.isCurrent) return;
+    if (shouldFollow) {
+      if (!followingList.contains(targetWallet)) {
+        followingList.add(targetWallet);
+      }
+    } else {
+      followingList.remove(targetWallet);
     }
+    await _saveFollowingUsers(
+      followingList,
+      walletAddress: actorWallet,
+      scope: scope,
+    );
   }
 
-  static Future<void> unfollowUser(String walletAddress) async {
-    if (walletAddress.isEmpty) return;
-    final targetWallet = WalletUtils.canonical(walletAddress);
-    if (targetWallet.isEmpty) return;
-    final followingList = await _loadFollowingUsersFromPrefs();
-    followingList.remove(targetWallet);
-    await _saveFollowingUsers(followingList);
-  }
+  static Future<void> followUser(
+    String walletAddress, {
+    String? actorWalletAddress,
+  }) =>
+      _updateFollowingUsersCache(
+        walletAddress,
+        shouldFollow: true,
+        actorWalletAddress: actorWalletAddress,
+      );
+
+  static Future<void> unfollowUser(
+    String walletAddress, {
+    String? actorWalletAddress,
+  }) =>
+      _updateFollowingUsersCache(
+        walletAddress,
+        shouldFollow: false,
+        actorWalletAddress: actorWalletAddress,
+      );
 
   static Future<UserFollowMutationResult> setFollowState(
     String walletAddress, {
@@ -1516,6 +1556,7 @@ class UserService {
     String? username,
     String? avatarUrl,
   }) async {
+    final scope = AccountCacheScope.capture();
     if (walletAddress.isEmpty) {
       return const UserFollowMutationResult(
         isFollowing: false,
@@ -1531,9 +1572,18 @@ class UserService {
       );
     }
 
+    UserFollowMutationResult staleResult() => UserFollowMutationResult(
+          isFollowing: false,
+          targetWallet: targetWallet,
+          pending: true,
+          requestedIsFollowing: shouldFollow,
+        );
+
     final actorWallet = await _activeWalletAddressFromPrefs();
+    if (!scope.isCurrent) return staleResult();
     final backendApi = BackendApiService();
     final followingList = await _loadFollowingUsersFromPrefs();
+    if (!scope.isCurrent) return staleResult();
     final wasFollowingLocally = followingList.contains(targetWallet);
 
     FollowMutationRecord? mutation;
@@ -1542,6 +1592,7 @@ class UserService {
     } else {
       mutation = await backendApi.unfollowUserWithResponse(targetWallet);
     }
+    if (!scope.isCurrent) return staleResult();
 
     if (mutation == null || mutation.pending || mutation.fromFallback) {
       return UserFollowMutationResult(
@@ -1576,12 +1627,17 @@ class UserService {
     final resolvedActorFollowingCount = mutation.actorFollowingCount;
 
     try {
-      await _saveFollowingUsers(followingList);
+      await _saveFollowingUsers(
+        followingList,
+        walletAddress: actorWallet,
+        scope: scope,
+      );
     } catch (e) {
       if (kDebugMode) {
         debugPrint('UserService.setFollowState: save following failed: $e');
       }
     }
+    if (!scope.isCurrent) return staleResult();
 
     final resolvedChanged =
         mutation.changed ?? (resolvedIsFollowing != wasFollowingResolved);
@@ -1600,6 +1656,7 @@ class UserService {
         debugPrint('UserService.setFollowState: cache reconcile failed: $e');
       }
     }
+    if (!scope.isCurrent) return staleResult();
 
     final resolvedFollowCreated = mutation.followCreated ??
         (resolvedIsFollowing && !wasFollowingResolved);
@@ -1632,6 +1689,7 @@ class UserService {
         }
       }
     }
+    if (!scope.isCurrent) return staleResult();
 
     return UserFollowMutationResult(
       isFollowing: resolvedIsFollowing,
@@ -1837,7 +1895,7 @@ class UserService {
   }
 
   /// Returns a deterministic placeholder identifier for wallets without avatars.
-  /// This never points to a remote image; the UI should render local initials.
+  /// This never points to a remote image; the UI should render local portraits.
   static String defaultAvatarUrl(String wallet) {
     final seed = wallet.isEmpty ? 'anon' : WalletUtils.identiconKey(wallet);
     final normalized = seed.trim().isEmpty ? 'anon' : seed.trim();
@@ -2015,7 +2073,10 @@ class UserService {
   static bool isPlaceholderAvatarUrl(String? value) {
     if (value == null || value.isEmpty) return false;
     final lower = value.toLowerCase();
-    if (lower.startsWith(_placeholderAvatarScheme)) return true;
+    if (lower.startsWith(_placeholderAvatarScheme) ||
+        AvatarMedia.isSystemPicture(value)) {
+      return true;
+    }
     // Consider external DiceBear URLs as placeholders (we prefer internal proxy URLs)
     if (lower.contains('dicebear.com')) return true;
     // Do NOT treat internal proxy paths ("/api/avatar/") or query params like
@@ -2410,8 +2471,7 @@ class UserService {
                     ? 'Joined ${DateTime.parse(profile['createdAt']).month}/${DateTime.parse(profile['createdAt']).year}'
                     : 'Joined recently',
                 achievementProgress: [],
-                profileImageUrl:
-                    _extractAvatarCandidate(profile['avatar'], wallet),
+                profileImageUrl: _profilePicture(profile),
                 coverImageUrl: _extractMediaCandidate(
                   profile['coverImage'] ??
                       profile['coverImageUrl'] ??
@@ -2603,8 +2663,7 @@ class UserService {
                   ? 'Joined ${DateTime.parse(profile['createdAt']).month}/${DateTime.parse(profile['createdAt']).year}'
                   : 'Joined recently',
               achievementProgress: [],
-              profileImageUrl:
-                  _extractAvatarCandidate(profile['avatar'], wallet),
+              profileImageUrl: _profilePicture(profile),
               coverImageUrl: _extractMediaCandidate(
                 profile['coverImage'] ??
                     profile['coverImageUrl'] ??

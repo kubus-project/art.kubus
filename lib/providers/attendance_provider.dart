@@ -428,18 +428,19 @@ class AttendanceProvider extends ChangeNotifier {
       return null;
     }
 
-    final challenge = await ensureChallenge(id);
-    if (challenge == null) return null;
-    if (challenge.alreadyAttended) {
-      return state.lastConfirm;
-    }
-
     final epoch = _identityEpoch;
+
     state.isConfirming = true;
     state.lastError = null;
     if (hasListeners) notifyListeners();
 
     try {
+      // The marker is reserved before challenge lookup yields. A second tap
+      // returns above while this account owns the in-flight confirmation.
+      final challenge = await ensureChallenge(id);
+      if (epoch != _identityEpoch || challenge == null) return null;
+      if (challenge.alreadyAttended) return state.lastConfirm;
+
       final raw = await _api.confirmAttendance(
         markerId: id,
         challengeToken: challenge.challengeToken,
@@ -474,8 +475,8 @@ class AttendanceProvider extends ChangeNotifier {
       }
       rethrow;
     } finally {
-      // A stale confirm must not clear the flag of a confirm the current
-      // account started for the same marker after the switch.
+      // This is the old state object after an account switch, so release it
+      // without changing the new account's state.
       if (epoch == _identityEpoch) {
         state.isConfirming = false;
         if (hasListeners) notifyListeners();

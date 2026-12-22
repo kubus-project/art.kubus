@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/config.dart';
+import '../features/web3/web3_announcement_filter.dart';
+import '../features/web3/web3_entry_gate.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/app_localizations_en.dart';
 import '../l10n/app_localizations_sl.dart';
@@ -65,7 +67,7 @@ bool isNotificationForCurrentIdentity({
 class NotificationProvider extends ChangeNotifier {
   final BackendApiService _backend = BackendApiService();
   final SocketService _socket = SocketService();
-  final PushNotificationService _pushService = PushNotificationService();
+  final PushNotificationService _pushService;
 
   // Community notifications (likes, comments, follows)
   int _communityUnreadCount = 0;
@@ -99,6 +101,35 @@ class NotificationProvider extends ChangeNotifier {
   final Duration _healthySocketCadence = const Duration(minutes: 5);
   final Duration _subscriptionCheckInterval = const Duration(minutes: 3);
 
+  @visibleForTesting
+  static int? parseOptionalNonNegativeInt(Object? value) {
+    if (value is num) {
+      if (!value.isFinite || value < 0 || value != value.truncateToDouble()) {
+        return null;
+      }
+      return value.toInt();
+    }
+    final text = value?.toString().trim() ?? '';
+    final parsedInt = int.tryParse(text);
+    if (parsedInt != null) return parsedInt < 0 ? null : parsedInt;
+    final parsedDouble = double.tryParse(text);
+    if (parsedDouble == null ||
+        !parsedDouble.isFinite ||
+        parsedDouble < 0 ||
+        parsedDouble != parsedDouble.truncateToDouble()) {
+      return null;
+    }
+    return parsedDouble.toInt();
+  }
+
+  @visibleForTesting
+  static double? parseOptionalNonNegativeDouble(Object? value) {
+    final parsed = value is num
+        ? value.toDouble()
+        : double.tryParse(value?.toString().trim() ?? '');
+    return parsed != null && parsed.isFinite && parsed >= 0 ? parsed : null;
+  }
+
   int _debugCadenceTicks = 0;
   int _debugSyncs = 0;
   int _debugSkippedSyncs = 0;
@@ -113,14 +144,16 @@ class NotificationProvider extends ChangeNotifier {
     return languageCode == 'sl' ? AppLocalizationsSl() : AppLocalizationsEn();
   }
 
-  // Counts are always taken from the backend summary. ChatProvider owns
-  // conversation row state; this provider supplies app-wide unread totals.
+  // Web counts use the backend summary. Store builds filter unread notification
+  // rows by destination and retain the summary's separate message count.
+  // ChatProvider still owns conversation row state.
   int get unreadCount => _communityUnreadCount;
   int get messageUnreadCount => _messageUnreadCount;
   int get totalUnreadCount => _communityUnreadCount + _messageUnreadCount;
   bool get hasNew => _hasNew;
 
-  NotificationProvider() {
+  NotificationProvider({PushNotificationService? pushService})
+      : _pushService = pushService ?? PushNotificationService() {
     AccountIdentity.addListener(_handleAccountIdentityChanged);
     // Defer heavy work until the widget tree is ready; initialization is invoked
     // explicitly from ArtKubus after providers mount. This constructor must not
@@ -256,7 +289,8 @@ class NotificationProvider extends ChangeNotifier {
 
     try {
       final prefs = await SharedPreferences.getInstance();
-      return StoredWalletAddress.read(prefs);
+      return StoredWalletAddress.read(
+          prefs, const <String>['wallet_address', 'wallet']);
     } catch (e) {
       debugPrint('NotificationProvider._resolveWallet: prefs read failed: $e');
     }
@@ -542,9 +576,20 @@ class NotificationProvider extends ChangeNotifier {
           observedRevision != _summaryRevision) {
         return;
       }
+      var notificationUnreadCount = summary.notificationsUnreadCount;
+      if (!Web3EntryGate.enabled) {
+        final filteredCount = await _storeUnreadNotificationCount();
+        if (requestVersion != _summaryRequestVersion ||
+            observedRevision != _summaryRevision) {
+          return;
+        }
+        // Without a filtered count the last one stays, never the unfiltered
+        // one; the message count does not depend on it.
+        notificationUnreadCount = filteredCount ?? _communityUnreadCount;
+      }
       _applyUnreadSummary(<String, dynamic>{
         'notifications': <String, dynamic>{
-          'unreadCount': summary.notificationsUnreadCount,
+          'unreadCount': notificationUnreadCount,
         },
         'messages': <String, dynamic>{
           'unreadCount': summary.messagesUnreadCount,
@@ -560,6 +605,102 @@ class NotificationProvider extends ChangeNotifier {
     } finally {
       _refreshInFlight = false;
     }
+  }
+
+  Future<int?> _storeUnreadNotificationCount() async {
+    const pageSize = 100;
+    const maxPages = 100;
+    var visibleCount = 0;
+    try {
+      for (var page = 1; page <= maxPages; page++) {
+        final rows = await _backend.getNotificationsOrThrow(
+          page: page,
+          limit: pageSize,
+          unreadOnly: true,
+        );
+        for (final row in rows) {
+          final isRead = row['isRead'] ?? row['is_read'] ?? row['read'];
+          if (isRead is bool && isRead) continue;
+          final isUnread = row['isUnread'] ?? row['is_unread'];
+          if (isUnread is bool && !isUnread) continue;
+
+          final nestedPayload = _notificationMap(row['payload']);
+          final nestedData = _notificationMap(row['data']);
+          final rawEvent = _notificationMap(row['raw']);
+          String type = '';
+          for (final source in <Map<String, dynamic>>[
+            rawEvent,
+            _notificationMap(rawEvent['data']),
+            nestedPayload,
+            _notificationMap(nestedPayload['data']),
+            nestedData,
+            row,
+          ]) {
+            for (final key in const [
+              'type',
+              'interactionType',
+              'interaction_type',
+              'eventType',
+              'event_type',
+              'notificationType',
+              'notification_type',
+            ]) {
+              final candidate = source[key]?.toString().trim() ?? '';
+              if (candidate.isNotEmpty) {
+                type = candidate;
+                break;
+              }
+            }
+            if (type.isNotEmpty) break;
+          }
+          final normalizedType = Web3EntryGate.notificationKind(type);
+          if (normalizedType == 'message' ||
+              normalizedType == 'dm' ||
+              normalizedType == 'direct_message') {
+            continue;
+          }
+          final effectivePayload = <String, dynamic>{...row, ...rawEvent};
+          if (canShowAnnouncementRow(row) &&
+              Web3EntryGate.canHandleNotificationType(
+                type,
+                payload: effectivePayload,
+              )) {
+            visibleCount++;
+          }
+        }
+        if (rows.length < pageSize) return visibleCount;
+      }
+      // Avoid publishing a partial count if a pathological account exceeds
+      // the bounded paging window.
+      return null;
+    } catch (error) {
+      if (kDebugMode) {
+        debugPrint(
+            'NotificationProvider: filtered unread count failed: $error');
+      }
+      return null;
+    }
+  }
+
+  Map<String, dynamic> _notificationMap(Object? value) {
+    if (value is Map<String, dynamic>) return Map<String, dynamic>.from(value);
+    if (value is Map) {
+      return value.map((key, dynamic item) => MapEntry(key.toString(), item));
+    }
+    if (value is String && value.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(value);
+        if (decoded is Map<String, dynamic>) {
+          return Map<String, dynamic>.from(decoded);
+        }
+        if (decoded is Map) {
+          return decoded.map(
+            (key, dynamic item) => MapEntry(key.toString(), item),
+          );
+        }
+      } catch (_) {}
+    }
+    return const <String, dynamic>{};
   }
 
   bool _isAddressedToCurrentSession(Map<String, dynamic> payload) {
@@ -588,10 +729,15 @@ class NotificationProvider extends ChangeNotifier {
     if (!_hasAuthContext) return;
     if (!_isAddressedToCurrentSession(data)) return;
     try {
-      final typeRaw = (data['type'] ?? data['event'] ?? data['action'])
+      final typeRaw = (Web3EntryGate.enabled
+                  ? (data['type'] ?? data['event'] ?? data['action'])
+                  : _incomingNotificationType(data))
               ?.toString()
               .toLowerCase() ??
           '';
+      if (!Web3EntryGate.canHandleNotificationType(typeRaw, payload: data)) {
+        return;
+      }
       final isReadEvent = typeRaw.contains('read') && !typeRaw.contains('new');
       if (isReadEvent) {
         _summaryRevision++;
@@ -617,6 +763,48 @@ class NotificationProvider extends ChangeNotifier {
     }
   }
 
+  String _incomingNotificationType(Map<String, dynamic> payload) {
+    String from(Map<String, dynamic> source) {
+      for (final key in const [
+        'type',
+        'notificationType',
+        'notification_type',
+        'interactionType',
+        'interaction_type',
+        'eventType',
+        'event_type',
+        'event',
+        'action',
+      ]) {
+        final value = source[key]?.toString().trim() ?? '';
+        if (value.isNotEmpty) return value;
+      }
+      return '';
+    }
+
+    final topLevel = from(payload);
+    final nested = _notificationMap(payload['data']);
+    final wrappedPayload = _notificationMap(payload['payload']);
+    final raw = _notificationMap(payload['raw']);
+    final nestedType = from(nested);
+    if (topLevel.toLowerCase().startsWith('notification:')) {
+      return nestedType.isNotEmpty
+          ? nestedType
+          : from(wrappedPayload).isNotEmpty
+              ? from(wrappedPayload)
+              : from(raw).isNotEmpty
+                  ? from(raw)
+                  : topLevel;
+    }
+    return topLevel.isNotEmpty
+        ? topLevel
+        : nestedType.isNotEmpty
+            ? nestedType
+            : from(wrappedPayload).isNotEmpty
+                ? from(wrappedPayload)
+                : from(raw);
+  }
+
   void _handleUnreadSummary(Map<String, dynamic> payload) {
     if (!_hasAuthContext) return;
     if (!_isAddressedToCurrentSession(payload)) return;
@@ -625,6 +813,11 @@ class NotificationProvider extends ChangeNotifier {
     _scheduledServerSync?.cancel();
     _scheduledServerSync = null;
     _scheduledServerSyncDueAt = null;
+    if (!Web3EntryGate.enabled) {
+      unawaited(_syncUnreadCount(force: true));
+      _lastServerSync = DateTime.now();
+      return;
+    }
     _applyUnreadSummary(payload);
     _lastServerSync = DateTime.now();
   }
@@ -735,17 +928,6 @@ class NotificationProvider extends ChangeNotifier {
     _resetSessionState(clearUnreadCount: true);
   }
 
-  Future<void> markViewed({bool syncServer = true}) async {
-    if (syncServer) {
-      try {
-        await _backend.markAllNotificationsAsRead();
-        await refresh(force: true);
-      } catch (e) {
-        debugPrint('NotificationProvider.markViewed: backend sync failed: $e');
-      }
-    }
-  }
-
   /// Centralized handler for incoming socket `notification:new` events.
   /// - Deduplicates stable event IDs and shows localized local copy. Unread
   ///   counts are updated only from the authoritative summary endpoint/event.
@@ -754,33 +936,56 @@ class NotificationProvider extends ChangeNotifier {
       // Parse notification type and relevant payload fields
       // Work on a mutable copy for potential raw wrappers
       var parsedPayload = Map<String, dynamic>.from(payload);
-      String resolvedType = (parsedPayload['type'] ??
-              parsedPayload['interactionType'] ??
-              parsedPayload['data']?['type'] ??
-              '')
-          .toString();
-      if (resolvedType.isEmpty && parsedPayload['raw'] != null) {
+      // `data` is not always a map (a string or a list must not throw here).
+      String legacyTypeOf(Map<String, dynamic> event) {
+        final nested = event['data'];
+        return (event['type'] ??
+                event['interactionType'] ??
+                (nested is Map ? nested['type'] : null) ??
+                '')
+            .toString();
+      }
+
+      String resolvedType = Web3EntryGate.enabled
+          ? legacyTypeOf(parsedPayload)
+          : _incomingNotificationType(parsedPayload);
+      final shouldParseRaw = Web3EntryGate.enabled
+          ? resolvedType.isEmpty
+          : resolvedType.isEmpty ||
+              resolvedType.toLowerCase().startsWith('notification:');
+      if (shouldParseRaw && parsedPayload['raw'] != null) {
         try {
           final raw = parsedPayload['raw'];
           if (raw is String) {
             final parsed = jsonDecode(raw) as Map<String, dynamic>?;
             if (parsed != null) {
-              parsedPayload = Map<String, dynamic>.from(parsed);
+              parsedPayload = Web3EntryGate.enabled
+                  ? Map<String, dynamic>.from(parsed)
+                  : <String, dynamic>{...parsedPayload, ...parsed};
             }
           } else if (raw is Map) {
-            parsedPayload = Map<String, dynamic>.from(raw);
+            parsedPayload = Web3EntryGate.enabled
+                ? Map<String, dynamic>.from(raw)
+                : <String, dynamic>{
+                    ...parsedPayload,
+                    ...Map<String, dynamic>.from(raw),
+                  };
           }
         } catch (_) {}
-        resolvedType = (parsedPayload['type'] ??
-                parsedPayload['interactionType'] ??
-                parsedPayload['data']?['type'] ??
-                '')
-            .toString();
+        resolvedType = Web3EntryGate.enabled
+            ? legacyTypeOf(parsedPayload)
+            : _incomingNotificationType(parsedPayload);
       }
 
       if (!_isAddressedToCurrentSession(parsedPayload)) return;
 
       final normalizedType = resolvedType.toLowerCase();
+      if (!Web3EntryGate.canHandleNotificationType(
+        normalizedType,
+        payload: parsedPayload,
+      )) {
+        return;
+      }
       final data = (parsedPayload['data'] is Map)
           ? Map<String, dynamic>.from(parsedPayload['data'] as Map)
           : <String, dynamic>{};
@@ -801,32 +1006,79 @@ class NotificationProvider extends ChangeNotifier {
       // ChatProvider owns the message transport and presents one localized DM
       // alert per stable message ID. Avoid a second alert from this row event.
       if (normalizedType == 'message' || normalizedType == 'dm') return;
-      final postId =
-          (data['postId'] ?? data['targetId'] ?? parsedPayload['postId'])
-              ?.toString();
-      final comment =
-          (data['commentPreview'] ?? parsedPayload['comment'])?.toString();
 
-      String? userName;
-      String? userAvatar;
-      final sender = parsedPayload['sender'];
-      if (sender is Map) {
-        userName =
-            (sender['displayName'] ?? sender['username'] ?? sender['name'])
-                ?.toString();
-        userAvatar =
-            sender['avatar']?.toString() ?? sender['avatarUrl']?.toString();
+      String? usableText(Object? value, {bool identifier = false}) {
+        if (value is String) {
+          final trimmed = value.trim();
+          return trimmed.isEmpty ? null : trimmed;
+        }
+        if (identifier && value is num && value.isFinite) {
+          return value.toString();
+        }
+        return null;
       }
-      userName ??= (parsedPayload['userName'] ?? parsedPayload['authorName'])
-          ?.toString();
-      userAvatar ??= parsedPayload['avatar']?.toString();
 
-      final followerWallet = (data['followerWallet'] ??
-              data['walletAddress'] ??
-              data['wallet'] ??
-              parsedPayload['followerWallet'] ??
-              parsedPayload['userId'])
-          ?.toString();
+      String? readText(
+        List<String> names, {
+        bool identifier = false,
+        Map<String, List<String>> nestedMapFields =
+            const <String, List<String>>{},
+      }) {
+        for (final source in <Map<String, dynamic>>[data, parsedPayload]) {
+          for (final entry in nestedMapFields.entries) {
+            final nestedFields = source[entry.key];
+            if (nestedFields is! Map) continue;
+            for (final name in entry.value) {
+              final value = usableText(
+                nestedFields[name],
+                identifier: identifier,
+              );
+              if (value != null) return value;
+            }
+          }
+          for (final name in names) {
+            final value = usableText(source[name], identifier: identifier);
+            if (value != null) return value;
+          }
+        }
+        return null;
+      }
+
+      // The field's own parser decides what is usable, so a nested value that
+      // is a number but out of range cannot hide a good outer one.
+      T? readNumber<T extends num>(
+        List<String> names,
+        T? Function(Object? value) parse,
+      ) {
+        for (final source in <Map<String, dynamic>>[data, parsedPayload]) {
+          for (final name in names) {
+            final rawValue = source[name];
+            if (rawValue is! num && rawValue is! String) continue;
+            final value = parse(rawValue);
+            if (value != null) return value;
+          }
+        }
+        return null;
+      }
+
+      final postId = readText(<String>['postId', 'targetId'], identifier: true);
+      final comment = readText(<String>['commentPreview', 'comment']);
+      final userName = readText(
+        <String>['userName', 'authorName'],
+        nestedMapFields: <String, List<String>>{
+          'sender': <String>['displayName', 'username', 'name'],
+        },
+      );
+      final userAvatar = readText(
+        <String>['avatar'],
+        nestedMapFields: <String, List<String>>{
+          'sender': <String>['avatar', 'avatarUrl'],
+        },
+      );
+      final followerWallet = readText(
+        <String>['followerWallet', 'walletAddress', 'wallet', 'userId'],
+        identifier: true,
+      );
 
       // Show local notification for community interactions and other types
       try {
@@ -883,61 +1135,72 @@ class NotificationProvider extends ChangeNotifier {
           case 'follow':
           case 'follower':
           case 'followed':
-            final followerId = (followerWallet ?? '').isNotEmpty
-                ? followerWallet!
-                : (parsedPayload['userId']?.toString() ?? '');
+            final followerId = followerWallet ?? '';
             if (followerId.isNotEmpty) {
               await _pushService.showFollowerNotification(
                 userId: followerId,
                 userName: userName ?? l10n.notificationSomeoneFallback,
-                userAvatar: userAvatar ?? data['avatar']?.toString(),
+                userAvatar: userAvatar,
               );
             }
             break;
           case 'reward':
             await _pushService.showRewardNotification(
               title: l10n.notificationRecognitionRecordedTitle,
-              amount: payload['amount'] is num
-                  ? (payload['amount'] as num).toInt()
-                  : int.tryParse(payload['amount']?.toString() ?? '') ?? 0,
-              reason: payload['reason']?.toString() ?? '',
-              currency: (payload['currency'] ?? payload['rewardCurrency'])
-                  ?.toString(),
+              amount: readNumber(
+                <String>['amount'],
+                parseOptionalNonNegativeInt,
+              ),
+              reasonCode: readText(<String>['reasonCode', 'reason']),
+              currency: readText(<String>['currency', 'rewardCurrency']),
             );
             break;
           case 'artwork_discovery':
             await _pushService.showArtworkDiscoveryNotification(
-              artworkId: payload['artworkId']?.toString() ?? '',
-              title: payload['title'] ?? '',
-              artist: payload['artist'] ?? '',
+              artworkId:
+                  readText(<String>['artworkId'], identifier: true) ?? '',
+              title: readText(<String>['title']) ?? '',
+              artist: readText(<String>['artist']) ?? '',
             );
             break;
           case 'nft_minting':
             await _pushService.showNFTMintingNotification(
-              artworkId: payload['artworkId']?.toString() ?? '',
-              artworkTitle: payload['artworkTitle'] ?? '',
-              status: payload['status'] ?? '',
-              transactionId: payload['transactionId']?.toString(),
+              artworkId:
+                  readText(<String>['artworkId'], identifier: true) ?? '',
+              artworkTitle: readText(<String>['artworkTitle']) ?? '',
+              status: readText(<String>['status']) ?? '',
+              transactionId:
+                  readText(<String>['transactionId'], identifier: true),
             );
             break;
           case 'trading':
+            final tradeType = readText(<String>['tradeType']);
+            if (tradeType == null) break;
             await _pushService.showTradingNotification(
-              tradeId: payload['tradeId']?.toString() ?? '',
-              type: payload['tradeType'] ?? 'sale',
-              artworkTitle: payload['artworkTitle'] ?? '',
-              amount: (payload['amount'] is num)
-                  ? (payload['amount'] as num).toDouble()
-                  : 0.0,
-              buyerName: payload['buyerName'],
-              sellerName: payload['sellerName'],
+              tradeId: readText(<String>['tradeId'], identifier: true) ?? '',
+              type: tradeType,
+              artworkTitle: readText(<String>['artworkTitle']) ?? '',
+              amount: readNumber(
+                <String>['amount'],
+                parseOptionalNonNegativeDouble,
+              ),
+              buyerName: readText(<String>['buyerName']),
+              sellerName: readText(<String>['sellerName']),
             );
             break;
           case 'achievement':
             await _pushService.showAchievementNotification(
-              achievementId: payload['achievementId']?.toString() ?? '',
-              title: payload['title'] ?? l10n.notificationAchievementFallback,
-              description: payload['description'] ?? '',
-              rewardTokens: payload['rewardTokens'] ?? 0,
+              achievementId: readText(
+                    <String>['achievementId'],
+                    identifier: true,
+                  ) ??
+                  '',
+              rewardTokens: Web3EntryGate.enabled
+                  ? readNumber(
+                      <String>['rewardTokens'],
+                      parseOptionalNonNegativeInt,
+                    )
+                  : null,
             );
             break;
           default:

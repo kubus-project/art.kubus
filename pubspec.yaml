@@ -16,7 +16,7 @@ publish_to: "none" # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 0.8.8+26112301
+version: 0.8.9+26121901
 
 environment:
   sdk: ">=3.6.0 <4.0.0"
@@ -51,6 +51,7 @@ dependencies:
   # Explicit web implementation registration hardening (release cache edge-cases).
   maplibre_gl_web: ^0.26.2
   shared_preferences: ^2.5.5
+  flutter_svg: ^2.3.0
   flutter_secure_storage: ^9.2.4
   local_auth: ^3.0.0
   geolocator: ^14.0.2
@@ -193,6 +194,10 @@ flutter:
     - assets/images/backgrounds/background_map_dark.png
     - assets/map_styles/kubus_light.json
     - assets/map_styles/kubus_dark.json
+    - assets/profile_covers/
+    - assets/programme_covers/
+    - assets/map_filters/
+    - assets/map_models/
     - assets/spatial_viewer/index.html
     - assets/spatial_viewer/viewer.bundle.js
     - assets/spatial_viewer/THIRD_PARTY_LICENSES.txt

@@ -75,7 +75,8 @@ class _WalletBackupBannerCardState extends State<WalletBackupBannerCard> {
     if (fromSession.isNotEmpty) return fromSession;
 
     final prefs = await SharedPreferences.getInstance();
-    return StoredWalletAddress.read(prefs);
+    return StoredWalletAddress.read(
+        prefs, const <String>['wallet_address', 'walletAddress', 'wallet']);
   }
 
   Future<void> _load() async {

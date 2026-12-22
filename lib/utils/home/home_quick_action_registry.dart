@@ -6,6 +6,7 @@ import '../../screens/activity/advanced_stats_screen.dart';
 import '../../screens/community/profile_screen.dart';
 import '../../screens/desktop/desktop_settings_screen.dart';
 import '../../screens/settings_screen.dart';
+import '../../config/config.dart';
 import '../../screens/web3/achievements/achievements_page.dart';
 import '../../screens/web3/artist/artist_studio.dart';
 import '../../screens/web3/dao/governance_hub.dart';
@@ -239,12 +240,12 @@ class HomeQuickActionRegistry {
   static bool contains(String key) => maybeOf(key) != null;
 
   static HomeQuickActionDefinition? maybeOf(String key) {
-    if (!Web3EntryGate.canShowScreenKey(key)) return null;
-    final definition = _definitions[key];
-    if (!Web3EntryGate.enabled &&
-        definition?.labsFeature?.isAvailable == false) {
+    if (!Web3EntryGate.canShowScreenKey(key) ||
+        !AppConfig.allowsDestination(key)) {
       return null;
     }
+    final definition = _definitions[key];
+    if (definition?.labsFeature?.isAvailable == false) return null;
     return definition;
   }
 
@@ -257,7 +258,7 @@ class HomeQuickActionRegistry {
   }
 
   static List<String> knownKeys() => List<String>.unmodifiable(
-        _definitions.keys.where((key) => maybeOf(key) != null),
+        _definitions.keys.where(contains),
       );
 }
 

@@ -8,6 +8,11 @@ import 'common/kubus_cached_image.dart';
 
 final Map<String, Future<void>> _prefetchInFlight = <String, Future<void>>{};
 
+/// Removes only temporary display images. Downloaded records and preferences stay.
+Future<void> clearTemporaryArtworkImages() async {
+  PaintingBinding.instance.imageCache.clear();
+}
+
 Future<void> prefetchDiskCachedArtworkImage(String url) {
   final normalized = MediaUrlResolver.resolveDisplayUrl(url);
   if (normalized == null) return Future<void>.value();

@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:art_kubus/widgets/identity/default_portrait.dart';
+
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
@@ -95,6 +97,7 @@ class _ProfileEditTestProvider extends ProfileProvider {
   _ProfileEditTestProvider({
     Object? avatar = _useInitialProfileAvatar,
     String? coverImage,
+    String privacy = 'public',
   }) : super(apiService: _FakeProfileApi()) {
     final avatarValue = identical(avatar, _useInitialProfileAvatar)
         ? _initialProfile.avatar
@@ -103,6 +106,7 @@ class _ProfileEditTestProvider extends ProfileProvider {
       _initialProfile.copyWith(
         avatar: avatarValue,
         coverImage: coverImage ?? _initialProfile.coverImage,
+        preferences: ProfilePreferences(privacy: privacy),
       ),
     );
   }
@@ -127,6 +131,8 @@ class _ProfileEditTestProvider extends ProfileProvider {
   final List<String> coverUploadWallets = <String>[];
   int loadAuthenticatedProfileCalls = 0;
   bool saveShouldTimeout = false;
+  bool privacyUpdateSucceeds = true;
+  bool? lastPrivateProfileRequested;
   String? lastError;
   String? savedAvatar;
   String? savedCover;
@@ -209,7 +215,7 @@ class _ProfileEditTestProvider extends ProfileProvider {
   }
 
   @override
-  Future<void> updatePreferences({
+  Future<bool> updatePreferences({
     bool? privateProfile,
     bool? notificationsEnabled,
     NotificationPreferenceSettings? notificationPreferences,
@@ -218,7 +224,11 @@ class _ProfileEditTestProvider extends ProfileProvider {
     bool? shareLastVisitedLocation,
     bool? showCollection,
     bool? allowMessages,
-  }) async {}
+    bool rollbackOnFailure = false,
+  }) async {
+    lastPrivateProfileRequested = privateProfile;
+    return privacyUpdateSucceeds;
+  }
 
   @override
   Future<void> loadProfile(
@@ -331,6 +341,10 @@ void main() {
 
     expect(state.debugAvatarUrl, isNull);
     expect(state.debugCoverImageUrl, isNull);
+    final portrait =
+        tester.widget<DefaultPortrait>(find.byType(DefaultPortrait));
+    expect(portrait.isInstitution, isFalse);
+    expect(portrait.subjectId, isNot('anonymous'));
   });
 
   testWidgets('desktop edit profile listener clears provider-cleared media',
@@ -371,6 +385,10 @@ void main() {
 
     expect(state.debugAvatarUrl, isNull);
     expect(state.debugCoverImageUrl, isNull);
+    final portrait =
+        tester.widget<DefaultPortrait>(find.byType(DefaultPortrait));
+    expect(portrait.isInstitution, isFalse);
+    expect(portrait.subjectId, isNot('anonymous'));
   });
 
   testWidgets(
@@ -498,6 +516,66 @@ void main() {
     expect(provider.currentUser?.coverImage,
         '/uploads/profiles/cover/current.png');
   });
+
+  for (final (name, screen, stateFinder, switchKey) in <(
+    String,
+    Widget,
+    Finder,
+    Key,
+  )>[
+    (
+      'mobile',
+      const mobile.ProfileEditScreen(),
+      find.byType(mobile.ProfileEditScreen),
+      const Key('profile_edit_privacy_private_profile'),
+    ),
+    (
+      'desktop',
+      const desktop.ProfileEditScreen(),
+      find.byType(desktop.ProfileEditScreen),
+      const Key('desktop_profile_edit_privacy_private_profile'),
+    ),
+  ]) {
+    testWidgets('$name profile editor treats server friends privacy as private',
+        (tester) async {
+      final provider = _ProfileEditTestProvider(privacy: 'friends');
+      await _pumpEditScreen(tester, provider, screen);
+
+      expect(tester.widget<Switch>(find.byKey(switchKey)).value, isTrue);
+      expect(provider.preferences.isPrivate, isTrue);
+    });
+
+    testWidgets(
+      '$name profile save reports a failed privacy write and keeps server value',
+      (tester) async {
+        final provider = _ProfileEditTestProvider()
+          ..privacyUpdateSucceeds = false;
+        await _pumpEditScreen(tester, provider, screen);
+
+        final privacySwitch = find.byKey(switchKey);
+        final toggle = tester.widget<Switch>(privacySwitch);
+        expect(toggle.onChanged, isNotNull);
+        toggle.onChanged!(true);
+        await tester.pump();
+        final state = tester.state(stateFinder) as dynamic;
+        await state.debugSaveProfileForTesting();
+        await tester.pump();
+
+        expect(provider.lastPrivateProfileRequested, isTrue);
+        expect(provider.preferences.isPrivate, isFalse);
+        expect(tester.widget<Switch>(find.byKey(switchKey)).value, isFalse);
+        expect(
+          find.text(
+            'Your profile was saved, but the privacy setting was not. '
+            'Try again in Settings.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Profile updated.'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   testWidgets('email-only session uploads and saves avatar without a wallet',
       (tester) async {

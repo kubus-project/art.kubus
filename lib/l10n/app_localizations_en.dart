@@ -9,6 +9,234 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get homeBoardPeople => 'People';
+
+  @override
+  String get homeBoardStudio => 'Studio';
+
+  @override
+  String homeBoardDistance(int meters) {
+    return '$meters m';
+  }
+
+  @override
+  String get homeBoardLately => 'Lately';
+
+  @override
+  String get homeBoardNumbers => 'Your numbers';
+
+  @override
+  String get homeBoardNear => 'Near';
+
+  @override
+  String get homeNearLocating => 'Finding your location…';
+
+  @override
+  String get homeNearLoading => 'Looking for art within 5 km…';
+
+  @override
+  String get homeNearChooseArea =>
+      'Use your location or zoom in on the map to see art nearby.';
+
+  @override
+  String get homeNearFailed => 'Nearby art couldn’t load.';
+
+  @override
+  String get homeNearEmpty =>
+      'No public artworks found within 5 km. The map also shows venues and events.';
+
+  @override
+  String get homeFollowGuest =>
+      'Follow people and venues, and their posts and events gather here.';
+
+  @override
+  String homeFollowRepostOf(String name) {
+    return 'Repost: $name';
+  }
+
+  @override
+  String get homeFollowRepost => 'Repost';
+
+  @override
+  String get homeExploreCommunity => 'Explore the community';
+
+  @override
+  String get homeBoardFollow => 'Follow';
+
+  @override
+  String get homeBoardOnMap => 'On the map';
+
+  @override
+  String get homeBoardFind => 'Find more';
+
+  @override
+  String get institutionFollowVenue => 'Follow venue';
+
+  @override
+  String get institutionUnfollowVenue => 'Unfollow venue';
+
+  @override
+  String get homeFollowedVenueEventsError =>
+      'We couldn\'t load events at the venues you follow.';
+
+  @override
+  String get homeFollowsPartialNotice =>
+      'People you follow may be missing here until they post.';
+
+  @override
+  String get homeBoardArrange => 'Arrange home';
+
+  @override
+  String get homeBoardWeek => 'This week';
+
+  @override
+  String get homeBoardToday => 'Today';
+
+  @override
+  String get homeBoardPast => 'Past';
+
+  @override
+  String get homeBoardClosing => 'Closing';
+
+  @override
+  String get homeBoardNow => 'On now';
+
+  @override
+  String get homeBoardLastDay => 'Last day';
+
+  @override
+  String homeBoardAllWeek(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'All $count events this week',
+      one: 'All $count event this week',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get homeBoardNoEvents => 'No events for this choice.';
+
+  @override
+  String get homeBoardLabs => 'Labs, on devnet';
+
+  @override
+  String get homeBoardLabsShort => 'Labs, devnet';
+
+  @override
+  String get homeBoardCollect => 'Archive and collect';
+
+  @override
+  String get homeBoardProposals => 'Proposals';
+
+  @override
+  String get homeBoardTrending => 'Trending art';
+
+  @override
+  String get homeBoardTop => 'Top artists';
+
+  @override
+  String get homeBoardPlatform => 'On kubus';
+
+  @override
+  String get homeBoardHardware => 'Your hardware on the network';
+
+  @override
+  String get homeBoardSearch => 'Search art, artists and places';
+
+  @override
+  String get homeBoardUpdates => 'Updates';
+
+  @override
+  String get homeBoardNotify => 'What to notify';
+
+  @override
+  String get homeBoardEarlier => 'Earlier';
+
+  @override
+  String homeBoardUnread(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count unread updates',
+      one: '$count unread update',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String homeBoardWorks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count works',
+      one: '$count work',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get homeBoardViews => 'views';
+
+  @override
+  String get homeBoardLikes => 'likes';
+
+  @override
+  String get homeBoardFound => 'found';
+
+  @override
+  String get homeBoardInAr => 'in AR';
+
+  @override
+  String get homeBoardArtworks => 'artworks';
+
+  @override
+  String get homeBoardReady => 'ready for AR';
+
+  @override
+  String get homeBoardPosts => 'posts';
+
+  @override
+  String get homeBoardGroups => 'active groups';
+
+  @override
+  String get homeBoardYesterday => 'yesterday';
+
+  @override
+  String homeBoardHours(int count) {
+    return '$count h';
+  }
+
+  @override
+  String get homeBoardSaved => 'events saved';
+
+  @override
+  String get homeBoardDiscovered => 'works found';
+
+  @override
+  String get homeBoardArFound => 'found in AR';
+
+  @override
+  String get homeBoardWorkViews => 'views of your work';
+
+  @override
+  String homeBoardGreeting(String greeting, String name) {
+    return '$greeting, $name';
+  }
+
+  @override
+  String homeBoardWallet(String address, String network) {
+    return '$address · $network';
+  }
+
+  @override
+  String get homeBoardAllRead => 'All updates read.';
+
+  @override
+  String get homeBoardActionFailed => 'This update is unavailable.';
+
+  @override
   String get appTagline => 'kubus - your art companion.';
 
   @override
@@ -191,6 +419,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get markerBadgeAttendanceRecord => 'Attendance record';
 
   @override
+  String get markerWorkPainting => 'Painting';
+
+  @override
+  String get markerWorkMural => 'Mural';
+
+  @override
   String get markerDescriptionSemanticLabel => 'marker description';
 
   @override
@@ -244,6 +478,272 @@ class AppLocalizationsEn extends AppLocalizations {
   String get recentActivityFallbackArtworkTitle => 'an artwork';
 
   @override
+  String get recentActivityArEventTitle => 'In AR';
+
+  @override
+  String recentActivitySavedTitle(Object title) {
+    return 'Saved $title';
+  }
+
+  @override
+  String get recentActivityFallbackItemTitle => 'something';
+
+  @override
+  String get recentActivityAchievementUnlockedTitle => 'Achievement unlocked';
+
+  @override
+  String get recentActivitySystemTitle => 'Notice';
+
+  @override
+  String recentActivityLikeCommentDescription(Object name) {
+    return '$name liked your comment';
+  }
+
+  @override
+  String recentActivityLikeArtworkDescription(Object name) {
+    return '$name liked your artwork';
+  }
+
+  @override
+  String recentActivityLikeOtherDescription(Object name) {
+    return '$name liked something of yours';
+  }
+
+  @override
+  String get recentActivityArtworkDiscoveredFallbackDescription =>
+      'A new artwork was discovered';
+
+  @override
+  String recentActivityArchiveObjectFallbackDescription(Object title) {
+    return 'Digital edition update for $title';
+  }
+
+  @override
+  String get recentActivityArFallbackDescription =>
+      'News about an AR experience';
+
+  @override
+  String recentActivitySavedDescription(Object name, Object title) {
+    return '$name saved $title';
+  }
+
+  @override
+  String get recentActivityAchievementUnlockedDescription =>
+      'You unlocked a new achievement';
+
+  @override
+  String get recentActivitySystemFallbackDescription => 'No details here';
+
+  @override
+  String recentActivityArchiveObjectStartedDescription(Object title) {
+    return 'A digital edition is being prepared for $title';
+  }
+
+  @override
+  String recentActivityArchiveObjectSucceededDescription(Object title) {
+    return 'A digital edition is ready for $title';
+  }
+
+  @override
+  String recentActivityArchiveObjectFailedDescription(Object title) {
+    return 'Couldn\'t create a digital edition for $title';
+  }
+
+  @override
+  String recentActivityArEventDescription(Object title) {
+    return 'AR update: $title';
+  }
+
+  @override
+  String recentActivityAchievementUnlockedWithTitleDescription(Object title) {
+    return 'New achievement: $title';
+  }
+
+  @override
+  String get recentActivityAuctionUpdateTitle => 'Auction update';
+
+  @override
+  String recentActivityAuctionStartedDescription(Object title) {
+    return 'Auction started for “$title”';
+  }
+
+  @override
+  String recentActivityAuctionBidPlacedDescription(
+      Object name, Object amount, Object title) {
+    return '$name placed a bid of $amount for “$title”';
+  }
+
+  @override
+  String recentActivityAuctionOutbidDescription(Object title) {
+    return 'You were outbid for “$title”';
+  }
+
+  @override
+  String recentActivityAuctionWonDescription(Object title) {
+    return 'You won the auction for “$title”';
+  }
+
+  @override
+  String recentActivityAuctionEndedDescription(Object title) {
+    return 'Auction ended for “$title”';
+  }
+
+  @override
+  String get recentActivityCollaborationUpdateTitle => 'Collaboration update';
+
+  @override
+  String recentActivityCollaborationInvitedDescription(
+      Object name, Object title) {
+    return '$name invited you to collaborate on “$title”';
+  }
+
+  @override
+  String recentActivityCollaborationContributionDescription(
+      Object name, Object title) {
+    return '$name contributed to “$title”';
+  }
+
+  @override
+  String recentActivityCollaborationCompletedDescription(Object title) {
+    return 'The project “$title” is complete';
+  }
+
+  @override
+  String get recentActivityCollaborationInviteTitle => 'New invite';
+
+  @override
+  String recentActivityCollaborationInviteDescription(
+      Object name, Object title) {
+    return '$name invited you to help manage “$title”';
+  }
+
+  @override
+  String get recentActivityChallengeTitle => 'Challenge';
+
+  @override
+  String recentActivityChallengeAvailableDescription(Object title) {
+    return 'New challenge available: $title';
+  }
+
+  @override
+  String recentActivityChallengeProgressDescription(
+      Object title, Object progress, Object total) {
+    return 'Progress on the challenge “$title”: $progress/$total';
+  }
+
+  @override
+  String recentActivityChallengeCompletedDescription(Object title) {
+    return 'Challenge completed: $title';
+  }
+
+  @override
+  String get recentActivityStakingUpdateTitle => 'Staking update';
+
+  @override
+  String recentActivityStakingRewardDescription(Object amount, Object pool) {
+    return 'You earned $amount from staking in $pool';
+  }
+
+  @override
+  String recentActivityStakingUnstakeReadyDescription(Object pool) {
+    return 'You can now withdraw your staked tokens from $pool';
+  }
+
+  @override
+  String recentActivityStakingPoolUpdateDescription(Object pool) {
+    return 'Staking pool update: $pool';
+  }
+
+  @override
+  String get recentActivityAuctionStartedWithoutTitleDescription =>
+      'An auction has started.';
+
+  @override
+  String recentActivityAuctionBidPlacedWithoutTitleDescription(
+      Object name, Object amount) {
+    return '$name placed a bid of $amount.';
+  }
+
+  @override
+  String recentActivityAuctionBidPlacedWithoutAmountDescription(
+      Object name, Object title) {
+    return '$name placed a new bid for “$title”.';
+  }
+
+  @override
+  String recentActivityAuctionBidPlacedWithoutDetailsDescription(Object name) {
+    return '$name placed a new bid.';
+  }
+
+  @override
+  String get recentActivityAuctionOutbidWithoutTitleDescription =>
+      'You were outbid.';
+
+  @override
+  String get recentActivityAuctionWonWithoutTitleDescription =>
+      'You won the auction.';
+
+  @override
+  String get recentActivityAuctionEndedWithoutTitleDescription =>
+      'The auction has ended.';
+
+  @override
+  String recentActivityCollaborationInvitedWithoutTitleDescription(
+      Object name) {
+    return '$name invited you to collaborate.';
+  }
+
+  @override
+  String recentActivityCollaborationContributionWithoutTitleDescription(
+      Object name) {
+    return '$name contributed to a project.';
+  }
+
+  @override
+  String get recentActivityCollaborationCompletedWithoutTitleDescription =>
+      'The project is complete.';
+
+  @override
+  String get recentActivityChallengeAvailableWithoutTitleDescription =>
+      'A new challenge is available.';
+
+  @override
+  String recentActivityChallengeProgressWithoutTitleDescription(
+      Object progress, Object total) {
+    return 'Challenge progress: $progress/$total.';
+  }
+
+  @override
+  String get recentActivityChallengeProgressWithoutCountsDescription =>
+      'There’s an update on your challenge progress.';
+
+  @override
+  String get recentActivityChallengeCompletedWithoutTitleDescription =>
+      'Challenge complete.';
+
+  @override
+  String recentActivityStakingRewardWithoutPoolDescription(Object amount) {
+    return 'You earned $amount from staking.';
+  }
+
+  @override
+  String recentActivityStakingRewardWithoutAmountDescription(Object pool) {
+    return 'You earned a staking reward in “$pool”.';
+  }
+
+  @override
+  String get recentActivityStakingRewardWithoutDetailsDescription =>
+      'You earned a staking reward.';
+
+  @override
+  String get recentActivityStakingUnstakeReadyWithoutPoolDescription =>
+      'You can now withdraw your staked tokens.';
+
+  @override
+  String get recentActivityStakingPoolUpdateWithoutNameDescription =>
+      'There’s an update about a staking pool.';
+
+  @override
   String get notificationSomeoneFallback => 'Someone';
 
   @override
@@ -268,6 +768,30 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String notificationCommunityCommentWithTextBody(Object name, Object comment) {
     return '$name: $comment';
+  }
+
+  @override
+  String notificationCommunityLikeWithPostTextBody(
+      Object name, Object excerpt) {
+    return '$name liked your post: $excerpt';
+  }
+
+  @override
+  String notificationCommunityShareWithPostTextBody(
+      Object name, Object excerpt) {
+    return '$name shared your post: $excerpt';
+  }
+
+  @override
+  String notificationCommunityRepostWithPostTextBody(
+      Object name, Object excerpt) {
+    return '$name reposted your post: $excerpt';
+  }
+
+  @override
+  String notificationCommunityMentionWithPostTextBody(
+      Object name, Object excerpt) {
+    return '$name mentioned you in a post: $excerpt';
   }
 
   @override
@@ -327,7 +851,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get pushArchiveObjectCreatingTitle => 'Creating digital edition...';
+  String get pushArchiveObjectCreatingTitle => 'Creating digital edition…';
 
   @override
   String pushArchiveObjectCreatingBody(Object artworkTitle) {
@@ -483,6 +1007,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get activationGateFollowTitle => 'Follow this artist';
+
+  @override
+  String get activationGateFollowVenueTitle =>
+      'See this venue’s events in Following';
 
   @override
   String get activationGateCommentTitle => 'Join this discussion';
@@ -772,6 +1300,51 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get commonFeed => 'Feed';
+
+  @override
+  String get communityFeedComposerEntry => 'Share what you found';
+
+  @override
+  String get communityForYouTab => 'For you';
+
+  @override
+  String get communityPostPinnedNote => 'Pinned';
+
+  @override
+  String communityPostPinnedOnSurface(Object surface) {
+    return 'Pinned: $surface';
+  }
+
+  @override
+  String get communityPostPromotedNote => 'Promoted';
+
+  @override
+  String get communityOpenEventAction => 'Open event';
+
+  @override
+  String communityPostContextPlace(Object place) {
+    return 'at $place';
+  }
+
+  @override
+  String communityPostContextPlaceLabel(Object place) {
+    return 'Place: $place';
+  }
+
+  @override
+  String get communityPostCategoryArtDrop => 'Art';
+
+  @override
+  String get communityPostCategoryArDrop => 'AR artwork';
+
+  @override
+  String get communityPostCategoryAnnouncement => 'Announcement';
+
+  @override
+  String get communityPostCategorySuggestion => 'Suggestion';
+
+  @override
+  String get communityPostCategoryPoll => 'Poll';
 
   @override
   String get commonGroup => 'Group';
@@ -1248,8 +1821,32 @@ class AppLocalizationsEn extends AppLocalizations {
       'Explore art and community without a wallet';
 
   @override
+  String get authStoreMethods => 'Sign in with email or Google';
+
+  @override
+  String get authStoreRegistration => 'Create an account with email or Google';
+
+  @override
+  String get authRegistrationFree => 'Creating an account is free';
+
+  @override
+  String get authStoreDiscovery =>
+      'Discover local art, artists and institutions.';
+
+  @override
+  String get authStoreCommunity => 'Take part in the community';
+
+  @override
+  String get settingsStoreSecurityNote =>
+      'Critical account security emails are always enabled.';
+
+  @override
+  String get settingsStoreEssentialNote =>
+      'These emails protect your account and confirm your actions. You cannot turn them off.';
+
+  @override
   String get authHighlightOnboardingOptions =>
-      'Choose email, Google, or wallet sign-in';
+      'Choose email, Google, or a wallet';
 
   @override
   String get authHighlightKeysLocal => 'Private keys stay with you';
@@ -1384,6 +1981,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authEmailSignInFailed => 'Email sign-in failed. Please try again.';
+
+  @override
+  String get authTwoStepNeedsUpdate =>
+      'This account uses two-step sign-in. Update the app to sign in.';
 
   @override
   String get authWalletSignInFailed =>
@@ -2267,9 +2868,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsLanguageTitle => 'Language';
 
   @override
-  String get settingsLanguageDescription => 'Choose the app language';
-
-  @override
   String get languageSlovenian => 'Slovene';
 
   @override
@@ -2292,9 +2890,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get commonNotAvailable => 'Not available';
-
-  @override
-  String get settingsGuestUserName => 'Guest user';
 
   @override
   String get desktopSettingsProfileSectionSubtitle =>
@@ -2331,21 +2926,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get desktopSettingsLocationHint => 'City, Country';
 
   @override
-  String get desktopSettingsWalletSectionSubtitle =>
-      'Manage wallet access, recovery and ownership tools.';
-
-  @override
   String get desktopSettingsViewWalletButton => 'View wallet';
-
-  @override
-  String get desktopSettingsSecuritySectionTitle => 'Security';
-
-  @override
-  String get desktopSettingsDisconnectWalletTileTitle => 'Disconnect wallet';
-
-  @override
-  String get desktopSettingsDisconnectWalletTileSubtitle =>
-      'Disconnect this device from your account wallet';
 
   @override
   String get desktopSettingsDisconnectWalletDialogTitle => 'Disconnect wallet';
@@ -2368,21 +2949,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Check which capabilities are available on this device';
 
   @override
-  String get desktopSettingsAppearanceSubtitle => 'Customize the look and feel';
-
-  @override
-  String get desktopSettingsShowFriendsTitle => 'Show friends';
-
-  @override
-  String get desktopSettingsShowFriendsSubtitle =>
-      'Display your friends list on your profile';
-
-  @override
   String get desktopSettingsShowAchievementsTitle => 'Show achievements';
-
-  @override
-  String get desktopSettingsShowAchievementsSubtitle =>
-      'Display your achievements on your profile';
 
   @override
   String get desktopSettingsAllowMessagesTitle => 'Allow messages';
@@ -2390,10 +2957,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get desktopSettingsAllowMessagesSubtitle =>
       'Allow others to message you';
-
-  @override
-  String get desktopSettingsDangerZoneSubtitle =>
-      'Irreversible actions that require caution';
 
   @override
   String get desktopSettingsAchievementsTitle => 'Achievements & recognition';
@@ -2454,13 +3017,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get desktopSettingsAchievementNftCreatorDescription =>
       'Create your first digital edition';
-
-  @override
-  String get desktopSettingsHelpSupportTitle => 'Help & support';
-
-  @override
-  String get desktopSettingsHelpSupportSubtitle =>
-      'Get help and find answers to common questions';
 
   @override
   String get desktopSettingsFaqTileTitle => 'FAQ';
@@ -2526,13 +3082,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Partner with galleries and museums';
 
   @override
-  String get desktopSettingsLegalSectionTitle => 'Legal';
-
-  @override
   String get settingsNoWalletConnected => 'No wallet connected';
-
-  @override
-  String get settingsAppearanceSectionTitle => 'Appearance';
 
   @override
   String get settingsReduceEffectsTitle => 'Reduce effects';
@@ -2556,9 +3106,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsThemeModeSystem => 'System';
-
-  @override
-  String get settingsAccentColorTitle => 'Accent color';
 
   @override
   String get settingsPlatformFeaturesSectionTitle => 'Platform features';
@@ -2622,49 +3169,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsProfileSectionTitle => 'Profile settings';
 
   @override
-  String get settingsProfileVisibilityPublicLabel => 'Public';
-
-  @override
-  String get settingsProfileVisibilityPublicDescription =>
-      'Anyone can see your profile';
-
-  @override
-  String get settingsProfileVisibilityPrivateLabel => 'Private';
-
-  @override
-  String get settingsProfileVisibilityPrivateDescription =>
-      'Only you can see your profile';
-
-  @override
-  String get settingsProfileVisibilityFriendsOnlyLabel => 'Friends only';
-
-  @override
-  String get settingsProfileVisibilityFriendsOnlyDescription =>
-      'Only friends can see your profile';
-
-  @override
-  String get settingsProfileVisibilityTileTitle => 'Profile visibility';
-
-  @override
-  String settingsCurrentlyValue(Object value) {
-    return 'Currently: $value';
-  }
-
-  @override
-  String get settingsPrivacySettingsTileTitle => 'Privacy settings';
-
-  @override
-  String settingsPrivacySummary(Object dataState, Object adsState) {
-    return 'Data: $dataState, Ads: $adsState';
-  }
-
-  @override
   String get settingsSecuritySettingsTileTitle => 'Security settings';
-
-  @override
-  String settingsSecuritySummary(Object twoFactorStatus, Object autoLockTime) {
-    return '2FA: $twoFactorStatus, Auto-lock: $autoLockTime';
-  }
 
   @override
   String get settingsEditProfileTileTitle => 'Edit profile';
@@ -2677,24 +3182,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsAccountManagementTileTitle => 'Account management';
 
   @override
-  String settingsAccountSummary(Object accountType, Object notificationsState) {
-    return 'Type: $accountType, Notifications: $notificationsState';
+  String settingsAccountSummary(Object notificationsState) {
+    return 'Notifications: $notificationsState';
   }
-
-  @override
-  String get settingsRoleSimulationTileTitle => 'Role simulation';
-
-  @override
-  String settingsRoleSummary(Object artistStatus, Object institutionStatus) {
-    return 'Artist: $artistStatus, Institution: $institutionStatus';
-  }
-
-  @override
-  String get settingsRoleSimulationSheetTitle => 'Role simulation';
-
-  @override
-  String get settingsRoleSimulationSheetSubtitle =>
-      'Toggle roles to preview profile layouts locally. Changes are local to this device.';
 
   @override
   String get settingsRoleArtistTitle => 'Artist profile';
@@ -2768,12 +3258,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'Backup status is unavailable right now. Try again in a moment.';
 
   @override
-  String get settingsNetworkTileTitle => 'Network';
+  String get settingsNetworkDevnetTitle => 'Network';
 
   @override
-  String settingsCurrentNetworkValue(Object network) {
-    return 'Current: $network';
-  }
+  String get settingsNetworkDevnetSubtitle =>
+      'Devnet. kubus web3 runs on a test network only.';
 
   @override
   String get settingsTransactionHistoryTileTitle => 'Transaction history';
@@ -2827,10 +3316,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsExportRecoveryPhraseTileTitle => 'Export recovery phrase';
 
   @override
-  String get settingsExportRecoveryPhraseTileSubtitle =>
-      'Back up your wallet (sensitive)';
-
-  @override
   String get settingsImportWalletTileTitle =>
       'Import existing wallet (advanced)';
 
@@ -2864,25 +3349,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsSetPinTileTitle => 'Set app PIN';
 
   @override
-  String get settingsSetPinTileSubtitle => 'Protect the app with a numeric PIN';
-
-  @override
   String get settingsAutoLockTileTitle => 'Auto-lock';
 
   @override
   String get settingsAutoLockTileSubtitle => 'Lock app after inactivity';
-
-  @override
-  String get settingsPrivacyModeTileTitle => 'Privacy mode';
-
-  @override
-  String get settingsPrivacyModeTileSubtitle => 'Hide sensitive information';
-
-  @override
-  String get settingsClearCacheTileTitle => 'Clear cache';
-
-  @override
-  String get settingsClearCacheTileSubtitle => 'Remove temporary files';
 
   @override
   String get settingsDataAnalyticsSectionTitle => 'Data & analytics';
@@ -2892,13 +3362,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsAnalyticsTileSubtitle => 'Help improve the app';
-
-  @override
-  String get settingsCrashReportingTileTitle => 'Crash reporting';
-
-  @override
-  String get settingsCrashReportingTileSubtitle =>
-      'Send crash reports automatically';
 
   @override
   String get settingsSkipOnboardingTileTitle => 'Skip onboarding';
@@ -2913,13 +3376,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsDataExportTileSubtitle =>
       'Contact support to request a copy';
-
-  @override
-  String get settingsResetPermissionFlagsTileTitle => 'Reset permission flags';
-
-  @override
-  String get settingsResetPermissionFlagsTileSubtitle =>
-      'Clear saved permission/service prompts';
 
   @override
   String get settingsAboutSectionTitle => 'About';
@@ -2961,52 +3417,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsAboutLicensesTileSubtitle => 'View third-party licenses';
 
   @override
-  String get settingsAboutRateTileTitle => 'Rate app';
-
-  @override
-  String get settingsAboutRateTileSubtitle => 'Rate us on the app store';
-
-  @override
   String get settingsDangerZoneSectionTitle => 'Danger zone';
 
   @override
-  String get settingsLogoutTileTitle => 'Log out';
+  String get settingsLogoutTileTitle => 'Sign out';
 
   @override
   String get settingsLogoutTileSubtitle =>
       'Sign out and clear this device session';
 
   @override
-  String get settingsResetAppTileTitle => 'Reset app';
-
-  @override
-  String get settingsResetAppTileSubtitle => 'Clear all data and settings';
+  String get settingsResetAppTileTitle => 'Reset the app';
 
   @override
   String get settingsDeleteAccountTileTitle => 'Delete account';
-
-  @override
-  String get settingsDeleteAccountTileSubtitle =>
-      'Permanently delete your account';
-
-  @override
-  String get settingsSelectNetworkDialogTitle => 'Select network';
-
-  @override
-  String get settingsNetworkMainnetDescription => 'Live Solana network';
-
-  @override
-  String get settingsNetworkDevnetDescription =>
-      'Development network for testing';
-
-  @override
-  String get settingsNetworkTestnetDescription =>
-      'Test network for development';
-
-  @override
-  String settingsSwitchedToNetworkToast(Object network) {
-    return 'Switched to $network';
-  }
 
   @override
   String get settingsConnectWalletFirstToast =>
@@ -3018,9 +3442,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsBackupWalletDialogIntro =>
       'This will reveal your recovery phrase. Anyone who sees it can control this wallet.';
-
-  @override
-  String get settingsSecurityWarningTitle => 'Security warning';
 
   @override
   String get settingsSecurityWarningBullets =>
@@ -3144,33 +3565,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsPinClearFailedToast => 'Could not remove the PIN';
 
   @override
-  String get settingsClearCacheDialogTitle => 'Clear cache';
-
-  @override
-  String get settingsClearCacheDialogBody =>
-      'This will clear temporary files and may improve performance.';
-
-  @override
-  String get settingsCacheClearedToast => 'Cache cleared successfully';
-
-  @override
-  String get settingsClearButton => 'Clear';
-
-  @override
-  String get settingsResetPermissionFlagsDialogTitle =>
-      'Reset permission flags';
-
-  @override
-  String get settingsResetPermissionFlagsDialogBody =>
-      'This will clear the app\'s stored permission and service request flags. Use this to re-trigger permission prompts if needed.';
-
-  @override
-  String get settingsPermissionFlagsResetToast => 'Permission flags reset';
-
-  @override
-  String get settingsResetButton => 'Reset';
-
-  @override
   String get settingsExportDataDialogTitle => 'Download a copy of my data';
 
   @override
@@ -3186,32 +3580,29 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsExportButton => 'Open request form';
 
   @override
-  String get settingsResetAppDialogTitle => 'Reset app';
+  String get settingsResetAppDialogTitle => 'Reset the app?';
 
   @override
   String get settingsResetAppDialogBody =>
-      'This will clear app data and settings on this device. It disconnects the wallet session here, but it does not delete the wallet itself.';
+      'You’ll be signed out on this device. The app will clear your settings on this device and restart setup.';
 
   @override
   String get settingsAppResetSuccessToast =>
-      'App reset successfully. Please restart the app.';
+      'App data was reset on this device.';
 
   @override
-  String get settingsDeleteAccountDialogTitle => 'Delete account';
+  String get settingsDeleteAccountDialogTitle => 'Delete your account?';
 
   @override
   String get settingsDeleteAccountDialogBody =>
-      'Closing your account ends your access. Some data may require further review or be retained. Your wallet remains yours and can be restored with its recovery phrase.';
+      'You’ll lose access when we accept your request. We may need to review or keep some data.';
 
   @override
-  String get settingsFinalConfirmationTitle => 'Final confirmation';
+  String get settingsFinalConfirmationTitle => 'Send the deletion request?';
 
   @override
   String get settingsDeleteAccountFinalConfirmationBody =>
-      'Are you absolutely sure you want to delete your account? This action cannot be undone.';
-
-  @override
-  String get settingsConfirmButton => 'Confirm';
+      'Once your account is closed, you can’t reopen it.';
 
   @override
   String get settingsDeleteAccountBackendFailedToast =>
@@ -3238,14 +3629,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'Account closure requested. Some data may require further review or be retained.';
 
   @override
-  String get settingsDeleteForeverButton => 'Delete forever';
-
-  @override
   String get settingsEnableNotificationsInSystemToast =>
       'Enable notifications in system settings to receive alerts.';
 
   @override
-  String get settingsLogoutDialogTitle => 'Log out';
+  String get settingsLogoutDialogTitle => 'Sign out on this device?';
 
   @override
   String get settingsLogoutDialogBody =>
@@ -3317,11 +3705,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsAllRightsReserved => 'All rights reserved.';
 
   @override
-  String settingsCopyright(Object year) {
-    return '© $year kubus';
-  }
-
-  @override
   String get settingsTermsDialogTitle => 'Terms of service';
 
   @override
@@ -3333,7 +3716,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsPrivacyPolicyDialogBody =>
-      'Your privacy matters to us:\n\n• We only collect personal data when it is needed, with your consent or on another legal basis set out in the full policy\n• Your wallet keys and recovery phrase stay under your control\n• We may collect anonymous usage statistics to improve the app\n• We do not sell your data. We share it only with service providers that process it for us and with authorities where the law requires it\n• You can disable analytics in Privacy settings\n• A takedown notice holds your name, contact details and explanation. Moderators and support staff read it. The providers that run our email and servers process it on our behalf. The person concerned sees our decision and reasons, not who you are or what you wrote, unless disclosure is necessary to deal with a counter-notice or the law requires it. We keep it as long as needed to handle it, any appeal and any later claim about the same content; no fixed period is set yet\n\nFor our complete privacy policy, visit our website.';
+      'Your privacy matters to us:\n\n• We only collect personal data when it is needed, with your consent or on another legal basis set out in the full policy\n• Your wallet keys and recovery phrase stay under your control\n• We may collect anonymous usage statistics to improve the app\n• We do not sell your data. We share it only with service providers that process it for us and with authorities where the law requires it\n• You can turn analytics off in Settings, under Data and storage\n• A takedown notice holds your name, contact details and explanation. Moderators and support staff read it. The providers that run our email and servers process it on our behalf. The person concerned sees our decision and reasons, not who you are or what you wrote, unless disclosure is necessary to deal with a counter-notice or the law requires it. We keep it as long as needed to handle it, any appeal and any later claim about the same content; no fixed period is set yet\n\nFor our complete privacy policy, visit our website.';
 
   @override
   String get settingsLegalOpenFullTerms => 'Read full terms';
@@ -3348,9 +3731,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String settingsLegalOpenFailed(String url) {
     return 'Could not open $url';
   }
-
-  @override
-  String get settingsSupportDialogTitle => 'Support';
 
   @override
   String get settingsSupportDialogBody => 'Need help? Choose an option:';
@@ -3375,138 +3755,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'This app uses the following open source libraries:\n\n• Flutter SDK (BSD License)\n• Material Design Icons (Apache 2.0)\n• SharedPreferences (BSD License)\n• HTTP (BSD License)\n• Path Provider (BSD License)\n\nFull license texts are available in the app repository.';
 
   @override
-  String get settingsRateAppDialogTitle => 'Rate art.kubus';
-
-  @override
-  String get settingsRateAppDialogBodyTitle => 'Enjoying the app?';
-
-  @override
-  String get settingsRateAppDialogBodySubtitle =>
-      'Please consider rating us on the app store!';
-
-  @override
-  String get settingsMaybeLaterButton => 'Maybe later';
-
-  @override
-  String get settingsOpeningAppStoreToast => 'Opening app store…';
-
-  @override
-  String get settingsRateNowButton => 'Rate now';
-
-  @override
-  String get settingsChangePasswordDialogTitle => 'Change password';
-
-  @override
-  String get settingsCurrentPasswordLabel => 'Current password';
-
-  @override
-  String get settingsNewPasswordLabel => 'New password';
-
-  @override
-  String get settingsConfirmNewPasswordLabel => 'Confirm new password';
-
-  @override
-  String get settingsPasswordUpdatedToast => 'Password updated successfully';
-
-  @override
-  String get settingsUpdateButton => 'Update';
-
-  @override
-  String get settingsDeactivateAccountDialogTitle => 'Deactivate account';
-
-  @override
-  String get settingsDeactivateAccountDialogBodyTitle =>
-      'Are you sure you want to deactivate your account?';
-
-  @override
-  String get settingsDeactivateAccountDialogBodySubtitle =>
-      'You can reactivate it later by logging in.';
-
-  @override
-  String get settingsAccountDeactivatedToast => 'Account deactivated';
-
-  @override
-  String get settingsDeactivateButton => 'Deactivate';
-
-  @override
-  String get settingsProfileVisibilityDialogTitle => 'Profile visibility';
-
-  @override
-  String settingsProfileVisibilitySetToast(Object value) {
-    return 'Profile visibility set to $value';
-  }
-
-  @override
   String get settingsPrivacySettingsDialogTitle => 'Privacy settings';
-
-  @override
-  String get settingsPrivacyDataCollectionTitle => 'Data collection';
-
-  @override
-  String get settingsPrivacyDataCollectionSubtitle =>
-      'Allow app to collect usage data';
-
-  @override
-  String get settingsPrivacyPersonalizedAdsTitle => 'Personalized ads';
-
-  @override
-  String get settingsPrivacyPersonalizedAdsSubtitle =>
-      'Show ads based on your interests';
-
-  @override
-  String get settingsPrivacyLocationTrackingTitle => 'Location tracking';
-
-  @override
-  String get settingsPrivacyLocationTrackingSubtitle =>
-      'Allow location-based features';
-
-  @override
-  String get settingsPrivacyDataRetentionTitle => 'Data retention';
-
-  @override
-  String get settingsPrivacyDataRetentionSubtitle =>
-      'How long to keep your data';
-
-  @override
-  String get settingsRetention3Months => '3 months';
-
-  @override
-  String get settingsRetention6Months => '6 months';
-
-  @override
-  String get settingsRetention1Year => '1 year';
-
-  @override
-  String get settingsRetention2Years => '2 years';
-
-  @override
-  String get settingsRetentionIndefinite => 'Indefinite';
-
-  @override
-  String get settingsPrivacySettingsUpdatedToast => 'Privacy settings updated';
-
-  @override
-  String get settingsSecuritySettingsDialogTitle => 'Security settings';
-
-  @override
-  String get settingsChangePasswordTileTitle => 'Change password';
-
-  @override
-  String get settingsChangePasswordTileSubtitle =>
-      'Update your account password';
-
-  @override
-  String get settingsTwoFactorTitle => 'Two-factor authentication';
-
-  @override
-  String get settingsTwoFactorSubtitle => 'Add extra security to your account';
-
-  @override
-  String get settingsSessionTimeoutTitle => 'Session timeout';
-
-  @override
-  String get settingsSessionTimeoutSubtitle =>
-      'Automatically sign out when idle';
 
   @override
   String get settingsAutoLockTimeTitle => 'Auto-lock time';
@@ -3515,40 +3764,67 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsAutoLockTimeSubtitle => 'Lock app after inactivity';
 
   @override
-  String get settingsLoginNotificationsTitle => 'Login notifications';
-
-  @override
-  String get settingsLoginNotificationsSubtitle =>
-      'Get notified of new sign-ins';
-
-  @override
-  String get settingsSecuritySettingsUpdatedToast =>
-      'Security settings updated';
-
-  @override
   String get settingsAccountManagementDialogTitle => 'Account management';
 
   @override
-  String get settingsEmailNotificationsTitle => 'Email notifications';
+  String get settingsPasswordResetTileTitle => 'Reset password by email';
 
   @override
-  String get settingsEmailNotificationsSubtitle => 'Receive updates via email';
+  String get settingsPasswordResetTileSubtitle =>
+      'Opens a form. Send your email address there to get a password reset link.';
 
   @override
-  String get settingsPushNotificationsTitle => 'Push notifications';
+  String get settingsPrivacySettingsTileSubtitle =>
+      'Choose what appears on your profile and who can contact you.';
+
+  @override
+  String get settingsLegacyPrivateProfileRowSubtitle =>
+      'Review the private profile choice you made earlier on this device.';
+
+  @override
+  String get settingsLegacyPrivateProfileNotice =>
+      'You chose a private profile on this device before, but that choice never reached your account. Your profile is public.';
+
+  @override
+  String get settingsLegacyPrivateProfileMakePrivateButton => 'Make it private';
+
+  @override
+  String get settingsLegacyPrivateProfileKeepPublicButton => 'Keep it public';
+
+  @override
+  String get settingsPreferenceSaving => 'Saving your change…';
+
+  @override
+  String get settingsPreferenceUpdatedToast => 'Setting updated.';
+
+  @override
+  String get settingsPreferenceUpdateFailedToast =>
+      'Could not save this setting. Try again.';
+
+  @override
+  String get settingsAppResetSessionPendingToast =>
+      'App data was reset on this device. Browser sign-out is still pending.';
+
+  @override
+  String get settingsRequestDeletionButton => 'Request deletion';
+
+  @override
+  String get settingsOpenWalletBackupProtectionButton =>
+      'Open wallet backup protection';
+
+  @override
+  String get settingsPushNotificationsTitle => 'Device notifications';
 
   @override
   String get settingsPushNotificationsSubtitle =>
-      'Get notifications on your device';
-
-  @override
-  String get settingsMarketingEmailsTitle => 'Marketing emails';
-
-  @override
-  String get settingsMarketingEmailsSubtitle => 'Receive promotional content';
+      'Show alerts on this device. Turning this off stops new alerts here and clears the scheduled ones. Your notifications stay in the app.';
 
   @override
   String get settingsEmailPreferencesSectionTitle => 'Email preferences';
+
+  @override
+  String get settingsEmailPreferencesLoadFailed =>
+      'Your email settings could not be loaded.';
 
   @override
   String get settingsEmailPreferencesTransactionalNote =>
@@ -3672,10 +3948,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Push and in-app alerts on this device';
 
   @override
-  String get settingsEmailPreferencesUpdateFailedToast =>
-      'Could not update email preferences. Please try again.';
-
-  @override
   String get settingsInAppNotificationsMasterTitle => 'All app notifications';
 
   @override
@@ -3736,28 +4008,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'In-app notifications for promotion outcomes and upcoming campaign milestones.';
 
   @override
-  String get settingsAccountTypeTitle => 'Account type';
-
-  @override
-  String get settingsAccountTypeSubtitle => 'Your current membership level';
-
-  @override
-  String get settingsAccountTypeStandard => 'Standard';
-
-  @override
-  String get settingsAccountTypePremium => 'Premium';
-
-  @override
-  String get settingsAccountTypeEnterprise => 'Enterprise';
-
-  @override
-  String get settingsPublicProfileTitle => 'Public profile';
-
-  @override
-  String get settingsPublicProfileSubtitle =>
-      'Allow others to find your profile';
-
-  @override
   String get settingsProfilePrivacySectionTitle => 'Profile privacy';
 
   @override
@@ -3768,7 +4018,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Only approved followers can see your posts';
 
   @override
-  String get settingsShowActivityStatusTitle => 'Show activity status';
+  String get settingsShowActivityStatusTitle => 'Show when you’re online';
 
   @override
   String get settingsShowActivityStatusSubtitle =>
@@ -3776,7 +4026,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsShareLastVisitedLocationTitle =>
-      'Share last visited location';
+      'Share the last place you visited';
 
   @override
   String get settingsShareLastVisitedLocationSubtitle =>
@@ -3790,21 +4040,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'Show your digital editions publicly on your profile';
 
   @override
-  String get settingsAllowMessagesTitle => 'Allow messages';
+  String get settingsAllowMessagesTitle => 'Allow direct messages';
 
   @override
   String get settingsAllowMessagesSubtitle =>
       'Receive direct messages from others';
-
-  @override
-  String get settingsDeactivateAccountTileTitle => 'Deactivate account';
-
-  @override
-  String get settingsDeactivateAccountTileSubtitle =>
-      'Temporarily disable your account';
-
-  @override
-  String get settingsAccountSettingsUpdatedToast => 'Account settings updated';
 
   @override
   String commonStepOfTotal(Object current, Object total) {
@@ -5065,8 +5305,8 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '# discoveries',
-      one: '# discovery',
+      other: '$count discoveries',
+      one: '$count discovery',
     );
     return '$_temp0';
   }
@@ -6285,7 +6525,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get userProfileBlockDialogDescription =>
-      'They won\'t be able to see your profile or posts.';
+      'Their posts will be hidden from your feed on this device.';
 
   @override
   String get userProfileUnableToBlockToast => 'Unable to block user.';
@@ -8013,8 +8253,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get artDetailTitle => 'Artwork';
 
   @override
-  String get artDetailLoadFailedMessage =>
-      'Failed to load artwork details. Please try again.';
+  String get artDetailLoadFailedMessage => 'We couldn’t load this artwork.';
 
   @override
   String get artDetailArStatusReady => 'AR: Ready';
@@ -8737,7 +8976,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String artistGalleryDeletedToast(Object title) {
-    return '$title deleted';
+    return '“$title” deleted.';
   }
 
   @override
@@ -8749,7 +8988,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String artistGalleryDeleteConfirmBody(Object title) {
-    return 'Are you sure you want to delete \"$title\"? This action cannot be undone.';
+    return 'Delete “$title”? You can’t undo this.';
   }
 
   @override
@@ -9341,7 +9580,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String collabPanelRemoveConfirmBody(Object name) {
-    return 'This will revoke access for $name.';
+    return '$name will lose access.';
   }
 
   @override
@@ -10017,6 +10256,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonComments => 'Comments';
 
   @override
+  String get postDetailRepliesTitle => 'Replies';
+
+  @override
   String get commonLikes => 'Likes';
 
   @override
@@ -10179,6 +10421,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get postDetailAddCommentFailedToast => 'Failed to add comment.';
 
   @override
+  String get postDetailCommentSendUnconfirmed =>
+      'We could not confirm that your comment was sent. Check the comments before you send it again.';
+
+  @override
   String get postDetailUpdateCommentLikeFailedToast => 'Failed to update like.';
 
   @override
@@ -10271,6 +10517,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get communityGroupsRefreshFailedToast => 'Could not refresh groups.';
 
   @override
+  String get communityGroupsLoadFailed => 'Could not load groups.';
+
+  @override
+  String get communityCommentsLoadFailed => 'Could not load comments.';
+
+  @override
+  String get communityCommentsRefreshFailed => 'Could not refresh comments.';
+
+  @override
   String get communityGroupMembershipUpdateFailedToast =>
       'Could not update group membership.';
 
@@ -10316,16 +10571,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get communityDiscoverFeedUnavailableToast =>
-      'Discover feed is unavailable. Please try again later.';
+      'Your feed is unavailable. Please try again later.';
 
   @override
   String get communityScreenTitle => 'Community';
 
   @override
   String get communityFollowingTab => 'Following';
-
-  @override
-  String get communityDiscoverTab => 'Discover';
 
   @override
   String get communityGroupsTab => 'Groups';
@@ -10408,6 +10660,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get communityFabPostReview => 'Write a review';
 
   @override
+  String get communityGroupIntro =>
+      'Start a group for people who make or follow art together.';
+
+  @override
+  String get communityGroupNext => 'What happens next';
+
+  @override
+  String get communityGroupOwnership => 'You own the group';
+
+  @override
+  String get communityGroupOwnerHint => 'You can write the first post.';
+
+  @override
+  String get communityGroupPublicHeading => 'Public groups';
+
+  @override
+  String get communityGroupPrivateHeading => 'Private groups';
+
+  @override
   String get communityCreateGroupTitle => 'Create Group';
 
   @override
@@ -10429,7 +10700,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get communityCreateGroupPublicHint => 'Anyone can join and see posts.';
 
   @override
-  String get communityCreateGroupPrivateHint => 'Members join by invitation.';
+  String get communityCreateGroupPrivateHint =>
+      'Only the owner and members can see the group and its posts.';
 
   @override
   String get communityCreateGroupButton => 'Create group';
@@ -10636,7 +10908,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get communityComposerCategoryArtDropDescription =>
-      'Share a new artwork, exhibition, or collection';
+      'Share an artwork, exhibition or collection';
 
   @override
   String get communityComposerCategoryArtReviewLabel => 'Art review';
@@ -10795,9 +11067,17 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String communityComposerValidationRejected(String detail) {
-    return 'The server did not accept this post: $detail. Your draft is kept.';
+  String get communityComposerValidationRejected =>
+      'The server did not accept this post. You still have your draft.';
+
+  @override
+  String communityComposerContentRange(String maximum) {
+    return 'Use 1 to $maximum characters for your post. You still have your draft.';
   }
+
+  @override
+  String get communityComposerFileTooLarge =>
+      'Choose a smaller file. You still have your draft.';
 
   @override
   String communityComposerMediaCount(int count, int max) {
@@ -11044,27 +11324,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get activityUnreadSemanticLabel => 'Unread';
 
   @override
-  String get homeIntroNotion => 'Discover';
-
-  @override
-  String get homeIntroTitle => 'Public art, places and culture around you';
-
-  @override
-  String get homeIntroLede =>
-      'Find artworks on the map, follow artists and institutions, and see what the community is adding to the archive.';
-
-  @override
-  String get homeIntroExploreMapAction => 'Explore the map';
-
-  @override
-  String get homeIntroCommunityAction => 'See community';
-
-  @override
   String get homeGuestHeaderTitle => 'Welcome';
 
   @override
   String get homeWelcomeSubtitle =>
       'Open art platform for discovery, artists, institutions, and community.';
+
+  @override
+  String get homeIntroExploreMapAction => 'Explore the map';
 
   @override
   String get homeExploreWeb3Button => 'Wallet and Web3 access';
@@ -11203,6 +11470,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get homeUnableToLoadNotificationsTitle =>
       'Unable to load notifications';
+
+  @override
+  String get homeNotificationsMayBeOutOfDate =>
+      'You might not see the latest notifications here yet.';
 
   @override
   String get homeNoNotificationsTitle => 'No notifications';
@@ -13361,6 +13632,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileEditProfileUpdatedToast => 'Profile updated successfully!';
 
   @override
+  String get profileEditPrivacySaveFailedToast =>
+      'Your profile was saved, but the privacy setting was not. Try again in Settings.';
+
+  @override
   String get profileEditErrorToast => 'Something went wrong. Please try again.';
 
   @override
@@ -13486,6 +13761,42 @@ class AppLocalizationsEn extends AppLocalizations {
   String get desktopCommunitySortRecent => 'Recent';
 
   @override
+  String get desktopCommunitySortHybrid => 'Hybrid';
+
+  @override
+  String get desktopCommunityShow => 'Show';
+
+  @override
+  String get desktopCommunityYourGroups => 'Your groups';
+
+  @override
+  String get desktopCommunityNewGroup => 'New group';
+
+  @override
+  String get desktopCommunityComingUp => 'Coming up';
+
+  @override
+  String get desktopCommunityNoAr => 'There are no AR posts here yet.';
+
+  @override
+  String get desktopCommunityNoTags => 'There are no trending tags yet.';
+
+  @override
+  String get desktopCommunityNoSuggestions =>
+      'There are no suggestions right now.';
+
+  @override
+  String desktopCommunityTagCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count posts',
+      one: '1 post',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get desktopCommunitySortTitle => 'Sort';
 
   @override
@@ -13538,8 +13849,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get desktopCommunityEmptySearchBody => 'No posts match your search.';
 
   @override
-  String get desktopCommunityEmptyFollowingTitle =>
-      'No posts from followed creators';
+  String get desktopCommunityEmptyFollowingTitle => 'No posts here yet.';
 
   @override
   String get desktopCommunityEmptyFollowingBody =>
@@ -17950,6 +18260,33 @@ class AppLocalizationsEn extends AppLocalizations {
   String get institutionNotionProgramme => 'Programme';
 
   @override
+  String venueProgrammeExhibitionsCount(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count exhibitions',
+      one: '1 exhibition',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String venueProgrammeEventsCount(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count events',
+      one: '1 event',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String venueProgrammeOnNow(String summary) {
+    return 'On now: $summary';
+  }
+
+  @override
   String get dashboardNotionNumbers => 'Numbers';
 
   @override
@@ -18111,10 +18448,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get supportCenterTitle => 'Help & support';
-
-  @override
-  String get supportCenterEntrySubtitle =>
-      'FAQ, contact support, bug reports and your requests';
 
   @override
   String get supportCenterSectionsLabel => 'Help sections';
@@ -18662,7 +18995,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get institutionDetailCoverPhotoLabel => 'Cover photo';
 
   @override
-  String get institutionDetailProfilePhotoLabel => 'Profile photo';
+  String get institutionDetailLogoLabel => 'Logo';
 
   @override
   String institutionDetailCoverPhotoCredit(Object author) {
@@ -18670,8 +19003,8 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String institutionDetailProfilePhotoCredit(Object author) {
-    return 'Profile photo: $author';
+  String institutionDetailLogoCredit(Object author) {
+    return 'Logo: $author';
   }
 
   @override
@@ -19106,6 +19439,18 @@ class AppLocalizationsEn extends AppLocalizations {
       'Editors review every artist before they can publish original work. You do not need a wallet to apply.';
 
   @override
+  String get storeArtistReview =>
+      'Editors review every artist before they can publish original work.';
+
+  @override
+  String get storeArtistApply =>
+      'Send your portfolio, medium and a short statement.';
+
+  @override
+  String get storeStudioGallery =>
+      'Upload, organise and describe your artworks.';
+
+  @override
   String get verificationStatusNotApplied => 'NOT APPLIED';
 
   @override
@@ -19517,15 +19862,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get artworkPublishHeldWithdrawn =>
-      'An editor withdrew this artwork. Only an editorial decision can restore it.';
+      'An editor withdrew this artwork. Only the editorial team can restore it.';
 
   @override
   String get artworkPublishHeldInReview =>
-      'This artwork is waiting for editorial review. It can be published once it is approved.';
+      'This artwork is awaiting review. You can publish it once it’s approved.';
 
   @override
   String get artworkPublishHeldGeneric =>
-      'This artwork is on editorial hold and cannot be published yet.';
+      'You can’t publish this work until the editorial team lifts the hold.';
 
   @override
   String get publicLinksCity => 'City';
@@ -19612,7 +19957,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get spatialSourceProviderDisclosure =>
-      'I understand that a selected kubus Node provider can read the source files while processing them.';
+      'The requesting kubus Node can read your original files. The GPU provider can decrypt only the prepared, masked set and can access its results.';
 
   @override
   String get spatialSourceProcessingPaused =>
@@ -19743,11 +20088,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get spatialMaskReviewIntro =>
-      'Open each photo with covered areas and decide what happens to each area.';
+      'Open each photo with covered areas and choose to keep it or leave it out.';
 
   @override
   String get spatialMaskReviewNotice =>
-      'A face stays covered unless the person shown gives permission to uncover it.';
+      'Covered areas stay covered during processing.';
 
   @override
   String get spatialMaskReviewNoticeAccept =>
@@ -19782,16 +20127,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String spatialMaskReviewSummaryNotAFace(int count) {
-    return 'Shown, not a face: $count';
-  }
-
-  @override
-  String spatialMaskReviewSummaryPermission(int count) {
-    return 'Shown with permission: $count';
-  }
-
-  @override
   String get spatialMaskReviewTileLeftOut => 'Left out';
 
   @override
@@ -19810,16 +20145,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get spatialMaskReviewTileNone => 'No covered areas';
-
-  @override
-  String get spatialMaskReviewViewBlurred => 'Covered';
-
-  @override
-  String get spatialMaskReviewViewOriginal => 'Original';
-
-  @override
-  String get spatialMaskReviewOriginalLowResolution =>
-      'The original is shown at low resolution on purpose.';
 
   @override
   String get spatialMaskReviewLeaveOut => 'Leave this photo out';
@@ -19852,21 +20177,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get spatialMaskReviewChoiceBlurFlagged => 'Cover this area';
 
   @override
-  String get spatialMaskReviewChoiceNotAFace =>
-      'Not a face: part of the artwork';
-
-  @override
-  String get spatialMaskReviewChoicePermission => 'This person gave permission';
-
-  @override
-  String get spatialMaskReviewAttest =>
-      'I confirm that the person whose face it is gave permission.';
-
-  @override
-  String get spatialMaskReviewNote => 'Note (optional)';
-
-  @override
-  String get spatialMaskReviewChooseOne => 'Choose what happens to this area.';
+  String get spatialMaskReviewChooseOne => 'Cover this area to continue.';
 
   @override
   String get spatialMaskReviewLoadFailed =>
@@ -19878,7 +20189,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get spatialMaskReviewNoticeChanged =>
-      'This review uses a notice that this version of the app does not show. Update the app to decide.';
+      'This review uses a notice this app cannot follow. Update the app to decide.';
 
   @override
   String get spatialMaskReviewSubmitFailed =>
@@ -19921,7 +20232,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get spatialSourceRetention =>
-      'After a failed or expired attempt, unmasked source photos may remain on the kubus requester for up to seven days. You can delete them sooner when it is idle.';
+      'After a failed or expired attempt, unmasked source photos may remain on the requesting kubus Node for up to seven days. You can delete them sooner when it is idle.';
 
   @override
   String get spatialReviewTitle => 'Preview and submit';
@@ -19983,6 +20294,18 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get spatialReviewConfirm =>
       'I confirm the artwork, marker, capture date and credit. I have permission to capture and reproduce the work, create the model, and make it available worldwide for display, download and IPFS distribution after approval.';
+
+  @override
+  String get spatialReviewProcessingConsentTitle =>
+      'I separately approve managed processing for this reconstruction.';
+
+  @override
+  String get spatialReviewProcessingConsent =>
+      'This covers the underlying work, source media and spatial representation. The requesting kubus Node can access original files. The GPU provider can decrypt only the prepared, masked set and can access its results.';
+
+  @override
+  String get spatialReviewPublicConsequences =>
+      'After approval, the model can be displayed publicly, downloaded and distributed through IPFS worldwide. Copies outside kubus may remain available after withdrawal.';
 
   @override
   String get spatialReviewSubmit => 'Submit for review';
@@ -20086,4 +20409,1041 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get artistStudioNewWorkLabel => 'New work';
+
+  @override
+  String get islandGroupPlaces => 'Places';
+
+  @override
+  String get islandGroupYours => 'Yours';
+
+  @override
+  String get islandGroupLabs => 'Labs, devnet';
+
+  @override
+  String get islandStudio => 'Artist studio';
+
+  @override
+  String get islandInstitution => 'Institution hub';
+
+  @override
+  String get islandGovernance => 'Governance';
+
+  @override
+  String get islandSaved => 'Saved';
+
+  @override
+  String get islandEverything => 'All places';
+
+  @override
+  String islandNotificationsUnread(int count) {
+    return '$count unread';
+  }
+
+  @override
+  String islandInvitesWaiting(int count) {
+    return '$count waiting';
+  }
+
+  @override
+  String get familyTitle => 'The kubus family';
+
+  @override
+  String get familyOverviewLine => 'the whole family';
+
+  @override
+  String get familyArtLine => 'art on the map';
+
+  @override
+  String get familyNodeLine => 'run your own node';
+
+  @override
+  String get familyAppLine => 'you are here';
+
+  @override
+  String get familySentinelLine => 'the family in numbers';
+
+  @override
+  String get pushArArtworkNearbyTitle => 'AR artwork nearby';
+
+  @override
+  String pushArArtworkNearbyBody(Object artworkTitle, Object distanceMeters) {
+    return '“$artworkTitle” is $distanceMeters m away.';
+  }
+
+  @override
+  String pushCommunityNewPostTitle(Object authorName) {
+    return 'New post from $authorName';
+  }
+
+  @override
+  String pushCommunityNewPostBody(Object postPreview) {
+    return '$postPreview';
+  }
+
+  @override
+  String get pushTradeOfferReceivedTitle => 'New offer';
+
+  @override
+  String pushTradeOfferReceivedBody(
+      Object buyerName, Object amount, Object artworkTitle) {
+    return '$buyerName offered $amount SOL for “$artworkTitle”.';
+  }
+
+  @override
+  String get pushAchievementUnlockedTitle => 'Achievement unlocked';
+
+  @override
+  String pushAchievementUnlockedBody(
+      Object title, Object description, Object rewardTokens) {
+    return '$title: $description (+$rewardTokens KUB8)';
+  }
+
+  @override
+  String get pushCollectionAddedTitle => 'Added to a collection';
+
+  @override
+  String pushCollectionAddedBody(Object collectorName, Object artworkTitle) {
+    return '$collectorName added “$artworkTitle” to their collection.';
+  }
+
+  @override
+  String get pushCollectionMilestoneTitle => 'Collection milestone';
+
+  @override
+  String pushCollectionMilestoneBody(Object collectionCount) {
+    return 'Artworks in your collection: $collectionCount.';
+  }
+
+  @override
+  String get pushCollectionMilestoneWithoutCountBody =>
+      'Your collection reached a new milestone.';
+
+  @override
+  String get pushAuctionUpdateTitle => 'Auction update';
+
+  @override
+  String pushAuctionStartedBody(Object artworkTitle) {
+    return 'The auction for “$artworkTitle” has started.';
+  }
+
+  @override
+  String pushAuctionBidPlacedBody(Object bidderName, Object currentBid) {
+    return '$bidderName placed a bid of $currentBid.';
+  }
+
+  @override
+  String pushAuctionBidPlacedWithoutAmountBody(Object bidderName) {
+    return '$bidderName placed a new bid.';
+  }
+
+  @override
+  String pushAuctionOutbidBody(Object artworkTitle) {
+    return 'You were outbid for “$artworkTitle”.';
+  }
+
+  @override
+  String pushAuctionEndedBody(Object artworkTitle) {
+    return 'The auction for “$artworkTitle” has ended.';
+  }
+
+  @override
+  String get pushCollaborationTitle => 'Collaboration';
+
+  @override
+  String pushCollaborationInvitedBody(
+      Object collaboratorName, Object projectTitle) {
+    return '$collaboratorName invited you to work on “$projectTitle”.';
+  }
+
+  @override
+  String pushCollaborationContributionBody(
+      Object collaboratorName, Object projectTitle) {
+    return '$collaboratorName contributed to “$projectTitle”.';
+  }
+
+  @override
+  String pushCollaborationCompletedBody(Object projectTitle) {
+    return 'Your project “$projectTitle” is complete.';
+  }
+
+  @override
+  String get pushCollabInviteTitle => 'New invitation';
+
+  @override
+  String pushCollabInviteNamedEventBody(
+      Object inviterName, Object entityTitle) {
+    return '$inviterName invited you to help manage “$entityTitle” (event).';
+  }
+
+  @override
+  String pushCollabInviteNamedExhibitionBody(
+      Object inviterName, Object entityTitle) {
+    return '$inviterName invited you to help manage “$entityTitle” (exhibition).';
+  }
+
+  @override
+  String pushCollabInviteNamedItemBody(Object inviterName, Object entityTitle) {
+    return '$inviterName invited you to help manage “$entityTitle” (item).';
+  }
+
+  @override
+  String pushCollabInviteEventBody(Object inviterName) {
+    return '$inviterName invited you to help manage an event.';
+  }
+
+  @override
+  String pushCollabInviteExhibitionBody(Object inviterName) {
+    return '$inviterName invited you to help manage an exhibition.';
+  }
+
+  @override
+  String pushCollabInviteItemBody(Object inviterName) {
+    return '$inviterName invited you to help manage an item.';
+  }
+
+  @override
+  String get pushArEventTitle => 'AR event';
+
+  @override
+  String pushArEventStartingSoonBody(Object eventTitle) {
+    return 'Starting soon: $eventTitle';
+  }
+
+  @override
+  String pushArEventLiveBody(Object eventTitle) {
+    return 'Now underway: $eventTitle';
+  }
+
+  @override
+  String pushArEventReminderBody(Object eventTitle) {
+    return 'Reminder: $eventTitle';
+  }
+
+  @override
+  String pushArEventEndedBody(Object eventTitle) {
+    return 'Event ended: $eventTitle';
+  }
+
+  @override
+  String get pushChallengeTitle => 'Challenge';
+
+  @override
+  String pushChallengeAvailableBody(Object challengeTitle) {
+    return 'New challenge: $challengeTitle';
+  }
+
+  @override
+  String pushChallengeProgressBody(Object progress, Object total) {
+    return 'Progress: $progress of $total.';
+  }
+
+  @override
+  String get pushChallengeProgressWithoutCountsBody =>
+      'See your latest challenge progress.';
+
+  @override
+  String pushChallengeCompletedBody(Object challengeTitle) {
+    return 'Challenge complete: $challengeTitle';
+  }
+
+  @override
+  String get pushStakingUpdateTitle => 'Staking update';
+
+  @override
+  String pushStakingRewardBody(Object rewardAmount, Object poolName) {
+    return 'You earned $rewardAmount from staking in “$poolName”.';
+  }
+
+  @override
+  String pushStakingRewardWithoutPoolBody(Object rewardAmount) {
+    return 'You earned $rewardAmount from staking.';
+  }
+
+  @override
+  String pushStakingRewardWithoutAmountBody(Object poolName) {
+    return 'You earned a staking reward in “$poolName”.';
+  }
+
+  @override
+  String get pushStakingRewardWithoutDetailsBody =>
+      'You earned a staking reward.';
+
+  @override
+  String pushStakingPoolUpdatedBody(Object poolName) {
+    return 'Pool update: $poolName.';
+  }
+
+  @override
+  String get pushStakingPoolUpdatedWithoutNameBody =>
+      'A staking pool has an update.';
+
+  @override
+  String get pushCommunityNewPostWithoutPreviewBody =>
+      'A new post is available.';
+
+  @override
+  String get pushTradeSaleCompletedWithoutAmountBody => 'The sale is complete.';
+
+  @override
+  String get recentActivitySavedWithoutTitleTitle => 'Saved item';
+
+  @override
+  String get recentActivitySavedWithoutTitleDescription => 'An item was saved.';
+
+  @override
+  String pushTradeOfferReceivedWithoutAmountBody(Object artworkTitle) {
+    return 'A new offer was made for “$artworkTitle”.';
+  }
+
+  @override
+  String pushAchievementUnlockedKnownBody(Object title, Object rewardTokens) {
+    return 'Achievement: $title (+$rewardTokens KUB8)';
+  }
+
+  @override
+  String pushAchievementUnlockedUnknownBody(Object rewardTokens) {
+    return 'New achievement (+$rewardTokens KUB8)';
+  }
+
+  @override
+  String pushAchievementUnlockedKnownWithoutRewardBody(Object title) {
+    return 'Achievement: $title';
+  }
+
+  @override
+  String get pushAchievementUnlockedUnknownWithoutRewardBody =>
+      'A new achievement was unlocked.';
+
+  @override
+  String pushRecognitionRewardWithReasonBody(Object amount, Object reason) {
+    return '+$amount KUB8: $reason';
+  }
+
+  @override
+  String pushRecognitionRewardWithoutReasonBody(Object amount) {
+    return '+$amount KUB8';
+  }
+
+  @override
+  String get pushAchievementFirstDiscoveryTitle => 'First discovery';
+
+  @override
+  String get pushAchievementArtExplorerTitle => 'Art explorer';
+
+  @override
+  String get pushAchievementArtMasterTitle => 'Art master';
+
+  @override
+  String get pushAchievementArtLegendTitle => 'Art legend';
+
+  @override
+  String get pushAchievementFirstArViewTitle => 'First AR view';
+
+  @override
+  String get pushAchievementArEnthusiastTitle => 'AR enthusiast';
+
+  @override
+  String get pushAchievementArProTitle => 'AR pro';
+
+  @override
+  String get pushAchievementFirstNftMintTitle => 'First digital edition';
+
+  @override
+  String get pushAchievementNftCollectorTitle => 'Archive collector';
+
+  @override
+  String get pushAchievementNftTraderTitle => 'Archive supporter';
+
+  @override
+  String get pushAchievementFirstPostTitle => 'First post';
+
+  @override
+  String get pushAchievementInfluencerTitle => 'Influencer';
+
+  @override
+  String get pushAchievementCommunityBuilderTitle => 'Community builder';
+
+  @override
+  String get pushAchievementFirstLikeTitle => 'First like';
+
+  @override
+  String get pushAchievementPopularCreatorTitle => 'Popular creator';
+
+  @override
+  String get pushAchievementFirstCommentTitle => 'First comment';
+
+  @override
+  String get pushAchievementCommentatorTitle => 'Commentator';
+
+  @override
+  String get pushAchievementFirstTradeTitle => 'First archive exchange';
+
+  @override
+  String get pushAchievementSmartTraderTitle => 'Smart trader';
+
+  @override
+  String get pushAchievementMarketMasterTitle => 'Market master';
+
+  @override
+  String get pushAchievementEarlyAdopterTitle => 'Early adopter';
+
+  @override
+  String get pushAchievementBetaTesterTitle => 'Beta tester';
+
+  @override
+  String get pushAchievementArtSupporterTitle => 'Art supporter';
+
+  @override
+  String get pushAchievementEventAttendeeTitle => 'Event attendee';
+
+  @override
+  String get pushAchievementGalleryVisitorTitle => 'Gallery visitor';
+
+  @override
+  String get pushAchievementWorkshopParticipantTitle => 'Workshop participant';
+
+  @override
+  String get pushAchievementStreetArtSpotterTitle => 'Street art spotter';
+
+  @override
+  String get pushAchievementStreetArtScoutTitle => 'Street art scout';
+
+  @override
+  String get pushAchievementStreetArtCuratorTitle => 'Street art curator';
+
+  @override
+  String get pushAchievementStreetArtPatronTitle => 'Street art patron';
+
+  @override
+  String get mapSearchFieldHint => 'Search art and artists';
+
+  @override
+  String get mapSearchFieldLabel => 'Search art, artists, places and events';
+
+  @override
+  String get mapCredits => 'Map credits';
+
+  @override
+  String get mapViewPlace => 'View place';
+
+  @override
+  String mapCardNearbyCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count nearby',
+      one: '$count nearby',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get mapSearchPeople => 'People';
+
+  @override
+  String get mapSearchArtworks => 'Artworks';
+
+  @override
+  String mapSearchResultSummary(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count results',
+      one: '$count result',
+    );
+    return '$_temp0 · type at least 2 characters';
+  }
+
+  @override
+  String get mapSearchLoadFailed => 'We couldn’t load search results.';
+
+  @override
+  String get mapFilterLoadFailed =>
+      'We couldn’t load places for these filters.';
+
+  @override
+  String mapFilterOnMapCount(int count) {
+    return '$count on the map';
+  }
+
+  @override
+  String mapFilterShowPlaces(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Show $count places',
+      one: 'Show $count place',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get mapFilterWhere => 'Where';
+
+  @override
+  String get mapFilterAreaChoice => 'Map area';
+
+  @override
+  String get mapFilterFoundByYou => 'Found by you';
+
+  @override
+  String get mapFilterNotYet => 'Not yet';
+
+  @override
+  String get mapFilterFound => 'Found';
+
+  @override
+  String get mapFilterWhatToShow => 'What to show';
+
+  @override
+  String get mapFilterAlso => 'Also';
+
+  @override
+  String get mapFilterReadyForAr => 'Ready for AR';
+
+  @override
+  String get mapFilterSavedByMe => 'Saved by me';
+
+  @override
+  String mapFilterHiddenKinds(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count kinds hidden',
+      one: '$count kind hidden',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get mapFilterInstitution => 'Institution';
+
+  @override
+  String get mapFilterDrop => 'Drop';
+
+  @override
+  String get mapFilterArExperience => 'AR experience';
+
+  @override
+  String get mapNearTitle => 'Near';
+
+  @override
+  String get mapNearArea => 'Map area';
+
+  @override
+  String mapNearAreaCount(int count) {
+    return '$count on the map';
+  }
+
+  @override
+  String mapNearRadiusCount(int count, String distance) {
+    return '$count within $distance';
+  }
+
+  @override
+  String mapNearProgress(String summary, int percent) {
+    return '$summary · $percent% found';
+  }
+
+  @override
+  String get mapViewModeFlat => '2D';
+
+  @override
+  String get mapViewModeTilted => '3D';
+
+  @override
+  String get mapRouteFrom => 'From where you are to';
+
+  @override
+  String get mapRouteWalk => 'Walk';
+
+  @override
+  String get mapRouteBike => 'Bike';
+
+  @override
+  String get mapRouteCar => 'Car';
+
+  @override
+  String get mapRouteStart => 'Start';
+
+  @override
+  String mapRouteArrival(String distance, String time) {
+    return '$distance · arrive $time';
+  }
+
+  @override
+  String get mapRouteOnTheWay => 'On the way';
+
+  @override
+  String get mapRouteExternalModes => 'Bike and car · Google Maps';
+
+  @override
+  String get mapRouteExternalNotice => 'This route opens in Google Maps.';
+
+  @override
+  String get mapRouteOpenGoogleMaps => 'Open in Google Maps';
+
+  @override
+  String get mapMarkerHere => 'What is here';
+
+  @override
+  String get mapMarkerPinned => 'Pinned where you stand · you can move it';
+
+  @override
+  String get mapMarkerPinPosition => 'Pinned here · you can move it';
+
+  @override
+  String get mapMarkerGroupOther => 'Group or other';
+
+  @override
+  String get mapMarkerLinkExisting =>
+      'Link an existing work, place or AR scene';
+
+  @override
+  String get mapMarkerCoverNeeded => 'Cover photo, needed for street art';
+
+  @override
+  String get mapMarkerLayer => 'Layer';
+
+  @override
+  String mapMarkerDrag(String coordinates) {
+    return '$coordinates · drag the map to move it';
+  }
+
+  @override
+  String get mapMarkerRange => 'Shows up within';
+
+  @override
+  String get mapMarkerPublishedHint => 'Visible on the map now';
+
+  @override
+  String get mapMarkerPublicHint => 'Anyone can find it';
+
+  @override
+  String get mapMarkerCommunityAdd => 'Community can add to it';
+
+  @override
+  String get mapMarkerNeedsYou => 'Needs you nearby';
+
+  @override
+  String get mapMarkerRadiusHint => 'Opens only within the radius';
+
+  @override
+  String get mapMarkerAdd => 'Add marker';
+
+  @override
+  String get mapGlobeReducedMotion =>
+      'Under reduced motion the zoom jumps without the camera flight.';
+
+  @override
+  String mapGlobeRecords(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count records',
+      one: '$count record',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get mapGlobeOpen => 'Zoom in to open them.';
+
+  @override
+  String get mapMarkerPlace => 'Place';
+
+  @override
+  String get workUnavailable => 'This artwork isn’t available.';
+
+  @override
+  String get workShareUnavailable =>
+      'This work is not public, so it has no link to share.';
+
+  @override
+  String get workEditionUnavailable => 'This digital edition isn’t available.';
+
+  @override
+  String get workArtistUnknown => 'Artist unknown';
+
+  @override
+  String get workAdded => 'Added';
+
+  @override
+  String workAddedOn(String date) {
+    return 'Added $date';
+  }
+
+  @override
+  String get workRating => 'Rating';
+
+  @override
+  String workRatingSpoken(String average, int count) {
+    return 'Average $average · Ratings $count';
+  }
+
+  @override
+  String get workTags => 'Tags';
+
+  @override
+  String get workNoPhoto => 'No photo yet';
+
+  @override
+  String get workPhoto => 'Photo';
+
+  @override
+  String get workPhotoFailed => 'The photo didn’t load.';
+
+  @override
+  String workPhotoOf(String title) {
+    return 'Photo of “$title”';
+  }
+
+  @override
+  String workPhotoPosition(String photo, int index, int total) {
+    return '$photo, $index of $total';
+  }
+
+  @override
+  String get workPhotoOpen => 'Open photo';
+
+  @override
+  String workPhotoOpenAt(int index, int total) {
+    return 'Open photo $index of $total';
+  }
+
+  @override
+  String workPhotoViewing(String photo) {
+    return '$photo in full screen';
+  }
+
+  @override
+  String get workPhotoPrevious => 'Previous photo';
+
+  @override
+  String get workPhotoNext => 'Next photo';
+
+  @override
+  String get workPhotoZoomIn => 'Zoom in';
+
+  @override
+  String get workPhotoZoomOut => 'Zoom out';
+
+  @override
+  String get workPhotoFit => 'Fit whole photo';
+
+  @override
+  String workPhotoCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count photos',
+      one: '$count photo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String workPhotoBy(String name) {
+    return 'Photo by $name';
+  }
+
+  @override
+  String workPhotoVia(String name, String source) {
+    return 'Photo $name · $source';
+  }
+
+  @override
+  String get workPhotoLicence => 'Licence';
+
+  @override
+  String get workPhotoCredit => 'Credit';
+
+  @override
+  String get workPhotoSource => 'Source';
+
+  @override
+  String workOpenExternal(String label) {
+    return 'Open $label in another app';
+  }
+
+  @override
+  String get workOpenFailed => 'The link didn’t open.';
+
+  @override
+  String get workUnlike => 'Remove like';
+
+  @override
+  String get workUnsave => 'Remove from saved items';
+
+  @override
+  String get workTalk => 'Talk';
+
+  @override
+  String get workJoin => 'Sign in to comment';
+
+  @override
+  String get workPrompt => 'What caught your eye?';
+
+  @override
+  String workReplyTo(String author) {
+    return 'Reply to $author';
+  }
+
+  @override
+  String workReplying(String author) {
+    return 'Replying to $author';
+  }
+
+  @override
+  String get workCancelReply => 'Cancel reply';
+
+  @override
+  String get workAddComment => 'Add comment';
+
+  @override
+  String get workPostComment => 'Post comment';
+
+  @override
+  String get workPosted => 'Comment posted.';
+
+  @override
+  String get workSignInForLike => 'Sign in to like this comment.';
+
+  @override
+  String get workARReady => 'AR is ready';
+
+  @override
+  String get workARDraft => 'AR draft';
+
+  @override
+  String get workARAttention => 'AR needs attention';
+
+  @override
+  String get workARNone => 'AR isn’t set up yet';
+
+  @override
+  String get workARHint => 'Scan the marker to see the work in AR.';
+
+  @override
+  String get workScan => 'Scan in AR';
+
+  @override
+  String get workScanner => 'Open scanner';
+
+  @override
+  String get workARSetup => 'Finish AR setup';
+
+  @override
+  String get workVisit => 'Confirm visit';
+
+  @override
+  String get workVisitBusy => 'Confirming your visit…';
+
+  @override
+  String get workVisitAlready => 'Visit already recorded';
+
+  @override
+  String get workVisitConfirmed => 'Visit recorded.';
+
+  @override
+  String get workVisitCloser => 'Move closer to confirm your visit.';
+
+  @override
+  String get workVisitFailed => 'We couldn’t confirm your visit. Try again.';
+
+  @override
+  String get workVisitSignIn => 'Sign in to confirm your visit.';
+
+  @override
+  String get workRecordHint => 'This attendance record is linked to the work.';
+
+  @override
+  String workRecordFrom(String date) {
+    return 'Available from $date';
+  }
+
+  @override
+  String workRecordTo(String date) {
+    return 'Available until $date';
+  }
+
+  @override
+  String workRecordRange(String start, String end) {
+    return 'Available $start – $end';
+  }
+
+  @override
+  String get workRecordEvent => 'Event ID';
+
+  @override
+  String get workRecordOpen => 'Open attendance record';
+
+  @override
+  String get workClaim => 'Street art claims';
+
+  @override
+  String get workCollaborators => 'Collaborators';
+
+  @override
+  String get workCollaborator => 'Collaborator';
+
+  @override
+  String get workRemoveUnnamed => 'This person will lose access.';
+
+  @override
+  String get workEditionTest => 'This edition uses the devnet test network.';
+
+  @override
+  String get workEditionNumber => 'Check the number in this field.';
+
+  @override
+  String get workEditionFailed => 'The digital edition couldn’t be created.';
+
+  @override
+  String get workVisitHint =>
+      'When you confirm, we keep a record of your visit.';
+
+  @override
+  String get workPhotoScope => 'These credits apply to the photograph.';
+
+  @override
+  String workDirectionsTitle(String title) {
+    return 'Directions to $title';
+  }
+
+  @override
+  String get settingsPageSearch => 'Search settings';
+
+  @override
+  String get settingsPageMe => 'My account';
+
+  @override
+  String get settingsPageSecurity => 'Sign-in and security';
+
+  @override
+  String get settingsPagePrivacy => 'Privacy and location';
+
+  @override
+  String get settingsPagePrivate => 'Private';
+
+  @override
+  String settingsPageProgress(int count, int total) {
+    return '$count of $total';
+  }
+
+  @override
+  String get settingsPageLooks => 'Language and appearance';
+
+  @override
+  String get settingsPageData => 'Data and storage';
+
+  @override
+  String get settingsPageAbout => 'About and support';
+
+  @override
+  String get settingsPageExit => 'Sign out, reset or delete';
+
+  @override
+  String get settingsPageWorks => 'Artworks';
+
+  @override
+  String get settingsPageVerified => 'Email confirmed';
+
+  @override
+  String get settingsPageGuest => 'Guest';
+
+  @override
+  String get settingsPageDevice => 'On this device';
+
+  @override
+  String get settingsPageIntro =>
+      'Choose how the app looks and what you share on this device.';
+
+  @override
+  String get settingsPageEn => 'English';
+
+  @override
+  String get settingsPageSl => 'Slovenščina';
+
+  @override
+  String get settingsPageTheme => 'Theme';
+
+  @override
+  String get settingsPageAccent => 'Accent colour';
+
+  @override
+  String get settingsPageBlue => 'Blue';
+
+  @override
+  String get settingsPageChoose => 'Choose the app language on this device.';
+
+  @override
+  String get settingsPageInvite =>
+      'Sign in to edit your profile and choose which notifications you get.';
+
+  @override
+  String get settingsPageSignin => 'Sign in';
+
+  @override
+  String get settingsPagePrivacyTitle => 'Privacy';
+
+  @override
+  String get settingsPageSave => 'Changes are saved automatically.';
+
+  @override
+  String get settingsPageOnProfile => 'On your profile';
+
+  @override
+  String get settingsPagePrivateHelp =>
+      'Turn this off to make your profile public.';
+
+  @override
+  String get settingsPageLastHelp =>
+      'Turning off your online status turns this off too.';
+
+  @override
+  String get settingsPageAllowHelp =>
+      'Your notification settings stay the same.';
+
+  @override
+  String get settingsPageConfirmIntro => 'You’ll confirm each action first.';
+
+  @override
+  String get settingsPageReview => 'Request permanent closure of your account.';
+
+  @override
+  String get settingsPageCacheQ => 'Clear the cache?';
+
+  @override
+  String get settingsPageCacheA => 'Only temporary files will be removed.';
+
+  @override
+  String get settingsPageClear => 'Clear cache';
+
+  @override
+  String get settingsPagePublic => 'Public';
+
+  @override
+  String get settingsPageDeepBlue => 'Deep blue';
+
+  @override
+  String get settingsPageSteel => 'Steel blue';
+
+  @override
+  String get settingsPageForest => 'Forest green';
+
+  @override
+  String get settingsPageOxblood => 'Oxblood';
+
+  @override
+  String get settingsPageAmber => 'Amber gold';
+
+  @override
+  String get settingsPageTerra => 'Terracotta';
+
+  @override
+  String get settingsPageSlate => 'Slate';
+
+  @override
+  String get settingsPageIndigo => 'Indigo';
 }

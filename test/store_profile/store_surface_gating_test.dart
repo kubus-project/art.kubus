@@ -6,6 +6,7 @@ import 'package:art_kubus/providers/platform_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/security_gate_provider.dart';
 import 'package:art_kubus/providers/support_center_provider.dart';
+import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/auth/sign_in_screen.dart';
 import 'package:art_kubus/screens/community/profile_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_settings_screen.dart';
@@ -59,10 +60,25 @@ const _forbiddenVisibleStrings = <String>[
   'semensk',
 ];
 
-List<SingleChildWidget> _settingsProviders() => <SingleChildWidget>[
+class _WalletlessSecurityWallet extends WalletProvider {
+  _WalletlessSecurityWallet() : super(deferInit: true);
+
+  @override
+  Future<bool> hasPin() async => true;
+
+  @override
+  Future<bool> canUseBiometrics() async => true;
+}
+
+List<SingleChildWidget> _settingsProviders({bool localSecurityReady = false}) =>
+    <SingleChildWidget>[
       ChangeNotifierProvider<PlatformProvider>(
         create: (_) => PlatformProvider(),
       ),
+      if (localSecurityReady)
+        ChangeNotifierProvider<WalletProvider>(
+          create: (_) => _WalletlessSecurityWallet(),
+        ),
       ChangeNotifierProvider<SecurityGateProvider>(
         create: (_) => SecurityGateProvider(),
       ),
@@ -104,6 +120,7 @@ Future<void> _pumpStoreSurface(
   required Locale locale,
   bool signedIn = true,
   bool desktop = false,
+  bool localSecurityReady = false,
   Size? viewport,
 }) async {
   final signedInProfile = signedIn
@@ -123,7 +140,8 @@ Future<void> _pumpStoreSurface(
       size:
           viewport ?? (desktop ? const Size(1440, 1000) : const Size(390, 844)),
       signedInProfile: signedInProfile,
-      extraProviders: _settingsProviders(),
+      extraProviders:
+          _settingsProviders(localSecurityReady: localSecurityReady),
       settle: const Duration(milliseconds: 100),
     );
     await tester.pump(const Duration(milliseconds: 250));
@@ -279,18 +297,28 @@ void main() {
       child: const DesktopSettingsScreen(),
       locale: const Locale('en'),
       desktop: true,
+      localSecurityReady: true,
     );
     await tester
         .tap(find.byKey(const ValueKey('desktop_settings_sidebar_item_3')));
     await tester.pump(const Duration(milliseconds: 500));
 
-    final l10n = AppLocalizations.of(
-        tester.element(find.byType(DesktopSettingsScreen)))!;
+    final settingsContext = tester.element(find.byType(DesktopSettingsScreen));
+    final l10n = AppLocalizations.of(settingsContext)!;
+    expect(settingsContext.read<WalletProvider>().hasWalletIdentity, isFalse);
     expect(find.text(l10n.settingsWalletSectionTitle), findsNothing);
     expect(find.byKey(const ValueKey('desktop_settings_wallet_disconnect')),
         findsNothing);
-    expect(find.text(l10n.settingsSetPinTileTitle), findsOneWidget);
-    expect(find.text(l10n.settingsBiometricTileTitle), findsOneWidget);
+    final pinTitle = find.text(l10n.settingsSetPinTileTitle);
+    final biometricTitle = find.text(l10n.settingsBiometricTileTitle);
+    expect(pinTitle, findsOneWidget);
+    await tester.ensureVisible(pinTitle);
+    await tester.pump();
+    expect(pinTitle.hitTestable(), findsOneWidget);
+    expect(biometricTitle, findsOneWidget);
+    await tester.ensureVisible(biometricTitle);
+    await tester.pump();
+    expect(biometricTitle.hitTestable(), findsOneWidget);
     _expectNoWeb3Copy(tester, 'desktop settings security', const Locale('en'));
   });
 
@@ -306,31 +334,85 @@ void main() {
         surface: 'compact desktop settings',
         child: const DesktopSettingsScreen(),
         locale: locale,
+        localSecurityReady: true,
         viewport: Size(width, 900),
       );
 
       final settings = tester.element(find.byType(DesktopSettingsScreen));
       final l10n = AppLocalizations.of(settings)!;
-      final menu = find.byKey(const ValueKey('desktop_settings_section_menu'));
-      expect(tester.widget<PopupMenuButton<int>>(menu).initialValue, 1);
       expect(settings.read<ProfileProvider>().isSignedIn, isTrue);
-      final settingsScroll = Scrollable.of(tester.element(menu)).position;
+      expect(settings.read<WalletProvider>().hasWalletIdentity, isFalse);
+      final settingsScroll = find.byType(SingleChildScrollView);
+      expect(settingsScroll, findsOneWidget);
 
-      final reduceEffects = find.text(l10n.settingsReduceEffectsTitle);
-      await tester.ensureVisible(reduceEffects);
+      if (width < 1024) {
+        final appearance = find.byKey(const ValueKey('settings_row_looks'));
+        await tester.ensureVisible(appearance);
+        await tester.pump();
+        expect(appearance.hitTestable(), findsOneWidget);
+        await tester.tap(appearance);
+      } else {
+        final appearance =
+            find.byKey(const ValueKey('settings_category_looks'));
+        await tester.ensureVisible(appearance);
+        await tester.pump();
+        expect(appearance.hitTestable(), findsOneWidget);
+        await tester.tap(appearance);
+        await tester.pump(const Duration(milliseconds: 350));
+        final effectsRow = find.byKey(const ValueKey('settings_row_effects'));
+        await tester.ensureVisible(effectsRow);
+        await tester.pump();
+        await tester.tap(effectsRow);
+      }
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      final effectsControl =
+          find.byKey(const ValueKey('settings_switch_effects'));
+      expect(effectsControl, findsOneWidget);
+      final reduceEffects = find.descendant(
+        of: effectsControl,
+        matching: find.text(l10n.settingsReduceEffectsTitle),
+      );
+      await tester.ensureVisible(effectsControl);
+      await tester.pump();
+      expect(reduceEffects, findsOneWidget);
       expect(reduceEffects.hitTestable(), findsOneWidget);
 
-      settingsScroll.jumpTo(settingsScroll.minScrollExtent);
+      if (width < 1024) {
+        // The page scrolls with its own head, so return to the top first.
+        final back = find.byKey(const ValueKey('page_back'));
+        await tester.ensureVisible(back);
+        await tester.pump();
+        expect(back.hitTestable(), findsOneWidget);
+        await tester.tap(back);
+      } else {
+        final you = find.byKey(const ValueKey('settings_category_you'));
+        await tester.ensureVisible(you);
+        await tester.pump();
+        await tester.tap(you);
+      }
       await tester.pump();
-      await tester.tap(menu);
+      await tester.pump(const Duration(milliseconds: 350));
+      final security =
+          find.byKey(const ValueKey('desktop_settings_sidebar_item_3'));
+      await tester.ensureVisible(security);
+      await tester.pump();
+      expect(security.hitTestable(), findsOneWidget);
+      await tester.tap(security);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
       expect(find.text(l10n.settingsWalletSectionTitle), findsNothing);
-      await tester.tap(find.text(l10n.settingsSecuritySettingsTileTitle));
+      final pinTitle = find.text(l10n.settingsSetPinTileTitle);
+      final biometricTitle = find.text(l10n.settingsBiometricTileTitle);
+      expect(pinTitle, findsOneWidget);
+      await tester.ensureVisible(pinTitle);
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text(l10n.settingsSetPinTileTitle), findsOneWidget);
+      expect(pinTitle.hitTestable(), findsOneWidget);
+      expect(biometricTitle, findsOneWidget);
+      await tester.ensureVisible(biometricTitle);
+      await tester.pump();
+      expect(biometricTitle.hitTestable(), findsOneWidget);
+      _expectNoWeb3Copy(tester, 'compact desktop settings', locale);
       expect(tester.takeException(), isNull);
     });
   }
@@ -362,24 +444,33 @@ void main() {
       surface: 'mobile settings security',
       child: const SettingsScreen(),
       locale: const Locale('en'),
+      localSecurityReady: true,
     );
 
     final settingsContext = tester.element(find.byType(SettingsScreen));
     expect(settingsContext.read<ProfileProvider>().isSignedIn, isTrue);
+    expect(settingsContext.read<WalletProvider>().hasWalletIdentity, isFalse);
     final l10n = AppLocalizations.of(settingsContext)!;
-    final scrollView = find.byType(CustomScrollView);
+    final scrollView = find.byType(SingleChildScrollView);
     final pinTitle = find.text(l10n.settingsSetPinTileTitle);
     expect(scrollView, findsOneWidget);
-    for (var attempt = 0;
-        attempt < 8 && pinTitle.evaluate().isEmpty;
-        attempt++) {
-      await tester.drag(scrollView, const Offset(0, -400));
-      await tester.pump(const Duration(milliseconds: 100));
-    }
+    final security = find.byKey(const ValueKey('settings_row_security'));
+    await tester.ensureVisible(security);
+    await tester.pump();
+    expect(security.hitTestable(), findsOneWidget);
+    await tester.tap(security);
+    await tester.pump(const Duration(milliseconds: 350));
     expect(pinTitle, findsOneWidget);
-    await tester.ensureVisible(find.text(l10n.settingsBiometricTileTitle));
+    await tester.ensureVisible(pinTitle);
+    await tester.pump();
+    expect(pinTitle.hitTestable(), findsOneWidget);
+    final biometricTitle = find.text(l10n.settingsBiometricTileTitle);
+    expect(biometricTitle, findsOneWidget);
+    await tester.ensureVisible(biometricTitle);
+    await tester.pump();
     expect(find.text(l10n.settingsSetPinTileTitle), findsOneWidget);
-    expect(find.text(l10n.settingsBiometricTileTitle), findsOneWidget);
+    expect(biometricTitle, findsOneWidget);
+    expect(biometricTitle.hitTestable(), findsOneWidget);
     expect(find.text(l10n.settingsWalletSectionTitle), findsNothing);
     _expectNoWeb3Copy(tester, 'mobile settings security', const Locale('en'));
     expect(tester.takeException(), isNull);

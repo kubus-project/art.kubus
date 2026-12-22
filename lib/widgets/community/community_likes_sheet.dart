@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../community/community_interactions.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/profile_identity_data.dart';
+import '../../providers/community_session.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/profile_identity_navigation.dart';
 import '../identity/kubus_identity_avatar.dart';
@@ -26,7 +27,8 @@ Future<void> showCommunityLikesSheet({
 }) {
   final theme = Theme.of(context);
   final l10n = AppLocalizations.of(context)!;
-  final future = loader();
+  // Start only once the sheet can subscribe to an immediate failure.
+  late final future = loader();
 
   return showModalBottomSheet<void>(
     context: context,
@@ -91,6 +93,9 @@ Future<void> showCommunityLikesSheet({
                       }
 
                       if (snapshot.hasError) {
+                        if (snapshot.error is CommunitySessionChanged) {
+                          return const CloseSheetOnSessionChange();
+                        }
                         if (!showDetailedError) {
                           return Center(
                             child: Padding(
@@ -123,15 +128,6 @@ Future<void> showCommunityLikesSheet({
                                   style: KubusTypography.textTheme.bodyMedium
                                       ?.copyWith(
                                     color: theme.colorScheme.onSurface,
-                                  ),
-                                ),
-                                const SizedBox(height: KubusSpacing.sm),
-                                Text(
-                                  '${snapshot.error}',
-                                  textAlign: TextAlign.center,
-                                  style: KubusTextStyles.navMetaLabel.copyWith(
-                                    color: theme.colorScheme.onSurface
-                                        .withValues(alpha: 0.7),
                                   ),
                                 ),
                               ],
@@ -222,4 +218,31 @@ Future<void> showCommunityLikesSheet({
       );
     },
   );
+}
+
+/// Closes the sheet it sits in when its load was cancelled by a sign-out or
+/// an account switch: the list belonged to the previous session, so there is
+/// nothing true left to show, and a blank sheet would look broken.
+class CloseSheetOnSessionChange extends StatefulWidget {
+  const CloseSheetOnSessionChange({super.key});
+
+  @override
+  State<CloseSheetOnSessionChange> createState() =>
+      _CloseSheetOnSessionChangeState();
+}
+
+class _CloseSheetOnSessionChangeState extends State<CloseSheetOnSessionChange> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final route = ModalRoute.of(context);
+      if (route == null || !route.isCurrent) return;
+      Navigator.of(context).pop();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }

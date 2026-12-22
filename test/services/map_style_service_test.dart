@@ -227,8 +227,18 @@ void main() {
             reason: '$path must stay flat; globe is stamped at load time');
         final stamped = jsonDecode(MapStyleService.withGlobeProjection(raw))
             as Map<String, dynamic>;
-        expect((stamped['layers'] as List).length,
-            (decoded['layers'] as List).length);
+        final layers = stamped['layers'] as List;
+        expect(layers.last['id'], 'world-grid');
+        expect(stamped['sky']['atmosphere-blend'], 0);
+        expect(
+            layers.singleWhere((l) => l['id'] == 'world-ocean')['paint']
+                ['fill-color'],
+            stamped['sky']['sky-color']);
+        expect(layers.last['maxzoom'], 3.5);
+        expect(layers.singleWhere((l) => l['id'] == 'water')['minzoom'], 3.5);
+        expect(
+            stamped['sources']['world-grid']['data']['geometry']['coordinates'],
+            hasLength(17));
       }
     });
   });
