@@ -68,9 +68,17 @@ import 'web3/marketplace/marketplace.dart';
 import '../models/event.dart';
 export '../widgets/home/home_activity.dart' show ActivityScreen;
 
+typedef HomeStoriesBuilder = HomeStories Function({
+  required bool signedIn,
+  required String wallet,
+});
+
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.desktop});
+  const HomeScreen({super.key, this.desktop, this.homeStoriesBuilder});
   final HomeDesktopActions? desktop;
+
+  @visibleForTesting
+  final HomeStoriesBuilder? homeStoriesBuilder;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -118,8 +126,13 @@ HomeNearbyScope resolveHomeNearbyScope({
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  final HomeSectionFocusController _sectionFocusController =
+      HomeSectionFocusController();
+  final FocusNode _programmeHeadingFocusNode =
+      FocusNode(debugLabel: 'Home programme heading', skipTraversal: true);
   String _lastHomeActivityWallet = '';
   HomeStories? _stories;
+  bool _programmeHasNoEvents = false;
   String? _identity;
   String? _locale;
   bool searching = false;
@@ -135,6 +148,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     ProfilePackageMutationTracker.followingRevision
         .removeListener(_refreshFollow);
+    _programmeHeadingFocusNode.dispose();
     super.dispose();
   }
 
@@ -149,7 +163,13 @@ class _HomeScreenState extends State<HomeScreen> {
     final identity = '$accountId:${profile.isSignedIn}:$wallet';
     if (identity != _identity) {
       _identity = identity;
-      _stories = HomeStories(signedIn: profile.isSignedIn, wallet: wallet);
+      _stories = widget.homeStoriesBuilder?.call(
+            signedIn: profile.isSignedIn,
+            wallet: wallet,
+          ) ??
+          HomeStories(signedIn: profile.isSignedIn, wallet: wallet);
+      _programmeHasNoEvents = false;
+      _observeProgrammeAvailability(_stories!);
       _lastHomeActivityWallet = wallet;
       if (wallet.isNotEmpty) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -173,8 +193,16 @@ class _HomeScreenState extends State<HomeScreen> {
     final wallet = profile.isSignedIn
         ? profile.currentUser?.walletAddress.trim() ?? ''
         : '';
-    setState(() =>
-        _stories = HomeStories(signedIn: profile.isSignedIn, wallet: wallet));
+    final stories = widget.homeStoriesBuilder?.call(
+          signedIn: profile.isSignedIn,
+          wallet: wallet,
+        ) ??
+        HomeStories(signedIn: profile.isSignedIn, wallet: wallet);
+    setState(() {
+      _stories = stories;
+      _programmeHasNoEvents = false;
+    });
+    _observeProgrammeAvailability(stories);
     _lastHomeActivityWallet = wallet;
   }
 
@@ -186,6 +214,29 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _retryStoryPart(VoidCallback retry) => setState(retry);
+
+  void _observeProgrammeAvailability(HomeStories stories) {
+    unawaited(
+      stories.events.then<void>(
+        (page) {
+          if (!mounted || !identical(_stories, stories)) return;
+          final empty = page.rows.isEmpty;
+          if (_programmeHasNoEvents != empty) {
+            setState(() => _programmeHasNoEvents = empty);
+          }
+        },
+        onError: (Object _, StackTrace __) {},
+      ),
+    );
+  }
+
+  void _retryProgrammeEvents() {
+    final stories = _stories;
+    if (stories == null) return;
+    stories.retryEvents();
+    setState(() => _programmeHasNoEvents = false);
+    _observeProgrammeAvailability(stories);
+  }
 
   void _refresh() {
     _nearRefresh++;
@@ -245,10 +296,19 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _action(String key) => HomeQuickActionExecutor.execute(context, key,
-      source: widget.desktop == null
-          ? HomeQuickActionSurface.mobileHome
-          : HomeQuickActionSurface.desktopHome);
+  void _action(String key) {
+    unawaited(
+      HomeQuickActionExecutor.execute(
+        context,
+        key,
+        source: widget.desktop == null
+            ? HomeQuickActionSurface.mobileHome
+            : HomeQuickActionSurface.desktopHome,
+        focusHomeSection: _sectionFocusController.focus,
+      ),
+    );
+  }
+
   void _push(Widget screen, {String? title}) {
     final shell = DesktopShellScope.of(context);
     if (shell != null) {
@@ -373,6 +433,7 @@ class _HomeScreenState extends State<HomeScreen> {
         : recent.map((e) => e.key);
     final shortcuts = <HomeSection>[];
     for (final key in keys.toSet().where(HomeQuickActionRegistry.contains)) {
+      if (key == 'events' && _programmeHasNoEvents) continue;
       final label = HomeQuickActionRegistry.of(key).labelKey.resolve(l);
       shortcuts.add((
         id: key,
@@ -428,9 +489,10 @@ class _HomeScreenState extends State<HomeScreen> {
         HomeProgrammeChapter(
           stories,
           stair,
-          () => _retryStoryPart(stories.retryEvents),
+          _retryProgrammeEvents,
           _event,
           more: () => _action('map'),
+          headingFocusNode: _programmeHeadingFocusNode,
         ));
     section(
         'near',
@@ -561,6 +623,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       header: header,
                       sections: sections,
                       shortcuts: shortcuts,
+                      sectionFocusController: _sectionFocusController,
+                      programmeHeadingFocusNode: _programmeHeadingFocusNode,
                       slot: 'quick',
                       shortcutsTitle: actionTitle,
                       owner: user?.accountId ?? 'guest')),

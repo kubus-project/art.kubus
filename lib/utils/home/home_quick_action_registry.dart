@@ -111,20 +111,19 @@ class HomeQuickActionRegistry {
         desktopShellRoute: '/wallet',
       ),
     ),
-    if (!Web3EntryGate.enabled)
-      'events': HomeQuickActionDefinition(
-        key: 'events',
-        labelKey: NavigationScreenLabelKey.events,
-        icon: Icons.event,
-        mobileTarget: HomeQuickActionTarget(
-          type: HomeQuickActionTargetType.pushScreen,
-          screenBuilder: _buildInstitutionHub,
-        ),
-        desktopTarget: const HomeQuickActionTarget(
-          type: HomeQuickActionTargetType.desktopShellRoute,
-          desktopShellRoute: '/institution',
-        ),
+    'events': HomeQuickActionDefinition(
+      key: 'events',
+      labelKey: NavigationScreenLabelKey.events,
+      icon: Icons.event,
+      mobileTarget: HomeQuickActionTarget(
+        type: HomeQuickActionTargetType.homeSection,
+        initialSection: HomeSectionFocusTarget.programme,
       ),
+      desktopTarget: const HomeQuickActionTarget(
+        type: HomeQuickActionTargetType.homeSection,
+        initialSection: HomeSectionFocusTarget.programme,
+      ),
+    ),
     if (!Web3EntryGate.enabled)
       'kubus_node': HomeQuickActionDefinition(
         key: 'kubus_node',

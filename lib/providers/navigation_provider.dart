@@ -154,11 +154,10 @@ class NavigationProvider with ChangeNotifier {
         icon: KubusLabsFeature.dao.screenIcon,
         labsFeature: KubusLabsFeature.dao,
       ),
-    if (!Web3EntryGate.enabled)
-      'events': ScreenDefinition(
-        labelKey: NavigationScreenLabelKey.events,
-        icon: Icons.event,
-      ),
+    'events': ScreenDefinition(
+      labelKey: NavigationScreenLabelKey.events,
+      icon: Icons.event,
+    ),
     if (!Web3EntryGate.enabled)
       'kubus_node': ScreenDefinition(
         labelKey: NavigationScreenLabelKey.kubusNode,
