@@ -15,6 +15,8 @@ concurrency:
 env:
   FLUTTER_VERSION: '3.44.2'
   NODE_VERSION: '22.15.0'
+  # The version the private backend writes and checks its lock file with.
+  BACKEND_NPM_VERSION: '11.7.0'
 
 jobs:
   source:
@@ -52,12 +54,22 @@ jobs:
       matrix:
         os: [ubuntu-24.04, windows-2025, macos-15]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 50
+    # The macOS runner needs more than 50 minutes for the whole suite.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
         with:
           ref: ${{ needs.source.outputs.sha }}
           submodules: false
+      # The Windows image no longer carries unzip, which flutter-action needs.
+      - name: Install unzip on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            choco install unzip --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -66,6 +78,16 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --fatal-infos --fatal-warnings
       - run: flutter test
+      # A picture that differs on one system can then be looked at. A job that
+      # reaches its time limit is cancelled, not failed.
+      - name: Keep the pictures of a failed comparison
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: picture-differences-${{ matrix.os }}
+          path: test/**/failures/*.png
+          if-no-files-found: ignore
+          retention-days: 7
 
   trusted_backend:
     name: Full private backend quality and migration contracts
@@ -87,6 +109,7 @@ jobs:
           cache: npm
           package-manager-cache: false
           cache-dependency-path: backend/package-lock.json
+      - run: npm install --global npm@${{ env.BACKEND_NPM_VERSION }}
       - run: npm ci --no-audit --no-fund
         working-directory: backend
       - run: npm run lint
@@ -156,6 +179,22 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(curl --silent --output /dev/null --write-out '%{http_code}' https://app.kubus.site/app)" = 200
-          test "$(curl --silent --output /dev/null --write-out '%{http_code}' https://app.kubus.site/en)" = 200
-          curl --fail --silent --show-error https://app.kubus.site/robots.txt | grep -q 'Sitemap: https://app.kubus.site/sitemap.xml'
+          # Say what went wrong: no connection from this runner, or a wrong answer.
+          # Neither is ever accepted; some runner networks cannot reach the host.
+          # No retry: a second good answer would hide a first bad one.
+          fetch() { curl --silent --show-error --connect-timeout 15 --max-time 40 "$@"; }
+          expect_ok() {
+            local status
+            status="$(fetch --output /dev/null --write-out '%{http_code}' "$1")" || {
+              echo "::error::No connection from this runner to $1"; exit 1;
+            }
+            [ "$status" = 200 ] || { echo "::error::$1 answered $status instead of 200"; exit 1; }
+          }
+          expect_ok https://app.kubus.site/app
+          expect_ok https://app.kubus.site/en
+          robots="$(fetch --fail https://app.kubus.site/robots.txt)" || {
+            echo '::error::robots.txt could not be read'; exit 1;
+          }
+          grep -q 'Sitemap: https://app.kubus.site/sitemap.xml' <<< "$robots" || {
+            echo '::error::robots.txt does not name the sitemap'; exit 1;
+          }

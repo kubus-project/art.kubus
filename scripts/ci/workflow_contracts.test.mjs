@@ -361,6 +361,24 @@ test('mobile and scheduled work remain outside normal branch deployment', () => 
   assert.doesNotMatch(scheduled, /SFTP_|HTTP_BASIC_/);
 });
 
+test('the weekly browser, Windows and backend checks can start', () => {
+  const artifact = workflow('web-artifact.yml');
+  const scheduled = workflow('scheduled-quality.yml');
+  // The browser list is comma separated and the cache action refuses commas.
+  for (const [key] of artifact.matchAll(/^\s*key:.*$/gm)) {
+    assert.doesNotMatch(key, /inputs\.browser_set/);
+  }
+  assert.match(artifact, /browsers=\$\{BROWSER_SET\/\/,\/-\}/);
+  assert.ok(scheduled.indexOf('choco install unzip') > 0 &&
+    scheduled.indexOf('choco install unzip') < scheduled.indexOf('subosito/flutter-action'));
+  // A job stopped at its time limit is cancelled: its pictures are kept too.
+  assert.match(jobBlock(scheduled, 'flutter_platform_matrix'),
+    /if: failure\(\) \|\| cancelled\(\)\n\s*uses: actions\/upload-artifact/);
+  const backend = jobBlock(scheduled, 'trusted_backend');
+  assert.ok(backend.indexOf('npm@${{ env.BACKEND_NPM_VERSION }}') > 0 &&
+    backend.indexOf('npm@${{ env.BACKEND_NPM_VERSION }}') < backend.indexOf('run: npm ci'));
+});
+
 test('the unsigned iOS build is manual, secret-free and never publishes', () => {
   const unsigned = workflow('ios-unsigned-build.yml');
   const triggers = unsigned.slice(unsigned.indexOf('\non:'), unsigned.indexOf('\npermissions:'));
