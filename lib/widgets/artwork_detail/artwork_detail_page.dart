@@ -76,6 +76,7 @@ import '../navigation/kubus_island_mount.dart';
 import '../navigation/kubus_place.dart';
 import '../public_entity_takeover_ready.dart';
 import '../spatial/artwork_spatial_archive_section.dart';
+import '../spatial/walk/walk_around_mount.dart';
 
 part 'composition.dart';
 part 'conversation.dart';

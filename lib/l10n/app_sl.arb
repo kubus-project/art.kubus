@@ -8938,5 +8938,66 @@
   "settingsPageAmber": "Jantarno zlata",
   "settingsPageTerra": "Terakota",
   "settingsPageSlate": "Skrilasto siva",
-  "settingsPageIndigo": "Indigo"
+  "settingsPageIndigo": "Indigo",
+  "walkAroundAction": "Sprehodi se okoli",
+  "walkProgress": "{loaded} od {total} MB",
+  "@walkProgress": {
+    "placeholders": {
+      "loaded": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "walkProgressUnknown": "{loaded} MB",
+  "@walkProgressUnknown": {
+    "placeholders": {
+      "loaded": {
+        "type": "String"
+      }
+    }
+  },
+  "walkStartAgain": "Začni znova",
+  "walkDragHint": "Povleci in se sprehodi",
+  "walkFinestWithSize": "Naloži najboljšo različico, {size}",
+  "@walkFinestWithSize": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "walkFinest": "Naloži najboljšo različico",
+  "walkFinestQuestionTitle": "Naložim najboljšo različico?",
+  "walkFinestQuestionBody": "Velika je približno {size}. Najbolje prek Wi-Fi.",
+  "@walkFinestQuestionBody": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "walkFinestQuestionLoad": "Naloži",
+  "walkScannedOn": "Posneto {date}",
+  "@walkScannedOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "walkFailed": "3D pogleda ni bilo mogoče odpreti.",
+  "walkStageLabel": "3D pogled: {title}",
+  "@walkStageLabel": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "walkPlaceLeft": "Levo od dela",
+  "walkPlaceFront": "Pred delom",
+  "walkPlaceRight": "Desno od dela"
 }

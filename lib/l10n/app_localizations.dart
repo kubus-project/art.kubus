@@ -36794,6 +36794,102 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Indigo'**
   String get settingsPageIndigo;
+
+  /// No description provided for @walkAroundAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Walk around it'**
+  String get walkAroundAction;
+
+  /// No description provided for @walkProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'{loaded} of {total} MB'**
+  String walkProgress(String loaded, String total);
+
+  /// No description provided for @walkProgressUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'{loaded} MB'**
+  String walkProgressUnknown(String loaded);
+
+  /// No description provided for @walkStartAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Start again'**
+  String get walkStartAgain;
+
+  /// No description provided for @walkDragHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag to walk around'**
+  String get walkDragHint;
+
+  /// No description provided for @walkFinestWithSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Load the finest version, {size}'**
+  String walkFinestWithSize(String size);
+
+  /// No description provided for @walkFinest.
+  ///
+  /// In en, this message translates to:
+  /// **'Load the finest version'**
+  String get walkFinest;
+
+  /// No description provided for @walkFinestQuestionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Load the finest version?'**
+  String get walkFinestQuestionTitle;
+
+  /// No description provided for @walkFinestQuestionBody.
+  ///
+  /// In en, this message translates to:
+  /// **'It is about {size}. Best on Wi-Fi.'**
+  String walkFinestQuestionBody(String size);
+
+  /// No description provided for @walkFinestQuestionLoad.
+  ///
+  /// In en, this message translates to:
+  /// **'Load'**
+  String get walkFinestQuestionLoad;
+
+  /// No description provided for @walkScannedOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanned on {date}'**
+  String walkScannedOn(String date);
+
+  /// No description provided for @walkFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The 3D view could not be opened.'**
+  String get walkFailed;
+
+  /// No description provided for @walkStageLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'3D view of {title}'**
+  String walkStageLabel(String title);
+
+  /// No description provided for @walkPlaceLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Left of the work'**
+  String get walkPlaceLeft;
+
+  /// No description provided for @walkPlaceFront.
+  ///
+  /// In en, this message translates to:
+  /// **'In front of the work'**
+  String get walkPlaceFront;
+
+  /// No description provided for @walkPlaceRight.
+  ///
+  /// In en, this message translates to:
+  /// **'Right of the work'**
+  String get walkPlaceRight;
 }
 
 class _AppLocalizationsDelegate

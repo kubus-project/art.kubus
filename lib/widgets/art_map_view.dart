@@ -15,6 +15,7 @@ import '../services/map_style_service.dart';
 import '../services/webgl_context_helper.dart';
 import '../services/web_maplibre_runtime.dart';
 import '../utils/design_tokens.dart';
+import '../services/large_canvas_hold.dart';
 import 'kubus_snackbar.dart';
 
 /// What [ArtMapView]'s style-load watchdog should do when it fires.
@@ -166,9 +167,7 @@ class ArtMapView extends StatefulWidget {
     required bool featureEnabled,
   }) {
     if (!isWeb || !featureEnabled) return false;
-    final isMobileWeb =
-        platform == TargetPlatform.android || platform == TargetPlatform.iOS;
-    return !isMobileWeb;
+    return !LargeCanvasHold.isMobileWeb(isWeb: isWeb, platform: platform);
   }
 
   @visibleForTesting

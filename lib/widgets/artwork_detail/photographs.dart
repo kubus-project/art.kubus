@@ -136,18 +136,21 @@ class _Photos {
             left: desktop && empty ? grid.x(1) : 0,
             top: desktop && empty ? 34 : 0),
         child: _stack([
-          Center(
-              child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                      maxWidth: empty && !desktop ? 240 : double.infinity),
-                  child: AspectRatio(
-                      key: const Key('work-picture'),
-                      aspectRatio: empty ? 4 / 5 : 2 / 3,
-                      child: empty
-                          ? SvgPicture.asset(
-                              'assets/programme_covers/artwork-$variant-gallery-$theme.svg',
-                              excludeFromSemantics: true)
-                          : _photo(context, 0)))),
+          // The picture can give way to a walk around the work's 3D scan.
+          WalkAroundHost(
+              artwork: artwork,
+              child: Center(
+                  child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                          maxWidth: empty && !desktop ? 240 : double.infinity),
+                      child: AspectRatio(
+                          key: const Key('work-picture'),
+                          aspectRatio: empty ? 4 / 5 : 2 / 3,
+                          child: empty
+                              ? SvgPicture.asset(
+                                  'assets/programme_covers/artwork-$variant-gallery-$theme.svg',
+                                  excludeFromSemantics: true)
+                              : _photo(context, 0))))),
           if (empty)
             Padding(
                 padding: const EdgeInsets.only(top: 8),

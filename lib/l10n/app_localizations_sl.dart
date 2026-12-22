@@ -21653,4 +21653,64 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsPageIndigo => 'Indigo';
+
+  @override
+  String get walkAroundAction => 'Sprehodi se okoli';
+
+  @override
+  String walkProgress(String loaded, String total) {
+    return '$loaded od $total MB';
+  }
+
+  @override
+  String walkProgressUnknown(String loaded) {
+    return '$loaded MB';
+  }
+
+  @override
+  String get walkStartAgain => 'Začni znova';
+
+  @override
+  String get walkDragHint => 'Povleci in se sprehodi';
+
+  @override
+  String walkFinestWithSize(String size) {
+    return 'Naloži najboljšo različico, $size';
+  }
+
+  @override
+  String get walkFinest => 'Naloži najboljšo različico';
+
+  @override
+  String get walkFinestQuestionTitle => 'Naložim najboljšo različico?';
+
+  @override
+  String walkFinestQuestionBody(String size) {
+    return 'Velika je približno $size. Najbolje prek Wi-Fi.';
+  }
+
+  @override
+  String get walkFinestQuestionLoad => 'Naloži';
+
+  @override
+  String walkScannedOn(String date) {
+    return 'Posneto $date';
+  }
+
+  @override
+  String get walkFailed => '3D pogleda ni bilo mogoče odpreti.';
+
+  @override
+  String walkStageLabel(String title) {
+    return '3D pogled: $title';
+  }
+
+  @override
+  String get walkPlaceLeft => 'Levo od dela';
+
+  @override
+  String get walkPlaceFront => 'Pred delom';
+
+  @override
+  String get walkPlaceRight => 'Desno od dela';
 }

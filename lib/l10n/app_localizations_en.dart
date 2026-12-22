@@ -21424,4 +21424,64 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsPageIndigo => 'Indigo';
+
+  @override
+  String get walkAroundAction => 'Walk around it';
+
+  @override
+  String walkProgress(String loaded, String total) {
+    return '$loaded of $total MB';
+  }
+
+  @override
+  String walkProgressUnknown(String loaded) {
+    return '$loaded MB';
+  }
+
+  @override
+  String get walkStartAgain => 'Start again';
+
+  @override
+  String get walkDragHint => 'Drag to walk around';
+
+  @override
+  String walkFinestWithSize(String size) {
+    return 'Load the finest version, $size';
+  }
+
+  @override
+  String get walkFinest => 'Load the finest version';
+
+  @override
+  String get walkFinestQuestionTitle => 'Load the finest version?';
+
+  @override
+  String walkFinestQuestionBody(String size) {
+    return 'It is about $size. Best on Wi-Fi.';
+  }
+
+  @override
+  String get walkFinestQuestionLoad => 'Load';
+
+  @override
+  String walkScannedOn(String date) {
+    return 'Scanned on $date';
+  }
+
+  @override
+  String get walkFailed => 'The 3D view could not be opened.';
+
+  @override
+  String walkStageLabel(String title) {
+    return '3D view of $title';
+  }
+
+  @override
+  String get walkPlaceLeft => 'Left of the work';
+
+  @override
+  String get walkPlaceFront => 'In front of the work';
+
+  @override
+  String get walkPlaceRight => 'Right of the work';
 }

@@ -9989,5 +9989,66 @@
   "settingsPageIndigo": "Indigo",
   "@settingsPageIndigo": {
     "description": "Settings page."
-  }
+  },
+  "walkAroundAction": "Walk around it",
+  "walkProgress": "{loaded} of {total} MB",
+  "@walkProgress": {
+    "placeholders": {
+      "loaded": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "walkProgressUnknown": "{loaded} MB",
+  "@walkProgressUnknown": {
+    "placeholders": {
+      "loaded": {
+        "type": "String"
+      }
+    }
+  },
+  "walkStartAgain": "Start again",
+  "walkDragHint": "Drag to walk around",
+  "walkFinestWithSize": "Load the finest version, {size}",
+  "@walkFinestWithSize": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "walkFinest": "Load the finest version",
+  "walkFinestQuestionTitle": "Load the finest version?",
+  "walkFinestQuestionBody": "It is about {size}. Best on Wi-Fi.",
+  "@walkFinestQuestionBody": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "walkFinestQuestionLoad": "Load",
+  "walkScannedOn": "Scanned on {date}",
+  "@walkScannedOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "walkFailed": "The 3D view could not be opened.",
+  "walkStageLabel": "3D view of {title}",
+  "@walkStageLabel": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "walkPlaceLeft": "Left of the work",
+  "walkPlaceFront": "In front of the work",
+  "walkPlaceRight": "Right of the work"
 }

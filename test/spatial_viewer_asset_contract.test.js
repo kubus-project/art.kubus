@@ -109,6 +109,7 @@ test('the viewer echoes the attempt id and speaks the activation protocol', () =
   assert.ok(widget.includes("'a': '${_session.attempt}'"), 'the host puts the attempt in the iframe URL');
   assert.ok(widget.includes("'${data['attempt']}' != '${_session.attempt}'"), 'the host drops other attempts');
   assert.ok(widget.includes("pointerEvents = inert ? 'none' : 'auto'"), 'the iframe is inert until activated');
+  assert.ok(widget.includes("style.display = 'block'"), 'an inline iframe would show the dark platform-view host under it');
 });
 
 test('the viewer page allows Spark WASM and stays closed otherwise', () => {
