@@ -522,7 +522,7 @@ jobs:
     needs: [changes, guardrails]
     if: ${{ needs.changes.outputs.tier == 'full' && (needs.changes.outputs.full == 'true' || needs.changes.outputs.ios == 'true') }}
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
         with: { submodules: false }
@@ -547,6 +547,22 @@ jobs:
             echo "iphoneos SDK $(xcrun --sdk iphoneos --show-sdk-version)"
           } | tee -a "$GITHUB_STEP_SUMMARY"
       - run: flutter build ios --release --no-codesign
+      # The App Store build has its own dependencies and native inputs, so a
+      # change can compile above and still break it.
+      - name: Compile the store profile
+        env:
+          KUBUS_BUILD_PROFILE: store
+          KUBUS_WEB3_ENABLED: 'false'
+        run: |
+          set -euo pipefail
+          node scripts/prepare_store_pubspec.mjs --check
+          cp pubspec.store.yaml pubspec.yaml
+          cp pubspec.store.lock pubspec.lock
+          flutter pub get --enforce-lockfile
+          node scripts/assert_store_lock.mjs pubspec.store.lock
+          node scripts/prepare_store_native.mjs --apply
+          node scripts/prepare_store_native.mjs --check
+          flutter build ios --release --no-codesign --dart-define=KUBUS_WEB3_ENABLED=false
 
   web_routing:
     name: Apache production routing contract

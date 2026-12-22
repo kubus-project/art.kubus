@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../config/config.dart';
 import '../l10n/app_localizations.dart';
 import 'kubus_snackbar.dart';
 
@@ -26,6 +27,17 @@ abstract final class LegalLinks {
                 : 'notice-and-takedown'),
       };
 }
+
+/// The in-app Terms summary of this build. A store build has no wallet, and the
+/// compile-time switch keeps the wallet text out of its binary.
+String termsSummaryFor(AppLocalizations l10n) => AppConfig.web3Enabled
+    ? l10n.settingsTermsDialogBody
+    : l10n.settingsTermsDialogBodyStore;
+
+/// The in-app Privacy summary of this build.
+String privacySummaryFor(AppLocalizations l10n) => AppConfig.web3Enabled
+    ? l10n.settingsPrivacyPolicyDialogBody
+    : l10n.settingsPrivacyPolicyDialogBodyStore;
 
 /// Dialog action that opens the full published legal document externally.
 class LegalDocumentLinkAction extends StatelessWidget {
