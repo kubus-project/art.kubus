@@ -1,6 +1,8 @@
+"NSAppleMusicUsageDescription" = "art.kubus odpre tvojo medijsko knjižnico samo, ko želiš iz nje izbrati datoteko.";
 "NSCameraUsageDescription" = "art.kubus uporablja kamero, da ti pokaže umetnine v prostoru in prebere kode QR.";
-"NSFaceIDUsageDescription" = "Uporabi Face ID, da odkleneš aplikacijo.";
+"NSFaceIDUsageDescription" = "Uporabi Face ID, da odkleneš aplikacijo in potrdiš, da si to ti.";
 "NSLocalNetworkUsageDescription" = "Poveži se neposredno s svojim vozliščem kubus Node v tem omrežju Wi-Fi, da tvoji posnetki ostanejo v tvojem omrežju in ne potujejo po internetu.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "art.kubus uporablja tvojo lokacijo samo, ko je odprt, da ti pokaže umetnine v bližini in te vodi do njih.";
 "NSLocationWhenInUseUsageDescription" = "Ko je art.kubus odprt, uporablja tvojo lokacijo, da ti pokaže umetnine v bližini in te do njih vodi, ko to želiš.";
 "NSMicrophoneUsageDescription" = "art.kubus ne snema zvoka v ozadju. Mikrofon uporabi samo funkcija, ki jo sprožiš ti.";
 "NSPhotoLibraryAddUsageDescription" = "art.kubus shrani sliko v tvojo knjižnico samo, ko to izbereš.";

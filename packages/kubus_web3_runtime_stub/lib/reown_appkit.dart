@@ -43,6 +43,31 @@ class SessionRequestParams {
 
 class ReownEvent<T> {
   void subscribe(void Function(T?) callback) {}
+  void unsubscribe(void Function(T?) callback) {}
+}
+
+enum ReownAppKitModalStatus { idle, initializing, initialized, error }
+
+class SessionExpire {
+  String get topic => web3Unavailable('SessionExpire.topic');
+}
+
+class ReownSessionService {
+  String get name => web3Unavailable('ReownSessionService.name');
+  bool get isMagic => web3Unavailable('ReownSessionService.isMagic');
+}
+
+class ReownRelayClient {
+  Future<void> disconnect() async =>
+      _unsupported('ReownRelayClient.disconnect');
+}
+
+class ReownCore {
+  ReownRelayClient get relayClient => ReownRelayClient();
+}
+
+class ReownAppKitCore {
+  ReownCore get core => ReownCore();
 }
 
 class ModalConnect {}
@@ -55,13 +80,15 @@ class ModalError {
 
 class ModalUpdate {}
 
-class ReownSession {
+class ReownAppKitModalSession {
   String? getAddress(String namespace) =>
-      web3Unavailable('ReownSession.getAddress');
+      web3Unavailable('ReownAppKitModalSession.getAddress');
   String? get connectedWalletName =>
-      web3Unavailable('ReownSession.connectedWalletName');
-  String get topic => web3Unavailable('ReownSession.topic');
-  String get chainId => web3Unavailable('ReownSession.chainId');
+      web3Unavailable('ReownAppKitModalSession.connectedWalletName');
+  String? get topic => web3Unavailable('ReownAppKitModalSession.topic');
+  ReownSessionService get sessionService =>
+      web3Unavailable('ReownAppKitModalSession.sessionService');
+  String get chainId => web3Unavailable('ReownAppKitModalSession.chainId');
 }
 
 class ReownChain {
@@ -99,7 +126,15 @@ class ReownAppKitModal {
     required Map<String, RequiredNamespace> optionalNamespaces,
     required LogLevel logLevel,
     required bool enableAnalytics,
+    bool? disconnectOnDispose,
   });
+
+  ReownAppKitCore? get appKit => null;
+  ReownAppKitModalStatus get status => ReownAppKitModalStatus.idle;
+  bool get isOpen => false;
+  void addListener(VoidCallback listener) {}
+  void removeListener(VoidCallback listener) {}
+  Future<void> dispose() async {}
 
   bool get isConnected => false;
   ReownEvent<ModalConnect> get onModalConnect => ReownEvent<ModalConnect>();
@@ -107,18 +142,21 @@ class ReownAppKitModal {
   ReownEvent<ModalDisconnect> get onModalDisconnect =>
       ReownEvent<ModalDisconnect>();
   ReownEvent<ModalError> get onModalError => ReownEvent<ModalError>();
-  ReownSession? get session => null;
+  ReownEvent<SessionExpire> get onSessionExpireEvent =>
+      ReownEvent<SessionExpire>();
+  ReownAppKitModalSession? get session => null;
   ReownWallet? get selectedWallet => null;
   ReownChain? get selectedChain => null;
   Future<void> init() async => _unsupported('ReownAppKitModal.init');
   Future<void> openModalView() async =>
       _unsupported('ReownAppKitModal.openModalView');
-  Future<void> disconnect() async =>
+  Future<void> disconnect({bool disconnectAllSessions = true}) async =>
       _unsupported('ReownAppKitModal.disconnect');
+  List<String>? getApprovedChains({String? namespace}) => null;
   Future<bool> dispatchEnvelope(String uri) async =>
       _unsupported('ReownAppKitModal.dispatchEnvelope');
   Future<dynamic> request({
-    required String topic,
+    required String? topic,
     required String chainId,
     required SessionRequestParams request,
   }) async =>

@@ -17,9 +17,11 @@ const project = () => read('ios/Runner.xcodeproj/project.pbxproj');
 // Purpose strings the linked code can ask for, or that Apple's upload check
 // looks for because a plugin references the API.
 const purposeKeys = [
+  'NSAppleMusicUsageDescription',
   'NSCameraUsageDescription',
   'NSFaceIDUsageDescription',
   'NSLocalNetworkUsageDescription',
+  'NSLocationAlwaysAndWhenInUseUsageDescription',
   'NSLocationWhenInUseUsageDescription',
   'NSMicrophoneUsageDescription',
   'NSPhotoLibraryAddUsageDescription',
@@ -32,7 +34,7 @@ test('every purpose string the build can need is declared, and nothing broader',
     for (const key of purposeKeys) {
       assert.match(plist, new RegExp(`<key>${key}</key>\\s*<string>[^<]{20,}</string>`), `${path}: ${key}`);
     }
-    assert.doesNotMatch(plist, /NSLocationAlways|NSUserTrackingUsageDescription|NSMotionUsageDescription/, path);
+    assert.doesNotMatch(plist, /NSLocationAlwaysUsageDescription|NSUserTrackingUsageDescription|NSMotionUsageDescription/, path);
     assert.doesNotMatch(plist, /UIBackgroundModes|NSAllowsArbitraryLoads/, path);
   }
 });
@@ -45,7 +47,7 @@ test('purpose strings are localised in English and Slovene and shipped', () => {
   assert.deepEqual(keys('en'), purposeKeys.filter((key) => key !== 'NSFaceIDUsageDescription'));
   assert.deepEqual(keys('sl'), purposeKeys);
   const xcode = project();
-  assert.match(xcode, /InfoPlist\.strings in Resources/);
+  assert.match(xcode, /InfoPlist\.strings in Resources \*\/,/);
   assert.match(xcode, /path = en\.lproj\/InfoPlist\.strings;/);
   assert.match(xcode, /path = sl\.lproj\/InfoPlist\.strings;/);
   assert.match(xcode, /knownRegions = \(\n\s*en,\n\s*sl,\n\s*Base,/);
@@ -60,7 +62,7 @@ test('the app targets an iOS version that App Store Connect accepts', () => {
 test('the privacy manifest is bundled, denies tracking and names what is collected', () => {
   const path = 'ios/Runner/PrivacyInfo.xcprivacy';
   assert.ok(existsSync(resolve(root, path)), `${path} is missing`);
-  assert.match(project(), /PrivacyInfo\.xcprivacy in Resources/);
+  assert.match(project(), /PrivacyInfo\.xcprivacy in Resources \*\/,/);
   const manifest = read(path);
   assert.match(manifest, /<key>NSPrivacyTracking<\/key>\s*<false\/>/);
   assert.match(manifest, /<key>NSPrivacyTrackingDomains<\/key>\s*<array\/>/);
@@ -68,8 +70,8 @@ test('the privacy manifest is bundled, denies tracking and names what is collect
   const collected = [...manifest.matchAll(/NSPrivacyCollectedDataType(?!Linked|Tracking|Purpose)<\/key>\s*<string>NSPrivacyCollectedDataType(\w+)<\/string>/g)]
     .map((match) => match[1]).sort();
   assert.deepEqual(collected, [
-    'CustomerSupport', 'DeviceID', 'EmailAddress', 'EmailsOrTextMessages', 'Name',
-    'OtherUserContent', 'PhotosorVideos', 'PreciseLocation', 'ProductInteraction', 'UserID',
+    'CrashData', 'CustomerSupport', 'DeviceID', 'EmailAddress', 'EmailsOrTextMessages', 'Name',
+    'OtherDiagnosticData', 'OtherUserContent', 'PhotosorVideos', 'PreciseLocation', 'ProductInteraction', 'UserID',
   ]);
   assert.equal([...manifest.matchAll(/NSPrivacyCollectedDataTypeTracking<\/key>\s*<false\/>/g)].length,
     collected.length);

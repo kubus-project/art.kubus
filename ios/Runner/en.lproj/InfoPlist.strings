@@ -1,5 +1,7 @@
+"NSAppleMusicUsageDescription" = "art.kubus opens your media library only when you choose a file from it yourself.";
 "NSCameraUsageDescription" = "art.kubus uses the camera to show artworks in your space and to scan QR codes.";
 "NSLocalNetworkUsageDescription" = "Connect directly to your kubus Node on this Wi-Fi network, so your captures stay on your own network instead of travelling over the internet.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "art.kubus uses your location only while it is open, to show nearby artworks and guide you to them.";
 "NSLocationWhenInUseUsageDescription" = "Use your location while art.kubus is open to show nearby artworks and guide you to artworks when requested.";
 "NSMicrophoneUsageDescription" = "art.kubus does not record sound in the background. The microphone is used only for a feature you start yourself.";
 "NSPhotoLibraryAddUsageDescription" = "art.kubus saves an image to your library only when you choose to save it.";

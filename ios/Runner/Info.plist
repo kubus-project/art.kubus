@@ -78,10 +78,14 @@
 		<false/>
 		<key>NSFaceIDUsageDescription</key>
 		<string>Use Face ID to unlock the app and confirm it's you when changing security settings or using recovery options.</string>
+		<key>NSAppleMusicUsageDescription</key>
+		<string>art.kubus opens your media library only when you choose a file from it yourself.</string>
 		<key>NSCameraUsageDescription</key>
 		<string>art.kubus uses the camera to show artworks in your space and to scan QR codes.</string>
 		<key>NSLocalNetworkUsageDescription</key>
 		<string>Connect directly to your kubus Node on this Wi-Fi network, so your captures stay on your own network instead of travelling over the internet.</string>
+		<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+		<string>art.kubus uses your location only while it is open, to show nearby artworks and guide you to them.</string>
 		<key>NSLocationWhenInUseUsageDescription</key>
 		<string>Use your location while art.kubus is open to show nearby artworks and guide you to artworks when requested.</string>
 		<key>NSMicrophoneUsageDescription</key>
