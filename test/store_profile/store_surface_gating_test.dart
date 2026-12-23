@@ -276,8 +276,7 @@ void main() {
     expect(find.byType(InstitutionHub), findsOneWidget);
     expect(
       find.byWidgetPredicate(
-        (widget) =>
-            widget is KubusSquareTitle && widget.title == l10n.hubTitle,
+        (widget) => widget is KubusSquareTitle && widget.title == l10n.hubTitle,
       ),
       findsOneWidget,
     );
