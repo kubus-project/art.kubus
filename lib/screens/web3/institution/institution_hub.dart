@@ -476,10 +476,10 @@ class _InstitutionHubState extends State<InstitutionHub> {
     // Beside the word there is little room on a narrow phone and at large
     // text: there the name stands under the stair, on the full width.
     final media = MediaQuery.of(context);
-    final besideWord = desktop
-        ? _fitsBesideWord(l10n.hubTitle, verification)
-        : media.size.width - KubusSpace.s34 - _identityStart >=
-            media.textScaler.scale(15) * 8;
+    final besideWord = (desktop ||
+            media.size.width - KubusSpace.s34 - _identityStart >=
+                media.textScaler.scale(15) * 8) &&
+        _fitsBesideWord(l10n.hubTitle, verification, desktop: desktop);
 
     return KubusPage(
       title: l10n.hubTitle,
@@ -623,15 +623,17 @@ class _InstitutionHubState extends State<InstitutionHub> {
   /// [title] on a desktop. A longer title leaves less room there.
   bool _fitsBesideWord(
     String title,
-    AccountVerificationProvider verification,
-  ) {
+    AccountVerificationProvider verification, {
+    required bool desktop,
+  }) {
     // The word may use the gap before the reading text, its corners may not.
     final grid = KubusGrid.of(context);
+    final content = MediaQuery.sizeOf(context).width - 2 * KubusSpace.s21;
     final ramp = KubusSquareTitle.rampOf(
       context,
       title,
       slant: KubusSlant.rising,
-      room: grid.titleWidth,
+      room: desktop ? grid.titleWidth : content,
     );
     if (ramp == null) return false;
     final l10n = AppLocalizations.of(context)!;
@@ -658,6 +660,7 @@ class _InstitutionHubState extends State<InstitutionHub> {
     )..layout();
     final widest = painter.width;
     painter.dispose();
+    if (!desktop) return _identityStart + widest <= content;
     return ramp.end * 0.55 + KubusSpace.s55 + KubusSpace.s13 + widest <=
         grid.span(3);
   }

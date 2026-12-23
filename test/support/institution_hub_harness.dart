@@ -31,12 +31,14 @@ const String cukrarna = '11111111-1111-4111-8111-111111111111';
 const String museum = '22222222-2222-4222-8222-222222222222';
 const String region = '77777777-7777-4777-8777-777777777777';
 const String house = '88888888-8888-4888-8888-888888888888';
+const String modern = '99999999-9999-4999-8999-999999999999';
 
 const Map<String, String> institutionNames = {
   cukrarna: 'Cukrarna',
   museum: 'Mestni muzej',
   region: 'Pokrajinski muzej',
   house: 'Invented house',
+  modern: 'Museum of Contemporary Art',
 };
 
 /// The public and own-programme reads of the hub, answered from a list.

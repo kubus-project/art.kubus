@@ -435,6 +435,33 @@ void main() {
     });
   }
 
+  for (final (width, place, under) in [
+    (375.0, modern, true),
+    (430.0, modern, false),
+    (390.0, cukrarna, false),
+  ]) {
+    final shown = institutionNames[place]!;
+    testWidgets('on a phone the name keeps its words whole ($width, $shown)',
+        (tester) async {
+      await pumpHub(
+        tester,
+        size: Size(width, 900),
+        verification: await memberOf([place]),
+      );
+      final name = tester.renderObject<RenderParagraph>(
+        find.descendant(
+          of: find.byType(MergeSemantics),
+          matching: find.text(shown),
+        ),
+      );
+      expect(name.size.width,
+          greaterThanOrEqualTo(name.getMinIntrinsicWidth(double.infinity)));
+      final cubes = tester.getRect(find.byType(KubusCube).last);
+      final top = tester.getRect(find.text(shown).first).top;
+      expect(top > cubes.bottom, under);
+    });
+  }
+
   testWidgets('the selector stands on the page\'s own steps', (tester) async {
     await pumpHub(tester, verification: await memberOf([cukrarna, museum]));
     final field = tester.getRect(_key('institution-selector'));
