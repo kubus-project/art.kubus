@@ -21594,4 +21594,83 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pushChannelStakingDescription => 'Changes to your staked tokens.';
+
+  @override
+  String get hubTitle => 'Hub';
+
+  @override
+  String get hubApprovedInstitution => 'Approved institution';
+
+  @override
+  String get hubCubeEvents => 'Events';
+
+  @override
+  String get hubCubeReach => 'Reach';
+
+  @override
+  String get hubCubeNew => 'New';
+
+  @override
+  String get hubNewEvent => 'New event';
+
+  @override
+  String get hubNewExhibition => 'New exhibition';
+
+  @override
+  String get hubMarkers => 'Markers on the map';
+
+  @override
+  String hubPromote(String name) {
+    return 'Promote $name';
+  }
+
+  @override
+  String hubNewCount(int count) {
+    return '$count new';
+  }
+
+  @override
+  String hubExhibitionWorks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Exhibition · $count works',
+      one: 'Exhibition · $count work',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String hubUntil(String date) {
+    return 'till $date';
+  }
+
+  @override
+  String get hubLoadFailed => 'This did not load.';
+
+  @override
+  String get hubOpenTitle => 'Do you run an art place?';
+
+  @override
+  String get hubOpenText =>
+      'Claim its page or ask for a new one. Then add exhibitions and events, and see how often they are viewed.';
+
+  @override
+  String get hubFindPlace => 'Find your place';
+
+  @override
+  String get hubAskPage => 'Ask for a new page';
+
+  @override
+  String get hubEditorChecks =>
+      'An editor checks every request. You do not need a wallet.';
+
+  @override
+  String get hubWaiting => 'Waiting for review';
+
+  @override
+  String get hubWithdraw => 'Withdraw the request';
+
+  @override
+  String get hubRequestsWaiting => 'Your requests are waiting for review.';
 }

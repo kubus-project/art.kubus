@@ -21824,4 +21824,93 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get pushChannelStakingDescription =>
       'Spremembe pri tvojih zastavljenih žetonih.';
+
+  @override
+  String get hubTitle => 'Središče';
+
+  @override
+  String get hubApprovedInstitution => 'Potrjena ustanova';
+
+  @override
+  String get hubCubeEvents => 'Dogodki';
+
+  @override
+  String get hubCubeReach => 'Doseg';
+
+  @override
+  String get hubCubeNew => 'Novo';
+
+  @override
+  String get hubNewEvent => 'Nov dogodek';
+
+  @override
+  String get hubNewExhibition => 'Nova razstava';
+
+  @override
+  String get hubMarkers => 'Oznake na zemljevidu';
+
+  @override
+  String hubPromote(String name) {
+    return 'Promoviraj: $name';
+  }
+
+  @override
+  String hubNewCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count novih',
+      few: '$count nova',
+      two: '$count novi',
+      one: '$count novo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String hubExhibitionWorks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Razstava · $count del',
+      few: 'Razstava · $count dela',
+      two: 'Razstava · $count deli',
+      one: 'Razstava · $count delo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String hubUntil(String date) {
+    return 'do $date';
+  }
+
+  @override
+  String get hubLoadFailed => 'To se ni naložilo.';
+
+  @override
+  String get hubOpenTitle => 'Vodiš prostor za umetnost?';
+
+  @override
+  String get hubOpenText =>
+      'Prevzemi njegovo stran ali zaprosi za novo. Potem dodajaj razstave in dogodke ter spremljaj, kolikokrat si jih kdo ogleda.';
+
+  @override
+  String get hubFindPlace => 'Poišči svoj prostor';
+
+  @override
+  String get hubAskPage => 'Zaprosi za novo stran';
+
+  @override
+  String get hubEditorChecks =>
+      'Vsako zahtevo pregleda urednik. Denarnice ne potrebuješ.';
+
+  @override
+  String get hubWaiting => 'Čaka na pregled';
+
+  @override
+  String get hubWithdraw => 'Umakni zahtevo';
+
+  @override
+  String get hubRequestsWaiting => 'Tvoje zahteve čakajo na pregled.';
 }

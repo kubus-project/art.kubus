@@ -223,6 +223,24 @@ class EventsProvider extends ChangeNotifier {
     await loadEvents(refresh: true);
   }
 
+  /// The published events [accountId] hosts that have not ended before [from].
+  /// Held by the caller: the listed events stay as they are. Throws when the
+  /// read failed.
+  Future<List<KubusEvent>> readHostedEvents(String accountId,
+      {required String from}) async {
+    final raw = await _api.listEventsForHome(
+      hostUserId: accountId,
+      from: from,
+      limit: 100,
+    );
+    final host = accountId.toLowerCase();
+    // A server that ignored the filter would answer with everybody's events.
+    return [
+      for (final event in raw.map(KubusEvent.fromJson))
+        if (event.host?.id.toLowerCase() == host) event,
+    ];
+  }
+
   Future<void> loadEvents({
     bool refresh = false,
     String? from,

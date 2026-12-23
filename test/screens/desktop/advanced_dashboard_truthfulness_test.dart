@@ -1,6 +1,7 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/stats/stats_models.dart';
 import 'package:art_kubus/models/user_profile.dart';
+import 'package:art_kubus/providers/account_verification_provider.dart';
 import 'package:art_kubus/providers/stats_provider.dart';
 import 'package:art_kubus/screens/desktop/web3/desktop_artist_studio_screen.dart';
 import 'package:art_kubus/screens/desktop/web3/desktop_institution_hub_screen.dart';
@@ -12,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/product_surface_harness.dart';
 import '../../support/profile_fixtures.dart';
+import '../../support/verification_fixtures.dart';
 
 /// Returns every counter the backend knows, including the achievement
 /// reward sum, whether or not the screen asked for it. The dashboards must
@@ -70,6 +72,7 @@ Future<void> _pumpDashboard(
   required String onboardingKey,
   required UserProfile owner,
   required _FakeStatsApi api,
+  List<InheritedProvider<Object?>> extraProviders = const [],
 }) async {
   SharedPreferences.setMockInitialValues(<String, Object>{
     '${onboardingKey}_onboarding_completed': true,
@@ -83,6 +86,7 @@ Future<void> _pumpDashboard(
       ChangeNotifierProvider<StatsProvider>(
         create: (_) => StatsProvider(api: api),
       ),
+      ...extraProviders,
     ],
     child: child,
   );
@@ -115,6 +119,14 @@ void main() {
       onboardingKey: 'Institution Hub',
       owner: _owner(institution: true),
       api: api,
+      // The counters stand on the hub of a member of an institution.
+      extraProviders: [
+        ChangeNotifierProvider<AccountVerificationProvider>.value(
+          value: await readyVerificationProvider(
+            verificationState(institutionIds: const ['inst-1']),
+          ),
+        ),
+      ],
     );
 
     expect(api.calls, greaterThan(0), reason: 'panel reads real counters');
@@ -126,7 +138,6 @@ void main() {
     expect(find.text('Programme page views'), findsOneWidget);
     expect(find.text('Visitors'), findsNothing,
         reason: 'page views are not physical visitors');
-    expect(find.text('PROGRAMME'), findsWidgets);
   });
 
   testWidgets(

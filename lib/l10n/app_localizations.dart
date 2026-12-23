@@ -37082,6 +37082,132 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Changes to your staked tokens.'**
   String get pushChannelStakingDescription;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Hub'**
+  String get hubTitle;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Approved institution'**
+  String get hubApprovedInstitution;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Events'**
+  String get hubCubeEvents;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Reach'**
+  String get hubCubeReach;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'New'**
+  String get hubCubeNew;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'New event'**
+  String get hubNewEvent;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'New exhibition'**
+  String get hubNewExhibition;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Markers on the map'**
+  String get hubMarkers;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Promote {name}'**
+  String hubPromote(String name);
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} new'**
+  String hubNewCount(int count);
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{Exhibition · {count} work} other{Exhibition · {count} works}}'**
+  String hubExhibitionWorks(int count);
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'till {date}'**
+  String hubUntil(String date);
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'This did not load.'**
+  String get hubLoadFailed;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Do you run an art place?'**
+  String get hubOpenTitle;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Claim its page or ask for a new one. Then add exhibitions and events, and see how often they are viewed.'**
+  String get hubOpenText;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Find your place'**
+  String get hubFindPlace;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask for a new page'**
+  String get hubAskPage;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'An editor checks every request. You do not need a wallet.'**
+  String get hubEditorChecks;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for review'**
+  String get hubWaiting;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Withdraw the request'**
+  String get hubWithdraw;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Your requests are waiting for review.'**
+  String get hubRequestsWaiting;
 }
 
 class _AppLocalizationsDelegate
