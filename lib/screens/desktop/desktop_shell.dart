@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:art_kubus/features/map/shared/map_entry_camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../community/messages_screen.dart';
 import 'package:flutter/semantics.dart';
 import 'package:pointer_interceptor/pointer_interceptor.dart';
 import 'package:provider/provider.dart';
@@ -225,7 +226,6 @@ class _DesktopShellEntry {
 
 class _DesktopShellState extends State<DesktopShell> {
   static const String _walletRoute = '/wallet';
-  static const String _messagesRoute = '/messages';
   static const String _web3EntryRoute = '/web3';
   late String _activeRoute;
   DesktopFunctionsPanel _functionsPanel = DesktopFunctionsPanel.none;
@@ -654,8 +654,8 @@ class _DesktopShellState extends State<DesktopShell> {
       final presenceProvider = context.read<PresenceProvider>();
       final collabProvider = context.read<CollabProvider>();
 
-      final isCommunity =
-          _activeRoute == '/community' || _activeRoute == '/messages';
+      final isCommunity = _activeRoute == '/community' ||
+          _screenStack.lastOrNull?.screen is MessagesScreen;
       final isProfileSubscreen =
           _screenStack.isNotEmpty && _screenStack.last.screen is ProfileScreen;
       final notificationsOpen =
@@ -739,8 +739,6 @@ class _DesktopShellState extends State<DesktopShell> {
         );
       case '/community':
         return const DesktopCommunityScreen();
-      case '/messages':
-        return const DesktopCommunityScreen(initialShowMessages: true);
       case '/artist-studio':
         return const DesktopArtistStudioScreen();
       case '/institution':
@@ -769,8 +767,6 @@ class _DesktopShellState extends State<DesktopShell> {
         return 'DesktopAr';
       case '/community':
         return 'DesktopCommunity';
-      case '/messages':
-        return 'DesktopMessages';
       case '/artist-studio':
         return 'DesktopArtistStudio';
       case '/institution':
@@ -848,9 +844,8 @@ class _DesktopShellState extends State<DesktopShell> {
 
     // A switched-off place (a store build without web3, Node) has no page. A
     // route that names one, or nothing at all, shows Home.
-    final hasActiveRoute = _activeRoute == _messagesRoute ||
-        resolveKubusPlaces(signedIn: isSignedIn)
-            .any((place) => place.route == _activeRoute);
+    final hasActiveRoute = resolveKubusPlaces(signedIn: isSignedIn)
+        .any((place) => place.route == _activeRoute);
     final effectiveRoute = hasActiveRoute ? _activeRoute : '/home';
     if (!hasActiveRoute && !_pendingRouteCorrection) {
       _pendingRouteCorrection = true;
@@ -963,7 +958,21 @@ class _DesktopShellState extends State<DesktopShell> {
                                         is KubusIslandAware ||
                                     DesktopShellFrame.usesRailBack(mainScreen)
                                 ? () {
-                                    if (_backHandlers[_screenStack.lastOrNull]
+                                    // Messages opened by its address has
+                                    // nothing under it: Back is Community.
+                                    if (_screenStack.isEmpty) {
+                                      // Unless the page holds a step of its
+                                      // own: a thread over its list.
+                                      if (ModalRoute.of(context)
+                                              ?.willHandlePopInternally ==
+                                          true) {
+                                        unawaited(
+                                            Navigator.of(context).maybePop());
+                                      } else {
+                                        _navigateToRoute('/community');
+                                      }
+                                    } else if (_backHandlers[
+                                                _screenStack.lastOrNull]
                                             ?.call() !=
                                         true) {
                                       if (!_pageRefusesDeparture()) {

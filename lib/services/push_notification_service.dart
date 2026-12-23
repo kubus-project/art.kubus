@@ -483,6 +483,13 @@ class PushNotificationService {
   /// Show one localized direct-message alert. The stable message event ID is
   /// used as the platform notification ID so duplicate socket aliases replace
   /// the same alert instead of creating duplicates.
+  /// "New message" alone when no name of the sender is known.
+  @visibleForTesting
+  static String directMessageTitle(AppLocalizations l10n, String senderName) =>
+      senderName.trim().isEmpty
+          ? l10n.messagesNewTitle
+          : l10n.notificationDirectMessageTitle(senderName.trim());
+
   Future<void> showDirectMessageNotification({
     required String eventId,
     required String conversationId,
@@ -494,9 +501,6 @@ class PushNotificationService {
   }) async {
     if (!_permissionGranted) return;
     final l10n = _l10n;
-    final safeSender = senderName.trim().isEmpty
-        ? l10n.notificationDirectMessageFallbackSender
-        : senderName.trim();
     final preview = content.trim().isEmpty
         ? l10n.notificationDirectMessageEmptyBody
         : content.trim().length > 160
@@ -510,7 +514,7 @@ class PushNotificationService {
       'actionUrl': actionUrl,
       if (localOnly) notificationDirectTargetKey: true,
     });
-    final title = l10n.notificationDirectMessageTitle(safeSender);
+    final title = directMessageTitle(l10n, senderName);
 
     if (kIsWeb) {
       try {

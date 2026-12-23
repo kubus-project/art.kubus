@@ -8,7 +8,6 @@ import '../core/shell_entry_screen.dart';
 import '../screens/art/artwork_detail_route.dart';
 import '../screens/collab/invites_inbox_screen.dart';
 import '../screens/community/messages_screen.dart';
-import '../screens/desktop/community/desktop_community_screen.dart';
 import '../screens/desktop/desktop_shell.dart';
 import '../screens/desktop/web3/desktop_connect_wallet_screen.dart';
 import '../screens/events/event_detail_screen.dart';
@@ -101,6 +100,11 @@ class ActivityNavigation {
         shell.pushScreen(const InvitesInboxScreen(embedded: true));
         return true;
       }
+      // The inbox draws its own head and columns.
+      if (screen is MessagesScreen) {
+        shell.pushScreen(screen);
+        return true;
+      }
       final l = AppLocalizations.of(context)!;
       final title = switch (kind) {
         AppDestination.post => l.commonPost,
@@ -139,10 +143,7 @@ class ActivityNavigation {
           body: Center(
               child:
                   Text(AppLocalizations.of(context)!.web3DashboardComingSoon))),
-      AppDestination.messages => DesktopBreakpoints.isDesktop(context)
-          ? DesktopCommunityScreen(
-              initialShowMessages: true, initialConversationId: id)
-          : MessagesScreen(initialConversationId: id),
+      AppDestination.messages => MessagesScreen(initialConversationId: id),
       AppDestination.invites => const InvitesInboxScreen(),
       AppDestination.saved ||
       AppDestination.collection =>

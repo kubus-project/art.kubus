@@ -192,15 +192,11 @@ void main() {
           lessThan(body.indexOf('showKubusDialog')));
     });
 
-    test('desktop new conversation asks for an account before the dialog', () {
-      final body = memberBody(
-        read(desktopFeedP4),
-        'Future<void> _startNewConversation() async {',
-      );
-      expect(body, contains('ensureCommunityComposeAccess('));
-      expect(body, contains('CommunityComposeIntent.startChat'));
-      expect(body.indexOf('ensureCommunityComposeAccess('),
-          lessThan(body.indexOf('showKubusDialog')));
+    test('desktop has no second way to create a conversation', () {
+      // The desktop panel is gone: desktop opens the same page, whose gate is
+      // checked above.
+      expect(read(desktopFeedP4), isNot(contains('createConversation')));
+      expect(read(desktopFeedP4), contains('MessagesScreen('));
     });
   });
 

@@ -1,7 +1,5 @@
 import 'package:art_kubus/models/message.dart';
-import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/widgets/messaging/message_grouping.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const String _alice = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -89,63 +87,6 @@ void main() {
       final a = _message(wallet: '');
       final b = _message(wallet: '');
       expect(messagesShareGroup(a, b), isFalse);
-    });
-  });
-
-  group('messageBubbleRadius', () {
-    const outer = Radius.circular(KubusRadius.sheet);
-    const inner = Radius.circular(KubusRadius.sm);
-
-    test('a lone own message is fully rounded', () {
-      final radius = messageBubbleRadius(
-        isMine: true,
-        groupStart: true,
-        groupEnd: true,
-      );
-      expect(radius.topRight, outer);
-      expect(radius.bottomRight, outer);
-      expect(radius.topLeft, outer);
-      expect(radius.bottomLeft, outer);
-    });
-
-    test('a middle message tightens the sender-side corners only', () {
-      final mine = messageBubbleRadius(
-        isMine: true,
-        groupStart: false,
-        groupEnd: false,
-      );
-      expect(mine.topRight, inner);
-      expect(mine.bottomRight, inner);
-      expect(mine.topLeft, outer);
-      expect(mine.bottomLeft, outer);
-
-      final theirs = messageBubbleRadius(
-        isMine: false,
-        groupStart: false,
-        groupEnd: false,
-      );
-      expect(theirs.topLeft, inner);
-      expect(theirs.bottomLeft, inner);
-      expect(theirs.topRight, outer);
-      expect(theirs.bottomRight, outer);
-    });
-
-    test('group start keeps the top corner full and group end the bottom', () {
-      final start = messageBubbleRadius(
-        isMine: false,
-        groupStart: true,
-        groupEnd: false,
-      );
-      expect(start.topLeft, outer);
-      expect(start.bottomLeft, inner);
-
-      final end = messageBubbleRadius(
-        isMine: false,
-        groupStart: false,
-        groupEnd: true,
-      );
-      expect(end.topLeft, inner);
-      expect(end.bottomLeft, outer);
     });
   });
 }

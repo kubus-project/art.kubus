@@ -1,9 +1,21 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../l10n/app_localizations.dart';
 
 class KubusDateFormat {
   const KubusDateFormat._();
+
+  /// The hour and minute. A browser does not say which clock the visitor
+  /// prefers, so it is always 24 hours there; an installed app follows the
+  /// phone (R51.6).
+  static String clock(BuildContext context, DateTime at) =>
+      MaterialLocalizations.of(context).formatTimeOfDay(
+        TimeOfDay.fromDateTime(at.toLocal()),
+        alwaysUse24HourFormat:
+            kIsWeb || MediaQuery.alwaysUse24HourFormatOf(context),
+      );
 
   static String? range(
     DateTime? start,

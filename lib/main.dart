@@ -1129,6 +1129,11 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
     BrowserEntryRoute configuration,
     NavigatorState navigator,
   ) {
+    // The page on screen may show this address itself; then it stays.
+    if (PublicEntryNavigation.instance
+        .restorePageAddress(configuration.visibleUri)) {
+      return;
+    }
     final route = _buildAppRoute(
       RouteSettings(name: configuration.visibleUri.toString()),
     );

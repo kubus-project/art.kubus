@@ -32,8 +32,7 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
         final rail = _rail(theme);
         final l = AppLocalizations.of(context)!;
         final tag = _activeTag;
-        final panel =
-            _showMessagesPanel || (_paneStack.isNotEmpty && tag == null);
+        final panel = _paneStack.isNotEmpty && tag == null;
         final top = MediaQuery.paddingOf(context).top + board.gutter;
         final controls = _controls(theme);
         Widget scroll(Widget child) => SingleChildScrollView(
@@ -124,23 +123,7 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
           if (panel)
             Padding(
                 padding: EdgeInsets.only(left: narrow ? 0 : inset),
-                child: Row(children: [
-                  if (_paneStack.isNotEmpty && tag == null)
-                    Expanded(child: _buildPaneView(_paneStack.last, theme)),
-                  if (_showMessagesPanel &&
-                      (!narrow || _paneStack.isEmpty || tag != null))
-                    SizedBox(
-                        width: _paneStack.isEmpty || tag != null
-                            ? box.maxWidth - (narrow ? 0 : inset)
-                            : board.span(3),
-                        child: Column(children: [
-                          Align(
-                              alignment: Alignment.centerLeft,
-                              child: _feedLink(l.commonFeed,
-                                  () => _handleSidebarTabChange(false))),
-                          Expanded(child: _buildMessagesPanel(theme))
-                        ]))
-                ])),
+                child: _buildPaneView(_paneStack.last, theme)),
         ]);
       });
 
@@ -222,8 +205,7 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
         _applyState(() => _searchOpen = !closing);
         if (_feedScroll.hasClients) _feedScroll.jumpTo(0);
       }),
-      _feedIcon(
-          KubusGlyph.mail, l.messagesTitle, () => _handleSidebarTabChange(true),
+      _feedIcon(KubusGlyph.mail, l.messagesTitle, _openMessages,
           unread: unread),
       _feedIcon(KubusGlyph.add, l.communityFabNewPost, () {
         if (_tabController.index < 2) {
@@ -623,15 +605,14 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
     final sections = <Widget>[
       if (signedIn && chat != null && chat.conversations.isNotEmpty)
         section([
-          _railHeading(l.messagesTitle, l.commonViewAll,
-              () => _handleSidebarTabChange(true)),
+          _railHeading(l.messagesTitle, l.commonViewAll, _openMessages),
           for (final (index, item) in chat.conversations.take(3).indexed)
             Padding(
                 padding: EdgeInsets.only(top: index == 0 ? 0 : KubusSpace.s13),
                 child: _railEntry(
                     item.title ?? l.messagesFallbackConversationTitle,
                     item.lastMessage ?? '',
-                    () => _openConversation(item),
+                    () => _openMessages(item.id),
                     unread: (chat.unreadCounts[item.id] ?? 0) > 0,
                     leading: KubusIdentityAvatar(
                         wallet: _resolveConversationOtherWallet(item),

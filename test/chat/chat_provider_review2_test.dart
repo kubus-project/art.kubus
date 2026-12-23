@@ -1,0 +1,121 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:art_kubus/providers/chat_provider.dart';
+import 'package:art_kubus/services/account_identity.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+const _me = '6f1c1d2e-3a4b-4c5d-8e9f-0a1b2c3d4e5f';
+const _them = '0b9e8d7c-6a5b-4c3d-9e2f-1a2b3c4d5e6f';
+
+http.Response _json(int status, Object body) => http.Response(
+      jsonEncode(body),
+      status,
+      headers: const <String, String>{'content-type': 'application/json'},
+    );
+
+Map<String, Object?> _ok(Object data) =>
+    <String, Object?>{'success': true, 'data': data};
+
+/// Every second message is this account's own; old rows carry the send state
+/// an earlier build sent along.
+Map<String, Object?> _message(int n) => <String, Object?>{
+      'id': 'm$n',
+      'conversation_id': 'c',
+      'sender_user_id': n.isEven ? _me : _them,
+      'message': 'Line $n',
+      if (n.isEven)
+        'data': <String, Object?>{
+          'sendStatus': 'sending',
+          'clientTempId': 'temp-old-$n',
+        },
+      'created_at':
+          DateTime.utc(2026, 12, 1).add(Duration(minutes: n)).toIso8601String(),
+    };
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late ChatProvider chat;
+  late List<http.Request> posts;
+
+  void serve(FutureOr<http.Response> Function(http.Request) answer) {
+    BackendApiService().setHttpClient(MockClient((request) async {
+      if (request.method == 'POST' && request.url.path.endsWith('/messages')) {
+        posts.add(request);
+      }
+      return answer(request);
+    }));
+  }
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    AccountIdentity.resetForTesting();
+    BackendApiService().setAuthTokenForTesting('test-token');
+    AccountIdentity.setAccountKey(_me);
+    posts = <http.Request>[];
+    chat = ChatProvider();
+  });
+
+  tearDown(() {
+    chat.dispose();
+    BackendApiService().setHttpClient(createPlatformHttpClient());
+    BackendApiService().setAuthTokenForTesting(null);
+    AccountIdentity.resetForTesting();
+  });
+
+  test('own messages of an older page stay through a reload', () async {
+    serve((request) {
+      if (!request.url.path.endsWith('/messages')) {
+        return _json(200, _ok(<Object?>[]));
+      }
+      final older = request.url.queryParameters['before'] == 'm51';
+      return _json(200, <String, Object?>{
+        ..._ok(<Object?>[
+          for (var n = older ? 50 : 100; n > (older ? 0 : 50); n--) _message(n),
+        ]),
+        'hasMore': !older,
+        'nextBefore': older ? null : 'm51',
+      });
+    });
+    await chat.loadMessages('c');
+    await chat.loadOlderMessages('c');
+    expect(chat.messages['c'], hasLength(100));
+    await chat.loadMessages('c');
+    expect(chat.messages['c'], hasLength(100));
+  });
+
+  test('the send state is not sent to the server', () async {
+    serve((request) => _json(200, _ok(_message(1))));
+    await chat.sendMessage('c', 'Hello');
+    final data = (jsonDecode(posts.single.body) as Map)['data'] as Map;
+    expect(data.containsKey('sendStatus'), isFalse);
+    expect(data['clientTempId'], isNotNull);
+  });
+
+  test('a reload during a send does not lose the message', () async {
+    final answer = Completer<http.Response>();
+    serve((request) => request.method == 'POST'
+        ? answer.future
+        : _json(200, _ok(<Object?>[])));
+    final sending =
+        expectLater(chat.sendMessage('c', 'On my way'), throwsA(anything));
+    await chat.loadMessages('c');
+    expect(chat.messages['c'], hasLength(1), reason: 'still on its way');
+    answer.complete(http.Response('no', 500));
+    await sending;
+    expect(chat.messages['c']!.single.data?['sendStatus'], 'failed');
+  });
+
+  test('a list nothing can read is a failure, not loading', () async {
+    BackendApiService().setAuthTokenForTesting(null);
+    serve((request) => _json(401, <String, Object?>{'success': false}));
+    await chat.refreshConversations();
+    expect(chat.isLoadingConversations, isFalse);
+    expect(chat.conversationsFailure, isNotNull);
+  });
+}

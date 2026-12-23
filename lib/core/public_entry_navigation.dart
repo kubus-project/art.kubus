@@ -57,6 +57,38 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
   bool _replaceNextAddress = false;
   ShellRouteNavigation? _shellRouteNavigation;
 
+  final List<_PageAddress> _pages = <_PageAddress>[];
+
+  /// A page's own address while it is the page on screen, where it shows more
+  /// than its route names (an open thread in Messages). [restore] is asked
+  /// first when the browser goes to an address, so the page stays as it is.
+  Object claimPageAddress(
+    BuildContext context, {
+    required String? Function() address,
+    required bool Function(Uri uri) restore,
+  }) {
+    final page =
+        _PageAddress(ModalRoute.of(context), context, address, restore);
+    _pages.add(page);
+    return page;
+  }
+
+  void releasePageAddress(Object? token) {
+    if (_pages.remove(token)) notifyListeners();
+  }
+
+  _PageAddress? get _topPage {
+    for (var i = _pages.length - 1; i >= 0; i--) {
+      if (_pages[i].isVisible) return _pages[i];
+    }
+    return null;
+  }
+
+  String? get visiblePageAddress => _topPage?.address();
+
+  /// Whether the page on screen showed [uri] itself.
+  bool restorePageAddress(Uri uri) => _topPage?.restore(uri) ?? false;
+
   /// How the app leaves the page; replaced in tests.
   @visibleForTesting
   Future<void> Function() exitApp = SystemNavigator.pop;
@@ -477,6 +509,7 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
   void resetForTest() {
     clock = DateTime.now;
     _claims.clear();
+    _pages.clear();
     _entry = null;
     _shellReturn = null;
     _startupBrowserRoute = null;
@@ -505,6 +538,17 @@ class _Entry {
 
   bool matches(ShareEntityType candidateType, String candidateId) =>
       candidateType == type && candidateId == entityId;
+}
+
+class _PageAddress {
+  _PageAddress(this.route, this.element, this.address, this.restore);
+
+  final ModalRoute<dynamic>? route;
+  final BuildContext element;
+  final String? Function() address;
+  final bool Function(Uri uri) restore;
+
+  bool get isVisible => element.mounted && (route?.isCurrent ?? true);
 }
 
 class _EntityClaim {

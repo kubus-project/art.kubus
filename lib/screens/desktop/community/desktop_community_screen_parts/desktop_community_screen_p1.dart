@@ -629,12 +629,6 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
                 initialAction: route.initialAction,
               );
         break;
-      case _PaneViewType.conversation:
-        final conversation = route.conversation;
-        child = conversation == null
-            ? const SizedBox.shrink()
-            : _buildConversationPane(conversation, themeProvider);
-        break;
     }
     return KeyedSubtree(
       key: ValueKey(route.viewKey),
@@ -645,10 +639,7 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
   void _popPane() {
     if (_paneStack.isEmpty) return;
     _applyState(() {
-      final removed = _paneStack.removeLast();
-      if (removed.type == _PaneViewType.conversation) {
-        _activeConversationId = null;
-      }
+      _paneStack.removeLast();
     });
   }
 
@@ -740,25 +731,6 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     );
   }
 
-  Widget _buildConversationPane(
-    Conversation conversation,
-    ThemeProvider themeProvider,
-  ) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-
-    // Full-height, full-width conversation panel
-    return Container(
-      key: ValueKey('conversation-pane-${conversation.id}'),
-      color: scheme.surface,
-      child: ConversationScreen(
-        conversation: conversation,
-        onClose: _popPane,
-        presentation: ConversationPresentation.embedded,
-      ),
-    );
-  }
-
   Future<void> _openTagFeed(String rawTag) async {
     final sanitized = _sanitizeTagValue(rawTag);
     if (sanitized == null) return;
@@ -770,7 +742,6 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
             (route.tag?.toLowerCase() == tagKey),
       );
       _paneStack.add(_PaneRoute.tag(sanitized));
-      _activeConversationId = null;
     });
     await _loadTagFeed(sanitized);
   }

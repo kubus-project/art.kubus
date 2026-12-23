@@ -35,6 +35,16 @@ class ConversationCreateOutcome {
   final bool recipientUnavailable;
 }
 
+/// Why the conversation list could not be read.
+enum ChatInboxFailure { offline, failed }
+
+/// A refused change of a group's members or owner. [code] is the server's
+/// errorCode; null when it gave none, as an older server without the route.
+class ChatMemberFailure extends StateError {
+  ChatMemberFailure(this.code) : super('member action refused: ${code ?? '-'}');
+  final String? code;
+}
+
 class ChatProvider extends ChangeNotifier {
   static const int _maxCachedMessageConversations = 24;
   static const int _maxMessagesPerConversation = 200;
@@ -53,6 +63,7 @@ class ChatProvider extends ChangeNotifier {
       _socket.addConversationListener(_onMembersUpdated);
       _socket.addConversationListener(_onConversationUpdated);
       _socket.addConversationListener(_onConversationMemberRead);
+      _socket.addConversationDeletedListener(_onConversationDeleted);
       _socket.addMessageReactionListener(_onMessageReaction);
     } catch (e) {
       debugPrint(
@@ -367,6 +378,7 @@ class ChatProvider extends ChangeNotifier {
   }) async {
     final generation = sessionGeneration ?? _sessionGeneration;
     if (generation != _sessionGeneration) return;
+    final listedBefore = _conversations.map((c) => c.id).toSet();
     try {
       _conversations = items
           .map((i) => Conversation.fromJson(i as Map<String, dynamic>))
@@ -374,6 +386,20 @@ class ChatProvider extends ChangeNotifier {
       // A conversation listed for this session is live again (for example the
       // same account signing back in), so its socket events are accepted.
       _retiredSessionConversationIds.removeAll(_conversations.map((c) => c.id));
+      // An unsaid notice about a listed conversation is out of date.
+      _removalNotices.removeAll(_conversations.map((c) => c.id));
+      _inboxLoaded = true;
+      _inboxFailure = null;
+      // A read thread that left the list: the server says whether this account
+      // is still in it (the list itself stops at 200).
+      listedBefore.removeAll(_conversations.map((c) => c.id));
+      for (final id in listedBefore) {
+        if (_removingIds.contains(id)) continue;
+        if (_messages.containsKey(id) || _openConversationId == id) {
+          unawaited(
+              loadMessages(id).then<void>((_) {}).catchError((Object _) {}));
+        }
+      }
     } catch (_) {
       _conversations = [];
     }
@@ -546,6 +572,75 @@ class ChatProvider extends ChangeNotifier {
   final Set<String> _retiredSessionConversationIds = <String>{};
 
   List<Conversation> _conversations = [];
+  bool _inboxLoading = false;
+  bool _inboxLoaded = false;
+  ChatInboxFailure? _inboxFailure;
+
+  /// True until the first list of this session has arrived or failed; a later
+  /// refresh keeps what is shown. A list never read is not an empty list.
+  bool get isLoadingConversations =>
+      !_inboxLoaded &&
+      conversations.isEmpty &&
+      (_inboxLoading || _inboxFailure == null);
+
+  /// Why the last read of the conversation list did not arrive. The rows that
+  /// were listed before stay.
+  ChatInboxFailure? get conversationsFailure => _inboxFailure;
+
+  void _setInboxState({
+    required bool loading,
+    required ChatInboxFailure? failure,
+  }) {
+    final wasLoading = isLoadingConversations;
+    final previous = _inboxFailure;
+    _inboxLoading = loading;
+    _inboxFailure = failure;
+    if (wasLoading != isLoadingConversations || previous != failure) {
+      _safeNotifyListeners(force: true);
+    }
+  }
+
+  /// A request that got no answer at all is a missing connection; an answer
+  /// with a status is a failure of the service.
+  static ChatInboxFailure _inboxFailureOf(Map<String, dynamic> response) {
+    final error = (response['error'] ?? '').toString();
+    final unreachable = response['status'] == null &&
+        RegExp(r'SocketException|ClientException|TimeoutException|'
+                r'Failed host lookup|XMLHttpRequest|Connection')
+            .hasMatch(error);
+    return unreachable ? ChatInboxFailure.offline : ChatInboxFailure.failed;
+  }
+
+  // Why the last read of a thread's newest page did not arrive.
+  final Map<String, ChatInboxFailure> _threadFailures =
+      <String, ChatInboxFailure>{};
+  ChatInboxFailure? threadFailure(String conversationId) =>
+      _threadFailures[conversationId];
+
+  void _setThreadFailure(String conversationId, ChatInboxFailure? failure) {
+    if (_threadFailures[conversationId] == failure) return;
+    if (failure == null) {
+      _threadFailures.remove(conversationId);
+    } else {
+      _threadFailures[conversationId] = failure;
+    }
+    _safeNotifyListeners(force: true);
+  }
+
+  // Older pages: the cursor exists while the server says there is more.
+  final Map<String, String> _olderCursors = <String, String>{};
+  final Set<String> _olderPaged = <String>{};
+  final Set<String> _olderLoading = <String>{};
+  final Set<String> _olderFailed = <String>{};
+  // Unsent words per conversation, for this account while the app runs.
+  final Map<String, String> _drafts = <String, String>{};
+  // Conversations taken away elsewhere and not yet said, and the ones this
+  // person is taking away, whose own echo says nothing.
+  final Set<String> _removalNotices = <String>{};
+  final Set<String> _removingIds = <String>{};
+  // The client id of an upload whose answer did not arrive.
+  final Map<String, String> _failedUploadIds = <String, String>{};
+
   final Map<String, List<ChatMessage>> _messages = {};
   final Map<String, int> _unreadCounts = {}; // conversationId -> unread count
   final Map<String, Future<List<Map<String, dynamic>>>> _membersRequests =
@@ -566,6 +661,21 @@ class ChatProvider extends ChangeNotifier {
   String? get currentWalletForTesting => _currentWallet;
 
   String? _openConversationId;
+
+  /// One per thread screen: whether it shows that conversation, uncovered.
+  final Set<bool Function(String)> _threadViews = <bool Function(String)>{};
+
+  void addThreadView(bool Function(String conversationId) shows) =>
+      _threadViews.add(shows);
+
+  void removeThreadView(bool Function(String conversationId) shows) =>
+      _threadViews.remove(shows);
+
+  bool get isAppForeground => _chatProviderIsForeground(this);
+
+  /// The app is in front and a thread of it is the page being looked at.
+  bool isThreadShown(String conversationId) =>
+      isAppForeground && _threadViews.any((shows) => shows(conversationId));
   DateTime? _openConversationStartedAt;
   Timer? _pollTimer;
   Duration? _pollIntervalCurrent;
@@ -1340,6 +1450,7 @@ class ChatProvider extends ChangeNotifier {
     _socket.addConversationListener(_onConversationUpdated);
     _socket.addConversationListener(_onConversationMemberRead);
     _socket.addConversationListener(_onConversationRenamed);
+    _socket.addConversationDeletedListener(_onConversationDeleted);
     _socket.addMessageReactionListener(_onMessageReaction);
     // Listeners stay registered for every later session. Past this point a
     // sign-out or account switch owns subscription and loading through
@@ -1647,10 +1758,13 @@ class ChatProvider extends ChangeNotifier {
         'ChatProvider.refreshConversations: isAuthenticated=${_api.hasAuthSession}',
       );
       if (!_hasAuthContext) {
+        // Nothing to read with: not loading for ever.
+        _setInboxState(loading: false, failure: _unreadListFailure);
         return;
       }
       if (_lastUnauthorizedAt != null &&
           DateTime.now().difference(_lastUnauthorizedAt!) < _unauthCooldown) {
+        _setInboxState(loading: false, failure: _unreadListFailure);
         return;
       }
       // Ensure we attempt to issue or load auth token before making protected call
@@ -1658,6 +1772,7 @@ class ChatProvider extends ChangeNotifier {
       if (generation != _sessionGeneration) return;
       if (!hasSession) {
         _lastUnauthorizedAt = DateTime.now();
+        _setInboxState(loading: false, failure: _unreadListFailure);
         return;
       }
       if (!_api.hasAuthSession && (_currentWallet ?? '').isNotEmpty) {
@@ -1666,13 +1781,17 @@ class ChatProvider extends ChangeNotifier {
         } catch (_) {}
         if (generation != _sessionGeneration) return;
       }
+      _setInboxState(loading: true, failure: _inboxFailure);
       final resp = await _api.fetchConversations();
       if (generation != _sessionGeneration) return;
       if (resp['status'] == 401) {
         _lastUnauthorizedAt = DateTime.now();
+        _setInboxState(loading: false, failure: _unreadListFailure);
         return;
       }
-      if (resp['success'] == true) {
+      if (resp['success'] != true) {
+        _setInboxState(loading: false, failure: _inboxFailureOf(resp));
+      } else {
         final items = (resp['data'] as List<dynamic>?) ?? [];
         await _hydrateConversationsFromPayload(
           items,
@@ -1680,12 +1799,15 @@ class ChatProvider extends ChangeNotifier {
         );
         if (generation != _sessionGeneration) return;
         _lastUnauthorizedAt = null;
+        _setInboxState(loading: false, failure: null);
         debugPrint(
           'ChatProvider.refreshConversations: loaded ${_conversations.length} conversations',
         );
       }
     } catch (e) {
       debugPrint('ChatProvider: Error refreshing conversations: $e');
+      if (generation != _sessionGeneration) return;
+      _setInboxState(loading: false, failure: ChatInboxFailure.failed);
     }
   }
 
@@ -1712,6 +1834,7 @@ class ChatProvider extends ChangeNotifier {
       rawTitle: existing.rawTitle,
       isGroup: existing.isGroup,
       createdBy: existing.createdBy,
+      createdByUserId: existing.createdByUserId,
       lastMessageAt:
           shouldUpdateTimestamp ? message.createdAt : existing.lastMessageAt,
       lastMessage:
@@ -1899,6 +2022,10 @@ class ChatProvider extends ChangeNotifier {
     return !_looksLikeIncomingMessage(payload);
   }
 
+  /// A refused read is a failure as long as no list was ever read.
+  ChatInboxFailure? get _unreadListFailure =>
+      _inboxLoaded ? _inboxFailure : ChatInboxFailure.failed;
+
   bool _matchesOptimisticMessage(ChatMessage current, ChatMessage incoming) {
     final clientTempId = current.data?['clientTempId']?.toString();
     final incomingClientTempId = incoming.data?['clientTempId']?.toString();
@@ -1908,9 +2035,12 @@ class ChatProvider extends ChangeNotifier {
       return true;
     }
 
-    final isOptimistic = current.id.startsWith('temp-') ||
-        current.data?['sendStatus']?.toString() == 'sending';
-    if (!isOptimistic) return false;
+    // A failed send leaves only for its own client id: the same words sent
+    // earlier are not this message.
+    if (current.data?['sendStatus']?.toString() == 'failed') return false;
+
+    // Only a local row: rows from the server may carry a send state too.
+    if (!current.id.startsWith('temp-')) return false;
     // A walletless optimistic message is this account's own send. Only the
     // account's echo may replace it; another walletless sender never can.
     final sameSender = WalletUtils.canonical(current.senderWallet).isEmpty
@@ -2007,11 +2137,15 @@ class ChatProvider extends ChangeNotifier {
       _lastIncomingMessageAt = DateTime.now();
       _lastIncomingConversationId = convId;
 
-      final isOpen = _openConversationId == convId;
-      if (isOpen) {
+      // The thread screen marks read what is really visible; here it only
+      // counts. A thread on screen needs no alert. Where no screen reports its
+      // visibility, the open conversation in a foreground app counts as seen.
+      final unwatched = _threadViews.isEmpty &&
+          _openConversationId == convId &&
+          isAppForeground;
+      final isShown = unwatched || isThreadShown(convId);
+      if (unwatched) {
         _unreadCounts[convId] = 0;
-        markMessageReadLocal(convId, normalizedMsg.id);
-        _sendMarkMessageReadToServer(convId, normalizedMsg.id);
       } else if (!alreadyHadServerMessage && !isSelfSender) {
         _unreadCounts[convId] = (_unreadCounts[convId] ?? 0) + 1;
       }
@@ -2019,14 +2153,10 @@ class ChatProvider extends ChangeNotifier {
       // Trigger an OS/local notification for incoming messages when the conversation
       // is not open. PushNotificationService will no-op if permission not granted.
       try {
-        if (!isOpen && !alreadyHadServerMessage && !isSelfSender) {
+        if (!isShown && !alreadyHadServerMessage && !isSelfSender) {
           final senderWallet = normalizedMsg.senderWallet;
-          final authorName = normalizedMsg.senderDisplayName ??
-              normalizedMsg.senderUsername ??
-              _userCache[senderWallet]?.name ??
-              (senderWallet.length > 10
-                  ? '${senderWallet.substring(0, 10)}...'
-                  : senderWallet);
+          final authorName = notificationSenderName(
+              normalizedMsg, _userCache[senderWallet]?.name);
           final content = normalizedMsg.message.toString();
           // Fire-and-forget: service early-returns when permission is not granted
           PushNotificationService()
@@ -2286,7 +2416,7 @@ class ChatProvider extends ChangeNotifier {
     final tempId = 'temp-${DateTime.now().microsecondsSinceEpoch}';
     final optimisticData = <String, dynamic>{
       ...?data,
-      'clientTempId': tempId,
+      'clientTempId': data?['clientTempId'] ?? tempId,
       'sendStatus': 'sending',
     };
     final tempMessage = ChatMessage(
@@ -2299,6 +2429,7 @@ class ChatProvider extends ChangeNotifier {
       readByCurrent: true,
     );
     final existing = _messages[nid] ?? const <ChatMessage>[];
+    final drops = dropCount(nid);
     _cacheMessages(nid, <ChatMessage>[tempMessage, ...existing]);
     _upsertConversationMetadataForMessage(nid, tempMessage);
     _safeNotifyListeners(force: true);
@@ -2307,9 +2438,15 @@ class ChatProvider extends ChangeNotifier {
       final result = await _api.sendMessage(
         conversationId,
         message,
-        data: optimisticData,
+        // The send state is this device's own; the server never gets it.
+        data: <String, dynamic>{...optimisticData}
+          ..remove('sendStatus')
+          ..remove('error'),
         replyToId: replyToId,
       );
+      if (generation == _sessionGeneration && _refusedAsOutsider(result)) {
+        _closeRefused(nid);
+      }
       // Parse first so a failed response still throws; only the writes are fenced.
       final msg = ChatMessage.fromJson(result['data']);
       if (generation != _sessionGeneration) return;
@@ -2332,27 +2469,63 @@ class ChatProvider extends ChangeNotifier {
       _upsertConversationMetadataForMessage(nid, msg, force: true);
       _safeNotifyListeners(force: true);
     } catch (e) {
-      if (generation != _sessionGeneration) rethrow;
+      if (generation != _sessionGeneration || drops != dropCount(nid)) {
+        rethrow;
+      }
       final current = _messages[nid] ?? const <ChatMessage>[];
-      _cacheMessages(
-        nid,
-        current
-            .map(
-              (item) => item.id == tempId
-                  ? item.copyWith(
-                      data: {
-                        ...?item.data,
-                        'sendStatus': 'failed',
-                        'error': e.toString(),
-                      },
-                    )
-                  : item,
-            )
-            .toList(growable: false),
+      final clientId = optimisticData['clientTempId'];
+      // The server's copy came in by itself: the message was delivered.
+      if (current.any((item) =>
+          !item.id.startsWith('temp-') &&
+          item.data?['clientTempId'] == clientId)) {
+        return;
+      }
+      final failed = tempMessage.copyWith(
+        data: {
+          ...optimisticData,
+          'sendStatus': 'failed',
+          if (replyToId != null) 'replyToId': replyToId,
+          'error': e.toString(),
+        },
       );
+      // Put back if a reload took the sending row away.
+      _cacheMessages(nid, <ChatMessage>[
+        if (!current.any((item) => item.id == tempId)) failed,
+        for (final item in current) item.id == tempId ? failed : item,
+      ]);
       _safeNotifyListeners(force: true);
       rethrow;
     }
+  }
+
+  /// The sender's name for an alert; empty when only an address is known.
+  @visibleForTesting
+  static String notificationSenderName(ChatMessage message, String? known) {
+    final wallet = message.senderWallet.trim();
+    for (final candidate in <String?>[
+      message.senderDisplayName,
+      message.senderUsername,
+      known,
+    ]) {
+      final name = (candidate ?? '').trim();
+      final stem = name.replaceAll(RegExp(r'(\.\.\.|…).*$'), '');
+      if (name.isEmpty) continue;
+      if (stem.length >= 4 && wallet.startsWith(stem)) continue;
+      return name;
+    }
+    return '';
+  }
+
+  /// Removes a message that was never delivered, before it is sent again.
+  void discardFailedMessage(String conversationId, String messageId) {
+    final current = _messages[conversationId] ?? const <ChatMessage>[];
+    _cacheMessages(
+      conversationId,
+      current
+          .where((m) => m.id != messageId || m.data?['sendStatus'] != 'failed')
+          .toList(growable: false),
+    );
+    _safeNotifyListeners(force: true);
   }
 
   Future<List<Map<String, dynamic>>> listConversations() async {
@@ -2376,6 +2549,7 @@ class ChatProvider extends ChangeNotifier {
     // Messages fetched under a previous session/account are never cached.
     final generation = _sessionGeneration;
     final openEpoch = _openConversationEpoch;
+    final drops = dropCount(conversationId);
     // Ensure the backend auth token is loaded before calling API to prevent 401s
     try {
       await _api.ensureAuthLoaded(walletAddress: _currentWallet);
@@ -2399,16 +2573,26 @@ class ChatProvider extends ChangeNotifier {
         resp = await _api.fetchMessages(conversationId);
       } catch (e2) {
         debugPrint('ChatProvider: Second attempt to fetchMessages failed: $e2');
+        if (generation == _sessionGeneration) {
+          _setThreadFailure(conversationId, ChatInboxFailure.failed);
+        }
         rethrow;
       }
     }
-    if (generation != _sessionGeneration) return const <ChatMessage>[];
+    if (generation != _sessionGeneration ||
+        drops != dropCount(conversationId)) {
+      return const <ChatMessage>[];
+    }
+    if (_refusedAsOutsider(resp)) {
+      _closeRefused(conversationId);
+      return const <ChatMessage>[];
+    }
     if (resp['success'] == true) {
       final items = (resp['data'] as List<dynamic>?) ?? [];
       final list = items
           .map((i) => ChatMessage.fromJson(i as Map<String, dynamic>))
           .toList();
-      _cacheMessages(conversationId, list);
+      _cacheNewestPage(conversationId, list, resp);
       seedMessageParticipants(list);
       debugPrint(
         'ChatProvider.loadMessages: conversationId=$conversationId loaded ${list.length} messages',
@@ -2431,30 +2615,181 @@ class ChatProvider extends ChangeNotifier {
       if (generation != _sessionGeneration) return const <ChatMessage>[];
       if (_openConversationId != null &&
           _openConversationId == conversationId &&
-          openEpoch == _openConversationEpoch) {
+          openEpoch == _openConversationEpoch &&
+          (_threadViews.isEmpty || isThreadShown(conversationId))) {
         try {
           await markRead(conversationId, sessionGeneration: generation);
         } catch (_) {}
       }
       return list;
     }
+    _setThreadFailure(conversationId, _inboxFailureOf(resp));
     return [];
   }
 
-  // Fire-and-forget: inform server that a single message has been read, without
-  // performing local state adjustments (used when we already updated local state optimistically).
-  Future<void> _sendMarkMessageReadToServer(
-    String conversationId,
-    String messageId,
-  ) async {
-    try {
-      final resp = await _api.markMessageRead(conversationId, messageId);
-      debugPrint(
-        'ChatProvider._sendMarkMessageReadToServer: resp=$resp for conv=$conversationId msg=$messageId',
-      );
-    } catch (e) {
-      debugPrint('ChatProvider: _sendMarkMessageReadToServer failed: $e');
+  /// Puts a freshly read newest page into the cache, for a reload and a poll.
+  void _cacheNewestPage(String conversationId, List<ChatMessage> list,
+      Map<String, dynamic> resp) {
+    _setThreadFailure(conversationId, null);
+    // A send on its way or failed is only here: a reload must not take it
+    // away.
+    final unsent = (_messages[conversationId] ?? const <ChatMessage>[])
+        .where((m) =>
+            m.id.startsWith('temp-') &&
+            (m.data?['sendStatus'] == 'failed' ||
+                m.data?['sendStatus'] == 'sending') &&
+            !list.any((other) => _matchesOptimisticMessage(m, other)))
+        .toList();
+    final older = _keptOlderMessages(conversationId, list);
+    if (older.isEmpty) {
+      _olderPaged.remove(conversationId);
+      _olderFailed.remove(conversationId);
+      _setOlderCursor(conversationId, resp);
     }
+    _cacheMessages(conversationId, <ChatMessage>[...unsent, ...list, ...older]);
+  }
+
+  bool hasOlderMessages(String conversationId) =>
+      _olderCursors.containsKey(conversationId);
+  bool isLoadingOlderMessages(String conversationId) =>
+      _olderLoading.contains(conversationId);
+  bool olderMessagesFailed(String conversationId) =>
+      _olderFailed.contains(conversationId);
+
+  // A server without hasMore gives no older pages.
+  void _setOlderCursor(String conversationId, Map<String, dynamic> resp) {
+    final next = resp['nextBefore']?.toString() ?? '';
+    if (resp['hasMore'] == true && next.isNotEmpty) {
+      _olderCursors[conversationId] = next;
+    } else {
+      _olderCursors.remove(conversationId);
+    }
+  }
+
+  /// The older pages a reload of the newest page keeps: those below it, as long
+  /// as the two still overlap.
+  List<ChatMessage> _keptOlderMessages(
+      String conversationId, List<ChatMessage> newest) {
+    if (!_olderPaged.contains(conversationId) || newest.isEmpty) {
+      return const <ChatMessage>[];
+    }
+    final current = _messages[conversationId] ?? const <ChatMessage>[];
+    final ids = newest.map((m) => m.id).toSet();
+    if (!current.any((m) => ids.contains(m.id))) return const <ChatMessage>[];
+    final oldest =
+        newest.map((m) => m.createdAt).reduce((a, b) => a.isBefore(b) ? a : b);
+    return current
+        .where((m) =>
+            !ids.contains(m.id) &&
+            !m.id.startsWith('temp-') &&
+            m.data?['sendStatus'] != 'failed' &&
+            m.createdAt.isBefore(oldest))
+        .toList(growable: false);
+  }
+
+  /// The page before what is shown; one request at a time.
+  Future<void> loadOlderMessages(String conversationId) async {
+    final cursor = _olderCursors[conversationId];
+    if (cursor == null || _olderLoading.contains(conversationId)) return;
+    final generation = _sessionGeneration;
+    _olderLoading.add(conversationId);
+    _olderFailed.remove(conversationId);
+    _safeNotifyListeners(force: true);
+    Map<String, dynamic> resp;
+    try {
+      resp = await _api.fetchMessages(conversationId, before: cursor);
+    } catch (e) {
+      resp = <String, dynamic>{'success': false};
+    }
+    if (generation != _sessionGeneration) return;
+    _olderLoading.remove(conversationId);
+    if (_refusedAsOutsider(resp)) {
+      _closeRefused(conversationId);
+      return;
+    }
+    final current = _messages[conversationId];
+    if (current != null && _olderCursors[conversationId] == cursor) {
+      try {
+        if (resp['success'] != true) throw StateError('older page refused');
+        final ids = current.map((m) => m.id).toSet();
+        final older = ((resp['data'] as List<dynamic>?) ?? const <dynamic>[])
+            .map((i) => ChatMessage.fromJson(i as Map<String, dynamic>))
+            .where((m) => !ids.contains(m.id))
+            .toList(growable: false);
+        _olderPaged.add(conversationId);
+        _setOlderCursor(conversationId, resp);
+        _cacheMessages(conversationId, <ChatMessage>[...current, ...older]);
+        seedMessageParticipants(older);
+      } catch (e) {
+        _olderFailed.add(conversationId);
+        // A cursor the server no longer knows: the next reload starts again.
+        if (resp['status'] == 404) _olderPaged.remove(conversationId);
+      }
+    }
+    _safeNotifyListeners(force: true);
+  }
+
+  String draftFor(String conversationId) => _drafts[conversationId] ?? '';
+
+  void saveDraft(String conversationId, String text) {
+    if (text.isEmpty) {
+      _drafts.remove(conversationId);
+    } else {
+      _drafts[conversationId] = text;
+    }
+  }
+
+  /// True once, when the conversation was taken away from somewhere else.
+  bool takeRemovalNotice(String conversationId) =>
+      _removalNotices.remove(conversationId);
+
+  @visibleForTesting
+  void handleConversationDeletedForTesting(Map<String, dynamic> data) =>
+      _onConversationDeleted(data);
+
+  void _onConversationDeleted(Map<String, dynamic> data) {
+    final id =
+        _identityText(data, const ['conversationId', 'conversation_id']) ?? '';
+    if (id.isEmpty) return;
+    final userId =
+        _identityText(data, const ['deletedForUserId', 'deleted_for_user_id']);
+    final wallet =
+        _identityText(data, const ['deletedForWallet', 'deleted_for_wallet']);
+    final named = (userId ?? '').isNotEmpty;
+    final mine = (named && userId == AccountIdentity.accountKey) ||
+        _isCurrentAccountActor(userId: userId, wallet: wallet) ||
+        (!named && WalletUtils.equals(wallet, _currentWallet));
+    if (!mine) return;
+    // Only what this session still holds can be news: the late echo of the
+    // person's own, already settled, leave or delete is not.
+    final held = _conversations.any((c) => c.id == id) ||
+        _messages.containsKey(id) ||
+        _openConversationId == id;
+    if (held && !_removingIds.contains(id)) _removalNotices.add(id);
+    _dropConversation(id);
+  }
+
+  void _dropConversation(String conversationId) {
+    _conversations.removeWhere((c) => c.id == conversationId);
+    _messages.remove(conversationId);
+    _unreadCounts.remove(conversationId);
+    _membersCache.remove(conversationId);
+    _membersRequests.remove(conversationId);
+    _messageCacheTouchMs.remove(conversationId);
+    _membersCacheTouchMs.remove(conversationId);
+    _olderCursors.remove(conversationId);
+    _olderPaged.remove(conversationId);
+    _olderFailed.remove(conversationId);
+    _drafts.remove(conversationId);
+    _threadFailures.remove(conversationId);
+    _olderLoading.remove(conversationId);
+    _memberFailures.clear(conversationId);
+    _dropCounts[conversationId] = dropCount(conversationId) + 1;
+    if (_openConversationId == conversationId) {
+      _openConversationEpoch += 1;
+      _openConversationId = null;
+    }
+    _safeNotifyListeners(force: true);
   }
 
   Map<String, dynamic> _buildReaderMetadata(
@@ -2515,8 +2850,42 @@ class ChatProvider extends ChangeNotifier {
     };
   }
 
-  Future<List<Map<String, dynamic>>> fetchMembers(String conversationId) async {
-    return _chatProviderFetchMembers(this, conversationId);
+  /// The clock of the read pauses.
+  @visibleForTesting
+  DateTime Function() clock = DateTime.now;
+
+  final _ReadFailures _memberFailures = _ReadFailures();
+  final _ReadFailures _profileFailures = _ReadFailures();
+  final Map<String, Future<List<User>>> _profileRequests =
+      <String, Future<List<User>>>{};
+
+  /// A person opened the thread or pressed Retry: the next read asks at once.
+  void forgetMemberReadFailure(String conversationId) =>
+      _memberFailures.clear(conversationId);
+
+  Future<List<User>> readProfiles(List<String> wallets) =>
+      _chatProviderReadProfiles(this, wallets);
+
+  final Map<String, int> _dropCounts = <String, int>{};
+
+  /// Grows each time the conversation is taken away, so that whatever was
+  /// asked before that is not written back.
+  int dropCount(String conversationId) => _dropCounts[conversationId] ?? 0;
+
+  /// The server says this account is not in the conversation. A 403 with a
+  /// code of its own is about the account, not about this conversation.
+  bool _refusedAsOutsider(Map<String, dynamic> resp) =>
+      resp['status'] == 403 && (resp['errorCode']?.toString() ?? '').isEmpty;
+
+  void _closeRefused(String conversationId) {
+    if (_removingIds.contains(conversationId)) return;
+    _removalNotices.add(conversationId);
+    _dropConversation(conversationId);
+  }
+
+  Future<List<Map<String, dynamic>>> fetchMembers(String conversationId,
+      {bool force = false}) async {
+    return _chatProviderFetchMembers(this, conversationId, force: force);
   }
 
   Future<void> _prefetchUsersForWallets(List<String> wallets) async {
@@ -2541,12 +2910,18 @@ class ChatProvider extends ChangeNotifier {
     String contentType,
   ) async {
     final generation = _sessionGeneration;
+    // The same file again after a lost answer is the same message again.
+    final key = '$conversationId|$filename|${Object.hashAll(bytes)}';
+    final clientTempId = _failedUploadIds.remove(key) ??
+        'temp-${DateTime.now().microsecondsSinceEpoch}';
     final resp = await _api.uploadMessageAttachment(
       conversationId,
       bytes,
       filename,
       contentType,
+      clientTempId: clientTempId,
     );
+    if (resp['success'] != true) _failedUploadIds[key] = clientTempId;
     // A response for a previous session must not reload that conversation into the current one.
     if (generation != _sessionGeneration) return resp;
     if (resp['success'] == true) {
@@ -2958,10 +3333,13 @@ class ChatProvider extends ChangeNotifier {
   /// Accepts either a wallet or a username. A walletless member is named by
   /// [memberUserId], the account id from the picker; it is then added by that
   /// id alone. Returns the created conversation when a new group chat is spawned.
+  /// A member that could not be added throws; null means the member was added to
+  /// a conversation this device has not listed yet.
   Future<Conversation?> addMember(
     String conversationId,
     String memberIdentifier, {
     String? memberUserId,
+    String genericGroupTitle = 'Group',
   }) async {
     final generation = _sessionGeneration;
     final accountId = (memberUserId ?? '').trim();
@@ -2989,7 +3367,7 @@ class ChatProvider extends ChangeNotifier {
       debugPrint(
         'ChatProvider.addMember: resolved wallet empty for "$memberIdentifier"',
       );
-      return null;
+      throw StateError('No account found for the new member');
     }
 
     final conversation = _findConversationById(conversationId);
@@ -3019,9 +3397,11 @@ class ChatProvider extends ChangeNotifier {
       final sanitizedMembers = uniqueMembers
           .where((wallet) => !WalletUtils.equals(wallet, _currentWallet))
           .toList();
-      final groupTitle = (conversation?.title?.trim().isNotEmpty ?? false)
-          ? conversation!.title!.trim()
-          : 'Group chat';
+      final title = conversation?.title?.trim() ?? '';
+      final groupTitle =
+          title.isEmpty || WalletUtils.isAddressText(title, uniqueMembers)
+              ? genericGroupTitle
+              : title;
       final newConversation = await createConversation(
         groupTitle,
         true,
@@ -3045,10 +3425,14 @@ class ChatProvider extends ChangeNotifier {
       debugPrint(
         'ChatProvider.addMember: addConversationMember response: $resp',
       );
+      if (resp['success'] != true) {
+        throw ChatMemberFailure(resp['errorCode']?.toString());
+      }
     } catch (e) {
       debugPrint(
         'ChatProvider.addMember: addConversationMember call failed: $e',
       );
+      rethrow;
     }
 
     if (generation != _sessionGeneration) return null;
@@ -3076,10 +3460,14 @@ class ChatProvider extends ChangeNotifier {
       debugPrint(
         'ChatProvider.addMember: addConversationMember response: $resp',
       );
+      if (resp['success'] != true) {
+        throw ChatMemberFailure(resp['errorCode']?.toString());
+      }
     } catch (e) {
       debugPrint(
         'ChatProvider.addMember: addConversationMember call failed: $e',
       );
+      rethrow;
     }
     if (generation != _sessionGeneration) return null;
     await fetchMembers(conversationId);
@@ -3087,23 +3475,34 @@ class ChatProvider extends ChangeNotifier {
     return conversation;
   }
 
-  Future<void> removeMember(
+  /// Removes another member; with one's own [userId] it leaves the group. The
+  /// account id names the member; the address only when no id is known.
+  /// True when the group is left without an owner.
+  Future<bool> removeMember(
     String conversationId,
-    String memberIdentifier,
-  ) async {
-    // Try to resolve as username or wallet client-side. Backend supports accepting memberUsername/memberWallet
-    var normalized = memberIdentifier;
-    try {
-      if (!(memberIdentifier.startsWith('0x') &&
-              memberIdentifier.length >= 40) &&
-          memberIdentifier.startsWith('@')) {
-        normalized = memberIdentifier.replaceFirst('@', '');
-      }
-    } catch (_) {}
+    String memberIdentifier, {
+    String? userId,
+    bool leaving = false,
+  }) async {
     final generation = _sessionGeneration;
-    await _api.removeConversationMember(conversationId, normalized);
-    if (generation != _sessionGeneration) return;
-    await refreshConversations();
+    if (leaving) _removingIds.add(conversationId);
+    try {
+      final result = await _api.removeConversationMember(
+        conversationId,
+        memberIdentifier.replaceFirst(RegExp('^@'), ''),
+        userId: userId,
+      );
+      if (generation != _sessionGeneration) return false;
+      if (result['success'] != true) {
+        throw ChatMemberFailure(result['errorCode']?.toString());
+      }
+      if (leaving) _dropConversation(conversationId);
+      await refreshConversations();
+      final data = result['data'];
+      return data is Map && data['ownerless'] == true;
+    } finally {
+      _removingIds.remove(conversationId);
+    }
   }
 
   Future<void> renameConversation(
@@ -3114,6 +3513,11 @@ class ChatProvider extends ChangeNotifier {
       final generation = _sessionGeneration;
       final result = await _api.renameConversation(conversationId, newTitle);
       if (generation != _sessionGeneration) return;
+      if (result['success'] != true) {
+        throw StateError(
+          result['error']?.toString() ?? 'Rename conversation failed',
+        );
+      }
       if (result['success'] == true) {
         // Update local conversation
         final index = _conversations.indexWhere((c) => c.id == conversationId);
@@ -3125,6 +3529,7 @@ class ChatProvider extends ChangeNotifier {
             rawTitle: newTitle,
             isGroup: old.isGroup,
             createdBy: old.createdBy,
+            createdByUserId: old.createdByUserId,
             lastMessageAt: old.lastMessageAt,
             lastMessage: old.lastMessage,
             displayAvatar: old.displayAvatar,
@@ -3148,21 +3553,11 @@ class ChatProvider extends ChangeNotifier {
   Future<void> deleteConversation(String conversationId) async {
     try {
       final generation = _sessionGeneration;
+      _removingIds.add(conversationId);
       final result = await _api.deleteConversation(conversationId);
       if (generation != _sessionGeneration) return;
       if (result['success'] == true) {
-        _conversations.removeWhere((c) => c.id == conversationId);
-        _messages.remove(conversationId);
-        _unreadCounts.remove(conversationId);
-        _membersCache.remove(conversationId);
-        _membersRequests.remove(conversationId);
-        _messageCacheTouchMs.remove(conversationId);
-        _membersCacheTouchMs.remove(conversationId);
-        if (_openConversationId == conversationId) {
-          _openConversationEpoch += 1;
-          _openConversationId = null;
-        }
-        _safeNotifyListeners(force: true);
+        _dropConversation(conversationId);
         await refreshConversations();
         return;
       }
@@ -3170,20 +3565,27 @@ class ChatProvider extends ChangeNotifier {
     } catch (e) {
       debugPrint('ChatProvider.deleteConversation error: $e');
       rethrow;
+    } finally {
+      _removingIds.remove(conversationId);
     }
   }
 
   Future<Map<String, dynamic>> transferOwnership(
     String conversationId,
-    String newOwnerWallet,
-  ) async {
+    String newOwnerWallet, {
+    String? userId,
+  }) async {
     try {
       final generation = _sessionGeneration;
       final resp = await _api.transferConversationOwner(
         conversationId,
         newOwnerWallet,
+        userId: userId,
       );
       if (generation != _sessionGeneration) return resp;
+      if (resp['success'] != true) {
+        throw ChatMemberFailure(resp['errorCode']?.toString());
+      }
       await refreshConversations();
       return resp;
     } catch (e) {
@@ -3263,6 +3665,8 @@ class ChatProvider extends ChangeNotifier {
         for (var i = 0; i < list.length; i++) {
           final m = list[i];
           if (m.id == messageId) {
+            // Already read here, so already off the count.
+            if (m.readByCurrent) break;
             final updatedMsg = m.copyWith(readByCurrent: true);
             // Replace list instance to ensure UI consumers detect the change
             try {
@@ -3372,6 +3776,7 @@ class ChatProvider extends ChangeNotifier {
     } catch (_) {}
     try {
       _socket.removeConversationListener(_onConversationRenamed);
+      _socket.removeConversationDeletedListener(_onConversationDeleted);
     } catch (_) {}
     try {
       _socket.removeMessageReactionListener(_onMessageReaction);
@@ -3450,6 +3855,7 @@ class ChatProvider extends ChangeNotifier {
           rawTitle: newTitle,
           isGroup: old.isGroup,
           createdBy: old.createdBy,
+          createdByUserId: old.createdByUserId,
           lastMessageAt: old.lastMessageAt,
           lastMessage: old.lastMessage,
           displayAvatar: old.displayAvatar,

@@ -3960,12 +3960,14 @@ class BackendApiService
     String conversationId, {
     int page = 1,
     int limit = 50,
+    String? before,
   }) =>
       _backendApiFetchMessagesImpl(
         this,
         conversationId,
         page: page,
         limit: limit,
+        before: before,
       );
 
   /// Send a message to a conversation (JSON)
@@ -3998,6 +4000,7 @@ class BackendApiService
     String filename,
     String contentType, {
     bool compress = true,
+    String? clientTempId,
     UploadCompressionPolicy? compressionPolicy,
     void Function(UploadCompressionProgress progress)? onCompressionProgress,
   }) =>
@@ -4008,6 +4011,7 @@ class BackendApiService
         filename,
         contentType,
         compress: compress,
+        clientTempId: clientTempId,
         compressionPolicy: compressionPolicy,
         onCompressionProgress: onCompressionProgress,
       );
@@ -4063,23 +4067,27 @@ class BackendApiService
   /// Remove a member from conversation (best-effort)
   Future<Map<String, dynamic>> removeConversationMember(
     String conversationId,
-    String walletOrUsername,
-  ) =>
+    String walletOrUsername, {
+    String? userId,
+  }) =>
       _backendApiRemoveConversationMemberImpl(
         this,
         conversationId,
         walletOrUsername,
+        userId: userId,
       );
 
   /// Transfer conversation ownership (best-effort)
   Future<Map<String, dynamic>> transferConversationOwner(
     String conversationId,
-    String newOwnerWallet,
-  ) =>
+    String newOwnerWallet, {
+    String? userId,
+  }) =>
       _backendApiTransferConversationOwnerImpl(
         this,
         conversationId,
         newOwnerWallet,
+        userId: userId,
       );
 
   /// Mark conversation as read
