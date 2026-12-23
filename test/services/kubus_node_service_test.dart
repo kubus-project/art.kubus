@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/models/kubus_node_models.dart';
 import 'package:art_kubus/services/kubus_node_service.dart';
 import 'package:art_kubus/services/node/node_identity_proof.dart';
@@ -104,6 +105,11 @@ http.Response _nodeInfo() => http.Response(
     );
 
 void main() {
+  // Ruling on node review finding 2: a pairing belongs to an account, and a
+  // guest reads none. These pairings are a signed-in account's.
+  setUp(() => AccountIdentity.setAccountKey('account-a'));
+  tearDown(AccountIdentity.resetForTesting);
+
   test('restores a remote-only pairing without any LAN or HTTPS endpoint',
       () async {
     final identity = await _NodeIdentityFixture.create(11, 'remote-node');
@@ -121,7 +127,8 @@ void main() {
     expect(service.endpoint, isNull);
     expect(service.supportsRemoteIdentityVerification, isTrue);
     await service.unpair();
-    expect(store.values.containsKey('kubus_node_remote_pairing_v1'), isFalse);
+    expect(store.values.containsKey('kubus_node_remote_pairing_v1.account-a'),
+        isFalse);
   });
 
   test('rejects a substituted identity in a saved remote pairing', () async {
@@ -137,7 +144,8 @@ void main() {
     await expectLater(
         service.initialize(), throwsA(isA<KubusNodeIdentityException>()));
     expect(service.isPaired, isFalse);
-    expect(store.values.containsKey('kubus_node_remote_pairing_v1'), isTrue);
+    expect(store.values.containsKey('kubus_node_remote_pairing_v1.account-a'),
+        isTrue);
   });
   setUpAll(() async {
     _node = await _NodeIdentityFixture.create(7, 'node-1');

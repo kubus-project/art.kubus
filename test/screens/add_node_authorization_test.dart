@@ -1,5 +1,9 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/kubus_node_provider.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/providers/collab_provider.dart';
+import 'package:art_kubus/providers/notification_provider.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/node/add_node_screen.dart';
 import 'package:flutter/material.dart';
@@ -19,7 +23,10 @@ class _RecordingNodeProvider extends KubusNodeProvider {
   Future<Map<String, dynamic>> lookupInstallation(String code) async {
     lookups.add(code);
     final result = found;
-    if (result == null) throw StateError('not found');
+    // Only a 404 says that no Node waits for the code.
+    if (result == null) {
+      throw const BackendApiRequestException(statusCode: 404, path: '/code');
+    }
     return result;
   }
 
@@ -40,6 +47,9 @@ class _RecordingNodeProvider extends KubusNodeProvider {
 Widget _app(KubusNodeProvider node) => MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
+        ChangeNotifierProvider(create: (_) => ProfileProvider()),
+        ChangeNotifierProvider(create: (_) => NotificationProvider()),
+        ChangeNotifierProvider(create: (_) => CollabProvider()),
         ChangeNotifierProvider<KubusNodeProvider>.value(value: node),
       ],
       child: MaterialApp(
@@ -95,6 +105,9 @@ void main() {
     // Nothing is granted by merely looking the Node up.
     expect(node.authorized, isEmpty);
 
+    // The action sits below the default 800x600 test viewport.
+    await tester.ensureVisible(find.text('Authorize'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Authorize'));
     await tester.pumpAndSettle();
     expect(node.authorized, ['install-1']);

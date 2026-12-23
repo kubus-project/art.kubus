@@ -7364,7 +7364,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get kubusNodeRewardsBody =>
-      'Zapisi prispevkov KUB8 temeljijo na preverjeni dostopnosti arhiva, času delovanja in uspešnem pridobivanju — ne zgolj na zagnani programski opremi.';
+      'Zapisi prispevkov KUB8 temeljijo na preverjeni dostopnosti arhiva, času delovanja in uspešnem pridobivanju, ne zgolj na zagnani programski opremi.';
 
   @override
   String get kubusNodeSettledKub8 => 'Poravnani KUB8';
@@ -7545,7 +7545,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get kubusNodeEmptyContributionBody =>
-      'Prispevek se pokaže, ko omrežje preveri dostopnost arhiva ali zaključene računske naloge.';
+      'Prispevek se pokaže, ko omrežje preveri dostopnost arhiva ali zaključena računska opravila.';
 
   @override
   String get kubusNodeEmptyProvidersTitle =>
@@ -7575,6 +7575,144 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get kubusNodeAdvancedDetails => 'Tehnične podrobnosti';
+
+  @override
+  String get kubusNodeTitle => 'Vozlišče';
+
+  @override
+  String kubusNodeStatusPaired(String name) {
+    return '$name · seznanjeno';
+  }
+
+  @override
+  String get kubusNodeAbout => 'O vozlišču';
+
+  @override
+  String get kubusNodeSettings => 'Nastavitve vozlišča';
+
+  @override
+  String get kubusNodeJobsCube => 'Opravila';
+
+  @override
+  String get kubusNodeNodesCube => 'Vozlišča';
+
+  @override
+  String get kubusNodePairCube => 'Poveži';
+
+  @override
+  String get kubusNodePairLink => 'Poveži vozlišče';
+
+  @override
+  String get kubusNodeSpatialHeading => 'Prostorska obdelava';
+
+  @override
+  String kubusNodeRunningCount(int count) {
+    return 'V teku: $count';
+  }
+
+  @override
+  String get kubusNodeCaptureJob => '3D zajem';
+
+  @override
+  String get kubusNodeOptimiseJob => '3D optimizacija';
+
+  @override
+  String get kubusNodePreviewJob => '3D predogled';
+
+  @override
+  String get kubusNodeChecking => 'Preverjam tvoje vozlišče …';
+
+  @override
+  String get kubusNodeTryAgain => 'Poskusi znova';
+
+  @override
+  String get kubusNodeJobQueued => 'V čakalni vrsti';
+
+  @override
+  String kubusNodeStorageUsed(String used, String total) {
+    return '$used od $total';
+  }
+
+  @override
+  String get kubusNodeRemoteHeading => 'Grafična kartica';
+
+  @override
+  String get kubusNodeCapturesNote =>
+      'Posnetki se obdelajo na tvojem vozlišču. Zapustijo ga samo, če izbereš obdelavo v omrežju, in sicer kot šifrirana kopija za drugo vozlišče.';
+
+  @override
+  String get kubusNodePublishNote =>
+      'Z objavo se v javno omrežje doda samo prostorski arhiv, ki ga izbereš.';
+
+  @override
+  String get kubusNodeSettingsFailed =>
+      'Vozlišče nastavitve ni shranilo. Poskusi znova.';
+
+  @override
+  String get kubusNodeUnpairBody =>
+      'Ta naprava pozabi seznanjeno vozlišče. Vozlišče in to, kar hrani, ostaneta, kot sta.';
+
+  @override
+  String kubusNodesOnAccount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Na tem računu: $count vozlišč',
+      few: 'Na tem računu: $count vozlišča',
+      two: 'Na tem računu: $count vozlišči',
+      one: 'Na tem računu: $count vozlišče',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get kubusNodeAddTitle => 'Dodaj';
+
+  @override
+  String get kubusNodePairRefused =>
+      'Vozlišča nismo mogli povezati. Preveri kodo in poskusi znova.';
+
+  @override
+  String get kubusNodeOfferRemoteGpu => 'Ponudi grafično kartico drugim';
+
+  @override
+  String get kubusNodeOfferRemoteGpuHint =>
+      'Prostovoljno. Tvoja opravila imajo prednost.';
+
+  @override
+  String get kubusNodeJobRunning => 'V teku';
+
+  @override
+  String get kubusNodeOtherData => 'Podatki vozlišča';
+
+  @override
+  String get kubusNodeAboutCaptures => 'Tvoji posnetki';
+
+  @override
+  String get kubusNodeAboutPublishing => 'Objava';
+
+  @override
+  String get kubusNodeAboutRewards => 'Nagrade';
+
+  @override
+  String get kubusNodeAboutArchiveBody =>
+      'Tvoje vozlišče ohranja preverjene javne zapise dostopne, da jih drugi lahko odprejo v art.kubus.';
+
+  @override
+  String get kubusNodeAboutCapturesBody =>
+      'Obdelajo se na tvojem vozlišču. Zapustijo ga samo, če izbereš obdelavo v omrežju, in sicer kot šifrirana kopija za drugo vozlišče.';
+
+  @override
+  String get kubusNodeAboutPublishingBody =>
+      'V javno omrežje se doda samo prostorski arhiv, ki ga izbereš.';
+
+  @override
+  String get kubusNodeAboutGpuBody =>
+      'Ponudba drugim je prostovoljna. Tvoja opravila imajo prednost, prispevek k arhivu pa ostaja obvezen.';
+
+  @override
+  String get kubusNodeAboutRewardsBody =>
+      'Preverjena opravila za druge se lahko upoštevajo v tvojem zapisu nagrad KUB8.';
 
   @override
   String get kubusNodeCopiedToast => 'Kopirano';
@@ -16938,21 +17076,21 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get kubusNodeComputeBody =>
-      'Deljenje GPU-ja je prostovoljno. Lokalne naloge imajo prednost, prispevek k arhivu pa ostaja obvezen.';
+      'Deljenje GPU-ja je prostovoljno. Lokalna opravila imajo prednost, prispevek k arhivu pa ostaja obvezen.';
 
   @override
   String get kubusNodeOfferGpu => 'Ponudi GPU omrežju kubus';
 
   @override
   String get kubusNodeOfferGpuBody =>
-      'Sprejemaj nove združljive prostorske naloge drugih uporabnikov art.kubus.';
+      'Sprejemaj nova združljiva prostorska opravila drugih uporabnikov art.kubus.';
 
   @override
   String get kubusNodePauseRemoteJobs =>
-      'Začasno ustavi sprejem novih oddaljenih nalog';
+      'Začasno ustavi sprejem novih oddaljenih opravil';
 
   @override
-  String get kubusNodeMaxRemoteJobs => 'Največ sočasnih oddaljenih nalog';
+  String get kubusNodeMaxRemoteJobs => 'Največ sočasnih oddaljenih opravil';
 
   @override
   String get kubusNodeArchiveContribution => 'Prispevek k arhivu';
@@ -16973,7 +17111,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get kubusNodeVerifiedComputeCopy =>
-      'Če prostovoljno ponudiš prosto zmogljivost GPU-ja, se uspešno zaključene in preverjene omrežne računske naloge lahko upoštevajo v tvojem zapisu nagrad KUB8.';
+      'Če prostovoljno ponudiš prosto zmogljivost GPU-ja, se uspešno zaključena in preverjena omrežna računska opravila lahko upoštevajo v tvojem zapisu nagrad KUB8.';
 
   @override
   String get kubusNodeParticipationContributing => 'Prispeva';
@@ -16986,7 +17124,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Potrebno je sodelovanje v omrežju';
 
   @override
-  String get kubusNodeRemoteJobsCompleted => 'Zaključene oddaljene naloge';
+  String get kubusNodeRemoteJobsCompleted => 'Zaključena oddaljena opravila';
 
   @override
   String get spatialArchiveTitle => 'Prostorski arhiv';
@@ -18072,7 +18210,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get kubusComputeAuthorizationRequired =>
-      'Za omrežno obdelavo posodobite dovoljenja tega vozlišča. Vozlišče ostaja seznanjeno.';
+      'Za omrežno obdelavo posodobi dovoljenja tega vozlišča. Vozlišče ostaja seznanjeno.';
 
   @override
   String get kubusConnectionIdentityMismatch =>
@@ -18080,7 +18218,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get kubusNetworkStagingExplanation =>
-      'Omrežna obdelava trenutno uporablja vaše vozlišče kubus za varno pripravo šifriranega zajema.';
+      'Omrežna obdelava trenutno uporablja tvoje vozlišče kubus za varno pripravo šifriranega zajema.';
 
   @override
   String get kubusMyNodesDiscoveryFailed =>
@@ -18125,7 +18263,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get kubusAddNodeIntro =>
-      'Namestite kubus Node na računalnik in odprite njegovo stran za nastavitev. Prikaže osemmestno kodo. Vnesite jo tukaj in vozlišče pooblastite za ta račun.';
+      'Namesti kubus Node na računalnik in vpiši kodo, ki jo pokaže.';
 
   @override
   String get kubusAddNodeCodeLabel => 'Koda za nastavitev';
@@ -18138,14 +18276,14 @@ class AppLocalizationsSl extends AppLocalizations {
       'Za to kodo ne čaka nobeno vozlišče. Preveri kodo na strani za nastavitev ali znova zaženi nastavitev.';
 
   @override
-  String get kubusAddNodeReview => 'Ali pooblastite to vozlišče?';
+  String get kubusAddNodeReview => 'Ali pooblastiš to vozlišče?';
 
   @override
   String get kubusAddNodeFingerprint => 'Prstni odtis vozlišča';
 
   @override
   String get kubusAddNodeGrants =>
-      'S pooblastitvijo vozlišče dobi poverilnico za razpoložljivost arhiva, usklajevanje povezav in omrežno računanje. Vaši zajemi ostanejo na vozlišču.';
+      'S pooblastitvijo vozlišče dobi poverilnico za razpoložljivost arhiva, usklajevanje povezav in omrežno računanje. Posnetki se obdelajo na tvojem vozlišču. Zapustijo ga samo, če izbereš obdelavo v omrežju, in sicer kot šifrirana kopija.';
 
   @override
   String get kubusAddNodeAuthorize => 'Pooblasti';
@@ -18166,11 +18304,20 @@ class AppLocalizationsSl extends AppLocalizations {
       'Pooblastitve nismo mogli dokončati. Poverilnica ni bila izdana. Poskusi znova.';
 
   @override
+  String get kubusNodeDidNotLoad => 'To se ni naložilo.';
+
+  @override
+  String get kubusAddNodeUnknown => 'Ni znano, ali je uspelo.';
+
+  @override
+  String get kubusAddNodeLookAgain => 'Poglej še enkrat';
+
+  @override
   String get kubusPermissionUpdateTitle => 'Posodobi dovoljenja';
 
   @override
   String get kubusPermissionUpdateBody =>
-      'To vozlišče je bilo nastavljeno pred trenutnimi dovoljenji. Pooblastite posodobljeno poverilnico za omrežno računanje. Njegova identiteta, seznanitve, zajemi in arhiv ostanejo nespremenjeni.';
+      'To vozlišče je bilo nastavljeno pred trenutnimi dovoljenji. Pooblasti posodobljeno poverilnico za omrežno računanje. Njegova identiteta, seznanitve, zajemi in arhiv ostanejo nespremenjeni.';
 
   @override
   String get kubusPermissionUpdateAction => 'Posodobi dovoljenja';
@@ -22040,4 +22187,93 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get pushChannelStakingDescription =>
       'Spremembe pri tvojih zastavljenih žetonih.';
+
+  @override
+  String get hubTitle => 'Središče';
+
+  @override
+  String get hubApprovedInstitution => 'Potrjena ustanova';
+
+  @override
+  String get hubCubeEvents => 'Dogodki';
+
+  @override
+  String get hubCubeReach => 'Doseg';
+
+  @override
+  String get hubCubeNew => 'Novo';
+
+  @override
+  String get hubNewEvent => 'Nov dogodek';
+
+  @override
+  String get hubNewExhibition => 'Nova razstava';
+
+  @override
+  String get hubMarkers => 'Oznake na zemljevidu';
+
+  @override
+  String hubPromote(String name) {
+    return 'Promoviraj: $name';
+  }
+
+  @override
+  String hubNewCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count novih',
+      few: '$count nova',
+      two: '$count novi',
+      one: '$count novo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String hubExhibitionWorks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Razstava · $count del',
+      few: 'Razstava · $count dela',
+      two: 'Razstava · $count deli',
+      one: 'Razstava · $count delo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String hubUntil(String date) {
+    return 'do $date';
+  }
+
+  @override
+  String get hubLoadFailed => 'To se ni naložilo.';
+
+  @override
+  String get hubOpenTitle => 'Vodiš prostor za umetnost?';
+
+  @override
+  String get hubOpenText =>
+      'Prevzemi njegovo stran ali zaprosi za novo. Potem dodajaj razstave in dogodke ter spremljaj, kolikokrat si jih kdo ogleda.';
+
+  @override
+  String get hubFindPlace => 'Poišči svoj prostor';
+
+  @override
+  String get hubAskPage => 'Zaprosi za novo stran';
+
+  @override
+  String get hubEditorChecks =>
+      'Vsako zahtevo pregleda urednik. Denarnice ne potrebuješ.';
+
+  @override
+  String get hubWaiting => 'Čaka na pregled';
+
+  @override
+  String get hubWithdraw => 'Umakni zahtevo';
+
+  @override
+  String get hubRequestsWaiting => 'Tvoje zahteve čakajo na pregled.';
 }

@@ -7302,7 +7302,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get kubusNodeRewardsBody =>
-      'KUB8 contribution records are calculated from verified archive availability, uptime and successful retrieval — not simply from running the software.';
+      'KUB8 contribution records are calculated from verified archive availability, uptime and successful retrieval, not simply from running the software.';
 
   @override
   String get kubusNodeSettledKub8 => 'Settled KUB8';
@@ -7512,6 +7512,142 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get kubusNodeAdvancedDetails => 'Technical details';
+
+  @override
+  String get kubusNodeTitle => 'Node';
+
+  @override
+  String kubusNodeStatusPaired(String name) {
+    return '$name · paired';
+  }
+
+  @override
+  String get kubusNodeAbout => 'About the node';
+
+  @override
+  String get kubusNodeSettings => 'Node settings';
+
+  @override
+  String get kubusNodeJobsCube => 'Jobs';
+
+  @override
+  String get kubusNodeNodesCube => 'Nodes';
+
+  @override
+  String get kubusNodePairCube => 'Pair';
+
+  @override
+  String get kubusNodePairLink => 'Pair a node';
+
+  @override
+  String get kubusNodeSpatialHeading => 'Spatial processing';
+
+  @override
+  String kubusNodeRunningCount(int count) {
+    return '$count running';
+  }
+
+  @override
+  String get kubusNodeCaptureJob => '3D capture';
+
+  @override
+  String get kubusNodeOptimiseJob => '3D optimisation';
+
+  @override
+  String get kubusNodePreviewJob => '3D preview';
+
+  @override
+  String get kubusNodeChecking => 'Checking your node…';
+
+  @override
+  String get kubusNodeTryAgain => 'Try again';
+
+  @override
+  String get kubusNodeJobQueued => 'Queued';
+
+  @override
+  String kubusNodeStorageUsed(String used, String total) {
+    return '$used of $total';
+  }
+
+  @override
+  String get kubusNodeRemoteHeading => 'Graphics card';
+
+  @override
+  String get kubusNodeCapturesNote =>
+      'Captures are processed on your node. They leave it only if you choose network processing, as an encrypted copy for another node.';
+
+  @override
+  String get kubusNodePublishNote =>
+      'Publishing adds only the spatial archive you choose to the public network.';
+
+  @override
+  String get kubusNodeSettingsFailed =>
+      'The node did not save that setting. Try again.';
+
+  @override
+  String get kubusNodeUnpairBody =>
+      'This device forgets the paired node. The node and what it stores stay as they are.';
+
+  @override
+  String kubusNodesOnAccount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count nodes on this account',
+      one: '1 node on this account',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get kubusNodeAddTitle => 'Add';
+
+  @override
+  String get kubusNodePairRefused =>
+      'We could not pair this node. Check the code and try again.';
+
+  @override
+  String get kubusNodeOfferRemoteGpu => 'Offer your graphics card to others';
+
+  @override
+  String get kubusNodeOfferRemoteGpuHint =>
+      'Optional. Your own jobs come first.';
+
+  @override
+  String get kubusNodeJobRunning => 'Running';
+
+  @override
+  String get kubusNodeOtherData => 'Node data';
+
+  @override
+  String get kubusNodeAboutCaptures => 'Your captures';
+
+  @override
+  String get kubusNodeAboutPublishing => 'Publishing';
+
+  @override
+  String get kubusNodeAboutRewards => 'Rewards';
+
+  @override
+  String get kubusNodeAboutArchiveBody =>
+      'Your node keeps verified public records available, so others can open them in art.kubus.';
+
+  @override
+  String get kubusNodeAboutCapturesBody =>
+      'They are processed on your node. They leave it only if you choose network processing, as an encrypted copy for another node.';
+
+  @override
+  String get kubusNodeAboutPublishingBody =>
+      'Only the spatial archive you choose is added to the public network.';
+
+  @override
+  String get kubusNodeAboutGpuBody =>
+      'Offering it to others is optional. Your own jobs come first, and your part in the archive is still required.';
+
+  @override
+  String get kubusNodeAboutRewardsBody =>
+      'Verified jobs done for others can count towards your KUB8 reward record.';
 
   @override
   String get kubusNodeCopiedToast => 'Copied';
@@ -17866,7 +18002,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get kubusNodeConnectHandoffBody =>
-      'Open your Node and it shows a one-time code. Scan it once and this account is paired — you will not need it again.';
+      'Open your Node and it shows a one-time code. Scan it once and this account is paired. You will not need it again.';
 
   @override
   String get kubusConnectionNearby => 'Connected nearby';
@@ -17929,7 +18065,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get kubusAddNodeIntro =>
-      'Install kubus Node on your computer and open its setup page. It shows an eight-character code. Enter that code here to authorize the Node for this account.';
+      'Install kubus Node on your computer and enter the code it shows.';
 
   @override
   String get kubusAddNodeCodeLabel => 'Setup code';
@@ -17949,7 +18085,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get kubusAddNodeGrants =>
-      'Authorizing issues this Node a credential for archive availability, connection signaling and network compute. Your captures stay on the Node.';
+      'Authorizing issues this Node a credential for archive availability, connection signaling and network compute. Your captures are processed on your node. They leave it only if you choose network processing, as an encrypted copy.';
 
   @override
   String get kubusAddNodeAuthorize => 'Authorize';
@@ -17967,6 +18103,15 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get kubusAddNodeFailed =>
       'Could not complete authorization. Nothing was issued; try again.';
+
+  @override
+  String get kubusNodeDidNotLoad => 'This did not load.';
+
+  @override
+  String get kubusAddNodeUnknown => 'It is not known whether it worked.';
+
+  @override
+  String get kubusAddNodeLookAgain => 'Look again';
 
   @override
   String get kubusPermissionUpdateTitle => 'Update permissions';
@@ -21810,4 +21955,83 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pushChannelStakingDescription => 'Changes to your staked tokens.';
+
+  @override
+  String get hubTitle => 'Hub';
+
+  @override
+  String get hubApprovedInstitution => 'Approved institution';
+
+  @override
+  String get hubCubeEvents => 'Events';
+
+  @override
+  String get hubCubeReach => 'Reach';
+
+  @override
+  String get hubCubeNew => 'New';
+
+  @override
+  String get hubNewEvent => 'New event';
+
+  @override
+  String get hubNewExhibition => 'New exhibition';
+
+  @override
+  String get hubMarkers => 'Markers on the map';
+
+  @override
+  String hubPromote(String name) {
+    return 'Promote $name';
+  }
+
+  @override
+  String hubNewCount(int count) {
+    return '$count new';
+  }
+
+  @override
+  String hubExhibitionWorks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Exhibition · $count works',
+      one: 'Exhibition · $count work',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String hubUntil(String date) {
+    return 'till $date';
+  }
+
+  @override
+  String get hubLoadFailed => 'This did not load.';
+
+  @override
+  String get hubOpenTitle => 'Do you run an art place?';
+
+  @override
+  String get hubOpenText =>
+      'Claim its page or ask for a new one. Then add exhibitions and events, and see how often they are viewed.';
+
+  @override
+  String get hubFindPlace => 'Find your place';
+
+  @override
+  String get hubAskPage => 'Ask for a new page';
+
+  @override
+  String get hubEditorChecks =>
+      'An editor checks every request. You do not need a wallet.';
+
+  @override
+  String get hubWaiting => 'Waiting for review';
+
+  @override
+  String get hubWithdraw => 'Withdraw the request';
+
+  @override
+  String get hubRequestsWaiting => 'Your requests are waiting for review.';
 }

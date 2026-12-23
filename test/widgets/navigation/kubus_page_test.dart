@@ -191,9 +191,18 @@ void main() {
         );
         expect(tester.takeException(), isNull);
         final grid = KubusGrid.forWidth(1440);
-        final word = tester.getRect(title);
+        // R42.2: a 48 px target over the word starts 12 px before the word's
+        // edge, so the title's box does too. The word keeps its column.
+        final box = tester.getRect(title);
+        final word = tester.getRect(find.descendant(
+          of: title,
+          matching: find.byWidgetPredicate((widget) =>
+              widget is Semantics && widget.properties.header == true),
+        ));
+        expect(box.left, closeTo(155.08 - 12, 0.1));
+        expect(box.top, 40);
+        expect(box.right - 12, lessThanOrEqualTo(grid.readingX));
         expect(word.left, closeTo(155.08, 0.1));
-        expect(word.top, 40);
         expect(word.right, lessThanOrEqualTo(grid.readingX));
         final content = tester.getRect(first());
         expect(content.left, closeTo(500, 1));

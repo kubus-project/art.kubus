@@ -56,7 +56,11 @@ class HomeSquare extends StatelessWidget {
 
 class HomeLink extends StatelessWidget {
   const HomeLink(this.label, this.press,
-      {super.key, this.ink = false, this.icon, this.start = false});
+      {super.key,
+      this.ink = false,
+      this.icon,
+      this.start = false,
+      this.semanticLabel});
   final KubusGlyph? icon;
   final String label;
   final VoidCallback press;
@@ -66,6 +70,9 @@ class HomeLink extends StatelessWidget {
   /// A link that closes a panel stands on the panel's left edge: with [start]
   /// its words begin where the 44 px target begins.
   final bool start;
+
+  /// The spoken name, where [label] alone does not say what it acts on.
+  final String? semanticLabel;
   @override
   Widget build(BuildContext context) {
     final type = KubusFamilyType.of(context);
@@ -100,7 +107,8 @@ class HomeLink extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
               child: child));
     }
-    return KubusPressable(label: label, onPressed: press, child: child);
+    return KubusPressable(
+        label: semanticLabel ?? label, onPressed: press, child: child);
   }
 }
 

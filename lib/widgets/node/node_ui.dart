@@ -3,26 +3,20 @@ import 'package:flutter/services.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../utils/design_tokens.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../../utils/node_state_presentation.dart';
-import '../glass_components.dart';
 import '../inline_loading.dart';
+import '../navigation/kubus_family_header.dart';
+import '../common/kubus_family_brand.dart';
+import '../common/kubus_icon.dart';
+import '../kubus_snackbar.dart';
 
-/// Shared surfaces for the kubus Node screens.
-///
-/// The Node is a kubus product surface, not a separate visual language: its
-/// one shared panel ([NodePanel]) uses the same canonical liquid-glass
-/// treatment ([LiquidGlassCard]) the rest of the app uses for elevated
-/// content surfaces. Status banners ([NodeBanner]) stay opaque-tinted by
-/// severity colour on purpose - that colour *is* the signal, and a glass
-/// tint over it would blur exactly what needs to read clearly at a glance.
-/// Small inline chrome (status dots, legend swatches, stage-progress
-/// segments below) is not a surface at all and is never glass. Keeping the
-/// panel here means one change here reaches every node screen.
+/// Shared parts of the kubus Node screens: flat on the family ground, no glass
+/// and no cards. Severity is always a 13 px square with its words.
 
 /// Maps severity to colour. Always paired with a text label at the call site —
 /// no status in these screens is communicated by colour alone.
 Color nodeSeverityColor(BuildContext context, NodeSeverity severity) {
-  final scheme = Theme.of(context).colorScheme;
   final dark = Theme.of(context).brightness == Brightness.dark;
   switch (severity) {
     case NodeSeverity.good:
@@ -32,7 +26,7 @@ Color nodeSeverityColor(BuildContext context, NodeSeverity severity) {
     case NodeSeverity.critical:
       return dark ? KubusColors.errorDark : KubusColors.error;
     case NodeSeverity.neutral:
-      return scheme.onSurfaceVariant;
+      return KubusFamilyColors.of(context).secondary;
   }
 }
 
@@ -52,23 +46,22 @@ class NodeStatusLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = nodeSeverityColor(context, severity);
-    final textTheme = Theme.of(context).textTheme;
     return Semantics(
       liveRegion: true,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 9,
-            height: 9,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ColoredBox(
+            color: color,
+            child: const SizedBox.square(dimension: KubusSpace.s13),
           ),
-          const SizedBox(width: KubusSpacing.sm),
+          const SizedBox(width: KubusSpace.s8),
           Flexible(
-            child: Text(
+            child: KubusFamilyBrandText(
               label,
-              style: (dense ? textTheme.bodySmall : textTheme.bodyMedium)
-                  ?.copyWith(color: color, fontWeight: FontWeight.w600),
+              style: dense
+                  ? KubusFamilyType.of(context).small
+                  : KubusFamilyType.of(context).smallStrong,
             ),
           ),
         ],
@@ -77,226 +70,8 @@ class NodeStatusLabel extends StatelessWidget {
   }
 }
 
-/// The one panel used across the node screens. Flat by design: a panel never
-/// nests inside another panel.
-class NodePanel extends StatelessWidget {
-  const NodePanel({
-    super.key,
-    required this.child,
-    this.title,
-    this.trailing,
-    this.padding = const EdgeInsets.all(KubusSpacing.md),
-  });
-
-  final Widget child;
-  final String? title;
-  final Widget? trailing;
-  final EdgeInsets padding;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return LiquidGlassCard(
-      padding: padding,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (title != null || trailing != null) ...[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (title != null)
-                  Expanded(
-                    child: Text(
-                      title!,
-                      style: textTheme.titleSmall
-                          ?.copyWith(fontWeight: FontWeight.w600),
-                    ),
-                  )
-                else
-                  const Spacer(),
-                if (trailing != null) trailing!,
-              ],
-            ),
-            const SizedBox(height: KubusSpacing.md),
-          ],
-          child,
-        ],
-      ),
-    );
-  }
-}
-
-/// A single figure. Named values (a GPU model) are set a step below quantities
-/// so the numbers keep their emphasis on a panel that mixes both.
-class NodeMetric extends StatelessWidget {
-  const NodeMetric({
-    super.key,
-    required this.label,
-    required this.value,
-    this.detail,
-    this.isText = false,
-  });
-
-  final String label;
-  final String value;
-  final String? detail;
-  final bool isText;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          label,
-          style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-        ),
-        const SizedBox(height: KubusSpacing.xxs),
-        Text(
-          value,
-          style: isText
-              ? textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)
-              : textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-        ),
-        if (detail != null) ...[
-          const SizedBox(height: KubusSpacing.xxs),
-          Text(
-            detail!,
-            style:
-                textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-/// Metrics laid out in a row that wraps instead of overflowing on narrow
-/// screens or at large text scales.
-class NodeMetricRow extends StatelessWidget {
-  const NodeMetricRow({super.key, required this.metrics});
-
-  final List<NodeMetric> metrics;
-
-  @override
-  Widget build(BuildContext context) => Wrap(
-        spacing: KubusSpacing.xl,
-        runSpacing: KubusSpacing.md,
-        children: metrics,
-      );
-}
-
-/// A participation or connectivity problem. Shown above content, never in
-/// place of it — the operator keeps every control they had.
-class NodeBanner extends StatelessWidget {
-  const NodeBanner({
-    super.key,
-    required this.description,
-    this.onAction,
-  });
-
-  final NodeStateDescription description;
-  final VoidCallback? onAction;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = nodeSeverityColor(context, description.severity);
-    final textTheme = Theme.of(context).textTheme;
-    return Container(
-      padding: const EdgeInsets.all(KubusSpacing.md),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(KubusRadius.md),
-        border: Border.all(color: color.withValues(alpha: 0.55)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            description.title,
-            style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: KubusSpacing.xxs),
-          Text(description.body, style: textTheme.bodyMedium),
-          if (description.actionLabel != null && onAction != null) ...[
-            const SizedBox(height: KubusSpacing.sm),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                onPressed: onAction,
-                child: Text(description.actionLabel!),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-/// Purposeful empty state. Never "Nothing here".
-class NodeEmptyState extends StatelessWidget {
-  const NodeEmptyState({
-    super.key,
-    required this.title,
-    required this.body,
-    this.icon,
-    this.action,
-  });
-
-  final String title;
-  final String body;
-  final IconData? icon;
-  final Widget? action;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: KubusSpacing.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          if (icon != null) ...[
-            Icon(icon, size: 28, color: scheme.onSurfaceVariant),
-            const SizedBox(height: KubusSpacing.sm),
-          ],
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: KubusSpacing.xxs),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 360),
-            child: Text(
-              body,
-              textAlign: TextAlign.center,
-              style: textTheme.bodyMedium
-                  ?.copyWith(color: scheme.onSurfaceVariant),
-            ),
-          ),
-          if (action != null) ...[
-            const SizedBox(height: KubusSpacing.md),
-            action!,
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-/// A technical identifier: monospace, truncated, secondary, always copyable.
-/// Peer IDs and CIDs must never look like human-facing content.
+/// A technical identifier: machine type, truncated, always copyable. Peer IDs
+/// and CIDs must never look like human-facing content.
 class NodeIdentifierRow extends StatelessWidget {
   const NodeIdentifierRow({
     super.key,
@@ -310,48 +85,35 @@ class NodeIdentifierRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final textTheme = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: KubusSpacing.xs),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: textTheme.bodyMedium
-                  ?.copyWith(color: scheme.onSurfaceVariant),
-            ),
+    final type = KubusFamilyType.of(context);
+    return Row(
+      children: [
+        Expanded(child: KubusFamilyBrandText(label, style: type.small)),
+        Flexible(
+          child: Text(
+            NodeStatePresentation.shortId(value),
+            textAlign: TextAlign.end,
+            style: type.machine,
           ),
-          Flexible(
-            child: Text(
-              NodeStatePresentation.shortId(value),
-              textAlign: TextAlign.end,
-              style: textTheme.bodySmall?.copyWith(
-                fontFamily: 'monospace',
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-          IconButton(
-            visualDensity: VisualDensity.compact,
-            tooltip: MaterialLocalizations.of(context).copyButtonLabel,
-            icon: const Icon(Icons.copy_rounded, size: 16),
-            onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: value));
-              if (!context.mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(l10n.kubusNodeCopiedToast)),
-              );
-            },
-          ),
-        ],
-      ),
+        ),
+        IconButton(
+          tooltip: MaterialLocalizations.of(context).copyButtonLabel,
+          icon: KubusIcon(KubusGlyph.copy,
+              color: KubusFamilyColors.of(context).ink),
+          onPressed: () async {
+            await Clipboard.setData(ClipboardData(text: value));
+            if (!context.mounted) return;
+            ScaffoldMessenger.of(context).showKubusSnackBar(
+              SnackBar(content: Text(l10n.kubusNodeCopiedToast)),
+            );
+          },
+        ),
+      ],
     );
   }
 }
 
-/// A plain label/value line for detail sections.
+/// A plain label with what it says under it.
 class NodeDetailRow extends StatelessWidget {
   const NodeDetailRow({super.key, required this.label, required this.value});
 
@@ -360,145 +122,19 @@ class NodeDetailRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
+    final type = KubusFamilyType.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: KubusSpacing.xs),
-      child: Row(
+      padding: const EdgeInsets.symmetric(vertical: KubusSpace.s8),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Text(
-              label,
-              style: textTheme.bodyMedium
-                  ?.copyWith(color: scheme.onSurfaceVariant),
-            ),
-          ),
-          const SizedBox(width: KubusSpacing.md),
-          Text(value, style: textTheme.bodyMedium),
+          KubusFamilyBrandText(label, style: type.smallStrong),
+          Text(value, style: type.small),
         ],
       ),
     );
   }
 }
-
-/// A compact capacity bar. Three numbers do not need a pie chart.
-class NodeCapacityBar extends StatelessWidget {
-  const NodeCapacityBar({super.key, required this.segments});
-
-  final List<NodeCapacitySegment> segments;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-    final total = segments.fold<double>(0, (sum, s) => sum + s.bytes);
-    if (total <= 0) return const SizedBox.shrink();
-
-    final filled = segments.where((s) => !s.isRemainder).toList();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Semantics(
-          label: segments
-              .map((s) =>
-                  '${s.label} ${NodeStatePresentation.formatBytes(s.bytes)}')
-              .join(', '),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(KubusRadius.xs),
-            child: SizedBox(
-              height: 10,
-              child: Row(
-                children: [
-                  for (final segment in filled)
-                    Expanded(
-                      flex:
-                          (segment.bytes / total * 1000).round().clamp(1, 1000),
-                      child: ColoredBox(color: segment.color(context)),
-                    ),
-                  Expanded(
-                    flex: ((total -
-                                filled.fold<double>(
-                                    0, (sum, s) => sum + s.bytes)) /
-                            total *
-                            1000)
-                        .round()
-                        .clamp(1, 1000),
-                    child: ColoredBox(color: scheme.surfaceContainerHighest),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: KubusSpacing.sm),
-        Wrap(
-          spacing: KubusSpacing.md,
-          runSpacing: KubusSpacing.xs,
-          children: [
-            for (final segment in segments)
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 10,
-                    height: 10,
-                    decoration: BoxDecoration(
-                      color: segment.isRemainder
-                          ? scheme.surfaceContainerHighest
-                          : segment.color(context),
-                      borderRadius: BorderRadius.circular(3),
-                      border: segment.isRemainder
-                          ? Border.all(color: scheme.outlineVariant)
-                          : null,
-                    ),
-                  ),
-                  const SizedBox(width: KubusSpacing.sm),
-                  Text(segment.label, style: textTheme.bodySmall),
-                  const SizedBox(width: KubusSpacing.xs),
-                  Text(
-                    NodeStatePresentation.formatBytes(segment.bytes),
-                    style: textTheme.bodySmall
-                        ?.copyWith(color: scheme.onSurfaceVariant),
-                  ),
-                ],
-              ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class NodeCapacitySegment {
-  const NodeCapacitySegment({
-    required this.label,
-    required this.bytes,
-    required this.tone,
-    this.isRemainder = false,
-  });
-
-  final String label;
-  final double bytes;
-  final NodeCapacityTone tone;
-
-  /// The free-space segment: drawn as the unfilled track, not as a colour.
-  final bool isRemainder;
-
-  Color color(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    switch (tone) {
-      case NodeCapacityTone.public:
-        return scheme.primary;
-      case NodeCapacityTone.private:
-        return scheme.primary.withValues(alpha: 0.45);
-      case NodeCapacityTone.other:
-        return scheme.outlineVariant;
-    }
-  }
-}
-
-enum NodeCapacityTone { public, private, other }
 
 /// Progressive disclosure. Advanced material is available but never the
 /// default view.
@@ -516,13 +152,7 @@ class NodeDisclosure extends StatelessWidget {
   Widget build(BuildContext context) => Theme(
         data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
         child: ExpansionTile(
-          title: Text(
-            title,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.primary,
-                  fontWeight: FontWeight.w600,
-                ),
-          ),
+          title: Text(title, style: KubusFamilyType.of(context).control),
           tilePadding: EdgeInsets.zero,
           childrenPadding: const EdgeInsets.only(bottom: KubusSpacing.sm),
           expandedCrossAxisAlignment: CrossAxisAlignment.start,
@@ -597,6 +227,237 @@ class NodeStageProgress extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+/// A section heading with one fact at its far end.
+class NodeHeading extends StatelessWidget {
+  const NodeHeading(this.title, {super.key, this.fact});
+
+  final String title;
+
+  /// Left out when the node has not said.
+  final String? fact;
+
+  @override
+  Widget build(BuildContext context) {
+    final type = KubusFamilyType.of(context);
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: KubusSpace.s13,
+      runSpacing: KubusSpace.s8,
+      children: [
+        Semantics(
+          header: true,
+          child: KubusFamilyBrandText(title, style: type.subheading),
+        ),
+        if (fact != null) Text(fact!, style: type.small),
+      ],
+    );
+  }
+}
+
+/// A measure drawn in the family's squares. Each part takes its share of the
+/// row in its own shade; what is left stays the quiet shade.
+class NodeSquareBar extends StatelessWidget {
+  const NodeSquareBar({super.key, required this.parts, required this.label});
+
+  /// Share of the whole (0 to 1) and the shade it is drawn in.
+  final List<(double, Color)> parts;
+
+  /// What a screen reader hears instead of the squares.
+  final String label;
+
+  static const double square = 10;
+  static const double gap = 4;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: label,
+        child: CustomPaint(
+          size: const Size(double.infinity, square),
+          painter: _SquareBarPainter(
+            parts: parts,
+            rest: KubusFamilyColors.of(context).offset,
+          ),
+        ),
+      );
+}
+
+class _SquareBarPainter extends CustomPainter {
+  const _SquareBarPainter({required this.parts, required this.rest});
+
+  final List<(double, Color)> parts;
+  final Color rest;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const step = NodeSquareBar.square + NodeSquareBar.gap;
+    final count = ((size.width + NodeSquareBar.gap) / step).floor();
+    final shades = <Color>[];
+    var share = 0.0;
+    for (final (part, color) in parts) {
+      share += part;
+      // A part that is there at all keeps at least one square.
+      var end = (share.clamp(0.0, 1.0) * count).round();
+      if (part > 0 && end <= shades.length) end = shades.length + 1;
+      while (shades.length < end && shades.length < count) {
+        shades.add(color);
+      }
+    }
+    for (var i = 0; i < count; i++) {
+      canvas.drawRect(
+        Rect.fromLTWH(i * step, 0, NodeSquareBar.square, NodeSquareBar.square),
+        Paint()..color = i < shades.length ? shades[i] : rest,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SquareBarPainter old) =>
+      old.rest != rest || old.parts.toString() != parts.toString();
+}
+
+/// The family's flat actions: ink for the one that matters, underlined words
+/// for the others.
+class NodeButton extends StatelessWidget {
+  const NodeButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.solid = true,
+    this.busy = false,
+    this.destructive = false,
+    this.wide = false,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final bool solid;
+  final bool busy;
+  final bool destructive;
+
+  /// Fills the line, as the one action of a phone page does.
+  final bool wide;
+
+  @override
+  Widget build(BuildContext context) {
+    final type = KubusFamilyType.of(context);
+    final colors = KubusFamilyColors.of(context);
+    final ink = destructive ? Theme.of(context).colorScheme.error : colors.ink;
+    final button = TextButton(
+      onPressed: busy ? null : onPressed,
+      style: TextButton.styleFrom(
+        minimumSize: Size(wide ? double.infinity : 44, 48),
+        padding: EdgeInsets.symmetric(horizontal: solid ? KubusSpace.s21 : 0),
+        shape: const RoundedRectangleBorder(),
+        backgroundColor: solid ? ink : null,
+        disabledBackgroundColor: solid ? colors.offset : null,
+        foregroundColor: solid ? colors.ground : ink,
+        disabledForegroundColor: colors.secondary,
+        textStyle: type.control,
+      ),
+      child: busy
+          ? const SizedBox(width: 48, height: 4, child: InlineLoading())
+          : KubusFamilyBrandText(
+              label,
+              textAlign: TextAlign.center,
+              style: solid
+                  ? null
+                  : const TextStyle(decoration: TextDecoration.underline),
+            ),
+    );
+    return wide
+        ? button
+        : Align(alignment: AlignmentDirectional.centerStart, child: button);
+  }
+}
+
+/// What stands over the camera: Back at the top, what to do at the bottom and
+/// the way in without a camera. Flat family ground, square, no glass.
+class NodeScannerChrome extends StatelessWidget {
+  const NodeScannerChrome({
+    super.key,
+    required this.onBack,
+    required this.onManual,
+    this.message,
+  });
+
+  final VoidCallback onBack;
+  final VoidCallback onManual;
+
+  /// What went wrong with the last code, above the instruction.
+  final String? message;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final type = KubusFamilyType.of(context);
+    final colors = KubusFamilyColors.of(context);
+    // On desktop Back stands where every Node sub page has it (R11).
+    final grid = KubusGrid.of(context);
+    Widget words(String text, {bool live = false}) => Semantics(
+          liveRegion: live,
+          child: ColoredBox(
+            color: colors.ground,
+            child: Padding(
+              padding: const EdgeInsets.all(KubusSpace.s13),
+              child: KubusFamilyBrandText(text, style: type.body),
+            ),
+          ),
+        );
+    return SafeArea(
+      child: Padding(
+        padding: grid.isDesktop
+            ? EdgeInsets.fromLTRB(
+                grid.gutter, KubusFamilySquare.top, grid.gutter, KubusSpace.s21)
+            : const EdgeInsets.all(KubusSpace.s21),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Align(
+              alignment: AlignmentDirectional.topStart,
+              child: grid.isDesktop
+                  ? KubusBackSquare(onPressed: onBack)
+                  : ColoredBox(
+                      color: colors.ground,
+                      child: IconButton(
+                        tooltip:
+                            MaterialLocalizations.of(context).backButtonTooltip,
+                        onPressed: onBack,
+                        icon: KubusIcon(KubusGlyph.back, color: colors.ink),
+                      ),
+                    ),
+            ),
+            const SizedBox(height: KubusSpace.s13),
+            Expanded(
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (message case final fault?) ...[
+                        words(fault, live: true),
+                        const SizedBox(height: KubusSpace.s8),
+                      ],
+                      words(l10n.kubusNodeScanBody),
+                      const SizedBox(height: KubusSpace.s8),
+                      NodeButton(
+                        label: l10n.kubusNodeScanManualAction,
+                        wide: true,
+                        onPressed: onManual,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

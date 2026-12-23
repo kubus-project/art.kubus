@@ -12631,7 +12631,7 @@ abstract class AppLocalizations {
   /// No description provided for @kubusNodeRewardsBody.
   ///
   /// In en, this message translates to:
-  /// **'KUB8 contribution records are calculated from verified archive availability, uptime and successful retrieval — not simply from running the software.'**
+  /// **'KUB8 contribution records are calculated from verified archive availability, uptime and successful retrieval, not simply from running the software.'**
   String get kubusNodeRewardsBody;
 
   /// No description provided for @kubusNodeSettledKub8.
@@ -13005,6 +13005,228 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Technical details'**
   String get kubusNodeAdvancedDetails;
+
+  /// No description provided for @kubusNodeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Node'**
+  String get kubusNodeTitle;
+
+  /// No description provided for @kubusNodeStatusPaired.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} · paired'**
+  String kubusNodeStatusPaired(String name);
+
+  /// No description provided for @kubusNodeAbout.
+  ///
+  /// In en, this message translates to:
+  /// **'About the node'**
+  String get kubusNodeAbout;
+
+  /// No description provided for @kubusNodeSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Node settings'**
+  String get kubusNodeSettings;
+
+  /// No description provided for @kubusNodeJobsCube.
+  ///
+  /// In en, this message translates to:
+  /// **'Jobs'**
+  String get kubusNodeJobsCube;
+
+  /// No description provided for @kubusNodeNodesCube.
+  ///
+  /// In en, this message translates to:
+  /// **'Nodes'**
+  String get kubusNodeNodesCube;
+
+  /// No description provided for @kubusNodePairCube.
+  ///
+  /// In en, this message translates to:
+  /// **'Pair'**
+  String get kubusNodePairCube;
+
+  /// No description provided for @kubusNodePairLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Pair a node'**
+  String get kubusNodePairLink;
+
+  /// No description provided for @kubusNodeSpatialHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Spatial processing'**
+  String get kubusNodeSpatialHeading;
+
+  /// No description provided for @kubusNodeRunningCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} running'**
+  String kubusNodeRunningCount(int count);
+
+  /// No description provided for @kubusNodeCaptureJob.
+  ///
+  /// In en, this message translates to:
+  /// **'3D capture'**
+  String get kubusNodeCaptureJob;
+
+  /// No description provided for @kubusNodeOptimiseJob.
+  ///
+  /// In en, this message translates to:
+  /// **'3D optimisation'**
+  String get kubusNodeOptimiseJob;
+
+  /// No description provided for @kubusNodePreviewJob.
+  ///
+  /// In en, this message translates to:
+  /// **'3D preview'**
+  String get kubusNodePreviewJob;
+
+  /// No description provided for @kubusNodeChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking your node…'**
+  String get kubusNodeChecking;
+
+  /// No description provided for @kubusNodeTryAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get kubusNodeTryAgain;
+
+  /// No description provided for @kubusNodeJobQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Queued'**
+  String get kubusNodeJobQueued;
+
+  /// No description provided for @kubusNodeStorageUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'{used} of {total}'**
+  String kubusNodeStorageUsed(String used, String total);
+
+  /// No description provided for @kubusNodeRemoteHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Graphics card'**
+  String get kubusNodeRemoteHeading;
+
+  /// No description provided for @kubusNodeCapturesNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Captures are processed on your node. They leave it only if you choose network processing, as an encrypted copy for another node.'**
+  String get kubusNodeCapturesNote;
+
+  /// No description provided for @kubusNodePublishNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Publishing adds only the spatial archive you choose to the public network.'**
+  String get kubusNodePublishNote;
+
+  /// No description provided for @kubusNodeSettingsFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The node did not save that setting. Try again.'**
+  String get kubusNodeSettingsFailed;
+
+  /// No description provided for @kubusNodeUnpairBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This device forgets the paired node. The node and what it stores stay as they are.'**
+  String get kubusNodeUnpairBody;
+
+  /// No description provided for @kubusNodesOnAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 node on this account} other{{count} nodes on this account}}'**
+  String kubusNodesOnAccount(int count);
+
+  /// No description provided for @kubusNodeAddTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get kubusNodeAddTitle;
+
+  /// No description provided for @kubusNodePairRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not pair this node. Check the code and try again.'**
+  String get kubusNodePairRefused;
+
+  /// No description provided for @kubusNodeOfferRemoteGpu.
+  ///
+  /// In en, this message translates to:
+  /// **'Offer your graphics card to others'**
+  String get kubusNodeOfferRemoteGpu;
+
+  /// No description provided for @kubusNodeOfferRemoteGpuHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional. Your own jobs come first.'**
+  String get kubusNodeOfferRemoteGpuHint;
+
+  /// No description provided for @kubusNodeJobRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get kubusNodeJobRunning;
+
+  /// No description provided for @kubusNodeOtherData.
+  ///
+  /// In en, this message translates to:
+  /// **'Node data'**
+  String get kubusNodeOtherData;
+
+  /// No description provided for @kubusNodeAboutCaptures.
+  ///
+  /// In en, this message translates to:
+  /// **'Your captures'**
+  String get kubusNodeAboutCaptures;
+
+  /// No description provided for @kubusNodeAboutPublishing.
+  ///
+  /// In en, this message translates to:
+  /// **'Publishing'**
+  String get kubusNodeAboutPublishing;
+
+  /// No description provided for @kubusNodeAboutRewards.
+  ///
+  /// In en, this message translates to:
+  /// **'Rewards'**
+  String get kubusNodeAboutRewards;
+
+  /// No description provided for @kubusNodeAboutArchiveBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your node keeps verified public records available, so others can open them in art.kubus.'**
+  String get kubusNodeAboutArchiveBody;
+
+  /// No description provided for @kubusNodeAboutCapturesBody.
+  ///
+  /// In en, this message translates to:
+  /// **'They are processed on your node. They leave it only if you choose network processing, as an encrypted copy for another node.'**
+  String get kubusNodeAboutCapturesBody;
+
+  /// No description provided for @kubusNodeAboutPublishingBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the spatial archive you choose is added to the public network.'**
+  String get kubusNodeAboutPublishingBody;
+
+  /// No description provided for @kubusNodeAboutGpuBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Offering it to others is optional. Your own jobs come first, and your part in the archive is still required.'**
+  String get kubusNodeAboutGpuBody;
+
+  /// No description provided for @kubusNodeAboutRewardsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Verified jobs done for others can count towards your KUB8 reward record.'**
+  String get kubusNodeAboutRewardsBody;
 
   /// No description provided for @kubusNodeCopiedToast.
   ///
@@ -30821,7 +31043,7 @@ abstract class AppLocalizations {
   /// No description provided for @kubusNodeConnectHandoffBody.
   ///
   /// In en, this message translates to:
-  /// **'Open your Node and it shows a one-time code. Scan it once and this account is paired — you will not need it again.'**
+  /// **'Open your Node and it shows a one-time code. Scan it once and this account is paired. You will not need it again.'**
   String get kubusNodeConnectHandoffBody;
 
   /// No description provided for @kubusConnectionNearby.
@@ -30929,7 +31151,7 @@ abstract class AppLocalizations {
   /// No description provided for @kubusAddNodeIntro.
   ///
   /// In en, this message translates to:
-  /// **'Install kubus Node on your computer and open its setup page. It shows an eight-character code. Enter that code here to authorize the Node for this account.'**
+  /// **'Install kubus Node on your computer and enter the code it shows.'**
   String get kubusAddNodeIntro;
 
   /// No description provided for @kubusAddNodeCodeLabel.
@@ -30965,7 +31187,7 @@ abstract class AppLocalizations {
   /// No description provided for @kubusAddNodeGrants.
   ///
   /// In en, this message translates to:
-  /// **'Authorizing issues this Node a credential for archive availability, connection signaling and network compute. Your captures stay on the Node.'**
+  /// **'Authorizing issues this Node a credential for archive availability, connection signaling and network compute. Your captures are processed on your node. They leave it only if you choose network processing, as an encrypted copy.'**
   String get kubusAddNodeGrants;
 
   /// No description provided for @kubusAddNodeAuthorize.
@@ -30997,6 +31219,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not complete authorization. Nothing was issued; try again.'**
   String get kubusAddNodeFailed;
+
+  /// No description provided for @kubusNodeDidNotLoad.
+  ///
+  /// In en, this message translates to:
+  /// **'This did not load.'**
+  String get kubusNodeDidNotLoad;
+
+  /// No description provided for @kubusAddNodeUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'It is not known whether it worked.'**
+  String get kubusAddNodeUnknown;
+
+  /// No description provided for @kubusAddNodeLookAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Look again'**
+  String get kubusAddNodeLookAgain;
 
   /// No description provided for @kubusPermissionUpdateTitle.
   ///
@@ -37454,6 +37694,132 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Changes to your staked tokens.'**
   String get pushChannelStakingDescription;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Hub'**
+  String get hubTitle;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Approved institution'**
+  String get hubApprovedInstitution;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Events'**
+  String get hubCubeEvents;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Reach'**
+  String get hubCubeReach;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'New'**
+  String get hubCubeNew;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'New event'**
+  String get hubNewEvent;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'New exhibition'**
+  String get hubNewExhibition;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Markers on the map'**
+  String get hubMarkers;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Promote {name}'**
+  String hubPromote(String name);
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} new'**
+  String hubNewCount(int count);
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{Exhibition · {count} work} other{Exhibition · {count} works}}'**
+  String hubExhibitionWorks(int count);
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'till {date}'**
+  String hubUntil(String date);
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'This did not load.'**
+  String get hubLoadFailed;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Do you run an art place?'**
+  String get hubOpenTitle;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Claim its page or ask for a new one. Then add exhibitions and events, and see how often they are viewed.'**
+  String get hubOpenText;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Find your place'**
+  String get hubFindPlace;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask for a new page'**
+  String get hubAskPage;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'An editor checks every request. You do not need a wallet.'**
+  String get hubEditorChecks;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for review'**
+  String get hubWaiting;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Withdraw the request'**
+  String get hubWithdraw;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Your requests are waiting for review.'**
+  String get hubRequestsWaiting;
 }
 
 class _AppLocalizationsDelegate

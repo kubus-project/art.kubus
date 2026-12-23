@@ -68,10 +68,16 @@ class KubusCube extends StatelessWidget {
     required this.item,
     required this.width,
     this.slant = KubusSlant.falling,
+    this.labelled = true,
   });
 
   final KubusCubeItem item;
   final double width;
+
+  /// False where the words stand under the stair as [KubusCubeLinks]; the
+  /// cube is then a drawing that can still be pressed, and the link carries
+  /// the name.
+  final bool labelled;
 
   /// The way the stair's title runs. The icon stands on the face that looks
   /// the same way: the left one under a falling word, the right one under a
@@ -123,6 +129,22 @@ class KubusCube extends StatelessWidget {
     );
   }
 
+  /// Whether every label can stand under its cube at the reader's text size,
+  /// without being held smaller or cut.
+  static bool labelsFit(
+    BuildContext context,
+    Iterable<KubusCubeItem> items,
+    double width,
+  ) {
+    final room = width + 2 * labelOverhang;
+    final wanted = MediaQuery.textScalerOf(context).scale(15) / 15;
+    // At the standard size the labels are as the boards set them.
+    if (wanted <= 1) return true;
+    return items.every(
+      (item) => _labelScaler(context, item.label, room).scale(1) >= wanted,
+    );
+  }
+
   /// The height of the cube with its label, which takes one line or two.
   static double heightFor(BuildContext context, String label, double width) {
     final room = width + 2 * labelOverhang;
@@ -170,13 +192,13 @@ class KubusCube extends StatelessWidget {
             ),
           );
 
-    return KubusPressable(
+    final cube = KubusPressable(
       key: ValueKey<String>('cube:${item.id ?? item.label}'),
       label: item.semanticLabel ?? item.label,
       onPressed: item.onPressed,
       child: SizedBox(
         width: width,
-        height: heightFor(context, item.label, width),
+        height: labelled ? heightFor(context, item.label, width) : 2 * edge,
         child: Stack(
           clipBehavior: Clip.none,
           children: <Widget>[
@@ -218,26 +240,81 @@ class KubusCube extends StatelessWidget {
                 height: newMarkSize,
                 child: ColoredBox(color: colors.active),
               ),
-            Positioned(
-              left: -labelOverhang,
-              right: -labelOverhang,
-              top: 2 * edge + labelGap,
-              child: Text(
-                item.label,
-                style: _labelStyle(colors.ink),
-                textAlign: TextAlign.center,
-                textScaler: _labelScaler(
-                  context,
+            if (labelled)
+              Positioned(
+                left: -labelOverhang,
+                right: -labelOverhang,
+                top: 2 * edge + labelGap,
+                child: Text(
                   item.label,
-                  width + 2 * labelOverhang,
+                  style: _labelStyle(colors.ink),
+                  textAlign: TextAlign.center,
+                  textScaler: _labelScaler(
+                    context,
+                    item.label,
+                    width + 2 * labelOverhang,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                 ),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
               ),
-            ),
           ],
         ),
       ),
+    );
+    return labelled ? cube : ExcludeFocus(child: ExcludeSemantics(child: cube));
+  }
+}
+
+/// The words of a stair whose labels do not fit under their cubes: one list of
+/// links, in the order of the cubes, each row at least 44 px high.
+class KubusCubeLinks extends StatelessWidget {
+  const KubusCubeLinks({super.key, required this.items});
+
+  final List<KubusCubeItem> items;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KubusFamilyColors.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        for (final item in items)
+          Semantics(
+            link: true,
+            label: item.semanticLabel ?? item.label,
+            excludeSemantics: true,
+            onTap: item.onPressed,
+            child: InkWell(
+              key: ValueKey<String>('cube-link:${item.id ?? item.label}'),
+              onTap: item.onPressed,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    if (item.isNew) ...<Widget>[
+                      ColoredBox(
+                        color: colors.active,
+                        child: const SizedBox.square(
+                          dimension: KubusCube.newMarkSize,
+                        ),
+                      ),
+                      const SizedBox(width: KubusCube.labelGap),
+                    ],
+                    Flexible(
+                      child: Text(
+                        item.label,
+                        style: KubusCube._labelStyle(colors.ink)
+                            .copyWith(decoration: TextDecoration.underline),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -349,6 +426,7 @@ class KubusCubeStair extends StatelessWidget {
             width: constraints.maxWidth,
             count: items.length,
           );
+          final labelled = KubusCube.labelsFit(context, items, steps.column);
           double top(int index) =>
               steps.rise *
               (slant == KubusSlant.falling ? index : items.length - 1 - index);
@@ -357,10 +435,12 @@ class KubusCubeStair extends StatelessWidget {
             height = math.max(
               height,
               top(index) +
-                  KubusCube.heightFor(context, item.label, steps.column),
+                  (labelled
+                      ? KubusCube.heightFor(context, item.label, steps.column)
+                      : 2 * KubusCube.edgeFor(steps.column)),
             );
           }
-          return SizedBox(
+          final stair = SizedBox(
             width: constraints.maxWidth,
             height: height,
             child: Stack(
@@ -374,10 +454,21 @@ class KubusCubeStair extends StatelessWidget {
                       item: item,
                       width: steps.column,
                       slant: slant,
+                      labelled: labelled,
                     ),
                   ),
               ],
             ),
+          );
+          if (labelled) return stair;
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              stair,
+              const SizedBox(height: KubusSpace.s21),
+              KubusCubeLinks(items: items),
+            ],
           );
         },
       );

@@ -525,21 +525,23 @@ void main() {
     final context = tester.element(find.byType(InstitutionHub));
     final l10n = AppLocalizations.of(context)!;
 
+    // draft5-sheet-4: the tabs are a stair of cubes under the word.
     expect(find.text(l10n.desktopInstitutionCreateEventTitle), findsNothing);
-    expect(find.text(l10n.desktopInstitutionManageEventsTitle), findsOneWidget);
+    expect(find.text(l10n.hubCubeEvents), findsOneWidget);
     if (AppConfig.isFeatureEnabled('exhibitions')) {
       expect(find.text(l10n.institutionHubTabExhibitions), findsOneWidget);
     } else {
       expect(find.text(l10n.institutionHubTabExhibitions), findsNothing);
     }
-    expect(find.text(l10n.institutionHubTabCreate), findsOneWidget);
-    expect(find.text(l10n.institutionHubTabAnalytics), findsOneWidget);
+    expect(find.text(l10n.hubCubeNew), findsOneWidget);
+    expect(find.text(l10n.hubCubeReach), findsOneWidget);
   });
 
   for (final embedded in [false, true]) {
+    // draft5-sheet-4: Exhibitions is its own page, opened from its cube.
     testWidgets(
-        'institution Exhibitions scroll the dashboard header '
-        'and switch Exhibitions tabs (embedded: $embedded)', (tester) async {
+        'institution Exhibitions open from the hub and switch their tabs '
+        '(embedded: $embedded)', (tester) async {
       await _pumpInstitutionHub(
         tester,
         user: _buildUser(isInstitution: true, persona: 'institution'),
@@ -552,29 +554,20 @@ void main() {
 
       final hub = find.byType(InstitutionHub);
       final l10n = AppLocalizations.of(tester.element(hub))!;
-      final header = find.text(l10n.navigationScreenInstitutionHub);
-      final appBar = find.byType(AppBar);
-      final shows = find.byType(ExhibitionListScreen);
-      final list = find.descendant(
-        of: shows,
-        matching: find.byType(CustomScrollView),
-      );
-      final headerTop = tester.getTopLeft(header).dy;
-      final appBarTop = embedded ? null : tester.getTopLeft(appBar).dy;
-      expect(appBar, embedded ? findsNothing : findsOneWidget);
+      expect(find.byType(ExhibitionListScreen), findsNothing);
 
-      await tester.dragFrom(
-        tester.getRect(list).bottomCenter - const Offset(0, 40),
-        const Offset(0, -180),
-      );
+      await tester.tap(find.text(l10n.institutionHubTabExhibitions));
       await tester.pumpAndSettle();
-      expect(tester.getTopLeft(header).dy, lessThan(headerTop));
-      if (!embedded) expect(tester.getTopLeft(appBar).dy, appBarTop);
+      expect(find.byType(ExhibitionListScreen), findsOneWidget);
 
       await tester.tap(find.text(l10n.exhibitionListCollaboratingTab));
       await tester.pumpAndSettle();
       expect(find.text(l10n.exhibitionListEmptyCollaboratingTitle),
           findsOneWidget);
+
+      await tester.tap(find.byTooltip(l10n.commonBack));
+      await tester.pumpAndSettle();
+      expect(find.byType(ExhibitionListScreen), findsNothing);
       expect(tester.takeException(), isNull);
     }, skip: !AppConfig.isFeatureEnabled('exhibitions'));
   }

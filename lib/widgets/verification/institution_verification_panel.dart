@@ -12,6 +12,7 @@ import '../../providers/account_verification_provider.dart';
 import '../../screens/web3/institution/institution_claim_sheet.dart';
 import '../../services/backend_api_service.dart';
 import '../../utils/design_tokens.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../common/keyboard_inset_padding.dart';
 import '../common/kubus_screen_header.dart';
 import '../dashboard/kubus_dashboard_chrome.dart';
@@ -267,31 +268,38 @@ class InstitutionSelector extends StatelessWidget {
     if (memberships.length < 2) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context)!;
     final selected = provider.selectedMembership;
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: KubusSpacing.md,
-        vertical: KubusSpacing.sm,
-      ),
-      child: DropdownButtonFormField<String>(
-        key: const ValueKey('institution-selector'),
-        initialValue: selected?.institutionId,
-        isExpanded: true,
-        decoration:
-            InputDecoration(labelText: l10n.verificationInstitutionActingFor),
-        items: [
-          for (final membership in memberships)
-            DropdownMenuItem<String>(
-              value: membership.institutionId,
-              child: Text(
-                '${membership.institutionName} · ${roleLabel(l10n, membership.role)}',
-                overflow: TextOverflow.ellipsis,
+    return DropdownButtonFormField<String>(
+      key: const ValueKey('institution-selector'),
+      initialValue: selected?.institutionId,
+      isExpanded: true,
+      // Two lines: as tall as its words.
+      isDense: false,
+      itemHeight: null,
+      decoration:
+          InputDecoration(labelText: l10n.verificationInstitutionActingFor),
+      items: [
+        for (final membership in memberships)
+          DropdownMenuItem<String>(
+            value: membership.institutionId,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: KubusSpacing.xs),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(membership.institutionName),
+                  Text(
+                    roleLabel(l10n, membership.role),
+                    style: KubusFamilyType.of(context).small,
+                  ),
+                ],
               ),
             ),
-        ],
-        onChanged: (value) {
-          if (value != null) provider.selectInstitution(value);
-        },
-      ),
+          ),
+      ],
+      onChanged: (value) {
+        if (value != null) provider.selectInstitution(value);
+      },
     );
   }
 }
