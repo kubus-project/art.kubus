@@ -610,6 +610,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
         style: TextButton.styleFrom(
           backgroundColor: colors.ink,
           foregroundColor: colors.ground,
+          textStyle: KubusFamilyType.of(context).control,
           shape: const RoundedRectangleBorder(),
           padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s13),
           alignment: Alignment.center,
@@ -816,6 +817,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
                 style: TextButton.styleFrom(
                     backgroundColor: colors.ink,
                     foregroundColor: colors.ground,
+                    textStyle: KubusFamilyType.of(context).control,
                     shape: const RoundedRectangleBorder()),
                 onPressed:
                     _posting ? null : () => _submitGroupPost(summary, hub),

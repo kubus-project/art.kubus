@@ -301,4 +301,19 @@ void main() {
       expect(tabs.index, 3);
     });
   });
+
+  testWidgets('a turned phone keeps the place on the page', (tester) async {
+    await pumpWithIsland(tester, _page(), size: const Size(430, 932));
+    ScrollPosition position() =>
+        tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+    position().jumpTo(300);
+    await tester.pumpAndSettle();
+    for (final size in const [Size(932, 430), Size(430, 932)]) {
+      tester.view.physicalSize = size * tester.view.devicePixelRatio;
+      await tester.pumpAndSettle();
+      expect(find.byType(KubusFamilyPull),
+          size.width < 900 ? findsOneWidget : findsNothing);
+      expect(position().pixels, 300, reason: '$size');
+    }
+  });
 }

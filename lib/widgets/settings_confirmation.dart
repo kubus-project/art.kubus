@@ -76,6 +76,7 @@ class _ConfirmationState extends State<SettingsConfirmation> {
         autofocus: cancel,
         style: TextButton.styleFrom(
             backgroundColor: colors.ink,
+            textStyle: type.smallStrong,
             minimumSize: const Size(0, 48),
             padding: const EdgeInsets.all(2),
             shape: const RoundedRectangleBorder()),

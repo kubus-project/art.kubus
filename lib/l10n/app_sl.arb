@@ -513,6 +513,9 @@
   "commonClear": "Počisti",
   "commonClose": "Zapri",
   "commonContinue": "Nadaljuj",
+  "goneTitle": "Ups",
+  "commonOpenMap": "Odpri zemljevid",
+  "stateReadFailedTitle": "To se ni naložilo.",
   "activationGateSaveArtworkTitle": "Shrani to umetnino v svojo zbirko",
   "activationGateSaveEventTitle": "Shrani ta dogodek v svojo zbirko",
   "activationGateSaveInstitutionTitle": "Shrani to institucijo v svojo zbirko",
@@ -534,7 +537,7 @@
     }
   },
   "activationGateBody": "Ustvari brezplačen račun, da shraniš umetnine, spremljaš umetnike in se vrneš na kraje, ki jih želiš obiskati.",
-  "activationGateKeepBrowsingHint": "Javni zemljevid ostaja odprt — račun doda le tvojo lastno zbirko.",
+  "activationGateKeepBrowsingHint": "Javni zemljevid ostane odprt. Račun doda samo tvojo zbirko.",
   "activationGateContinueWithGoogle": "Nadaljuj z Google",
   "activationGateContinueWithEmail": "Nadaljuj z e-pošto",
   "activationGateNotNow": "Ne zdaj",
@@ -5124,9 +5127,9 @@
   "settingsShowActivityStatusTitle": "Pokaži, kdaj si na spletu",
   "settingsShowActivityStatusSubtitle": "Dovoli drugim, da vidijo, kdaj si na spletu",
   "settingsShareLastVisitedLocationTitle": "Pokaži zadnji obiskani kraj",
-  "settingsShareLastVisitedLocationSubtitle": "Dovoli drugim, da vidijo, kaj si nazadnje obiskal/a",
-  "settingsShowCollectionTitle": "Prikaži zbirko",
-  "settingsShowCollectionSubtitle": "Na profilu javno pokaži svoje digitalne zbirke",
+  "settingsShareLastVisitedLocationSubtitle": "Dovoli drugim, da vidijo, kateri kraj je bil tvoj zadnji obisk",
+  "settingsShowCollectionTitle": "Pokaži digitalne izdaje",
+  "settingsShowCollectionSubtitle": "Tvoje digitalne izdaje so vidne na profilu",
   "settingsAllowMessagesTitle": "Dovoli zasebna sporočila",
   "settingsAllowMessagesSubtitle": "Prejemaj neposredna sporočila od drugih",
   "presenceOnlineLabel": "Na spletu",
@@ -5395,18 +5398,19 @@
   "profileEditBioHint": "Povej nekaj o sebi...",
   "profileEditSocialLinksTitle": "Družabne povezave",
   "profileEditSocialLinksSubtitle": "Poveži svoje družabne profile",
-  "profileEditSocialHandleHint": "@uporabniskoIme",
+  "profileEditSocialHandleHint": "ime",
+  "profileEditStillSaving": "Še shranjujem. Počakaj trenutek.",
   "profileEditSocialTwitterLabel": "Twitter",
   "profileEditSocialInstagramLabel": "Instagram",
   "profileEditSocialWebsiteLabel": "Spletna stran",
-  "profileEditSocialWebsiteHint": "example.com ali https://example.com",
+  "profileEditSocialWebsiteHint": "example.com",
   "profileEditSocialUrlInvalidError": "Vnesi veljaven naslov spletne strani",
   "profileEditArtistInformationTitle": "Podatki o umetniku",
   "profileEditArtistSpecialtiesLabel": "Specialnosti",
-  "profileEditArtistSpecialtiesHint": "npr. digitalna umetnost, kiparstvo, fotografija",
+  "profileEditArtistSpecialtiesHint": "npr. kiparstvo",
   "profileEditArtistSpecialtiesHelper": "Več specialnosti loči z vejicami",
   "profileEditArtistYearsActiveLabel": "Leta delovanja",
-  "profileEditArtistYearsActiveHint": "Koliko let ustvarjaš umetnost?",
+  "profileEditArtistYearsActiveHint": "npr. 8",
   "profileEditArtistYearsActiveInvalidError": "Vnesi veljavno število",
   "profileEditInstitutionInformationTitle": "Podatki o instituciji",
   "profileEditInstitutionDetailsSubtitle": "Podrobnosti o tvoji instituciji",
@@ -5414,14 +5418,16 @@
   "profileEditInstitutionFocusAreasLabel": "Področja fokusa",
   "profileEditInstitutionEstablishedYearLabel": "Leto ustanovitve",
   "profileEditPrivacyVisibilityTitle": "Zasebnost in vidnost",
-  "profileEditPrivacyVisibilitySubtitle": "Nadziraj, kdo lahko vidi tvojo vsebino",
+  "profileEditPrivacyVisibilitySubtitle": "Določi, kdo vidi tvojo vsebino",
   "profileEditInstitutionAboutTitle": "O instituciji",
   "profileEditInstitutionAboutBody": "Uporabi bio in družabne povezave zgoraj za opis institucije. Razstave in dogodke lahko upravljaš v Institucijskem središču.",
   "profileEditVerifiedStatusTitle": "Preverjen status",
-  "profileEditVerifiedArtistTitle": "Preverjen umetnik",
-  "profileEditVerifiedInstitutionTitle": "Preverjena institucija",
+  "profileEditVerifiedArtistTitle": "Preverjen status umetnika",
+  "profileEditVerifiedInstitutionTitle": "Preverjen status institucije",
   "profileEditVerifiedArtistSubtitle": "Tvoj status umetnika potrdi DAO",
-  "profileEditVerifiedInstitutionSubtitle": "Tvoj status institucije potrdi DAO",
+  "profileEditVerifiedInstitutionSubtitle": "Status tvoje institucije potrdi DAO",
+  "profileEditVerifiedArtistReview": "Tvoj status umetnika potrdimo po pregledu.",
+  "profileEditVerifiedInstitutionReview": "Status tvoje institucije potrdimo po pregledu.",
   "profileEditProfileUpdatedToast": "Profil uspešno posodobljen!",
   "profileEditPrivacySaveFailedToast": "Profil je shranjen, nastavitev zasebnosti pa ne. Poskusi znova v Nastavitvah.",
   "profileEditErrorToast": "Nekaj je šlo narobe. Poskusi znova.",
@@ -8987,6 +8993,107 @@
   "settingsPageTerra": "Terakota",
   "settingsPageSlate": "Skrilasto siva",
   "settingsPageIndigo": "Indigo",
+  "userProfileLoadFailedBody": "Preveri povezavo in poskusi znova.",
+  "creatorLeaveTitle": "Zapreš brez shranjevanja?",
+  "creatorLeaveBody": "Vneseno besedilo se bo izgubilo.",
+  "creatorKeepEditing": "Nadaljuj z urejanjem",
+  "creatorLeave": "Zapusti",
+  "creatorStillSaving": "Še objavljam. Počakaj trenutek.",
+  "walkAroundAction": "Sprehodi se okoli",
+  "walkProgress": "{loaded} od {total} MB",
+  "@walkProgress": {
+    "placeholders": {
+      "loaded": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "walkProgressUnknown": "{loaded} MB",
+  "@walkProgressUnknown": {
+    "placeholders": {
+      "loaded": {
+        "type": "String"
+      }
+    }
+  },
+  "walkStartAgain": "Začni znova",
+  "walkDragHint": "Povleci in se sprehodi",
+  "walkFinestWithSize": "Naloži najboljšo različico, {size}",
+  "@walkFinestWithSize": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "walkFinest": "Naloži najboljšo različico",
+  "walkFinestQuestionTitle": "Naložim najboljšo različico?",
+  "walkFinestQuestionBody": "Velika je približno {size}. Najbolje prek Wi-Fi.",
+  "@walkFinestQuestionBody": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "walkFinestQuestionLoad": "Naloži",
+  "walkScannedOn": "Posneto {date}",
+  "@walkScannedOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "walkFailed": "3D pogleda ni bilo mogoče odpreti.",
+  "walkFinestFailed": "Najboljše različice ni bilo mogoče naložiti.",
+  "walkStageLabel": "3D pogled: {title}",
+  "@walkStageLabel": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "walkPlaceLeft": "Levo od dela",
+  "walkPlaceFront": "Pred delom",
+  "walkPlaceRight": "Desno od dela",
+  "scanAnswerLine": "3D pogled tega dela čaka na tvoj da",
+  "scanAnswerWord": "Tvoj da",
+  "scanAnswerIntroOwn": "To je 3D pogled, ki smo ga naredili iz tvojih fotografij. Sprehodi se okoli. Če je prav, reci da.",
+  "scanAnswerIntroOther": "To je 3D pogled tega dela, ki smo ga naredili. Sprehodi se okoli. Če je prav, reci da.",
+  "scanAnswerScannedOn": "Posneto",
+  "scanAnswerBy": "Avtor posnetkov",
+  "scanAnswerFiles": "{count, plural, one{Datoteka} two{Datoteki} other{Datoteke}}",
+  "scanAnswerMeansTitle": "Kaj pomeni tvoj da",
+  "scanAnswerMeansSee": "Ljudje ga lahko vidijo in se sprehodijo okoli njega na kubusu in njegovih spletnih straneh.",
+  "scanAnswerMeansDownload": "Ljudje lahko prenesejo datoteko.",
+  "scanAnswerMeansCopies": "Kopije so v javnem datotečnem omrežju in jih od tam ni mogoče odpoklicati.",
+  "scanAnswerMeansCheck": "Preden ga kdo vidi, ga pri kubusu še enkrat pregleda človek.",
+  "scanAnswerTerms": "Pogoji",
+  "scanAnswerFinest": "Odpri še najboljšo različico, {size}",
+  "scanAnswerComputer": "Najboljšo različico odpri na računalniku.",
+  "scanAnswerTick": "Fotografije so moj posnetek.",
+  "scanAnswerYes": "Da, pokaži",
+  "scanAnswerNotYet": "Še ne",
+  "scanAnswerNoteLabel": "Kaj naj spremenimo?",
+  "scanAnswerNeedView": "Najprej odpri 3D pogled.",
+  "scanAnswerNeedFinest": "Najprej odpri najboljšo različico.",
+  "scanAnswerNeedTick": "Najprej potrdi vrstico o fotografijah.",
+  "scanAnswerThanksYes": "Hvala. Zdaj ga pregledamo, potem bo objavljen.",
+  "scanAnswerThanksNo": "Hvala. Spremenimo ga in te znova vprašamo.",
+  "scanAnswerLive": "Objavljeno je.",
+  "scanAnswerSeeWork": "Poglej delo",
+  "scanAnswerChanged": "Od takrat se je spremenil. Poglej še enkrat.",
+  "scanAnswerUnavailable": "Ta stran ni na voljo.",
+  "scanAnswerCannot": "Trenutno ga ni mogoče objaviti.",
+  "scanAnswerNotSent": "Ni bilo mogoče poslati. Poskusi znova.",
+  "scanAnswerTooMany": "Preveč poskusov. Počakaj trenutek.",
+  "scanAnswerLost": "Povezava se je prekinila.",
+  "scanAnswerSignIn": "Prijavi se, da vidiš 3D pogled svojega dela.",
   "pushOfferAcceptedTitle": "Tvoja ponudba je sprejeta",
   "@pushOfferAcceptedTitle": {"description": "Notification or AR download page."},
   "pushOfferAcceptedBody": "Tvoja ponudba za »{title}« je sprejeta",

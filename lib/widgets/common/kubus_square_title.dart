@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -39,6 +40,7 @@ class KubusSquareTitle extends StatelessWidget {
     this.beside,
     this.stair = const <KubusCubeItem>[],
     this.stopColor,
+    this.stopRaise = 0,
     this.fallbackStyle,
     this.headingFocusNode,
     @Deprecated('The size follows the measured word; a sheet sets square.')
@@ -96,6 +98,9 @@ class KubusSquareTitle extends StatelessWidget {
 
   /// Defaults to the app's member colour.
   final Color? stopColor;
+
+  /// How far the stop stands above its place, for the one moment it hops.
+  final double stopRaise;
 
   /// The style of a title too long for squares.
   final TextStyle? fallbackStyle;
@@ -188,6 +193,7 @@ class KubusSquareTitle extends StatelessWidget {
       steps: steps,
       ink: colors.ink,
       stop: stopColor ?? colors.stop,
+      stopRaise: stopRaise,
       fallbackStyle: fallbackStyle ?? KubusFamilyType.of(context).heading,
       textScaler: MediaQuery.textScalerOf(context),
       children: <Widget>[
@@ -313,6 +319,7 @@ class _TitleLayout extends MultiChildRenderObjectWidget {
     required this.steps,
     required this.ink,
     required this.stop,
+    required this.stopRaise,
     required this.fallbackStyle,
     required this.textScaler,
     required super.children,
@@ -332,6 +339,7 @@ class _TitleLayout extends MultiChildRenderObjectWidget {
   final KubusStairSteps? steps;
   final Color ink;
   final Color stop;
+  final double stopRaise;
   final TextStyle fallbackStyle;
   final TextScaler textScaler;
 
@@ -376,6 +384,9 @@ class RenderKubusSquareTitle extends RenderBox
     _config = config;
     markNeedsLayout();
   }
+
+  /// How far the stop stands above its place now.
+  double get stopRaise => _config.stopRaise;
 
   @override
   void setupParentData(RenderBox child) {
@@ -692,10 +703,36 @@ class RenderKubusSquareTitle extends RenderBox
         ..save()
         ..translate(origin.dx, origin.dy + (rising ? ramp.drop : 0))
         ..skew(0, rising ? -KubusTitleRamp.slope : KubusTitleRamp.slope);
-      _text!.paint(context.canvas, Offset.zero);
+      _paintWord(context.canvas);
       context.canvas.restore();
     }
     defaultPaint(context, offset);
+  }
+
+  /// The word, with the stop lifted on its own while it hops.
+  void _paintWord(Canvas canvas) {
+    final text = _text!;
+    final stop = _config.stopRaise <= 0
+        ? null
+        : text
+            .getBoxesForSelection(TextSelection(
+              baseOffset: _config.word.length,
+              extentOffset: _config.word.length + 1,
+            ))
+            .firstOrNull
+            ?.toRect();
+    if (stop == null) return text.paint(canvas, Offset.zero);
+    canvas
+      ..save()
+      ..clipRect(stop, clipOp: ui.ClipOp.difference);
+    text.paint(canvas, Offset.zero);
+    canvas
+      ..restore()
+      ..save()
+      ..translate(0, -_config.stopRaise)
+      ..clipRect(stop);
+    text.paint(canvas, Offset.zero);
+    canvas.restore();
   }
 
   @override

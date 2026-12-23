@@ -667,6 +667,17 @@ test('canonical public takeover waits for exact entity readiness and keeps root 
   assert.doesNotMatch(takeover, /setTimeout\([^)]*,\s*2000\)/);
 });
 
+test('the private page of a prepared 3D view survives a reload', () => {
+  const htaccess = readFileSync(resolve(repoRoot, 'web', '.htaccess'), 'utf8');
+  const rules = [...htaccess.matchAll(/^\s*RewriteRule (\S+) index\.html \[L\]/gm)]
+    .map(([, pattern]) => new RegExp(pattern))
+    .filter((pattern) => !pattern.test(''));
+  const served = (path) => rules.some((pattern) => pattern.test(path));
+  assert.ok(served('prepared-scan/contract-scan'), '/prepared-scan/<id> boots the app');
+  assert.ok(!served('prepared-scan'), 'without an id it is not a page');
+  assert.ok(!served('prepared-scan/a/b'), 'nothing deeper is a page');
+});
+
 test('web routing reserves public HTML, interactive app and real 404 surfaces', () => {
   const htaccess = readFileSync(resolve(repoRoot, 'web', '.htaccess'), 'utf8');
   const gateway = readFileSync(resolve(repoRoot, 'web', 'seo-proxy.php'), 'utf8');

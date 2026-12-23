@@ -22,6 +22,19 @@ class KubusDateFormat {
     return '${formatter.format(start)} \u2192 ${formatter.format(end)}';
   }
 
+  /// A day in full: "17 August 2026", "17. avgusta 2026". Slovene names the
+  /// month of a date in the genitive, which the platform formatter does not.
+  static String long(DateTime date, {required String locale}) {
+    if (locale.startsWith('sl')) {
+      const months = <String>[
+        'januarja', 'februarja', 'marca', 'aprila', 'maja', 'junija', //
+        'julija', 'avgusta', 'septembra', 'oktobra', 'novembra', 'decembra',
+      ];
+      return '${date.day}. ${months[date.month - 1]} ${date.year}';
+    }
+    return DateFormat('d MMMM y', locale).format(date);
+  }
+
   static String relative(
     AppLocalizations l10n,
     DateTime timestamp, {

@@ -19,6 +19,19 @@ allprojects {
     }
 }
 
+// AndroidX is published only at Google. Without this, every version range of a
+// plugin (for example androidx.test:runner:1.2+) also asks Maven Central, which
+// answers a shared CI address with 429 and stops the build.
+allprojects {
+    repositories.withType(MavenArtifactRepository).configureEach { repository ->
+        if (repository.url?.host in ['repo.maven.apache.org', 'repo1.maven.org']) {
+            repository.content {
+                excludeGroupByRegex 'androidx(\\..*)?'
+            }
+        }
+    }
+}
+
 rootProject.layout.buildDirectory.set(file('../build'))
 subprojects {
     project.layout.buildDirectory.set(rootProject.layout.buildDirectory.dir(project.name))

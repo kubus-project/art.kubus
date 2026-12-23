@@ -2,8 +2,10 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../common/kubus_check_square.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_focus_ring.dart';
 import '../common/kubus_password_visibility_toggle.dart';
 
@@ -98,6 +100,44 @@ InputDecoration kubusFieldDecoration(
 /// ink edge, no fill, no radius).
 const double kubusFlatFieldEdgeWidth = 2;
 
+/// How far InputDecorator indents the line under an outlined field: the
+/// content padding and the border's gap.
+const double _flatFieldInset = 13 + 4;
+
+/// Puts a line under the flat field on the field's own edge: the left one for
+/// words, the right one ([end]) for a count.
+Widget _onFieldEdge(BuildContext context, Widget child, {bool end = false}) {
+  final rtl = Directionality.of(context) == TextDirection.rtl;
+  final outwards = end == rtl ? -1.0 : 1.0;
+  return Transform.translate(
+    offset: Offset(outwards * _flatFieldInset, 0),
+    child: child,
+  );
+}
+
+TextStyle _flatFieldNoteStyle(BuildContext context, {bool error = false}) {
+  final roles = KubusColorRoles.of(context);
+  // Nothing under 15 px.
+  return KubusTypography.content(
+    fontSize: 15,
+    height: 1.35,
+    color: error ? roles.error : roles.foregroundMuted,
+  );
+}
+
+/// A long message wraps instead of being cut.
+Widget _flatFieldNote(BuildContext context, String text,
+        {bool error = false}) =>
+    _onFieldEdge(
+      context,
+      Text(
+        text,
+        maxLines: 4,
+        overflow: TextOverflow.ellipsis,
+        style: _flatFieldNoteStyle(context, error: error),
+      ),
+    );
+
 /// The family's flat field for a plain [TextField] on the ground (the phone
 /// Feed's group search and comment field): square, no fill, one 2 px ink edge
 /// that turns to the focus role with focus. The Feed's search bar draws the
@@ -105,6 +145,8 @@ const double kubusFlatFieldEdgeWidth = 2;
 InputDecoration kubusFlatFieldDecoration(
   BuildContext context, {
   String? hintText,
+  String? helperText,
+  String? errorText,
   Widget? prefixIcon,
   Widget? suffixIcon,
 }) {
@@ -117,6 +159,10 @@ InputDecoration kubusFlatFieldDecoration(
     filled: false,
     isDense: true,
     hintText: hintText,
+    helper: helperText == null ? null : _flatFieldNote(context, helperText),
+    error: errorText == null
+        ? null
+        : _flatFieldNote(context, errorText, error: true),
     // The hint is the field's only label: at a large text size it wraps and
     // the field grows, it is not cut. "Search community groups" takes three
     // lines at 320 px and 1.8x text.
@@ -198,19 +244,23 @@ class KubusFieldLabel extends StatelessWidget {
     required this.label,
     this.required = false,
     this.enabled = true,
+    this.flat = false,
   });
 
   final String label;
   final bool required;
   final bool enabled;
+  final bool flat;
 
   @override
   Widget build(BuildContext context) {
     final roles = KubusColorRoles.of(context);
-    final style = KubusTextStyles.detailLabel.copyWith(
-      color: enabled ? roles.foreground : roles.foregroundMuted,
-      fontWeight: FontWeight.w600,
-    );
+    final style = flat
+        ? KubusFamilyType.of(context).rowTitle
+        : KubusTextStyles.detailLabel.copyWith(
+            color: enabled ? roles.foreground : roles.foregroundMuted,
+            fontWeight: FontWeight.w600,
+          );
     final requiredWord = required
         ? (AppLocalizations.of(context)?.commonRequired ?? 'Required')
         : null;
@@ -239,12 +289,16 @@ class KubusFieldFrame extends StatelessWidget {
     required this.child,
     this.required = false,
     this.enabled = true,
+    this.flat = false,
   });
 
   final String label;
   final Widget child;
   final bool required;
   final bool enabled;
+
+  /// The family's square field on the ground; its own edge shows focus.
+  final bool flat;
 
   @override
   Widget build(BuildContext context) {
@@ -253,13 +307,19 @@ class KubusFieldFrame extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          KubusFieldLabel(label: label, required: required, enabled: enabled),
-          const SizedBox(height: KubusSpacing.xs + KubusSpacing.xxs),
-          KubusFocusRing(
-            borderRadius: BorderRadius.circular(KubusRadius.control),
-            enabled: enabled,
-            child: child,
-          ),
+          KubusFieldLabel(
+              label: label, required: required, enabled: enabled, flat: flat),
+          if (flat) ...[
+            const SizedBox(height: KubusSpace.s8),
+            child,
+          ] else ...[
+            const SizedBox(height: KubusSpacing.xs + KubusSpacing.xxs),
+            KubusFocusRing(
+              borderRadius: BorderRadius.circular(KubusRadius.control),
+              enabled: enabled,
+              child: child,
+            ),
+          ],
         ],
       ),
     );
@@ -294,8 +354,11 @@ class KubusFormTextField extends StatefulWidget {
     this.inputFormatters,
     this.fieldKey,
     this.onTap,
+    this.flat = false,
   });
 
+  /// The family's flat field: square, no fill, one 2 px ink edge.
+  final bool flat;
   final String label;
   final TextEditingController? controller;
   final KubusFieldKind kind;
@@ -384,36 +447,70 @@ class _KubusFormTextFieldState extends State<KubusFormTextField> {
       autofillHints: widget.autofillHints,
       inputFormatters: _formatters,
       maxLength: widget.maxLength,
+      buildCounter: widget.flat && widget.maxLength != null
+          ? (context,
+                  {required currentLength,
+                  required isFocused,
+                  required maxLength}) =>
+              _onFieldEdge(
+                context,
+                Text(
+                  '$currentLength/$maxLength',
+                  semanticsLabel: MaterialLocalizations.of(context)
+                      .remainingTextFieldCharacterCount(
+                          (maxLength ?? 0) - currentLength),
+                  style: _flatFieldNoteStyle(context),
+                ),
+                end: true,
+              )
+          : null,
+      errorBuilder: widget.flat
+          ? (context, message) => _flatFieldNote(context, message, error: true)
+          : null,
       minLines: widget.minLines ?? (isMultiline ? 3 : null),
       maxLines: isPassword ? 1 : (widget.maxLines ?? (isMultiline ? 8 : 1)),
       validator: widget.validator,
       onChanged: widget.onChanged,
       onFieldSubmitted: widget.onFieldSubmitted,
-      style: kubusFieldTextStyle(context, enabled: widget.enabled),
+      style: widget.flat
+          ? kubusFlatFieldTextStyle(context)
+          : kubusFieldTextStyle(context, enabled: widget.enabled),
       cursorColor: roles.focus,
-      decoration: kubusFieldDecoration(
-        context,
-        hintText: widget.hintText,
-        helperText: widget.helperText,
-        errorText: widget.errorText,
-        prefixIcon: widget.prefixIcon,
-        suffixIcon: suffixIcon,
-        enabled: widget.enabled,
-        suffix: unit == null
-            ? null
-            : Text(
-                unit,
-                style: KubusTextStyles.machineValue.copyWith(
-                  color: roles.foregroundMuted,
-                ),
-              ),
-      ),
+      decoration: widget.flat
+          ? kubusFlatFieldDecoration(
+              context,
+              hintText: widget.hintText,
+              helperText: widget.helperText,
+              errorText: widget.errorText,
+              prefixIcon: widget.prefixIcon,
+              suffixIcon: suffixIcon,
+              // The label above names the field: an example never makes it
+              // taller than what is typed in it.
+            ).copyWith(hintMaxLines: 1)
+          : kubusFieldDecoration(
+              context,
+              hintText: widget.hintText,
+              helperText: widget.helperText,
+              errorText: widget.errorText,
+              prefixIcon: widget.prefixIcon,
+              suffixIcon: suffixIcon,
+              enabled: widget.enabled,
+              suffix: unit == null
+                  ? null
+                  : Text(
+                      unit,
+                      style: KubusTextStyles.machineValue.copyWith(
+                        color: roles.foregroundMuted,
+                      ),
+                    ),
+            ),
     );
 
     return KubusFieldFrame(
       label: widget.label,
       required: widget.required,
       enabled: widget.enabled,
+      flat: widget.flat,
       child: field,
     );
   }
@@ -494,8 +591,10 @@ class _KubusChoiceRow extends StatelessWidget {
     required this.onTap,
     this.description,
     this.enabled = true,
+    this.flat = false,
   });
 
+  final bool flat;
   final String title;
   final String? description;
   final Widget control;
@@ -512,9 +611,9 @@ class _KubusChoiceRow extends StatelessWidget {
         child: InkWell(
           onTap: enabled ? onTap : null,
           focusColor: roles.focus.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(KubusRadius.control),
+          borderRadius: BorderRadius.circular(flat ? 0 : KubusRadius.control),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
+            constraints: BoxConstraints(minHeight: flat ? 69 : 48),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: KubusSpacing.sm),
               child: Row(
@@ -526,11 +625,14 @@ class _KubusChoiceRow extends StatelessWidget {
                       children: [
                         Text(
                           title,
-                          style: KubusTextStyles.detailBody.copyWith(
+                          style: (flat
+                                  ? KubusFamilyType.of(context).rowTitle
+                                  : KubusTextStyles.detailBody
+                                      .copyWith(fontWeight: FontWeight.w600))
+                              .copyWith(
                             color: enabled
                                 ? roles.foreground
                                 : roles.foregroundMuted,
-                            fontWeight: FontWeight.w600,
                           ),
                         ),
                         if (description != null &&
@@ -538,9 +640,11 @@ class _KubusChoiceRow extends StatelessWidget {
                           const SizedBox(height: KubusSpacing.xxs),
                           Text(
                             description!,
-                            style: KubusTextStyles.detailCaption.copyWith(
-                              color: roles.foregroundMuted,
-                            ),
+                            style: flat
+                                ? KubusFamilyType.of(context).small
+                                : KubusTextStyles.detailCaption.copyWith(
+                                    color: roles.foregroundMuted,
+                                  ),
                           ),
                         ],
                       ],
@@ -558,7 +662,7 @@ class _KubusChoiceRow extends StatelessWidget {
   }
 }
 
-/// Boolean setting. Exposes toggle semantics (on/off) through [Switch].
+/// Boolean setting: the family square, with on/off (toggled) semantics.
 class KubusFormSwitchRow extends StatelessWidget {
   const KubusFormSwitchRow({
     super.key,
@@ -567,8 +671,10 @@ class KubusFormSwitchRow extends StatelessWidget {
     required this.onChanged,
     this.description,
     this.switchKey,
+    this.flat = false,
   });
 
+  final bool flat;
   final String title;
   final String? description;
   final bool value;
@@ -579,27 +685,20 @@ class KubusFormSwitchRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final roles = KubusColorRoles.of(context);
     final enabled = onChanged != null;
     return _KubusChoiceRow(
       title: title,
       description: description,
       enabled: enabled,
+      flat: flat,
       onTap: enabled ? () => onChanged!(!value) : null,
-      // Adaptive: platform-native toggle on iOS/macOS, Material elsewhere.
-      control: Switch.adaptive(
+      // The settings square (the same drawing as in Settings), spoken as an
+      // on/off switch.
+      control: Semantics(
         key: switchKey,
-        value: value,
-        onChanged: onChanged,
-        activeTrackColor: roles.active,
-        activeThumbColor: roles.onActive,
-        inactiveTrackColor: roles.surfaceRaised,
-        inactiveThumbColor: roles.foregroundMuted,
-        trackOutlineColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected)
-              ? roles.active
-              : roles.ruleStrong,
-        ),
+        toggled: value,
+        enabled: enabled,
+        child: KubusCheckSquare(value: value, enabled: enabled),
       ),
     );
   }

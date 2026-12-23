@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
-import '../../utils/design_tokens.dart';
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:flutter/services.dart';
@@ -14,24 +13,23 @@ import '../../providers/profile_provider.dart';
 import '../../providers/account_verification_provider.dart';
 import '../../models/user.dart';
 import '../../models/user_profile.dart';
+import '../../services/account_cache_store.dart';
 import '../../services/event_bus.dart';
 import '../../utils/profile_edit_error_messages.dart';
 import '../../utils/profile_edit_form_utils.dart';
 import '../../utils/profile_media_ref_utils.dart';
-import '../../widgets/inline_loading.dart';
 import '../../utils/media_url_resolver.dart';
 import 'package:art_kubus/widgets/app_mode_unavailable_state.dart';
+import 'package:art_kubus/widgets/creator/flat/unsaved_guard.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/forms/kubus_form.dart';
-import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/widgets/profile/profile_edit_form_body.dart';
+import 'package:art_kubus/widgets/profile/profile_edit_page.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/profile/profile_edit_avatar_preview.dart';
-import '../../utils/kubus_color_roles.dart';
-import 'package:art_kubus/widgets/common/keyboard_inset_padding.dart';
-import '../../widgets/avatar_widget.dart';
 
-class ProfileEditScreen extends StatefulWidget {
+class ProfileEditScreen extends StatefulWidget implements KubusIslandAware {
   const ProfileEditScreen({super.key, this.isOnboarding = false});
 
   final bool isOnboarding;
@@ -82,6 +80,46 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
   bool _isArtist = false;
   bool _isInstitution = false;
 
+  /// Whose texts these are; a save after a switch would give them to another.
+  late final AccountCacheScope _account;
+
+  /// The draft as the form opened, to know whether leaving loses anything.
+  late final String _openedDraft;
+
+  /// Saved, or the account left: the page may now close without asking.
+  bool _leaving = false;
+
+  bool get _isUploading => _isUploadingAvatar || _isUploadingCover;
+
+  List<TextEditingController> get _textControllers => [
+        _usernameController,
+        _displayNameController,
+        _bioController,
+        _twitterController,
+        _instagramController,
+        _websiteController,
+        _specialtyController,
+        _yearsActiveController,
+      ];
+
+  /// What Save would send. Pictures are stored as soon as they are chosen.
+  String _draft() => [
+        for (final controller in _textControllers) controller.text,
+        _privateProfile,
+        _showActivityStatus,
+        _shareLastVisitedLocation,
+        _showCollection,
+        _allowMessages,
+      ].join('\u0000');
+
+  /// Closes without saving anything, past the question about lost text.
+  Future<void> _closeUnsaved() async {
+    setState(() => _leaving = true);
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    Navigator.of(context).maybePop();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -118,14 +156,16 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       text: artistInfo?.specialty.join(', ') ?? '',
     );
     _yearsActiveController = TextEditingController(
-      text: artistInfo?.yearsActive.toString() ?? '0',
+      text: ProfileEditFormUtils.yearsActiveText(artistInfo?.yearsActive),
     );
 
     // Privacy settings
     final prefs = profile?.preferences ?? profileProvider.preferences;
     _privateProfile = prefs.isPrivate;
     _showActivityStatus = prefs.showActivityStatus;
-    _shareLastVisitedLocation = prefs.shareLastVisitedLocation;
+    // A hidden status never shares a place.
+    _shareLastVisitedLocation =
+        prefs.showActivityStatus && prefs.shareLastVisitedLocation;
     _showCollection = prefs.showCollection;
     _allowMessages = prefs.allowMessages;
 
@@ -149,6 +189,8 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       _syncMediaFromProvider(profileProvider.currentUser);
     };
     profileProvider.addListener(_profileListener!);
+    _account = AccountCacheScope.capture();
+    _openedDraft = _draft();
   }
 
   String? _editableAvatarRef(String? value) {
@@ -262,6 +304,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
   }
 
   Future<void> _pickAvatar() async {
+    if (_isSavingProfile) return;
     final l10n = AppLocalizations.of(context)!;
     try {
       final XFile? image = await _picker.pickImage(
@@ -327,6 +370,8 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         return;
       }
 
+      if (!_account.isCurrent) return;
+
       final uploadedRef = await profileProvider.uploadAvatarBytes(
         fileBytes: bytes,
         fileName: fileName,
@@ -339,6 +384,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         throw Exception('Failed to get uploaded avatar ref');
       }
 
+      if (!_account.isCurrent) return;
       _avatarChanged = true;
 
       final saved = await profileProvider.saveProfile(
@@ -502,6 +548,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
   }
 
   Future<void> _pickCoverImage() async {
+    if (_isSavingProfile) return;
     final l10n = AppLocalizations.of(context)!;
     try {
       final XFile? image = await _picker.pickImage(
@@ -563,6 +610,8 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         return;
       }
 
+      if (!_account.isCurrent) return;
+
       final result = await profileProvider.uploadProfileCoverBytes(
         fileBytes: bytes,
         fileName: fileName,
@@ -586,6 +635,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         throw Exception('Failed to normalize uploaded cover ref');
       }
 
+      if (!_account.isCurrent) return;
       _coverChanged = true;
 
       final saved = await profileProvider.saveProfile(
@@ -670,9 +720,18 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
   }
 
   Future<void> _saveProfile() async {
+    // Both Saves come here; a second press while one runs does nothing.
+    // A picture still on its way would land after this save, or after the page
+    // closed, where a failure stays silent.
+    if (_isSavingProfile || _isUploading) return;
+    if (!_account.isCurrent) return _closeUnsaved();
     final l10n = AppLocalizations.of(context)!;
     if (!_submit.validate(_formKey)) {
-      _showFormNotice(l10n.formFixHighlightedFields);
+      setState(() => _formNotice = l10n.formFixHighlightedFields);
+      // After the error texts have taken their room.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) ProfileEditPage.showFirstError(_formKey.currentContext);
+      });
       return;
     }
 
@@ -705,6 +764,9 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         setState(() => _privateProfile = profileProvider.preferences.isPrivate);
       }
 
+      if (!mounted) return;
+      if (!_account.isCurrent) return _closeUnsaved();
+
       final success = await profileProvider.saveProfile(
         walletAddress: wallet,
         username: _usernameController.text.trim(),
@@ -725,12 +787,17 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
             .map((s) => s.trim())
             .where((s) => s.isNotEmpty)
             .toList(growable: false),
-        yearsActive: int.tryParse(_yearsActiveController.text.trim()) ?? 0,
+        yearsActive: ProfileEditFormUtils.yearsActiveForSave(
+          _yearsActiveController.text,
+          profileProvider.currentUser?.artistInfo?.yearsActive,
+        ),
       );
 
       if (!mounted) return;
+      if (!_account.isCurrent) return _closeUnsaved();
 
       if (success) {
+        setState(() => _leaving = true);
         ScaffoldMessenger.of(context).showKubusSnackBar(
           SnackBar(
             content: Text(
@@ -746,21 +813,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         try {
           final uprof = profileProvider.currentUser;
           if (uprof != null) {
-            final User updatedUser = User(
-              id: uprof.walletAddress,
-              name: uprof.displayName,
-              username: uprof.username,
-              bio: uprof.bio,
-              profileImageUrl: uprof.avatar,
-              coverImageUrl: MediaUrlResolver.resolve(uprof.coverImage),
-              followersCount: uprof.stats?.followersCount ?? 0,
-              followingCount: uprof.stats?.followingCount ?? 0,
-              postsCount: uprof.stats?.artworksCreated ?? 0,
-              isFollowing: false,
-              isVerified: false,
-              joinedDate: uprof.createdAt.toIso8601String(),
-              achievementProgress: [],
-            );
+            final User updatedUser = ProfileEditPage.updatedUser(uprof);
             try {
               EventBus().emitProfileUpdated(updatedUser);
             } catch (_) {}
@@ -819,14 +872,8 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final roles = KubusColorRoles.of(context);
     final appModeProvider = context.watch<AppModeProvider?>();
     final isIpfsFallbackMode = appModeProvider?.isIpfsFallbackMode ?? false;
-    const avatarDiameter = 96.0;
-    final avatarFrameRadius = AvatarWidget.shapeRadiusFor(
-      radius: avatarDiameter / 2,
-      cornerRadiusFactor: AvatarWidget.defaultCornerRadiusFactor,
-    );
     final hasCover = _localCoverBytes != null ||
         (_coverImageUrl != null && _coverImageUrl!.isNotEmpty);
     final hasAvatar = _localAvatarBytes != null ||
@@ -835,155 +882,78 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         ? MemoryImage(_localCoverBytes!)
         : (hasCover ? NetworkImage(_coverImageUrl!) : null);
 
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      resizeToAvoidBottomInset: false,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        surfaceTintColor: Colors.transparent,
-        scrolledUnderElevation: 0,
-        leading: IconButton(
-          tooltip: l10n.commonBack,
-          icon: Icon(Icons.arrow_back, color: roles.foreground),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: Text(
-          l10n.profileEditTitle,
-          style: KubusTextStyles.mobileAppBarTitle.copyWith(
-            color: roles.foreground,
-          ),
-        ),
-        actions: [
-          if (!isIpfsFallbackMode)
-            Padding(
-              padding: const EdgeInsets.only(right: KubusSpacing.sm),
-              child: TextButton(
-                onPressed: _isSavingProfile ? null : _saveProfile,
-                style: TextButton.styleFrom(
-                  foregroundColor: roles.foreground,
-                  minimumSize: const Size(48, 48),
-                  textStyle: KubusTextStyles.actionLabel,
-                ),
-                child: Text(l10n.commonSave),
+    final page = ProfileEditPage(
+      controller: _scrollController,
+      isUploading: _isUploading,
+      isSaving: _isSavingProfile,
+      onBack: () => Navigator.maybePop(context),
+      onSave: _saveProfile,
+      unavailable: isIpfsFallbackMode
+          ? SizedBox(
+              height: 377,
+              child: AppModeUnavailableState(
+                featureLabel: l10n.profileEditTitle,
+                title: l10n.stateUnsupportedTitle,
+                icon: Icons.person_outline,
               ),
-            ),
-        ],
-      ),
-      body: isIpfsFallbackMode
-          ? AppModeUnavailableState(
-              featureLabel: l10n.profileEditTitle,
-              title: l10n.stateUnsupportedTitle,
-              icon: Icons.person_outline,
             )
-          : KeyboardInsetPadding(
-              child: SingleChildScrollView(
-                controller: _scrollController,
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.fromLTRB(
-                  KubusSpacing.md,
-                  KubusSpacing.sm,
-                  KubusSpacing.md,
-                  KubusSpacing.xl,
-                ),
-                child: KubusFormMeasure(
-                  child: Form(
-                    key: _formKey,
-                    autovalidateMode: _submit.autovalidateMode,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        ProfileEditFormBody(
-                          formNotice: _formNotice,
-                          controllers: ProfileEditControllers(
-                            username: _usernameController,
-                            displayName: _displayNameController,
-                            bio: _bioController,
-                            twitter: _twitterController,
-                            instagram: _instagramController,
-                            website: _websiteController,
-                            specialty: _specialtyController,
-                            yearsActive: _yearsActiveController,
-                          ),
-                          isArtist: _isArtist,
-                          isInstitution: _isInstitution,
-                          privacy: ProfilePrivacyDraft(
-                            privateProfile: _privateProfile,
-                            showActivityStatus: _showActivityStatus,
-                            shareLastVisitedLocation: _shareLastVisitedLocation,
-                            showCollection: _showCollection,
-                            allowMessages: _allowMessages,
-                          ),
-                          onPrivacyChanged: _onPrivacyChanged,
-                          coverPreview: ProfileEditCoverPreview(
-                            isBusy: _isUploadingCover,
-                            image: coverImage,
-                          ),
-                          hasCover: hasCover,
-                          onPickCover: _pickCoverImage,
-                          isUploadingCover: _isUploadingCover,
-                          avatarPreview: ExcludeSemantics(
-                            child: Container(
-                              width: avatarDiameter,
-                              height: avatarDiameter,
-                              clipBehavior: Clip.antiAlias,
-                              decoration: BoxDecoration(
-                                color: roles.surfaceRaised,
-                                borderRadius: BorderRadius.circular(
-                                  avatarFrameRadius,
-                                ),
-                                border: Border.all(color: roles.rule),
-                              ),
-                              child: Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  ProfileEditAvatarPreview(
-                                    profile: _profileProvider?.currentUser,
-                                    isInstitution: _isInstitution,
-                                    isArtist: _isArtist,
-                                    diameter: avatarDiameter,
-                                    url: _avatarUrl,
-                                    localBytes: _localAvatarBytes,
-                                  ),
-                                  if (_isUploadingAvatar)
-                                    ColoredBox(
-                                      color: roles.ground.withValues(
-                                        alpha: 0.6,
-                                      ),
-                                      child: const Center(
-                                        child: SizedBox(
-                                          width: 24,
-                                          height: 24,
-                                          child: InlineLoading(
-                                            expand: true,
-                                            shape: BoxShape.circle,
-                                            tileSize: 3.0,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          hasAvatar: hasAvatar,
-                          onPickAvatar: _pickAvatar,
-                          isUploadingAvatar: _isUploadingAvatar,
-                        ),
-                        const SizedBox(height: KubusSpacing.xl),
-                        KubusButton(
-                          onPressed: _saveProfile,
-                          isLoading: _isSavingProfile,
-                          isFullWidth: true,
-                          label: l10n.profileEditSaveChanges,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
+          : null,
+      form: Form(
+        key: _formKey,
+        autovalidateMode: _submit.autovalidateMode,
+        child: ProfileEditFormBody(
+          formNotice: _formNotice,
+          controllers: ProfileEditControllers(
+            username: _usernameController,
+            displayName: _displayNameController,
+            bio: _bioController,
+            twitter: _twitterController,
+            instagram: _instagramController,
+            website: _websiteController,
+            specialty: _specialtyController,
+            yearsActive: _yearsActiveController,
+          ),
+          isArtist: _isArtist,
+          isInstitution: _isInstitution,
+          privacy: ProfilePrivacyDraft(
+            privateProfile: _privateProfile,
+            showActivityStatus: _showActivityStatus,
+            shareLastVisitedLocation: _shareLastVisitedLocation,
+            showCollection: _showCollection,
+            allowMessages: _allowMessages,
+          ),
+          onPrivacyChanged: _onPrivacyChanged,
+          coverPreview: ProfileEditCoverPreview(
+            isBusy: _isUploadingCover,
+            image: coverImage,
+          ),
+          hasCover: hasCover,
+          onPickCover: _pickCoverImage,
+          isUploadingCover: _isUploadingCover,
+          avatarBuilder: (diameter) => ProfileEditAvatarPreview(
+            profile: _profileProvider?.currentUser,
+            isInstitution: _isInstitution,
+            isArtist: _isArtist,
+            diameter: diameter,
+            url: _avatarUrl,
+            localBytes: _localAvatarBytes,
+          ),
+          hasAvatar: hasAvatar,
+          onPickAvatar: _pickAvatar,
+          isUploadingAvatar: _isUploadingAvatar,
+        ),
+      ),
+    );
+    return ListenableBuilder(
+      listenable: Listenable.merge(_textControllers),
+      builder: (context, child) => CreatorUnsavedGuard(
+        dirty: !_leaving && _draft() != _openedDraft,
+        // Not once it is leaving, or a finished save could not close the page.
+        busy: !_leaving && (_isSavingProfile || _isUploading),
+        busyMessage: AppLocalizations.of(context)!.profileEditStillSaving,
+        child: child!,
+      ),
+      child: page,
     );
   }
 

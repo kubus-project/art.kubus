@@ -977,6 +977,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonContinue => 'Continue';
 
   @override
+  String get goneTitle => 'Oops';
+
+  @override
+  String get commonOpenMap => 'Open the map';
+
+  @override
+  String get stateReadFailedTitle => 'This did not load.';
+
+  @override
   String get activationGateSaveArtworkTitle =>
       'Save this artwork to your collection';
 
@@ -1030,7 +1039,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get activationGateKeepBrowsingHint =>
-      'The public map stays open — an account only adds your own collection.';
+      'The public map stays open. An account only adds your own collection.';
 
   @override
   String get activationGateContinueWithGoogle => 'Continue with Google';
@@ -13639,7 +13648,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileEditSocialLinksSubtitle => 'Connect your social profiles';
 
   @override
-  String get profileEditSocialHandleHint => '@username';
+  String get profileEditSocialHandleHint => 'name';
+
+  @override
+  String get profileEditStillSaving => 'Still saving. Wait a moment.';
 
   @override
   String get profileEditSocialTwitterLabel => 'Twitter';
@@ -13651,8 +13663,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileEditSocialWebsiteLabel => 'Website';
 
   @override
-  String get profileEditSocialWebsiteHint =>
-      'example.com or https://example.com';
+  String get profileEditSocialWebsiteHint => 'example.com';
 
   @override
   String get profileEditSocialUrlInvalidError => 'Enter a valid website URL';
@@ -13664,8 +13675,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileEditArtistSpecialtiesLabel => 'Specialties';
 
   @override
-  String get profileEditArtistSpecialtiesHint =>
-      'e.g., Digital Art, Sculpture, Photography';
+  String get profileEditArtistSpecialtiesHint => 'e.g. sculpture';
 
   @override
   String get profileEditArtistSpecialtiesHelper =>
@@ -13675,8 +13685,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileEditArtistYearsActiveLabel => 'Years active';
 
   @override
-  String get profileEditArtistYearsActiveHint =>
-      'How many years have you been creating art?';
+  String get profileEditArtistYearsActiveHint => 'e.g. 8';
 
   @override
   String get profileEditArtistYearsActiveInvalidError =>
@@ -13705,7 +13714,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get profileEditPrivacyVisibilitySubtitle =>
-      'Control who can see your content';
+      'Choose who sees what you share';
 
   @override
   String get profileEditInstitutionAboutTitle => 'About your institution';
@@ -13725,11 +13734,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get profileEditVerifiedArtistSubtitle =>
-      'Your artist status is verified through governance review';
+      'The DAO confirms your artist status';
 
   @override
   String get profileEditVerifiedInstitutionSubtitle =>
-      'Your institution status is verified through governance review';
+      'The DAO confirms your institution status';
+
+  @override
+  String get profileEditVerifiedArtistReview =>
+      'Your artist status is confirmed after a review.';
+
+  @override
+  String get profileEditVerifiedInstitutionReview =>
+      'Your institution status is confirmed after a review.';
 
   @override
   String get profileEditProfileUpdatedToast => 'Profile updated successfully!';
@@ -21609,6 +21626,205 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsPageIndigo => 'Indigo';
+
+  @override
+  String get userProfileLoadFailedBody => 'Check the connection and try again.';
+
+  @override
+  String get creatorLeaveTitle => 'Leave without saving?';
+
+  @override
+  String get creatorLeaveBody => 'What you typed here will be lost.';
+
+  @override
+  String get creatorKeepEditing => 'Keep editing';
+
+  @override
+  String get creatorLeave => 'Leave';
+
+  @override
+  String get creatorStillSaving => 'Still publishing. Wait a moment.';
+
+  @override
+  String get walkAroundAction => 'Walk around it';
+
+  @override
+  String walkProgress(String loaded, String total) {
+    return '$loaded of $total MB';
+  }
+
+  @override
+  String walkProgressUnknown(String loaded) {
+    return '$loaded MB';
+  }
+
+  @override
+  String get walkStartAgain => 'Start again';
+
+  @override
+  String get walkDragHint => 'Drag to walk around';
+
+  @override
+  String walkFinestWithSize(String size) {
+    return 'Load the finest version, $size';
+  }
+
+  @override
+  String get walkFinest => 'Load the finest version';
+
+  @override
+  String get walkFinestQuestionTitle => 'Load the finest version?';
+
+  @override
+  String walkFinestQuestionBody(String size) {
+    return 'It is about $size. Best on Wi-Fi.';
+  }
+
+  @override
+  String get walkFinestQuestionLoad => 'Load';
+
+  @override
+  String walkScannedOn(String date) {
+    return 'Scanned on $date';
+  }
+
+  @override
+  String get walkFailed => 'The 3D view could not be opened.';
+
+  @override
+  String get walkFinestFailed => 'The finest version could not be loaded.';
+
+  @override
+  String walkStageLabel(String title) {
+    return '3D view of $title';
+  }
+
+  @override
+  String get walkPlaceLeft => 'Left of the work';
+
+  @override
+  String get walkPlaceFront => 'In front of the work';
+
+  @override
+  String get walkPlaceRight => 'Right of the work';
+
+  @override
+  String get scanAnswerLine => 'A 3D view of this work is waiting for your yes';
+
+  @override
+  String get scanAnswerWord => 'Your yes';
+
+  @override
+  String get scanAnswerIntroOwn =>
+      'This is the 3D view we made from your photographs. Walk around it. If it is right, say yes.';
+
+  @override
+  String get scanAnswerIntroOther =>
+      'This is the 3D view we made of this work. Walk around it. If it is right, say yes.';
+
+  @override
+  String get scanAnswerScannedOn => 'Scanned on';
+
+  @override
+  String get scanAnswerBy => 'By';
+
+  @override
+  String scanAnswerFiles(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Files',
+      one: 'File',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get scanAnswerMeansTitle => 'What your yes means';
+
+  @override
+  String get scanAnswerMeansSee =>
+      'People can see it and walk around it on kubus and its websites.';
+
+  @override
+  String get scanAnswerMeansDownload => 'People can download the file.';
+
+  @override
+  String get scanAnswerMeansCopies =>
+      'Copies are kept on a public file network and cannot be called back from there.';
+
+  @override
+  String get scanAnswerMeansCheck =>
+      'A person at kubus checks it once more before anyone sees it.';
+
+  @override
+  String get scanAnswerTerms => 'Terms';
+
+  @override
+  String scanAnswerFinest(String size) {
+    return 'Open the finest version too, $size';
+  }
+
+  @override
+  String get scanAnswerComputer =>
+      'Open this page on a computer to see the finest version.';
+
+  @override
+  String get scanAnswerTick => 'I took these photographs myself.';
+
+  @override
+  String get scanAnswerYes => 'Yes, show it';
+
+  @override
+  String get scanAnswerNotYet => 'Not yet';
+
+  @override
+  String get scanAnswerNoteLabel => 'What should change?';
+
+  @override
+  String get scanAnswerNeedView => 'Open the 3D view first.';
+
+  @override
+  String get scanAnswerNeedFinest => 'Open the finest version first.';
+
+  @override
+  String get scanAnswerNeedTick => 'Tick the line about the photographs first.';
+
+  @override
+  String get scanAnswerThanksYes =>
+      'Thank you. We check it now, then it goes live.';
+
+  @override
+  String get scanAnswerThanksNo =>
+      'Thank you. We will change it and ask again.';
+
+  @override
+  String get scanAnswerLive => 'It is live.';
+
+  @override
+  String get scanAnswerSeeWork => 'See the work';
+
+  @override
+  String get scanAnswerChanged =>
+      'It has changed since you opened it. Look again.';
+
+  @override
+  String get scanAnswerUnavailable => 'This page is not available.';
+
+  @override
+  String get scanAnswerCannot => 'It cannot be published at the moment.';
+
+  @override
+  String get scanAnswerNotSent => 'We could not send it. Try again.';
+
+  @override
+  String get scanAnswerTooMany => 'Too many tries. Wait a moment.';
+
+  @override
+  String get scanAnswerLost => 'The connection was lost.';
+
+  @override
+  String get scanAnswerSignIn => 'Sign in to see the 3D view of your work.';
 
   @override
   String get pushOfferAcceptedTitle => 'Your offer was accepted';

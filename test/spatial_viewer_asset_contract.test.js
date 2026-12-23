@@ -109,6 +109,7 @@ test('the viewer echoes the attempt id and speaks the activation protocol', () =
   assert.ok(widget.includes("'a': '${_session.attempt}'"), 'the host puts the attempt in the iframe URL');
   assert.ok(widget.includes("'${data['attempt']}' != '${_session.attempt}'"), 'the host drops other attempts');
   assert.ok(widget.includes("pointerEvents = inert ? 'none' : 'auto'"), 'the iframe is inert until activated');
+  assert.ok(widget.includes("style.display = 'block'"), 'an inline iframe would show the dark platform-view host under it');
 });
 
 test('the viewer page allows Spark WASM and stays closed otherwise', () => {
@@ -201,4 +202,27 @@ test('the MIT notices ship inside the bundle and as an app asset, not only in th
   assert.match(read('pubspec.yaml'), /- assets\/spatial_viewer\/THIRD_PARTY_LICENSES\.txt/);
   assert.match(read('lib', 'main.dart'), /registerSpatialViewerLicenses\(\)/);
   assert.match(read('lib', 'services', 'third_party_licenses.dart'), /LicenseRegistry\.addLicense/);
+});
+
+test('the page asks for the bundle under its content version, so an old one is never used', () => {
+  const { createHash } = require('node:crypto');
+  const version = createHash('sha256')
+    .update(fs.readFileSync(path.join(root, 'assets', 'spatial_viewer', 'viewer.bundle.js')))
+    .digest('hex')
+    .slice(0, 16);
+  assert.ok(read('assets', 'spatial_viewer', 'index.html').includes(`<script src="viewer.bundle.js?v=${version}"></script>`));
+  // The page itself is never served from a cache without asking.
+  assert.match(read('web', '.htaccess'), /\(\^index\\\.html\$\|/);
+});
+
+test('CI runs both walk test files', () => {
+  const workflow = read('.github', 'workflows', 'pr-validation.yml');
+  for (const file of ['spatial_viewer_walk_logic', 'spatial_viewer_walk_view']) {
+    assert.ok(workflow.includes(`test/${file}.test.js`), file);
+  }
+});
+
+test('a finer file that is given up is never swapped in', () => {
+  const source = read('assets', 'spatial_viewer', 'src', 'viewer.js');
+  assert.match(source, /command\.type === "cancel"/);
 });

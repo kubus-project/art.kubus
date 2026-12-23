@@ -19,6 +19,7 @@ import '../../widgets/collaboration_panel.dart';
 import 'exhibition_workspace_heading.dart';
 import 'exhibition_workspace_role.dart';
 import '../../utils/media_url_resolver.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../../widgets/common/kubus_cached_image.dart';
 import '../../providers/exhibitions_provider.dart';
 import '../../utils/design_tokens.dart';
@@ -634,6 +635,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
                       ? null
                       : () => setState(() => _published = visible),
                   style: TextButton.styleFrom(
+                      textStyle: KubusFamilyType.of(context).smallStrong,
                       shape: const RoundedRectangleBorder(),
                       disabledForegroundColor:
                           visible == (_published && !widget.forceDraftOnly)

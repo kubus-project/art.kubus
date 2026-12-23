@@ -28,6 +28,7 @@ import '../screens/web3/marketplace/marketplace.dart';
 import '../services/map_data_controller.dart';
 import '../services/share/share_deep_link_parser.dart';
 import '../services/share/share_types.dart';
+import '../screens/spatial/prepared_scan_screen.dart';
 import 'artwork_navigation.dart';
 import 'share_deep_link_navigation.dart';
 import 'user_profile_navigation.dart';
@@ -72,6 +73,16 @@ class ActivityNavigation {
       }
     }
     if (!context.mounted) return false;
+    // The page draws its own head, so no shell strip is put over it.
+    if (kind == AppDestination.preparedScan && id != null) {
+      final page = screenFor(context, destination)!;
+      if (shell != null) {
+        shell.pushScreen(page);
+      } else {
+        await navigator.push(MaterialPageRoute(builder: (_) => page));
+      }
+      return true;
+    }
     final desktopRoute = switch (kind) {
       AppDestination.node => '/kubus-node',
       AppDestination.wallet => '/wallet',
@@ -148,6 +159,8 @@ class ActivityNavigation {
       AppDestination.collection =>
         const SavedItemsScreen(),
       AppDestination.achievement => const AchievementsPage(),
+      AppDestination.preparedScan when id != null =>
+        PreparedScanScreen(artworkId: id),
       AppDestination.marker => const ShellEntryScreen.map(),
       AppDestination.post when id != null => PostDetailScreen(postId: id),
       AppDestination.post ||
@@ -162,6 +175,7 @@ class ActivityNavigation {
       AppDestination.artwork ||
       AppDestination.mintedArtwork ||
       AppDestination.institution ||
+      AppDestination.preparedScan ||
       AppDestination.event =>
         const ShellEntryScreen(mobileTabIndex: 3, desktopInitialIndex: 0),
     };

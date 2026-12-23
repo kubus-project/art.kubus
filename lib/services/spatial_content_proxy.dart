@@ -8,7 +8,15 @@ import 'kubus_node_service.dart';
 /// bundled spatial WebView. The local node credential is never placed in a URL
 /// or exposed to the renderer.
 class SpatialContentProxy {
-  SpatialContentProxy._(this._server, this._candidates, this._pathToken);
+  SpatialContentProxy._(
+    this._server,
+    this._candidates,
+    this._pathToken,
+    this._onProgress,
+  );
+
+  /// Bytes handed to the renderer so far, of [total] (-1 when undeclared).
+  final void Function(int loaded, int total)? _onProgress;
 
   final HttpServer _server;
   final List<KubusContentCandidate> _candidates;
@@ -20,8 +28,9 @@ class SpatialContentProxy {
       );
 
   static Future<SpatialContentProxy> start(
-    List<KubusContentCandidate> candidates,
-  ) async {
+    List<KubusContentCandidate> candidates, {
+    void Function(int loaded, int total)? onProgress,
+  }) async {
     if (candidates.isEmpty) {
       throw ArgumentError.value(candidates, 'candidates', 'must not be empty');
     }
@@ -29,7 +38,7 @@ class SpatialContentProxy {
     final token = List<int>.generate(24, (_) => Random.secure().nextInt(256))
         .map((value) => value.toRadixString(16).padLeft(2, '0'))
         .join();
-    final proxy = SpatialContentProxy._(server, candidates, token);
+    final proxy = SpatialContentProxy._(server, candidates, token, onProgress);
     proxy._subscription = server.listen(proxy._handle);
     return proxy;
   }
@@ -76,7 +85,7 @@ class SpatialContentProxy {
         if (length >= 0) {
           request.response.contentLength = length;
         }
-        await response.pipe(request.response);
+        await _counted(response, length).pipe(request.response);
         return;
       } catch (_) {
         continue;
@@ -114,8 +123,19 @@ class SpatialContentProxy {
     request.response.headers.contentType = ContentType.binary;
     request.response.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
     request.response.contentLength = end - start + 1;
-    await file.openRead(start, end + 1).pipe(request.response);
+    await _counted(file.openRead(start, end + 1), end - start + 1)
+        .pipe(request.response);
     return true;
+  }
+
+  Stream<List<int>> _counted(Stream<List<int>> bytes, int total) {
+    final report = _onProgress;
+    if (report == null) return bytes;
+    var loaded = 0;
+    return bytes.map((chunk) {
+      report(loaded += chunk.length, total);
+      return chunk;
+    });
   }
 
   Future<void> close() async {

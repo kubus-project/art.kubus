@@ -4,9 +4,12 @@ import 'package:flutter/material.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_failure.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../common/kubus_square_button.dart';
 
 export '../../utils/kubus_failure.dart'
     show KubusFailureKind, classifyKubusFailure;
+import '../isometric_pulse.dart';
 import '../inline_loading.dart';
 import '../kubus_button.dart';
 
@@ -94,7 +97,22 @@ class KubusStateView extends StatelessWidget {
     this.title,
     this.description,
     this.compact = false,
-  });
+  }) : reading = false;
+
+  /// The family's state in a page's reading column (see
+  /// [KubusReadingColumn]): a sentence in 21 px bold that says what happened,
+  /// one line that says what to do, then one square action. No icon, no box.
+  const KubusStateView.reading({
+    super.key,
+    required this.kind,
+    required String this.title,
+    required String this.description,
+    this.onRetry,
+    this.onBack,
+  })  : compact = false,
+        reading = true,
+        onSignIn = null,
+        onReconnect = null;
 
   /// Convenience constructor that classifies a caught error.
   factory KubusStateView.fromError(
@@ -129,11 +147,13 @@ class KubusStateView extends StatelessWidget {
 
   /// Section variant: left-aligned, no large icon, fits inside a list.
   final bool compact;
+  final bool reading;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final roles = KubusColorRoles.of(context);
+    if (reading) return _buildReading(context, l10n);
     final copy = KubusFailureCopy.of(l10n, kind);
     final resolvedTitle = title ?? copy.title;
     final resolvedDescription = description ?? copy.description;
@@ -248,20 +268,129 @@ class KubusStateView extends StatelessWidget {
       child: compact ? body : Center(child: SingleChildScrollView(child: body)),
     );
   }
+
+  Widget _buildReading(BuildContext context, AppLocalizations l10n) {
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
+    final action = onRetry ?? onBack;
+    return KubusReadingColumn(
+      child: Semantics(
+        container: true,
+        explicitChildNodes: true,
+        liveRegion: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                title!,
+                style: KubusTypography.content(
+                  fontSize: 21,
+                  height: 26 / 21,
+                  fontWeight: FontWeight.w800,
+                  color: colors.ink,
+                ),
+              ),
+            ),
+            const SizedBox(height: KubusSpace.s13),
+            Text(description!, style: type.body),
+            if (action != null) ...[
+              const SizedBox(height: KubusSpace.s21),
+              KubusSquareButton(
+                label: onRetry != null ? l10n.commonRetry : l10n.commonBack,
+                onPressed: action,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Where a page's reading text stands when there is nothing else on the page:
+/// left aligned on the 21 px phone gutter, from the content column on wider
+/// screens, at most 640 wide. Loading, failed and not found share it, so
+/// nothing jumps between them.
+class KubusReadingColumn extends StatelessWidget {
+  const KubusReadingColumn({super.key, required this.child});
+
+  final Widget child;
+
+  static const double maxWidth = 640;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, constraints) {
+          final window = MediaQuery.sizeOf(context).width;
+          final width =
+              constraints.hasBoundedWidth ? constraints.maxWidth : window;
+          final pane = KubusGrid.forWidth(width);
+          var left = pane.gutter;
+          if (!pane.isPhone) {
+            // The column is measured on the window: a shell's island beside
+            // the pane is already part of the distance.
+            final column =
+                KubusGrid.forWidth(window).readingX - (window - width);
+            if (column > left) left = column;
+          }
+          return SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+              left,
+              KubusSpace.s34,
+              pane.gutter,
+              KubusSpace.s34,
+            ),
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: maxWidth),
+                child: child,
+              ),
+            ),
+          );
+        },
+      );
 }
 
 /// Page initial load: a compact indicator in a stable slot (no splash art,
 /// no full-bleed spinner) with a spoken "Loading" label.
 class KubusPageLoading extends StatelessWidget {
-  const KubusPageLoading({super.key, this.label});
+  const KubusPageLoading({super.key, this.label}) : reading = false;
+
+  /// The mark at the head of the [KubusReadingColumn], at full strength, so
+  /// it is readable on dark and the content arrives where it stood.
+  const KubusPageLoading.reading({super.key, this.label}) : reading = true;
 
   final String? label;
+  final bool reading;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final roles = KubusColorRoles.of(context);
     final text = label ?? l10n.commonLoading;
+    if (reading) {
+      return Semantics(
+        liveRegion: true,
+        label: text,
+        child: ExcludeSemantics(
+          child: KubusReadingColumn(
+            child: SizedBox(
+              width: 34,
+              height: 34,
+              child: IsometricPulse(
+                tileSize: 6,
+                fullStrength: true,
+                color: KubusFamilyColors.of(context).active,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return Semantics(
       liveRegion: true,
       label: text,

@@ -223,6 +223,12 @@
                        "group":  "finite",
                        "classification":  "interactive",
                        "testUrl":  "/messages?conversationId=contract-conversation"
+                   },
+                   {
+                       "path":  "/prepared-scan/*",
+                       "group":  "record",
+                       "classification":  "interactive",
+                       "testUrl":  "/prepared-scan/contract-scan"
                    }
                ]
 }
