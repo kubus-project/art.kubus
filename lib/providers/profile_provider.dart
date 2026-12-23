@@ -608,6 +608,14 @@ class ProfileProvider extends foundation.ChangeNotifier {
     return privacy != 'public';
   }
 
+  /// Which account private reads belong to; null when nobody is signed in.
+  /// It changes whenever the person at the screen does.
+  String? get accountKey {
+    if (!isSignedIn) return null;
+    final session = BackendApiService().authAccountKey;
+    return session.isNotEmpty ? session : _currentUser?.walletAddress ?? '';
+  }
+
   String? get error => _error;
 
   /// The account's preferences. Without a live session the survived local

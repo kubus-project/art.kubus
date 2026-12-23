@@ -51,8 +51,11 @@ extension _SettingsLayout on _SettingsScreenState {
                   padding: EdgeInsets.symmetric(horizontal: solid ? 21 : 0),
                   shape: const RoundedRectangleBorder(),
                   backgroundColor: solid ? colors.ink : null,
-                  foregroundColor: solid ? colors.ground : colors.ink,
-                  textStyle: type.smallStrong),
+                  foregroundColor: solid ? colors.ground : colors.active,
+                  textStyle: type.smallStrong.copyWith(
+                      decoration: solid || action == null
+                          ? TextDecoration.none
+                          : TextDecoration.underline)),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 if (icon != null) ...[
                   KubusIcon(icon, size: 16),
@@ -62,7 +65,10 @@ extension _SettingsLayout on _SettingsScreenState {
                     child: KubusFamilyBrandText(title,
                         style: solid
                             ? type.smallStrong.copyWith(color: colors.ground)
-                            : _bold))
+                            : _bold.copyWith(
+                                color: action == null
+                                    ? colors.secondary
+                                    : colors.active)))
               ])));
   Widget _target(Widget child, VoidCallback? onTap,
           {Key? key, bool? selected, String? label}) =>

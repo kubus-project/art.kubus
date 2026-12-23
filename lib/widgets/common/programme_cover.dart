@@ -256,6 +256,16 @@ class _ProgrammeCoverPhotoGateState extends State<ProgrammeCoverPhotoGate> {
   }
 }
 
+/// Puts something around the picture that can take its place. [words] is the
+/// room beside lines under it, [rail] the upright rail over its left edge, and
+/// [beside] the empty room right of a picture narrower than the page.
+typedef ProgrammePictureFrame = Widget Function(
+  Widget picture, {
+  required EdgeInsets words,
+  required double rail,
+  required double beside,
+});
+
 /// One picture opening for artwork, events, and exhibitions.
 class ProgrammeCoverOpening extends StatelessWidget {
   const ProgrammeCoverOpening({
@@ -264,12 +274,13 @@ class ProgrammeCoverOpening extends StatelessWidget {
     required this.drawing,
     this.pictureKey,
     this.photographBuilder,
+    this.pictureFrame,
+    this.note,
     this.photoIdentity,
     this.knownAspectRatio,
     this.drawingAspectRatio = 4 / 3,
     this.drawingBleedsOnPhone = false,
     this.drawingCaption,
-    this.captionAtDrawing = false,
     this.credit,
     this.availableHeight,
   });
@@ -280,14 +291,16 @@ class ProgrammeCoverOpening extends StatelessWidget {
   /// Marks the picture itself, without the space around it.
   final Key? pictureKey;
   final Widget Function(ValueChanged<Size> onImageSize)? photographBuilder;
+  final ProgrammePictureFrame? pictureFrame;
+
+  /// A line between the caption and the credit; it brings its own room, so an
+  /// empty one leaves none.
+  final Widget? note;
   final Object? photoIdentity;
   final double? knownAspectRatio;
   final double drawingAspectRatio;
   final bool drawingBleedsOnPhone;
   final Widget? drawingCaption;
-
-  /// Sets the caption on the drawing's own left edge on a desktop too.
-  final bool captionAtDrawing;
   final Widget? credit;
   final double? availableHeight;
 
@@ -295,15 +308,19 @@ class ProgrammeCoverOpening extends StatelessWidget {
   Widget build(BuildContext context) {
     final pictureBuilder = photographBuilder;
     final opening = pictureBuilder != null
-        ? KeyedSubtree(
-            key: pictureKey,
-            child: ProgrammePhotoFrame(
-              key: ValueKey<Object?>(photoIdentity),
-              grid: grid,
-              knownAspectRatio: knownAspectRatio,
-              availableHeight: availableHeight,
-              childBuilder: pictureBuilder,
+        ? _framed(
+            KeyedSubtree(
+              key: pictureKey,
+              child: ProgrammePhotoFrame(
+                key: ValueKey<Object?>(photoIdentity),
+                grid: grid,
+                knownAspectRatio: knownAspectRatio,
+                availableHeight: availableHeight,
+                childBuilder: pictureBuilder,
+              ),
             ),
+            words: _wordsEdge(context),
+            rail: ProgrammeCoverGeometry.railInsetOf(context),
           )
         : _drawingOpening(context);
     return Column(
@@ -316,6 +333,8 @@ class ProgrammeCoverOpening extends StatelessWidget {
           const SizedBox(height: 8),
           _contentEdge(context, drawingCaption!, underDrawing: true),
         ],
+        if (note != null)
+          _contentEdge(context, note!, underDrawing: pictureBuilder == null),
         if (credit != null) ...[
           const SizedBox(height: 13),
           _contentEdge(context, credit!),
@@ -330,45 +349,64 @@ class ProgrammeCoverOpening extends StatelessWidget {
     final width = bleed
         ? grid.width
         : ProgrammeCoverGeometry.drawingWidth(grid, railInset: rail);
+    final left =
+        bleed ? 0.0 : ProgrammeCoverGeometry.drawingLeft(grid, railInset: rail);
     return Padding(
       padding: EdgeInsets.only(
-        left: bleed
-            ? 0
-            : ProgrammeCoverGeometry.drawingLeft(grid, railInset: rail),
+        left: left,
         top: ProgrammeCoverGeometry.drawingTop(grid, railInset: rail),
       ),
-      child: Align(
-        alignment: bleed || grid.isPhone
-            ? Alignment.topCenter
-            : AlignmentDirectional.topStart,
-        heightFactor: 1,
-        child: SizedBox(
-          key: pictureKey,
-          width: width,
-          child: AspectRatio(aspectRatio: drawingAspectRatio, child: drawing),
+      // A drawing beside the head has only its own column, not the page.
+      child: LayoutBuilder(
+        builder: (context, room) => _framed(
+          Align(
+            alignment: bleed || grid.isPhone
+                ? Alignment.topCenter
+                : AlignmentDirectional.topStart,
+            heightFactor: 1,
+            child: SizedBox(
+              key: pictureKey,
+              width: width,
+              child:
+                  AspectRatio(aspectRatio: drawingAspectRatio, child: drawing),
+            ),
+          ),
+          words: grid.isPhone ? _wordsEdge(context) : EdgeInsets.zero,
+          beside: math.max(0, room.maxWidth - width) / (grid.isPhone ? 2 : 1),
         ),
       ),
     );
   }
 
+  Widget _framed(Widget picture,
+      {required EdgeInsets words, double rail = 0, double beside = 0}) {
+    final frame = pictureFrame;
+    return frame == null
+        ? picture
+        : frame(picture, words: words, rail: rail, beside: beside);
+  }
+
   /// Words under the picture: clear of the rail beside a desktop picture, on
   /// the reading edge under a full-width one, under the drawing they name.
   Widget _contentEdge(BuildContext context, Widget child,
-      {bool underDrawing = false}) {
+          {bool underDrawing = false}) =>
+      Padding(
+        padding: _wordsEdge(context, underDrawing: underDrawing),
+        child: child,
+      );
+
+  EdgeInsets _wordsEdge(BuildContext context, {bool underDrawing = false}) {
     final rail = ProgrammeCoverGeometry.railInsetOf(context);
     final inset = grid.isPhone
         ? grid.gutter
-        : grid.isDesktop && !(underDrawing && captionAtDrawing)
+        : grid.isDesktop && !underDrawing
             ? math.max(grid.gutter, rail)
             : underDrawing
                 ? ProgrammeCoverGeometry.drawingLeft(grid, railInset: rail)
                 : grid.readingX;
-    return Padding(
-      padding: EdgeInsetsDirectional.only(
-        start: inset,
-        end: underDrawing && !grid.isPhone && !grid.isDesktop ? 0 : grid.gutter,
-      ),
-      child: child,
-    );
+    return EdgeInsetsDirectional.only(
+      start: inset,
+      end: underDrawing && !grid.isPhone && !grid.isDesktop ? 0 : grid.gutter,
+    ).resolve(Directionality.of(context));
   }
 }

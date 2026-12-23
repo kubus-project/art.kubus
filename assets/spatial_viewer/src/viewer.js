@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { SparkRenderer, SplatMesh } from "@sparkjsdev/spark";
 import { acceptedMatrix, acceptedPosition, acceptedScale } from "./manifest_transform.mjs";
+import { createWalkView } from "./walk_view.js";
 
 const canvas = document.querySelector("canvas");
 const status = document.querySelector("#status");
@@ -32,13 +33,21 @@ function post(message) {
 let renderer;
 let scene;
 let camera;
+let spark;
+// "Walk around it" (walk_view.js) is off until a load command asks for it; every
+// other use of this page keeps the free orbit.
+let walkView;
+let renders = 0;
+let disposed = false;
 try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(55, 1, 0.01, 1000);
   camera.position.set(0, 0, 3);
-  scene.add(new SparkRenderer({ renderer }));
+  // Spark sorts in a worker; in walk mode a finished sort is a reason to draw.
+  spark = new SparkRenderer({ renderer, onDirty: () => walkView?.active && walkView.redraw() });
+  scene.add(spark);
 } catch (error) {
   renderer = undefined;
   status.textContent = "This device cannot show the spatial archive (WebGL is unavailable).";
@@ -60,6 +69,9 @@ function resize() {
   if (!renderer) return;
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
+  const size = renderer.getSize(new THREE.Vector2());
+  // Setting the size clears the drawing, so it happens only when it changed.
+  if (size.x === width && size.y === height) return;
   renderer.setSize(width, height, false);
   camera.aspect = width / Math.max(height, 1);
   camera.updateProjectionMatrix();
@@ -69,7 +81,7 @@ function resize() {
 // or loading, the canvas is actually on screen, and the tab is visible. A
 // failed viewer, a scrolled-away page and a background tab render nothing.
 function shouldRun() {
-  return Boolean(renderer) && (Boolean(mesh) || loading) && inView && document.visibilityState !== "hidden";
+  return Boolean(renderer) && !disposed && (Boolean(mesh) || loading) && inView && document.visibilityState !== "hidden";
 }
 
 function wake() {
@@ -79,6 +91,16 @@ function wake() {
 function frame() {
   rafId = 0;
   if (!shouldRun()) return;
+  // Walking draws only when something changed; at rest no frame is armed.
+  if (walkView?.active) {
+    resize();
+    if (walkView.frame(performance.now())) {
+      renders += 1;
+      renderer.render(scene, camera);
+    }
+    if (walkView.moving()) wake();
+    return;
+  }
   resize();
   camera.position.set(
     Math.sin(yaw) * Math.cos(pitch) * distance,
@@ -86,6 +108,7 @@ function frame() {
     Math.cos(yaw) * Math.cos(pitch) * distance,
   );
   camera.lookAt(0, 0, 0);
+  renders += 1;
   renderer.render(scene, camera);
   wake();
 }
@@ -100,24 +123,37 @@ if (typeof IntersectionObserver === "function") {
 }
 
 canvas.addEventListener("pointerdown", (event) => {
+  if (walkView?.active) {
+    canvas.focus({ preventScroll: true });
+    canvas.setPointerCapture(event.pointerId);
+    walkView.pointerDown(event);
+    return;
+  }
   dragging = true;
   lastX = event.clientX;
   lastY = event.clientY;
   canvas.setPointerCapture(event.pointerId);
 });
 canvas.addEventListener("pointermove", (event) => {
+  if (walkView?.active) return walkView.pointerMove(event);
   if (!dragging) return;
   yaw -= (event.clientX - lastX) * 0.006;
   pitch = Math.max(-1.35, Math.min(1.35, pitch + (event.clientY - lastY) * 0.006));
   lastX = event.clientX;
   lastY = event.clientY;
 });
-canvas.addEventListener("pointerup", () => { dragging = false; });
-canvas.addEventListener("pointercancel", () => { dragging = false; });
+for (const name of ["pointerup", "pointercancel"]) {
+  canvas.addEventListener(name, (event) => {
+    if (walkView?.active) return walkView.pointerUp(event);
+    dragging = false;
+  });
+}
 canvas.tabIndex = 0;
 canvas.addEventListener("keydown", (event) => {
   const step = 0.12;
-  if (event.key === "ArrowLeft") yaw += step;
+  if (walkView?.active && event.key !== "Escape") {
+    if (!walkView.key(event.key)) return;
+  } else if (event.key === "ArrowLeft") yaw += step;
   else if (event.key === "ArrowRight") yaw -= step;
   else if (event.key === "ArrowUp") pitch = Math.min(1.35, pitch + step);
   else if (event.key === "ArrowDown") pitch = Math.max(-1.35, pitch - step);
@@ -138,10 +174,12 @@ canvas.addEventListener("keydown", (event) => {
 canvas.addEventListener("wheel", (event) => {
   if (!event.ctrlKey && document.activeElement !== canvas) return;
   event.preventDefault();
+  if (walkView?.active) return walkView.wheel(event.deltaY);
   distance = Math.max(0.4, Math.min(15, distance * Math.exp(event.deltaY * 0.001)));
 }, { passive: false });
 
 window.resetSpatialView = () => {
+  walkView?.reset();
   yaw = 0;
   pitch = 0;
   distance = 3;
@@ -207,10 +245,20 @@ function applyManifestTransform(target, transform) {
   return applied;
 }
 
-async function loadOne(url, transform, fileType) {
-  if (mesh) {
-    scene.remove(mesh);
-    mesh.dispose?.();
+function drop(target) {
+  if (!target) return;
+  scene.remove(target);
+  target.dispose?.();
+}
+
+// Each load has a number; a cancelled or replaced one is dropped when it
+// arrives, so a finer file that was given up never swaps in.
+let generation = 0;
+
+async function loadOne(url, transform, fileType, keep, mine) {
+  // A finer file replaces the one on screen only once it has loaded.
+  if (mesh && !keep) {
+    drop(mesh);
     mesh = undefined;
   }
   loading = true;
@@ -219,45 +267,120 @@ async function loadOne(url, transform, fileType) {
   if (typeof fileType === "string" && FILE_TYPES.has(fileType)) options.fileType = fileType;
   const next = new SplatMesh(options);
   applyManifestTransform(next, transform);
+  next.visible = !keep;
   scene.add(next);
   try {
     await next.initialized;
   } catch (error) {
-    scene.remove(next);
-    next.dispose?.();
+    drop(next);
     throw error;
   }
+  if (disposed || mine !== generation) return drop(next);
+  if (keep) drop(mesh);
+  next.visible = true;
   mesh = next;
 }
 
+// Waits until the splats have been sorted and drawn once, so the piece is whole
+// when the host shows it.
+async function settled() {
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 30));
+  for (let i = 0; i < 100 && !disposed; i += 1) {
+    walkView.redraw();
+    await pause();
+    if (i > 2 && !spark.sorting && !spark.sortDirty) return;
+  }
+}
+
 // Tries each route in order; the first that yields a splat wins.
-async function loadFirst(urls, transform, fileType) {
+async function loadFirst(urls, transform, fileType, walk) {
   if (!renderer) return;
-  status.textContent = "Loading spatial archive…";
-  status.hidden = false;
+  const mine = ++generation;
+  const keep = Boolean(walk?.keepView && walkView?.active && mesh);
+  if (walk) {
+    walkView ??= createWalkView({ THREE, canvas, camera, post, wake });
+    walkView.configure(walk);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, walk.maxPixelRatio === 1.25 ? 1.25 : 1.5));
+    renderer.setSize(1, 1, false); // the next resize applies the new ratio
+    status.hidden = true;
+  } else {
+    status.textContent = "Loading spatial archive…";
+    status.hidden = false;
+  }
   let lastError;
   for (const url of urls) {
     try {
-      await loadOne(url, transform, fileType);
+      await loadOne(url, transform, fileType, keep, mine);
+      if (mine !== generation) return;
       loading = false;
       status.hidden = true;
+      if (walk) {
+        if (disposed) return;
+        walkView.open(mesh, { keepView: keep });
+        await settled();
+        if (mine !== generation) return;
+      }
       wake();
       post("ready");
+      if (walk && !keep) walkView.arrive();
       return;
     } catch (error) {
+      if (mine !== generation) return;
       lastError = error;
     }
   }
   loading = false;
-  status.textContent = "This spatial archive could not be loaded.";
+  if (!walk) status.textContent = "This spatial archive could not be loaded.";
+  status.hidden = Boolean(walk);
   post(`error:${String(lastError)}`);
 }
+
+// Frees the piece, the sort workers and the WebGL context. The page is emptied
+// by its host afterwards.
+function dispose() {
+  if (disposed || !renderer) return;
+  disposed = true;
+  if (rafId !== 0) cancelAnimationFrame(rafId);
+  rafId = 0;
+  drop(mesh);
+  mesh = undefined;
+  spark.dispose();
+  renderer.dispose();
+  renderer.forceContextLoss();
+}
+window.addEventListener("pagehide", dispose);
+canvas.addEventListener("webglcontextlost", () => {
+  if (!disposed) post("error:context-lost");
+});
 
 // Native hosts (the app's WebView) call this directly, with a URL they chose
 // themselves, so it does not apply the web host's URL allow-list below. It is
 // reachable only by script already running in this page, which is the app's own
 // bundle; the web host never uses it and goes through the checked message path.
-window.loadSpatial = (url, transform, fileType) => loadFirst([url], transform, fileType);
+window.loadSpatial = (url, transform, fileType, walk) => loadFirst([url], transform, fileType, walk);
+
+// Everything a host asks of a loaded viewer.
+function run(command) {
+  if (command.type === "reset") {
+    window.resetSpatialView();
+  } else if (command.type === "activate") {
+    canvas.focus({ preventScroll: true });
+  } else if (command.type === "deactivate") {
+    canvas.blur();
+  } else if (command.type === "zoom") {
+    if (Number.isFinite(command.factor) && command.factor > 0) walkView?.zoom(command.factor);
+  } else if (command.type === "key") {
+    walkView?.key(String(command.key));
+  } else if (command.type === "cancel") {
+    generation += 1;
+    loading = false;
+  } else if (command.type === "theme") {
+    walkView?.theme(command);
+  } else if (command.type === "dispose") {
+    dispose();
+  }
+}
+window.kubusSpatialCommand = run;
 
 function allowedUrl(value) {
   if (typeof value !== "string") return undefined;
@@ -278,22 +401,19 @@ window.addEventListener("message", (event) => {
   if (event.source !== window.parent || event.origin !== window.location.origin) return;
   const command = event.data && event.data.kubusSpatialViewerCommand;
   if (!command || typeof command !== "object") return;
-  if (command.type === "reset") {
-    window.resetSpatialView();
-  } else if (command.type === "activate") {
-    canvas.focus({ preventScroll: true });
-  } else if (command.type === "deactivate") {
-    canvas.blur();
-  } else if (command.type === "load") {
-    const candidates = Array.isArray(command.urls) ? command.urls : [command.url];
-    const urls = candidates.map(allowedUrl).filter(Boolean).slice(0, 6);
-    if (urls.length === 0) {
-      post("error:url-not-allowed");
-      return;
-    }
-    applyLabel(command.label);
-    void loadFirst(urls, command.transform, command.fileType);
+  if (command.type !== "load") {
+    run(command);
+    return;
   }
+  const candidates = Array.isArray(command.urls) ? command.urls : [command.url];
+  const urls = candidates.map(allowedUrl).filter(Boolean).slice(0, 6);
+  if (urls.length === 0) {
+    post("error:url-not-allowed");
+    return;
+  }
+  applyLabel(command.label);
+  const walk = command.walk && typeof command.walk === "object" ? command.walk : undefined;
+  void loadFirst(urls, command.transform, command.fileType, walk);
 });
 
 // Read-only diagnostics for the browser smoke test.
@@ -305,6 +425,10 @@ window.__spatialDebug = () => ({
   yaw,
   pitch,
   distance,
+  renders,
+  disposed,
+  walk: walkView?.debug() ?? null,
+  said: walkView?.said() ?? "",
 });
 
 post("viewer-ready");

@@ -1593,6 +1593,24 @@ abstract class AppLocalizations {
   /// **'Continue'**
   String get commonContinue;
 
+  /// No description provided for @goneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Oops'**
+  String get goneTitle;
+
+  /// No description provided for @commonOpenMap.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the map'**
+  String get commonOpenMap;
+
+  /// No description provided for @stateReadFailedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'This did not load.'**
+  String get stateReadFailedTitle;
+
   /// No description provided for @activationGateSaveArtworkTitle.
   ///
   /// In en, this message translates to:
@@ -1680,7 +1698,7 @@ abstract class AppLocalizations {
   /// No description provided for @activationGateKeepBrowsingHint.
   ///
   /// In en, this message translates to:
-  /// **'The public map stays open — an account only adds your own collection.'**
+  /// **'The public map stays open. An account only adds your own collection.'**
   String get activationGateKeepBrowsingHint;
 
   /// No description provided for @activationGateContinueWithGoogle.
@@ -9369,18 +9387,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Mark as discovered'**
   String get mapMarkAsDiscoveredTooltip;
-
-  /// No description provided for @arWebFallbackFeature.
-  ///
-  /// In en, this message translates to:
-  /// **'AR experience'**
-  String get arWebFallbackFeature;
-
-  /// No description provided for @arWebFallbackDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Augmented Reality (AR) features require native device capabilities. Download the art.kubus app to view digital artworks in your physical space using your phone\'s camera.'**
-  String get arWebFallbackDescription;
 
   /// No description provided for @arModeScanName.
   ///
@@ -19500,68 +19506,8 @@ abstract class AppLocalizations {
   /// No description provided for @downloadAppCouldNotOpenStoreToast.
   ///
   /// In en, this message translates to:
-  /// **'Could not open the store. Please visit: {url}'**
+  /// **'Could not open the page. Please visit: {url}'**
   String downloadAppCouldNotOpenStoreToast(Object url);
-
-  /// No description provided for @downloadAppDefaultFeatureName.
-  ///
-  /// In en, this message translates to:
-  /// **'AR Features'**
-  String get downloadAppDefaultFeatureName;
-
-  /// No description provided for @downloadAppExperienceInArTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Experience {featureName} in AR'**
-  String downloadAppExperienceInArTitle(Object featureName);
-
-  /// No description provided for @downloadAppDefaultDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Mobile AR pilots are in development.'**
-  String get downloadAppDefaultDescription;
-
-  /// No description provided for @downloadAppFeatureViewInAr.
-  ///
-  /// In en, this message translates to:
-  /// **'Preview AR layers when available'**
-  String get downloadAppFeatureViewInAr;
-
-  /// No description provided for @downloadAppFeatureScanArtworks.
-  ///
-  /// In en, this message translates to:
-  /// **'Scan artworks'**
-  String get downloadAppFeatureScanArtworks;
-
-  /// No description provided for @downloadAppFeatureInteractive3d.
-  ///
-  /// In en, this message translates to:
-  /// **'Interactive 3D models'**
-  String get downloadAppFeatureInteractive3d;
-
-  /// No description provided for @downloadAppFeatureLocationDiscovery.
-  ///
-  /// In en, this message translates to:
-  /// **'Location-based discovery'**
-  String get downloadAppFeatureLocationDiscovery;
-
-  /// No description provided for @downloadAppDownloadForLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Download for:'**
-  String get downloadAppDownloadForLabel;
-
-  /// No description provided for @downloadAppScanQrTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Scan QR code'**
-  String get downloadAppScanQrTitle;
-
-  /// No description provided for @downloadAppScanQrSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Open this page on your phone to download the app.'**
-  String get downloadAppScanQrSubtitle;
 
   /// No description provided for @downloadAppContinueBrowsingButton.
   ///
@@ -23456,8 +23402,14 @@ abstract class AppLocalizations {
   /// No description provided for @profileEditSocialHandleHint.
   ///
   /// In en, this message translates to:
-  /// **'@username'**
+  /// **'name'**
   String get profileEditSocialHandleHint;
+
+  /// No description provided for @profileEditStillSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Still saving. Wait a moment.'**
+  String get profileEditStillSaving;
 
   /// No description provided for @profileEditSocialTwitterLabel.
   ///
@@ -23480,7 +23432,7 @@ abstract class AppLocalizations {
   /// No description provided for @profileEditSocialWebsiteHint.
   ///
   /// In en, this message translates to:
-  /// **'example.com or https://example.com'**
+  /// **'example.com'**
   String get profileEditSocialWebsiteHint;
 
   /// No description provided for @profileEditSocialUrlInvalidError.
@@ -23504,7 +23456,7 @@ abstract class AppLocalizations {
   /// No description provided for @profileEditArtistSpecialtiesHint.
   ///
   /// In en, this message translates to:
-  /// **'e.g., Digital Art, Sculpture, Photography'**
+  /// **'e.g. sculpture'**
   String get profileEditArtistSpecialtiesHint;
 
   /// No description provided for @profileEditArtistSpecialtiesHelper.
@@ -23522,7 +23474,7 @@ abstract class AppLocalizations {
   /// No description provided for @profileEditArtistYearsActiveHint.
   ///
   /// In en, this message translates to:
-  /// **'How many years have you been creating art?'**
+  /// **'e.g. 8'**
   String get profileEditArtistYearsActiveHint;
 
   /// No description provided for @profileEditArtistYearsActiveInvalidError.
@@ -23570,7 +23522,7 @@ abstract class AppLocalizations {
   /// No description provided for @profileEditPrivacyVisibilitySubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Control who can see your content'**
+  /// **'Choose who sees what you share'**
   String get profileEditPrivacyVisibilitySubtitle;
 
   /// No description provided for @profileEditInstitutionAboutTitle.
@@ -23606,14 +23558,26 @@ abstract class AppLocalizations {
   /// No description provided for @profileEditVerifiedArtistSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Your artist status is verified through governance review'**
+  /// **'The DAO confirms your artist status'**
   String get profileEditVerifiedArtistSubtitle;
 
   /// No description provided for @profileEditVerifiedInstitutionSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Your institution status is verified through governance review'**
+  /// **'The DAO confirms your institution status'**
   String get profileEditVerifiedInstitutionSubtitle;
+
+  /// No description provided for @profileEditVerifiedArtistReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Your artist status is confirmed after a review.'**
+  String get profileEditVerifiedArtistReview;
+
+  /// No description provided for @profileEditVerifiedInstitutionReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Your institution status is confirmed after a review.'**
+  String get profileEditVerifiedInstitutionReview;
 
   /// No description provided for @profileEditProfileUpdatedToast.
   ///
@@ -31382,6 +31346,12 @@ abstract class AppLocalizations {
   /// **'We couldn\'t complete this. Try again.'**
   String get stateUnknownDescription;
 
+  /// No description provided for @errorBuildPartFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'This part didn\'t load. Go back and try again.'**
+  String get errorBuildPartFailed;
+
   /// No description provided for @stateLoadingMore.
   ///
   /// In en, this message translates to:
@@ -36914,6 +36884,576 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Indigo'**
   String get settingsPageIndigo;
+
+  /// No description provided for @userProfileLoadFailedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the connection and try again.'**
+  String get userProfileLoadFailedBody;
+
+  /// No description provided for @creatorLeaveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave without saving?'**
+  String get creatorLeaveTitle;
+
+  /// No description provided for @creatorLeaveBody.
+  ///
+  /// In en, this message translates to:
+  /// **'What you typed here will be lost.'**
+  String get creatorLeaveBody;
+
+  /// No description provided for @creatorKeepEditing.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep editing'**
+  String get creatorKeepEditing;
+
+  /// No description provided for @creatorLeave.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave'**
+  String get creatorLeave;
+
+  /// No description provided for @creatorStillSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Still publishing. Wait a moment.'**
+  String get creatorStillSaving;
+
+  /// No description provided for @walkAroundAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Walk around it'**
+  String get walkAroundAction;
+
+  /// No description provided for @walkProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'{loaded} of {total} MB'**
+  String walkProgress(String loaded, String total);
+
+  /// No description provided for @walkProgressUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'{loaded} MB'**
+  String walkProgressUnknown(String loaded);
+
+  /// No description provided for @walkStartAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Start again'**
+  String get walkStartAgain;
+
+  /// No description provided for @walkDragHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag to walk around'**
+  String get walkDragHint;
+
+  /// No description provided for @walkFinestWithSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Load the finest version, {size}'**
+  String walkFinestWithSize(String size);
+
+  /// No description provided for @walkFinest.
+  ///
+  /// In en, this message translates to:
+  /// **'Load the finest version'**
+  String get walkFinest;
+
+  /// No description provided for @walkFinestQuestionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Load the finest version?'**
+  String get walkFinestQuestionTitle;
+
+  /// No description provided for @walkFinestQuestionBody.
+  ///
+  /// In en, this message translates to:
+  /// **'It is about {size}. Best on Wi-Fi.'**
+  String walkFinestQuestionBody(String size);
+
+  /// No description provided for @walkFinestQuestionLoad.
+  ///
+  /// In en, this message translates to:
+  /// **'Load'**
+  String get walkFinestQuestionLoad;
+
+  /// No description provided for @walkScannedOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanned on {date}'**
+  String walkScannedOn(String date);
+
+  /// No description provided for @walkFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The 3D view could not be opened.'**
+  String get walkFailed;
+
+  /// No description provided for @walkFinestFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The finest version could not be loaded.'**
+  String get walkFinestFailed;
+
+  /// No description provided for @walkStageLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'3D view of {title}'**
+  String walkStageLabel(String title);
+
+  /// No description provided for @walkPlaceLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Left of the work'**
+  String get walkPlaceLeft;
+
+  /// No description provided for @walkPlaceFront.
+  ///
+  /// In en, this message translates to:
+  /// **'In front of the work'**
+  String get walkPlaceFront;
+
+  /// No description provided for @walkPlaceRight.
+  ///
+  /// In en, this message translates to:
+  /// **'Right of the work'**
+  String get walkPlaceRight;
+
+  /// No description provided for @scanAnswerLine.
+  ///
+  /// In en, this message translates to:
+  /// **'A 3D view of this work is waiting for your yes'**
+  String get scanAnswerLine;
+
+  /// No description provided for @scanAnswerWord.
+  ///
+  /// In en, this message translates to:
+  /// **'Your yes'**
+  String get scanAnswerWord;
+
+  /// No description provided for @scanAnswerIntroOwn.
+  ///
+  /// In en, this message translates to:
+  /// **'This is the 3D view we made from your photographs. Walk around it. If it is right, say yes.'**
+  String get scanAnswerIntroOwn;
+
+  /// No description provided for @scanAnswerIntroOther.
+  ///
+  /// In en, this message translates to:
+  /// **'This is the 3D view we made of this work. Walk around it. If it is right, say yes.'**
+  String get scanAnswerIntroOther;
+
+  /// No description provided for @scanAnswerScannedOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanned on'**
+  String get scanAnswerScannedOn;
+
+  /// No description provided for @scanAnswerBy.
+  ///
+  /// In en, this message translates to:
+  /// **'By'**
+  String get scanAnswerBy;
+
+  /// No description provided for @scanAnswerFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{File} other{Files}}'**
+  String scanAnswerFiles(int count);
+
+  /// No description provided for @scanAnswerMeansTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'What your yes means'**
+  String get scanAnswerMeansTitle;
+
+  /// No description provided for @scanAnswerMeansSee.
+  ///
+  /// In en, this message translates to:
+  /// **'People can see it and walk around it on kubus and its websites.'**
+  String get scanAnswerMeansSee;
+
+  /// No description provided for @scanAnswerMeansDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'People can download the file.'**
+  String get scanAnswerMeansDownload;
+
+  /// No description provided for @scanAnswerMeansCopies.
+  ///
+  /// In en, this message translates to:
+  /// **'Copies are kept on a public file network and cannot be called back from there.'**
+  String get scanAnswerMeansCopies;
+
+  /// No description provided for @scanAnswerMeansCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'A person at kubus checks it once more before anyone sees it.'**
+  String get scanAnswerMeansCheck;
+
+  /// No description provided for @scanAnswerTerms.
+  ///
+  /// In en, this message translates to:
+  /// **'Terms'**
+  String get scanAnswerTerms;
+
+  /// No description provided for @scanAnswerFinest.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the finest version too, {size}'**
+  String scanAnswerFinest(String size);
+
+  /// No description provided for @scanAnswerComputer.
+  ///
+  /// In en, this message translates to:
+  /// **'Open this page on a computer to see the finest version.'**
+  String get scanAnswerComputer;
+
+  /// No description provided for @scanAnswerTick.
+  ///
+  /// In en, this message translates to:
+  /// **'I took these photographs myself.'**
+  String get scanAnswerTick;
+
+  /// No description provided for @scanAnswerYes.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, show it'**
+  String get scanAnswerYes;
+
+  /// No description provided for @scanAnswerNotYet.
+  ///
+  /// In en, this message translates to:
+  /// **'Not yet'**
+  String get scanAnswerNotYet;
+
+  /// No description provided for @scanAnswerNoteLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'What should change?'**
+  String get scanAnswerNoteLabel;
+
+  /// No description provided for @scanAnswerNeedView.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the 3D view first.'**
+  String get scanAnswerNeedView;
+
+  /// No description provided for @scanAnswerNeedFinest.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the finest version first.'**
+  String get scanAnswerNeedFinest;
+
+  /// No description provided for @scanAnswerNeedTick.
+  ///
+  /// In en, this message translates to:
+  /// **'Tick the line about the photographs first.'**
+  String get scanAnswerNeedTick;
+
+  /// No description provided for @scanAnswerThanksYes.
+  ///
+  /// In en, this message translates to:
+  /// **'Thank you. We check it now, then it goes live.'**
+  String get scanAnswerThanksYes;
+
+  /// No description provided for @scanAnswerThanksNo.
+  ///
+  /// In en, this message translates to:
+  /// **'Thank you. We will change it and ask again.'**
+  String get scanAnswerThanksNo;
+
+  /// No description provided for @scanAnswerLive.
+  ///
+  /// In en, this message translates to:
+  /// **'It is live.'**
+  String get scanAnswerLive;
+
+  /// No description provided for @scanAnswerSeeWork.
+  ///
+  /// In en, this message translates to:
+  /// **'See the work'**
+  String get scanAnswerSeeWork;
+
+  /// No description provided for @scanAnswerChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'It has changed since you opened it. Look again.'**
+  String get scanAnswerChanged;
+
+  /// No description provided for @scanAnswerUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This page is not available.'**
+  String get scanAnswerUnavailable;
+
+  /// No description provided for @scanAnswerCannot.
+  ///
+  /// In en, this message translates to:
+  /// **'It cannot be published at the moment.'**
+  String get scanAnswerCannot;
+
+  /// No description provided for @scanAnswerNotSent.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not send it. Try again.'**
+  String get scanAnswerNotSent;
+
+  /// No description provided for @scanAnswerTooMany.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many tries. Wait a moment.'**
+  String get scanAnswerTooMany;
+
+  /// No description provided for @scanAnswerLost.
+  ///
+  /// In en, this message translates to:
+  /// **'The connection was lost.'**
+  String get scanAnswerLost;
+
+  /// No description provided for @scanAnswerSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to see the 3D view of your work.'**
+  String get scanAnswerSignIn;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Your offer was accepted'**
+  String get pushOfferAcceptedTitle;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Your offer for \"{title}\" was accepted'**
+  String pushOfferAcceptedBody(String title);
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Sold'**
+  String get pushSaleTitle;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'You sold \"{title}\" for {amount} SOL'**
+  String pushSaleBody(String title, String amount);
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'View in AR'**
+  String get downloadViewInArWord;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'See it where you stand.'**
+  String get downloadViewInArHeading;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'AR needs a phone camera. Get the app, or keep browsing here.'**
+  String get downloadViewInArSentence;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Get the test build'**
+  String get downloadTestBuildButton;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'For Android. Opens the releases page on GitHub.'**
+  String get downloadTestBuildNote;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Art near you'**
+  String get pushChannelArNearbyName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Works you can see in AR around you.'**
+  String get pushChannelArNearbyDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Community'**
+  String get pushChannelCommunityName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Posts, comments and likes.'**
+  String get pushChannelCommunityDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Finds'**
+  String get pushChannelFindsName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Your finds.'**
+  String get pushChannelFindsDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Followers'**
+  String get pushChannelFollowersName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'New people following you.'**
+  String get pushChannelFollowersDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Invites'**
+  String get pushChannelInvitesName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Invitations to work together.'**
+  String get pushChannelInvitesDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Offers and sales'**
+  String get pushChannelTradingName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Offers on your works and finished sales.'**
+  String get pushChannelTradingDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Your achievements'**
+  String get pushChannelAchievementsName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Achievements you unlock.'**
+  String get pushChannelAchievementsDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Likes and comments'**
+  String get pushChannelReactionsName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Likes, comments and shares on your posts.'**
+  String get pushChannelReactionsDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Your collections'**
+  String get pushChannelCollectionsName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'News about collections and your works in them.'**
+  String get pushChannelCollectionsDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'App notices'**
+  String get pushChannelSystemName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Important notices about your account and the app.'**
+  String get pushChannelSystemDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Auction news'**
+  String get pushChannelAuctionsName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Bids and results of auctions.'**
+  String get pushChannelAuctionsDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared work'**
+  String get pushChannelSharedWorkName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes in projects you work on with others.'**
+  String get pushChannelSharedWorkDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'AR events'**
+  String get pushChannelArEventsName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Events you can join in AR.'**
+  String get pushChannelArEventsDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'New challenges'**
+  String get pushChannelChallengesName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Challenges and their results.'**
+  String get pushChannelChallengesDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Staking news'**
+  String get pushChannelStakingName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes to your staked tokens.'**
+  String get pushChannelStakingDescription;
 }
 
 class _AppLocalizationsDelegate

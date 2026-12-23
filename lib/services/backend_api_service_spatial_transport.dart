@@ -51,6 +51,81 @@ extension BackendApiServiceSpatialTransport on BackendApiService {
         : decoded;
   }
 
+  Uri _preparedScanUri(String artworkId, [String suffix = '']) => Uri.parse(
+        '$baseUrl/api/publications/spatial/prepared/${Uri.encodeComponent(artworkId)}$suffix',
+      );
+
+  PreparedScan _preparedScanResponse(http.Response response, Uri uri) {
+    Object? decoded;
+    try {
+      decoded = jsonDecode(response.body);
+    } on FormatException {
+      decoded = null;
+    }
+    if (_isSuccessStatus(response.statusCode) &&
+        decoded is Map &&
+        decoded['data'] is Map) {
+      return PreparedScan.fromJson(
+          Map<String, dynamic>.from(decoded['data'] as Map));
+    }
+    throw BackendApiRequestException(
+      statusCode: response.statusCode,
+      path: uri.path,
+      body: response.body,
+    );
+  }
+
+  /// The owner's private read of a prepared scan. Never cached on disk.
+  Future<PreparedScan> getPreparedScan(String artworkId) async {
+    final uri = _preparedScanUri(artworkId);
+    return _preparedScanResponse(await _get(uri, headers: _getHeaders()), uri);
+  }
+
+  Future<PreparedScan> confirmPreparedScan(
+    String artworkId, {
+    required String candidateDigest,
+    required List<String> filesViewed,
+    required bool ownCapture,
+  }) async {
+    final uri = _preparedScanUri(artworkId, '/confirm');
+    return _preparedScanResponse(
+        await _post(
+          uri,
+          headers: _getHeaders(),
+          body: jsonEncode(<String, dynamic>{
+            'candidateDigest': candidateDigest,
+            'filesViewed': filesViewed,
+            if (ownCapture) 'ownCapture': true,
+          }),
+        ),
+        uri);
+  }
+
+  Future<PreparedScan> declinePreparedScan(
+    String artworkId, {
+    required String note,
+  }) async {
+    final uri = _preparedScanUri(artworkId, '/decline');
+    return _preparedScanResponse(
+        await _post(
+          uri,
+          headers: _getHeaders(),
+          body: jsonEncode(<String, dynamic>{'note': note}),
+        ),
+        uri);
+  }
+
+  /// Where the bytes of [file] are, and the credential that reads them.
+  String preparedScanFileUrl(PreparedScanFile file) =>
+      '$baseUrl${file.contentPath}';
+
+  Map<String, String> preparedScanFileHeaders() {
+    final authorization = _getHeaders()['Authorization'];
+    return <String, String>{
+      if (authorization != null) 'Authorization': authorization,
+    };
+  }
+
   Uri _spatialDraftUri(String artworkId, [String suffix = '']) => Uri.parse(
         '$baseUrl/api/publications/spatial/drafts/${Uri.encodeComponent(artworkId)}$suffix',
       );

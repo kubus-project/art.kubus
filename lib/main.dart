@@ -125,7 +125,9 @@ import 'services/webgl_context_helper.dart';
 import 'widgets/glass_components.dart';
 import 'widgets/security_gate_overlay.dart';
 import 'widgets/analytics_consent_prompt.dart';
+import 'widgets/kubus_build_error.dart';
 import 'widgets/auth/pending_action_continuation.dart';
+import 'widgets/creator/flat/unsaved_guard.dart';
 
 import 'features/map/navigation/walking_navigation_debug_harness.dart';
 import 'screens/debug/walking_route_render_harness_screen.dart';
@@ -206,8 +208,6 @@ void main() {
 
   // Fallback UI for build-time errors so UI doesn't crash with a null-check exception
   ErrorWidget.builder = (FlutterErrorDetails details) {
-    // Keep message minimal and safe for web debugging
-    final message = 'An unexpected error occurred';
     try {
       _unhandledErrors.report(
         details.exception,
@@ -218,21 +218,7 @@ void main() {
     } catch (_) {
       // Never crash the fallback builder.
     }
-    return Directionality(
-      textDirection: TextDirection.ltr,
-      child: Material(
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Text(
-              message,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 16.0),
-            ),
-          ),
-        ),
-      ),
-    );
+    return const KubusBuildError();
   };
 
   runZonedGuarded<Future<void>>(
@@ -459,7 +445,9 @@ class _AppLauncherState extends State<AppLauncher> {
               // The web Router owns appNavigatorKey once the app mounts, so
               // the splash must not be a second Navigator with that key.
               return Theme(
-                data: themeProvider.lightTheme,
+                data: themeProvider.getCurrentBrightness() == Brightness.dark
+                    ? themeProvider.darkTheme
+                    : themeProvider.lightTheme,
                 child: const Directionality(
                   textDirection: TextDirection.ltr,
                   child: KubusProductBackground(
@@ -1040,6 +1028,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
       _documentTitleObserver,
     ],
     restoreRoute: _restoreBrowserRoute,
+    confirmLeave: CreatorUnsavedGuard.confirmLeave,
     history: _webHistory,
     stepBrowserBack: stepBrowserHistoryBack,
   );

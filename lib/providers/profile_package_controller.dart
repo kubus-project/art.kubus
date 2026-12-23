@@ -386,6 +386,8 @@ class ProfilePackageController extends ChangeNotifier {
       _isLoadingCritical = false;
       if (_package == null) {
         _postsLoading = false;
+        // No answer arrived, so the profile is not reported as missing.
+        _criticalLoadFailedTransiently = true;
       }
       _notifyListenersSafe();
     }

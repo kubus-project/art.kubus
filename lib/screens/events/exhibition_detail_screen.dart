@@ -1806,7 +1806,6 @@ class _ExhibitionCoverFrame extends StatelessWidget {
               message: AppLocalizations.of(context)!.workPhotoFailed,
               onRetry: photo.retry!,
             ),
-      captionAtDrawing: true,
       availableHeight: availableHeight * .9,
     );
   }

@@ -252,13 +252,14 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
       borderRadius: BorderRadius.zero,
       borderSide: BorderSide(color: family.ink, width: 2),
     );
+    final textTheme = KubusTypography.textTheme.apply(
+      bodyColor: family.ink,
+      displayColor: family.ink,
+    );
     return ThemeData(
       useMaterial3: true,
       brightness: scheme.brightness,
-      textTheme: KubusTypography.textTheme.apply(
-        bodyColor: family.ink,
-        displayColor: family.ink,
-      ),
+      textTheme: textTheme,
       pageTransitionsTheme: AppAnimations.pageTransitionsTheme,
       // Material's default focus fill is neutral; the family focus role keeps
       // Material-drawn focus on-brand. The indicator itself is KubusFocusRing,
@@ -377,10 +378,24 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
         labelStyle: TextStyle(color: roles.foregroundMuted),
         hintStyle: TextStyle(color: roles.foregroundSubtle),
       ),
+      // A text that does something is blue and underlined; without the line a
+      // short bold word reads as a heading.
       // A transparent (non-null) background keeps the Material surface a
       // button type, so the focus side is painted for text buttons too.
       textButtonTheme: TextButtonThemeData(
         style: ButtonStyle(
+          foregroundColor: WidgetStateProperty.resolveWith<Color>(
+            (states) => states.contains(WidgetState.disabled)
+                ? family.secondary
+                : family.active,
+          ),
+          textStyle: WidgetStateProperty.resolveWith<TextStyle?>(
+            (states) => textTheme.labelLarge?.copyWith(
+              decoration: states.contains(WidgetState.disabled)
+                  ? TextDecoration.none
+                  : TextDecoration.underline,
+            ),
+          ),
           shape: _controlShape,
           backgroundColor:
               const WidgetStatePropertyAll<Color>(Colors.transparent),
