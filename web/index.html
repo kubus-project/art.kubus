@@ -356,8 +356,36 @@
     body {
       margin: 0;
       min-height: 100%;
-      background-color: #000000;
-          background-size: 100% 100%;
+      background-size: 100% 100%;
+    }
+
+    /* The ground of the first paint, until Flutter draws: paper, or the family dark ground. A stored theme wins over
+       the system's. The selector outranks the map fallback colour above and lets it take over at the first frame. */
+    html {
+      --kubus-boot-ground: #f4f5f2;
+      --kubus-boot-ink: #11181b;
+      --kubus-boot-focus: #1f5fd0;
+    }
+    @media (prefers-color-scheme: dark) {
+      html {
+        --kubus-boot-ground: #11181b;
+        --kubus-boot-ink: #eaece7;
+        --kubus-boot-focus: #3f83ff;
+      }
+    }
+    html[data-kubus-theme="light"] {
+      --kubus-boot-ground: #f4f5f2;
+      --kubus-boot-ink: #11181b;
+      --kubus-boot-focus: #1f5fd0;
+    }
+    html[data-kubus-theme="dark"] {
+      --kubus-boot-ground: #11181b;
+      --kubus-boot-ink: #eaece7;
+      --kubus-boot-focus: #3f83ff;
+    }
+    html:not([data-kubus-drawn]),
+    html:not([data-kubus-drawn]) body {
+      background-color: var(--kubus-boot-ground) !important;
     }
 
     .center {
@@ -430,16 +458,25 @@
       font-weight: 600;
       line-height: 1.5;
     }
+    /* On a phone the six links stand three and three, never five and one. */
+    @media (max-width: 479px) {
+      .kubus-home-links {
+        display: grid;
+        grid-template-columns: repeat(3, max-content);
+        justify-content: center;
+        justify-items: center;
+      }
+    }
     .kubus-home-links a {
       display: inline-flex;
       align-items: center;
       min-height: 44px;
-      color: #EAECE7;
+      color: var(--kubus-boot-ink);
       text-decoration: underline;
       text-underline-offset: 3px;
     }
     .kubus-home-links a:focus-visible {
-      outline: 3px solid #4ECDC4;
+      outline: 3px solid var(--kubus-boot-focus);
       outline-offset: 3px;
     }
     /* The hub links belong to the home routes only. The script in <head> marks every other shell route before the
@@ -464,12 +501,24 @@
       return "en";
     }
 
+    // The theme the person chose in the app (ThemeProvider: 1 light, 2 dark); anything else follows the system.
+    function kubusShellTheme() {
+      try {
+        var stored = String(window.localStorage.getItem("flutter.app_theme_mode") || "").trim();
+        if (stored === "1") return "light";
+        if (stored === "2") return "dark";
+      } catch (_) {}
+      return "";
+    }
+
     (function () {
       var path = window.location.pathname;
       var home = path === "/" || path === "/en" || path === "/en/" || path === "/sl" || path === "/sl/";
       if (!home) document.documentElement.setAttribute("data-kubus-app-route", "");
       document.documentElement.setAttribute("lang", kubusShellLocale());
       if (document.documentElement.getAttribute("lang") === "sl") kubusSlovenianHead();
+      var theme = kubusShellTheme();
+      if (theme) document.documentElement.setAttribute("data-kubus-theme", theme);
     })();
 
     // A Slovene root shell gives its head the Slovene copy of the /sl shell (scripts/deploy/locale_shells.mjs), so the
@@ -500,6 +549,7 @@
     }
 
     function removeSplashFromWeb() {
+      document.documentElement.setAttribute("data-kubus-drawn", "");
       document.getElementById("splash")?.remove();
       document.getElementById("splash-branding")?.remove();
       document.getElementById("kubus-home-links")?.remove();
@@ -550,6 +600,17 @@
       <source srcset="splash/img/dark-1x.png 1x, splash/img/dark-2x.png 2x, splash/img/dark-3x.png 3x, splash/img/dark-4x.png 4x" media="(prefers-color-scheme: dark)">
       <img class="center" aria-hidden="true" src="splash/img/light-1x.png" alt="">
   </picture>
+  <script>
+    // A stored theme picks its own mark; without one the sources above follow the system.
+    (function () {
+      var theme = document.documentElement.getAttribute("data-kubus-theme");
+      if (!theme) return;
+      var sources = document.querySelectorAll("#splash source");
+      if (sources.length !== 2) return;
+      sources[0].media = theme === "light" ? "all" : "not all";
+      sources[1].media = theme === "dark" ? "all" : "not all";
+    })();
+  </script>
   
 
 </body></html>

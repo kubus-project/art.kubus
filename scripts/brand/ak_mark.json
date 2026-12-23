@@ -1,0 +1,24 @@
+{
+  "source": "kubus_new_logo_family.pdf, page 4 (a.k), as extracted to kubus-logo-cells.json (logo art-kubus-icon)",
+  "unit": {"w": 16.0, "shear": 9.237604, "h": 18.475209},
+  "cells": [
+    [0, 3, "ink"],
+    [0, 4, "ink"],
+    [1, 2, "ink"],
+    [1, 5, "ink"],
+    [2, 2, "ink"],
+    [2, 3, "ink"],
+    [2, 4, "ink"],
+    [2, 5, "ink"],
+    [4, 5, "art"],
+    [6, 0, "ink"],
+    [6, 1, "ink"],
+    [6, 2, "ink"],
+    [6, 3, "ink"],
+    [6, 4, "ink"],
+    [6, 5, "ink"],
+    [7, 3, "ink"],
+    [8, 2, "ink"],
+    [8, 5, "kubus"]
+  ]
+}

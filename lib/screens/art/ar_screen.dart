@@ -976,10 +976,7 @@ class _ARScreenState extends State<ARScreen>
 
     // If on web, show download app screen instead
     if (platformProvider.isWeb) {
-      return DownloadAppScreen(
-        feature: l10n.arWebFallbackFeature,
-        description: l10n.arWebFallbackDescription,
-      );
+      return const DownloadAppScreen();
     }
 
     return Scaffold(

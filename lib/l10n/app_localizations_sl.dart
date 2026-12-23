@@ -5408,13 +5408,6 @@ class AppLocalizationsSl extends AppLocalizations {
   String get mapMarkAsDiscoveredTooltip => 'Označi kot odkrito';
 
   @override
-  String get arWebFallbackFeature => 'AR izkušnja';
-
-  @override
-  String get arWebFallbackDescription =>
-      'Funkcije razširjene resničnosti (AR) zahtevajo zmogljivosti na napravi. Prenesi aplikacijo art.kubus, da si ogledaš digitalne umetnine v fizičnem prostoru s kamero telefona.';
-
-  @override
   String get arModeScanName => 'Odkrij';
 
   @override
@@ -11393,42 +11386,8 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String downloadAppCouldNotOpenStoreToast(Object url) {
-    return 'Trgovine ni bilo mogoče odpreti. Obišči: $url';
+    return 'Strani ni bilo mogoče odpreti. Obišči: $url';
   }
-
-  @override
-  String get downloadAppDefaultFeatureName => 'AR funkcije';
-
-  @override
-  String downloadAppExperienceInArTitle(Object featureName) {
-    return 'Doživi $featureName v AR';
-  }
-
-  @override
-  String get downloadAppDefaultDescription => 'Mobilni AR piloti so v razvoju.';
-
-  @override
-  String get downloadAppFeatureViewInAr =>
-      'Predogled AR plasti, ko bodo na voljo';
-
-  @override
-  String get downloadAppFeatureScanArtworks => 'Skeniraj umetnine';
-
-  @override
-  String get downloadAppFeatureInteractive3d => 'Interaktivni 3D modeli';
-
-  @override
-  String get downloadAppFeatureLocationDiscovery => 'Odkrij glede na lokacijo';
-
-  @override
-  String get downloadAppDownloadForLabel => 'Prenesi za:';
-
-  @override
-  String get downloadAppScanQrTitle => 'Skeniraj QR kodo';
-
-  @override
-  String get downloadAppScanQrSubtitle =>
-      'Odpri to stran na telefonu za prenos aplikacije.';
 
   @override
   String get downloadAppContinueBrowsingButton => 'Nadaljuj brskanje';
@@ -18356,6 +18315,10 @@ class AppLocalizationsSl extends AppLocalizations {
       'Tega nismo mogli dokončati. Poskusi znova.';
 
   @override
+  String get errorBuildPartFailed =>
+      'Ta del se ni naložil. Vrni se in poskusi znova.';
+
+  @override
   String get stateLoadingMore => 'Nalaganje dodatnih vsebin';
 
   @override
@@ -21675,4 +21638,135 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsPageIndigo => 'Indigo';
+
+  @override
+  String get pushOfferAcceptedTitle => 'Tvoja ponudba je sprejeta';
+
+  @override
+  String pushOfferAcceptedBody(String title) {
+    return 'Tvoja ponudba za »$title« je sprejeta';
+  }
+
+  @override
+  String get pushSaleTitle => 'Prodano';
+
+  @override
+  String pushSaleBody(String title, String amount) {
+    return 'Prodano: »$title«, $amount SOL';
+  }
+
+  @override
+  String get downloadViewInArWord => 'Poglej v AR';
+
+  @override
+  String get downloadViewInArHeading => 'Poglej tam, kjer stojiš.';
+
+  @override
+  String get downloadViewInArSentence =>
+      'Za AR potrebuješ kamero telefona. Prenesi aplikacijo ali brskaj naprej tukaj.';
+
+  @override
+  String get downloadTestBuildButton => 'Prenesi preizkusno različico';
+
+  @override
+  String get downloadTestBuildNote =>
+      'Za Android. Odpre stran z različicami na GitHubu.';
+
+  @override
+  String get pushChannelArNearbyName => 'Umetnost v bližini';
+
+  @override
+  String get pushChannelArNearbyDescription =>
+      'Dela v bližini, ki jih vidiš v AR.';
+
+  @override
+  String get pushChannelCommunityName => 'Skupnost';
+
+  @override
+  String get pushChannelCommunityDescription => 'Objave, komentarji in všečki.';
+
+  @override
+  String get pushChannelFindsName => 'Najdbe';
+
+  @override
+  String get pushChannelFindsDescription => 'Tvoje najdbe.';
+
+  @override
+  String get pushChannelFollowersName => 'Sledilci';
+
+  @override
+  String get pushChannelFollowersDescription => 'Novi ljudje, ki ti sledijo.';
+
+  @override
+  String get pushChannelInvitesName => 'Povabila';
+
+  @override
+  String get pushChannelInvitesDescription => 'Vabila k sodelovanju.';
+
+  @override
+  String get pushChannelTradingName => 'Ponudbe in prodaje';
+
+  @override
+  String get pushChannelTradingDescription =>
+      'Ponudbe za tvoja dela in opravljene prodaje.';
+
+  @override
+  String get pushChannelAchievementsName => 'Tvoji dosežki';
+
+  @override
+  String get pushChannelAchievementsDescription => 'Dosežki, ki jih odkleneš.';
+
+  @override
+  String get pushChannelReactionsName => 'Všečki in komentarji';
+
+  @override
+  String get pushChannelReactionsDescription =>
+      'Všečki, komentarji in delitve tvojih objav.';
+
+  @override
+  String get pushChannelCollectionsName => 'Tvoje zbirke';
+
+  @override
+  String get pushChannelCollectionsDescription =>
+      'Novice o zbirkah in tvojih delih v njih.';
+
+  @override
+  String get pushChannelSystemName => 'Obvestila aplikacije';
+
+  @override
+  String get pushChannelSystemDescription =>
+      'Pomembna obvestila o tvojem računu in aplikaciji.';
+
+  @override
+  String get pushChannelAuctionsName => 'Novice z dražb';
+
+  @override
+  String get pushChannelAuctionsDescription => 'Ponudbe in izidi dražb.';
+
+  @override
+  String get pushChannelSharedWorkName => 'Skupno delo';
+
+  @override
+  String get pushChannelSharedWorkDescription =>
+      'Spremembe pri projektih, pri katerih sodeluješ.';
+
+  @override
+  String get pushChannelArEventsName => 'Dogodki v AR';
+
+  @override
+  String get pushChannelArEventsDescription =>
+      'Dogodki, ki se jim lahko pridružiš v AR.';
+
+  @override
+  String get pushChannelChallengesName => 'Novi izzivi';
+
+  @override
+  String get pushChannelChallengesDescription => 'Izzivi in njihovi izidi.';
+
+  @override
+  String get pushChannelStakingName => 'Novice o stakingu';
+
+  @override
+  String get pushChannelStakingDescription =>
+      'Spremembe pri tvojih zastavljenih žetonih.';
 }

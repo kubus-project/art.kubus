@@ -304,8 +304,7 @@ List<_Case> _cases() => [
                   isMember: false,
                   isOwner: false),
               embedded: true)),
-      const _Case(
-          'download', 'Experience AR Features in AR', DownloadAppScreen(),
+      const _Case('download', 'View in AR', DownloadAppScreen(),
           label: 'Download'),
       const _Case(
           'portfolio', 'Your gallery', ArtistPortfolioScreen(walletAddress: ''),
@@ -589,10 +588,12 @@ const _covers = {
   'collection'
 };
 
-/// The pages whose Back stands on the rail: the artwork page and Settings.
+/// The pages whose Back stands on the rail: the artwork page, the page about
+/// AR and Settings.
 bool _railBack(Widget page) =>
     page is ArtDetailScreen ||
     page is DesktopArtworkDetailScreen ||
+    page is DownloadAppScreen ||
     page is DesktopSettingsScreen;
 
 void _backSquare(WidgetTester tester) {

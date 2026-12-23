@@ -413,6 +413,76 @@ void main() {
   });
 
   storeProfileTest(
+      'a store build neither creates nor names a web3 channel, nor says SOL',
+      () async {
+    AndroidFlutterLocalNotificationsPlugin.registerWith();
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'pushNotifications': true,
+    });
+    const channel = MethodChannel(
+      'dexterous.com/flutter/local_notifications',
+    );
+    final calls = <MethodCall>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return null;
+    });
+    final service = PushNotificationService()
+      ..permissionGrantedForTesting = true;
+    addTearDown(() {
+      service
+        ..permissionGrantedForTesting = false
+        ..setAppLanguageCode('en');
+      messenger.setMockMethodCallHandler(channel, null);
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    for (final language in const ['en', 'sl']) {
+      service.setAppLanguageCode(language);
+      await service.showRewardNotification(
+          title: 'Reward', amount: 4, reasonCode: 'masterwork');
+      await service.showNFTMintingNotification(
+          artworkId: 'art-1', artworkTitle: 'Artwork', status: 'success');
+      for (final type in const [
+        'offer_received',
+        'offer_accepted',
+        'sale_completed',
+      ]) {
+        await service.showTradingNotification(
+            tradeId: 'trade-1', type: type, artworkTitle: 'Artwork', amount: 4);
+      }
+      await service.showAuctionNotification(
+          auctionId: 'auction-1', type: 'started', artworkTitle: 'Artwork');
+      await service.showStakingNotification(type: 'reward', rewardAmount: 4);
+      await service.showAchievementNotification(
+          achievementId: 'first_trade', rewardTokens: 4);
+      // An art collection is not web3: it shows, so the check is not empty.
+      await service.showCollectionNotification(
+          type: 'added', artworkTitle: 'Artwork', collectorName: 'Ana');
+    }
+
+    expect(
+      calls.map((call) => call.method),
+      isNot(contains('createNotificationChannel')),
+    );
+    final shown = calls.where((call) => call.method == 'show').toList();
+    expect(shown, hasLength(2));
+    for (final call in shown) {
+      final arguments = call.arguments! as Map<Object?, Object?>;
+      final android = arguments['platformSpecifics']! as Map<Object?, Object?>;
+      expect(android['channelId'], 'collections');
+      expect(
+        '${arguments['title']} ${arguments['body']} '
+        '${android['channelName']} ${android['channelDescription']}',
+        isNot(matches(RegExp(r'\bSOL\b'))),
+      );
+    }
+  });
+
+  storeProfileTest(
       'a server announcement about web3 is neither printed nor listed',
       () async {
     await storeInAppNotifications(<Map<String, dynamic>>[
