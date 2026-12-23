@@ -119,7 +119,7 @@ void main() {
       await pumpProfileSurface(
         tester,
         surface: surface,
-        canonicalPublicEntry: canonical,
+        publicEntityView: canonical,
         brightness: dark ? Brightness.dark : Brightness.light,
         size: Size(width, 900),
         contentWidth:

@@ -28,6 +28,8 @@ import '../../widgets/detail/detail_shell_components.dart';
 import '../../widgets/detail/subject_action_group.dart';
 import '../../widgets/public_entity_not_found_body.dart';
 import '../../widgets/public_entity_takeover_ready.dart';
+import '../../widgets/navigation/kubus_phone_detail_frame.dart';
+import '../../widgets/navigation/kubus_place.dart';
 import '../../config/config.dart';
 import '../../utils/design_tokens.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
@@ -291,8 +293,7 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildCollectionPage(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
 
@@ -606,6 +607,13 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
       ),
     );
   }
+
+  @override
+  Widget build(BuildContext context) => KubusPhoneDetailFrame(
+        place: KubusPlace.home,
+        showIsland: !widget.embedded,
+        child: _buildCollectionPage(context),
+      );
 }
 
 class _ArtworkRow extends StatelessWidget {

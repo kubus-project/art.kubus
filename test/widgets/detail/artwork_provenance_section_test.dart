@@ -79,6 +79,79 @@ void main() {
     expect(find.text('Artist of record'), findsNothing);
   });
 
+  testWidgets('combines matching photo credit formats and keeps source/licence',
+      (tester) async {
+    for (final attribution in const [
+      'Photo by Damjan Stevović',
+      'Credit Fotografija: Damjan Stevović',
+    ]) {
+      final artwork = _artwork(metadata: {
+        'imageAuthor': 'Damjan Stevović',
+        'imageLicense': 'CC BY 4.0',
+        'imageAttribution': attribution,
+        'imageSourceUrl': 'https://photos.example/damjan',
+        'attributionNote': 'These credits apply to the photograph.',
+      }).copyWith(imageUrl: 'https://photos.example/cover.jpg');
+      await tester.pumpWidget(_app(ArtworkProvenanceSection(
+        artwork: artwork,
+        compact: true,
+      )));
+
+      expect(find.text('Photo by Damjan Stevović'), findsOneWidget);
+      expect(find.textContaining('Credit'), findsNothing);
+      // A licence is shown, so is what it covers, once: the recorded note that
+      // repeats the sentence is not written again.
+      expect(
+          find.text('These credits apply to the photograph.'), findsOneWidget);
+      expect(find.textContaining('CC BY 4.0'), findsOneWidget);
+      final source = find.textContaining('https://photos.example/damjan');
+      expect(source, findsOneWidget);
+      final sourceTarget = find.ancestor(
+        of: source,
+        matching: find.byType(InkWell),
+      );
+      expect(
+          tester.getSize(sourceTarget.first).height, greaterThanOrEqualTo(44));
+    }
+  });
+
+  testWidgets('8 the note is hidden only when it repeats the app or credit',
+      (tester) async {
+    for (final (note, shown) in const [
+      ('Ti podatki se nana\u0161ajo na fotografijo', false),
+      ('these credits apply to the photograph', false),
+      ('WIKIMEDIA COMMONS CREDIT LINE.', false),
+      ('The mural was repainted in 2024.', true),
+    ]) {
+      final artwork = _artwork(metadata: {
+        'imageAuthor': 'Damjan',
+        'imageLicense': 'CC BY 4.0',
+        'imageAttribution': note.startsWith('WIKI')
+            ? 'Wikimedia Commons credit line'
+            : 'Damjan',
+        'attributionNote': note,
+      }).copyWith(imageUrl: 'https://photos.example/cover.jpg');
+      await tester.pumpWidget(
+          _app(ArtworkProvenanceSection(artwork: artwork, compact: true)));
+      final noteText =
+          note.startsWith('WIKI') ? find.text(note) : find.textContaining(note);
+      expect(noteText, shown ? findsOneWidget : findsNothing, reason: note);
+    }
+  });
+
+  testWidgets(
+      'a plain credit of the same person without a licence needs no '
+      'scope sentence', (tester) async {
+    final artwork = _artwork(metadata: const {
+      'imageAuthor': 'Damjan',
+      'imageAttribution': 'Photo by Damjan',
+    }).copyWith(imageUrl: 'https://photos.example/cover.jpg');
+    await tester.pumpWidget(
+        _app(ArtworkProvenanceSection(artwork: artwork, compact: true)));
+    expect(find.text('Photo by Damjan'), findsOneWidget);
+    expect(find.text('These credits apply to the photograph.'), findsNothing);
+  });
+
   testWidgets('omits empty provenance section', (tester) async {
     await tester.pumpWidget(
       _app(ArtworkProvenanceSection(artwork: _artwork())),

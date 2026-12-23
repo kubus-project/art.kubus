@@ -339,29 +339,32 @@ class KubusBackSquare extends StatelessWidget {
     required this.onPressed,
     this.size = KubusFamilySquare.size,
     this.depth,
+    this.block = true,
   });
 
   final VoidCallback onPressed;
   final Size size;
   final double? depth;
 
+  /// False over a drawing, where the plate is the ground it stands on and only
+  /// the offset would show.
+  final bool block;
+
   @override
   Widget build(BuildContext context) {
     final label = AppLocalizations.of(context)?.commonBack ??
         MaterialLocalizations.of(context).backButtonTooltip;
+    final face = SizedBox.fromSize(
+      size: size,
+      child: const Center(child: KubusIcon(KubusGlyph.back)),
+    );
     return MapOverlayBlocker(
       child: KubusPressable(
         key: const Key('page_back'),
         label: label,
         tooltip: label,
         onPressed: onPressed,
-        child: KubusOffsetBlock(
-          depth: depth,
-          child: SizedBox.fromSize(
-            size: size,
-            child: const Center(child: KubusIcon(KubusGlyph.back)),
-          ),
-        ),
+        child: block ? KubusOffsetBlock(depth: depth, child: face) : face,
       ),
     );
   }

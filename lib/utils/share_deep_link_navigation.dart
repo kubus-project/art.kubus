@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/app_navigator.dart';
+import '../core/public_entry_navigation.dart';
 import '../core/shell_routes.dart';
 import '../core/startup_trace.dart';
 import '../providers/main_tab_provider.dart';
@@ -41,6 +42,7 @@ class ShareDeepLinkNavigation {
           'ShareDeepLinkNavigation.open: ${target.type} id=${target.id}');
     }
 
+    final publicEntryRoute = _publicEntryRouteName(context, target);
     final desktopScope = DesktopShellScope.of(context);
 
     // Prefer in-shell navigation on desktop so deep links never hide the sidebar.
@@ -103,7 +105,12 @@ class ShareDeepLinkNavigation {
         await PostDetailScreen.openById(context, target.id);
         return;
       case ShareEntityType.artwork:
-        await openArtwork(context, target.id, source: 'share_deep_link');
+        await openArtwork(
+          context,
+          target.id,
+          source: 'share_deep_link',
+          routeName: publicEntryRoute,
+        );
         return;
       case ShareEntityType.profile:
         tabs?.setIndex(2);
@@ -111,29 +118,54 @@ class ShareDeepLinkNavigation {
           context,
           userId: target.id,
           allowOwnerShortcut: !_isPublicEntryTarget(context, target),
+          routeName: publicEntryRoute,
         );
         return;
       case ShareEntityType.event:
         tabs?.setIndex(3);
-        await Navigator.of(context).push(MaterialPageRoute(
-            builder: (_) => EventDetailScreen(eventId: target.id)));
+        final route = MaterialPageRoute<void>(
+          builder: (_) => EventDetailScreen(eventId: target.id),
+          settings: publicEntryRoute == null
+              ? null
+              : RouteSettings(name: publicEntryRoute),
+        );
+        if (publicEntryRoute != null) {
+          PublicEntryNavigation.instance.trackEntryRoute(route);
+        }
+        await Navigator.of(context).push(route);
         return;
       case ShareEntityType.exhibition:
         tabs?.setIndex(3);
-        await Navigator.of(context).push(MaterialPageRoute(
-            builder: (_) => ExhibitionDetailScreen(
-                  exhibitionId: target.id,
-                  attendanceMarkerId: target.attendanceMarkerId,
-                  autoClaimPoap: target.isClaimReadyExhibition,
-                  claimProofToken: target.claimProofToken,
-                  handoffToken: target.handoffToken,
-                  proofSource: target.proofSource,
-                )));
+        final route = MaterialPageRoute<void>(
+          builder: (_) => ExhibitionDetailScreen(
+            exhibitionId: target.id,
+            attendanceMarkerId: target.attendanceMarkerId,
+            autoClaimPoap: target.isClaimReadyExhibition,
+            claimProofToken: target.claimProofToken,
+            handoffToken: target.handoffToken,
+            proofSource: target.proofSource,
+          ),
+          settings: publicEntryRoute == null
+              ? null
+              : RouteSettings(name: publicEntryRoute),
+        );
+        if (publicEntryRoute != null) {
+          PublicEntryNavigation.instance.trackEntryRoute(route);
+        }
+        await Navigator.of(context).push(route);
         return;
       case ShareEntityType.collection:
         tabs?.setIndex(3);
-        await Navigator.of(context).push(MaterialPageRoute(
-            builder: (_) => CollectionDetailScreen(collectionId: target.id)));
+        final route = MaterialPageRoute<void>(
+          builder: (_) => CollectionDetailScreen(collectionId: target.id),
+          settings: publicEntryRoute == null
+              ? null
+              : RouteSettings(name: publicEntryRoute),
+        );
+        if (publicEntryRoute != null) {
+          PublicEntryNavigation.instance.trackEntryRoute(route);
+        }
+        await Navigator.of(context).push(route);
         return;
       case ShareEntityType.marker:
         tabs?.setIndex(0);
@@ -144,11 +176,17 @@ class ShareDeepLinkNavigation {
         return;
       case ShareEntityType.nft:
         await openArtwork(context, target.id,
-            source: 'share_deep_link', publicEntityType: ShareEntityType.nft);
+            source: 'share_deep_link',
+            publicEntityType: ShareEntityType.nft,
+            routeName: publicEntryRoute);
         return;
       case ShareEntityType.institution:
         tabs?.setIndex(3);
-        await _openInstitution(context, target.id);
+        await _openInstitution(
+          context,
+          target.id,
+          routeName: publicEntryRoute,
+        );
         return;
     }
   }
@@ -158,13 +196,33 @@ class ShareDeepLinkNavigation {
   /// (InstitutionNavigation adds the desktop sub-screen chrome when needed).
   static Future<void> _openInstitution(
     BuildContext context,
-    String institutionId,
-  ) {
+    String institutionId, {
+    String? routeName,
+  }) {
     return InstitutionNavigation.open(
       context,
       institutionId: institutionId,
       recordOnly: true,
+      routeName: routeName,
     );
+  }
+
+  static String? _publicEntryRouteName(
+    BuildContext context,
+    ShareDeepLinkTarget target,
+  ) {
+    if (!kIsWeb) return null;
+    try {
+      final entry = context.read<PublicEntityTakeoverProvider?>()?.target;
+      return canonicalPublicEntryRouteName(
+        isWeb: kIsWeb,
+        seededTarget: entry,
+        requestedTarget: target,
+        browserUri: Uri.base,
+      );
+    } catch (_) {
+      return null;
+    }
   }
 
   /// A canonical public URL (e.g. /en/profiles/{id}) is served as the public
@@ -205,7 +263,12 @@ class ShareDeepLinkNavigation {
         return;
       case ShareEntityType.artwork:
         // Artwork navigation already supports DesktopShellScope.
-        await openArtwork(context, target.id, source: 'share_deep_link');
+        await openArtwork(
+          context,
+          target.id,
+          source: 'share_deep_link',
+          routeName: _publicEntryRouteName(context, target),
+        );
         return;
       case ShareEntityType.profile:
         scope.navigateToRoute('/community');
@@ -213,6 +276,7 @@ class ShareDeepLinkNavigation {
           context,
           userId: target.id,
           allowOwnerShortcut: !_isPublicEntryTarget(context, target),
+          routeName: _publicEntryRouteName(context, target),
         );
         return;
       case ShareEntityType.event:
@@ -258,7 +322,11 @@ class ShareDeepLinkNavigation {
         return;
       case ShareEntityType.institution:
         scope.navigateToRoute('/home');
-        await _openInstitution(context, target.id);
+        await _openInstitution(
+          context,
+          target.id,
+          routeName: _publicEntryRouteName(context, target),
+        );
         return;
     }
   }

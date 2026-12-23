@@ -32,6 +32,38 @@ class ArtworkProvenanceSection extends StatelessWidget {
   /// Legacy URL selector for callers without source-index information.
   final String? galleryUrl;
 
+  /// True when the picture at [galleryIndex] names the same person, licence
+  /// and source as the cover, so its credit need not be written a second time.
+  bool repeatsCoverCredit(int? galleryIndex, {required int? coverIndex}) {
+    final of = _identity(galleryIndex);
+    return of != (null, null, null, null) && of == _identity(coverIndex);
+  }
+
+  (String?, String?, String?, String?) _identity(int? index) {
+    final photo = index == null ? null : _galleryPhotoAt(index);
+    final primary = index == null &&
+        ArtworkMediaResolver.photoKey(
+                ArtworkMediaResolver.detailCover(artwork)) ==
+            ArtworkMediaResolver.photoKey(
+                ArtworkMediaResolver.resolveCover(artwork: artwork));
+    String? field(String name, String legacy, String? fallback) =>
+        _clean(photo?[name]) ??
+        _clean(photo?[legacy]) ??
+        (primary ? _clean(fallback) : null);
+    final creator = field('author', 'imageAuthor', artwork.imageAuthor);
+    final credit =
+        field('creditText', 'imageAttribution', artwork.imageAttribution);
+    return (
+      creator,
+      field('license', 'imageLicense', artwork.imageLicense),
+      field('sourceUrl', 'imageSourceUrl', artwork.imageSourceUrl) ??
+          _clean(photo?['sourceRevisionUrl']),
+      credit == null || creator != null && _creditNamesCreator(credit, creator)
+          ? null
+          : credit,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -74,12 +106,26 @@ class ArtworkProvenanceSection extends StatelessWidget {
     final source =
         field('sourceUrl', 'imageSourceUrl', artwork.imageSourceUrl) ??
             _clean(photo?['sourceRevisionUrl']);
-    final note = (compact ? primary : cover)
+    var note = (compact ? primary : cover)
         ? _clean(artwork.metadata?['attributionNote'])
         : null;
+    if (note != null && _noteRepeats(note, credit)) note = null;
+    final sameCreditPerson = creator != null &&
+        credit != null &&
+        _creditNamesCreator(credit, creator);
 
     if (compact) {
       final type = KubusFamilyType.of(context);
+      final compactStyle = type.small.copyWith(
+        fontSize: 15,
+        height: 21 / 15,
+        letterSpacing: 0,
+      );
+      final compactLinkStyle = type.link.copyWith(
+        fontSize: 15,
+        height: 21 / 15,
+        letterSpacing: 0,
+      );
       bool link(String? text) {
         final uri = Uri.tryParse(text ?? '');
         return uri != null &&
@@ -95,19 +141,30 @@ class ArtworkProvenanceSection extends StatelessWidget {
           ('', l10n.workPhotoVia(creator, source))
         else ...[
           if (creator != null)
-            ('', link(creator) ? creator : l10n.workPhotoBy(creator)),
+            (
+              '',
+              // A creator that is only a link stays a link, unless the credit
+              // names the same one.
+              link(creator) && !sameCreditPerson
+                  ? creator
+                  : l10n.workPhotoBy(creator)
+            ),
           if (source != null) (l10n.workPhotoSource, source)
         ],
         if (license != null) (l10n.workPhotoLicence, license),
         if (credit != null &&
+            !sameCreditPerson &&
             credit != creator &&
             credit != license &&
             credit != [creator, license].whereType<String>().join(' / '))
           (l10n.workPhotoCredit, credit),
         if (note != null) ('', note),
+        // A licence always says what it covers. Without one, a plain credit of
+        // the person already named needs no more.
         if (license != null ||
-            credit != null ||
-            !cover && (creator != null || source != null))
+            !sameCreditPerson &&
+                (credit != null ||
+                    !cover && (creator != null || source != null)))
           ('', l10n.workPhotoScope)
       ];
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -128,13 +185,21 @@ class ArtworkProvenanceSection extends StatelessWidget {
                         }
                       },
                       child: ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 44),
+                        constraints:
+                            const BoxConstraints(minWidth: 44, minHeight: 44),
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          widthFactor: 1,
+                          heightFactor: 1,
                           child: Text(
-                              [if (label.isNotEmpty) label, value].join(' '),
-                              semanticsLabel: l10n.workOpenExternal(value),
-                              style: type.link)))
+                            [if (label.isNotEmpty) label, value].join(' '),
+                            semanticsLabel: l10n.workOpenExternal(value),
+                            style: compactLinkStyle,
+                          ),
+                        ),
+                      ))
                   : Text([if (label.isNotEmpty) label, value].join(' '),
-                      style: type.small))
+                      style: compactStyle))
       ]);
     }
     if (creator == null &&
@@ -145,13 +210,14 @@ class ArtworkProvenanceSection extends StatelessWidget {
           ? const SizedBox.shrink()
           : Text(note,
               style: KubusTypography.content(
-                  color: roles.foreground, fontSize: 14));
+                  color: roles.foreground, fontSize: 15));
     }
 
     final rows = <(String, String)>[
       if (creator != null) (l10n.artworkProvenanceImageCreator, creator),
       if (license != null) (l10n.artworkProvenanceLicense, license),
       if (credit != null &&
+          !sameCreditPerson &&
           credit != creator &&
           credit != license &&
           credit != [creator, license].whereType<String>().join(' / '))
@@ -165,7 +231,7 @@ class ArtworkProvenanceSection extends StatelessWidget {
         if (note != null)
           Text(note,
               style: KubusTypography.content(
-                  color: roles.foreground, fontSize: 14)),
+                  color: roles.foreground, fontSize: 15)),
         const SizedBox(height: KubusSpacing.lg),
         Text(
           l10n.subjectActionsProvenanceHeading,
@@ -184,7 +250,7 @@ class ArtworkProvenanceSection extends StatelessWidget {
                   child: Text(
                     label,
                     style: KubusTypography.content(
-                      fontSize: 14,
+                      fontSize: 15,
                       fontWeight: FontWeight.w600,
                       color: roles.foregroundMuted,
                     ),
@@ -222,6 +288,32 @@ class ArtworkProvenanceSection extends StatelessWidget {
     return occurrence < matches.length ? matches[occurrence] : null;
   }
 
+  /// The note says nothing of its own when it is the app's sentence about the
+  /// photograph, in either language, or the credit again.
+  static bool _noteRepeats(String note, String? credit) {
+    String plain(String text) =>
+        text.trim().toLowerCase().replaceFirst(RegExp(r'\.+$'), '');
+    final said = plain(note);
+    return credit != null && said == plain(credit) ||
+        AppLocalizations.supportedLocales.any((locale) =>
+            said == plain(lookupAppLocalizations(locale).workPhotoScope));
+  }
+
+  bool _creditNamesCreator(String credit, String creator) {
+    final normalized = credit
+        .trim()
+        .replaceFirst(
+          RegExp(
+            r'^(?:credit\s+)?(?:photo|photography|fotografija|foto)(?:\s+(?:by|od))?\s*[:\-]?\s*',
+            caseSensitive: false,
+          ),
+          '',
+        )
+        .trim()
+        .toLowerCase();
+    return normalized == creator.trim().toLowerCase();
+  }
+
   String? _clean(Object? value) {
     if (value is! String || value.trim().isEmpty) return null;
     return value.trim();
@@ -243,19 +335,24 @@ class _ProvenanceValue extends StatelessWidget {
         ? uri
         : null;
     final style = KubusTypography.content(
-      fontSize: 14,
+      fontSize: 15,
       color: safeUri == null ? roles.foreground : roles.active,
       height: 1.4,
     );
+    if (safeUri == null) return Text(value, style: style);
     return InkWell(
-      onTap: safeUri == null
-          ? null
-          : () => launchUrl(safeUri, mode: LaunchMode.externalApplication),
-      child: Text(
-        value,
-        style: safeUri == null
-            ? style
-            : style.copyWith(decoration: TextDecoration.underline),
+      onTap: () => launchUrl(safeUri, mode: LaunchMode.externalApplication),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          widthFactor: 1,
+          heightFactor: 1,
+          child: Text(
+            value,
+            style: style.copyWith(decoration: TextDecoration.underline),
+          ),
+        ),
       ),
     );
   }

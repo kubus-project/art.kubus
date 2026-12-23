@@ -60,7 +60,7 @@ void main() {
     await pumpProfileSurface(
       tester,
       surface: ProfileSurface.desktopPublic,
-      canonicalPublicEntry: true,
+      publicEntityView: true,
       user: ProfileFixtures.user(),
       artistArtworks: _authoredWorks,
       artistCollections: _collections,
@@ -97,7 +97,7 @@ void main() {
     await pumpProfileSurface(
       tester,
       surface: ProfileSurface.desktopPublic,
-      canonicalPublicEntry: true,
+      publicEntityView: true,
       user: ProfileFixtures.user(isArtist: true),
       artistArtworks: _authoredWorks,
       artistCollections: _collections,
@@ -136,7 +136,7 @@ void main() {
     await pumpProfileSurface(
       tester,
       surface: ProfileSurface.desktopPublic,
-      canonicalPublicEntry: true,
+      publicEntityView: true,
       user: ProfileFixtures.user(),
       artistCollections: _collections,
       size: const Size(1440, 9000),
@@ -159,7 +159,7 @@ void main() {
         await pumpProfileSurface(
           tester,
           surface: surface,
-          canonicalPublicEntry: surface == ProfileSurface.desktopPublic,
+          publicEntityView: surface == ProfileSurface.desktopPublic,
           user: ProfileFixtures.user(),
           authoredArtworksUnavailable: true,
           artistCollections: withCollection ? _collections : const [],

@@ -56,6 +56,8 @@ import '../artwork_gallery_view.dart';
 import '../artwork_private_preview_image.dart';
 import '../collaboration_panel.dart';
 import '../common/kubus_cached_image.dart';
+import '../common/programme_cover.dart';
+import '../common/programme_detail_head.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_kind_square.dart';
 import '../common/kubus_offset_block.dart';
@@ -511,9 +513,6 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
   }
 
   Widget _withPhoneIsland(BuildContext context, Widget child) {
-    final entityType = widget.publicEntityType == ShareEntityType.nft
-        ? 'collectible'
-        : 'artwork';
     if (widget.desktop || DesktopPagePresentation.maybeOf(context) != null) {
       return child;
     }
@@ -522,9 +521,7 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
     if (MediaQuery.sizeOf(context).width >= KubusIslandMetrics.uprightFrom ||
         context.read<MainTabProvider?>() == null ||
         context.read<NotificationProvider?>() == null ||
-        context.read<CollabProvider?>() == null ||
-        isCanonicalPublicEntityEntry(context,
-            type: entityType, id: widget.publicEntryId)) {
+        context.read<CollabProvider?>() == null) {
       return child;
     }
     return Stack(fit: StackFit.expand, children: [
@@ -643,7 +640,6 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
                                                 .contentClearance(context))),
                               ])),
                       if (back != null &&
-                          host?.isCanonicalPublicEntry != true &&
                           (KubusIslandScope.maybeOf(context)?.uprightInset ??
                                   0) ==
                               0)

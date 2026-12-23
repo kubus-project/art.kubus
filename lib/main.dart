@@ -1094,10 +1094,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
     NavigatorState navigator,
   ) {
     final route = _buildAppRoute(
-      RouteSettings(
-        name: configuration.visibleUri.toString(),
-        arguments: {'restoreDesktopShell': configuration.desktopShell},
-      ),
+      RouteSettings(name: configuration.visibleUri.toString()),
     );
     navigator.pushAndRemoveUntil(route, (_) => false);
   }
@@ -1409,8 +1406,6 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
         builder: (_) => DeepLinkBootstrapScreen(
           target: target,
           initialUri: uri,
-          restoreDesktopShell: settings.arguments is Map &&
-              (settings.arguments as Map)['restoreDesktopShell'] == true,
         ),
         settings: settings,
       );
@@ -1493,9 +1488,6 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
       _buildAppRoute(
           RouteSettings(
             name: normalized,
-            arguments: kIsWeb && _webInitialRoute.desktopShell
-                ? {'restoreDesktopShell': true}
-                : null,
           ),
           resolved: destination),
     ];

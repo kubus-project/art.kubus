@@ -8,6 +8,7 @@ import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/services/share/share_deep_link_parser.dart';
 import 'package:art_kubus/services/share/share_types.dart';
 import 'package:art_kubus/utils/institution_navigation.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -164,6 +165,7 @@ void main() {
     expect(errors, isEmpty);
 
     expect(find.text('Kubus Gallery'), findsWidgets);
+    expect(find.byType(KubusPhoneIsland), findsOneWidget);
     expect(takeover.isReady, isTrue);
   });
 

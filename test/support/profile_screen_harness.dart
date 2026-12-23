@@ -7,9 +7,11 @@ import 'package:art_kubus/providers/account_verification_provider.dart';
 import 'package:art_kubus/providers/app_refresh_provider.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/attestation_provider.dart';
+import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/providers/collectibles_provider.dart';
 import 'package:art_kubus/providers/config_provider.dart';
 import 'package:art_kubus/providers/institution_provider.dart';
+import 'package:art_kubus/providers/main_tab_provider.dart';
 import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/promotion_provider.dart';
 import 'package:art_kubus/providers/chat_provider.dart';
@@ -105,7 +107,10 @@ Future<void> pumpProfileSurface(
   Locale locale = const Locale('en'),
   Brightness brightness = Brightness.dark,
   double textScale = 1.0,
-  bool canonicalPublicEntry = false,
+  bool publicEntityView = false,
+
+  /// Provide what the phone's bottom menu reads, as the running app does.
+  bool phoneMenu = false,
 
   /// Sign in as the viewed profile on a public surface (the owner opening
   /// their own canonical public profile URL).
@@ -177,7 +182,7 @@ Future<void> pumpProfileSurface(
   final screen = _surfaceWidget(
     surface,
     resolvedUser,
-    canonicalPublicEntry: canonicalPublicEntry,
+    publicEntityView: publicEntityView,
     withAchievements: withAchievements,
     posts: posts,
     authoredArtworksUnavailable: authoredArtworksUnavailable,
@@ -239,6 +244,12 @@ Future<void> pumpProfileSurface(
             create: (_) => NotificationProvider()),
         ChangeNotifierProvider<PromotionProvider>(
             create: (_) => PromotionProvider()),
+        if (phoneMenu) ...[
+          ChangeNotifierProvider<CollabProvider>(
+              create: (_) => CollabProvider()),
+          ChangeNotifierProvider<MainTabProvider>(
+              create: (_) => MainTabProvider()),
+        ],
       ],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
@@ -294,7 +305,7 @@ void expectNoUnexpectedRenderErrors() {
 Widget _surfaceWidget(
   ProfileSurface surface,
   User user, {
-  bool canonicalPublicEntry = false,
+  bool publicEntityView = false,
   bool withAchievements = false,
   List<CommunityPost> posts = const <CommunityPost>[],
   bool authoredArtworksUnavailable = false,
@@ -327,7 +338,7 @@ Widget _surfaceWidget(
         );
         // The canonical public entry is the same screen reached from a shared
         // link; the scope is how the screen learns that it is one.
-        return canonicalPublicEntry
+        return publicEntityView
             ? DesktopShellScope(
                 pushScreen: (_) {},
                 popScreen: () {},
@@ -337,7 +348,7 @@ Widget _surfaceWidget(
                 setFunctionsPanelContent: (_) {},
                 closeFunctionsPanel: () {},
                 canPop: false,
-                isCanonicalPublicEntry: true,
+                isPublicEntityView: true,
                 child: screen,
               )
             : screen;
@@ -349,7 +360,7 @@ Widget _surfaceWidget(
           initialCriticalPackage: critical,
           initialExtendedPackageFuture: extended,
         );
-        final publicEntryScreen = canonicalPublicEntry
+        final publicEntryScreen = publicEntityView
             ? DesktopShellScope(
                 pushScreen: (_) {},
                 popScreen: () {},
@@ -359,7 +370,7 @@ Widget _surfaceWidget(
                 setFunctionsPanelContent: (_) {},
                 closeFunctionsPanel: () {},
                 canPop: false,
-                isCanonicalPublicEntry: true,
+                isPublicEntityView: true,
                 child: screen,
               )
             : screen;

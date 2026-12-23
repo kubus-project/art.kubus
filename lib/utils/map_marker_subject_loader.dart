@@ -21,6 +21,22 @@ List<Institution> markerSubjectInstitutions(List<Institution> institutions) {
   return List<Institution>.unmodifiable(institutions);
 }
 
+/// A marker is public, and the providers also hold the drafts their owner has
+/// opened: a draft is never offered as its subject.
+@visibleForTesting
+List<Exhibition> markerSubjectExhibitions(List<Exhibition> exhibitions) => [
+      for (final exhibition in exhibitions)
+        if (!_isDraft(exhibition.status)) exhibition,
+    ];
+
+@visibleForTesting
+List<KubusEvent> markerSubjectEvents(List<KubusEvent> events) => [
+      for (final event in events)
+        if (!_isDraft(event.status)) event,
+    ];
+
+bool _isDraft(String? status) => status?.trim().toLowerCase() == 'draft';
+
 class MarkerSubjectData {
   final List<Artwork> artworks;
   final List<Exhibition> exhibitions;
@@ -59,11 +75,11 @@ class MarkerSubjectLoader {
     return MarkerSubjectData(
       artworks: _filterOwnedArtworks(artworkProvider.artworks, wallet),
       exhibitions: AppConfig.isFeatureEnabled('exhibitions')
-          ? List<Exhibition>.from(exhibitionsProvider.exhibitions)
+          ? markerSubjectExhibitions(exhibitionsProvider.exhibitions)
           : const <Exhibition>[],
       institutions: markerSubjectInstitutions(institutionProvider.institutions),
       events:
-          List<KubusEvent>.from(eventsProvider?.events ?? const <KubusEvent>[]),
+          markerSubjectEvents(eventsProvider?.events ?? const <KubusEvent>[]),
       delegates:
           List<Delegate>.from(daoProvider?.delegates ?? const <Delegate>[]),
     );
@@ -120,12 +136,12 @@ class MarkerSubjectLoader {
       return MarkerSubjectData(
         artworks: _filterOwnedArtworks(artworkProvider.artworks, wallet),
         exhibitions: exhibitionsEnabled
-            ? List<Exhibition>.from(exhibitionsProvider.exhibitions)
+            ? markerSubjectExhibitions(exhibitionsProvider.exhibitions)
             : const <Exhibition>[],
         institutions:
             markerSubjectInstitutions(institutionProvider.institutions),
-        events: List<KubusEvent>.from(
-            eventsProvider?.events ?? const <KubusEvent>[]),
+        events:
+            markerSubjectEvents(eventsProvider?.events ?? const <KubusEvent>[]),
         delegates:
             List<Delegate>.from(daoProvider?.delegates ?? const <Delegate>[]),
         wasRefreshed: true,

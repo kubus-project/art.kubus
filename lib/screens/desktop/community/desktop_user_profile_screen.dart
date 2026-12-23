@@ -298,7 +298,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
     final isCommunityOverlay =
         DesktopProfilePresentationScope.maybeOf(context) ==
             DesktopProfilePresentation.communityOverlay;
-    final isCanonicalPublicEntry = isCanonicalPublicEntityEntry(
+    final isPublicEntityView = isCanonicalPublicEntityView(
       context,
       type: 'profile',
       id: widget.userId,
@@ -407,18 +407,18 @@ class _UserProfileScreenState extends State<UserProfileScreen>
                                 ? KubusSpacing.md
                                 : isDesktopPane
                                     ? KubusSpacing.sm + KubusSpacing.xs
-                                    : isCanonicalPublicEntry
+                                    : isPublicEntityView
                                         ? KubusSpacing.xl
                                         : KubusSpacing.lg,
                           ),
-                          if (isCanonicalPublicEntry)
+                          if (isPublicEntityView)
                             _buildPublicEntryProfileHero(
                               isArtist: isArtist,
                               isInstitution: isInstitution,
                               l10n: l10n,
                               isWide: isLarge,
                             ),
-                          if (!isCanonicalPublicEntry)
+                          if (!isPublicEntityView)
                             _buildProfileCard(
                               themeProvider,
                               isArtist,
@@ -430,7 +430,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
                           // repeated as a band of their own here. The canonical
                           // public-entry hero keeps its own editorial order and
                           // still renders them explicitly.
-                          if (isCanonicalPublicEntry) ...[
+                          if (isPublicEntityView) ...[
                             const SizedBox(height: KubusSpacing.md),
                             _buildActionButtons(
                               themeProvider,
@@ -455,24 +455,23 @@ class _UserProfileScreenState extends State<UserProfileScreen>
                               ),
                               gap: (_, __) =>
                                   const SizedBox(height: KubusSpacing.md),
-                              build: (section) =>
-                                  section == ProfileSection.stats
-                                      ? [
-                                          _buildStatsCards(
-                                              themeProvider, isLarge, l10n,
-                                              isCommunityOverlay:
-                                                  isCommunityOverlay)
-                                        ]
-                                      : _contentSectionWidgets(section,
-                                          themeProvider: themeProvider,
-                                          isArtist: isArtist,
-                                          isInstitution: isInstitution,
-                                          isCanonicalPublicEntry:
-                                              isCanonicalPublicEntry,
-                                          l10n: l10n),
+                              build: (section) => section ==
+                                      ProfileSection.stats
+                                  ? [
+                                      _buildStatsCards(
+                                          themeProvider, isLarge, l10n,
+                                          isCommunityOverlay:
+                                              isCommunityOverlay)
+                                    ]
+                                  : _contentSectionWidgets(section,
+                                      themeProvider: themeProvider,
+                                      isArtist: isArtist,
+                                      isInstitution: isInstitution,
+                                      isPublicEntityView: isPublicEntityView,
+                                      l10n: l10n),
                             )
                           else ...[
-                            if (isCanonicalPublicEntry)
+                            if (isPublicEntityView)
                               _buildStatsCards(themeProvider, isLarge, l10n)
                             else
                               _buildStatsCards(
@@ -485,7 +484,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
                             // Wide two-column content begins at ~1200px so
                             // intermediate desktop widths do not inherit the mobile
                             // single-column layout.
-                            if (!isCanonicalPublicEntry && isLarge)
+                            if (!isPublicEntityView && isLarge)
                               _buildTwoColumnLayout(
                                 themeProvider: themeProvider,
                                 isArtist: isArtist,
@@ -497,7 +496,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
                                 themeProvider: themeProvider,
                                 isArtist: isArtist,
                                 isInstitution: isInstitution,
-                                isCanonicalPublicEntry: isCanonicalPublicEntry,
+                                isPublicEntityView: isPublicEntityView,
                                 l10n: l10n,
                               ),
                           ],
@@ -535,7 +534,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
     required ThemeProvider themeProvider,
     required bool isArtist,
     required bool isInstitution,
-    required bool isCanonicalPublicEntry,
+    required bool isPublicEntityView,
     required AppLocalizations l10n,
   }) {
     switch (section) {
@@ -571,7 +570,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
       case ProfileSection.publicArt:
         // The canonical artist hero already carries the added-art count.
         return [
-          if (!(isCanonicalPublicEntry && isArtist))
+          if (!(isPublicEntityView && isArtist))
             _buildAddedPublicArtSection(themeProvider, l10n),
         ];
       case ProfileSection.activity:
@@ -595,7 +594,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
     required ThemeProvider themeProvider,
     required bool isArtist,
     required bool isInstitution,
-    required bool isCanonicalPublicEntry,
+    required bool isPublicEntityView,
     required AppLocalizations l10n,
   }) {
     return Column(
@@ -608,7 +607,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
           themeProvider: themeProvider,
           isArtist: isArtist,
           isInstitution: isInstitution,
-          isCanonicalPublicEntry: isCanonicalPublicEntry,
+          isPublicEntityView: isPublicEntityView,
           l10n: l10n,
         ),
       ),
@@ -641,7 +640,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
       themeProvider: themeProvider,
       isArtist: isArtist,
       isInstitution: isInstitution,
-      isCanonicalPublicEntry: false,
+      isPublicEntityView: false,
       l10n: l10n,
     );
     if (!(user?.showAchievements ?? true)) return main;
@@ -665,7 +664,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
     required ThemeProvider themeProvider,
     required bool isArtist,
     required bool isInstitution,
-    required bool isCanonicalPublicEntry,
+    required bool isPublicEntityView,
     required AppLocalizations l10n,
   }) {
     return _contentColumn(
@@ -673,7 +672,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
       themeProvider: themeProvider,
       isArtist: isArtist,
       isInstitution: isInstitution,
-      isCanonicalPublicEntry: isCanonicalPublicEntry,
+      isPublicEntityView: isPublicEntityView,
       l10n: l10n,
     );
   }
@@ -745,8 +744,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
   /// so the name and handle never repeat within one viewport and the handle
   /// never shares horizontal space with an action control.
   Widget _buildHeader(AppLocalizations l10n) {
-    final shellScope = DesktopShellScope.of(context);
-    final isCanonicalPublicEntry = isCanonicalPublicEntityEntry(
+    final isPublicEntityView = isCanonicalPublicEntityView(
       context,
       type: 'profile',
       id: widget.userId,
@@ -761,17 +759,11 @@ class _UserProfileScreenState extends State<UserProfileScreen>
               tooltip: l10n.commonBack,
               onPressed: _handleBack,
             ),
-            if (shellScope?.isCanonicalPublicEntry ?? false)
-              ProfileUtilityAction(
-                icon: Icons.menu,
-                tooltip: l10n.commonMore,
-                onPressed: shellScope!.openPublicEntryNavigation,
-              ),
           ],
         ),
         const Spacer(),
         ProfileUtilityActions(
-          actions: isCanonicalPublicEntry
+          actions: isPublicEntityView
               ? [
                   ProfileUtilityAction(
                     icon: Icons.share_outlined,

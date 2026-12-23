@@ -21,14 +21,14 @@ void main() {
     expect(find.byType(KubusPhoneIsland), findsOneWidget);
   });
 
-  testWidgets('canonical and desktop detail frames do not add a phone island',
+  testWidgets('embedded and desktop detail frames do not add an extra island',
       (tester) async {
     await pumpWithIsland(
       tester,
       const KubusPhoneDetailFrame(
         place: KubusPlace.map,
         showIsland: false,
-        child: Scaffold(body: Text('canonical detail')),
+        child: Scaffold(body: Text('embedded detail')),
       ),
     );
     expect(find.byType(KubusPhoneIsland), findsNothing);

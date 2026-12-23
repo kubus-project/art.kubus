@@ -6,6 +6,16 @@ import '../../utils/media_url_resolver.dart';
 typedef KubusImageErrorBuilder = Widget Function(
     BuildContext context, Object error, StackTrace? stackTrace);
 
+/// The size of the picture an [Image.frameBuilder] was handed. [Image] wraps it
+/// in semantics unless the picture is excluded from them.
+Size? decodedImageSize(Widget child) {
+  final drawn = child is Semantics ? child.child : child;
+  final image = drawn is RawImage ? drawn.image : null;
+  return image == null
+      ? null
+      : Size(image.width.toDouble(), image.height.toDouble());
+}
+
 /// Shared network image widget for stable URL normalization and cache-friendly
 /// rendering across map + creator surfaces.
 class KubusCachedImage extends StatefulWidget {
@@ -26,6 +36,7 @@ class KubusCachedImage extends StatefulWidget {
     this.iconSize = 22,
     this.semanticLabel,
     this.excludeFromSemantics = false,
+    this.onImageDimensions,
     this.placeholderBuilder,
     this.errorBuilder,
     this.skipRecentlyFailed = false,
@@ -75,6 +86,7 @@ class KubusCachedImage extends StatefulWidget {
   final double iconSize;
   final String? semanticLabel;
   final bool excludeFromSemantics;
+  final ValueChanged<Size>? onImageDimensions;
   final WidgetBuilder? placeholderBuilder;
   final KubusImageErrorBuilder? errorBuilder;
 
@@ -204,6 +216,8 @@ class KubusCachedImage extends StatefulWidget {
       frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
         if (frame != null || wasSynchronouslyLoaded) {
           state._hasDecodedFrame = true;
+          final size = decodedImageSize(child);
+          if (size != null) state._reportImageDimensions(size);
         }
         return child;
       },
@@ -277,11 +291,28 @@ class _KubusCachedImageState extends State<KubusCachedImage> {
   bool _advancePending = false;
   bool _hasDecodedFrame = false;
   bool _preserveDecodedFrame = true;
+  Size? _reportedImageDimensions;
+  int _imageGeneration = 0;
+
+  void _reportImageDimensions(Size size) {
+    if (size == _reportedImageDimensions) return;
+    _reportedImageDimensions = size;
+    final callback = widget.onImageDimensions;
+    if (callback == null) return;
+    final generation = _imageGeneration;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && generation == _imageGeneration) callback(size);
+    });
+  }
 
   @override
   void didUpdateWidget(covariant KubusCachedImage oldWidget) {
     super.didUpdateWidget(oldWidget);
     _preserveDecodedFrame = oldWidget.imageUrl == widget.imageUrl;
+    if (oldWidget.imageUrl != widget.imageUrl) {
+      _imageGeneration++;
+      _reportedImageDimensions = null;
+    }
     if (!_preserveDecodedFrame) {
       _candidateIndex = 0;
       _hasDecodedFrame = false;

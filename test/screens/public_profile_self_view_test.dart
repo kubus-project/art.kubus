@@ -1,4 +1,5 @@
 import 'package:art_kubus/widgets/detail/profile_relationship_actions.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -18,11 +19,16 @@ void main() {
         tester,
         surface: entry.key,
         size: entry.value,
-        canonicalPublicEntry: true,
+        publicEntityView: true,
+        phoneMenu: entry.key == ProfileSurface.mobilePublic,
         viewerIsSubject: true,
       );
 
       expect(find.byType(ProfileRelationshipActions), findsNothing);
+      if (entry.key == ProfileSurface.mobilePublic) {
+        expect(find.byType(KubusPhoneIsland), findsOneWidget);
+        expect(find.text('art.kubus'), findsNothing);
+      }
     });
 
     testWidgets('${entry.key.name}: another visitor still sees follow/message',
@@ -31,10 +37,15 @@ void main() {
         tester,
         surface: entry.key,
         size: entry.value,
-        canonicalPublicEntry: true,
+        publicEntityView: true,
+        phoneMenu: entry.key == ProfileSurface.mobilePublic,
       );
 
       expect(find.byType(ProfileRelationshipActions), findsWidgets);
+      if (entry.key == ProfileSurface.mobilePublic) {
+        expect(find.byType(KubusPhoneIsland), findsOneWidget);
+        expect(find.text('art.kubus'), findsNothing);
+      }
     });
   }
 }

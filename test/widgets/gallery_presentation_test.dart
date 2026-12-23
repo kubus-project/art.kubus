@@ -157,6 +157,49 @@ void main() {
     });
   }
 
+  testWidgets('9 and 14: exhibition Works falls on the phone and names a fault',
+      (tester) async {
+    var fail = true;
+    api.setHttpClient(MockClient((request) async {
+      if (fail) return _json({'success': false, 'error': 'down'}, 503);
+      return _json({
+        'success': true,
+        'data': {
+          'source': 'postgresql',
+          'publishedRevision': 1,
+          'layout': const GalleryLayout(
+            mode: GalleryMode.wall,
+            artworkOrder: [],
+            artworkSizes: {},
+            leadArtworkId: null,
+            sectionOrder: [
+              'identity',
+              'work',
+              'stats',
+              'activity',
+              'recognition',
+              'publicArt'
+            ],
+            hiddenSections: [],
+          ).toJson(),
+          'items': [],
+        },
+      });
+    }));
+    await render(tester,
+        extent: const Size(390, 844),
+        brightness: Brightness.light,
+        locale: const Locale('en'),
+        exhibition: true);
+    expect(tester.widget<KubusSquareTitle>(find.byType(KubusSquareTitle)).slant,
+        KubusSlant.falling);
+    expect(find.text('Works could not be loaded.'), findsOneWidget);
+    fail = false;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('Works could not be loaded.'), findsNothing);
+  });
+
   for (final width in [320.0, 390.0, 900.0]) {
     testWidgets(
         'exhibition wall at $width keeps the published order and media gate',

@@ -51,6 +51,7 @@ import 'user_action_logger.dart';
 import 'auth_gating_service.dart';
 import 'auth_credential_store.dart';
 import '../models/account_closure.dart';
+import 'public_entity_load_outcome.dart';
 import 'account_closure_coordinator.dart';
 import 'auth_session_coordinator.dart';
 import 'http_client_factory.dart';
@@ -1614,7 +1615,7 @@ class BackendApiService
     var checkedToken = token;
     for (var attempt = 0; attempt < 2; attempt++) {
       if (checkedToken.isNotEmpty && await _isClosurePendingFor(checkedToken)) {
-        throw StateError('Account closure is pending for this account');
+        throw StateError(_closurePendingRefusal);
       }
 
       final currentToken = (_authToken ?? '').trim();
@@ -2300,7 +2301,10 @@ class BackendApiService
       );
     }
 
-    final coordinator = _authCoordinator;
+    // A public read that merely carries the session never prompts for one: a
+    // refusal is answered by reading as a guest (_readWithOptionalSession).
+    final coordinator =
+        Zone.current[_optionalSessionZoneKey] == true ? null : _authCoordinator;
     // Only a 403 can be an account-inactive or token-error answer, so the body
     // is decoded for that status alone. Decoding every authenticated body,
     // including a 50 MB private image, would cost memory for no effect.
@@ -2897,6 +2901,15 @@ class BackendApiService
         if (status == 429) {
           _markRateLimited(key, primaryResponse, defaultWindowMs: 900000);
           throw Exception(_rateLimitMessage(key));
+        }
+
+        // The session could not be checked, which is not an outage of the
+        // read: [_readWithOptionalSession] asks again without one.
+        if (status == 503 &&
+            Zone.current[_optionalSessionZoneKey] == true &&
+            _decodeResponseJsonObject(primaryResponse)?['errorCode'] ==
+                'AUTH_UNAVAILABLE') {
+          throw StateError(_authUnavailableRefusal);
         }
 
         if (_isExhibitionsRootPath(uri) &&
@@ -10337,17 +10350,81 @@ class BackendApiService
     }
   }
 
+  static final Object _optionalSessionZoneKey = Object();
+  static const String _closurePendingRefusal =
+      'Account closure is pending for this account';
+
+  static const String _authUnavailableRefusal =
+      'The session could not be checked';
+  static const String _expiredSessionRefusal = 'The session has expired';
+
+  /// A public read made as the signed-in account when there is one, so that a
+  /// manager gets their draft and their role; a guest stays anonymous. A
+  /// session that is refused is read around once as a guest: it never turns a
+  /// public page into an error and never opens a sign-in prompt.
+  Future<T> _readWithOptionalSession<T>(
+    Future<T> Function(bool includeAuth) read,
+  ) async {
+    try {
+      await ensureAuthLoaded();
+    } catch (_) {}
+    // While another account's sign-in is being stored, the live token is the
+    // previous account's: it no longer speaks for the reader.
+    if (!hasAuthSession || hasPendingAccountSwitch) return read(false);
+    final sent = (_authToken ?? '').trim();
+    try {
+      return await runZoned<Future<T>>(
+        () => read(true),
+        zoneValues: <Object, Object>{_optionalSessionZoneKey: true},
+      );
+    } catch (refusal) {
+      final closurePending =
+          refusal is StateError && refusal.message == _closurePendingRefusal;
+      final status = refusal is BackendApiRequestException
+          ? refusal.statusCode
+          : _tryParseRequestFailedStatus(refusal);
+      final refused = closurePending ||
+          status == 401 ||
+          status == 403 ||
+          refusal is StateError &&
+              (refusal.message == 'Authentication session changed' ||
+                  refusal.message == _authUnavailableRefusal);
+      if (!refused) {
+        // The server reads a token it cannot accept as no token at all, so
+        // "not found" after an expired one says nothing about the record. A
+        // token renewed on the way did speak for the account.
+        if (sent.isNotEmpty &&
+            !AuthGatingService.isAccessTokenValid(sent) &&
+            !AuthGatingService.isAccessTokenValid((_authToken ?? '').trim()) &&
+            isEntityNotFoundError(refusal)) {
+          throw StateError(_expiredSessionRefusal);
+        }
+        rethrow;
+      }
+      try {
+        return await read(false);
+      } catch (guestError) {
+        // Missing for a guest is not missing for the account that asked, unless
+        // that account can only be a guest until its closure is settled.
+        if (!closurePending && isEntityNotFoundError(guestError)) throw refusal;
+        rethrow;
+      }
+    }
+  }
+
   /// Get a single event
   /// GET /api/events/:id
   Future<KubusEvent?> getEvent(String id) async {
     try {
       return await _performPublicRead<KubusEvent?>(
         liveRead: (candidateBaseUrl) async {
-          final decoded = await _fetchJsonFromBaseUrl(
-            candidateBaseUrl,
-            '/api/events/$id',
-            includeAuth: false,
-            allowOrbitFallback: false,
+          final decoded = await _readWithOptionalSession(
+            (includeAuth) => _fetchJsonFromBaseUrl(
+              candidateBaseUrl,
+              '/api/events/$id',
+              includeAuth: includeAuth,
+              allowOrbitFallback: false,
+            ),
           );
           final payload = decoded['data'] ?? decoded;
           final eventRaw = (payload is Map<String, dynamic>)
@@ -10487,10 +10564,12 @@ class BackendApiService
       final uri = Uri.parse(
         '$baseUrl/api/events/$eventId/exhibitions',
       ).replace(queryParameters: {'limit': '$limit', 'offset': '$offset'});
-      final decoded = await _fetchJson(
-        uri,
-        includeAuth: false,
-        allowOrbitFallback: false,
+      final decoded = await _readWithOptionalSession(
+        (includeAuth) => _fetchJson(
+          uri,
+          includeAuth: includeAuth,
+          allowOrbitFallback: false,
+        ),
       );
       final payload = decoded['data'] ?? decoded;
       if (payload is Map<String, dynamic>) {
@@ -10588,11 +10667,13 @@ class BackendApiService
     try {
       return await _performPublicRead<Exhibition?>(
         liveRead: (candidateBaseUrl) async {
-          final decoded = await _fetchJsonFromBaseUrl(
-            candidateBaseUrl,
-            '/api/exhibitions/$id',
-            includeAuth: false,
-            allowOrbitFallback: false,
+          final decoded = await _readWithOptionalSession(
+            (includeAuth) => _fetchJsonFromBaseUrl(
+              candidateBaseUrl,
+              '/api/exhibitions/$id',
+              includeAuth: includeAuth,
+              allowOrbitFallback: false,
+            ),
           );
           final payload = decoded['data'] ?? decoded;
           final exhibitionRaw = (payload is Map<String, dynamic>)
@@ -11088,10 +11169,12 @@ class BackendApiService
       final uri = Uri.parse(
         '$baseUrl/api/exhibitions/$exhibitionId/events',
       ).replace(queryParameters: {'limit': '$limit', 'offset': '$offset'});
-      final decoded = await _fetchJson(
-        uri,
-        includeAuth: false,
-        allowOrbitFallback: false,
+      final decoded = await _readWithOptionalSession(
+        (includeAuth) => _fetchJson(
+          uri,
+          includeAuth: includeAuth,
+          allowOrbitFallback: false,
+        ),
       );
       final payload = decoded['data'] ?? decoded;
       if (payload is Map<String, dynamic>) {
@@ -12398,7 +12481,7 @@ class BackendApiService
     final stored = await _storedClosureReceipt();
     if (stored == null) return;
     if (accountKey.isNotEmpty && stored.accountId == accountKey) {
-      throw StateError('Account closure is pending for this account');
+      throw StateError(_closurePendingRefusal);
     }
   }
 
@@ -12521,7 +12604,7 @@ class BackendApiService
     }
 
     if (await _isClosurePendingFor(closureToken)) {
-      throw StateError('Account closure is pending for this account');
+      throw StateError(_closurePendingRefusal);
     }
     requireSameSession();
 

@@ -74,27 +74,14 @@ class ArtworkName extends StatelessWidget {
   final String name;
   final bool desktop;
   @override
-  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-        final type = KubusFamilyType.of(context);
-        final big = type.objectTitle;
-        final measure = TextPainter(
-            text: TextSpan(text: name, style: big),
-            textDirection: Directionality.of(context),
-            textScaler: MediaQuery.textScalerOf(context),
-            maxLines: 2)
-          ..layout(maxWidth: box.maxWidth);
-        final step = measure.didExceedMaxLines;
-        measure.dispose();
-        final small = desktop
-            ? big.copyWith(fontSize: 44, height: 48 / 44)
-            : big.copyWith(fontSize: 34, height: 38 / 34, letterSpacing: 0);
-        return Semantics(
-            headingLevel: 1,
-            child: SizedBox(
-                width: double.infinity,
-                child: Text(name,
-                    key: const Key('work-name'), style: step ? small : big)));
-      });
+  Widget build(BuildContext context) => SizedBox(
+        width: double.infinity,
+        child: ProgrammeRecordName(
+          name,
+          desktop: desktop,
+          textKey: const Key('work-name'),
+        ),
+      );
 }
 
 extension _Composition on _ArtworkDetailState {
@@ -115,13 +102,16 @@ extension _Composition on _ArtworkDetailState {
     final photos = _Photos(a, onRouteOpened: _ownedSurfaces.trackRoute);
     final margin = grid.gutter;
     final tablet = !grid.isPhone && !desktop;
+    // Without a photograph the drawing stands beside the head.
+    final beside = desktop ||
+        photos.count == 0 && ProgrammeCoverGeometry.drawingStandsBeside(grid);
     final reading = desktop ? grid.span(5) : double.infinity;
     final section = desktop ? KubusSpace.s89 : KubusSpace.s55;
     final large = MediaQuery.textScalerOf(context).scale(17) > 22;
     final hasStory =
         a.description.trim().isNotEmpty || hasPlace || photos.count > 1;
-    // Two columns of the shared-link page (1216 wide) are 171.8: it must get the
-    // drawn facts column too.
+    // At two desktop columns the reading width is 171.8, enough for the drawn
+    // facts column too.
     final parallel = desktop && hasStory && grid.span(2) >= 171 && !large;
     final sparse = a.hasCreatedAt &&
         a.reportedViewsCount != null &&
@@ -140,6 +130,8 @@ extension _Composition on _ArtworkDetailState {
                 : ((tablet ? grid.span(4) : grid.width - 2 * margin) - 13) / 2;
     final header = _stack([
       if (kind != null && kind.isNotEmpty && kind != 'General') ...[
+        // Beside a drawing the options stand level with the kind.
+        if (tablet && beside) const SizedBox(height: 14),
         Row(
             key: const Key('work-kind'),
             mainAxisSize: MainAxisSize.min,
@@ -149,8 +141,9 @@ extension _Composition on _ArtworkDetailState {
               const SizedBox(width: 8),
               Flexible(child: Text(kind, style: type.smallStrong))
             ]),
-        const SizedBox(height: 8)
-      ],
+        SizedBox(height: tablet && beside ? 21 : 8)
+      ] else if (tablet && beside)
+        const SizedBox(height: 55),
       ArtworkName(a.title.trim().isEmpty ? words.commonUntitled : a.title,
           desktop: desktop),
       const SizedBox(height: 8),
@@ -267,27 +260,31 @@ extension _Composition on _ArtworkDetailState {
                   myRole: owner ? 'owner' : null))
       ],
     ]);
-    if (!desktop) {
-      return Padding(
+    if (!desktop && !beside) {
+      return _stack([
+        photos.cover(context, grid),
+        const SizedBox(height: KubusSpace.s34),
+        Padding(
           padding: EdgeInsets.symmetric(horizontal: margin),
-          child: _stack([
-            photos.cover(context, grid),
-            const SizedBox(height: 21),
-            if (tablet)
-              Padding(
+          child: tablet
+              ? Padding(
                   padding: EdgeInsets.only(left: grid.readingX - margin),
-                  child: content)
-            else
-              content
-          ]));
+                  child: content,
+                )
+              : content,
+        ),
+      ]);
     }
     return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       SizedBox(
-          width: grid.readingX - grid.gap, child: photos.cover(context, grid)),
+          width: ProgrammeCoverGeometry.pictureColumnWidth(grid,
+              drawn: photos.count == 0),
+          child: photos.cover(context, grid)),
       SizedBox(width: grid.gap),
       Expanded(
           child: Padding(
-              padding: EdgeInsets.only(top: margin + 13, right: margin),
+              padding: EdgeInsets.only(
+                  top: desktop ? margin + 13 : margin, right: margin),
               child: content))
     ]);
   }

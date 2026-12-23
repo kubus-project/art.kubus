@@ -5,55 +5,105 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../models/event.dart';
-import '../../utils/design_tokens.dart';
+import '../../utils/kubus_family_tokens.dart';
 
 class ProgrammeSourceCredit extends StatelessWidget {
-  const ProgrammeSourceCredit({super.key, required this.credit});
+  const ProgrammeSourceCredit({
+    super.key,
+    required this.credit,
+    this.officialSourceKey,
+  });
 
   final EventSourceAttribution? credit;
+  final Key? officialSourceKey;
+
+  static bool hasContent(EventSourceAttribution? source) =>
+      source != null &&
+      (source.label?.trim().isNotEmpty == true ||
+          source.sourceUrl != null ||
+          source.datasetUrl != null ||
+          source.license?.trim().isNotEmpty == true ||
+          source.adaptedToEventFacts);
 
   @override
   Widget build(BuildContext context) {
     final source = credit;
-    if (source == null) return const SizedBox.shrink();
+    if (source == null || !hasContent(source)) {
+      return const SizedBox.shrink();
+    }
     final l10n = AppLocalizations.of(context)!;
     final label =
         source.label ?? source.datasetUrl?.host ?? source.sourceUrl?.host;
     return Wrap(
-      spacing: KubusSpacing.sm,
+      spacing: KubusSpace.s21,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         if (source.sourceUrl != null ||
             (source.datasetUrl == null && label != null))
-          _entry(context, l10n.eventDetailOfficialSource(label!),
-              source.sourceUrl),
+          ProgrammeCreditEntry(
+            label: l10n.eventDetailOfficialSource(label!),
+            uri: source.sourceUrl,
+            linkKey: officialSourceKey,
+          ),
         if (source.datasetUrl != null)
-          _entry(context, label!, source.datasetUrl),
+          ProgrammeCreditEntry(label: label!, uri: source.datasetUrl),
         if (source.license != null)
-          _entry(context, source.license!, source.licenseUrl),
+          ProgrammeCreditEntry(label: source.license!, uri: source.licenseUrl),
         if (source.adaptedToEventFacts)
-          _entry(context, l10n.eventDataAdaptation, null),
+          ProgrammeCreditEntry(label: l10n.eventDataAdaptation),
       ],
     );
   }
+}
 
-  Widget _entry(BuildContext context, String label, Uri? uri) {
-    final textStyle = Theme.of(context).textTheme.bodySmall;
-    if (uri == null) return Text(label, style: textStyle);
-    return Semantics(
-      link: true,
-      label: AppLocalizations.of(context)!
-          .institutionDetailDataSourceLinkSemantics(label),
-      child: TextButton(
-        onPressed: () =>
-            unawaited(launchUrl(uri, mode: LaunchMode.externalApplication)),
-        style: TextButton.styleFrom(
-          textStyle: textStyle,
-          padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.xxs),
-          minimumSize: const Size(0, 44),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        ),
-        child: Text(label),
+/// One fact of a source line. A link is a 44 px target in the active colour;
+/// plain text takes its own line. Long labels wrap.
+class ProgrammeCreditEntry extends StatelessWidget {
+  const ProgrammeCreditEntry(
+      {super.key, required this.label, this.uri, this.linkKey});
+
+  final String label;
+  final Uri? uri;
+  final Key? linkKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = KubusFamilyType.of(context).small.copyWith(
+          fontSize: 15,
+          height: 21 / 15,
+          letterSpacing: 0,
+        );
+    final target = uri;
+    final child = target == null
+        ? Text(label, style: style)
+        : Semantics(
+            link: true,
+            label: AppLocalizations.of(context)!
+                .institutionDetailDataSourceLinkSemantics(label),
+            child: TextButton(
+              key: linkKey,
+              onPressed: () => unawaited(
+                  launchUrl(target, mode: LaunchMode.externalApplication)),
+              style: TextButton.styleFrom(
+                alignment: AlignmentDirectional.centerStart,
+                textStyle: style,
+                padding: EdgeInsets.zero,
+                minimumSize: const Size(44, 44),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.standard,
+                foregroundColor: KubusFamilyColors.of(context).active,
+              ),
+              child: Text(label),
+            ),
+          );
+    return ConstrainedBox(
+      key: const ValueKey<String>('programme-credit-entry'),
+      constraints: BoxConstraints(minHeight: target == null ? 0 : 44),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        widthFactor: 1,
+        heightFactor: 1,
+        child: child,
       ),
     );
   }
