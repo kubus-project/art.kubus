@@ -12,7 +12,7 @@ import '../../utils/kubus_date_format.dart';
 import '../../widgets/profile/profile_identity_hero.dart';
 import '../../widgets/profile/profile_owner_roles.dart';
 import '../../widgets/profile/profile_owner_identity.dart';
-import '../../widgets/app_loading.dart';
+import '../../widgets/inline_loading.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../utils/design_tokens.dart';
@@ -843,7 +843,10 @@ class _ProfileScreenState extends State<ProfileScreen>
         future: future,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const AppLoading();
+            return const Padding(
+              padding: EdgeInsets.all(KubusSpacing.lg),
+              child: Center(child: InlineLoading(width: 40, height: 40)),
+            );
           }
 
           if (snapshot.hasError) {

@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:art_kubus/widgets/common/kubus_check_square.dart';
 import 'package:art_kubus/widgets/identity/default_portrait.dart';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/providers/collab_provider.dart';
+import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/community/profile_edit_screen.dart' as mobile;
@@ -278,6 +281,13 @@ Future<void> _pumpEditScreen(
       providers: [
         ChangeNotifierProvider<ProfileProvider>.value(value: provider),
         ChangeNotifierProvider<ThemeProvider>(create: (_) => ThemeProvider()),
+        // The app provides this above every screen; the phone island reads it.
+        ChangeNotifierProvider<NotificationProvider>(
+          create: (_) => NotificationProvider(),
+        ),
+        ChangeNotifierProvider<CollabProvider>(
+          create: (_) => CollabProvider(),
+        ),
       ],
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -541,7 +551,13 @@ void main() {
       final provider = _ProfileEditTestProvider(privacy: 'friends');
       await _pumpEditScreen(tester, provider, screen);
 
-      expect(tester.widget<Switch>(find.byKey(switchKey)).value, isTrue);
+      expect(
+          tester
+              .widget<KubusCheckSquare>(find.descendant(
+                  of: find.byKey(switchKey),
+                  matching: find.byType(KubusCheckSquare)))
+              .value,
+          isTrue);
       expect(provider.preferences.isPrivate, isTrue);
     });
 
@@ -553,9 +569,15 @@ void main() {
         await _pumpEditScreen(tester, provider, screen);
 
         final privacySwitch = find.byKey(switchKey);
-        final toggle = tester.widget<Switch>(privacySwitch);
-        expect(toggle.onChanged, isNotNull);
-        toggle.onChanged!(true);
+        expect(
+            tester
+                .widget<KubusCheckSquare>(find.descendant(
+                    of: privacySwitch, matching: find.byType(KubusCheckSquare)))
+                .enabled,
+            isTrue);
+        await tester.ensureVisible(privacySwitch);
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.tap(privacySwitch);
         await tester.pump();
         final state = tester.state(stateFinder) as dynamic;
         await state.debugSaveProfileForTesting();
@@ -563,7 +585,13 @@ void main() {
 
         expect(provider.lastPrivateProfileRequested, isTrue);
         expect(provider.preferences.isPrivate, isFalse);
-        expect(tester.widget<Switch>(find.byKey(switchKey)).value, isFalse);
+        expect(
+            tester
+                .widget<KubusCheckSquare>(find.descendant(
+                    of: find.byKey(switchKey),
+                    matching: find.byType(KubusCheckSquare)))
+                .value,
+            isFalse);
         expect(
           find.text(
             'Your profile was saved, but the privacy setting was not. '

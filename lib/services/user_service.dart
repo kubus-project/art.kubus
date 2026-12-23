@@ -1725,51 +1725,6 @@ class UserService {
     );
   }
 
-  static Future<UserFollowMutationResult> toggleFollowWithResult(
-    String walletAddress, {
-    String? displayName,
-    String? username,
-    String? avatarUrl,
-  }) async {
-    final scope = AccountCacheScope.capture();
-    if (walletAddress.isEmpty) {
-      return const UserFollowMutationResult(
-        isFollowing: false,
-        targetWallet: '',
-      );
-    }
-
-    final targetWallet = WalletUtils.canonical(walletAddress);
-    if (targetWallet.isEmpty) {
-      return const UserFollowMutationResult(
-        isFollowing: false,
-        targetWallet: '',
-      );
-    }
-
-    final isCurrentlyFollowing = await _fetchAuthoritativeFollowState(
-      targetWallet,
-      fallbackToLocalOverlay: true,
-    );
-    if (!scope.isCurrent) {
-      return UserFollowMutationResult(
-        isFollowing: isCurrentlyFollowing,
-        targetWallet: targetWallet,
-        pending: true,
-        requestedIsFollowing: !isCurrentlyFollowing,
-      );
-    }
-
-    return setFollowState(
-      targetWallet,
-      shouldFollow: !isCurrentlyFollowing,
-      displayName: displayName,
-      username: username,
-      avatarUrl: avatarUrl,
-      scope: scope,
-    );
-  }
-
   /// The wallet of a cached account known by its account UUID, if any.
   static String? _knownWalletForAccount(String accountId) {
     for (final cached in _cache.values) {
@@ -1910,21 +1865,6 @@ class UserService {
       hasCanonicalPayload: mutation.hasCanonicalPayload,
       requestedIsFollowing: shouldFollow,
     );
-  }
-
-  static Future<bool> toggleFollow(
-    String walletAddress, {
-    String? displayName,
-    String? username,
-    String? avatarUrl,
-  }) async {
-    final mutation = await toggleFollowWithResult(
-      walletAddress,
-      displayName: displayName,
-      username: username,
-      avatarUrl: avatarUrl,
-    );
-    return mutation.isFollowing;
   }
 
   static Future<List<User>> getFollowingUsersList() async {

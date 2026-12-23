@@ -379,6 +379,10 @@ typedef BrowserRouteRestore = void Function(
   NavigatorState navigator,
 );
 
+/// Asks before a traversal replaces the pages on screen. Null when nothing
+/// would be lost; otherwise whether the visitor leaves.
+typedef BrowserLeaveQuestion = Future<bool>? Function();
+
 /// Bridges the existing imperative root Navigator to the framework Router.
 /// The nested Navigator remains the app's navigation owner, while this Router
 /// exclusively owns browser route reporting and popstate restoration.
@@ -390,6 +394,7 @@ class BrowserEntryRouterDelegate extends RouterDelegate<BrowserEntryRoute>
     required this.onGenerateRoute,
     required this.observers,
     required this.restoreRoute,
+    this.confirmLeave,
     this.history,
     this.stepBrowserBack,
     this.restoreCooldown = const Duration(milliseconds: 800),
@@ -404,6 +409,7 @@ class BrowserEntryRouterDelegate extends RouterDelegate<BrowserEntryRoute>
   final RouteFactory onGenerateRoute;
   final List<NavigatorObserver> observers;
   final BrowserRouteRestore restoreRoute;
+  final BrowserLeaveQuestion? confirmLeave;
 
   /// Mirror of the browser entries this page created; with [stepBrowserBack]
   /// it lets an in-app Back move the browser back instead of adding an entry.
@@ -419,6 +425,11 @@ class BrowserEntryRouterDelegate extends RouterDelegate<BrowserEntryRoute>
 
   Timer? _restoreCooldownTimer;
   BrowserEntryRoute? _deferredRestore;
+
+  /// [confirmLeave] waits for its answer. The latest traversal stands in
+  /// [_deferredRestore] meanwhile.
+  bool _askingToLeave = false;
+  bool _disposed = false;
 
   /// The address the browser shows: the latest traversal or visible report.
   BrowserEntryRoute _configuration;
@@ -561,12 +572,7 @@ class BrowserEntryRouterDelegate extends RouterDelegate<BrowserEntryRoute>
         reportVisibleUri(dropped, desktopShell: droppedDesktopShell);
       }
     } else if (navigator != null) {
-      if (_restoreCooldownTimer != null) {
-        _deferredRestore = configuration;
-        _droppedVisibleUri = null;
-      } else {
-        _runRestore(configuration, navigator);
-      }
+      _restoreOrAsk(configuration, navigator);
     }
     notifyListeners();
   }
@@ -584,6 +590,35 @@ class BrowserEntryRouterDelegate extends RouterDelegate<BrowserEntryRoute>
       a.longitude == b.longitude &&
       a.zoom == b.zoom &&
       a.desktopShell == b.desktopShell;
+
+  void _restoreOrAsk(
+      BrowserEntryRoute configuration, NavigatorState navigator) {
+    if (_restoreCooldownTimer == null && !_askingToLeave) {
+      final question = confirmLeave?.call();
+      if (question == null) return _runRestore(configuration, navigator);
+      _askingToLeave = true;
+      unawaited(question.then(_leaveAnswered, onError: (Object _) {
+        _leaveAnswered(false);
+      }));
+    }
+    _deferredRestore = configuration;
+    _droppedVisibleUri = null;
+  }
+
+  void _leaveAnswered(bool leave) {
+    _askingToLeave = false;
+    if (_disposed) return;
+    final waiting = _deferredRestore;
+    _deferredRestore = null;
+    _droppedVisibleUri = null;
+    // Null: the browser came back to the page on screen in the meantime.
+    if (waiting == null) return;
+    final navigator = navigatorKey.currentState;
+    if (leave && navigator != null) return _runRestore(waiting, navigator);
+    // The page stays, so its address comes back as the newest entry.
+    reportVisibleUri(_shownRoute.visibleUri,
+        desktopShell: _shownRoute.desktopShell);
+  }
 
   void _runRestore(BrowserEntryRoute configuration, NavigatorState navigator) {
     _restoringRoute = true;
@@ -610,12 +645,13 @@ class BrowserEntryRouterDelegate extends RouterDelegate<BrowserEntryRoute>
       _deferredRestore = null;
       _droppedVisibleUri = null;
       final current = navigatorKey.currentState;
-      if (deferred != null && current != null) _runRestore(deferred, current);
+      if (deferred != null && current != null) _restoreOrAsk(deferred, current);
     });
   }
 
   @override
   void dispose() {
+    _disposed = true;
     _restoreCooldownTimer?.cancel();
     _restoreCooldownTimer = null;
     _deferredRestore = null;

@@ -159,6 +159,25 @@ void main() {
     expect(community, isNot(contains('post.isFollowing =')));
   });
 
+  test('the old toggle-follow wrappers are gone', () {
+    final service = File('lib/services/user_service.dart').readAsStringSync();
+    expect(service, isNot(contains(' toggleFollow(')));
+    expect(service, isNot(contains('toggleFollowWithResult')));
+  });
+
+  test('no profile surface paints the brand splash for a loading part', () {
+    for (final path in <String>[
+      'lib/screens/community/profile_screen.dart',
+      'lib/screens/community/profile_screen_methods.dart',
+      'lib/screens/community/user_profile_screen.dart',
+      'lib/screens/desktop/community/desktop_profile_screen.dart',
+      'lib/screens/desktop/community/desktop_user_profile_screen.dart',
+    ]) {
+      expect(File(path).readAsStringSync(), isNot(contains('AppLoading(')),
+          reason: path);
+    }
+  });
+
   test('profile package cache mutations go through mutation tracker', () {
     final allowed = {
       'lib/providers/profile_package_controller.dart',

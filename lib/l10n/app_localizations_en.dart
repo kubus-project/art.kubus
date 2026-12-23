@@ -1030,7 +1030,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get activationGateKeepBrowsingHint =>
-      'The public map stays open — an account only adds your own collection.';
+      'The public map stays open. An account only adds your own collection.';
 
   @override
   String get activationGateContinueWithGoogle => 'Continue with Google';
@@ -13514,7 +13514,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileEditSocialLinksSubtitle => 'Connect your social profiles';
 
   @override
-  String get profileEditSocialHandleHint => '@username';
+  String get profileEditSocialHandleHint => 'name';
+
+  @override
+  String get profileEditStillSaving => 'Still saving. Wait a moment.';
 
   @override
   String get profileEditSocialTwitterLabel => 'Twitter';
@@ -13526,8 +13529,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileEditSocialWebsiteLabel => 'Website';
 
   @override
-  String get profileEditSocialWebsiteHint =>
-      'example.com or https://example.com';
+  String get profileEditSocialWebsiteHint => 'example.com';
 
   @override
   String get profileEditSocialUrlInvalidError => 'Enter a valid website URL';
@@ -13539,8 +13541,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileEditArtistSpecialtiesLabel => 'Specialties';
 
   @override
-  String get profileEditArtistSpecialtiesHint =>
-      'e.g., Digital Art, Sculpture, Photography';
+  String get profileEditArtistSpecialtiesHint => 'e.g. sculpture';
 
   @override
   String get profileEditArtistSpecialtiesHelper =>
@@ -13550,8 +13551,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileEditArtistYearsActiveLabel => 'Years active';
 
   @override
-  String get profileEditArtistYearsActiveHint =>
-      'How many years have you been creating art?';
+  String get profileEditArtistYearsActiveHint => 'e.g. 8';
 
   @override
   String get profileEditArtistYearsActiveInvalidError =>
@@ -13580,7 +13580,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get profileEditPrivacyVisibilitySubtitle =>
-      'Control who can see your content';
+      'Choose who sees what you share';
 
   @override
   String get profileEditInstitutionAboutTitle => 'About your institution';
@@ -13600,11 +13600,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get profileEditVerifiedArtistSubtitle =>
-      'Your artist status is verified through governance review';
+      'The DAO confirms your artist status';
 
   @override
   String get profileEditVerifiedInstitutionSubtitle =>
-      'Your institution status is verified through governance review';
+      'The DAO confirms your institution status';
+
+  @override
+  String get profileEditVerifiedArtistReview =>
+      'Your artist status is confirmed after a review.';
+
+  @override
+  String get profileEditVerifiedInstitutionReview =>
+      'Your institution status is confirmed after a review.';
 
   @override
   String get profileEditProfileUpdatedToast => 'Profile updated successfully!';
@@ -21424,4 +21432,31 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsPageIndigo => 'Indigo';
+
+  @override
+  String get userProfileLoadFailedBody => 'Check the connection and try again.';
+
+  @override
+  String get creatorLeaveTitle => 'Leave without saving?';
+
+  @override
+  String get creatorLeaveBody => 'What you typed here will be lost.';
+
+  @override
+  String get creatorKeepEditing => 'Keep editing';
+
+  @override
+  String get creatorLeave => 'Leave';
+
+  @override
+  String get creatorStillSaving => 'Still publishing. Wait a moment.';
+
+  @override
+  String get goneTitle => 'Oops';
+
+  @override
+  String get commonOpenMap => 'Open the map';
+
+  @override
+  String get stateReadFailedTitle => 'This did not load.';
 }

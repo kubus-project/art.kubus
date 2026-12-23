@@ -40,6 +40,7 @@ import '../auth/sign_in_screen.dart';
 import '../activity/saved_items_screen.dart';
 import '../art/ar_screen.dart';
 import '../collab/invites_inbox_screen.dart';
+import '../../widgets/creator/flat/unsaved_guard.dart';
 import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/navigation/kubus_island_panel.dart';
 import '../../widgets/navigation/kubus_place.dart';
@@ -115,7 +116,8 @@ class DesktopShellFrame extends StatelessWidget {
   // A pushed detail may be wrapped in both the entry key and a sub-screen.
   // Its Back occupies the existing upright square, never another layer below it.
   static bool usesRailBack(Widget? screen) {
-    final entry = screen is KeyedSubtree ? screen.child : screen;
+    var entry = screen is KeyedSubtree ? screen.child : screen;
+    if (entry is PageStorage) entry = entry.child;
     final page = entry is DesktopSubScreen ? entry.child : entry;
     return page is KubusIslandAware &&
         page is DesktopPageHead &&
@@ -219,6 +221,10 @@ class _DesktopShellEntry {
   _DesktopShellEntry(this.screen);
 
   Widget screen;
+
+  /// Scroll offsets of this visit: a page under a pushed one is rebuilt on
+  /// Back, and a page opened again starts at the top.
+  final storage = PageStorageBucket();
 }
 
 class _DesktopShellState extends State<DesktopShell> {
@@ -239,11 +245,15 @@ class _DesktopShellState extends State<DesktopShell> {
   // desktop route itself remains active.
   final List<LocalHistoryEntry> _history = [];
 
-  bool _pageRefusesDeparture() {
+  /// Asks the page before it is replaced. [then] is what the person pressed;
+  /// it runs if they answer "Leave".
+  bool _pageRefusesDeparture([VoidCallback? then]) {
     if (_screenStack.isEmpty) return false;
     final route = ModalRoute.of(context);
     if (route?.popDisposition != RoutePopDisposition.doNotPop) return false;
+    CreatorUnsavedGuard.afterLeave = then;
     route!.onPopInvokedWithResult(false, null);
+    CreatorUnsavedGuard.afterLeave = null;
     return true;
   }
 
@@ -386,6 +396,11 @@ class _DesktopShellState extends State<DesktopShell> {
 
   void _openNotificationsInShell() {
     if (_screenStack.lastOrNull?.screen is HomeUpdatesScreen) return;
+    if (_pageRefusesDeparture(() {
+      if (mounted) _openNotificationsInShell();
+    })) {
+      return;
+    }
     _pushScreenToStack(const HomeUpdatesScreen());
   }
 
@@ -454,7 +469,11 @@ class _DesktopShellState extends State<DesktopShell> {
   /// Navigate to a specific route within the shell (clears screen stack)
   bool _navigateToRoute(String route) {
     if (!AppConfig.allowsDestination(route)) return false;
-    if (_pageRefusesDeparture()) return false;
+    if (_pageRefusesDeparture(() {
+      if (mounted) _navigateToRoute(route);
+    })) {
+      return false;
+    }
     if (route != _activeRoute || _screenStack.isNotEmpty) {
       PublicEntryNavigation.instance.recordShellRouteNavigation(
         ShellRouteNavigation.forward,
@@ -552,7 +571,11 @@ class _DesktopShellState extends State<DesktopShell> {
 
   void _goToPlace(KubusPlace place) {
     if (!AppConfig.allowsDestination(place.route ?? place.name)) return;
-    if (place != KubusPlace.notifications && _pageRefusesDeparture()) return;
+    if (_pageRefusesDeparture(() {
+      if (mounted) _goToPlace(place);
+    })) {
+      return;
+    }
     final isSignedIn = context.read<ProfileProvider>().isSignedIn;
     if (place.needsAccount && !isSignedIn) {
       unawaited(signInForPlace(context, place));
@@ -933,7 +956,10 @@ class _DesktopShellState extends State<DesktopShell> {
                 };
                 mainScreen = KeyedSubtree(
                   key: ObjectKey(_screenStack.last),
-                  child: hostedScreen,
+                  child: PageStorage(
+                    bucket: _screenStack.last.storage,
+                    child: hostedScreen,
+                  ),
                 );
               } else if (openingPublicEntry) {
                 // The requested detail owns this entry. Mounting Home for

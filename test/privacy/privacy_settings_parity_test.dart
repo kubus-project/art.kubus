@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:art_kubus/widgets/common/kubus_check_square.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/email_preferences_provider.dart';
@@ -464,17 +465,18 @@ void main() {
       );
       await tester.pump();
 
-      final activitySwitch = tester.widget<Switch>(
-        find.byKey(const Key('profile_edit_privacy_show_activity_status')),
-      );
-      final shareSwitch = tester.widget<Switch>(
-        find.byKey(
-          const Key('profile_edit_privacy_share_last_visited_location'),
-        ),
-      );
+      final activitySwitch = tester.widget<KubusCheckSquare>(find.descendant(
+          of: find
+              .byKey(const Key('profile_edit_privacy_show_activity_status')),
+          matching: find.byType(KubusCheckSquare)));
+      final shareSwitch = tester.widget<KubusCheckSquare>(find.descendant(
+          of: find.byKey(
+            const Key('profile_edit_privacy_share_last_visited_location'),
+          ),
+          matching: find.byType(KubusCheckSquare)));
       expect(activitySwitch.value, false);
       expect(shareSwitch.value, false);
-      expect(shareSwitch.onChanged, isNull);
+      expect(shareSwitch.enabled, isFalse);
     },
   );
 
@@ -593,19 +595,20 @@ void main() {
       );
       await tester.pump();
 
-      final activitySwitch = tester.widget<Switch>(
-        find.byKey(
-          const Key('desktop_profile_edit_privacy_show_activity_status'),
-        ),
-      );
-      final shareSwitch = tester.widget<Switch>(
-        find.byKey(
-          const Key('desktop_profile_edit_privacy_share_last_visited_location'),
-        ),
-      );
+      final activitySwitch = tester.widget<KubusCheckSquare>(find.descendant(
+          of: find.byKey(
+            const Key('desktop_profile_edit_privacy_show_activity_status'),
+          ),
+          matching: find.byType(KubusCheckSquare)));
+      final shareSwitch = tester.widget<KubusCheckSquare>(find.descendant(
+          of: find.byKey(
+            const Key(
+                'desktop_profile_edit_privacy_share_last_visited_location'),
+          ),
+          matching: find.byType(KubusCheckSquare)));
       expect(activitySwitch.value, false);
       expect(shareSwitch.value, false);
-      expect(shareSwitch.onChanged, isNull);
+      expect(shareSwitch.enabled, isFalse);
     },
   );
   Future<void> pumpSettingsHome(

@@ -41,6 +41,18 @@ class ProfileEditFormUtils {
     return null;
   }
 
+  /// What the field shows: nothing stored is an empty field, not "0".
+  static String yearsActiveText(int? stored) =>
+      stored == null || stored <= 0 ? '' : '$stored';
+
+  /// What a save sends. An empty field that had nothing stored sends nothing;
+  /// clearing a stored number stores zero.
+  static int? yearsActiveForSave(String text, int? stored) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return (stored ?? 0) > 0 ? 0 : null;
+    return int.tryParse(trimmed);
+  }
+
   static String normalizeWebsiteForSave(String rawValue) {
     final normalized = normalizeWebsite(rawValue);
     return normalized ?? rawValue.trim();

@@ -4,14 +4,17 @@ import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../../../widgets/navigation/kubus_family_header.dart';
 import '../../../widgets/inline_loading.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../community/profile_section_order.dart';
+import '../../../utils/kubus_family_tokens.dart';
 import '../../../utils/kubus_count_format.dart';
 import '../../../utils/design_tokens.dart';
 import '../../../utils/wallet_utils.dart';
 import '../../../utils/artwork_author_key.dart';
-import '../../../widgets/app_loading.dart';
+import '../../../widgets/states/kubus_product_states.dart';
 import 'package:provider/provider.dart';
 import '../../../models/profile_package.dart';
 import '../../../models/user.dart';
@@ -36,6 +39,7 @@ import '../../../providers/profile_package_controller.dart';
 import '../../../providers/public_entity_takeover_provider.dart';
 import '../../../widgets/avatar_widget.dart';
 import '../../../widgets/user_activity_status_line.dart';
+import '../../../utils/restoring_scroll_controller.dart';
 import '../../../widgets/empty_state_card.dart';
 import '../../../widgets/profile_artist_info_fields.dart';
 import '../../../screens/community/post_detail_screen.dart';
@@ -47,6 +51,7 @@ import '../../../services/socket_service.dart';
 import '../../../screens/community/profile_screen_methods.dart';
 import '../../../widgets/detail/expandable_detail_text.dart';
 import '../../../widgets/detail/profile_relationship_actions.dart';
+import '../../../widgets/profile/profile_gone_body.dart';
 import '../../../widgets/profile/profile_identity_hero.dart';
 import '../../../utils/kubus_entity_semantics.dart';
 import '../../../widgets/common/kubus_entity_card.dart';
@@ -113,6 +118,9 @@ class _UserProfileScreenState extends State<UserProfileScreen>
   bool _artistDataLoading = false;
   bool _artistDataLoaded = false;
   bool _isFollowMutationInFlight = false;
+
+  /// Takes the focus after Retry, whose button is gone once loading starts.
+  final _pageFocus = FocusNode(debugLabel: 'profile page');
   int _publicStreetArtAddedCount = 0;
   List<Map<String, dynamic>> _artistArtworks = [];
   List<Map<String, dynamic>> _documentedArtworks = const [];
@@ -148,7 +156,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
     // No scroll-driven paging here. The profile shows a bounded post preview
     // so the later achievements and owner tools stay reachable; the dedicated post-history
     // screen owns paging.
-    _scrollController = ScrollController();
+    _scrollController = RestoringScrollController();
 
     _animationController.forward();
     _profileController = ProfilePackageController(
@@ -189,6 +197,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
     _profileController.dispose();
     _animationController.dispose();
     _scrollController.dispose();
+    _pageFocus.dispose();
     try {
       Provider.of<WalletProvider>(
         context,
@@ -233,6 +242,9 @@ class _UserProfileScreenState extends State<UserProfileScreen>
 
   void _retryCriticalLoad() {
     unawaited(_profileController.load(forceRefresh: true));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _pageFocus.requestFocus();
+    });
   }
 
   void _syncProfileControllerState() {
@@ -288,7 +300,12 @@ class _UserProfileScreenState extends State<UserProfileScreen>
   Widget build(BuildContext context) => GalleryHostScope(
         type: GalleryHostType.profile,
         hostId: user?.profileId,
-        builder: _buildProfileWithGallery,
+        builder: (context) => Focus(
+          focusNode: _pageFocus,
+          skipTraversal: true,
+          includeSemantics: false,
+          child: _buildProfileWithGallery(context),
+        ),
       );
 
   Widget _buildProfileWithGallery(BuildContext context) {
@@ -309,41 +326,21 @@ class _UserProfileScreenState extends State<UserProfileScreen>
     // host canvas does not turn that pane into a two-column content grid.
     final isLarge = screenWidth >= 1200 && !isDesktopPane;
 
-    if (isLoading) {
-      return _holdProfileUrl(Scaffold(
-        backgroundColor: Colors.transparent,
-        body: const Center(child: AppLoading()),
-      ));
-    }
+    if (isLoading) return _unreadyPage(const KubusPageLoading.reading());
 
     if (user == null) {
-      if (_profileController.criticalLoadFailedTransiently) {
-        // The lookup failed; the profile may exist. Offer a retry instead of
-        // reporting it as not found (same copy as UnavailableEntityScaffold).
-        return _holdProfileUrl(Scaffold(
-          backgroundColor: Colors.transparent,
-          body: Center(
-            child: EmptyStateCard(
-              icon: Icons.link_off_outlined,
-              title: l10n.userProfileTitle,
-              description: l10n.entityUnavailableBody,
-              showAction: true,
-              actionLabel: l10n.commonRetry,
-              onAction: _retryCriticalLoad,
-            ),
-          ),
-        ));
-      }
-      return _holdProfileUrl(Scaffold(
-        backgroundColor: Colors.transparent,
-        body: Center(
-          child: EmptyStateCard(
-            icon: Icons.person_off_outlined,
-            title: l10n.userProfileNotFound,
-            description: l10n.userProfileNotFoundDescription,
-          ),
-        ),
-      ));
+      // The lookup may have failed while the profile exists: offer a retry
+      // instead of reporting it as not found.
+      return _unreadyPage(
+        _profileController.criticalLoadFailedTransiently
+            ? KubusStateView.reading(
+                kind: KubusFailureKind.unknown,
+                title: l10n.stateReadFailedTitle,
+                description: l10n.userProfileLoadFailedBody,
+                onRetry: _retryCriticalLoad,
+              )
+            : const ProfileGoneBody(),
+      );
     }
 
     final isArtist = user!.isArtist;
@@ -364,6 +361,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
               onRefresh: _handleRefresh,
               color: KubusColorRoles.of(context).active,
               child: SingleChildScrollView(
+                key: PageStorageKey<String>('profile:${widget.userId}'),
                 controller: _scrollController,
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: EdgeInsets.fromLTRB(
@@ -686,21 +684,59 @@ class _UserProfileScreenState extends State<UserProfileScreen>
       shellScope!.popScreen();
       return;
     }
-    Navigator.of(context).maybePop();
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      navigator.pop();
+    } else {
+      // A link opened on this page: there is nothing behind it.
+      navigator.pushReplacementNamed('/main');
+    }
+  }
+
+  /// The public address of the viewed profile, when it has one.
+  ShareTarget? get _shareTarget {
+    final wallet = user?.walletAddress?.trim() ?? '';
+    final profileId = user?.profileId?.trim() ?? '';
+    if (wallet.isEmpty && profileId.isEmpty) return null;
+    return ShareTarget.profile(
+      walletAddress: wallet.isEmpty ? null : wallet,
+      profileId: wallet.isEmpty ? profileId : null,
+      title: user?.name,
+    );
   }
 
   void _handleShare() {
-    final wallet = user?.walletAddress?.trim() ?? '';
-    final profileId = user?.profileId?.trim() ?? '';
-    if (wallet.isEmpty && profileId.isEmpty) return;
+    final target = _shareTarget;
+    if (target == null) return;
     ShareService().showShareSheet(
       context,
-      target: ShareTarget.profile(
-        walletAddress: wallet.isEmpty ? null : wallet,
-        profileId: wallet.isEmpty ? profileId : null,
-        title: user?.name,
-      ),
+      target: target,
       sourceScreen: 'desktop_user_profile',
+    );
+  }
+
+  Future<void> _copyProfileLink(ShareTarget target) async {
+    final l10n = AppLocalizations.of(context)!;
+    final messenger = ScaffoldMessenger.of(context);
+    final url = ShareService().buildShareUrl(
+      target,
+      locale: Localizations.localeOf(context).languageCode,
+    );
+    var copied = true;
+    try {
+      await Clipboard.setData(ClipboardData(text: url.toString()));
+    } catch (e) {
+      debugPrint('DesktopUserProfileScreen: failed to copy link: $e');
+      copied = false;
+    }
+    if (!mounted) return;
+    messenger.showKubusSnackBar(
+      SnackBar(
+        content: Text(copied
+            ? l10n.userProfileLinkCopiedToast
+            : l10n.commonActionFailedToast),
+        duration: const Duration(seconds: 2),
+      ),
     );
   }
 
@@ -974,6 +1010,59 @@ class _UserProfileScreenState extends State<UserProfileScreen>
   /// space with an action control, at any overlay width and with Analytics
   /// enabled or disabled, while Close stays immediately discoverable in the
   /// overlay's top-right corner.
+  /// The states without a profile (loading, failed, not found) keep the way
+  /// out the page was opened with: Close in the overlay, Back when pushed.
+  Widget _unreadyPage(Widget body) {
+    final overlay = DesktopProfilePresentationScope.maybeOf(context) ==
+        DesktopProfilePresentation.communityOverlay;
+    final pushed = (DesktopShellScope.of(context)?.canPop ?? false) ||
+        (ModalRoute.of(context)?.canPop ?? false);
+    return _holdProfileUrl(Scaffold(
+      backgroundColor:
+          overlay ? Colors.transparent : KubusFamilyColors.of(context).ground,
+      body: Column(
+        children: [
+          if (overlay)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                KubusSpacing.lg,
+                KubusSpacing.lg,
+                KubusSpacing.lg,
+                KubusSpacing.none,
+              ),
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: ProfileUtilityActions(
+                  actions: [
+                    ProfileUtilityAction(
+                      icon: Icons.close,
+                      tooltip:
+                          MaterialLocalizations.of(context).closeButtonTooltip,
+                      onPressed: () => Navigator.of(context).maybePop(),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else if (pushed)
+            Padding(
+              // Where every family page has its Back.
+              padding: EdgeInsets.only(
+                left:
+                    KubusGrid.forWidth(MediaQuery.sizeOf(context).width).gutter,
+                top: KubusFamilySquare.top,
+              ),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: KubusBackSquare(onPressed: _handleBack),
+              ),
+            ),
+          Expanded(child: body),
+        ],
+      ),
+    ));
+  }
+
   Widget _buildOverlayHeader(AppLocalizations l10n) {
     return Align(
       alignment: AlignmentDirectional.centerEnd,
@@ -2058,6 +2147,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
 
   void _showMoreOptions() {
     final l10n = AppLocalizations.of(context)!;
+    final shareTarget = _shareTarget;
     showModalBottomSheet(
       context: context,
       backgroundColor: Theme.of(context).colorScheme.surface,
@@ -2098,19 +2188,15 @@ class _UserProfileScreenState extends State<UserProfileScreen>
                 _showReportDialog();
               },
             ),
-            ListTile(
-              leading: const Icon(Icons.copy),
-              title: Text(l10n.userProfileMoreOptionsCopyLink),
-              onTap: () {
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showKubusSnackBar(
-                  SnackBar(
-                    content: Text(l10n.userProfileLinkCopiedToast),
-                    duration: Duration(seconds: 2),
-                  ),
-                );
-              },
-            ),
+            if (shareTarget != null)
+              ListTile(
+                leading: const Icon(Icons.copy),
+                title: Text(l10n.userProfileMoreOptionsCopyLink),
+                onTap: () {
+                  Navigator.pop(context);
+                  unawaited(_copyProfileLink(shareTarget));
+                },
+              ),
           ],
         ),
       ),

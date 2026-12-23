@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../widgets/inline_loading.dart';
 import '../../config/config.dart';
-import '../../widgets/app_loading.dart';
+import '../../widgets/states/kubus_product_states.dart';
 import '../../utils/design_tokens.dart';
 import 'package:provider/provider.dart';
 import '../../l10n/app_localizations.dart';
@@ -1202,7 +1202,7 @@ class _ArtworksBottomSheet extends StatelessWidget {
                 SizedBox(
                   height: contentHeight,
                   child: (isLoading && userArtworks.isEmpty)
-                      ? const AppLoading()
+                      ? const KubusPageLoading()
                       : userArtworks.isEmpty && authorError != null
                           ? Center(
                               child: Column(

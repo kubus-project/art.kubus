@@ -11,8 +11,7 @@ import '../../utils/kubus_count_format.dart';
 import '../../utils/kubus_date_format.dart';
 import '../../utils/wallet_utils.dart';
 import '../../utils/artwork_author_key.dart';
-import '../../widgets/app_loading.dart';
-import '../../widgets/unavailable_entity_scaffold.dart';
+import '../../widgets/states/kubus_product_states.dart';
 import 'package:provider/provider.dart';
 import '../../models/profile_package.dart';
 import '../../models/user.dart';
@@ -49,7 +48,9 @@ import '../../widgets/common/kubus_screen_header.dart';
 import '../../widgets/detail/detail_shell_components.dart';
 import '../../widgets/detail/profile_identity_block.dart';
 import '../../widgets/detail/profile_relationship_actions.dart';
+import '../../widgets/profile/profile_gone_body.dart';
 import '../../widgets/profile/profile_identity_hero.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../../widgets/profile/profile_posts_preview_section.dart';
 import 'profile_posts_screen.dart';
 import '../../widgets/detail/profile_utility_actions.dart';
@@ -117,6 +118,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   List<Map<String, dynamic>> _artistEvents = [];
   bool _isFollowMutationInFlight = false;
 
+  /// Takes the focus after Retry, whose button is gone once loading starts.
+  final _pageFocus = FocusNode(debugLabel: 'profile page');
+
   @override
   void initState() {
     super.initState();
@@ -169,6 +173,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       SocketService().removePostListener(_handleIncomingPost);
     } catch (_) {}
     _scrollController.dispose();
+    _pageFocus.dispose();
     super.dispose();
   }
 
@@ -235,6 +240,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
   void _retryCriticalLoad() {
     unawaited(_profileController.load(forceRefresh: true));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _pageFocus.requestFocus();
+    });
   }
 
   void _handleIncomingPost(Map<String, dynamic> data) async {
@@ -480,11 +488,40 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     } catch (_) {}
   }
 
+  /// The states without a profile. One head (R11): the state names the page,
+  /// so there is no title above it, only the way back.
+  Widget _unreadyPage({required bool canonical, required Widget body}) {
+    final surface = canonical
+        ? KubusColorRoles.of(context).surface
+        : KubusFamilyColors.of(context).ground;
+    return _holdProfileUrl(Scaffold(
+      backgroundColor: surface,
+      appBar: AppBar(
+        backgroundColor: surface,
+        surfaceTintColor: surface,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        title: canonical
+            ? KubusFamilyBrandText(
+                'art.kubus',
+                style: KubusTextStyles.screenTitle,
+              )
+            : null,
+      ),
+      body: body,
+    ));
+  }
+
   @override
   Widget build(BuildContext context) => GalleryHostScope(
         type: GalleryHostType.profile,
         hostId: user?.profileId,
-        builder: _buildProfileWithGallery,
+        builder: (context) => Focus(
+          focusNode: _pageFocus,
+          skipTraversal: true,
+          includeSemantics: false,
+          child: _buildProfileWithGallery(context),
+        ),
       );
 
   Widget _buildProfileWithGallery(BuildContext context) =>
@@ -507,48 +544,27 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     final themeProvider = Provider.of<ThemeProvider>(context);
     final l10n = AppLocalizations.of(context)!;
 
-    if (isLoading) {
-      return _holdProfileUrl(Scaffold(
-        appBar: AppBar(
-          flexibleSpace: const KubusGlassAppBarBackdrop(
-            showBottomDivider: true,
-          ),
-          title: Text(
-            l10n.userProfileTitle,
-            style: KubusTextStyles.mobileAppBarTitle,
-          ),
-        ),
-        body: const AppLoading(),
-      ));
-    }
-
-    if (user == null) {
-      if (_profileController.criticalLoadFailedTransiently) {
-        // The lookup failed; the profile may exist. Offer a retry instead of
-        // reporting it as not found.
-        return _holdProfileUrl(UnavailableEntityScaffold(
-          entityLabel: l10n.userProfileTitle,
-          reason: UnavailableEntityReason.loadFailed,
-          onRetry: _retryCriticalLoad,
-          canonicalPublicEntry: isCanonicalPublicEntityEntry(
-            context,
-            type: 'profile',
-            id: widget.userId,
-          ),
-        ));
-      }
-      return _holdProfileUrl(Scaffold(
-        appBar: AppBar(
-          flexibleSpace: const KubusGlassAppBarBackdrop(
-            showBottomDivider: true,
-          ),
-          title: Text(
-            l10n.userProfileTitle,
-            style: KubusTextStyles.mobileAppBarTitle,
-          ),
-        ),
-        body: Center(child: Text(l10n.userProfileNotFound)),
-      ));
+    if (isLoading || user == null) {
+      final canonical = isCanonicalPublicEntityEntry(
+        context,
+        type: 'profile',
+        id: widget.userId,
+      );
+      // The lookup may have failed while the profile exists: offer a retry
+      // instead of reporting it as gone.
+      return _unreadyPage(
+        canonical: canonical,
+        body: isLoading
+            ? const KubusPageLoading.reading()
+            : _profileController.criticalLoadFailedTransiently
+                ? KubusStateView.reading(
+                    kind: KubusFailureKind.unknown,
+                    title: l10n.stateReadFailedTitle,
+                    description: l10n.userProfileLoadFailedBody,
+                    onRetry: _retryCriticalLoad,
+                  )
+                : const ProfileGoneBody(),
+      );
     }
 
     // Role flags come only from the viewed user's own server-projected profile.
