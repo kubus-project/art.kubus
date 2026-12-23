@@ -694,7 +694,7 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
       final shellIdentity =
           DesktopShellScope.of(context)?.currentScreenIdentity;
       final route = ModalRoute.of(context);
-      final canonicalPublicRoute = host?.isCanonicalPublicEntry == true;
+      final canonicalPublicRoute = host?.isPublicEntityView == true;
       final visitIdentity = canonicalPublicRoute && route != null
           ? route
           : (shellIdentity ?? route);
