@@ -1605,6 +1605,12 @@ abstract class AppLocalizations {
   /// **'Open the map'**
   String get commonOpenMap;
 
+  /// No description provided for @stateReadFailedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'This did not load.'**
+  String get stateReadFailedTitle;
+
   /// No description provided for @activationGateSaveArtworkTitle.
   ///
   /// In en, this message translates to:
@@ -1692,7 +1698,7 @@ abstract class AppLocalizations {
   /// No description provided for @activationGateKeepBrowsingHint.
   ///
   /// In en, this message translates to:
-  /// **'The public map stays open — an account only adds your own collection.'**
+  /// **'The public map stays open. An account only adds your own collection.'**
   String get activationGateKeepBrowsingHint;
 
   /// No description provided for @activationGateContinueWithGoogle.
@@ -23396,8 +23402,14 @@ abstract class AppLocalizations {
   /// No description provided for @profileEditSocialHandleHint.
   ///
   /// In en, this message translates to:
-  /// **'@username'**
+  /// **'name'**
   String get profileEditSocialHandleHint;
+
+  /// No description provided for @profileEditStillSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Still saving. Wait a moment.'**
+  String get profileEditStillSaving;
 
   /// No description provided for @profileEditSocialTwitterLabel.
   ///
@@ -23420,7 +23432,7 @@ abstract class AppLocalizations {
   /// No description provided for @profileEditSocialWebsiteHint.
   ///
   /// In en, this message translates to:
-  /// **'example.com or https://example.com'**
+  /// **'example.com'**
   String get profileEditSocialWebsiteHint;
 
   /// No description provided for @profileEditSocialUrlInvalidError.
@@ -23444,7 +23456,7 @@ abstract class AppLocalizations {
   /// No description provided for @profileEditArtistSpecialtiesHint.
   ///
   /// In en, this message translates to:
-  /// **'e.g., Digital Art, Sculpture, Photography'**
+  /// **'e.g. sculpture'**
   String get profileEditArtistSpecialtiesHint;
 
   /// No description provided for @profileEditArtistSpecialtiesHelper.
@@ -23462,7 +23474,7 @@ abstract class AppLocalizations {
   /// No description provided for @profileEditArtistYearsActiveHint.
   ///
   /// In en, this message translates to:
-  /// **'How many years have you been creating art?'**
+  /// **'e.g. 8'**
   String get profileEditArtistYearsActiveHint;
 
   /// No description provided for @profileEditArtistYearsActiveInvalidError.
@@ -23510,7 +23522,7 @@ abstract class AppLocalizations {
   /// No description provided for @profileEditPrivacyVisibilitySubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Control who can see your content'**
+  /// **'Choose who sees what you share'**
   String get profileEditPrivacyVisibilitySubtitle;
 
   /// No description provided for @profileEditInstitutionAboutTitle.
@@ -23546,14 +23558,26 @@ abstract class AppLocalizations {
   /// No description provided for @profileEditVerifiedArtistSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Your artist status is verified through governance review'**
+  /// **'The DAO confirms your artist status'**
   String get profileEditVerifiedArtistSubtitle;
 
   /// No description provided for @profileEditVerifiedInstitutionSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Your institution status is verified through governance review'**
+  /// **'The DAO confirms your institution status'**
   String get profileEditVerifiedInstitutionSubtitle;
+
+  /// No description provided for @profileEditVerifiedArtistReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Your artist status is confirmed after a review.'**
+  String get profileEditVerifiedArtistReview;
+
+  /// No description provided for @profileEditVerifiedInstitutionReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Your institution status is confirmed after a review.'**
+  String get profileEditVerifiedInstitutionReview;
 
   /// No description provided for @profileEditProfileUpdatedToast.
   ///
@@ -36860,6 +36884,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Indigo'**
   String get settingsPageIndigo;
+
+  /// No description provided for @userProfileLoadFailedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the connection and try again.'**
+  String get userProfileLoadFailedBody;
+
+  /// No description provided for @creatorLeaveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave without saving?'**
+  String get creatorLeaveTitle;
+
+  /// No description provided for @creatorLeaveBody.
+  ///
+  /// In en, this message translates to:
+  /// **'What you typed here will be lost.'**
+  String get creatorLeaveBody;
+
+  /// No description provided for @creatorKeepEditing.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep editing'**
+  String get creatorKeepEditing;
+
+  /// No description provided for @creatorLeave.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave'**
+  String get creatorLeave;
+
+  /// No description provided for @creatorStillSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Still publishing. Wait a moment.'**
+  String get creatorStillSaving;
 
   /// No description provided for @walkAroundAction.
   ///

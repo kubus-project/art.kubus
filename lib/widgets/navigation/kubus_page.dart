@@ -96,7 +96,7 @@ class KubusPage extends StatefulWidget {
   State<KubusPage> createState() => _KubusPageState();
 
   Widget _build(BuildContext context, BoxConstraints constraints,
-      GlobalKey contentKey, GlobalKey sideKey) {
+      GlobalKey pageKey, GlobalKey contentKey, GlobalKey sideKey) {
     final media = MediaQuery.of(context);
     final uprightInset = KubusIslandScope.maybeOf(context)?.uprightInset ?? 0;
     // A panel beside the page, or a small desktop window, can leave less than
@@ -155,18 +155,21 @@ class KubusPage extends StatefulWidget {
     if (onRefresh case final refresh?) {
       page = RefreshIndicator(onRefresh: refresh, child: page);
     }
-    if (backBeside) {
-      page = Stack(
-        children: [
-          Positioned.fill(child: page),
+    // Always the same tree: a Stack that came and went at 1024 built the scroll
+    // view again, back at the top.
+    // The key carries it in and out of the phone's pull when a phone is turned.
+    page = Stack(
+      key: pageKey,
+      children: [
+        Positioned.fill(child: page),
+        if (backBeside)
           Positioned(
             left: grid.gutter,
             top: media.padding.top + KubusFamilySquare.top,
             child: KubusBackSquare(onPressed: back),
           ),
-        ],
-      );
-    }
+      ],
+    );
     // A picture starts at the top edge, so there is no room above it for the
     // family's handle.
     if (phoneIsland && !isTab && cover == null) {
@@ -329,12 +332,13 @@ class KubusPage extends StatefulWidget {
 
 class _KubusPageState extends State<KubusPage> {
   // The reading column moves into a different sliver group at 1024.
+  final _page = GlobalKey();
   final _content = GlobalKey();
   final _side = GlobalKey();
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
         builder: (context, constraints) =>
-            widget._build(context, constraints, _content, _side),
+            widget._build(context, constraints, _page, _content, _side),
       );
 }

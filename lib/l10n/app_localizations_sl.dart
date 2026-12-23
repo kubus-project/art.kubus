@@ -992,6 +992,9 @@ class AppLocalizationsSl extends AppLocalizations {
   String get commonOpenMap => 'Odpri zemljevid';
 
   @override
+  String get stateReadFailedTitle => 'To se ni naložilo.';
+
+  @override
   String get activationGateSaveArtworkTitle =>
       'Shrani to umetnino v svojo zbirko';
 
@@ -1043,7 +1046,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get activationGateKeepBrowsingHint =>
-      'Javni zemljevid ostaja odprt — račun doda le tvojo lastno zbirko.';
+      'Javni zemljevid ostane odprt. Račun doda samo tvojo zbirko.';
 
   @override
   String get activationGateContinueWithGoogle => 'Nadaljuj z Google';
@@ -4084,14 +4087,14 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsShareLastVisitedLocationSubtitle =>
-      'Dovoli drugim, da vidijo, kaj si nazadnje obiskal/a';
+      'Dovoli drugim, da vidijo, kateri kraj je bil tvoj zadnji obisk';
 
   @override
-  String get settingsShowCollectionTitle => 'Prikaži zbirko';
+  String get settingsShowCollectionTitle => 'Pokaži digitalne izdaje';
 
   @override
   String get settingsShowCollectionSubtitle =>
-      'Na profilu javno pokaži svoje digitalne zbirke';
+      'Tvoje digitalne izdaje so vidne na profilu';
 
   @override
   String get settingsAllowMessagesTitle => 'Dovoli zasebna sporočila';
@@ -13656,7 +13659,10 @@ class AppLocalizationsSl extends AppLocalizations {
   String get profileEditSocialLinksSubtitle => 'Poveži svoje družabne profile';
 
   @override
-  String get profileEditSocialHandleHint => '@uporabniskoIme';
+  String get profileEditSocialHandleHint => 'ime';
+
+  @override
+  String get profileEditStillSaving => 'Še shranjujem. Počakaj trenutek.';
 
   @override
   String get profileEditSocialTwitterLabel => 'Twitter';
@@ -13668,8 +13674,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get profileEditSocialWebsiteLabel => 'Spletna stran';
 
   @override
-  String get profileEditSocialWebsiteHint =>
-      'example.com ali https://example.com';
+  String get profileEditSocialWebsiteHint => 'example.com';
 
   @override
   String get profileEditSocialUrlInvalidError =>
@@ -13682,8 +13687,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get profileEditArtistSpecialtiesLabel => 'Specialnosti';
 
   @override
-  String get profileEditArtistSpecialtiesHint =>
-      'npr. digitalna umetnost, kiparstvo, fotografija';
+  String get profileEditArtistSpecialtiesHint => 'npr. kiparstvo';
 
   @override
   String get profileEditArtistSpecialtiesHelper =>
@@ -13693,8 +13697,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get profileEditArtistYearsActiveLabel => 'Leta delovanja';
 
   @override
-  String get profileEditArtistYearsActiveHint =>
-      'Koliko let ustvarjaš umetnost?';
+  String get profileEditArtistYearsActiveHint => 'npr. 8';
 
   @override
   String get profileEditArtistYearsActiveInvalidError =>
@@ -13722,7 +13725,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get profileEditPrivacyVisibilitySubtitle =>
-      'Nadziraj, kdo lahko vidi tvojo vsebino';
+      'Določi, kdo vidi tvojo vsebino';
 
   @override
   String get profileEditInstitutionAboutTitle => 'O instituciji';
@@ -13735,10 +13738,11 @@ class AppLocalizationsSl extends AppLocalizations {
   String get profileEditVerifiedStatusTitle => 'Preverjen status';
 
   @override
-  String get profileEditVerifiedArtistTitle => 'Preverjen umetnik';
+  String get profileEditVerifiedArtistTitle => 'Preverjen status umetnika';
 
   @override
-  String get profileEditVerifiedInstitutionTitle => 'Preverjena institucija';
+  String get profileEditVerifiedInstitutionTitle =>
+      'Preverjen status institucije';
 
   @override
   String get profileEditVerifiedArtistSubtitle =>
@@ -13746,7 +13750,15 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get profileEditVerifiedInstitutionSubtitle =>
-      'Tvoj status institucije potrdi DAO';
+      'Status tvoje institucije potrdi DAO';
+
+  @override
+  String get profileEditVerifiedArtistReview =>
+      'Tvoj status umetnika potrdimo po pregledu.';
+
+  @override
+  String get profileEditVerifiedInstitutionReview =>
+      'Status tvoje institucije potrdimo po pregledu.';
 
   @override
   String get profileEditProfileUpdatedToast => 'Profil uspešno posodobljen!';
@@ -21699,6 +21711,24 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsPageIndigo => 'Indigo';
+
+  @override
+  String get userProfileLoadFailedBody => 'Preveri povezavo in poskusi znova.';
+
+  @override
+  String get creatorLeaveTitle => 'Zapreš brez shranjevanja?';
+
+  @override
+  String get creatorLeaveBody => 'Vneseno besedilo se bo izgubilo.';
+
+  @override
+  String get creatorKeepEditing => 'Nadaljuj z urejanjem';
+
+  @override
+  String get creatorLeave => 'Zapusti';
+
+  @override
+  String get creatorStillSaving => 'Še objavljam. Počakaj trenutek.';
 
   @override
   String get walkAroundAction => 'Sprehodi se okoli';

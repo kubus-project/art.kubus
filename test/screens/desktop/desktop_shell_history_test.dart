@@ -72,6 +72,62 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('Back keeps the scroll offset of the page beneath',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final links = DeepLinkProvider();
+    addTearDown(links.dispose);
+    final prior = FlutterError.onError;
+    await pumpProductSurface(
+      tester,
+      size: const Size(1440, 900),
+      extraProviders: [ChangeNotifierProvider.value(value: links)],
+      child: const DesktopShell(),
+    );
+    FlutterError.onError = prior;
+
+    DesktopShellScope scope() =>
+        tester.widget<DesktopShellScope>(find.byType(DesktopShellScope));
+    Widget longPage() => DesktopSubScreen(
+          title: 'Long page',
+          child: ListView(
+            key: const PageStorageKey<String>('long-page'),
+            children: [
+              for (var i = 0; i < 100; i++)
+                SizedBox(height: 60, child: Text('row $i')),
+            ],
+          ),
+        );
+    double offset() => tester
+        .state<ScrollableState>(find.descendant(
+          of: find.byKey(const PageStorageKey<String>('long-page')),
+          matching: find.byType(Scrollable),
+        ))
+        .position
+        .pixels;
+
+    scope().pushScreen(longPage());
+    await tester.pumpAndSettle();
+    await tester.drag(find.text('row 3'), const Offset(0, -600));
+    await tester.pumpAndSettle();
+    final before = offset();
+    expect(before, greaterThan(400));
+
+    scope().pushScreen(const Text('detail'));
+    await tester.pumpAndSettle();
+    scope().popScreen();
+    await tester.pumpAndSettle();
+    expect(offset(), before);
+
+    // A page opened again is a new visit and starts at the top.
+    scope().popScreen();
+    await tester.pumpAndSettle();
+    scope().pushScreen(longPage());
+    await tester.pumpAndSettle();
+    expect(offset(), 0);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('shell removes the exact screen entry below the current page',
       (tester) async {
     SharedPreferences.setMockInitialValues({});
