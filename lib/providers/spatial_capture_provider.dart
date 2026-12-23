@@ -132,7 +132,7 @@ class SpatialCaptureProvider extends ChangeNotifier {
   Map<String, dynamic>? _remoteResult;
   String? _remoteJobState;
   String? _localJobState;
-  double _localJobProgress = 0;
+  double? _localJobProgress = 0;
   int _operationGeneration = 0;
 
   SpatialCaptureState get state => _state;
@@ -205,7 +205,7 @@ class SpatialCaptureProvider extends ChangeNotifier {
   Map<String, dynamic>? get remoteResult => _remoteResult;
   String? get remoteJobState => _remoteJobState;
   String? get localJobState => _localJobState;
-  double get localJobProgress => _localJobProgress;
+  double? get localJobProgress => _localJobProgress;
   @visibleForTesting
   int get operationGeneration => _operationGeneration;
 

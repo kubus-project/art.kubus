@@ -226,10 +226,13 @@ class KubusPage extends StatefulWidget {
       );
     }
     final rising = !isTab;
+    // On desktop a 48 px target over the word starts 12 px before it, so that
+    // its drawing stands on the word's edge (R42.2).
+    final hang = grid.isDesktop ? KubusSpace.s13 - 1 : 0.0;
     final heading = KubusSquareTitle(
       title: title,
       slant: rising ? KubusSlant.rising : KubusSlant.falling,
-      gutter: grid.isDesktop ? 0 : grid.gutter,
+      gutter: grid.isDesktop ? hang : grid.gutter,
       overLowEnd:
           rising ? (back ?? (grid.isDesktop ? actions : null)) : actions,
       besideHighEnd:
@@ -267,12 +270,19 @@ class KubusPage extends StatefulWidget {
                 sliver: SliverToBoxAdapter(
                   child: Padding(
                     padding: EdgeInsets.only(
-                      left: grid.titleX,
-                      right: grid.gap,
+                      left: grid.titleX - hang,
+                      right: grid.gap - hang,
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [heading, if (side.isNotEmpty) sideColumn],
+                      children: [
+                        heading,
+                        if (side.isNotEmpty)
+                          Padding(
+                            padding: EdgeInsets.symmetric(horizontal: hang),
+                            child: sideColumn,
+                          ),
+                      ],
                     ),
                   ),
                 ),

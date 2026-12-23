@@ -1,5 +1,10 @@
 part of 'backend_api_service.dart';
 
+/// A path as it may be logged or carried by an error: a Node's setup code is
+/// cut from it.
+String _loggablePath(String path) =>
+    path.replaceFirst(RegExp(r'(?<=/by-code/)[^/?]+'), '-');
+
 extension BackendApiAvailabilityNetworkAccess on BackendApiService {
   /// What the signed-in account is being asked to approve for a Node setup.
   ///
@@ -9,12 +14,22 @@ extension BackendApiAvailabilityNetworkAccess on BackendApiService {
   Future<Map<String, dynamic>> getNodeInstallationByCode(String code) async {
     final path =
         '/api/availability/account/node-installations/by-code/${Uri.encodeComponent(code)}';
-    final response = await _fetchJson(
+    // Sent directly so that the caller learns which status answered.
+    final response = await _request(
+      'GET',
       Uri.parse('$baseUrl$path'),
       includeAuth: true,
-      allowOrbitFallback: false,
+      headers: _getHeaders(),
+      isIdempotent: true,
     );
-    return _backendApiMapOrNull(response['data']) ?? const {};
+    if (!_isSuccessStatus(response.statusCode)) {
+      throw BackendApiRequestException(
+          statusCode: response.statusCode,
+          path: _loggablePath(path),
+          body: response.body);
+    }
+    final payload = jsonDecode(response.body) as Map<String, dynamic>;
+    return _backendApiMapOrNull(payload['data']) ?? const {};
   }
 
   /// The explicit account decision that lets a Node credential be minted.

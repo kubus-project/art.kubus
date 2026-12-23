@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/providers/kubus_node_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/kubus_node_service.dart';
@@ -126,9 +127,15 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     api = BackendApiService();
     api.setAuthTokenForTesting('account-jwt');
+    // Ruling on node review finding 2: a pairing belongs to an account, and a
+    // guest reads none. These pairings are a signed-in account's.
+    AccountIdentity.setAccountKey('account-a');
   });
 
-  tearDown(() => api.setAuthTokenForTesting(null));
+  tearDown(() {
+    api.setAuthTokenForTesting(null);
+    AccountIdentity.resetForTesting();
+  });
 
   test('UPDATE: the account authorizes and the Node applies the rotation',
       () async {

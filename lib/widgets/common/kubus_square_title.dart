@@ -129,18 +129,40 @@ class KubusSquareTitle extends StatelessWidget {
     );
     if (stair.isEmpty) return _build(context, null);
     return LayoutBuilder(
-      builder: (context, constraints) => _build(
-        context,
-        KubusStairSteps.fit(
+      builder: (context, constraints) {
+        final steps = KubusStairSteps.fit(
           grid: KubusGrid.of(context),
           width: constraints.maxWidth - 2 * gutter,
           count: stair.length,
-        ),
-      ),
+        );
+        if (KubusCube.labelsFit(context, stair, steps.column)) {
+          return _build(context, steps);
+        }
+        // The cubes keep their place; the words stand under them as links.
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            _build(context, steps, labelled: false),
+            Padding(
+              padding: EdgeInsets.only(
+                left: gutter,
+                right: gutter,
+                bottom: contentGap,
+              ),
+              child: KubusCubeLinks(items: stair),
+            ),
+          ],
+        );
+      },
     );
   }
 
-  Widget _build(BuildContext context, KubusStairSteps? steps) {
+  Widget _build(
+    BuildContext context,
+    KubusStairSteps? steps, {
+    bool labelled = true,
+  }) {
     final colors = KubusFamilyColors.of(context);
     final grid = KubusGrid.of(context);
     final rising = slant == KubusSlant.rising;
@@ -158,7 +180,7 @@ class KubusSquareTitle extends StatelessWidget {
       slant: slant,
       square: square ?? (fontSize == null ? null : fontSize! * 0.104),
       gutter: gutter,
-      contentGap: contentGap,
+      contentGap: labelled ? contentGap : KubusSpace.s21,
       maxWidth: maxWidth ?? double.infinity,
       openWidth: grid.width - 2 * grid.gutter,
       desktopRoom: grid.isDesktop ? grid.titleWidth : null,
@@ -185,7 +207,12 @@ class KubusSquareTitle extends StatelessWidget {
         for (final item in stair)
           _TitleSlot(
             slot: _Slot.cube,
-            child: KubusCube(item: item, width: steps!.column, slant: slant),
+            child: KubusCube(
+              item: item,
+              width: steps!.column,
+              slant: slant,
+              labelled: labelled,
+            ),
           ),
       ],
     );
@@ -478,7 +505,15 @@ class RenderKubusSquareTitle extends RenderBox
     var cornerBottom = 0.0;
     final low = _one(_Slot.overLowEnd);
     if (low != null) {
-      final corner = lay(low, BoxConstraints(maxWidth: half));
+      // Over a rising word with nothing beside its high end, controls may
+      // take the whole width; the word moves down for them.
+      final corner = lay(
+        low,
+        BoxConstraints(
+          maxWidth:
+              !falling && _one(_Slot.besideHighEnd) == null ? content : half,
+        ),
+      );
       if (falling) {
         final x = content - corner.width;
         offsets[low] = Offset(x, _factsTop);
