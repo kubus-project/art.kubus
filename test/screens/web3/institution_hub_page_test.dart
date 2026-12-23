@@ -347,6 +347,25 @@ void main() {
     expect(find.text(l10n.institutionStatProgrammeViews), findsNothing);
   });
 
+  testWidgets('a wallet linked while the page stands brings the counters',
+      (tester) async {
+    final scene = await pumpHub(
+      tester,
+      verification: await memberOf([cukrarna]),
+      user: hubOwner(),
+    );
+    final l10n = _l10n(tester);
+    expect(find.text(l10n.institutionStatProgrammeViews), findsNothing);
+
+    scene.profile.setCurrentUser(
+      hubOwner(wallet: 'WalletHub1111111111111111111111111111111111'),
+    );
+    await settleHub(tester);
+    expect(find.text(l10n.institutionStatProgrammeViews), findsOneWidget);
+    expect(find.text('2,416'), findsOneWidget);
+    expect(find.text(l10n.hubLoadFailed), findsNothing);
+  });
+
   testWidgets('on now: the member\'s own programme without another place',
       (tester) async {
     final server = HubServer(

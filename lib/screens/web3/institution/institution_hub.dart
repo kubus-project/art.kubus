@@ -97,6 +97,10 @@ class _InstitutionHubState extends State<InstitutionHub> {
   /// The account and institution the page below was read for.
   String? _readFor;
 
+  /// The same and the wallet the counters were asked for: an account can link
+  /// one while the page stands.
+  String? _countedFor;
+
   /// Bumped with [_readFor]: an answer of an earlier run is dropped.
   int _run = 0;
   bool _showsRead = false;
@@ -139,8 +143,6 @@ class _InstitutionHubState extends State<InstitutionHub> {
     final run = _run;
     final membership =
         context.read<AccountVerificationProvider>().selectedMembership;
-    final markers = context.read<MarkerManagementProvider?>();
-    if (markers != null) unawaited(markers.initialize());
     if (membership == null) return;
     final id = membership.institutionId;
 
@@ -161,15 +163,11 @@ class _InstitutionHubState extends State<InstitutionHub> {
 
     final today = _civilDay(DateTime.now()).toIso8601String().split('T').first;
     final events = context.read<EventsProvider?>();
-    if (events != null) {
-      unawaited(events.initialize());
+    if (events != null && AppConfig.isFeatureEnabled('events')) {
       unawaited(events.loadInstitutionProgramme(id));
       final account = context.read<AccountVerificationProvider>().accountId;
-      if (account != null && AppConfig.isFeatureEnabled('events')) {
-        unawaited(_readOwn(events, account, today, run));
-      }
+      if (account != null) unawaited(_readOwn(events, account, today, run));
     }
-    _readStats(forceRefresh: false);
 
     final shows = context.read<ExhibitionsProvider?>();
     if (shows == null || !AppConfig.isFeatureEnabled('exhibitions')) return;
@@ -253,6 +251,7 @@ class _InstitutionHubState extends State<InstitutionHub> {
       _venueFailed = false;
     });
     unawaited(_read());
+    _readStats(forceRefresh: false);
   }
 
   Future<void> _refresh() async {
@@ -430,6 +429,14 @@ class _InstitutionHubState extends State<InstitutionHub> {
       _venueRead = false;
       _venueFailed = false;
       WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_read()));
+    }
+
+    final countedFor = '$readFor|${_wallet(listen: true)}';
+    if (membership != null && countedFor != _countedFor) {
+      _countedFor = countedFor;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _readStats(forceRefresh: false);
+      });
     }
 
     final member = membership != null;
@@ -1035,10 +1042,12 @@ class _InstitutionHubState extends State<InstitutionHub> {
   /// Null when there is nothing to say: no heading stands over nothing.
   Widget? _onNow(String institutionId) {
     final l10n = AppLocalizations.of(context)!;
-    final events = context.watch<EventsProvider?>();
+    // Switched off, events are neither read nor shown.
+    final events = AppConfig.isFeatureEnabled('events')
+        ? context.watch<EventsProvider?>()
+        : null;
     final shows = context.watch<ExhibitionsProvider?>();
     final exhibitions = AppConfig.isFeatureEnabled('exhibitions');
-    final ownEvents = AppConfig.isFeatureEnabled('events');
     final programme = events?.institutionProgramme(institutionId);
     final now = DateTime.now();
     bool here(String? id) =>
@@ -1111,7 +1120,7 @@ class _InstitutionHubState extends State<InstitutionHub> {
     final loading =
         exhibitions && shows != null && (!_showsRead || !_venueRead) ||
             events != null &&
-                (ownEvents && !_ownRead ||
+                (!_ownRead ||
                     programme == null ||
                     programme.state == ProgrammeLoadState.loading);
     if (openShows.isEmpty &&

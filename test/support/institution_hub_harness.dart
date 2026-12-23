@@ -368,7 +368,9 @@ Future<HubScene> pumpHub(
         create: (_) => PromotionProvider(),
       ),
       ChangeNotifierProvider<MarkerManagementProvider>(
-        create: (_) => MarkerManagementProvider(api: _Markers(markers)),
+        // The app starts it with the account, not the page.
+        create: (_) =>
+            MarkerManagementProvider(api: _Markers(markers))..initialize(),
       ),
     ],
     child:
