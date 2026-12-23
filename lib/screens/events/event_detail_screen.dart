@@ -230,7 +230,9 @@ class _EventDetailScreenState extends State<EventDetailScreen>
 
   Future<void> _openPromotionFlow(KubusEvent event) async {
     if (!_canPromoteEvent(event)) return;
+    final asked = accountChanges;
     await showPromotionBuilderSheet(
+      onRouteOpened: (route) => closeWithAccount(route, since: asked),
       context: context,
       entityType: PromotionEntityType.event,
       entityId: event.id,
@@ -267,6 +269,9 @@ class _EventDetailScreenState extends State<EventDetailScreen>
     final shareOrigin = anchor is RenderBox && anchor.hasSize
         ? anchor.localToGlobal(Offset.zero) & anchor.size
         : null;
+    // What comes back belongs to the account that asked.
+    final asked = accountChanges;
+    bool left() => !mounted || asked != accountChanges;
     try {
       await SharePlus.instance.share(
         ShareParams(
@@ -285,7 +290,7 @@ class _EventDetailScreenState extends State<EventDetailScreen>
       );
     } catch (error) {
       debugPrint('EventDetailScreen: calendar export failed: $error');
-      if (mounted) {
+      if (mounted && !left()) {
         ScaffoldMessenger.of(context).showKubusSnackBar(
           SnackBar(
             content:
@@ -303,9 +308,12 @@ class _EventDetailScreenState extends State<EventDetailScreen>
     final current = events.poapStatusFor(widget.eventId);
     if (current == null || current.claimed || events.isPoapClaiming) return;
 
+    // What comes back belongs to the account that asked.
+    final asked = accountChanges;
+    bool left() => !mounted || asked != accountChanges;
     try {
       final status = await events.claimEventPoap(widget.eventId);
-      if (!mounted) return;
+      if (left()) return;
       if (status == null) {
         messenger.showKubusSnackBar(
           SnackBar(content: Text(l10n.eventDetailPoapClaimFailedToast)),
@@ -318,14 +326,14 @@ class _EventDetailScreenState extends State<EventDetailScreen>
         tone: KubusSnackBarTone.success,
       );
     } on BackendApiRequestException catch (e) {
-      if (!mounted) return;
+      if (left()) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(e.userMessage)),
         tone: KubusSnackBarTone.error,
       );
     } catch (e) {
       debugPrint('EventDetailScreen: claim event POAP failed: $e');
-      if (!mounted) return;
+      if (left()) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.eventDetailPoapClaimFailedToast)),
         tone: KubusSnackBarTone.error,
@@ -353,12 +361,13 @@ class _EventDetailScreenState extends State<EventDetailScreen>
         isCanonicalPublicEntityView(context, type: 'event', id: widget.eventId);
 
     final asked = accountChanges;
+    bool left() => !mounted || asked != accountChanges;
     try {
       await exhibitionsProvider.loadExhibitions(mine: true, refresh: true);
     } catch (_) {
       // Provider reports its own errors; fall through to what we have.
     }
-    if (!mounted || asked != accountChanges) return;
+    if (!mounted || left()) return;
 
     final alreadyLinked =
         events.exhibitionsForEvent(widget.eventId).map((e) => e.id).toSet();
@@ -446,20 +455,20 @@ class _EventDetailScreenState extends State<EventDetailScreen>
 
     try {
       await events.linkEventExhibitions(widget.eventId, selectedIds.toList());
-      if (!mounted) return;
+      if (left()) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.commonSavedToast)),
         tone: KubusSnackBarTone.success,
       );
     } on BackendApiRequestException catch (e) {
-      if (!mounted) return;
+      if (left()) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(e.userMessage)),
         tone: KubusSnackBarTone.error,
       );
     } catch (e) {
       debugPrint('EventDetailScreen: link exhibitions failed: $e');
-      if (!mounted) return;
+      if (left()) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.commonActionFailedToast)),
         tone: KubusSnackBarTone.error,
@@ -471,16 +480,19 @@ class _EventDetailScreenState extends State<EventDetailScreen>
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
     final events = context.read<EventsProvider>();
+    // What comes back belongs to the account that asked.
+    final asked = accountChanges;
+    bool left() => !mounted || asked != accountChanges;
     try {
       await events.unlinkEventExhibition(widget.eventId, exhibition.id);
-      if (!mounted) return;
+      if (left()) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.commonSavedToast)),
         tone: KubusSnackBarTone.success,
       );
     } catch (e) {
       debugPrint('EventDetailScreen: unlink exhibition failed: $e');
-      if (!mounted) return;
+      if (left()) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.commonActionFailedToast)),
         tone: KubusSnackBarTone.error,
@@ -687,8 +699,12 @@ class _EventDetailScreenState extends State<EventDetailScreen>
                                       alignment:
                                           AlignmentDirectional.centerStart,
                                       padding: EdgeInsets.zero),
-                                  onPressed: () =>
-                                      unawaited(_toggleEventSaved(event)),
+                                  // Nothing to keep or send before the record
+                                  // or its preview is here.
+                                  onPressed: exactEvent == null
+                                      ? null
+                                      : () =>
+                                          unawaited(_toggleEventSaved(event)),
                                   icon: KubusIcon(KubusGlyph.save,
                                       size: 24,
                                       color:
@@ -698,11 +714,14 @@ class _EventDetailScreenState extends State<EventDetailScreen>
                                 tooltip: l10n.commonShare,
                                 icon:
                                     const KubusIcon(KubusGlyph.share, size: 24),
-                                onPressed: () => ShareService().showShareSheet(
-                                    context,
-                                    target: ShareTarget.event(
-                                        eventId: event.id, title: event.title),
-                                    sourceScreen: 'event_detail')),
+                                onPressed: exactEvent == null
+                                    ? null
+                                    : () => ShareService().showShareSheet(
+                                        context,
+                                        target: ShareTarget.event(
+                                            eventId: event.id,
+                                            title: event.title),
+                                        sourceScreen: 'event_detail')),
                             IconButton(
                                 tooltip: l10n.eventDetailInvitesTooltip,
                                 icon:
@@ -802,6 +821,7 @@ class _EventDetailScreenState extends State<EventDetailScreen>
                       entityType: 'events',
                       entityId: widget.eventId,
                       myRole: loadedEvent.myRole,
+                      onOwnedRouteOpened: closeWithAccount,
                     ),
                 ];
                 final host = event.host;

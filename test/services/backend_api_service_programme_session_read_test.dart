@@ -1,12 +1,17 @@
 // Events and exhibitions are public reads that a manager makes as themself.
 
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:art_kubus/models/account_closure.dart';
+import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/auth_session_coordinator.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/services/public_entity_load_outcome.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/account_session_fixture.dart';
@@ -29,6 +34,52 @@ class _Coordinator implements AuthSessionCoordinator {
 
   @override
   void reset() {}
+}
+
+/// Holds the write of the next session, so that the switch stays pending.
+class _SlowStore extends AuthCredentialStore {
+  final gate = Completer<bool>();
+
+  @override
+  Future<bool> saveSession(String token, String? refreshToken) => gate.future;
+}
+
+/// Another account takes over while the signed read is being prepared.
+class _SwitchingStore extends AuthCredentialStore {
+  @override
+  Future<String?> readClosureReceipt() async {
+    BackendApiService().setAuthTokenForTesting(
+        AccountSessionFixture.jwt(accountId: 'account-b'));
+    return null;
+  }
+}
+
+String _expired(String accountId) {
+  final payload = base64Url.encode(utf8.encode(jsonEncode({
+    'sub': accountId,
+    'exp': DateTime.now()
+            .subtract(const Duration(hours: 1))
+            .millisecondsSinceEpoch ~/
+        1000,
+  })));
+  return 'e30.${payload.replaceAll('=', '')}.';
+}
+
+http.Response _unavailable([String? code]) => http.Response(
+    jsonEncode({
+      'success': false,
+      'error': 'Authentication is temporarily unavailable',
+      if (code != null) 'errorCode': code,
+    }),
+    503);
+
+Future<Object?> _failureOf(Future<Object?> read) async {
+  try {
+    await read;
+  } catch (error) {
+    return error;
+  }
+  return null;
 }
 
 var _sequence = 0;
@@ -157,6 +208,124 @@ void main() {
         await read.read(id);
       } catch (_) {}
       expect(server.readers(read.path(id)), isNot(contains(null)));
+    });
+  }
+
+  for (final read in [..._exact, ..._relations]) {
+    test('${read.name}: no session is sent while a switch is pending',
+        () async {
+      final server = ProgrammeSessionServer(status: 'published')..install();
+      AccountSessionFixture.start(accountId: programmeOwner);
+      final store = _SlowStore();
+      BackendApiService().resetCredentialStoreForTesting(store: store);
+      final commit = BackendApiService()
+          .setAuthToken(AccountSessionFixture.jwt(accountId: 'account-b'));
+      addTearDown(() async {
+        if (!store.gate.isCompleted) store.gate.complete(true);
+        await commit;
+        BackendApiService().resetCredentialStoreForTesting();
+      });
+      expect(BackendApiService().hasPendingAccountSwitch, isTrue);
+      final id = _nextId();
+      await read.read(id);
+      expect(server.readers(read.path(id)), [null]);
+    });
+
+    test('${read.name}: a session changed under the read reads as a guest',
+        () async {
+      final server = ProgrammeSessionServer(status: 'published')..install();
+      AccountSessionFixture.start(accountId: programmeOwner);
+      BackendApiService()
+          .resetCredentialStoreForTesting(store: _SwitchingStore());
+      addTearDown(BackendApiService().resetCredentialStoreForTesting);
+      final id = _nextId();
+      expect(await read.read(id), anyOf('Quiet currents', 0));
+      expect(server.readers(read.path(id)), [null]);
+    });
+
+    test('${read.name}: AUTH_UNAVAILABLE is read once as a guest', () async {
+      final server = ProgrammeSessionServer(status: 'published')
+        ..extra = (request, reader) =>
+            reader == null ? null : _unavailable('AUTH_UNAVAILABLE');
+      server.install();
+      AccountSessionFixture.start(accountId: programmeOwner);
+      final id = _nextId();
+      expect(await read.read(id), anyOf('Quiet currents', 0));
+      expect(server.readers(read.path(id)), [programmeOwner, null]);
+      expect(coordinator.prompts, 0);
+    });
+
+    test('${read.name}: any other 503 is not asked again as a guest', () async {
+      final server = ProgrammeSessionServer(status: 'published')
+        ..extra = (request, reader) => _unavailable();
+      server.install();
+      AccountSessionFixture.start(accountId: programmeOwner);
+      final id = _nextId();
+      await _failureOf(read.read(id));
+      expect(server.readers(read.path(id)), isNot(contains(null)));
+    });
+  }
+
+  for (final read in _exact) {
+    test('${read.name}: AUTH_UNAVAILABLE never turns a draft into a 404',
+        () async {
+      (ProgrammeSessionServer()
+            ..extra = (request, reader) =>
+                reader == null ? null : _unavailable('AUTH_UNAVAILABLE'))
+          .install();
+      AccountSessionFixture.start(accountId: programmeOwner);
+      final failure = await _failureOf(read.read(_nextId()));
+      expect(failure, isNotNull);
+      expect(isEntityNotFoundError(failure!), isFalse);
+    });
+
+    test('${read.name}: a 404 for an expired token is a load failure',
+        () async {
+      (ProgrammeSessionServer()
+            ..extra = (request, reader) => http.Response('{}', 404))
+          .install();
+      BackendApiService().setAuthTokenForTesting(_expired(programmeOwner));
+      final failure = await _failureOf(read.read(_nextId()));
+      expect(failure, isNotNull);
+      expect(isEntityNotFoundError(failure!), isFalse);
+    });
+
+    test(
+        '${read.name}: a 404 for a token renewed on the way is a missing record',
+        () async {
+      (ProgrammeSessionServer()
+            ..extra = (request, reader) {
+              BackendApiService().setAuthTokenForTesting(
+                  AccountSessionFixture.jwt(accountId: programmeOwner));
+              return http.Response('{}', 404);
+            })
+          .install();
+      BackendApiService().setAuthTokenForTesting(_expired(programmeOwner));
+      final failure = await _failureOf(read.read(_nextId()));
+      expect(isEntityNotFoundError(failure!), isTrue);
+    });
+
+    test('${read.name}: a 404 for a live token is a missing record', () async {
+      (ProgrammeSessionServer()
+            ..extra = (request, reader) => http.Response('{}', 404))
+          .install();
+      AccountSessionFixture.start(accountId: programmeOwner);
+      final failure = await _failureOf(read.read(_nextId()));
+      expect(isEntityNotFoundError(failure!), isTrue);
+    });
+
+    test('${read.name}: a closing account is told a draft is missing',
+        () async {
+      ProgrammeSessionServer().install();
+      AccountSessionFixture.start(accountId: programmeOwner);
+      await BackendApiService().saveAccountClosureReceipt(AccountClosureReceipt(
+        operationId: '00000000-0000-4000-8000-000000000001',
+        statusToken: 'a' * 64,
+        accountId: programmeOwner,
+      ));
+      addTearDown(BackendApiService().resetCredentialStoreForTesting);
+      final failure = await _failureOf(read.read(_nextId()));
+      expect(isEntityNotFoundError(failure!), isTrue);
     });
   }
 }

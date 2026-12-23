@@ -2902,6 +2902,15 @@ class BackendApiService
           throw Exception(_rateLimitMessage(key));
         }
 
+        // The session could not be checked, which is not an outage of the
+        // read: [_readWithOptionalSession] asks again without one.
+        if (status == 503 &&
+            Zone.current[_optionalSessionZoneKey] == true &&
+            _decodeResponseJsonObject(primaryResponse)?['errorCode'] ==
+                'AUTH_UNAVAILABLE') {
+          throw StateError(_authUnavailableRefusal);
+        }
+
         if (_isExhibitionsRootPath(uri) &&
             (status == 404 || status == 405 || status == 501)) {
           // Provisional routes can appear during staged deploys; keep the next
@@ -10344,6 +10353,10 @@ class BackendApiService
   static const String _closurePendingRefusal =
       'Account closure is pending for this account';
 
+  static const String _authUnavailableRefusal =
+      'The session could not be checked';
+  static const String _expiredSessionRefusal = 'The session has expired';
+
   /// A public read made as the signed-in account when there is one, so that a
   /// manager gets their draft and their role; a guest stays anonymous. A
   /// session that is refused is read around once as a guest: it never turns a
@@ -10354,7 +10367,10 @@ class BackendApiService
     try {
       await ensureAuthLoaded();
     } catch (_) {}
-    if (!hasAuthSession) return read(false);
+    // While another account's sign-in is being stored, the live token is the
+    // previous account's: it no longer speaks for the reader.
+    if (!hasAuthSession || hasPendingAccountSwitch) return read(false);
+    final sent = (_authToken ?? '').trim();
     try {
       return await runZoned<Future<T>>(
         () => read(true),
@@ -10370,8 +10386,20 @@ class BackendApiService
           status == 401 ||
           status == 403 ||
           refusal is StateError &&
-              refusal.message == 'Authentication session changed';
-      if (!refused) rethrow;
+              (refusal.message == 'Authentication session changed' ||
+                  refusal.message == _authUnavailableRefusal);
+      if (!refused) {
+        // The server reads a token it cannot accept as no token at all, so
+        // "not found" after an expired one says nothing about the record. A
+        // token renewed on the way did speak for the account.
+        if (sent.isNotEmpty &&
+            !AuthGatingService.isAccessTokenValid(sent) &&
+            !AuthGatingService.isAccessTokenValid((_authToken ?? '').trim()) &&
+            isEntityNotFoundError(refusal)) {
+          throw StateError(_expiredSessionRefusal);
+        }
+        rethrow;
+      }
       try {
         return await read(false);
       } catch (guestError) {

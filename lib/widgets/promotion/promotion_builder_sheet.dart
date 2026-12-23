@@ -29,6 +29,7 @@ Future<void> showPromotionBuilderSheet({
   required PromotionEntityType entityType,
   required String entityId,
   required String entityLabel,
+  void Function(Route<dynamic>?)? onRouteOpened,
 }) async {
   final provider = context.read<PromotionProvider>();
   await provider.loadRateCards(entityType);
@@ -42,6 +43,7 @@ Future<void> showPromotionBuilderSheet({
     useSafeArea: true,
     backgroundColor: Colors.transparent,
     builder: (sheetContext) {
+      onRouteOpened?.call(ModalRoute.of(sheetContext));
       final height = MediaQuery.of(sheetContext).size.height * 0.86;
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.sm),
@@ -61,6 +63,7 @@ Future<void> showPromotionBuilderSheet({
               entityType: entityType,
               entityId: entityId,
               entityLabel: entityLabel,
+              onRouteOpened: onRouteOpened,
             ),
           ),
         ),
@@ -79,11 +82,16 @@ class _PromotionBuilderSheet extends StatefulWidget {
     required this.entityType,
     required this.entityId,
     required this.entityLabel,
+    this.onRouteOpened,
   });
 
   final PromotionEntityType entityType;
   final String entityId;
   final String entityLabel;
+
+  /// Told of every dialog and sheet opened from here, so that the page can
+  /// close them when its account changes.
+  final void Function(Route<dynamic>?)? onRouteOpened;
 
   @override
   State<_PromotionBuilderSheet> createState() => _PromotionBuilderSheetState();
@@ -692,6 +700,7 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
                   onChanged: (date) {
                     _onSelectionChanged(() => _startDate = date);
                   },
+                  onRouteOpened: widget.onRouteOpened,
                 ),
                 const SizedBox(height: 24),
               ],
@@ -796,6 +805,7 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
               _ScheduledPromotionsSection(
                 entityType: widget.entityType,
                 entityId: widget.entityId,
+                onRouteOpened: widget.onRouteOpened,
               ),
               const SizedBox(height: 16),
             ],
@@ -811,8 +821,10 @@ class _ScheduledPromotionsSection extends StatelessWidget {
   const _ScheduledPromotionsSection({
     required this.entityType,
     required this.entityId,
+    this.onRouteOpened,
   });
 
+  final void Function(Route<dynamic>?)? onRouteOpened;
   final PromotionEntityType entityType;
   final String entityId;
 
@@ -844,7 +856,8 @@ class _ScheduledPromotionsSection extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
-        ...requests.map((request) => _ScheduledPromotionTile(request: request)),
+        ...requests.map((request) => _ScheduledPromotionTile(
+            request: request, onRouteOpened: onRouteOpened)),
       ],
     );
   }
@@ -852,8 +865,9 @@ class _ScheduledPromotionsSection extends StatelessWidget {
 
 /// Tile showing a single scheduled promotion with cancel option
 class _ScheduledPromotionTile extends StatefulWidget {
-  const _ScheduledPromotionTile({required this.request});
+  const _ScheduledPromotionTile({required this.request, this.onRouteOpened});
 
+  final void Function(Route<dynamic>?)? onRouteOpened;
   final PromotionRequest request;
 
   @override
@@ -871,23 +885,26 @@ class _ScheduledPromotionTileState extends State<_ScheduledPromotionTile> {
 
     final confirmed = await showKubusDialog<bool>(
       context: context,
-      builder: (ctx) => KubusAlertDialog(
-        size: KubusDialogSize.compact,
-        title: Text(l10n.promotionBuilderCancelDialogTitle),
-        content: Text(
-          l10n.promotionBuilderCancelDialogBody,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(l10n.promotionBuilderCancelKeepAction),
+      builder: (ctx) {
+        widget.onRouteOpened?.call(ModalRoute.of(ctx));
+        return KubusAlertDialog(
+          size: KubusDialogSize.compact,
+          title: Text(l10n.promotionBuilderCancelDialogTitle),
+          content: Text(
+            l10n.promotionBuilderCancelDialogBody,
           ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(l10n.promotionBuilderCancelConfirmAction),
-          ),
-        ],
-      ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: Text(l10n.promotionBuilderCancelKeepAction),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: Text(l10n.promotionBuilderCancelConfirmAction),
+            ),
+          ],
+        );
+      },
     );
 
     if (confirmed != true || !mounted) return;
@@ -1131,11 +1148,13 @@ class _StartDatePicker extends StatelessWidget {
     required this.startDate,
     required this.maxDaysAhead,
     required this.onChanged,
+    this.onRouteOpened,
   });
 
   final DateTime startDate;
   final int maxDaysAhead;
   final ValueChanged<DateTime> onChanged;
+  final void Function(Route<dynamic>?)? onRouteOpened;
 
   @override
   Widget build(BuildContext context) {
@@ -1178,6 +1197,10 @@ class _StartDatePicker extends StatelessWidget {
                       initialDate: startDate,
                       firstDate: now,
                       lastDate: now.add(Duration(days: maxDaysAhead)),
+                      builder: (pickerContext, child) {
+                        onRouteOpened?.call(ModalRoute.of(pickerContext));
+                        return child!;
+                      },
                     );
                     if (picked != null) {
                       onChanged(picked);

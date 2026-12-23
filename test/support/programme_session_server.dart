@@ -1,6 +1,7 @@
 // A programme API that knows its reader by the Authorization header only, the
 // way the backend's optionalAuth does: no header, or one it refuses, is a
 // guest, and a draft does not exist for a guest.
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:art_kubus/services/backend_api_service.dart';
@@ -26,7 +27,8 @@ class ProgrammeSessionServer {
   bool Function(String? reader)? failsFor;
 
   /// Answers the routes a test adds; null leaves the route to the server.
-  http.Response? Function(http.Request request, String? reader)? extra;
+  FutureOr<http.Response?> Function(http.Request request, String? reader)?
+      extra;
 
   /// The id the reader's own exhibition list names.
   String? mine;
@@ -72,7 +74,7 @@ class ProgrammeSessionServer {
   Future<http.Response> _answer(http.Request request) async {
     requests.add(request);
     final reader = readerOf(request);
-    final added = extra?.call(request, reader);
+    final added = await extra?.call(request, reader);
     if (added != null) return added;
     final owner = reader == programmeOwner;
     final segments = request.url.pathSegments;

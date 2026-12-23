@@ -178,9 +178,12 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
     setState(() {
       _previewStale = true;
       _unavailableReason = null;
+      _isClaimingPoap = false;
       // Another account asks for its own proof. A sign-out is not another
       // account: the same one may come back.
       if (account != null && account != _scanAccountId) {
+        // With no account before, the route's proof has not been anyone's yet.
+        if (_scanAccountId != null) _routeProofStale = true;
         _scanAccountId = account;
         _claimProofToken = null;
         _scanProofExchangeAttempted = false;
@@ -189,6 +192,9 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
     });
     unawaited(_load(keepPlace: true));
   }
+
+  /// The route's proof token was issued to the account that opened the page.
+  bool _routeProofStale = false;
 
   /// Counts the loads; only the newest one, for the account that started it,
   /// may still report anything.
@@ -248,7 +254,8 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
   }
 
   Future<String?> _ensureClaimProofToken() async {
-    final current = (_claimProofToken ?? widget.claimProofToken ?? '').trim();
+    final routeProof = _routeProofStale ? null : widget.claimProofToken;
+    final current = (_claimProofToken ?? routeProof ?? '').trim();
     if (current.isNotEmpty) {
       _claimProofToken = current;
       return current;
@@ -292,7 +299,9 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
 
   Future<void> _openPromotionFlow(Exhibition exhibition) async {
     if (!_canPromoteExhibition(exhibition)) return;
+    final asked = accountChanges;
     await showPromotionBuilderSheet(
+      onRouteOpened: (route) => closeWithAccount(route, since: asked),
       context: context,
       entityType: PromotionEntityType.exhibition,
       entityId: exhibition.id,
@@ -345,11 +354,14 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
     final nextStatus = publish ? 'published' : 'draft';
     if ((exhibition.status ?? '').trim().toLowerCase() == nextStatus) return;
 
+    final asked = accountChanges;
+    bool left() => !mounted || asked != accountChanges;
+
     try {
       await provider.updateExhibition(exhibition.id, <String, dynamic>{
         'status': nextStatus,
       });
-      if (!mounted) return;
+      if (!mounted || left()) return;
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(l10n.commonSavedToast, style: KubusTypography.inter()),
@@ -357,7 +369,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
         ),
       );
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || left()) return;
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(
@@ -382,42 +394,47 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
     final provider = context.read<ExhibitionsProvider>();
 
     _deleteDialogOpenExhibitionIds.add(exhibition.id);
+    final asked = accountChanges;
+    bool left() => !mounted || asked != accountChanges;
     final confirmed = await showKubusDialog<bool>(
       context: context,
-      builder: (dialogContext) => KubusAlertDialog(
-        size: KubusDialogSize.compact,
-        title: Text(l10n.exhibitionDetailDeleteDialogTitle),
-        content: Text(
-          l10n.exhibitionDetailDeleteDialogContent(exhibition.title),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(l10n.commonCancel),
+      builder: (dialogContext) {
+        closeWithAccount(ModalRoute.of(dialogContext), since: asked);
+        return KubusAlertDialog(
+          size: KubusDialogSize.compact,
+          title: Text(l10n.exhibitionDetailDeleteDialogTitle),
+          content: Text(
+            l10n.exhibitionDetailDeleteDialogContent(exhibition.title),
           ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: FilledButton.styleFrom(backgroundColor: scheme.error),
-            child: Text(l10n.commonDelete),
-          ),
-        ],
-      ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(l10n.commonCancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              style: FilledButton.styleFrom(backgroundColor: scheme.error),
+              child: Text(l10n.commonDelete),
+            ),
+          ],
+        );
+      },
     ).whenComplete(() {
       _deleteDialogOpenExhibitionIds.remove(exhibition.id);
     });
-    if (confirmed != true) return;
+    if (confirmed != true || left()) return;
     if (_deleteInFlightExhibitionIds.contains(exhibition.id)) return;
 
     _deleteInFlightExhibitionIds.add(exhibition.id);
     try {
       await provider.deleteExhibition(exhibition.id);
-      if (!mounted) return;
+      if (!mounted || left()) return;
       ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(content: Text(l10n.exhibitionDetailDeletedToast)),
       );
       Navigator.of(context).maybePop();
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || left()) return;
       ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(content: Text(l10n.commonActionFailedToast)),
       );
@@ -435,18 +452,21 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
   }
 
   List<SubjectOptionsAction> _exhibitionActions(Exhibition ex,
-      {required bool allowManagerActions, GalleryController? gallery}) {
+      {required bool allowManagerActions,
+      bool placeholder = false,
+      GalleryController? gallery}) {
     final l10n = AppLocalizations.of(context)!;
     final canManage = allowManagerActions && ex.canManage;
     final canPublish = canManage && ex.canPublish;
     final canPromote = canManage && _canPromoteExhibition(ex);
     return [
-      SubjectOptionsAction(
-        id: 'share',
-        icon: Icons.share_outlined,
-        label: l10n.commonShare,
-        onSelected: () => _share(ex),
-      ),
+      if (!placeholder)
+        SubjectOptionsAction(
+          id: 'share',
+          icon: Icons.share_outlined,
+          label: l10n.commonShare,
+          onSelected: () => _share(ex),
+        ),
       SubjectOptionsAction(
         id: 'refresh',
         icon: Icons.refresh,
@@ -523,10 +543,13 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
     setState(() {
       _isClaimingPoap = true;
     });
+    // What comes back belongs to the account that asked.
+    final asked = accountChanges;
+    bool left() => !mounted || asked != accountChanges;
 
     try {
       final proofToken = await _ensureClaimProofToken();
-      if (!mounted) return;
+      if (left()) return;
 
       final status = await provider.claimExhibitionPoap(
         widget.exhibitionId,
@@ -534,7 +557,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
         claimProofToken: proofToken,
         proofSource: proofToken == null ? null : _effectiveProofSource,
       );
-      if (!mounted) return;
+      if (left()) return;
 
       if (status == null) {
         messenger.showKubusSnackBar(
@@ -565,7 +588,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
         tone: KubusSnackBarTone.success,
       );
     } on BackendApiRequestException catch (e) {
-      if (!mounted) return;
+      if (left()) return;
       String? backendMessage;
       try {
         final raw = (e.body ?? '').trim();
@@ -609,7 +632,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
         tone: KubusSnackBarTone.error,
       );
     } catch (_) {
-      if (!mounted) return;
+      if (left()) return;
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(
@@ -622,7 +645,8 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
         tone: KubusSnackBarTone.error,
       );
     } finally {
-      if (mounted) {
+      // A newer account's claim has its own flag.
+      if (!left()) {
         setState(() {
           _isClaimingPoap = false;
         });
@@ -635,6 +659,9 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
     final scheme = Theme.of(context).colorScheme;
     final messenger = ScaffoldMessenger.of(context);
     final provider = context.read<ExhibitionsProvider>();
+    // The picked picture is saved by the account that picked it, or not at all.
+    final asked = accountChanges;
+    bool left() => !mounted || asked != accountChanges;
 
     try {
       final picked = await FilePicker.platform.pickFiles(
@@ -645,7 +672,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
       final bytes = file?.bytes;
       final fileName = (file?.name ?? '').trim();
 
-      if (!mounted) return;
+      if (left()) return;
 
       if (bytes == null || bytes.isEmpty) {
         messenger.showKubusSnackBar(
@@ -665,7 +692,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
         fileName: fileName.isEmpty ? 'cover.jpg' : fileName,
       );
 
-      if (!mounted) return;
+      if (left()) return;
 
       if (url == null || url.isEmpty) {
         messenger.showKubusSnackBar(
@@ -685,7 +712,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
         'coverUrl': url,
       });
 
-      if (!mounted) return;
+      if (left()) return;
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(l10n.commonSavedToast, style: KubusTypography.inter()),
@@ -693,7 +720,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
         ),
       );
     } catch (_) {
-      if (!mounted) return;
+      if (left()) return;
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(
@@ -714,11 +741,12 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
 
     final exhibitionsProvider = context.read<ExhibitionsProvider>();
     final asked = accountChanges;
+    bool left() => !mounted || asked != accountChanges;
     final artworks = await pickExhibitionArtworks(context,
         exhibitionId: exhibition.id,
         excluded: exhibition.artworkIds.toSet(),
         onRouteOpened: (route) => closeWithAccount(route, since: asked));
-    if (!mounted || artworks.isEmpty) return;
+    if (left() || artworks.isEmpty) return;
     final selectedIds = artworks.map((art) => art.id);
 
     try {
@@ -726,6 +754,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
         exhibition.id,
         selectedIds.toList(),
       );
+      if (left()) return;
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(
@@ -736,6 +765,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
         ),
       );
     } catch (_) {
+      if (left()) return;
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(
@@ -764,13 +794,14 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
     final messenger = ScaffoldMessenger.of(context);
     final exhibitionsProvider = context.read<ExhibitionsProvider>();
     final asked = accountChanges;
+    bool left() => !mounted || asked != accountChanges;
     final events = await pickExhibitionEvents(context,
         onRouteOpened: (route) => closeWithAccount(route, since: asked),
         excluded: exhibitionsProvider
             .programEventsFor(exhibition.id)
             .map((e) => e.id)
             .toSet());
-    if (!mounted || events.isEmpty) return;
+    if (left() || events.isEmpty) return;
     final selectedIds = events.map((e) => e.id);
 
     try {
@@ -778,20 +809,20 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
         exhibition.id,
         selectedIds.toList(),
       );
-      if (!mounted) return;
+      if (left()) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.commonSavedToast)),
         tone: KubusSnackBarTone.success,
       );
     } on BackendApiRequestException catch (e) {
-      if (!mounted) return;
+      if (left()) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(e.userMessage)),
         tone: KubusSnackBarTone.error,
       );
     } catch (e) {
       debugPrint('ExhibitionDetailScreen: link events failed: $e');
-      if (!mounted) return;
+      if (left()) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.commonActionFailedToast)),
         tone: KubusSnackBarTone.error,
@@ -806,16 +837,19 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
     final provider = context.read<ExhibitionsProvider>();
+    // What comes back belongs to the account that asked.
+    final asked = accountChanges;
+    bool left() => !mounted || asked != accountChanges;
     try {
       await provider.unlinkExhibitionEvent(exhibition.id, event.id);
-      if (!mounted) return;
+      if (left()) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.commonSavedToast)),
         tone: KubusSnackBarTone.success,
       );
     } catch (e) {
       debugPrint('ExhibitionDetailScreen: unlink event failed: $e');
-      if (!mounted) return;
+      if (left()) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.commonActionFailedToast)),
         tone: KubusSnackBarTone.error,
@@ -928,9 +962,13 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
       return;
     }
 
+    // What comes back belongs to the account that asked.
+    final asked = accountChanges;
+    bool left() => !mounted || asked != accountChanges;
+
     try {
       final result = await attendanceProvider.confirmAttendance(markerId);
-      if (!mounted) return;
+      if (!mounted || left()) return;
 
       if (result == null) {
         messenger.showKubusSnackBar(
@@ -976,12 +1014,12 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
         widget.exhibitionId,
         force: true,
       );
-      if (!mounted) return;
+      if (!mounted || left()) return;
       if (refreshedPoap?.claimed != true && refreshedPoap?.canClaim == true) {
         unawaited(_claimExhibitionPoap());
       }
     } on BackendApiRequestException catch (e) {
-      if (!mounted) return;
+      if (!mounted || left()) return;
       final message = e.statusCode == 403
           ? l10n.exhibitionDetailAttendanceMoveCloserHint
           : l10n.exhibitionDetailAttendanceUnableToConfirmToast;
@@ -991,7 +1029,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
         tone: KubusSnackBarTone.error,
       );
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || left()) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.commonSomethingWentWrong)),
         tone: KubusSnackBarTone.error,
@@ -1080,6 +1118,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
     final canManage = ownRecord != null && ownRecord.canManage;
     final actions = _exhibitionActions(loadedExhibition ?? ownRecord ?? ex,
         allowManagerActions: ownRecord != null,
+        placeholder: exactExhibition == null && ownRecord == null,
         gallery: GalleryHostScope.maybeOf(context));
     final content = IconButtonTheme(
       data: IconButtonThemeData(
@@ -1116,15 +1155,19 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
                           style: IconButton.styleFrom(
                               alignment: AlignmentDirectional.centerStart,
                               padding: EdgeInsets.zero),
-                          onPressed: () =>
-                              unawaited(_toggleExhibitionSaved(ex)),
+                          // Nothing to keep or send before the record or its
+                          // preview is here.
+                          onPressed: exactExhibition == null
+                              ? null
+                              : () => unawaited(_toggleExhibitionSaved(ex)),
                           icon: KubusIcon(KubusGlyph.save,
                               size: 24,
                               color: saved ? colors.active : colors.ink),
                         )),
                     IconButton(
                         tooltip: l10n.commonShare,
-                        onPressed: () => _share(ex),
+                        onPressed:
+                            exactExhibition == null ? null : () => _share(ex),
                         icon: const KubusIcon(KubusGlyph.share, size: 24)),
                     IconButton(
                         tooltip: l10n.exhibitionDetailInvitesTooltip,
@@ -1215,6 +1258,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
                         entityType: 'exhibitions',
                         entityId: widget.exhibitionId,
                         myRole: loadedExhibition.myRole,
+                        onOwnedRouteOpened: closeWithAccount,
                       )
                     : null;
 

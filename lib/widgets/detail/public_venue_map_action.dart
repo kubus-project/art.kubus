@@ -5,6 +5,7 @@ import '../../models/public_venue_projection.dart';
 import '../../utils/map_coordinate_rules.dart';
 import '../../utils/map_navigation.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../common/kubus_icon.dart';
 
 /// Shows a map action only after the anonymous projection proves that this
 /// exact public record is on this institution's canonical venue marker.
@@ -56,7 +57,7 @@ class PublicVenueMapAction extends StatelessWidget {
               initialSubjectType: item.type,
               initialTargetLabel: item.title,
             ),
-            icon: const Icon(Icons.map_outlined, size: 18),
+            icon: const KubusIcon(KubusGlyph.map, size: 20),
             label: Text(label),
             style: TextButton.styleFrom(
               padding: EdgeInsets.zero,
