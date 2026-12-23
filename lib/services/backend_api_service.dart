@@ -10148,6 +10148,47 @@ class BackendApiService
         preserveFailure: false,
       );
 
+  /// The signed-in account's own events, those it hosts or may edit, drafts
+  /// included (`mine=true`). With [hostUserId] the older filter is asked
+  /// instead, which knows only the events that account owns.
+  ///
+  /// Needs a session and throws on failure, so an empty page always means that
+  /// there is nothing. `confirmedMine` is false when the server did not say
+  /// that it applied `mine`: an older one answers with everybody's events.
+  Future<({List<Map<String, dynamic>> events, bool confirmedMine})>
+      listManagedEvents({
+    String? hostUserId,
+    int limit = 100,
+    int offset = 0,
+  }) async {
+    const path = '/api/events';
+    await _ensureAuthBeforeRequest();
+    if ((_authToken ?? '').trim().isEmpty) {
+      throw BackendApiRequestException(statusCode: 401, path: path);
+    }
+    final uri = _buildApiUri(baseUrl, path, queryParameters: <String, String>{
+      if (hostUserId == null) 'mine': 'true' else 'hostUserId': hostUserId,
+      'limit': '$limit',
+      'offset': '$offset',
+    });
+    final response = await _get(uri, headers: _getHeaders());
+    if (response.statusCode != 200) {
+      throw BackendApiRequestException(
+        statusCode: response.statusCode,
+        path: path,
+        body: response.body,
+      );
+    }
+    final decoded = jsonDecode(response.body);
+    final data = decoded is Map ? decoded['data'] : null;
+    final events = data is Map ? data['events'] : null;
+    if (events is! List) throw const FormatException('Invalid events response');
+    return (
+      events: List<Map<String, dynamic>>.from(events),
+      confirmedMine: data['mine'] == true,
+    );
+  }
+
   /// Home needs to distinguish an empty programme from an unavailable read.
   /// Other callers keep [listEvents]'s established empty-on-failure contract.
   Future<List<Map<String, dynamic>>> listEventsForHome({
