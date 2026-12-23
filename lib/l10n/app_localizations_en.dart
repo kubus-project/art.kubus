@@ -5368,13 +5368,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mapMarkAsDiscoveredTooltip => 'Mark as discovered';
 
   @override
-  String get arWebFallbackFeature => 'AR experience';
-
-  @override
-  String get arWebFallbackDescription =>
-      'Augmented Reality (AR) features require native device capabilities. Download the art.kubus app to view digital artworks in your physical space using your phone\'s camera.';
-
-  @override
   String get arModeScanName => 'Discover';
 
   @override
@@ -11285,42 +11278,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String downloadAppCouldNotOpenStoreToast(Object url) {
-    return 'Could not open the store. Please visit: $url';
+    return 'Could not open the page. Please visit: $url';
   }
-
-  @override
-  String get downloadAppDefaultFeatureName => 'AR Features';
-
-  @override
-  String downloadAppExperienceInArTitle(Object featureName) {
-    return 'Experience $featureName in AR';
-  }
-
-  @override
-  String get downloadAppDefaultDescription =>
-      'Mobile AR pilots are in development.';
-
-  @override
-  String get downloadAppFeatureViewInAr => 'Preview AR layers when available';
-
-  @override
-  String get downloadAppFeatureScanArtworks => 'Scan artworks';
-
-  @override
-  String get downloadAppFeatureInteractive3d => 'Interactive 3D models';
-
-  @override
-  String get downloadAppFeatureLocationDiscovery => 'Location-based discovery';
-
-  @override
-  String get downloadAppDownloadForLabel => 'Download for:';
-
-  @override
-  String get downloadAppScanQrTitle => 'Scan QR code';
-
-  @override
-  String get downloadAppScanQrSubtitle =>
-      'Open this page on your phone to download the app.';
 
   @override
   String get downloadAppContinueBrowsingButton => 'Continue browsing';
@@ -18210,6 +18169,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'We couldn\'t complete this. Try again.';
 
   @override
+  String get errorBuildPartFailed =>
+      'This part didn\'t load. Go back and try again.';
+
+  @override
   String get stateLoadingMore => 'Loading more';
 
   @override
@@ -21501,4 +21464,134 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsPageIndigo => 'Indigo';
+
+  @override
+  String get pushOfferAcceptedTitle => 'Your offer was accepted';
+
+  @override
+  String pushOfferAcceptedBody(String title) {
+    return 'Your offer for \"$title\" was accepted';
+  }
+
+  @override
+  String get pushSaleTitle => 'Sold';
+
+  @override
+  String pushSaleBody(String title, String amount) {
+    return 'You sold \"$title\" for $amount SOL';
+  }
+
+  @override
+  String get downloadViewInArWord => 'View in AR';
+
+  @override
+  String get downloadViewInArHeading => 'See it where you stand.';
+
+  @override
+  String get downloadViewInArSentence =>
+      'AR needs a phone camera. Get the app, or keep browsing here.';
+
+  @override
+  String get downloadTestBuildButton => 'Get the test build';
+
+  @override
+  String get downloadTestBuildNote =>
+      'For Android. Opens the releases page on GitHub.';
+
+  @override
+  String get pushChannelArNearbyName => 'Art near you';
+
+  @override
+  String get pushChannelArNearbyDescription =>
+      'Works you can see in AR around you.';
+
+  @override
+  String get pushChannelCommunityName => 'Community';
+
+  @override
+  String get pushChannelCommunityDescription => 'Posts, comments and likes.';
+
+  @override
+  String get pushChannelFindsName => 'Finds';
+
+  @override
+  String get pushChannelFindsDescription => 'Your finds.';
+
+  @override
+  String get pushChannelFollowersName => 'Followers';
+
+  @override
+  String get pushChannelFollowersDescription => 'New people following you.';
+
+  @override
+  String get pushChannelInvitesName => 'Invites';
+
+  @override
+  String get pushChannelInvitesDescription => 'Invitations to work together.';
+
+  @override
+  String get pushChannelTradingName => 'Offers and sales';
+
+  @override
+  String get pushChannelTradingDescription =>
+      'Offers on your works and finished sales.';
+
+  @override
+  String get pushChannelAchievementsName => 'Your achievements';
+
+  @override
+  String get pushChannelAchievementsDescription => 'Achievements you unlock.';
+
+  @override
+  String get pushChannelReactionsName => 'Likes and comments';
+
+  @override
+  String get pushChannelReactionsDescription =>
+      'Likes, comments and shares on your posts.';
+
+  @override
+  String get pushChannelCollectionsName => 'Your collections';
+
+  @override
+  String get pushChannelCollectionsDescription =>
+      'News about collections and your works in them.';
+
+  @override
+  String get pushChannelSystemName => 'App notices';
+
+  @override
+  String get pushChannelSystemDescription =>
+      'Important notices about your account and the app.';
+
+  @override
+  String get pushChannelAuctionsName => 'Auction news';
+
+  @override
+  String get pushChannelAuctionsDescription => 'Bids and results of auctions.';
+
+  @override
+  String get pushChannelSharedWorkName => 'Shared work';
+
+  @override
+  String get pushChannelSharedWorkDescription =>
+      'Changes in projects you work on with others.';
+
+  @override
+  String get pushChannelArEventsName => 'AR events';
+
+  @override
+  String get pushChannelArEventsDescription => 'Events you can join in AR.';
+
+  @override
+  String get pushChannelChallengesName => 'New challenges';
+
+  @override
+  String get pushChannelChallengesDescription =>
+      'Challenges and their results.';
+
+  @override
+  String get pushChannelStakingName => 'Staking news';
+
+  @override
+  String get pushChannelStakingDescription => 'Changes to your staked tokens.';
 }

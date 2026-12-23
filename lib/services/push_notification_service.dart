@@ -404,11 +404,12 @@ class PushNotificationService {
       }
     }
 
-    const AndroidNotificationDetails androidDetails =
+    final AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
       'ar_proximity',
-      'AR Proximity',
-      channelDescription: 'Notifications for nearby AR artworks',
+      _l10n.pushChannelArNearbyName,
+      channelDescription: _l10n.pushChannelArNearbyDescription,
+      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.high,
       priority: Priority.high,
       showWhen: true,
@@ -459,11 +460,12 @@ class PushNotificationService {
       content: content,
     );
 
-    const AndroidNotificationDetails androidDetails =
+    final AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
       'community',
-      'Community',
-      channelDescription: 'Notifications for community posts and interactions',
+      _l10n.pushChannelCommunityName,
+      channelDescription: _l10n.pushChannelCommunityDescription,
+      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.defaultImportance,
       priority: Priority.defaultPriority,
       showWhen: true,
@@ -573,6 +575,7 @@ class PushNotificationService {
         'messages',
         l10n.notificationMessagesChannelName,
         channelDescription: l10n.notificationMessagesChannelName,
+        channelAction: AndroidNotificationChannelAction.update,
         importance: Importance.defaultImportance,
         priority: Priority.defaultPriority,
         showWhen: true,
@@ -630,11 +633,12 @@ class PushNotificationService {
       }
     }
 
-    const AndroidNotificationDetails androidDetails =
+    final AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
       'artwork_discovery',
-      'Artwork Discovery',
-      channelDescription: 'Notifications for discovered artworks',
+      _l10n.pushChannelFindsName,
+      channelDescription: _l10n.pushChannelFindsDescription,
+      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.high,
       priority: Priority.high,
       showWhen: true,
@@ -708,6 +712,7 @@ class PushNotificationService {
       'rewards',
       l10n.pushRecognitionChannelName,
       channelDescription: l10n.pushRecognitionChannelDescription,
+      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.high,
       priority: Priority.high,
       showWhen: true,
@@ -735,7 +740,7 @@ class PushNotificationService {
     });
 
     await _showLocalNotification(
-      id: DateTime.now().millisecondsSinceEpoch,
+      id: DateTime.now().millisecondsSinceEpoch.remainder(1 << 31),
       title: title,
       body: copy.body,
       notificationDetails: details,
@@ -802,6 +807,7 @@ class PushNotificationService {
       'nft_minting',
       l10n.pushArchiveObjectCreationChannelName,
       channelDescription: l10n.pushArchiveObjectCreationChannelDescription,
+      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.high,
       priority: Priority.high,
       showWhen: true,
@@ -893,11 +899,12 @@ class PushNotificationService {
       }
     }
 
-    const AndroidNotificationDetails androidDetails =
+    final AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
       'trading',
-      'Trading',
-      channelDescription: 'Notifications for artwork trading activities',
+      _l10n.pushChannelTradingName,
+      channelDescription: _l10n.pushChannelTradingDescription,
+      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.high,
       priority: Priority.high,
       showWhen: true,
@@ -912,7 +919,7 @@ class PushNotificationService {
       presentSound: true,
     );
 
-    const NotificationDetails details = NotificationDetails(
+    NotificationDetails details = NotificationDetails(
       android: androidDetails,
       iOS: iosDetails,
     );
@@ -966,11 +973,12 @@ class PushNotificationService {
       }
     }
 
-    const AndroidNotificationDetails androidDetails =
+    final AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
       'achievements',
-      'Achievements',
-      channelDescription: 'Notifications for unlocked achievements',
+      _l10n.pushChannelAchievementsName,
+      channelDescription: _l10n.pushChannelAchievementsDescription,
+      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.high,
       priority: Priority.high,
       showWhen: true,
@@ -985,7 +993,7 @@ class PushNotificationService {
       presentSound: true,
     );
 
-    const NotificationDetails details = NotificationDetails(
+    NotificationDetails details = NotificationDetails(
       android: androidDetails,
       iOS: iosDetails,
     );
@@ -1014,11 +1022,12 @@ class PushNotificationService {
   }) async {
     if (!_permissionGranted) return;
 
-    const AndroidNotificationDetails androidDetails =
+    final AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
       'community_interactions',
-      'Community Interactions',
-      channelDescription: 'Notifications for likes, comments, and shares',
+      _l10n.pushChannelReactionsName,
+      channelDescription: _l10n.pushChannelReactionsDescription,
+      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.defaultImportance,
       priority: Priority.defaultPriority,
       showWhen: true,
@@ -1031,7 +1040,7 @@ class PushNotificationService {
       presentSound: true,
     );
 
-    const NotificationDetails details = NotificationDetails(
+    NotificationDetails details = NotificationDetails(
       android: androidDetails,
       iOS: iosDetails,
     );
@@ -1329,12 +1338,15 @@ class PushNotificationService {
         );
       case 'offer_accepted':
         return (
-          title: 'Offer Accepted! ✅',
-          body: 'Your offer for "$artworkTitle" was accepted',
+          title: l10n.pushOfferAcceptedTitle,
+          body: l10n.pushOfferAcceptedBody(_notificationArtworkTitle(
+            l10n,
+            artworkTitle,
+          )),
         );
       case 'sale_completed':
         return (
-          title: 'Sale Complete! 🎊',
+          title: l10n.pushSaleTitle,
           body: tradingSaleCompletedBody(
             l10n,
             artworkTitle: artworkTitle,
@@ -1356,7 +1368,10 @@ class PushNotificationService {
         amount != null && amount.isFinite && amount >= 0 ? amount : null;
     return validAmount == null
         ? l10n.pushTradeSaleCompletedWithoutAmountBody
-        : 'You sold "$artworkTitle" for $validAmount SOL';
+        : l10n.pushSaleBody(
+            _notificationArtworkTitle(l10n, artworkTitle),
+            '$validAmount',
+          );
   }
 
   /// Maps the app's stable achievement identifiers to app-language labels.
@@ -1799,11 +1814,12 @@ class PushNotificationService {
       }
     }
 
-    const AndroidNotificationDetails androidDetails =
+    final AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
       'followers',
-      'Followers',
-      channelDescription: 'Notifications for new followers',
+      _l10n.pushChannelFollowersName,
+      channelDescription: _l10n.pushChannelFollowersDescription,
+      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.defaultImportance,
       priority: Priority.defaultPriority,
       showWhen: true,
@@ -1816,7 +1832,7 @@ class PushNotificationService {
       presentSound: true,
     );
 
-    const NotificationDetails details = NotificationDetails(
+    NotificationDetails details = NotificationDetails(
       android: androidDetails,
       iOS: iosDetails,
     );
@@ -1874,11 +1890,12 @@ class PushNotificationService {
       }
     }
 
-    const AndroidNotificationDetails androidDetails =
+    final AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
       'collections',
-      'Collections',
-      channelDescription: 'Notifications for collection activities',
+      _l10n.pushChannelCollectionsName,
+      channelDescription: _l10n.pushChannelCollectionsDescription,
+      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.defaultImportance,
       priority: Priority.defaultPriority,
       showWhen: true,
@@ -1891,7 +1908,7 @@ class PushNotificationService {
       presentSound: true,
     );
 
-    const NotificationDetails details = NotificationDetails(
+    NotificationDetails details = NotificationDetails(
       android: androidDetails,
       iOS: iosDetails,
     );
@@ -1903,7 +1920,7 @@ class PushNotificationService {
     });
 
     await _showLocalNotification(
-      id: DateTime.now().millisecondsSinceEpoch,
+      id: DateTime.now().millisecondsSinceEpoch.remainder(1 << 31),
       title: copy.title,
       body: copy.body,
       notificationDetails: details,
@@ -1936,11 +1953,12 @@ class PushNotificationService {
       }
     }
 
-    const AndroidNotificationDetails androidDetails =
+    final AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
       'system',
-      'System',
-      channelDescription: 'Important system notifications',
+      _l10n.pushChannelSystemName,
+      channelDescription: _l10n.pushChannelSystemDescription,
+      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.max,
       priority: Priority.max,
       showWhen: true,
@@ -1955,7 +1973,7 @@ class PushNotificationService {
       presentSound: true,
     );
 
-    const NotificationDetails details = NotificationDetails(
+    NotificationDetails details = NotificationDetails(
       android: androidDetails,
       iOS: iosDetails,
     );
@@ -1966,7 +1984,7 @@ class PushNotificationService {
     });
 
     await _showLocalNotification(
-      id: DateTime.now().millisecondsSinceEpoch,
+      id: DateTime.now().millisecondsSinceEpoch.remainder(1 << 31),
       title: title,
       body: message,
       notificationDetails: details,
@@ -2028,11 +2046,12 @@ class PushNotificationService {
       }
     }
 
-    const AndroidNotificationDetails androidDetails =
+    final AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
       'auction',
-      'Auctions',
-      channelDescription: 'Notifications for auction activity',
+      _l10n.pushChannelAuctionsName,
+      channelDescription: _l10n.pushChannelAuctionsDescription,
+      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.high,
       priority: Priority.high,
       showWhen: true,
@@ -2047,7 +2066,7 @@ class PushNotificationService {
       presentSound: true,
     );
 
-    const NotificationDetails details = NotificationDetails(
+    NotificationDetails details = NotificationDetails(
       android: androidDetails,
       iOS: iosDetails,
     );
@@ -2121,11 +2140,12 @@ class PushNotificationService {
       }
     }
 
-    const AndroidNotificationDetails androidDetails =
+    final AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
       'collaboration',
-      'Collaborations',
-      channelDescription: 'Notifications for collaborative projects',
+      _l10n.pushChannelSharedWorkName,
+      channelDescription: _l10n.pushChannelSharedWorkDescription,
+      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.defaultImportance,
       priority: Priority.defaultPriority,
       showWhen: true,
@@ -2138,7 +2158,7 @@ class PushNotificationService {
       presentSound: true,
     );
 
-    const NotificationDetails details = NotificationDetails(
+    NotificationDetails details = NotificationDetails(
       android: androidDetails,
       iOS: iosDetails,
     );
@@ -2216,11 +2236,12 @@ class PushNotificationService {
       }
     }
 
-    const AndroidNotificationDetails androidDetails =
+    final AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
       'collab_invites',
-      'Collaboration Invites',
-      channelDescription: 'Invites to collaborate on events and exhibitions',
+      _l10n.pushChannelInvitesName,
+      channelDescription: _l10n.pushChannelInvitesDescription,
+      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.defaultImportance,
       priority: Priority.defaultPriority,
       showWhen: true,
@@ -2233,7 +2254,7 @@ class PushNotificationService {
       presentSound: true,
     );
 
-    const NotificationDetails details = NotificationDetails(
+    NotificationDetails details = NotificationDetails(
       android: androidDetails,
       iOS: iosDetails,
     );
@@ -2296,11 +2317,12 @@ class PushNotificationService {
       }
     }
 
-    const AndroidNotificationDetails androidDetails =
+    final AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
       'ar_events',
-      'AR Events',
-      channelDescription: 'Notifications for AR events',
+      _l10n.pushChannelArEventsName,
+      channelDescription: _l10n.pushChannelArEventsDescription,
+      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.high,
       priority: Priority.high,
       showWhen: true,
@@ -2313,7 +2335,7 @@ class PushNotificationService {
       presentSound: true,
     );
 
-    const NotificationDetails details = NotificationDetails(
+    NotificationDetails details = NotificationDetails(
       android: androidDetails,
       iOS: iosDetails,
     );
@@ -2389,11 +2411,12 @@ class PushNotificationService {
       }
     }
 
-    const AndroidNotificationDetails androidDetails =
+    final AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
       'challenges',
-      'Challenges',
-      channelDescription: 'Notifications for challenges',
+      _l10n.pushChannelChallengesName,
+      channelDescription: _l10n.pushChannelChallengesDescription,
+      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.defaultImportance,
       priority: Priority.defaultPriority,
       showWhen: true,
@@ -2406,7 +2429,7 @@ class PushNotificationService {
       presentSound: true,
     );
 
-    const NotificationDetails details = NotificationDetails(
+    NotificationDetails details = NotificationDetails(
       android: androidDetails,
       iOS: iosDetails,
     );
@@ -2483,11 +2506,12 @@ class PushNotificationService {
       }
     }
 
-    const AndroidNotificationDetails androidDetails =
+    final AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
       'staking',
-      'Staking',
-      channelDescription: 'Notifications for staking activity',
+      _l10n.pushChannelStakingName,
+      channelDescription: _l10n.pushChannelStakingDescription,
+      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.defaultImportance,
       priority: Priority.defaultPriority,
       showWhen: true,
@@ -2500,7 +2524,7 @@ class PushNotificationService {
       presentSound: true,
     );
 
-    const NotificationDetails details = NotificationDetails(
+    NotificationDetails details = NotificationDetails(
       android: androidDetails,
       iOS: iosDetails,
     );
@@ -2514,7 +2538,7 @@ class PushNotificationService {
     };
 
     await _showLocalNotification(
-      id: DateTime.now().millisecondsSinceEpoch,
+      id: DateTime.now().millisecondsSinceEpoch.remainder(1 << 31),
       title: copy.title,
       body: copy.body,
       notificationDetails: details,

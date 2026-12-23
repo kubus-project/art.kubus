@@ -84,12 +84,10 @@ class AppInitializer extends StatefulWidget {
 }
 
 class _AppInitializerState extends State<AppInitializer> {
-  static const String _serverVersionOfflineLabel = 'offline';
   String? initializationError;
   Completer<void>? _initCompleter;
   Timer? _startupWatchdog;
   bool _didNavigate = false;
-  String? _serverVersion;
 
   String get _onboardingRouteName => onboardingStartupRouteName(
         explicit: widget.explicitOnboarding,
@@ -138,10 +136,6 @@ class _AppInitializerState extends State<AppInitializer> {
     final nextVersion = normalized.isEmpty ? null : normalized;
 
     await configProvider.setServerVersion(nextVersion);
-    if (!mounted) return;
-    setState(() {
-      _serverVersion = nextVersion;
-    });
   }
 
   ShareDeepLinkTarget? get _pendingShareTarget {
@@ -448,11 +442,6 @@ class _AppInitializerState extends State<AppInitializer> {
       StartupTrace.mark('app_mode init kicked off (deferred)');
       if (!mounted) return;
 
-      final cachedServerVersion = (configProvider.serverVersion ?? '').trim();
-      setState(() {
-        _serverVersion =
-            cachedServerVersion.isEmpty ? null : cachedServerVersion;
-      });
       unawaited(_refreshServerVersion(configProvider));
 
       // Ensure cache provider is hydrated before any screen depends on it.
@@ -1154,16 +1143,9 @@ class _AppInitializerState extends State<AppInitializer> {
 
   @override
   Widget build(BuildContext context) {
-    final serverVersion = (_serverVersion ?? '').trim().isEmpty
-        ? _serverVersionOfflineLabel
-        : _serverVersion!.trim();
-
-    return Scaffold(
+    return const Scaffold(
       backgroundColor: Colors.transparent,
-      body: AppLoading(
-        appVersion: AppInfo.fullVersion,
-        serverVersion: serverVersion,
-      ),
+      body: AppLoading(),
     );
   }
 }

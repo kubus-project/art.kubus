@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="rectangle">
-        <!-- Keep the native launch background minimal and dark so Flutter-level splash
-            (SplashWave) appears without a white flash. Matches ThemeProvider dark scaffold. -->
-        <solid android:color="#0A0A0A" />
-</shape>
+<!-- Before Android 12: the family ground and the a.k mark, light or dark with the system. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/kubus_ground" />
+    <item>
+        <bitmap android:gravity="center" android:src="@drawable/splash"/>
+    </item>
+</layer-list>

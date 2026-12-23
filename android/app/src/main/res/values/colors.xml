@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drawn by scripts/brand/draw_start_art.py; change it there. -->
+<resources>
+    <color name="kubus_ground">#f4f5f2</color>
+    <color name="kubus_mark_ink">#11181b</color>
+    <color name="kubus_mark_art">#ed1c24</color>
+    <color name="kubus_mark_kubus">#12897b</color>
+    <!-- The icon is the same in light and dark. -->
+    <color name="ic_launcher_ground">#f4f5f2</color>
+</resources>

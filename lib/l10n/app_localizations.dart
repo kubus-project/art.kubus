@@ -9370,18 +9370,6 @@ abstract class AppLocalizations {
   /// **'Mark as discovered'**
   String get mapMarkAsDiscoveredTooltip;
 
-  /// No description provided for @arWebFallbackFeature.
-  ///
-  /// In en, this message translates to:
-  /// **'AR experience'**
-  String get arWebFallbackFeature;
-
-  /// No description provided for @arWebFallbackDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Augmented Reality (AR) features require native device capabilities. Download the art.kubus app to view digital artworks in your physical space using your phone\'s camera.'**
-  String get arWebFallbackDescription;
-
   /// No description provided for @arModeScanName.
   ///
   /// In en, this message translates to:
@@ -19500,68 +19488,8 @@ abstract class AppLocalizations {
   /// No description provided for @downloadAppCouldNotOpenStoreToast.
   ///
   /// In en, this message translates to:
-  /// **'Could not open the store. Please visit: {url}'**
+  /// **'Could not open the page. Please visit: {url}'**
   String downloadAppCouldNotOpenStoreToast(Object url);
-
-  /// No description provided for @downloadAppDefaultFeatureName.
-  ///
-  /// In en, this message translates to:
-  /// **'AR Features'**
-  String get downloadAppDefaultFeatureName;
-
-  /// No description provided for @downloadAppExperienceInArTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Experience {featureName} in AR'**
-  String downloadAppExperienceInArTitle(Object featureName);
-
-  /// No description provided for @downloadAppDefaultDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Mobile AR pilots are in development.'**
-  String get downloadAppDefaultDescription;
-
-  /// No description provided for @downloadAppFeatureViewInAr.
-  ///
-  /// In en, this message translates to:
-  /// **'Preview AR layers when available'**
-  String get downloadAppFeatureViewInAr;
-
-  /// No description provided for @downloadAppFeatureScanArtworks.
-  ///
-  /// In en, this message translates to:
-  /// **'Scan artworks'**
-  String get downloadAppFeatureScanArtworks;
-
-  /// No description provided for @downloadAppFeatureInteractive3d.
-  ///
-  /// In en, this message translates to:
-  /// **'Interactive 3D models'**
-  String get downloadAppFeatureInteractive3d;
-
-  /// No description provided for @downloadAppFeatureLocationDiscovery.
-  ///
-  /// In en, this message translates to:
-  /// **'Location-based discovery'**
-  String get downloadAppFeatureLocationDiscovery;
-
-  /// No description provided for @downloadAppDownloadForLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Download for:'**
-  String get downloadAppDownloadForLabel;
-
-  /// No description provided for @downloadAppScanQrTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Scan QR code'**
-  String get downloadAppScanQrTitle;
-
-  /// No description provided for @downloadAppScanQrSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Open this page on your phone to download the app.'**
-  String get downloadAppScanQrSubtitle;
 
   /// No description provided for @downloadAppContinueBrowsingButton.
   ///
@@ -31382,6 +31310,12 @@ abstract class AppLocalizations {
   /// **'We couldn\'t complete this. Try again.'**
   String get stateUnknownDescription;
 
+  /// No description provided for @errorBuildPartFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'This part didn\'t load. Go back and try again.'**
+  String get errorBuildPartFailed;
+
   /// No description provided for @stateLoadingMore.
   ///
   /// In en, this message translates to:
@@ -36914,6 +36848,240 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Indigo'**
   String get settingsPageIndigo;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Your offer was accepted'**
+  String get pushOfferAcceptedTitle;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Your offer for \"{title}\" was accepted'**
+  String pushOfferAcceptedBody(String title);
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Sold'**
+  String get pushSaleTitle;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'You sold \"{title}\" for {amount} SOL'**
+  String pushSaleBody(String title, String amount);
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'View in AR'**
+  String get downloadViewInArWord;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'See it where you stand.'**
+  String get downloadViewInArHeading;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'AR needs a phone camera. Get the app, or keep browsing here.'**
+  String get downloadViewInArSentence;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Get the test build'**
+  String get downloadTestBuildButton;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'For Android. Opens the releases page on GitHub.'**
+  String get downloadTestBuildNote;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Art near you'**
+  String get pushChannelArNearbyName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Works you can see in AR around you.'**
+  String get pushChannelArNearbyDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Community'**
+  String get pushChannelCommunityName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Posts, comments and likes.'**
+  String get pushChannelCommunityDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Finds'**
+  String get pushChannelFindsName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Your finds.'**
+  String get pushChannelFindsDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Followers'**
+  String get pushChannelFollowersName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'New people following you.'**
+  String get pushChannelFollowersDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Invites'**
+  String get pushChannelInvitesName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Invitations to work together.'**
+  String get pushChannelInvitesDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Offers and sales'**
+  String get pushChannelTradingName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Offers on your works and finished sales.'**
+  String get pushChannelTradingDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Your achievements'**
+  String get pushChannelAchievementsName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Achievements you unlock.'**
+  String get pushChannelAchievementsDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Likes and comments'**
+  String get pushChannelReactionsName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Likes, comments and shares on your posts.'**
+  String get pushChannelReactionsDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Your collections'**
+  String get pushChannelCollectionsName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'News about collections and your works in them.'**
+  String get pushChannelCollectionsDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'App notices'**
+  String get pushChannelSystemName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Important notices about your account and the app.'**
+  String get pushChannelSystemDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Auction news'**
+  String get pushChannelAuctionsName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Bids and results of auctions.'**
+  String get pushChannelAuctionsDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared work'**
+  String get pushChannelSharedWorkName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes in projects you work on with others.'**
+  String get pushChannelSharedWorkDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'AR events'**
+  String get pushChannelArEventsName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Events you can join in AR.'**
+  String get pushChannelArEventsDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'New challenges'**
+  String get pushChannelChallengesName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Challenges and their results.'**
+  String get pushChannelChallengesDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Staking news'**
+  String get pushChannelStakingName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes to your staked tokens.'**
+  String get pushChannelStakingDescription;
 }
 
 class _AppLocalizationsDelegate
