@@ -42,10 +42,13 @@ class ShellRoutes {
     if (uri.path == notificationUpdatesRoutePath) {
       return AppDestination.resolve(notificationUpdatesRoutePath);
     }
+    final destination = AppDestination.resolve(uri);
+    if (destination.kind == AppDestination.preparedScan) {
+      return (destination.id?.length ?? 0) <= 128 ? destination : null;
+    }
     if (uri.path != '/messages' && !uri.path.startsWith('/messages/')) {
       return null;
     }
-    final destination = AppDestination.resolve(uri);
     if (destination.kind != AppDestination.messages ||
         !AppConfig.allowsDestination(destination) ||
         (destination.id?.length ?? 0) > 128) {

@@ -161,4 +161,64 @@ void main() {
     expect(tester.getSize(find.byKey(const Key('small-photo'))),
         const Size(390, 195));
   });
+
+  for (final (width, words, rail) in const <(double, EdgeInsets, bool)>[
+    (390, EdgeInsets.symmetric(horizontal: 21), false),
+    (1440, EdgeInsets.zero, true),
+  ]) {
+    testWidgets('$width: what takes the picture\'s place knows its edges',
+        (tester) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = Size(width, 900);
+      addTearDown(tester.view.reset);
+      EdgeInsets? photoWords;
+      double? photoRail;
+      EdgeInsets? drawnWords;
+      double? drawnBeside;
+      Widget cover({required bool photo}) => MaterialApp(
+            home: SingleChildScrollView(
+              child: ProgrammeCoverOpening(
+                grid: KubusGrid.forWidth(width),
+                knownAspectRatio: 1,
+                pictureFrame: (picture,
+                    {required words, required rail, required beside}) {
+                  if (photo) {
+                    photoWords = words;
+                    photoRail = rail;
+                    expect(beside, 0);
+                  } else {
+                    drawnWords = words;
+                    expect(rail, 0);
+                    drawnBeside = beside;
+                  }
+                  return KeyedSubtree(key: const Key('frame'), child: picture);
+                },
+                photographBuilder:
+                    photo ? (_) => const ColoredBox(color: Colors.black) : null,
+                drawing: const SizedBox.expand(key: Key('drawn')),
+                drawingCaption:
+                    photo ? null : const Text('none', key: Key('caption')),
+                note: const SizedBox.shrink(key: Key('note')),
+              ),
+            ),
+          );
+      await tester.pumpWidget(cover(photo: true));
+      expect(photoRail! > 0, rail);
+      expect(photoWords!.left, rail ? greaterThanOrEqualTo(photoRail!) : 21);
+      expect(photoWords!.right, greaterThan(0));
+      // Lines under a drawing already stand in its column.
+      await tester.pumpWidget(cover(photo: false));
+      expect(drawnWords, words);
+      final drawn = tester.getRect(find.byKey(const Key('drawn')));
+      expect(drawnBeside, closeTo(width - drawn.right, .01));
+      if (rail) {
+        expect(tester.getTopLeft(find.byKey(const Key('caption'))).dx,
+            closeTo(drawn.left, .01));
+      }
+      // An empty note leaves no room.
+      expect(tester.getBottomLeft(find.byKey(const Key('note'))).dy,
+          tester.getBottomLeft(find.byKey(const Key('caption'))).dy);
+    });
+  }
 }

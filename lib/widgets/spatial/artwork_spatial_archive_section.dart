@@ -30,6 +30,7 @@ import '../../utils/kubus_family_tokens.dart';
 import 'spatial_account_rebuild.dart';
 import 'spatial_lazy_reveal.dart';
 import 'spatial_viewer.dart';
+import 'walk/walk_around_mount.dart';
 
 /// The upload check the archive section should be running now: the artwork and
 /// the account that asked, or null when no check may run.
@@ -198,6 +199,10 @@ class _ArtworkSpatialArchiveSectionState
         .toList(growable: false);
 
     final hasPublic = history != null && history.history.isNotEmpty;
+    // Where the page's picture can host the walk, the section opens that stage
+    // instead of mounting a viewer of its own: one large canvas, one stage.
+    final walk =
+        WalkAroundHost.openerFor(widget.artwork.id, history?.current?.content);
     final canCapture = _canCapture(context);
 
     if (!hasPublic &&
@@ -267,7 +272,7 @@ class _ArtworkSpatialArchiveSectionState
           if (hasPublic) ...<Widget>[
             const SizedBox(height: KubusSpacing.sm),
             _PublicArchiveSummary(history: history),
-            if (kIsWeb) ...<Widget>[
+            if (kIsWeb && walk == null) ...<Widget>[
               const SizedBox(height: KubusSpacing.md),
               _InlineArchiveViewer(
                 key: const ValueKey<String>('spatial-inline-viewer'),
@@ -278,7 +283,7 @@ class _ArtworkSpatialArchiveSectionState
             ],
             const SizedBox(height: KubusSpacing.md),
             FilledButton.icon(
-              onPressed: () => _openArchive(context, history),
+              onPressed: walk ?? () => _openArchive(context, history),
               icon: const Icon(Icons.threed_rotation_rounded),
               label: Text(l10n.spatialViewIn3d),
             ),

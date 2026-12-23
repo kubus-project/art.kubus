@@ -1593,6 +1593,18 @@ abstract class AppLocalizations {
   /// **'Continue'**
   String get commonContinue;
 
+  /// No description provided for @goneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Oops'**
+  String get goneTitle;
+
+  /// No description provided for @commonOpenMap.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the map'**
+  String get commonOpenMap;
+
   /// No description provided for @activationGateSaveArtworkTitle.
   ///
   /// In en, this message translates to:
@@ -36848,6 +36860,306 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Indigo'**
   String get settingsPageIndigo;
+
+  /// No description provided for @walkAroundAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Walk around it'**
+  String get walkAroundAction;
+
+  /// No description provided for @walkProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'{loaded} of {total} MB'**
+  String walkProgress(String loaded, String total);
+
+  /// No description provided for @walkProgressUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'{loaded} MB'**
+  String walkProgressUnknown(String loaded);
+
+  /// No description provided for @walkStartAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Start again'**
+  String get walkStartAgain;
+
+  /// No description provided for @walkDragHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag to walk around'**
+  String get walkDragHint;
+
+  /// No description provided for @walkFinestWithSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Load the finest version, {size}'**
+  String walkFinestWithSize(String size);
+
+  /// No description provided for @walkFinest.
+  ///
+  /// In en, this message translates to:
+  /// **'Load the finest version'**
+  String get walkFinest;
+
+  /// No description provided for @walkFinestQuestionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Load the finest version?'**
+  String get walkFinestQuestionTitle;
+
+  /// No description provided for @walkFinestQuestionBody.
+  ///
+  /// In en, this message translates to:
+  /// **'It is about {size}. Best on Wi-Fi.'**
+  String walkFinestQuestionBody(String size);
+
+  /// No description provided for @walkFinestQuestionLoad.
+  ///
+  /// In en, this message translates to:
+  /// **'Load'**
+  String get walkFinestQuestionLoad;
+
+  /// No description provided for @walkScannedOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanned on {date}'**
+  String walkScannedOn(String date);
+
+  /// No description provided for @walkFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The 3D view could not be opened.'**
+  String get walkFailed;
+
+  /// No description provided for @walkFinestFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The finest version could not be loaded.'**
+  String get walkFinestFailed;
+
+  /// No description provided for @walkStageLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'3D view of {title}'**
+  String walkStageLabel(String title);
+
+  /// No description provided for @walkPlaceLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Left of the work'**
+  String get walkPlaceLeft;
+
+  /// No description provided for @walkPlaceFront.
+  ///
+  /// In en, this message translates to:
+  /// **'In front of the work'**
+  String get walkPlaceFront;
+
+  /// No description provided for @walkPlaceRight.
+  ///
+  /// In en, this message translates to:
+  /// **'Right of the work'**
+  String get walkPlaceRight;
+
+  /// No description provided for @scanAnswerLine.
+  ///
+  /// In en, this message translates to:
+  /// **'A 3D view of this work is waiting for your yes'**
+  String get scanAnswerLine;
+
+  /// No description provided for @scanAnswerWord.
+  ///
+  /// In en, this message translates to:
+  /// **'Your yes'**
+  String get scanAnswerWord;
+
+  /// No description provided for @scanAnswerIntroOwn.
+  ///
+  /// In en, this message translates to:
+  /// **'This is the 3D view we made from your photographs. Walk around it. If it is right, say yes.'**
+  String get scanAnswerIntroOwn;
+
+  /// No description provided for @scanAnswerIntroOther.
+  ///
+  /// In en, this message translates to:
+  /// **'This is the 3D view we made of this work. Walk around it. If it is right, say yes.'**
+  String get scanAnswerIntroOther;
+
+  /// No description provided for @scanAnswerScannedOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanned on'**
+  String get scanAnswerScannedOn;
+
+  /// No description provided for @scanAnswerBy.
+  ///
+  /// In en, this message translates to:
+  /// **'By'**
+  String get scanAnswerBy;
+
+  /// No description provided for @scanAnswerFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{File} other{Files}}'**
+  String scanAnswerFiles(int count);
+
+  /// No description provided for @scanAnswerMeansTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'What your yes means'**
+  String get scanAnswerMeansTitle;
+
+  /// No description provided for @scanAnswerMeansSee.
+  ///
+  /// In en, this message translates to:
+  /// **'People can see it and walk around it on kubus and its websites.'**
+  String get scanAnswerMeansSee;
+
+  /// No description provided for @scanAnswerMeansDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'People can download the file.'**
+  String get scanAnswerMeansDownload;
+
+  /// No description provided for @scanAnswerMeansCopies.
+  ///
+  /// In en, this message translates to:
+  /// **'Copies are kept on a public file network and cannot be called back from there.'**
+  String get scanAnswerMeansCopies;
+
+  /// No description provided for @scanAnswerMeansCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'A person at kubus checks it once more before anyone sees it.'**
+  String get scanAnswerMeansCheck;
+
+  /// No description provided for @scanAnswerTerms.
+  ///
+  /// In en, this message translates to:
+  /// **'Terms'**
+  String get scanAnswerTerms;
+
+  /// No description provided for @scanAnswerFinest.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the finest version too, {size}'**
+  String scanAnswerFinest(String size);
+
+  /// No description provided for @scanAnswerComputer.
+  ///
+  /// In en, this message translates to:
+  /// **'Open this page on a computer to see the finest version.'**
+  String get scanAnswerComputer;
+
+  /// No description provided for @scanAnswerTick.
+  ///
+  /// In en, this message translates to:
+  /// **'I took these photographs myself.'**
+  String get scanAnswerTick;
+
+  /// No description provided for @scanAnswerYes.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, show it'**
+  String get scanAnswerYes;
+
+  /// No description provided for @scanAnswerNotYet.
+  ///
+  /// In en, this message translates to:
+  /// **'Not yet'**
+  String get scanAnswerNotYet;
+
+  /// No description provided for @scanAnswerNoteLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'What should change?'**
+  String get scanAnswerNoteLabel;
+
+  /// No description provided for @scanAnswerNeedView.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the 3D view first.'**
+  String get scanAnswerNeedView;
+
+  /// No description provided for @scanAnswerNeedFinest.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the finest version first.'**
+  String get scanAnswerNeedFinest;
+
+  /// No description provided for @scanAnswerNeedTick.
+  ///
+  /// In en, this message translates to:
+  /// **'Tick the line about the photographs first.'**
+  String get scanAnswerNeedTick;
+
+  /// No description provided for @scanAnswerThanksYes.
+  ///
+  /// In en, this message translates to:
+  /// **'Thank you. We check it now, then it goes live.'**
+  String get scanAnswerThanksYes;
+
+  /// No description provided for @scanAnswerThanksNo.
+  ///
+  /// In en, this message translates to:
+  /// **'Thank you. We will change it and ask again.'**
+  String get scanAnswerThanksNo;
+
+  /// No description provided for @scanAnswerLive.
+  ///
+  /// In en, this message translates to:
+  /// **'It is live.'**
+  String get scanAnswerLive;
+
+  /// No description provided for @scanAnswerSeeWork.
+  ///
+  /// In en, this message translates to:
+  /// **'See the work'**
+  String get scanAnswerSeeWork;
+
+  /// No description provided for @scanAnswerChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'It has changed since you opened it. Look again.'**
+  String get scanAnswerChanged;
+
+  /// No description provided for @scanAnswerUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This page is not available.'**
+  String get scanAnswerUnavailable;
+
+  /// No description provided for @scanAnswerCannot.
+  ///
+  /// In en, this message translates to:
+  /// **'It cannot be published at the moment.'**
+  String get scanAnswerCannot;
+
+  /// No description provided for @scanAnswerNotSent.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not send it. Try again.'**
+  String get scanAnswerNotSent;
+
+  /// No description provided for @scanAnswerTooMany.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many tries. Wait a moment.'**
+  String get scanAnswerTooMany;
+
+  /// No description provided for @scanAnswerLost.
+  ///
+  /// In en, this message translates to:
+  /// **'The connection was lost.'**
+  String get scanAnswerLost;
+
+  /// No description provided for @scanAnswerSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to see the 3D view of your work.'**
+  String get scanAnswerSignIn;
 
   /// Notification or AR download page.
   ///

@@ -986,6 +986,12 @@ class AppLocalizationsSl extends AppLocalizations {
   String get commonContinue => 'Nadaljuj';
 
   @override
+  String get goneTitle => 'Ups';
+
+  @override
+  String get commonOpenMap => 'Odpri zemljevid';
+
+  @override
   String get activationGateSaveArtworkTitle =>
       'Shrani to umetnino v svojo zbirko';
 
@@ -21693,6 +21699,186 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsPageIndigo => 'Indigo';
+
+  @override
+  String get walkAroundAction => 'Sprehodi se okoli';
+
+  @override
+  String walkProgress(String loaded, String total) {
+    return '$loaded od $total MB';
+  }
+
+  @override
+  String walkProgressUnknown(String loaded) {
+    return '$loaded MB';
+  }
+
+  @override
+  String get walkStartAgain => 'Začni znova';
+
+  @override
+  String get walkDragHint => 'Povleci in se sprehodi';
+
+  @override
+  String walkFinestWithSize(String size) {
+    return 'Naloži najboljšo različico, $size';
+  }
+
+  @override
+  String get walkFinest => 'Naloži najboljšo različico';
+
+  @override
+  String get walkFinestQuestionTitle => 'Naložim najboljšo različico?';
+
+  @override
+  String walkFinestQuestionBody(String size) {
+    return 'Velika je približno $size. Najbolje prek Wi-Fi.';
+  }
+
+  @override
+  String get walkFinestQuestionLoad => 'Naloži';
+
+  @override
+  String walkScannedOn(String date) {
+    return 'Posneto $date';
+  }
+
+  @override
+  String get walkFailed => '3D pogleda ni bilo mogoče odpreti.';
+
+  @override
+  String get walkFinestFailed => 'Najboljše različice ni bilo mogoče naložiti.';
+
+  @override
+  String walkStageLabel(String title) {
+    return '3D pogled: $title';
+  }
+
+  @override
+  String get walkPlaceLeft => 'Levo od dela';
+
+  @override
+  String get walkPlaceFront => 'Pred delom';
+
+  @override
+  String get walkPlaceRight => 'Desno od dela';
+
+  @override
+  String get scanAnswerLine => '3D pogled tega dela čaka na tvoj da';
+
+  @override
+  String get scanAnswerWord => 'Tvoj da';
+
+  @override
+  String get scanAnswerIntroOwn =>
+      'To je 3D pogled, ki smo ga naredili iz tvojih fotografij. Sprehodi se okoli. Če je prav, reci da.';
+
+  @override
+  String get scanAnswerIntroOther =>
+      'To je 3D pogled tega dela, ki smo ga naredili. Sprehodi se okoli. Če je prav, reci da.';
+
+  @override
+  String get scanAnswerScannedOn => 'Posneto';
+
+  @override
+  String get scanAnswerBy => 'Avtor posnetkov';
+
+  @override
+  String scanAnswerFiles(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Datoteke',
+      two: 'Datoteki',
+      one: 'Datoteka',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get scanAnswerMeansTitle => 'Kaj pomeni tvoj da';
+
+  @override
+  String get scanAnswerMeansSee =>
+      'Ljudje ga lahko vidijo in se sprehodijo okoli njega na kubusu in njegovih spletnih straneh.';
+
+  @override
+  String get scanAnswerMeansDownload => 'Ljudje lahko prenesejo datoteko.';
+
+  @override
+  String get scanAnswerMeansCopies =>
+      'Kopije so v javnem datotečnem omrežju in jih od tam ni mogoče odpoklicati.';
+
+  @override
+  String get scanAnswerMeansCheck =>
+      'Preden ga kdo vidi, ga pri kubusu še enkrat pregleda človek.';
+
+  @override
+  String get scanAnswerTerms => 'Pogoji';
+
+  @override
+  String scanAnswerFinest(String size) {
+    return 'Odpri še najboljšo različico, $size';
+  }
+
+  @override
+  String get scanAnswerComputer => 'Najboljšo različico odpri na računalniku.';
+
+  @override
+  String get scanAnswerTick => 'Fotografije so moj posnetek.';
+
+  @override
+  String get scanAnswerYes => 'Da, pokaži';
+
+  @override
+  String get scanAnswerNotYet => 'Še ne';
+
+  @override
+  String get scanAnswerNoteLabel => 'Kaj naj spremenimo?';
+
+  @override
+  String get scanAnswerNeedView => 'Najprej odpri 3D pogled.';
+
+  @override
+  String get scanAnswerNeedFinest => 'Najprej odpri najboljšo različico.';
+
+  @override
+  String get scanAnswerNeedTick => 'Najprej potrdi vrstico o fotografijah.';
+
+  @override
+  String get scanAnswerThanksYes =>
+      'Hvala. Zdaj ga pregledamo, potem bo objavljen.';
+
+  @override
+  String get scanAnswerThanksNo => 'Hvala. Spremenimo ga in te znova vprašamo.';
+
+  @override
+  String get scanAnswerLive => 'Objavljeno je.';
+
+  @override
+  String get scanAnswerSeeWork => 'Poglej delo';
+
+  @override
+  String get scanAnswerChanged =>
+      'Od takrat se je spremenil. Poglej še enkrat.';
+
+  @override
+  String get scanAnswerUnavailable => 'Ta stran ni na voljo.';
+
+  @override
+  String get scanAnswerCannot => 'Trenutno ga ni mogoče objaviti.';
+
+  @override
+  String get scanAnswerNotSent => 'Ni bilo mogoče poslati. Poskusi znova.';
+
+  @override
+  String get scanAnswerTooMany => 'Preveč poskusov. Počakaj trenutek.';
+
+  @override
+  String get scanAnswerLost => 'Povezava se je prekinila.';
+
+  @override
+  String get scanAnswerSignIn => 'Prijavi se, da vidiš 3D pogled svojega dela.';
 
   @override
   String get pushOfferAcceptedTitle => 'Tvoja ponudba je sprejeta';

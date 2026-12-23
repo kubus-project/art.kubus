@@ -923,7 +923,6 @@ class _EventCover extends StatelessWidget {
               message: AppLocalizations.of(context)!.workPhotoFailed,
               onRetry: photo.retry!,
             ),
-      captionAtDrawing: true,
       availableHeight: availableHeight.clamp(80, double.infinity) * .9,
     );
   }
