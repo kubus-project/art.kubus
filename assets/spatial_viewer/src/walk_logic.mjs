@@ -78,6 +78,34 @@ export function fitDistance(size, vfovDeg, aspect, margin = 1.08) {
   return Math.max(size.h / 2 / tan, size.w / 2 / (tan * Math.max(aspect, 0.01))) * margin + size.d / 2;
 }
 
+/**
+ * The opening view of a stage `width` x `height` whose right `inset` px hold the
+ * controls. The work stays centred when it clears them there anyway; otherwise
+ * it is fitted into the width left of them and drawn `shift` px to the left.
+ */
+export function openingFit(size, vfovDeg, width, height, inset = 0) {
+  const base = fitDistance(size, vfovDeg, width / height);
+  if (!(inset > 0) || width <= inset * 2) return { distance: base, shift: 0 };
+  const tan = Math.tan(rad(vfovDeg) / 2);
+  // The distance at which every corner, also as seen on arrival, is inside.
+  const need = (free) => {
+    const tanX = (tan * free) / height;
+    let distance = base;
+    for (const yaw of [-ARRIVAL_YAW, 0, ARRIVAL_YAW]) {
+      const sin = Math.sin(rad(yaw));
+      const cos = Math.cos(rad(yaw));
+      for (const x of [-size.w / 2, size.w / 2]) {
+        for (const z of [-size.d / 2, size.d / 2]) {
+          distance = Math.max(distance, x * sin + z * cos + Math.abs(x * cos - z * sin) / tanX);
+        }
+      }
+    }
+    return distance;
+  };
+  if (need(width - inset * 2) <= base * 1.0001) return { distance: base, shift: 0 };
+  return { distance: need(width - inset), shift: inset / 2 };
+}
+
 /** Heavier past a limit, never more than OVERSHOOT degrees over. */
 export function rubber(value, min, max) {
   const soft = (over) => OVERSHOOT * (1 - 1 / ((over * 0.5) / OVERSHOOT + 1));
@@ -180,6 +208,14 @@ export function createWalk({ wall, homeDistance, size = { w: 1, h: 1, d: 0 }, re
     view: () => ({ ...state, pan: [...state.pan] }),
     home: () => home,
     moving: () => dragging || motion !== null,
+    /** The visitor's setting changed under an open walk. */
+    setReducedMotion(value) {
+      reducedMotion = value === true;
+      if (!reducedMotion) return;
+      motion = null;
+      settle();
+      dirty = true;
+    },
     /** Where the camera is heading (the end of a running step), for announcing. */
     target: () => (motion?.kind === "tween" ? { ...motion.to } : { ...state }),
     /** The stage changed size: keep the same relative closeness. */

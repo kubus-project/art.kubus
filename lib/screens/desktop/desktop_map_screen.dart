@@ -38,6 +38,7 @@ import '../../models/map_marker_subject.dart';
 import '../../config/config.dart';
 import '../../core/app_route_observer.dart';
 import '../../core/public_entry_navigation.dart';
+import '../../services/large_canvas_hold.dart';
 import '../../services/guest_session_service.dart';
 import '../../services/telemetry/telemetry_service.dart';
 import '../../services/map_attribution_helper.dart';
@@ -459,6 +460,9 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   static const Duration _cameraUpdateThrottle =
       MapScreenConstants.cameraUpdateThrottle; // ~60fps
   bool _styleInitialized = false;
+
+  /// Off while a 3D stage holds the large canvas (a tablet's browser).
+  bool _mapViewMounted = true;
   bool _styleInitializationInProgress = false;
   WalkingNavigationIntent? _walkingIntent;
   WalkingNavigationProvider? _walkingNavigationProvider;
@@ -723,6 +727,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   @override
   void initState() {
     super.initState();
+    _mapViewMounted = !LargeCanvasHold.held;
+    LargeCanvasHold.holders.addListener(_handleLargeCanvasHold);
     _walkingIntent = widget.walkingNavigationIntent;
     _programmeFlagsTracker = ProgrammeFlagsTracker(
       includeEvents: () => AppConfig.isFeatureEnabled('events'),
@@ -3079,6 +3085,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     _mapDataCoordinator.dispose();
     _mapUiStateCoordinator.dispose();
     _mapTargetCoordinator.dispose();
+    LargeCanvasHold.holders.removeListener(_handleLargeCanvasHold);
     _linkedSubjectCoordinator.dispose();
     _kubusMapController.dispose();
     _mapBackdropHostController.dispose();
@@ -3348,7 +3355,29 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     );
   }
 
+  /// A holder may say so while a frame is building, so the answer waits.
+  void _handleLargeCanvasHold() {
+    scheduleMicrotask(() {
+      if (!mounted || _mapViewMounted != LargeCanvasHold.held) return;
+      if (_mapViewMounted &&
+          KubusMapLifecycleHelpers.detachMapController(
+                controller: _mapController,
+                kubusMapController: _kubusMapController,
+                setMapController: (controller) => _mapController = controller,
+                setLayersManager: (manager) => _layersManager = manager,
+              ) !=
+              null) {
+        _mapTargetCoordinator.setMapControllerReady(false);
+        _styleInitialized = false;
+        _styleInitializationInProgress = false;
+        _styleEpoch = _kubusMapController.styleEpoch;
+      }
+      setState(() => _mapViewMounted = !_mapViewMounted);
+    });
+  }
+
   Widget _buildMapLayer(ThemeProvider themeProvider) {
+    if (!_mapViewMounted) return const SizedBox.expand();
     // The nearby art panel is rendered as a local overlay in the map's Stack
     // (not via DesktopShell functions panel), so it auto-updates through the
     // normal build cycle. No explicit sync needed here.
@@ -3364,6 +3393,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         child: ArtMapView(
           initialCenter: _effectiveCenter,
           initialZoom: _cameraZoom,
+          initialTilt: _lastPitch,
+          initialBearing: _lastBearing,
           minZoom: 3.0,
           maxZoom: 24.0,
           isDarkMode: isDark,

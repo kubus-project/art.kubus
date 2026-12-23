@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 /// Lets one large canvas at a time stay alive on a phone's browser. While a 3D
@@ -26,6 +28,19 @@ class LargeCanvasHold {
   static bool get applies =>
       debugApplies ??
       isMobileWeb(isWeb: kIsWeb, platform: defaultTargetPlatform);
+
+  static VoidCallback? _stage;
+
+  /// One 3D stage at a time, on every device: [close] is called when a later
+  /// stage opens. Returns the release of this stage's claim.
+  static VoidCallback claimStage(VoidCallback close) {
+    final earlier = _stage;
+    _stage = close;
+    if (earlier != null && earlier != close) scheduleMicrotask(earlier);
+    return () {
+      if (_stage == close) _stage = null;
+    };
+  }
 
   /// Takes a hold. The returned release counts once, however often it is
   /// called.

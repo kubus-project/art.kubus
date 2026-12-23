@@ -25,7 +25,21 @@ class WalkViewportRequest {
     required this.onError,
     required this.onEscape,
     required this.onMoved,
+    this.source,
+    this.onContextLost,
+    this.mayTakeFocus = true,
   });
+
+  /// The browser dropped the WebGL context: nothing on screen is left.
+  final ValueChanged<int>? onContextLost;
+
+  /// Whether the arriving scan may take the keyboard: not while the visitor is
+  /// somewhere else on the page.
+  final bool mayTakeFocus;
+
+  /// Set when the bytes are private: they come from here, with the account's
+  /// credential, and not from the public content route.
+  final WalkSource? source;
 
   final SpatialContent content;
   final SpatialVariant variant;
@@ -52,6 +66,36 @@ class WalkViewportRequest {
   final VoidCallback onMoved;
 }
 
+/// A private scan's bytes and placement.
+@immutable
+class WalkSource {
+  const WalkSource({
+    required this.url,
+    required this.headers,
+    this.transform,
+    this.restore,
+  });
+
+  /// Brings an expired session back before a further file is asked for.
+  final Future<void> Function()? restore;
+
+  /// The route of one variant.
+  final String? Function(SpatialVariant variant) url;
+
+  /// Read at each request, so a changed credential is never held on to.
+  final Map<String, String> Function() headers;
+  final Map<String, dynamic>? transform;
+
+  /// Https, or the local backend of a development build.
+  static bool isSafe(String url) {
+    final uri = Uri.tryParse(url);
+    return uri != null &&
+        (uri.scheme == 'https' ||
+            (uri.scheme == 'http' &&
+                (uri.host == 'localhost' || uri.host == '127.0.0.1')));
+  }
+}
+
 /// How the viewer page draws itself: the page's own ground, ink and words.
 @immutable
 class WalkLook {
@@ -64,6 +108,7 @@ class WalkLook {
     required this.left,
     required this.front,
     required this.right,
+    this.sideInset = 0,
   });
 
   final Color ground;
@@ -75,6 +120,10 @@ class WalkLook {
   final String title;
   final String left, front, right;
 
+  /// The width at the right edge that the controls stand in; the opening view
+  /// is fitted clear of it.
+  final double sideInset;
+
   static String hex(Color color) =>
       '#${(color.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
 
@@ -85,11 +134,21 @@ class WalkLook {
         'reducedMotion': reducedMotion,
         'maxPixelRatio': constrained ? 1.25 : 1.5,
         'keepView': keepView,
+        'sideInset': sideInset,
         'labels': <String, Object?>{
           'left': left,
           'front': front,
           'right': right,
         },
+      };
+
+  /// Everything an open viewer has to be told again when the page changes.
+  Map<String, Object?> get themeCommand => <String, Object?>{
+        ...options(keepView: true)
+          ..remove('keepView')
+          ..remove('maxPixelRatio'),
+        'type': 'theme',
+        'label': title,
       };
 
   @override
@@ -98,15 +157,22 @@ class WalkLook {
       other.ground == ground &&
       other.ink == ink &&
       other.title == title &&
+      other.left == left &&
+      other.front == front &&
+      other.right == right &&
+      other.sideInset == sideInset &&
       other.reducedMotion == reducedMotion;
 
   @override
-  int get hashCode => Object.hash(ground, ink, title, reducedMotion);
+  int get hashCode => Object.hash(ground, ink, title, reducedMotion, sideInset);
 }
 
 /// The stage's way to the loaded page (zoom, start again, keys).
 class WalkCommands {
   void Function(Map<String, Object?> command)? send;
+
+  /// Stops the load that is on its way, and keeps what is on screen.
+  VoidCallback? cancel;
 
   void zoom(double factor) =>
       send?.call(<String, Object?>{'type': 'zoom', 'factor': factor});

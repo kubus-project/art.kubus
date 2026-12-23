@@ -7,7 +7,7 @@ import {
   arcGeometry,
   arcPoint,
   createWalk,
-  fitDistance,
+  openingFit,
   placeWord,
   yawFromArc,
 } from "./walk_logic.mjs";
@@ -48,6 +48,8 @@ export function createWalkView({ THREE, canvas, camera, post, wake }) {
   function build() {
     if (strip) return;
     canvas.style.height = `calc(100% - ${STRIP}px)`;
+    // At rest no frame is armed, so a rotated or resized stage has to ask for one.
+    if (typeof ResizeObserver === "function") new ResizeObserver(redraw).observe(canvas);
     strip = element("svg", { width: "100%", height: String(STRIP), "aria-hidden": "true" });
     strip.style.cssText = "display:block;touch-action:none;cursor:pointer;overflow:visible";
     canvas.insertAdjacentElement("afterend", strip);
@@ -140,6 +142,16 @@ export function createWalkView({ THREE, canvas, camera, post, wake }) {
     return hit ? [hit.x - scan.center[0], hit.y - scan.center[1], 0] : [0, 0, 0];
   }
 
+  /** The opening distance for the stage as it is, clear of the controls. */
+  function fit() {
+    const width = Math.max(1, canvas.clientWidth);
+    const height = Math.max(1, canvas.clientHeight);
+    const { distance, shift } = openingFit(scan.frame, camera.fov, width, height, options.sideInset);
+    if (shift) camera.setViewOffset?.(width, height, shift, 0, width, height);
+    else camera.clearViewOffset?.();
+    return distance;
+  }
+
   const spread = () => {
     const [a, b] = [...pointers.values()];
     return Math.hypot(a.x - b.x, a.y - b.y);
@@ -162,8 +174,24 @@ export function createWalkView({ THREE, canvas, camera, post, wake }) {
       canvas.style.outline = "none";
       redraw();
     },
-    theme({ ground, ink }) {
-      if (strip) this.configure({ ground, ink });
+    options: () => options,
+    /** The host's colours, words or motion setting changed. */
+    theme({ ground, ink, labels, reducedMotion, label, sideInset }) {
+      if (!strip) return;
+      const next = { ground, ink };
+      if (Number.isFinite(sideInset) && sideInset !== options.sideInset) {
+        next.sideInset = sideInset;
+        lastSize = ""; // fit again
+      }
+      if (labels) next.labels = labels;
+      if (typeof reducedMotion === "boolean") {
+        next.reducedMotion = reducedMotion;
+        walk?.setReducedMotion(reducedMotion);
+      }
+      if (typeof label === "string" && label.length > 0 && label.length <= 200) {
+        canvas.setAttribute("aria-label", label);
+      }
+      this.configure(next);
     },
     /** A mesh has loaded: read the scan and stand in front of it. */
     open(mesh, { keepView }) {
@@ -181,11 +209,10 @@ export function createWalkView({ THREE, canvas, camera, post, wake }) {
         points.push([v.x, v.y, v.z]);
       });
       scan = analyseScan(points);
-      const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
       walk = createWalk({
         wall: scan.wall,
         size: scan.size,
-        homeDistance: fitDistance(scan.frame, camera.fov, aspect),
+        homeDistance: fit(),
         reducedMotion: options.reducedMotion === true,
       });
       camera.near = Math.max(0.01, walk.home() / 200);
@@ -204,7 +231,7 @@ export function createWalkView({ THREE, canvas, camera, post, wake }) {
       const size = `${canvas.clientWidth}x${canvas.clientHeight}`;
       if (size !== lastSize) {
         lastSize = size;
-        walk.setHomeDistance(fitDistance(scan.frame, camera.fov, canvas.clientWidth / Math.max(1, canvas.clientHeight)));
+        walk.setHomeDistance(fit());
         geometry = undefined;
         draw = true;
       }

@@ -76,6 +76,7 @@ class _WebWalkViewportState extends State<_WebWalkViewport> {
     _listener = ((web.MessageEvent event) => _onMessage(event)).toJS;
     web.window.addEventListener('message', _listener);
     request.commands.send = _send;
+    request.commands.cancel = _cancel;
     _openPage();
     unawaited(_fetch(request));
   }
@@ -85,6 +86,7 @@ class _WebWalkViewportState extends State<_WebWalkViewport> {
     super.didUpdateWidget(oldWidget);
     final before = oldWidget.request;
     request.commands.send = _send;
+    request.commands.cancel = _cancel;
     _frame.title = request.look.title;
     if (before.load != request.load) {
       _release();
@@ -92,11 +94,7 @@ class _WebWalkViewportState extends State<_WebWalkViewport> {
       unawaited(_fetch(request));
     }
     if (before.look != request.look && _pageReady) {
-      _send(<String, Object?>{
-        'type': 'theme',
-        'ground': WalkLook.hex(request.look.ground),
-        'ink': WalkLook.hex(request.look.ink),
-      });
+      _send(request.look.themeCommand);
     }
     if (before.visible != request.visible) _show(request.visible);
   }
@@ -106,7 +104,7 @@ class _WebWalkViewportState extends State<_WebWalkViewport> {
     _frame.style.transition =
         request.look.reducedMotion ? 'none' : 'opacity 240ms ease-in-out';
     _frame.style.opacity = visible ? '1' : '0';
-    if (visible && request.interactive) {
+    if (visible && request.interactive && request.mayTakeFocus) {
       _frame.focus();
       _send(<String, Object?>{'type': 'activate'});
     }
@@ -125,19 +123,32 @@ class _WebWalkViewportState extends State<_WebWalkViewport> {
 
   Future<void> _fetch(WalkViewportRequest wanted) async {
     final plan = SpatialWebDelivery.plan(wanted.content, wanted.variant);
-    if (plan.urls.isEmpty) return wanted.onError(wanted.load);
+    final source = wanted.source;
+    final private = source?.url(wanted.variant);
+    final urls = source == null
+        ? plan.urls
+        : <String>[
+            if (private != null && WalkSource.isSafe(private)) private,
+          ];
+    if (urls.isEmpty) return wanted.onError(wanted.load);
     final abort = web.AbortController();
     _download = abort;
-    // Its own controller: closing the manifest client aborts its controller,
-    // which must not cancel the download.
-    final manifest = web.AbortController();
-    _manifest = manifest;
-    final manifestClient = AnonymousFetchClient(abort: manifest);
-    final transform = SpatialWebDelivery.fetchTransform(
-      plan.manifestUrl,
-      client: manifestClient,
-    ).whenComplete(manifestClient.close);
-    final url = await _objectUrlFor(plan.urls, abort, wanted);
+    final Future<Map<String, dynamic>?> transform;
+    if (source != null) {
+      transform = Future.value(SpatialWebDelivery.transformFromManifest(
+          <String, dynamic>{'transform': source.transform}));
+    } else {
+      // Its own controller: closing the manifest client aborts its controller,
+      // which must not cancel the download.
+      final manifest = web.AbortController();
+      _manifest = manifest;
+      final manifestClient = AnonymousFetchClient(abort: manifest);
+      transform = SpatialWebDelivery.fetchTransform(
+        plan.manifestUrl,
+        client: manifestClient,
+      ).whenComplete(manifestClient.close);
+    }
+    final url = await _objectUrlFor(urls, abort, wanted);
     final placement = await transform;
     if (!mounted || abort.signal.aborted || wanted.load != request.load) {
       if (url != null) web.URL.revokeObjectURL(url);
@@ -172,6 +183,8 @@ class _WebWalkViewportState extends State<_WebWalkViewport> {
                 credentials: 'omit',
                 referrerPolicy: 'no-referrer',
                 signal: abort.signal,
+                headers: <String, String>{...?wanted.source?.headers()}.jsify()!
+                    as web.HeadersInit,
               ),
             )
             .toDart;
@@ -229,6 +242,9 @@ class _WebWalkViewportState extends State<_WebWalkViewport> {
       request.onEscape();
     } else if (message == 'moved') {
       request.onMoved();
+    } else if (message == 'error:context-lost' &&
+        request.onContextLost != null) {
+      request.onContextLost!(request.load);
     } else if (message.startsWith('error:')) {
       request.onError(request.load);
     }
@@ -238,6 +254,11 @@ class _WebWalkViewportState extends State<_WebWalkViewport> {
     final url = _objectUrl;
     _objectUrl = null;
     if (url != null) web.URL.revokeObjectURL(url);
+  }
+
+  void _cancel() {
+    _release();
+    _send(<String, Object?>{'type': 'cancel'});
   }
 
   void _release() {
@@ -255,6 +276,7 @@ class _WebWalkViewportState extends State<_WebWalkViewport> {
   void dispose() {
     _release();
     request.commands.send = null;
+    request.commands.cancel = null;
     web.window.removeEventListener('message', _listener);
     _send(<String, Object?>{'type': 'dispose'});
     _frames.remove(_key);

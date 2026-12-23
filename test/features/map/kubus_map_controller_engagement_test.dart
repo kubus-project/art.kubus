@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'dart:math' as math;
 
 import 'package:art_kubus/features/map/controller/kubus_map_controller.dart';
@@ -50,6 +52,20 @@ void main() {
           tracker.markerOpened();
         },
       );
+
+  test('a detached map releases whoever waits for the camera', () async {
+    final waiting = build();
+    var done = false;
+    unawaited(waiting
+        .awaitCameraArrival(const LatLng(45.5, 13.7), 16)
+        .then((_) => done = true));
+    await Future<void>.delayed(Duration.zero);
+    expect(done, isFalse);
+    waiting.detachMapController();
+    await Future<void>.delayed(Duration.zero);
+    expect(done, isTrue);
+    waiting.dispose();
+  });
 
   setUp(() {
     engaged = <String>[];

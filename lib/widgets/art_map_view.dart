@@ -47,6 +47,8 @@ class ArtMapView extends StatefulWidget {
     super.key,
     required this.initialCenter,
     required this.initialZoom,
+    this.initialTilt,
+    this.initialBearing,
     required this.minZoom,
     required this.maxZoom,
     required this.isDarkMode,
@@ -70,6 +72,11 @@ class ArtMapView extends StatefulWidget {
 
   final ll.LatLng initialCenter;
   final double initialZoom;
+
+  /// The camera's tilt and turn when the view is made; the preference's
+  /// opening view when not given.
+  final double? initialTilt;
+  final double? initialBearing;
   final double minZoom;
   final double maxZoom;
   final bool isDarkMode;
@@ -762,8 +769,9 @@ class _ArtMapViewState extends State<ArtMapView> {
                     widget.initialCenter.longitude,
                   ),
                   zoom: widget.initialZoom,
-                  tilt: MapViewModePrefs.initialPitch,
-                  bearing: MapViewModePrefs.initialBearing,
+                  tilt: widget.initialTilt ?? MapViewModePrefs.initialPitch,
+                  bearing:
+                      widget.initialBearing ?? MapViewModePrefs.initialBearing,
                 ),
                 // Preserve the WebGL drawing buffer to improve context stability
                 // in some environments, but can significantly hurt performance.

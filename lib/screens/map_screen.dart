@@ -1938,6 +1938,8 @@ class _MapScreenState extends State<MapScreen>
       setLayersManager: (manager) => _layersManager = manager,
     );
     if (detachedController == null) return;
+    // A "show on map" asked while the view is away waits for the next one.
+    _mapTargetCoordinator.setMapControllerReady(false);
     _styleInitialized = false;
     _styleInitializationInProgress = false;
     _styleEpoch = _kubusMapController.styleEpoch;
@@ -4709,6 +4711,9 @@ class _MapScreenState extends State<MapScreen>
             ? _currentPosition!
             : _cameraCenter,
         initialZoom: _lastZoom,
+        // A view that is made again (after a 3D stage) opens as it was left.
+        initialTilt: _lastPitch,
+        initialBearing: _lastBearing,
         minZoom: 3.0,
         maxZoom: 24.0,
         isDarkMode: isDark,

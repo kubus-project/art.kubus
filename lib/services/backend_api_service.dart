@@ -19,6 +19,7 @@ import '../models/artwork.dart';
 import '../models/gallery_presentation.dart';
 import '../models/artwork_comment.dart';
 import '../models/kubus_node_models.dart';
+import '../models/prepared_scan.dart';
 import '../models/community_group.dart';
 import '../models/event.dart';
 import '../models/exhibition.dart';

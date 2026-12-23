@@ -72,6 +72,8 @@ class _Harness {
       moveCamera: (position, zoom) async {
         events.add('move');
         if (throwDuringMove) throw StateError('camera failed');
+        final flight = moveCompleter;
+        if (flight != null) await flight.future;
         movedPosition = position;
         movedZoom = zoom;
       },
@@ -109,6 +111,7 @@ class _Harness {
   final List<String> events = <String>[];
   Completer<ArtMarker?>? markerFetchCompleter;
   Completer<void>? arrivalCompleter;
+  Completer<void>? moveCompleter;
   late final MapTargetCoordinator coordinator;
   ArtMarker? selectedMarker;
   LatLng? targetLoadPosition;
@@ -123,6 +126,85 @@ class _Harness {
 }
 
 void main() {
+  test('a target asked with the map away waits for the next one', () async {
+    final harness = _Harness(markerById: _marker(id: 'target'));
+    harness.coordinator
+      ..setMapControllerReady(true)
+      ..setStyleReady(true)
+      ..setMapControllerReady(false);
+    final future = harness.coordinator
+        .submit(const MapTargetIntent(exactMarkerId: 'target'));
+    await harness.settle();
+    expect(harness.events, isNot(contains('move')));
+    expect(harness.events, isNot(contains('select:target')));
+
+    harness.coordinator
+      ..setMapControllerReady(true)
+      ..setStyleReady(true);
+    await harness.settle();
+    expect(harness.events, containsAll(<String>['move', 'select:target']));
+    harness.coordinator.acknowledgeOverlay('target');
+    expect(await future, MapTargetResult.overlayOpened);
+  });
+
+  for (final overlay in const <bool>[false, true]) {
+    test(
+        'a map taken away ${overlay ? 'before its card opens' : 'mid flight'} '
+        'is selected on again, on the next one', () async {
+      final harness = _Harness(markerById: _marker(id: 'target'));
+      final flight = Completer<void>();
+      if (!overlay) harness.arrivalCompleter = flight;
+      harness.coordinator
+        ..setMapControllerReady(true)
+        ..setStyleReady(true);
+      harness.coordinator
+          .submit(const MapTargetIntent(exactMarkerId: 'target'));
+      await harness.settle();
+      harness.coordinator.setMapControllerReady(false);
+      // Detaching releases the flight.
+      if (!overlay) flight.complete();
+      await harness.settle();
+      final selections = overlay ? 1 : 0;
+      expect(harness.events.where((e) => e == 'select:target'),
+          hasLength(selections));
+
+      harness.arrivalCompleter = null;
+      harness.coordinator
+        ..setMapControllerReady(true)
+        ..setStyleReady(true);
+      await harness.settle();
+      expect(harness.events.where((e) => e == 'select:target'),
+          hasLength(selections + 1));
+    });
+  }
+
+  test('coordinates only: a map taken away mid move is moved again', () async {
+    final harness = _Harness();
+    final flight = Completer<void>();
+    harness.moveCompleter = flight;
+    harness.coordinator
+      ..setMapControllerReady(true)
+      ..setStyleReady(true);
+    final future = harness.coordinator.submit(const MapTargetIntent(
+        exactMarkerId: 'missing',
+        preferredPosition: LatLng(46.05, 14.5),
+        minZoom: 15));
+    await harness.settle();
+    expect(harness.events.where((e) => e == 'move'), hasLength(1));
+    harness.coordinator.setMapControllerReady(false);
+    // The answer for the map that is gone.
+    flight.complete();
+    await harness.settle();
+    expect(harness.events.where((e) => e.startsWith('terminal')), isEmpty);
+
+    harness.moveCompleter = null;
+    harness.coordinator
+      ..setMapControllerReady(true)
+      ..setStyleReady(true);
+    expect(await future, MapTargetResult.coordinatesOnly);
+    expect(harness.events.where((e) => e == 'move'), hasLength(2));
+  });
+
   test(
       'the marker is selected only after the camera has arrived, never while '
       'the flight is still under way', () async {

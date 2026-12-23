@@ -128,12 +128,16 @@ class _WalkAroundHostState extends State<WalkAroundHost> {
         (provider) => provider.spatialHistoryFor(widget.artwork.id));
     final current = history?.current;
     final available = WalkAroundHost.canShow(current?.content);
-    final open = _open && available;
+    // A stage whose record left does not come back by itself when it returns.
+    if (!available) _open = false;
+    final open = _open;
     return WalkStageFrame(
       picture: widget.child,
       history: open ? history : null,
       title: widget.artwork.title,
       onClose: _close,
+      // A later stage took over: close quietly, focus stays with that one.
+      onSuperseded: () => setState(() => _open = false),
       control: available && !open
           ? _WalkControl(focusNode: _control, onPressed: this.open)
           : null,

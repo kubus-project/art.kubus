@@ -157,6 +157,9 @@ class _Photos {
                 child: Text(AppLocalizations.of(context)!.workNoPhoto,
                     key: const Key('work-missing'),
                     style: KubusFamilyType.of(context).small)),
+          // Only the artist sees this, and only while their answer is wanted.
+          PreparedScanLine(
+              artworkId: artwork.id, ownerWallet: artwork.walletAddress),
           if (!private && !empty)
             Padding(
                 key: const Key('work-credit'),

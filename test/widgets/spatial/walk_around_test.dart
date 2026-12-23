@@ -21,6 +21,8 @@ final _open = find.byKey(const Key('walk-open'));
 final _close = find.byKey(const Key('walk-close'));
 final _finest = find.byKey(const Key('walk-finest'));
 final _failed = find.text('The 3D view could not be opened.');
+// Ruling L2 of review 3: a finer file that fails says so, the scan stays.
+final _finerFailed = find.text('The finest version could not be loaded.');
 
 /// The last request the stage made of its renderer, and what it was told.
 class _Fake {
@@ -87,8 +89,13 @@ Future<_Fake> _pump(
   bool reducedMotion = false,
   bool section = false,
   ArtworkProvider? provider,
+  double? pictureWidth,
+  double pictureRatio = 2 / 3,
+  Widget? below,
+  bool pushed = false,
+  _Fake? fake,
 }) async {
-  final fake = _Fake();
+  fake ??= _Fake();
   WalkAroundHost.debugViewport = fake.build;
   addTearDown(() => WalkAroundHost.debugViewport = null);
   tester.view.physicalSize = size;
@@ -114,24 +121,30 @@ Future<_Fake> _pump(
           ),
           child: child!,
         ),
-        home: Scaffold(
-          body: SingleChildScrollView(
-            child: Column(
-              children: [
-                Center(
-                  child: SizedBox(
-                    width: (size.width - 32).clamp(0, 520),
-                    child: WalkAroundHost(
-                      artwork: _artwork(),
-                      child: const AspectRatio(
-                        aspectRatio: 2 / 3,
-                        child: ColoredBox(key: _picture, color: Colors.pink),
+        home: _Page(
+          pushed: pushed,
+          child: Scaffold(
+            body: SingleChildScrollView(
+              child: Column(
+                children: [
+                  Center(
+                    child: SizedBox(
+                      width: pictureWidth ?? (size.width - 32).clamp(0, 520),
+                      child: WalkAroundHost(
+                        artwork: _artwork(),
+                        child: AspectRatio(
+                          aspectRatio: pictureRatio,
+                          child: const ColoredBox(
+                              key: _picture, color: Colors.pink),
+                        ),
                       ),
                     ),
                   ),
-                ),
-                if (section) ArtworkSpatialArchiveSection(artwork: _artwork()),
-              ],
+                  if (section)
+                    ArtworkSpatialArchiveSection(artwork: _artwork()),
+                  if (below != null) below,
+                ],
+              ),
             ),
           ),
         ),
@@ -139,7 +152,32 @@ Future<_Fake> _pump(
     ),
   );
   await tester.pump();
+  if (pushed) await tester.pump(const Duration(milliseconds: 400));
   return fake;
+}
+
+/// The page itself, or the page pushed over an empty first one.
+class _Page extends StatefulWidget {
+  const _Page({required this.pushed, required this.child});
+  final bool pushed;
+  final Widget child;
+
+  @override
+  State<_Page> createState() => _PageState();
+}
+
+class _PageState extends State<_Page> {
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.pushed) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => widget.child)));
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      widget.pushed ? const SizedBox.expand() : widget.child;
 }
 
 Future<void> _tap(WidgetTester tester, Finder target) async {
@@ -418,7 +456,8 @@ void main() {
     await tester.pump();
     expect(fake.request!.visible, isTrue);
     expect(fake.request!.variant.role, 'spatial_mobile');
-    expect(_failed, findsOneWidget);
+    expect(_finerFailed, findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
     expect(_finest, findsOneWidget);
   });
 
@@ -536,4 +575,344 @@ void main() {
       });
     }
   }
+
+  group('the independent review of the walk', () {
+    Future<void> toFinestLoading(WidgetTester tester, _Fake fake) async {
+      await _tap(tester, _open);
+      await _ready(tester, fake);
+      await _tap(tester, _finest);
+      await tester.tap(find.text('Load'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    testWidgets(
+        'giving up on the finest file cancels it, and it never swaps in',
+        (tester) async {
+      final fake = await _pump(tester);
+      await _tap(tester, _open);
+      var cancels = 0;
+      fake.request!.commands.cancel = () => cancels++;
+      await _ready(tester, fake);
+      await _tap(tester, _finest);
+      await tester.tap(find.text('Load'));
+      await tester.pump();
+      final load = fake.request!.load;
+      await tester.pump(const Duration(minutes: 11));
+      expect(cancels, 1);
+      expect(_finerFailed, findsOneWidget);
+      expect(fake.request!.variant.role, 'spatial_mobile');
+      // The late answer of the file that was given up.
+      fake.request!.onReady(load);
+      await tester.pump();
+      expect(_finerFailed, findsOneWidget);
+      expect(_finest, findsOneWidget, reason: 'it is not on screen');
+    });
+
+    testWidgets('a lost context fails the whole stage, also during the finest',
+        (tester) async {
+      LargeCanvasHold.debugApplies = true;
+      addTearDown(() => LargeCanvasHold.debugApplies = null);
+      final fake = await _pump(tester);
+      await toFinestLoading(tester, fake);
+      expect(fake.request!.variant.role, 'spatial_archive');
+      final load = fake.request!.load;
+      fake.request!.onContextLost!(load);
+      await tester.pump();
+      expect(_failed, findsOneWidget);
+      expect(find.byKey(const Key('fake-viewport')), findsNothing);
+      expect(_finest, findsNothing);
+      expect(LargeCanvasHold.holders.value, 0);
+      await _tap(tester, find.text('Retry'));
+      expect(fake.request!.variant.role, 'spatial_mobile');
+      expect(fake.request!.keepView, isFalse);
+      expect(fake.request!.load, greaterThan(load));
+      expect(LargeCanvasHold.holders.value, 1);
+    });
+
+    testWidgets('one stage at a time: opening a second closes the first',
+        (tester) async {
+      final fake = _Fake();
+      WalkAroundHost.debugViewport = fake.build;
+      addTearDown(() => WalkAroundHost.debugViewport = null);
+      tester.view.physicalSize = const Size(900, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final artworks = ArtworkProvider();
+      for (final id in ['art-1', 'art-2']) {
+        artworks.seedSpatialHistoryForTesting(
+            id, ArtworkSpatialHistory(history: [_capture(variants: _all)]));
+      }
+      await tester.pumpWidget(
+        ChangeNotifierProvider<ArtworkProvider>.value(
+          value: artworks,
+          child: MaterialApp(
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            home: Scaffold(
+              body: Row(children: [
+                for (final id in ['art-1', 'art-2'])
+                  SizedBox(
+                    width: 400,
+                    child: WalkAroundHost(
+                      artwork: _artwork().copyWith(id: id),
+                      child: const AspectRatio(
+                          aspectRatio: 2 / 3,
+                          child: ColoredBox(color: Colors.pink)),
+                    ),
+                  ),
+              ]),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await _tap(tester, _open.first);
+      expect(find.byKey(const Key('fake-viewport')), findsOneWidget);
+      await _tap(tester, _open);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byKey(const Key('fake-viewport')), findsOneWidget);
+      expect(_close, findsOneWidget);
+      expect(_open, findsOneWidget, reason: 'the first can be opened again');
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('controls stay clear of Close on a short picture, x$scale',
+          (tester) async {
+        final fake = await _pump(tester,
+            size: const Size(320, 700),
+            textScale: scale,
+            pictureWidth: 240,
+            pictureRatio: 4 / 5);
+        await _tap(tester, _open);
+        await _ready(tester, fake);
+        final close = tester.getRect(_close);
+        final rects = [
+          for (final key in ['walk-closer', 'walk-further', 'walk-again'])
+            tester.getRect(find.byKey(Key(key))),
+        ];
+        final picture = tester.getRect(find.byKey(_picture));
+        for (final rect in rects) {
+          expect(rect.overlaps(close), isFalse);
+          expect(rect.top, greaterThanOrEqualTo(picture.top));
+          expect(rect.left, greaterThanOrEqualTo(picture.left));
+          expect(rect.right, lessThanOrEqualTo(picture.right));
+          expect(rect.size, const Size(48, 48));
+          for (final other in rects) {
+            if (other != rect) expect(rect.overlaps(other), isFalse);
+          }
+        }
+      });
+    }
+
+    testWidgets('every line under the stage is a 48 px target', (tester) async {
+      final fake = await _pump(tester, history: [
+        _capture(variants: _all, version: 2),
+        _capture(variants: _all, version: 1, current: false),
+      ]);
+      await _tap(tester, _open);
+      await _ready(tester, fake);
+      for (final key in ['walk-finest', 'walk-version-capture-1']) {
+        expect(tester.getSize(find.byKey(Key(key))).height,
+            greaterThanOrEqualTo(48));
+      }
+    });
+
+    testWidgets('a version with no file this device can show is not offered',
+        (tester) async {
+      await _pump(tester, history: [
+        _capture(variants: _all, version: 3),
+        _capture(
+            variants: [_variant('spatial_mobile', _mb, format: 'sog')],
+            version: 2,
+            current: false),
+        _capture(variants: _all, version: 1, current: false),
+      ]);
+      await _tap(tester, _open);
+      expect(find.byKey(const Key('walk-version-capture-3')), findsOneWidget);
+      expect(find.byKey(const Key('walk-version-capture-2')), findsNothing);
+      expect(find.byKey(const Key('walk-version-capture-1')), findsOneWidget);
+    });
+
+    testWidgets('a scan that arrives does not take focus from a text field',
+        (tester) async {
+      final field = FocusNode();
+      addTearDown(field.dispose);
+      final fake = await _pump(tester,
+          below: TextField(focusNode: field, key: const Key('comment')));
+      await _tap(tester, _open);
+      expect(fake.request!.mayTakeFocus, isTrue);
+      field.requestFocus();
+      await tester.pump();
+      await _ready(tester, fake);
+      expect(fake.request!.visible, isTrue);
+      expect(fake.request!.mayTakeFocus, isFalse);
+      expect(field.hasFocus, isTrue);
+    });
+
+    testWidgets('the history leaving and returning does not reopen the stage',
+        (tester) async {
+      final artworks = ArtworkProvider();
+      await _pump(tester, provider: artworks);
+      await _tap(tester, _open);
+      void seed(List<ArtworkSpatialCapture> history) {
+        artworks.seedSpatialHistoryForTesting(
+            'art-1', ArtworkSpatialHistory(history: history));
+        // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+        artworks.notifyListeners();
+      }
+
+      seed(const []);
+      await tester.pump();
+      expect(_close, findsNothing);
+      seed([_capture(variants: _all)]);
+      await tester.pump();
+      expect(_close, findsNothing);
+      expect(find.byKey(const Key('fake-viewport')), findsNothing);
+      expect(_open, findsOneWidget);
+    });
+
+    testWidgets('Back closes the stage first, then leaves the page',
+        (tester) async {
+      await _pump(tester, pushed: true);
+      await _tap(tester, _open);
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+      await navigator.maybePop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(_close, findsNothing);
+      expect(find.byKey(_picture), findsOneWidget);
+      await navigator.maybePop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(find.byKey(_picture), findsNothing);
+    });
+
+    testWidgets('a change of language is sent to the open viewer',
+        (tester) async {
+      final artworks = ArtworkProvider();
+      final fake = await _pump(tester, provider: artworks);
+      await _tap(tester, _open);
+      await _ready(tester, fake);
+      final before = fake.request!.look;
+      await _pump(tester,
+          provider: artworks,
+          locale: const Locale('sl'),
+          reducedMotion: true,
+          fake: fake);
+      await tester.pump(const Duration(milliseconds: 300));
+      final after = fake.request!.look;
+      expect(after == before, isFalse);
+      expect(after.left, isNot(before.left));
+      expect(after.reducedMotion, isTrue);
+    });
+  });
+
+  group('the stage and the window', () {
+    Rect rect(WidgetTester tester, String key) =>
+        tester.getRect(find.byKey(Key(key)));
+
+    for (final size in const [Size(844, 390), Size(840, 360)]) {
+      testWidgets(
+          'a low window of ${size.width.round()}x${size.height.round()} '
+          'is the stage, all of it in view', (tester) async {
+        // Opened from the foot of a tall picture, as on the page.
+        final fake =
+            await _pump(tester, size: size, below: const SizedBox(height: 600));
+        await _tap(tester, _open);
+        await _ready(tester, fake);
+        await tester.pump(const Duration(milliseconds: 300));
+        final window = Offset.zero & size;
+        final stage = rect(tester, 'fake-viewport')
+            .expandToInclude(rect(tester, 'walk-hint'));
+        final controls = [
+          for (final key in [
+            'walk-close',
+            'walk-closer',
+            'walk-further',
+            'walk-again'
+          ])
+            rect(tester, key),
+        ];
+        // The viewer page draws the model above and the ring in the lowest 64.
+        final canvas = rect(tester, 'fake-viewport');
+        final ring = Rect.fromLTRB(
+            canvas.left, canvas.bottom - 64, canvas.right, canvas.bottom);
+        for (final r in [stage, ring, rect(tester, 'walk-hint'), ...controls]) {
+          expect(window.expandToInclude(r), window, reason: '$r');
+        }
+        for (var i = 0; i < controls.length; i++) {
+          expect(controls[i].overlaps(ring), isFalse);
+          expect(controls[i].overlaps(rect(tester, 'walk-hint')), isFalse);
+          for (var j = i + 1; j < controls.length; j++) {
+            expect(controls[i].overlaps(controls[j]), isFalse);
+          }
+        }
+        // One column under Close, close under it.
+        for (final r in controls.skip(1)) {
+          expect(r.left, controls.first.left);
+        }
+        expect(controls[1].top - controls.first.bottom, lessThanOrEqualTo(21));
+        expect(fake.request!.look.sideInset, 72);
+      });
+    }
+
+    testWidgets('turning the phone brings the stage into view', (tester) async {
+      final artworks = ArtworkProvider();
+      final fake = await _pump(tester,
+          provider: artworks, below: const SizedBox(height: 600));
+      await _tap(tester, _open);
+      await _ready(tester, fake);
+      await _pump(tester,
+          provider: artworks,
+          size: const Size(844, 390),
+          below: const SizedBox(height: 600),
+          fake: fake);
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      final canvas = rect(tester, 'fake-viewport');
+      expect(canvas.top, greaterThanOrEqualTo(0));
+      expect(rect(tester, 'walk-hint').bottom, lessThanOrEqualTo(390));
+    });
+
+    testWidgets('a short picture gets at least 55 % of the window',
+        (tester) async {
+      final fake = await _pump(tester,
+          size: const Size(320, 800),
+          textScale: 2,
+          pictureWidth: 240,
+          pictureRatio: 4 / 5);
+      await _tap(tester, _open);
+      await _ready(tester, fake);
+      final height =
+          rect(tester, 'walk-hint').bottom - rect(tester, 'fake-viewport').top;
+      expect(height, greaterThanOrEqualTo(0.55 * 800 - 4));
+      // With that height the squares stand in their column again.
+      expect(rect(tester, 'walk-closer').left, rect(tester, 'walk-again').left);
+    });
+
+    testWidgets('also on a page too short to scroll', (tester) async {
+      final fake = await _pump(tester,
+          size: const Size(320, 700), pictureWidth: 240, pictureRatio: 4 / 5);
+      await _tap(tester, _open);
+      await _ready(tester, fake);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(
+          rect(tester, 'walk-hint').bottom - rect(tester, 'fake-viewport').top,
+          greaterThanOrEqualTo(0.55 * 700 - 8));
+    });
+
+    testWidgets('a wide window keeps the picture\'s place and no inset',
+        (tester) async {
+      final fake = await _pump(tester, size: const Size(1440, 900));
+      await _tap(tester, _open);
+      await _ready(tester, fake);
+      expect(rect(tester, 'fake-viewport').width, 520);
+      expect(rect(tester, 'walk-hint').bottom, closeTo(780, 8));
+      expect(fake.request!.look.sideInset, 0);
+    });
+  });
 }

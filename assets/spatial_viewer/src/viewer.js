@@ -251,7 +251,11 @@ function drop(target) {
   target.dispose?.();
 }
 
-async function loadOne(url, transform, fileType, keep) {
+// Each load has a number; a cancelled or replaced one is dropped when it
+// arrives, so a finer file that was given up never swaps in.
+let generation = 0;
+
+async function loadOne(url, transform, fileType, keep, mine) {
   // A finer file replaces the one on screen only once it has loaded.
   if (mesh && !keep) {
     drop(mesh);
@@ -271,7 +275,7 @@ async function loadOne(url, transform, fileType, keep) {
     drop(next);
     throw error;
   }
-  if (disposed) return drop(next);
+  if (disposed || mine !== generation) return drop(next);
   if (keep) drop(mesh);
   next.visible = true;
   mesh = next;
@@ -291,6 +295,7 @@ async function settled() {
 // Tries each route in order; the first that yields a splat wins.
 async function loadFirst(urls, transform, fileType, walk) {
   if (!renderer) return;
+  const mine = ++generation;
   const keep = Boolean(walk?.keepView && walkView?.active && mesh);
   if (walk) {
     walkView ??= createWalkView({ THREE, canvas, camera, post, wake });
@@ -305,19 +310,22 @@ async function loadFirst(urls, transform, fileType, walk) {
   let lastError;
   for (const url of urls) {
     try {
-      await loadOne(url, transform, fileType, keep);
+      await loadOne(url, transform, fileType, keep, mine);
+      if (mine !== generation) return;
       loading = false;
       status.hidden = true;
       if (walk) {
         if (disposed) return;
         walkView.open(mesh, { keepView: keep });
         await settled();
+        if (mine !== generation) return;
       }
       wake();
       post("ready");
       if (walk && !keep) walkView.arrive();
       return;
     } catch (error) {
+      if (mine !== generation) return;
       lastError = error;
     }
   }
@@ -363,6 +371,9 @@ function run(command) {
     if (Number.isFinite(command.factor) && command.factor > 0) walkView?.zoom(command.factor);
   } else if (command.type === "key") {
     walkView?.key(String(command.key));
+  } else if (command.type === "cancel") {
+    generation += 1;
+    loading = false;
   } else if (command.type === "theme") {
     walkView?.theme(command);
   } else if (command.type === "dispose") {

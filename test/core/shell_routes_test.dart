@@ -282,4 +282,12 @@ void main() {
           AppDestination.messages);
     });
   });
+
+  test('a prepared 3D view cold-loads through the initializer', () {
+    final uri = Uri.parse('/prepared-scan/art-1');
+    expect(ShellRoutes.shouldWrapInitialUri(uri), isTrue);
+    expect(ShellRoutes.coldNotificationDestination(uri)?.id, 'art-1');
+    expect(ShellRoutes.coldNotificationDestination(Uri.parse('/prepared-scan')),
+        isNull);
+  });
 }

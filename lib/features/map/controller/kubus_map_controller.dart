@@ -863,6 +863,8 @@ class KubusMapController {
   }
 
   void detachMapController() {
+    // No idle will come from a map that is gone.
+    _arrival.release();
     final controller = _mapController;
     if (controller == null) return;
 

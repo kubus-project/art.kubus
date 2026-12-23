@@ -977,6 +977,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonContinue => 'Continue';
 
   @override
+  String get goneTitle => 'Oops';
+
+  @override
+  String get commonOpenMap => 'Open the map';
+
+  @override
   String get activationGateSaveArtworkTitle =>
       'Save this artwork to your collection';
 
@@ -21472,6 +21478,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get walkFailed => 'The 3D view could not be opened.';
 
   @override
+  String get walkFinestFailed => 'The finest version could not be loaded.';
+
+  @override
   String walkStageLabel(String title) {
     return '3D view of $title';
   }
@@ -21484,4 +21493,122 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get walkPlaceRight => 'Right of the work';
+
+  @override
+  String get scanAnswerLine => 'A 3D view of this work is waiting for your yes';
+
+  @override
+  String get scanAnswerWord => 'Your yes';
+
+  @override
+  String get scanAnswerIntroOwn =>
+      'This is the 3D view we made from your photographs. Walk around it. If it is right, say yes.';
+
+  @override
+  String get scanAnswerIntroOther =>
+      'This is the 3D view we made of this work. Walk around it. If it is right, say yes.';
+
+  @override
+  String get scanAnswerScannedOn => 'Scanned on';
+
+  @override
+  String get scanAnswerBy => 'By';
+
+  @override
+  String scanAnswerFiles(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Files',
+      one: 'File',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get scanAnswerMeansTitle => 'What your yes means';
+
+  @override
+  String get scanAnswerMeansSee =>
+      'People can see it and walk around it on kubus and its websites.';
+
+  @override
+  String get scanAnswerMeansDownload => 'People can download the file.';
+
+  @override
+  String get scanAnswerMeansCopies =>
+      'Copies are kept on a public file network and cannot be called back from there.';
+
+  @override
+  String get scanAnswerMeansCheck =>
+      'A person at kubus checks it once more before anyone sees it.';
+
+  @override
+  String get scanAnswerTerms => 'Terms';
+
+  @override
+  String scanAnswerFinest(String size) {
+    return 'Open the finest version too, $size';
+  }
+
+  @override
+  String get scanAnswerComputer =>
+      'Open this page on a computer to see the finest version.';
+
+  @override
+  String get scanAnswerTick => 'I took these photographs myself.';
+
+  @override
+  String get scanAnswerYes => 'Yes, show it';
+
+  @override
+  String get scanAnswerNotYet => 'Not yet';
+
+  @override
+  String get scanAnswerNoteLabel => 'What should change?';
+
+  @override
+  String get scanAnswerNeedView => 'Open the 3D view first.';
+
+  @override
+  String get scanAnswerNeedFinest => 'Open the finest version first.';
+
+  @override
+  String get scanAnswerNeedTick => 'Tick the line about the photographs first.';
+
+  @override
+  String get scanAnswerThanksYes =>
+      'Thank you. We check it now, then it goes live.';
+
+  @override
+  String get scanAnswerThanksNo =>
+      'Thank you. We will change it and ask again.';
+
+  @override
+  String get scanAnswerLive => 'It is live.';
+
+  @override
+  String get scanAnswerSeeWork => 'See the work';
+
+  @override
+  String get scanAnswerChanged =>
+      'It has changed since you opened it. Look again.';
+
+  @override
+  String get scanAnswerUnavailable => 'This page is not available.';
+
+  @override
+  String get scanAnswerCannot => 'It cannot be published at the moment.';
+
+  @override
+  String get scanAnswerNotSent => 'We could not send it. Try again.';
+
+  @override
+  String get scanAnswerTooMany => 'Too many tries. Wait a moment.';
+
+  @override
+  String get scanAnswerLost => 'The connection was lost.';
+
+  @override
+  String get scanAnswerSignIn => 'Sign in to see the 3D view of your work.';
 }

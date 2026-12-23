@@ -186,4 +186,33 @@ void main() {
     expect(helper, contains('notificationWebData(data)'));
     expect(helper, contains("location.assign('/notifications')"));
   });
+
+  test('a prepared 3D view opens its own page, not Updates or the work', () {
+    final destination = _tap(<String, Object?>{
+      'type': 'spatial_scan_offered',
+      'artworkId': 'art-1',
+      'targetId': 'art-1',
+      'targetType': 'artwork',
+    });
+    expect(destination?.kind, AppDestination.preparedScan);
+    expect(destination?.id, 'art-1');
+    expect(
+        directNotificationWebPath(<String, Object?>{
+          'type': 'spatial_scan_offered',
+          'targetId': 'art-1',
+          'targetType': 'artwork',
+        }),
+        '/prepared-scan/art-1');
+  });
+
+  test('the Updates row of a prepared 3D view opens the same page', () {
+    final destination = AppDestination.resolve(<String, Object?>{
+      'type': 'spatial_scan_offered',
+      'data': <String, Object?>{'artworkId': 'art-1'},
+      'targetType': 'artwork',
+      'targetId': 'art-1',
+    });
+    expect(destination.kind, AppDestination.preparedScan);
+    expect(destination.id, 'art-1');
+  });
 }
