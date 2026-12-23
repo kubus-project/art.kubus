@@ -311,7 +311,11 @@ void main() {
       'lib/providers/saved_items_provider.dart',
       'lib/providers/security_gate_provider.dart',
       'lib/providers/task_provider.dart',
+      // Asks for the account's Nodes once more after another account signs in.
+      'lib/screens/node/kubus_node_screen.dart',
       // Per-account storage scope.
+      // Each account keeps its own Node pairing on the device.
+      'lib/services/kubus_node_service.dart',
       'lib/community/community_interactions.dart',
       'lib/services/artwork_private_preview_client.dart',
       'lib/services/block_list_service.dart',
@@ -359,6 +363,8 @@ void main() {
     const scopedStorageReaders = <String>{
       'lib/community/community_interactions.dart',
       'lib/services/block_list_service.dart',
+      // Each account keeps its own Node pairing on the device.
+      'lib/services/kubus_node_service.dart',
       'lib/services/user_action_service.dart',
     };
     expect(

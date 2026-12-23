@@ -192,8 +192,8 @@ class KubusNodeService {
     _remotePairingKey,
   ];
 
-  /// Set for an account that ended its own pairing: a Node a guest paired on
-  /// this device must not take its place unasked.
+  /// Set for an account that ended its own pairing while a guest's was stored
+  /// on this device: that Node must not take its place unasked.
   static const _unpairedKey = 'kubus_node_unpaired_v1';
 
   static String? _sessionOwner() => BackendApiService().hasPendingAccountSwitch
@@ -1251,8 +1251,12 @@ class KubusNodeService {
     final owner = _ownerOf();
     if (owner == null) return;
     close();
+    final guestPairing = owner.isEmpty
+        ? null
+        : await _store.read(_keyFor(_credentialKey, '')) ??
+            await _store.read(_keyFor(_remotePairingKey, ''));
     await Future.wait([
-      if (owner.isNotEmpty) _store.write(_keyFor(_unpairedKey, owner), '1'),
+      if (guestPairing != null) _store.write(_keyFor(_unpairedKey, owner), '1'),
       for (final base in _pairingKeys) _store.delete(_keyFor(base, owner)),
       // The address list of earlier builds, which nothing reads.
       _store.delete(_legacyEndpointsKey),
