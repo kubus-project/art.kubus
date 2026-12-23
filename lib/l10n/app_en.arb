@@ -2406,20 +2406,34 @@
   "savedItemsLoadMoreButton": "Load more",
   "messagesTitle": "Messages",
   "messagesAttachTooltip": "Attach a file",
-  "messagesPrivateNotion": "Private",
-  "messagesUnreadSemantic": "unread",
-  "messagesEmptyNoConversationsTitle": "No conversations",
+  "messagesGroupNoOwner": "The group has no owner now.",
+  "messagesNewTitle": "New message",
+  "messagesNewTitleShort": "New",
+  "messagesToLabel": "To",
+  "messagesToHint": "Name or username",
+  "messagesStartConversation": "Start conversation",
+  "messagesCreateGroup": "Create group",
+  "messagesNeedsMember": "Add a name or username first.",
+  "messagesNotSentRetry": "Not sent. Try again",
+  "messagesWriteFirst": "Write the first message.",
+  "messagesDayYesterday": "Yesterday",
+  "messagesUnreadCount": "{count} unread",
+  "messagesGuestTitle": "Sign in to write to people",
+  "messagesGuestDescription": "You can write to artists, institutions and other members once you are signed in.",
+  "messagesLoadFailed": "Your messages did not load.",
+  "@messagesUnreadCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "messagesEmptyNoConversationsDescription": "Your private conversations with artists, institutions and other members appear here.",
   "messagesEmptyStartChatAction": "Start a chat",
-  "messagesListHeaderTitle": "Conversations",
-  "messagesListHeaderDescription": "Pick up direct chats and group threads with artists, collectors, and institutions.",
   "messagesFallbackGroupTitle": "Group",
   "messagesFallbackConversationTitle": "Conversation",
-  "messagesFallbackConversationInitial": "C",
-  "messagesCreateConversationTitle": "Create conversation",
   "messagesCreateConversationTitleOptionalLabel": "Title (optional)",
-  "messagesCreateConversationMembersLabel": "Members (username or wallet)",
-  "messagesCreateConversationGroupAvatarOptionalLabel": "Group avatar (optional)",
+  "messagesCreateConversationGroupAvatarOptionalLabel": "Group picture (optional)",
   "messagesCreateConversationIsGroupLabel": "Group",
   "messagesReplyingToLabel": "Replying to {name}",
   "@messagesReplyingToLabel": {
@@ -2437,7 +2451,7 @@
   "messagesMenuDeleteConversation": "Delete conversation",
   "messagesMessageCopiedToClipboardToast": "Message copied to clipboard",
   "messagesDeleteConversationTitle": "Delete conversation",
-  "messagesDeleteConversationBody": "Are you sure you want to delete this conversation? This removes it from your conversations list.",
+  "messagesDeleteConversationBody": "It is deleted for you only. The other person keeps it, and what they write there will not reach you.",
   "messagesDeleteConversationSuccessToast": "Conversation deleted.",
   "messagesDeleteConversationFailedToast": "Unable to delete conversation right now.",
   "messagesAttachmentDefaultFilename": "attachment",
@@ -2446,8 +2460,18 @@
   "messagesAttachmentPlayVideoButton": "Play Video",
   "messagesAttachmentDownloadButton": "Download",
   "messagesTypeMessageHint": "Type a message…",
+  "messagesConversationRemoved": "This conversation is no longer available.",
+  "messagesLeaveGroup": "Leave group",
+  "messagesLeaveGroupConfirm": "You will get no more of its messages, and the group goes from your list. If the group is yours, you hand it over to another member first.",
+  "messagesOnlyOwner": "Only the group owner can do that.",
+  "messagesNotGroup": "This is not a group.",
+  "messagesMemberGone": "That person is no longer in the group.",
+  "messagesHandOverFirst": "Hand the group over to someone else before you leave.",
+  "messagesMemberActionUnavailable": "That is not possible right now. Nothing changed.",
+  "messagesOlderLoading": "Loading earlier messages…",
+  "messagesOlderRetry": "Earlier messages did not load. Try again",
+  "messagesTypeMessageShort": "Message",
   "messagesAddMemberDialogTitle": "Add member",
-  "messagesAddMemberIdentifierLabel": "Username or wallet",
   "messagesAddMemberDialogLoadFailedTitle": "Unable to load member",
   "messagesAddMemberDialogLoadFailedBody": "We couldn't load this user right now. Please try again.",
   "messagesConversationMembersTitle": "Conversation members",
@@ -2462,11 +2486,10 @@
   "messagesTransferOwnershipAction": "Transfer ownership",
   "messagesRemoveMemberAction": "Remove member",
   "messagesTransferOwnershipTitle": "Transfer ownership",
-  "messagesTransferOwnershipBody": "Transfer ownership to {displayName} ({wallet})?",
+  "messagesTransferOwnershipBody": "Transfer ownership to {displayName}?",
   "@messagesTransferOwnershipBody": {
     "placeholders": {
-      "displayName": {},
-      "wallet": {}
+      "displayName": {}
     }
   },
   "messagesOwnershipTransferredToast": "Ownership transferred.",
@@ -5804,7 +5827,6 @@
       }
     }
   },
-  "notificationDirectMessageFallbackSender": "Someone",
   "notificationDirectMessageEmptyBody": "You have a new message.",
   "notificationMessagesChannelName": "Messages",
   "messagesNotificationConversationUnavailable": "This conversation is no longer available.",
@@ -6096,11 +6118,9 @@
   "desktopCommunitySearchMessagesHint": "Search messages...",
   "desktopCommunitySelectCommunityDialogTitle": "Select a community",
   "desktopCommunitySearchUsersHint": "Search users...",
-  "desktopCommunitySearchUsersToMessageHint": "Search for users to message",
   "desktopCommunityNewMessageTitle": "New message",
   "desktopCommunitySearchFailedTryAgain": "Search failed. Try again.",
   "desktopCommunityMessagesEmptyTitle": "No messages yet",
-  "desktopCommunityMessagesEmptySubtitle": "Start a conversation with an artist",
   "desktopCommunityMessagesNoMatchesTitle": "No matches found",
   "desktopCommunityMessagesNoResultsBody": "We couldn't find any conversations, members, or messages matching \"{query}\".",
   "@desktopCommunityMessagesNoResultsBody": {

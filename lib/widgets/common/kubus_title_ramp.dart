@@ -80,6 +80,9 @@ class KubusTitleRamp {
   double get _tail => word.contains(_descenders) ? _descender * _scale : 0;
 
   static final RegExp _descenders = RegExp('[gjpqyQ,;]');
+
+  /// Whether [letter] reaches below the line of the others.
+  static bool hasDescender(String letter) => _descenders.hasMatch(letter);
   static final RegExp _capitalAccents = RegExp('[ČŠŽĆÄÖÜÀÈÉÌÒÙ]');
   static final RegExp _smallAccents = RegExp('[čšžćäöüàèéìòù]');
 

@@ -5737,13 +5737,60 @@ class AppLocalizationsSl extends AppLocalizations {
   String get messagesAttachTooltip => 'Priloži datoteko';
 
   @override
-  String get messagesPrivateNotion => 'Zasebno';
+  String get messagesGroupNoOwner => 'Skupina zdaj nima lastnika.';
 
   @override
-  String get messagesUnreadSemantic => 'neprebrano';
+  String get messagesNewTitle => 'Novo sporočilo';
 
   @override
-  String get messagesEmptyNoConversationsTitle => 'Ni pogovorov';
+  String get messagesNewTitleShort => 'Novo';
+
+  @override
+  String get messagesToLabel => 'Za';
+
+  @override
+  String get messagesToHint => 'Ime ali uporabniško ime';
+
+  @override
+  String get messagesStartConversation => 'Začni pogovor';
+
+  @override
+  String get messagesCreateGroup => 'Ustvari skupino';
+
+  @override
+  String get messagesNeedsMember => 'Najprej dodaj ime ali uporabniško ime.';
+
+  @override
+  String get messagesNotSentRetry => 'Ni poslano. Poskusi znova';
+
+  @override
+  String get messagesWriteFirst => 'Napiši prvo sporočilo.';
+
+  @override
+  String get messagesDayYesterday => 'Včeraj';
+
+  @override
+  String messagesUnreadCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count neprebranih',
+      few: '$count neprebrana',
+      two: '$count neprebrani',
+      one: '$count neprebrano',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get messagesGuestTitle => 'Prijavi se in piši drugim';
+
+  @override
+  String get messagesGuestDescription =>
+      'Ko se prijaviš, lahko pišeš umetnikom, institucijam in drugim članom.';
+
+  @override
+  String get messagesLoadFailed => 'Sporočila se niso naložila.';
 
   @override
   String get messagesEmptyNoConversationsDescription =>
@@ -5753,42 +5800,25 @@ class AppLocalizationsSl extends AppLocalizations {
   String get messagesEmptyStartChatAction => 'Začni klepet';
 
   @override
-  String get messagesListHeaderTitle => 'Pogovori';
-
-  @override
-  String get messagesListHeaderDescription =>
-      'Nadaljuj neposredne klepete in skupinske niti z ustvarjalci, podporniki in institucijami.';
-
-  @override
   String get messagesFallbackGroupTitle => 'Skupina';
 
   @override
   String get messagesFallbackConversationTitle => 'Pogovor';
 
   @override
-  String get messagesFallbackConversationInitial => 'P';
-
-  @override
-  String get messagesCreateConversationTitle => 'Ustvari pogovor';
-
-  @override
   String get messagesCreateConversationTitleOptionalLabel =>
       'Naslov (neobvezno)';
 
   @override
-  String get messagesCreateConversationMembersLabel =>
-      'Člani (uporabniško ime ali denarnica)';
-
-  @override
   String get messagesCreateConversationGroupAvatarOptionalLabel =>
-      'Avatar skupine (neobvezno)';
+      'Slika skupine (po želji)';
 
   @override
   String get messagesCreateConversationIsGroupLabel => 'Skupina';
 
   @override
   String messagesReplyingToLabel(Object name) {
-    return 'Odgovarjaš $name';
+    return 'Odgovor: $name';
   }
 
   @override
@@ -5826,7 +5856,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get messagesDeleteConversationBody =>
-      'Ali res želiš izbrisati ta pogovor? To ga odstrani s tvojega seznama pogovorov.';
+      'Izbriše se samo pri tebi. Drugi osebi ostane, in kar bo pisala vanj, do tebe ne bo prišlo.';
 
   @override
   String get messagesDeleteConversationSuccessToast => 'Pogovor je izbrisan.';
@@ -5854,11 +5884,44 @@ class AppLocalizationsSl extends AppLocalizations {
   String get messagesTypeMessageHint => 'Vpiši sporočilo…';
 
   @override
-  String get messagesAddMemberDialogTitle => 'Dodaj člana';
+  String get messagesConversationRemoved => 'Ta pogovor ni več na voljo.';
 
   @override
-  String get messagesAddMemberIdentifierLabel =>
-      'Uporabniško ime ali denarnica';
+  String get messagesLeaveGroup => 'Zapusti skupino';
+
+  @override
+  String get messagesLeaveGroupConfirm =>
+      'Sporočil skupine ne dobiš več, skupina pa izgine s tvojega seznama. Če je skupina tvoja, jo najprej predaš drugemu članu.';
+
+  @override
+  String get messagesOnlyOwner => 'To lahko stori samo lastnik skupine.';
+
+  @override
+  String get messagesNotGroup => 'To ni skupina.';
+
+  @override
+  String get messagesMemberGone => 'Te osebe ni več v skupini.';
+
+  @override
+  String get messagesHandOverFirst =>
+      'Preden zapustiš skupino, jo predaj nekomu drugemu.';
+
+  @override
+  String get messagesMemberActionUnavailable =>
+      'To trenutno ni mogoče. Nič se ni spremenilo.';
+
+  @override
+  String get messagesOlderLoading => 'Nalagam starejša sporočila…';
+
+  @override
+  String get messagesOlderRetry =>
+      'Starejša sporočila se niso naložila. Poskusi znova';
+
+  @override
+  String get messagesTypeMessageShort => 'Sporočilo';
+
+  @override
+  String get messagesAddMemberDialogTitle => 'Dodaj člana';
 
   @override
   String get messagesAddMemberDialogLoadFailedTitle =>
@@ -5892,8 +5955,8 @@ class AppLocalizationsSl extends AppLocalizations {
   String get messagesTransferOwnershipTitle => 'Prenos lastništva';
 
   @override
-  String messagesTransferOwnershipBody(Object displayName, Object wallet) {
-    return 'Prenesem lastništvo na $displayName ($wallet)?';
+  String messagesTransferOwnershipBody(Object displayName) {
+    return 'Prenesem lastništvo na $displayName?';
   }
 
   @override
@@ -13549,9 +13612,6 @@ class AppLocalizationsSl extends AppLocalizations {
   }
 
   @override
-  String get notificationDirectMessageFallbackSender => 'Nekdo';
-
-  @override
   String get notificationDirectMessageEmptyBody => 'Imaš novo sporočilo.';
 
   @override
@@ -14409,10 +14469,6 @@ class AppLocalizationsSl extends AppLocalizations {
   String get desktopCommunitySearchUsersHint => 'Išči uporabnike...';
 
   @override
-  String get desktopCommunitySearchUsersToMessageHint =>
-      'Išči uporabnike za sporočila';
-
-  @override
   String get desktopCommunityNewMessageTitle => 'Novo sporočilo';
 
   @override
@@ -14421,10 +14477,6 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get desktopCommunityMessagesEmptyTitle => 'Še ni sporočil';
-
-  @override
-  String get desktopCommunityMessagesEmptySubtitle =>
-      'Začni pogovor z umetnikom';
 
   @override
   String get desktopCommunityMessagesNoMatchesTitle => 'Ni zadetkov';
@@ -14440,7 +14492,9 @@ class AppLocalizationsSl extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count rezultatov',
-      one: '1 rezultat',
+      few: '$count rezultate',
+      two: '$count rezultata',
+      one: '$count rezultat',
     );
     return 'Prikazujem $_temp0 za \"$query\"';
   }

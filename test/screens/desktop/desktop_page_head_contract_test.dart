@@ -1,3 +1,7 @@
+import 'package:art_kubus/services/account_cache_store.dart';
+import 'package:art_kubus/providers/chat_provider.dart';
+import 'package:art_kubus/screens/community/conversation_screen.dart';
+import '../../support/messages_inbox_fixture.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -357,8 +361,7 @@ List<_Case> _cases() => [
           label: 'Details'),
       const _Case('wallet', 'Connect wallet', ConnectWallet(),
           label: 'Details'),
-      const _Case('community', 'Details',
-          DesktopCommunityScreen(initialShowMessages: true),
+      const _Case('community', 'Details', DesktopCommunityScreen(),
           strip: true),
       const _Case('messages', 'Messages', MessagesScreen(), label: 'Details'),
       const _Case(
@@ -505,12 +508,15 @@ Future<void> _pumpDesktopShell(
   CommunityHubProvider? communityHub,
   SavedItemsProvider? savedItemsProvider,
   Widget shellChild = const DesktopShell(),
+  double width = 1440,
+  ChatProvider? chat,
 }) async {
   await _pump(
     tester,
-    1440,
+    width,
     shellChild,
     extraProviders: [
+      if (chat != null) ChangeNotifierProvider<ChatProvider>.value(value: chat),
       ChangeNotifierProvider<DeepLinkProvider>(
           create: (_) => DeepLinkProvider()),
       if (communityHub != null)
@@ -599,8 +605,10 @@ const _covers = {'collection'};
 
 /// The pages whose Back stands on the rail: the three pages that open with a
 /// picture (artwork, event, exhibition), the page about AR, Settings and Badges
-/// (the family page frame, whose Back is the island's square: R11).
+/// (the family page frame, whose Back is the island's square: R11), and the
+/// inbox, which draws its own family title across the whole window (step 2).
 bool _railBack(Widget page) =>
+    page is MessagesScreen ||
     page is ArtDetailScreen ||
     page is DesktopArtworkDetailScreen ||
     page is EventDetailScreen ||
@@ -685,8 +693,9 @@ Future<void> _capture(WidgetTester tester, String name) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  test('the keyed sub-screen uses the rail Back only for artwork and Settings',
-      () {
+  test(
+      'the keyed sub-screen uses the rail Back only for artwork, Settings and '
+      'Messages', () {
     for (final sample in _cases()) {
       final hosted = KeyedSubtree(
           key: ObjectKey(sample),
@@ -936,6 +945,126 @@ void main() {
 
       expect(find.byKey(const Key('plain-hosted-page')), findsNothing);
       expect(find.byType(DesktopShell), findsOneWidget);
+    } finally {
+      await _dispose(tester);
+    }
+  });
+
+  testWidgets('with a thread open, the first rail click goes where it says',
+      (tester) async {
+    final chat = InboxChat(rows: inboxRows());
+    addTearDown(chat.dispose);
+    await _pumpDesktopShell(tester, width: 1024, chat: chat);
+    try {
+      DesktopShellScope scope() => tester
+          .widget<DesktopShellScope>(find.byType(DesktopShellScope).first);
+      scope().pushScreen(const MessagesScreen());
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('inbox_row_c3')));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(ConversationScreen), findsOneWidget);
+      scope().openPlace!(KubusPlace.home);
+      await tester.pump();
+      expect(find.byType(MessagesScreen), findsNothing);
+    } finally {
+      await _dispose(tester);
+    }
+  });
+
+  {
+    testWidgets('rail Back returns from a thread to the list, pushed',
+        (tester) async {
+      final chat = InboxChat(rows: inboxRows());
+      addTearDown(chat.dispose);
+      await _pumpDesktopShell(tester, width: 1024, chat: chat);
+      try {
+        final scope = tester
+            .widget<DesktopShellScope>(find.byType(DesktopShellScope).first);
+        scope.pushScreen(const MessagesScreen());
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('inbox_row_c3')));
+        await tester.pump(const Duration(seconds: 1));
+        tester
+            .widget<KubusUprightIslands>(find.byType(KubusUprightIslands))
+            .onBack!();
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.byType(ConversationScreen), findsNothing);
+        expect(find.byType(MessagesScreen), findsOneWidget);
+        expect(find.byKey(const Key('inbox_row_c3')), findsOneWidget);
+      } finally {
+        await _dispose(tester);
+      }
+    });
+  }
+
+  DesktopShellScope shellOf(WidgetTester tester) =>
+      tester.widget<DesktopShellScope>(find.byType(DesktopShellScope).first);
+
+  Future<void> openThread(WidgetTester tester, double width) async {
+    final chat = InboxChat(rows: inboxRows());
+    addTearDown(chat.dispose);
+    await _pumpDesktopShell(tester, width: width, chat: chat);
+    shellOf(tester).pushScreen(const MessagesScreen());
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('inbox_row_c3')));
+    await tester.pump(const Duration(seconds: 1));
+  }
+
+  Future<void> coverAndReturn(WidgetTester tester,
+      {Future<void> Function()? meanwhile}) async {
+    shellOf(tester).pushScreen(const SizedBox(key: Key('profile_stand_in')));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(MessagesScreen), findsNothing);
+    await meanwhile?.call();
+    shellOf(tester).popScreen();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+  }
+
+  Finder threadOf(String id) =>
+      find.byKey(ValueKey<String>('desktop-thread-$id'));
+
+  testWidgets('1440: one rail Back leaves Messages after a row tap',
+      (tester) async {
+    await openThread(tester, 1440);
+    try {
+      tester
+          .widget<KubusUprightIslands>(find.byType(KubusUprightIslands))
+          .onBack!();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(MessagesScreen), findsNothing);
+    } finally {
+      await _dispose(tester);
+    }
+  });
+
+  for (final width in <double>[1024, 1440]) {
+    testWidgets('$width: the open conversation survives a page over Messages',
+        (tester) async {
+      await openThread(tester, width);
+      try {
+        await coverAndReturn(tester);
+        expect(threadOf('c3'), findsOneWidget);
+        // Leaving Messages forgets it.
+        shellOf(tester).popScreen();
+        await tester.pump(const Duration(seconds: 1));
+        shellOf(tester).pushScreen(const MessagesScreen());
+        await tester.pump(const Duration(seconds: 1));
+        expect(threadOf('c3'), findsNothing);
+      } finally {
+        await _dispose(tester);
+      }
+    });
+  }
+
+  testWidgets('another account does not get the open conversation back',
+      (tester) async {
+    await openThread(tester, 1024);
+    try {
+      await coverAndReturn(tester, meanwhile: () async {
+        await tester.runAsync(AccountCacheStore.purge);
+      });
+      expect(threadOf('c3'), findsNothing);
     } finally {
       await _dispose(tester);
     }

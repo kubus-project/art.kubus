@@ -24,11 +24,21 @@ Future<Map<String, dynamic>> _backendApiFetchConversationsImpl(
   }
 }
 
+String? _messageErrorCode(String body) {
+  try {
+    final decoded = jsonDecode(body);
+    return decoded is Map ? decoded['errorCode']?.toString() : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 Future<Map<String, dynamic>> _backendApiFetchMessagesImpl(
   BackendApiService service,
   String conversationId, {
   int page = 1,
   int limit = 50,
+  String? before,
 }) async {
   try {
     try {
@@ -41,7 +51,8 @@ Future<Map<String, dynamic>> _backendApiFetchMessagesImpl(
         Uri.parse('${service.baseUrl}/api/messages/$conversationId/messages')
             .replace(
       queryParameters: {
-        'page': page.toString(),
+        if (before == null) 'page': page.toString(),
+        if (before != null) 'before': before,
         'limit': limit.toString(),
       },
     );
@@ -49,7 +60,11 @@ Future<Map<String, dynamic>> _backendApiFetchMessagesImpl(
     if (response.statusCode == 200) {
       return jsonDecode(response.body) as Map<String, dynamic>;
     }
-    return {'success': false, 'status': response.statusCode};
+    return {
+      'success': false,
+      'status': response.statusCode,
+      'errorCode': _messageErrorCode(response.body),
+    };
   } catch (e) {
     AppConfig.debugPrint('BackendApiService.fetchMessages failed: $e');
     return {'success': false, 'error': e.toString()};
@@ -69,6 +84,8 @@ Future<Map<String, dynamic>> _backendApiSendMessageImpl(
     if (data != null) body['data'] = data;
     if (replyToId != null && replyToId.isNotEmpty) {
       body['replyToId'] = replyToId;
+      // The live server reads only replyTo.
+      body['replyTo'] = replyToId;
     }
     final response = await service._post(
       Uri.parse('${service.baseUrl}/api/messages/$conversationId/messages'),
@@ -81,6 +98,7 @@ Future<Map<String, dynamic>> _backendApiSendMessageImpl(
     return {
       'success': false,
       'status': response.statusCode,
+      'errorCode': _messageErrorCode(response.body),
       'body': response.body,
     };
   } catch (e) {
@@ -128,6 +146,7 @@ Future<Map<String, dynamic>> _backendApiUploadMessageAttachmentImpl(
   List<int> bytes,
   String filename,
   String contentType, {
+  String? clientTempId,
   bool compress = true,
   UploadCompressionPolicy? compressionPolicy,
   void Function(UploadCompressionProgress progress)? onCompressionProgress,
@@ -177,6 +196,7 @@ Future<Map<String, dynamic>> _backendApiUploadMessageAttachmentImpl(
       );
       request.fields['message'] = placeholder;
       request.fields['content'] = placeholder;
+      if (clientTempId != null) request.fields['clientTempId'] = clientTempId;
       if (compressionMetadata.isNotEmpty) {
         request.fields['metadata'] = jsonEncode(compressionMetadata);
       }
@@ -367,7 +387,7 @@ Future<Map<String, dynamic>> _backendApiAddConversationMemberImpl(
     if (response.statusCode == 200 || response.statusCode == 201) {
       return jsonDecode(response.body) as Map<String, dynamic>;
     }
-    return {'success': false, 'status': response.statusCode};
+    return _refusedMemberAction(response);
   } catch (e) {
     AppConfig.debugPrint('BackendApiService.addConversationMember failed: $e');
     return {'success': false, 'error': e.toString()};
@@ -377,34 +397,30 @@ Future<Map<String, dynamic>> _backendApiAddConversationMemberImpl(
 Future<Map<String, dynamic>> _backendApiRemoveConversationMemberImpl(
   BackendApiService service,
   String conversationId,
-  String walletOrUsername,
-) async {
+  String walletOrUsername, {
+  String? userId,
+}) async {
+  final accountId = (userId ?? '').trim();
   try {
-    final uri =
-        Uri.parse('${service.baseUrl}/api/messages/$conversationId/members');
     final response = await service._delete(
-      uri,
+      Uri.parse('${service.baseUrl}/api/messages/$conversationId/members'),
       headers: service._getHeaders(),
-      body: jsonEncode({
-        'walletAddress': walletOrUsername,
-        'username': walletOrUsername,
-      }),
+      body: jsonEncode(accountId.isNotEmpty
+          ? <String, dynamic>{'userId': accountId}
+          : <String, dynamic>{
+              'walletAddress': walletOrUsername,
+              'username': walletOrUsername,
+            }),
     );
     if (response.statusCode == 200 || response.statusCode == 204) {
-      return {'success': true};
+      // What is left of the group, where the server says it.
+      Object? data;
+      try {
+        data = (jsonDecode(response.body) as Map)['data'];
+      } catch (_) {}
+      return {'success': true, 'data': data};
     }
-
-    final fallback = await service._post(
-      Uri.parse(
-          '${service.baseUrl}/api/messages/$conversationId/members/remove'),
-      headers: service._getHeaders(),
-      body: jsonEncode({'walletAddress': walletOrUsername}),
-    );
-    if (fallback.statusCode == 200 || fallback.statusCode == 201) {
-      return jsonDecode(fallback.body) as Map<String, dynamic>;
-    }
-
-    return {'success': false, 'status': response.statusCode};
+    return _refusedMemberAction(response);
   } catch (e) {
     AppConfig.debugPrint(
         'BackendApiService.removeConversationMember failed: $e');
@@ -412,22 +428,40 @@ Future<Map<String, dynamic>> _backendApiRemoveConversationMemberImpl(
   }
 }
 
+/// A route the server does not have answers without an errorCode.
+Map<String, dynamic> _refusedMemberAction(http.Response response) {
+  String? code;
+  try {
+    final body = jsonDecode(response.body);
+    if (body is Map) code = body['errorCode']?.toString();
+  } catch (_) {}
+  return {
+    'success': false,
+    'status': response.statusCode,
+    if (code != null) 'errorCode': code,
+  };
+}
+
 Future<Map<String, dynamic>> _backendApiTransferConversationOwnerImpl(
   BackendApiService service,
   String conversationId,
-  String newOwnerWallet,
-) async {
+  String newOwnerWallet, {
+  String? userId,
+}) async {
+  final accountId = (userId ?? '').trim();
   try {
     final response = await service._post(
       Uri.parse(
           '${service.baseUrl}/api/messages/$conversationId/transfer-owner'),
       headers: service._getHeaders(),
-      body: jsonEncode({'newOwnerWallet': newOwnerWallet}),
+      body: jsonEncode(accountId.isNotEmpty
+          ? <String, dynamic>{'newOwnerUserId': accountId}
+          : <String, dynamic>{'newOwnerWallet': newOwnerWallet}),
     );
     if (response.statusCode == 200 || response.statusCode == 201) {
       return jsonDecode(response.body) as Map<String, dynamic>;
     }
-    return {'success': false, 'status': response.statusCode};
+    return _refusedMemberAction(response);
   } catch (e) {
     AppConfig.debugPrint(
         'BackendApiService.transferConversationOwner failed: $e');

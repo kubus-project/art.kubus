@@ -9874,23 +9874,95 @@ abstract class AppLocalizations {
   /// **'Attach a file'**
   String get messagesAttachTooltip;
 
-  /// No description provided for @messagesPrivateNotion.
+  /// No description provided for @messagesGroupNoOwner.
   ///
   /// In en, this message translates to:
-  /// **'Private'**
-  String get messagesPrivateNotion;
+  /// **'The group has no owner now.'**
+  String get messagesGroupNoOwner;
 
-  /// No description provided for @messagesUnreadSemantic.
+  /// No description provided for @messagesNewTitle.
   ///
   /// In en, this message translates to:
-  /// **'unread'**
-  String get messagesUnreadSemantic;
+  /// **'New message'**
+  String get messagesNewTitle;
 
-  /// No description provided for @messagesEmptyNoConversationsTitle.
+  /// No description provided for @messagesNewTitleShort.
   ///
   /// In en, this message translates to:
-  /// **'No conversations'**
-  String get messagesEmptyNoConversationsTitle;
+  /// **'New'**
+  String get messagesNewTitleShort;
+
+  /// No description provided for @messagesToLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'To'**
+  String get messagesToLabel;
+
+  /// No description provided for @messagesToHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Name or username'**
+  String get messagesToHint;
+
+  /// No description provided for @messagesStartConversation.
+  ///
+  /// In en, this message translates to:
+  /// **'Start conversation'**
+  String get messagesStartConversation;
+
+  /// No description provided for @messagesCreateGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Create group'**
+  String get messagesCreateGroup;
+
+  /// No description provided for @messagesNeedsMember.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a name or username first.'**
+  String get messagesNeedsMember;
+
+  /// No description provided for @messagesNotSentRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent. Try again'**
+  String get messagesNotSentRetry;
+
+  /// No description provided for @messagesWriteFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Write the first message.'**
+  String get messagesWriteFirst;
+
+  /// No description provided for @messagesDayYesterday.
+  ///
+  /// In en, this message translates to:
+  /// **'Yesterday'**
+  String get messagesDayYesterday;
+
+  /// No description provided for @messagesUnreadCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} unread'**
+  String messagesUnreadCount(int count);
+
+  /// No description provided for @messagesGuestTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to write to people'**
+  String get messagesGuestTitle;
+
+  /// No description provided for @messagesGuestDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'You can write to artists, institutions and other members once you are signed in.'**
+  String get messagesGuestDescription;
+
+  /// No description provided for @messagesLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Your messages did not load.'**
+  String get messagesLoadFailed;
 
   /// No description provided for @messagesEmptyNoConversationsDescription.
   ///
@@ -9904,18 +9976,6 @@ abstract class AppLocalizations {
   /// **'Start a chat'**
   String get messagesEmptyStartChatAction;
 
-  /// No description provided for @messagesListHeaderTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Conversations'**
-  String get messagesListHeaderTitle;
-
-  /// No description provided for @messagesListHeaderDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Pick up direct chats and group threads with artists, collectors, and institutions.'**
-  String get messagesListHeaderDescription;
-
   /// No description provided for @messagesFallbackGroupTitle.
   ///
   /// In en, this message translates to:
@@ -9928,34 +9988,16 @@ abstract class AppLocalizations {
   /// **'Conversation'**
   String get messagesFallbackConversationTitle;
 
-  /// No description provided for @messagesFallbackConversationInitial.
-  ///
-  /// In en, this message translates to:
-  /// **'C'**
-  String get messagesFallbackConversationInitial;
-
-  /// No description provided for @messagesCreateConversationTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Create conversation'**
-  String get messagesCreateConversationTitle;
-
   /// No description provided for @messagesCreateConversationTitleOptionalLabel.
   ///
   /// In en, this message translates to:
   /// **'Title (optional)'**
   String get messagesCreateConversationTitleOptionalLabel;
 
-  /// No description provided for @messagesCreateConversationMembersLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Members (username or wallet)'**
-  String get messagesCreateConversationMembersLabel;
-
   /// No description provided for @messagesCreateConversationGroupAvatarOptionalLabel.
   ///
   /// In en, this message translates to:
-  /// **'Group avatar (optional)'**
+  /// **'Group picture (optional)'**
   String get messagesCreateConversationGroupAvatarOptionalLabel;
 
   /// No description provided for @messagesCreateConversationIsGroupLabel.
@@ -10033,7 +10075,7 @@ abstract class AppLocalizations {
   /// No description provided for @messagesDeleteConversationBody.
   ///
   /// In en, this message translates to:
-  /// **'Are you sure you want to delete this conversation? This removes it from your conversations list.'**
+  /// **'It is deleted for you only. The other person keeps it, and what they write there will not reach you.'**
   String get messagesDeleteConversationBody;
 
   /// No description provided for @messagesDeleteConversationSuccessToast.
@@ -10084,17 +10126,77 @@ abstract class AppLocalizations {
   /// **'Type a message…'**
   String get messagesTypeMessageHint;
 
+  /// No description provided for @messagesConversationRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'This conversation is no longer available.'**
+  String get messagesConversationRemoved;
+
+  /// No description provided for @messagesLeaveGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave group'**
+  String get messagesLeaveGroup;
+
+  /// No description provided for @messagesLeaveGroupConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'You will get no more of its messages, and the group goes from your list. If the group is yours, you hand it over to another member first.'**
+  String get messagesLeaveGroupConfirm;
+
+  /// No description provided for @messagesOnlyOwner.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the group owner can do that.'**
+  String get messagesOnlyOwner;
+
+  /// No description provided for @messagesNotGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'This is not a group.'**
+  String get messagesNotGroup;
+
+  /// No description provided for @messagesMemberGone.
+  ///
+  /// In en, this message translates to:
+  /// **'That person is no longer in the group.'**
+  String get messagesMemberGone;
+
+  /// No description provided for @messagesHandOverFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Hand the group over to someone else before you leave.'**
+  String get messagesHandOverFirst;
+
+  /// No description provided for @messagesMemberActionUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'That is not possible right now. Nothing changed.'**
+  String get messagesMemberActionUnavailable;
+
+  /// No description provided for @messagesOlderLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading earlier messages…'**
+  String get messagesOlderLoading;
+
+  /// No description provided for @messagesOlderRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier messages did not load. Try again'**
+  String get messagesOlderRetry;
+
+  /// No description provided for @messagesTypeMessageShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Message'**
+  String get messagesTypeMessageShort;
+
   /// No description provided for @messagesAddMemberDialogTitle.
   ///
   /// In en, this message translates to:
   /// **'Add member'**
   String get messagesAddMemberDialogTitle;
-
-  /// No description provided for @messagesAddMemberIdentifierLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Username or wallet'**
-  String get messagesAddMemberIdentifierLabel;
 
   /// No description provided for @messagesAddMemberDialogLoadFailedTitle.
   ///
@@ -10153,8 +10255,8 @@ abstract class AppLocalizations {
   /// No description provided for @messagesTransferOwnershipBody.
   ///
   /// In en, this message translates to:
-  /// **'Transfer ownership to {displayName} ({wallet})?'**
-  String messagesTransferOwnershipBody(Object displayName, Object wallet);
+  /// **'Transfer ownership to {displayName}?'**
+  String messagesTransferOwnershipBody(Object displayName);
 
   /// No description provided for @messagesOwnershipTransferredToast.
   ///
@@ -23171,12 +23273,6 @@ abstract class AppLocalizations {
   /// **'New message from {senderName}'**
   String notificationDirectMessageTitle(String senderName);
 
-  /// No description provided for @notificationDirectMessageFallbackSender.
-  ///
-  /// In en, this message translates to:
-  /// **'Someone'**
-  String get notificationDirectMessageFallbackSender;
-
   /// No description provided for @notificationDirectMessageEmptyBody.
   ///
   /// In en, this message translates to:
@@ -24641,12 +24737,6 @@ abstract class AppLocalizations {
   /// **'Search users...'**
   String get desktopCommunitySearchUsersHint;
 
-  /// No description provided for @desktopCommunitySearchUsersToMessageHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Search for users to message'**
-  String get desktopCommunitySearchUsersToMessageHint;
-
   /// No description provided for @desktopCommunityNewMessageTitle.
   ///
   /// In en, this message translates to:
@@ -24664,12 +24754,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No messages yet'**
   String get desktopCommunityMessagesEmptyTitle;
-
-  /// No description provided for @desktopCommunityMessagesEmptySubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Start a conversation with an artist'**
-  String get desktopCommunityMessagesEmptySubtitle;
 
   /// No description provided for @desktopCommunityMessagesNoMatchesTitle.
   ///

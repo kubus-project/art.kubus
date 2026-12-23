@@ -406,7 +406,10 @@ void main() {
     );
 
     await tester.tap(find.widgetWithText(KubusButton, 'Message'));
-    await tester.pumpAndSettle();
+    // The loading state keeps moving until the held-back messages arrive, so
+    // wait for the page transition instead of for stillness.
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
     final screen = find.byType(ConversationScreen);
     expect(screen, findsOneWidget);
     expect(chat.loadMessagesCalls, 1);
@@ -779,8 +782,8 @@ class _DeferredChatProvider extends ChatProvider {
   }
 
   @override
-  Future<List<Map<String, dynamic>>> fetchMembers(
-          String conversationId) async =>
+  Future<List<Map<String, dynamic>>> fetchMembers(String conversationId,
+          {bool force = false}) async =>
       <Map<String, dynamic>>[];
 }
 

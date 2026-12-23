@@ -5025,11 +5025,13 @@ void main() {
       await _letFeedLoad(tester);
       final l = AppLocalizations.of(
           tester.element(find.byType(DesktopCommunityScreen)))!;
+      // Messages is its own page now; Back returns to the board.
       await tester.tap(find.byTooltip(l.messagesTitle));
       await _settleTabs(tester);
-      expect(find.byTooltip(l.messagesEmptyStartChatAction), findsOneWidget);
-      await tester.tap(find.text(l.commonFeed));
+      expect(find.byType(MessagesScreen), findsOneWidget);
+      Navigator.of(tester.element(find.byType(MessagesScreen))).pop();
       await _settleTabs(tester);
+      expect(find.byType(MessagesScreen), findsNothing);
       await tester.tap(find
           .descendant(
               of: find.byKey(const Key('desktop-feed-rail')),

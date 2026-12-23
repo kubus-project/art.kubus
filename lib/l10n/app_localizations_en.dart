@@ -5680,13 +5680,52 @@ class AppLocalizationsEn extends AppLocalizations {
   String get messagesAttachTooltip => 'Attach a file';
 
   @override
-  String get messagesPrivateNotion => 'Private';
+  String get messagesGroupNoOwner => 'The group has no owner now.';
 
   @override
-  String get messagesUnreadSemantic => 'unread';
+  String get messagesNewTitle => 'New message';
 
   @override
-  String get messagesEmptyNoConversationsTitle => 'No conversations';
+  String get messagesNewTitleShort => 'New';
+
+  @override
+  String get messagesToLabel => 'To';
+
+  @override
+  String get messagesToHint => 'Name or username';
+
+  @override
+  String get messagesStartConversation => 'Start conversation';
+
+  @override
+  String get messagesCreateGroup => 'Create group';
+
+  @override
+  String get messagesNeedsMember => 'Add a name or username first.';
+
+  @override
+  String get messagesNotSentRetry => 'Not sent. Try again';
+
+  @override
+  String get messagesWriteFirst => 'Write the first message.';
+
+  @override
+  String get messagesDayYesterday => 'Yesterday';
+
+  @override
+  String messagesUnreadCount(int count) {
+    return '$count unread';
+  }
+
+  @override
+  String get messagesGuestTitle => 'Sign in to write to people';
+
+  @override
+  String get messagesGuestDescription =>
+      'You can write to artists, institutions and other members once you are signed in.';
+
+  @override
+  String get messagesLoadFailed => 'Your messages did not load.';
 
   @override
   String get messagesEmptyNoConversationsDescription =>
@@ -5696,34 +5735,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get messagesEmptyStartChatAction => 'Start a chat';
 
   @override
-  String get messagesListHeaderTitle => 'Conversations';
-
-  @override
-  String get messagesListHeaderDescription =>
-      'Pick up direct chats and group threads with artists, collectors, and institutions.';
-
-  @override
   String get messagesFallbackGroupTitle => 'Group';
 
   @override
   String get messagesFallbackConversationTitle => 'Conversation';
 
   @override
-  String get messagesFallbackConversationInitial => 'C';
-
-  @override
-  String get messagesCreateConversationTitle => 'Create conversation';
-
-  @override
   String get messagesCreateConversationTitleOptionalLabel => 'Title (optional)';
 
   @override
-  String get messagesCreateConversationMembersLabel =>
-      'Members (username or wallet)';
-
-  @override
   String get messagesCreateConversationGroupAvatarOptionalLabel =>
-      'Group avatar (optional)';
+      'Group picture (optional)';
 
   @override
   String get messagesCreateConversationIsGroupLabel => 'Group';
@@ -5767,7 +5789,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get messagesDeleteConversationBody =>
-      'Are you sure you want to delete this conversation? This removes it from your conversations list.';
+      'It is deleted for you only. The other person keeps it, and what they write there will not reach you.';
 
   @override
   String get messagesDeleteConversationSuccessToast => 'Conversation deleted.';
@@ -5795,10 +5817,44 @@ class AppLocalizationsEn extends AppLocalizations {
   String get messagesTypeMessageHint => 'Type a message…';
 
   @override
-  String get messagesAddMemberDialogTitle => 'Add member';
+  String get messagesConversationRemoved =>
+      'This conversation is no longer available.';
 
   @override
-  String get messagesAddMemberIdentifierLabel => 'Username or wallet';
+  String get messagesLeaveGroup => 'Leave group';
+
+  @override
+  String get messagesLeaveGroupConfirm =>
+      'You will get no more of its messages, and the group goes from your list. If the group is yours, you hand it over to another member first.';
+
+  @override
+  String get messagesOnlyOwner => 'Only the group owner can do that.';
+
+  @override
+  String get messagesNotGroup => 'This is not a group.';
+
+  @override
+  String get messagesMemberGone => 'That person is no longer in the group.';
+
+  @override
+  String get messagesHandOverFirst =>
+      'Hand the group over to someone else before you leave.';
+
+  @override
+  String get messagesMemberActionUnavailable =>
+      'That is not possible right now. Nothing changed.';
+
+  @override
+  String get messagesOlderLoading => 'Loading earlier messages…';
+
+  @override
+  String get messagesOlderRetry => 'Earlier messages did not load. Try again';
+
+  @override
+  String get messagesTypeMessageShort => 'Message';
+
+  @override
+  String get messagesAddMemberDialogTitle => 'Add member';
 
   @override
   String get messagesAddMemberDialogLoadFailedTitle => 'Unable to load member';
@@ -5831,8 +5887,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get messagesTransferOwnershipTitle => 'Transfer ownership';
 
   @override
-  String messagesTransferOwnershipBody(Object displayName, Object wallet) {
-    return 'Transfer ownership to $displayName ($wallet)?';
+  String messagesTransferOwnershipBody(Object displayName) {
+    return 'Transfer ownership to $displayName?';
   }
 
   @override
@@ -13402,9 +13458,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get notificationDirectMessageFallbackSender => 'Someone';
-
-  @override
   String get notificationDirectMessageEmptyBody => 'You have a new message.';
 
   @override
@@ -14249,10 +14302,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get desktopCommunitySearchUsersHint => 'Search users...';
 
   @override
-  String get desktopCommunitySearchUsersToMessageHint =>
-      'Search for users to message';
-
-  @override
   String get desktopCommunityNewMessageTitle => 'New message';
 
   @override
@@ -14261,10 +14310,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get desktopCommunityMessagesEmptyTitle => 'No messages yet';
-
-  @override
-  String get desktopCommunityMessagesEmptySubtitle =>
-      'Start a conversation with an artist';
 
   @override
   String get desktopCommunityMessagesNoMatchesTitle => 'No matches found';

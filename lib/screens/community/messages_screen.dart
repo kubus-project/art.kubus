@@ -16,19 +16,29 @@ import '../../services/stored_wallet_address.dart';
 import '../../models/user.dart';
 import '../../models/conversation.dart';
 import '../../core/conversation_navigator.dart';
+import '../../core/public_entry_navigation.dart';
 import 'conversation_screen.dart';
 import '../../widgets/avatar_widget.dart';
 import '../../widgets/inline_loading.dart';
-import '../../widgets/messaging/message_grouping.dart';
-import '../../widgets/activity_time_format.dart';
-import '../../widgets/empty_state_card.dart';
 import '../../widgets/user_activity_status_line.dart';
 import '../../widgets/app_mode_unavailable_state.dart';
+import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_square_title.dart';
+import '../../widgets/messaging/inbox_search.dart';
+import '../../widgets/messaging/inbox_widgets.dart';
+import '../../widgets/messaging/thread_widgets.dart';
+import '../../widgets/navigation/kubus_family_header.dart';
+import '../../widgets/navigation/kubus_island.dart';
+import '../../widgets/navigation/kubus_page.dart';
+import '../../widgets/navigation/kubus_place.dart';
+import '../../providers/collab_provider.dart';
+import '../../providers/main_tab_provider.dart';
+import '../../providers/notification_provider.dart';
+import '../../utils/kubus_family_tokens.dart';
 import 'package:file_picker/file_picker.dart';
 import '../../services/event_bus.dart';
-import '../../utils/design_tokens.dart';
-import '../../utils/kubus_color_roles.dart';
+import '../../utils/profile_handle.dart';
+import '../../utils/creator_display_format.dart';
 import '../../utils/wallet_utils.dart';
 import '../../widgets/kubus_snackbar.dart';
 import '../../utils/media_url_resolver.dart';
@@ -36,10 +46,43 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../widgets/glass_components.dart';
 import '../../widgets/identity/kubus_identity_avatar.dart';
 
-class MessagesScreen extends StatefulWidget with DesktopPageHead {
+Future<bool> uploadCreatedConversationAvatarWithRetry({
+  required ChatProvider chatProvider,
+  required String conversationId,
+  required List<int> bytes,
+  required String filename,
+  required String contentType,
+}) async {
+  final cacheScope = AccountCacheScope.capture();
+  for (var attempt = 0; attempt < 2; attempt++) {
+    if (!cacheScope.isCurrent) return false;
+    try {
+      final result = await chatProvider.uploadConversationAvatar(
+        conversationId,
+        bytes,
+        filename,
+        contentType,
+      );
+      if (!cacheScope.isCurrent) return false;
+      if (result['success'] == true) return true;
+    } catch (_) {
+      // The upload is retried once against the already-created conversation.
+    }
+  }
+  return false;
+}
+
+class MessagesScreen extends StatefulWidget
+    with DesktopPageHead
+    implements KubusIslandAware {
   const MessagesScreen({super.key, this.initialConversationId});
 
   final String? initialConversationId;
+
+  /// The page draws its own columns, so the shell hosts it across the whole
+  /// width and keeps Back on the rail.
+  @override
+  bool get ownsDesktopBack => true;
 
   @override
   State<MessagesScreen> createState() => _MessagesScreenState();
@@ -48,6 +91,8 @@ class MessagesScreen extends StatefulWidget with DesktopPageHead {
 class _MessagesScreenState extends State<MessagesScreen> {
   late ChatProvider _chatProvider;
   late CacheProvider _cacheProvider;
+  AccountCacheScope _cacheScope = AccountCacheScope.capture();
+  int _cacheEpoch = 0;
   final Map<String, String?> _conversationAvatars = {};
   final Map<String, String?> _conversationNames = {};
   final Map<String, List<String>> _convToWalletList = {};
@@ -55,16 +100,54 @@ class _MessagesScreenState extends State<MessagesScreen> {
   String? _lastOpenedInitialConversationId;
   int _initialConversationIntentVersion = 0;
   String? _selectedDesktopConversationId;
+  bool _isStartingConversation = false;
+  final TextEditingController _search = TextEditingController();
+
+  /// Where the glass panel had its search: from the upright island's width.
+  static const double _searchFrom = KubusIslandMetrics.uprightFrom;
+
+  void _syncAccountCacheScope() {
+    if (_cacheScope.isCurrent) return;
+    _cacheScope = AccountCacheScope.capture();
+    _cacheEpoch++;
+    _conversationAvatars.clear();
+    _conversationNames.clear();
+    _convToWalletList.clear();
+    _pendingMemberLoads.clear();
+    _lastOpenedInitialConversationId = null;
+    _initialConversationIntentVersion++;
+    _selectedDesktopConversationId = null;
+    _threadOpen = false;
+    _knownIds.clear();
+    _unsaidRemovals.clear();
+    _search.clear();
+  }
+
+  void _onSearchChanged() {
+    if (mounted) setState(() {});
+  }
 
   @override
   void initState() {
     super.initState();
+    _search.addListener(_onSearchChanged);
     _chatProvider = Provider.of<ChatProvider>(context, listen: false);
+    final resumed = _resume();
     _retainDesktopConversationSelection(_chatProvider.conversations);
     _cacheProvider = Provider.of<CacheProvider>(context, listen: false);
     _chatProvider.addListener(_onChatProviderChanged);
+    // Until an address's own thread is open the page does not rename it.
+    _openingInitial =
+        !resumed && (widget.initialConversationId ?? '').trim().isNotEmpty;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      unawaited(_openInitialConversation(widget.initialConversationId));
+      // What left while the page was covered is said now.
+      if (resumed && mounted) _sayRemoved(_chatProvider.conversations);
+      unawaited(_openInitialConversation(widget.initialConversationId)
+          .whenComplete(() {
+        if (mounted && _openingInitial) {
+          setState(() => _openingInitial = false);
+        }
+      }));
     });
     // Persisted user cache initialization moved to profile/wallet flows; MessagesScreen reads cache if available.
     // However, to avoid flicker we ensure that the persisted cache is initialized here as soon as we detect a persisted wallet
@@ -73,6 +156,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
       context,
       listen: false,
     );
+    final initialCacheScope = _cacheScope;
     Future(() async {
       try {
         final wallet = await StoredWalletAddress.forProfileStartup(
@@ -88,6 +172,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
           }
         }
       } catch (_) {}
+      if (!mounted || !initialCacheScope.isCurrent) return;
       // After ensuring persisted cache is available, seed our per-screen maps for immediate render
       try {
         _seedInitialConversationMaps();
@@ -214,9 +299,123 @@ class _MessagesScreenState extends State<MessagesScreen> {
     } catch (_) {}
   }
 
+  Object? _addressClaim;
+  String? _address;
+  bool _askedForInbox = false;
+  bool _openingInitial = false;
+  LocalHistoryEntry? _backEntry;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _addressClaim ??= PublicEntryNavigation.instance.claimPageAddress(
+      context,
+      address: () => _address,
+      restore: _restoreAddress,
+    );
+  }
+
+  /// The browser went to [uri]: an address of this page is shown in place.
+  bool _restoreAddress(Uri uri) {
+    if (!mounted ||
+        uri.path != '/messages' ||
+        MediaQuery.sizeOf(context).width < _inPlaceFrom) {
+      return false;
+    }
+    final id = (uri.queryParameters['conversationId'] ?? '').trim();
+    if (id.isEmpty) {
+      setState(() {
+        _threadOpen = false;
+        // Beside the list the bare address is the page as it opens.
+        final rows = _chatProvider.conversations;
+        if (MediaQuery.sizeOf(context).width >= _twoColumnsFrom &&
+            rows.isNotEmpty) {
+          _selectedDesktopConversationId = rows.first.id;
+        }
+      });
+      return true;
+    }
+    if (_findConversation(id) == null) return false;
+    _showThread(id);
+    return true;
+  }
+
+  /// Where a thread can take the list's place, the address says which one is
+  /// open, so the browser has a step back to the list.
+  void _syncAddress() {
+    final String? next;
+    if (_openingInitial || MediaQuery.sizeOf(context).width < _inPlaceFrom) {
+      next = null;
+    } else {
+      final id = _threadOpen ? _selectedDesktopConversationId : null;
+      next = id == null
+          ? '/messages'
+          : Uri(path: '/messages', queryParameters: {'conversationId': id})
+              .toString();
+    }
+    if (next == _address) return;
+    final opened = _address == '/messages' && (next?.contains('?') ?? false);
+    _address = next;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      opened
+          ? PublicEntryNavigation.instance
+              .recordShellRouteNavigation(ShellRouteNavigation.canonicalForward)
+          : PublicEntryNavigation.instance.visibilityChanged();
+    });
+  }
+
+  /// Back from a thread that stands for the list. In the shell the rail and the
+  /// system ask the handler; elsewhere the route's own history holds it. The
+  /// page never refuses to be left.
+  void _syncBack(bool threadInPlace) {
+    _threadInPlace = threadInPlace;
+    final shell = DesktopShellScope.of(context);
+    final identity = shell?.currentScreenIdentity;
+    if (identity != null) {
+      shell!.setBackHandlerFor(identity, () {
+        if (!mounted || !_threadOpen || !_threadInPlace) return false;
+        _closeThread();
+        return true;
+      });
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final wanted = _threadOpen && _threadInPlace;
+      if (wanted && _backEntry == null) {
+        late final LocalHistoryEntry entry;
+        entry = LocalHistoryEntry(
+          impliesAppBarDismissal: false,
+          onRemove: () {
+            // Taken away by the layout, not by Back: the thread stays open.
+            if (!identical(_backEntry, entry)) return;
+            _backEntry = null;
+            if (mounted && _threadOpen) _closeThread();
+          },
+        );
+        _backEntry = entry;
+        ModalRoute.of(context)?.addLocalHistoryEntry(entry);
+      } else if (!wanted && _backEntry != null) {
+        final entry = _backEntry!;
+        _backEntry = null;
+        entry.remove();
+      }
+    });
+  }
+
+  /// The page asks for the list itself when it has a person and no list yet.
+  void _askForInbox(ProfileProvider? profile) {
+    if (_askedForInbox || !(profile?.isSignedIn ?? false)) return;
+    _askedForInbox = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_chatProvider.refreshConversations());
+    });
+  }
+
   @override
   void didUpdateWidget(covariant MessagesScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _syncAccountCacheScope();
     if (oldWidget.initialConversationId != widget.initialConversationId) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         unawaited(_openInitialConversation(widget.initialConversationId));
@@ -225,7 +424,9 @@ class _MessagesScreenState extends State<MessagesScreen> {
   }
 
   Future<void> _openInitialConversation(String? rawId) async {
+    _syncAccountCacheScope();
     final intentVersion = ++_initialConversationIntentVersion;
+    final cacheScope = _cacheScope;
     final conversationId = (rawId ?? '').trim();
     if (conversationId.isEmpty ||
         conversationId.length > 128 ||
@@ -237,12 +438,16 @@ class _MessagesScreenState extends State<MessagesScreen> {
     var conversation = _findConversation(conversationId);
     if (conversation == null) {
       await _chatProvider.refreshConversations();
-      if (!mounted || intentVersion != _initialConversationIntentVersion) {
+      if (!mounted ||
+          !cacheScope.isCurrent ||
+          intentVersion != _initialConversationIntentVersion) {
         return;
       }
       conversation = _findConversation(conversationId);
     }
-    if (!mounted || intentVersion != _initialConversationIntentVersion) {
+    if (!mounted ||
+        !cacheScope.isCurrent ||
+        intentVersion != _initialConversationIntentVersion) {
       return;
     }
     if (conversation == null) {
@@ -258,6 +463,11 @@ class _MessagesScreenState extends State<MessagesScreen> {
       );
       return;
     }
+    // On a wide window the thread opens in this page.
+    if (MediaQuery.sizeOf(context).width >= _inPlaceFrom) {
+      _showThread(conversation.id);
+      return;
+    }
     await ConversationNavigator.openConversationWithPreload(
       context,
       conversation,
@@ -271,13 +481,53 @@ class _MessagesScreenState extends State<MessagesScreen> {
     return null;
   }
 
+  void _showThread(String id) => setState(() {
+        _selectedDesktopConversationId = id;
+        _threadOpen = true;
+      });
+
+  void _closeThread() => setState(() => _threadOpen = false);
+
+  /// A conversation that left the list while no thread of it is up is said
+  /// here, once; an open thread says it itself.
+  void _sayRemoved(List<Conversation> conversations) {
+    final ids = conversations.map((c) => c.id).toSet();
+    final gone = _knownIds.difference(ids);
+    _knownIds
+      ..clear()
+      ..addAll(ids);
+    _unsaidRemovals
+      ..removeAll(ids)
+      ..addAll(gone);
+    if (_unsaidRemovals.isEmpty || ModalRoute.of(context)?.isCurrent == false) {
+      return;
+    }
+    final shown = _threadShown ? _selectedDesktopConversationId : null;
+    for (final id in _unsaidRemovals.toList()) {
+      if (id == shown || !_chatProvider.takeRemovalNotice(id)) continue;
+      _unsaidRemovals.remove(id);
+      ScaffoldMessenger.of(context).showKubusSnackBar(SnackBar(
+          content:
+              Text(AppLocalizations.of(context)!.messagesConversationRemoved)));
+    }
+  }
+
   void _retainDesktopConversationSelection(List<Conversation> conversations) {
-    if (conversations.isEmpty) return;
+    if (conversations.isEmpty) {
+      // A list that was read and is empty has nothing left to show.
+      if (!_chatProvider.isLoadingConversations &&
+          _chatProvider.conversationsFailure == null) {
+        _threadOpen = false;
+        _selectedDesktopConversationId = null;
+      }
+      return;
+    }
     final selectedId = _selectedDesktopConversationId;
     if (selectedId != null &&
         conversations.any((conversation) => conversation.id == selectedId)) {
       return;
     }
+    _threadOpen = false;
     final requestedId = (widget.initialConversationId ?? '').trim();
     _selectedDesktopConversationId = conversations.any(
       (conversation) => conversation.id == requestedId,
@@ -288,7 +538,9 @@ class _MessagesScreenState extends State<MessagesScreen> {
 
   void _onChatProviderChanged() {
     try {
+      _syncAccountCacheScope();
       final allConvs = _chatProvider.conversations;
+      _sayRemoved(allConvs);
       _retainDesktopConversationSelection(allConvs);
       // Seed avatars and display names synchronously from provider preloads and persisted cache
       try {
@@ -442,113 +694,49 @@ class _MessagesScreenState extends State<MessagesScreen> {
   }
 
   Future<void> _startConversation() async {
-    // Starting a conversation is an account action on every entry point; the
-    // gate runs before the composer dialog so a guest never fills one in.
-    // A guest who starts a chat signs in and comes back to Messages, through the
-    // same compose-access mechanism as New post; it is the participant scope the
-    // profile message button uses.
-    final allowed = await ensureCommunityComposeAccess(
-      context,
-      intent: CommunityComposeIntent.startChat,
-      actionLabel: AppLocalizations.of(
-        context,
-      )!
-          .messagesEmptyStartChatAction
-          .toLowerCase(),
-      sourceScreen: 'messages_screen',
-    );
-    if (!allowed || !mounted) return;
-    final result = await showKubusDialog<Map<String, dynamic>>(
-      context: context,
-      builder: (ctx) => _CreateConversationDialog(),
-    );
-    if (!mounted) return;
-    if (result != null && result['members'] != null) {
-      await _chatProvider.createConversation(
-        result['title'] as String? ?? '',
-        result['isGroup'] as bool? ?? false,
-        result['members'] as List<String>,
-      );
+    if (_isStartingConversation) return;
+    final chat = context.read<ChatProvider>();
+    // The connection may be back since the list was last read.
+    if (chat.conversationsFailure == ChatInboxFailure.offline) {
+      await chat.refreshConversations();
+      if (!mounted) return;
     }
-  }
-
-  Widget _buildMessagesHeading(AppLocalizations l10n) {
-    final roles = KubusColorRoles.of(context);
-    final unreadCount = _chatProvider.unreadCounts.values.fold<int>(
-      0,
-      (total, count) => total + count,
-    );
-    return SizedBox(
-      height: 290,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Positioned(
-            left: 21,
-            top: KubusSpacing.sm,
-            child: KubusSquareTitle(
-              title: l10n.messagesTitle,
-              stopColor: Theme.of(context).brightness == Brightness.dark
-                  ? KubusProductPalette.appMemberDark
-                  : KubusProductPalette.appMemberLight,
-              fontSize: 76.9,
-              maxWidth: 318,
-            ),
-          ),
-          if (DesktopPagePresentation.maybeOf(context) == null)
-            Positioned(
-              left: 0,
-              top: 0,
-              child: IconButton(
-                icon: const Icon(Icons.arrow_back),
-                onPressed: () => Navigator.of(context).maybePop(),
-                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-              ),
-            ),
-          Positioned(
-            right: 0,
-            top: 0,
-            child: Tooltip(
-              message: l10n.desktopCommunityNewMessageTitle,
-              child: TextButton.icon(
-                onPressed: _startConversation,
-                icon: const Icon(Icons.add_comment_outlined, size: 20),
-                label: Text(l10n.messagesEmptyStartChatAction),
-                style: TextButton.styleFrom(
-                  foregroundColor: Theme.of(context).colorScheme.onSurface,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                ),
-              ),
-            ),
-          ),
-          if (unreadCount > 0)
-            Positioned(
-              right: KubusSpacing.md,
-              top: 174,
-              child: Text(
-                '$unreadCount ${l10n.messagesUnreadSemantic}',
-                style: KubusTextStyles.sectionSubtitle.copyWith(
-                  color: roles.foregroundMuted,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-          Positioned(
-            left: 21,
-            right: 21,
-            bottom: 0,
-            child: Text(
-              l10n.messagesListHeaderDescription,
-              style: KubusTextStyles.detailBody.copyWith(
-                color: roles.foregroundMuted,
-              ),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ],
-      ),
-    );
+    if (chat.conversationsFailure == ChatInboxFailure.offline) {
+      final l10n = AppLocalizations.of(context)!;
+      ScaffoldMessenger.of(context).showKubusSnackBar(
+        SnackBar(content: Text(l10n.stateOfflineDescription)),
+      );
+      return;
+    }
+    setState(() => _isStartingConversation = true);
+    try {
+      // Starting a conversation is an account action on every entry point; the
+      // gate runs before the composer dialog so a guest never fills one in.
+      // A guest who starts a chat signs in and comes back to Messages, through
+      // the same compose-access mechanism as New post.
+      final allowed = await ensureCommunityComposeAccess(
+        context,
+        intent: CommunityComposeIntent.startChat,
+        actionLabel: AppLocalizations.of(context)!
+            .messagesEmptyStartChatAction
+            .toLowerCase(),
+        sourceScreen: 'messages_screen',
+      );
+      if (!allowed || !mounted) return;
+      final cacheScope = AccountCacheScope.capture();
+      final result = await showKubusDialog<Conversation>(
+        context: context,
+        builder: (ctx) => _CreateConversationDialog(),
+      );
+      if (!mounted || !cacheScope.isCurrent || result == null) return;
+      if (MediaQuery.sizeOf(context).width >= _inPlaceFrom) {
+        _showThread(result.id);
+        return;
+      }
+      await ConversationNavigator.openConversationWithPreload(context, result);
+    } finally {
+      if (mounted) setState(() => _isStartingConversation = false);
+    }
   }
 
   String? _normalizeAvatarUrl(String? raw) {
@@ -591,7 +779,8 @@ class _MessagesScreenState extends State<MessagesScreen> {
   Future<void> _loadConversationAvatars({
     List<Conversation>? targetConvs,
   }) async {
-    final cacheScope = AccountCacheScope.capture();
+    _syncAccountCacheScope();
+    final cacheScope = _cacheScope;
     try {
       final convs = targetConvs ?? _chatProvider.conversations;
       if (convs.isEmpty) return;
@@ -637,7 +826,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
         if (!cacheScope.isCurrent) return;
       }
       if (wallets.isEmpty) return;
-      final users = await UserService.getUsersByWallets(wallets.toList());
+      final users = await _chatProvider.readProfiles(wallets.toList());
       if (!mounted || !cacheScope.isCurrent) return;
       try {
         EventBus().emitProfilesUpdated(users);
@@ -688,11 +877,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
     // Build a composite avatar widget from up to 4 member avatars.
     final count = wallets.length;
     if (count == 0) {
-      return KubusMonogramAvatar(
-        radius: size / 2,
-        cornerRadiusFactor: 0,
-        child: const Icon(Icons.group),
-      );
+      return const SizedBox.shrink();
     }
     // Positioning for 1..4 avatars
     if (count == 1) {
@@ -706,6 +891,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
           radius: size / 2,
           cornerRadiusFactor: 0,
           allowFabricatedFallback: false,
+          enableProfileNavigation: false,
         ),
       );
     }
@@ -725,6 +911,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
                 radius: size * 0.35,
                 cornerRadiusFactor: 0,
                 allowFabricatedFallback: false,
+                enableProfileNavigation: false,
               ),
             ),
             Positioned(
@@ -736,6 +923,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
                 radius: size * 0.35,
                 cornerRadiusFactor: 0,
                 allowFabricatedFallback: false,
+                enableProfileNavigation: false,
               ),
             ),
           ],
@@ -758,6 +946,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
                 radius: size * 0.28,
                 cornerRadiusFactor: 0,
                 allowFabricatedFallback: false,
+                enableProfileNavigation: false,
               ),
             ),
             Positioned(
@@ -769,6 +958,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
                 radius: size * 0.28,
                 cornerRadiusFactor: 0,
                 allowFabricatedFallback: false,
+                enableProfileNavigation: false,
               ),
             ),
             Positioned(
@@ -780,6 +970,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
                 radius: size * 0.28,
                 cornerRadiusFactor: 0,
                 allowFabricatedFallback: false,
+                enableProfileNavigation: false,
               ),
             ),
           ],
@@ -801,6 +992,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
               radius: size * 0.28,
               cornerRadiusFactor: 0,
               allowFabricatedFallback: false,
+              enableProfileNavigation: false,
             ),
           ),
           Positioned(
@@ -812,6 +1004,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
               radius: size * 0.28,
               cornerRadiusFactor: 0,
               allowFabricatedFallback: false,
+              enableProfileNavigation: false,
             ),
           ),
           Positioned(
@@ -823,6 +1016,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
               radius: size * 0.28,
               cornerRadiusFactor: 0,
               allowFabricatedFallback: false,
+              enableProfileNavigation: false,
             ),
           ),
           Positioned(
@@ -834,6 +1028,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
               radius: size * 0.28,
               cornerRadiusFactor: 0,
               allowFabricatedFallback: false,
+              enableProfileNavigation: false,
             ),
           ),
         ],
@@ -843,588 +1038,716 @@ class _MessagesScreenState extends State<MessagesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    _syncAccountCacheScope();
     final l10n = AppLocalizations.of(context)!;
     final appModeProvider = context.watch<AppModeProvider?>();
     final isIpfsFallbackMode = appModeProvider?.isIpfsFallbackMode ?? false;
-    final roles = KubusColorRoles.of(context);
-    return ColoredBox(
-      color: roles.surface,
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        body: isIpfsFallbackMode
-            ? AppModeUnavailableState(
-                featureLabel: l10n.messagesTitle,
-                title: l10n.messagesTitle,
-                icon: Icons.chat_bubble_outline,
-              )
-            : Consumer<ChatProvider>(
-                builder: (context, cp, _) {
-                  final convs = cp.conversations;
-                  final isDesktop = MediaQuery.sizeOf(context).width >= 1200;
-                  final selectedConversation = convs.isEmpty
-                      ? null
-                      : convs.firstWhere(
-                          (conversation) =>
-                              conversation.id == _selectedDesktopConversationId,
-                          orElse: () => convs.first,
-                        );
-                  final conversationList = SizedBox(
-                    width: isDesktop ? 430 : null,
-                    child: ListView.builder(
-                      padding: const EdgeInsets.only(bottom: KubusSpacing.lg),
-                      itemCount: convs.isEmpty ? 2 : convs.length + 1,
-                      itemBuilder: (context, idx) {
-                        if (idx == 0) {
-                          return SafeArea(
-                            bottom: false,
-                            child: _buildMessagesHeading(l10n),
-                          );
-                        }
-                        if (convs.isEmpty) {
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16.0,
-                              vertical: 24.0,
-                            ),
-                            child: EmptyStateCard(
-                              icon: Icons.chat_bubble_outline,
-                              title: l10n.messagesEmptyNoConversationsTitle,
-                              description:
-                                  l10n.messagesEmptyNoConversationsDescription,
-                              showAction: true,
-                              actionLabel: l10n.messagesEmptyStartChatAction,
-                              onAction: _startConversation,
-                            ),
-                          );
-                        }
-                        final c = convs[idx - 1];
-                        String? avatar =
-                            c.displayAvatar ?? _conversationAvatars[c.id];
-                        final memberWallets =
-                            _convToWalletList[c.id] ?? <String>[];
-                        if (memberWallets.isNotEmpty) {
-                          for (final wallet in memberWallets) {
-                            _hydrateConversationFromCache(c.id, wallet);
-                          }
-                        }
-                        final otherWallet =
-                            (!c.isGroup && memberWallets.isNotEmpty)
-                                ? memberWallets.first
-                                : '';
-                        String widgetWallet =
-                            otherWallet.isNotEmpty ? otherWallet : c.id;
-                        // Prefer provider preloaded avatars when available (avoid local per-screen duplication)
-                        if ((avatar == null || avatar.isEmpty)) {
-                          try {
-                            final pre = Provider.of<ChatProvider>(
-                              context,
-                              listen: false,
-                            ).getPreloadedProfileMapsForConversation(c.id);
-                            final avatars =
-                                (pre['avatars'] as Map<String, String?>?) ?? {};
-                            if (avatars.isNotEmpty) {
-                              final firstKey = avatars.keys.isNotEmpty
-                                  ? avatars.keys.first
-                                  : '';
-                              if (firstKey.isNotEmpty) {
-                                avatar = avatars[firstKey];
-                              }
-                            }
-                          } catch (_) {}
-                        }
-                        avatar = _normalizeAvatarUrl(avatar);
-                        if (_isFabricatedAvatar(avatar, widgetWallet)) {
-                          avatar = null;
-                        }
-                        Widget leading;
-                        if (avatar != null && avatar.isNotEmpty) {
-                          final isLoading =
-                              false; // explicit avatar provided -> not loading
-                          // If this is a direct conversation, prefer to associate the avatar
-                          // with the other participant's wallet so AvatarWidget can fetch
-                          // the authoritative profile. Fall back to conversation id when
-                          // unknown (group avatars or server-provided URLs).
-                          leading = KubusIdentityAvatar(
-                            avatarUrl: avatar,
-                            wallet: widgetWallet,
-                            radius: 27.5,
-                            cornerRadiusFactor: 0,
-                            isLoading: isLoading,
-                            allowFabricatedFallback: false,
-                          );
-                        } else if (c.isGroup) {
-                          if (memberWallets.isNotEmpty) {
-                            leading = _buildGroupAvatar(memberWallets, 55);
-                          } else {
-                            leading = const KubusMonogramAvatar(
-                              radius: 27.5,
-                              cornerRadiusFactor: 0,
-                              child: Icon(Icons.group),
-                            );
-                          }
-                        } else {
-                          // Fallback for one-to-one: use other participant's wallet if available
-                          if (otherWallet.isNotEmpty) {
-                            // Prefer cached user profile avatar if available (ChatProvider cache first, then persisted cache)
-                            final cached = cp.getCachedUser(otherWallet);
-                            String? fallbackAvatar;
-                            if (cached != null &&
-                                (cached.profileImageUrl ?? '').isNotEmpty) {
-                              fallbackAvatar = cached.profileImageUrl!;
-                            } else {
-                              try {
-                                final pre =
-                                    cp.getPreloadedProfileMapsForConversation(
-                                  c.id,
-                                );
-                                final avatars =
-                                    (pre['avatars'] as Map<String, String?>?) ??
-                                        {};
-                                if (avatars.containsKey(otherWallet)) {
-                                  fallbackAvatar = avatars[otherWallet];
-                                }
-                              } catch (_) {}
-                              // As a last-resort, check persisted UserService cache synchronously
-                              if (fallbackAvatar == null ||
-                                  fallbackAvatar.isEmpty) {
-                                final persisted = UserService.getCachedUser(
-                                  otherWallet,
-                                );
-                                if (persisted != null &&
-                                    (persisted.profileImageUrl ?? '')
-                                        .isNotEmpty) {
-                                  fallbackAvatar = persisted.profileImageUrl;
-                                }
-                              }
-                            }
-                            // Prefer any explicit avatar; do not fabricate a placeholder
-                            // here; AvatarWidget will render a safe fallback.
-                            final effectiveFallbackAvatar =
-                                _normalizeAvatarUrl(fallbackAvatar);
-                            final sanitizedFallback = _isFabricatedAvatar(
-                              effectiveFallbackAvatar,
-                              otherWallet,
-                            )
-                                ? null
-                                : effectiveFallbackAvatar;
-                            final isLoading = (otherWallet.isNotEmpty &&
-                                cp.getCachedUser(otherWallet) == null &&
-                                UserService.getCachedUser(otherWallet) ==
-                                    null &&
-                                (_conversationAvatars[c.id] == null ||
-                                    _conversationAvatars[c.id]!.isEmpty));
-                            leading = KubusIdentityAvatar(
-                              avatarUrl: sanitizedFallback,
-                              wallet: otherWallet,
-                              radius: 27.5,
-                              cornerRadiusFactor: 0,
-                              isLoading: isLoading,
-                              allowFabricatedFallback: false,
-                            );
-                          } else {
-                            // No wallet available: render initials locally to avoid network call
-                            final name = c.title ??
-                                (c.isGroup
-                                    ? l10n.messagesFallbackGroupTitle
-                                    : c.title ??
-                                        l10n.messagesFallbackConversationTitle);
-                            final parts = name.trim().split(RegExp(r'\s+'));
-                            final initials = parts
-                                .where((p) => p.isNotEmpty)
-                                .map((p) => p[0])
-                                .take(2)
-                                .join()
-                                .toUpperCase();
-                            final isLoading = (_conversationNames[c.id] ==
-                                        null ||
-                                    _conversationNames[c.id]!.isEmpty) &&
-                                (_convToWalletList[c.id]?.isNotEmpty ?? false);
-                            leading = Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                KubusMonogramAvatar(
-                                  radius: 27.5,
-                                  cornerRadiusFactor: 0,
-                                  child: Text(
-                                    initials.isNotEmpty
-                                        ? initials
-                                        : l10n
-                                            .messagesFallbackConversationInitial,
-                                  ),
-                                ),
-                                if (isLoading)
-                                  SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: InlineLoading(
-                                      expand: true,
-                                      shape: BoxShape.circle,
-                                      tileSize: 4.0,
-                                      duration: Duration(milliseconds: 700),
-                                    ),
-                                  ),
-                              ],
-                            );
-                          }
-                          // If we still don't have avatar/name, try to proactively load members for this conversation
-                        }
-                        if ((avatar == null || avatar.isEmpty) &&
-                            !_pendingMemberLoads.contains(c.id)) {
-                          _ensureConversationMembersLoaded(c.id);
-                        }
-                        // Determine title preferring conversation title, then cached user name for direct chats, then precomputed conversation name
-                        String titleText = c.title ?? '';
-                        if (titleText.isEmpty) {
-                          if (!c.isGroup) {
-                            final fallbackWallet =
-                                (_convToWalletList[c.id] != null &&
-                                        _convToWalletList[c.id]!.isNotEmpty)
-                                    ? _convToWalletList[c.id]!.first
-                                    : '';
-                            final cached = (fallbackWallet.isNotEmpty)
-                                ? cp.getCachedUser(fallbackWallet)
-                                : null;
-                            if (cached != null && cached.name.isNotEmpty) {
-                              titleText = cached.name;
-                            } else {
-                              final persisted = UserService.getCachedUser(
-                                fallbackWallet,
-                              );
-                              if (persisted != null &&
-                                  persisted.name.isNotEmpty) {
-                                titleText = persisted.name;
-                              }
-                            }
-                          }
-                          if (titleText.isEmpty) {
-                            titleText = c.isGroup
-                                ? l10n.messagesFallbackGroupTitle
-                                : (_conversationNames[c.id] ??
-                                    l10n.messagesFallbackConversationTitle);
-                          }
-                        }
-                        Widget titleWidget;
-                        if ((titleText.isEmpty ||
-                                titleText ==
-                                    l10n.messagesFallbackConversationTitle) &&
-                            _convToWalletList[c.id]?.isNotEmpty == true) {
-                          final first = memberWallets.isNotEmpty
-                              ? memberWallets.first
-                              : '';
-                          final cached = cp.getCachedUser(first);
-                          if (cached == null &&
-                              (_conversationNames[c.id] == null ||
-                                  _conversationNames[c.id]!.isEmpty)) {
-                            titleWidget = SizedBox(
-                              height: 16,
-                              width: 120,
-                              child: InlineLoading(
-                                expand: true,
-                                borderRadius: BorderRadius.circular(6),
-                                tileSize: 6.0,
-                              ),
-                            );
-                          } else {
-                            titleWidget = Text(
-                              titleText.isNotEmpty
-                                  ? titleText
-                                  : l10n.messagesFallbackConversationTitle,
-                            );
-                          }
-                        } else {
-                          titleWidget = Text(titleText);
-                        }
-                        final unreadCount = (cp.unreadCounts[c.id] ?? 0);
-                        final scheme = Theme.of(context).colorScheme;
-                        final titleTextStyle =
-                            KubusTextStyles.profileName.copyWith(
-                          color: scheme.onSurface,
-                          fontWeight: unreadCount > 0
-                              ? FontWeight.w800
-                              : FontWeight.w600,
-                        );
-                        final subtitleStyle =
-                            KubusTextStyles.sectionSubtitle.copyWith(
-                          color: scheme.onSurface.withValues(alpha: 0.72),
-                        );
-                        return Padding(
-                          padding: EdgeInsets.zero,
-                          child: _ConversationRowSurface(
-                            unreadCount: unreadCount,
-                            unreadLabel: l10n.messagesUnreadSemantic,
-                            isSelected:
-                                isDesktop && selectedConversation?.id == c.id,
-                            onTap: () async {
-                              // Ensure member avatars/names are preloaded into ChatProvider cache; give a short timeout so navigation flows fast
-                              List<String> wallets = [];
-                              try {
-                                await _ensureConversationMembersLoaded(
-                                  c.id,
-                                ).timeout(const Duration(milliseconds: 700));
-                                wallets = _convToWalletList[c.id] ?? [];
-                              } catch (_) {
-                                wallets = _convToWalletList[c.id] ?? [];
-                              }
-                              // Capture context-friendly variables before any more async awaits
-                              // keep reference of provider 'cp' in closure if needed (no-op)
-                              // Build preloaded maps for avatars and display names from cached users and our screen-level caches
-                              final Map<String, String?> preAvatars = {};
-                              final Map<String, String?> preNames = {};
-                              for (final w in wallets) {
-                                final cached = cp.getCachedUser(w);
-                                if (cached != null) {
-                                  if (cached.profileImageUrl != null &&
-                                      cached.profileImageUrl!.isNotEmpty) {
-                                    preAvatars[w] = cached.profileImageUrl;
-                                  }
-                                  if (cached.name.isNotEmpty) {
-                                    preNames[w] = cached.name;
-                                  }
-                                }
-                                // also allow our screen-level maps as fallback
-                                if (!preAvatars.containsKey(w) &&
-                                    (_conversationAvatars[c.id] ?? '')
-                                        .isNotEmpty) {
-                                  preAvatars[w] = _conversationAvatars[c.id];
-                                }
-                                if (!preNames.containsKey(w) &&
-                                    (_conversationNames[c.id] ?? '')
-                                        .isNotEmpty) {
-                                  preNames[w] = _conversationNames[c.id];
-                                }
-                                if (!preAvatars.containsKey(w)) {
-                                  final cachedAvatar =
-                                      _cacheProvider.getAvatar(w);
-                                  if ((cachedAvatar ?? '').isNotEmpty) {
-                                    preAvatars[w] = cachedAvatar;
-                                  }
-                                }
-                                if (!preNames.containsKey(w)) {
-                                  final cachedName =
-                                      _cacheProvider.getDisplayName(w);
-                                  if ((cachedName ?? '').isNotEmpty) {
-                                    preNames[w] = cachedName;
-                                  }
-                                }
-                              }
-                              // Defensive preloads: ensure we don't pass an empty members list (which blocks
-                              // ConversationScreen from falling back to provider-level preloads). If wallets
-                              // is empty, try provider preloads or cached conv-to-wallet list. Also ensure
-                              // avatar/name entries exist for the primary member when possible.
-                              if (!mounted) return;
-                              List<String>? finalMembers =
-                                  wallets.isNotEmpty ? wallets : null;
-                              if (finalMembers == null) {
-                                try {
-                                  final p =
-                                      cp.getPreloadedProfileMapsForConversation(
-                                    c.id,
-                                  );
-                                  final inferred =
-                                      (p['members'] as List<dynamic>?)
-                                              ?.cast<String>() ??
-                                          <String>[];
-                                  if (inferred.isNotEmpty) {
-                                    finalMembers = inferred;
-                                  }
-                                } catch (_) {}
-                              }
-                              // As last-resort, try screen-level conv->wallet mapping
-                              if ((finalMembers == null ||
-                                      finalMembers.isEmpty) &&
-                                  (_convToWalletList[c.id]?.isNotEmpty ??
-                                      false)) {
-                                finalMembers = List<String>.from(
-                                  _convToWalletList[c.id]!,
-                                );
-                              }
-
-                              // Ensure avatars/names include an entry for the primary member when available
-                              if (finalMembers != null &&
-                                  finalMembers.isNotEmpty) {
-                                final primary = finalMembers.first;
-                                if (!preAvatars.containsKey(primary) ||
-                                    (preAvatars[primary] == null ||
-                                        preAvatars[primary]!.isEmpty)) {
-                                  // prefer ChatProvider cache, then our screen-level avatar cache
-                                  final cached = cp.getCachedUser(primary);
-                                  if (cached != null &&
-                                      (cached.profileImageUrl ?? '')
-                                          .isNotEmpty) {
-                                    preAvatars[primary] =
-                                        cached.profileImageUrl;
-                                  } else if ((_conversationAvatars[c.id] ?? '')
-                                      .isNotEmpty) {
-                                    preAvatars[primary] ??=
-                                        _conversationAvatars[c.id];
-                                  }
-                                }
-                                if (!preNames.containsKey(primary) ||
-                                    (preNames[primary] == null ||
-                                        preNames[primary]!.isEmpty)) {
-                                  final cached = cp.getCachedUser(primary);
-                                  if (cached != null &&
-                                      cached.name.isNotEmpty) {
-                                    preNames[primary] = cached.name;
-                                  } else if ((_conversationNames[c.id] ?? '')
-                                      .isNotEmpty) {
-                                    preNames[primary] ??=
-                                        _conversationNames[c.id];
-                                  }
-                                }
-                              }
-
-                              if (!context.mounted) return;
-                              if (isDesktop) {
-                                setState(() {
-                                  _selectedDesktopConversationId = c.id;
-                                });
-                                return;
-                              }
-                              ConversationNavigator.openConversationWithPreload(
-                                context,
-                                c,
-                                preloadedMembers: finalMembers,
-                                preloadedAvatars:
-                                    preAvatars.isNotEmpty ? preAvatars : null,
-                                preloadedDisplayNames:
-                                    preNames.isNotEmpty ? preNames : null,
-                              );
-                            },
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.center,
-                              children: [
-                                leading,
-                                const SizedBox(width: KubusSpacing.md),
-                                Expanded(
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      DefaultTextStyle(
-                                        style: titleTextStyle,
-                                        child: titleWidget,
-                                      ),
-                                      const SizedBox(height: KubusSpacing.xs),
-                                      if (!c.isGroup && otherWallet.isNotEmpty)
-                                        Padding(
-                                          padding: const EdgeInsets.only(
-                                            bottom: KubusSpacing.xxs,
-                                          ),
-                                          child: UserActivityStatusLine(
-                                            walletAddress: otherWallet,
-                                            textAlign: TextAlign.start,
-                                            textStyle: KubusTextStyles
-                                                .navMetaLabel
-                                                .copyWith(
-                                              color: scheme.onSurface
-                                                  .withValues(alpha: 0.6),
-                                            ),
-                                          ),
-                                        ),
-                                      if ((c.lastMessage ?? '').isNotEmpty)
-                                        Text(
-                                          c.lastMessage ?? '',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: subtitleStyle,
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                                if (c.lastMessageAt != null) ...[
-                                  const SizedBox(width: KubusSpacing.sm),
-                                  Text(
-                                    formatActivityTime(
-                                      context,
-                                      c.lastMessageAt!,
-                                    ),
-                                    maxLines: 1,
-                                    style:
-                                        KubusTextStyles.navMetaLabel.copyWith(
-                                      color: scheme.onSurface.withValues(
-                                        alpha: 0.6,
-                                      ),
-                                      fontWeight: unreadCount > 0
-                                          ? FontWeight.w700
-                                          : FontWeight.w500,
-                                    ),
-                                  ),
-                                ],
-                                if (unreadCount > 0) ...[
-                                  const SizedBox(width: KubusSpacing.sm),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: KubusSpacing.sm,
-                                      vertical:
-                                          KubusSpacing.xs + KubusSpacing.xxs,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: KubusColorRoles.of(
-                                        context,
-                                      ).active,
-                                      borderRadius: BorderRadius.circular(
-                                        KubusRadius.pill,
-                                      ),
-                                    ),
-                                    constraints: const BoxConstraints(
-                                      minWidth: 24,
-                                    ),
-                                    child: Text(
-                                      unreadCount > 99 ? '99+' : '$unreadCount',
-                                      textAlign: TextAlign.center,
-                                      style:
-                                          KubusTextStyles.badgeCount.copyWith(
-                                        color: KubusColorRoles.of(
-                                          context,
-                                        ).onActive,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  );
-                  if (isDesktop && selectedConversation != null) {
-                    return Row(
-                      children: [
-                        conversationList,
-                        Expanded(
-                          child: ConversationScreen(
-                            key: ValueKey<String>(
-                              'desktop-thread-${selectedConversation.id}',
-                            ),
-                            conversation: selectedConversation,
-                            presentation: ConversationPresentation.embedded,
-                          ),
-                        ),
-                      ],
-                    );
-                  }
-                  return Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        maxWidth: kMessagingColumnMaxWidth,
-                      ),
-                      child: conversationList,
-                    ),
-                  );
-                },
-              ),
+    final colors = KubusFamilyColors.of(context);
+    if (isIpfsFallbackMode) {
+      return Scaffold(
+        backgroundColor: colors.ground,
+        body: AppModeUnavailableState(
+          featureLabel: l10n.messagesTitle,
+          title: l10n.messagesTitle,
+          icon: Icons.chat_bubble_outline,
+        ),
+      );
+    }
+    // Without a session there is nothing to know about anyone's messages.
+    final profile = context.watch<ProfileProvider?>();
+    final sessionPending = profile != null &&
+        !profile.isSignedIn &&
+        (profile.isAccountProfileHydrationPending || profile.isLoading);
+    final guest = profile != null && !profile.isSignedIn && !sessionPending;
+    _sessionPending = sessionPending;
+    _askForInbox(profile);
+    return Consumer<ChatProvider>(
+      builder: (context, cp, _) => LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth >= _twoColumnsFrom) {
+            _threadShown = cp.conversations.isNotEmpty;
+            _syncAddress();
+            _syncBack(false);
+            return _buildTwoColumns(
+              context,
+              cp,
+              constraints.maxWidth,
+              guest: guest,
+            );
+          }
+          final open = _threadOpen
+              ? _findConversation(_selectedDesktopConversationId ?? '')
+              : null;
+          _threadShown = open != null;
+          _syncAddress();
+          _syncBack(open != null);
+          if (open == null) {
+            return _buildOneColumn(context, cp, guest: guest);
+          }
+          return _threadFor(open, beside: false);
+        },
       ),
+    );
+  }
+
+  /// A session whose profile has not arrived yet: loading, not signed out.
+  bool _sessionPending = false;
+
+  /// List and thread stand side by side from here.
+  static const double _twoColumnsFrom = 1200;
+
+  /// From here a thread takes the list's place in this page instead of opening
+  /// over it, so it stays through a resize.
+  static const double _inPlaceFrom = 900;
+
+  /// The person opened this thread; in one column it stands for the list.
+  bool _threadOpen = false;
+  bool _threadShown = false;
+  bool _threadInPlace = false;
+
+  /// Keeps the list's place while a thread stands for it, and across widths.
+  PageStorageBucket _listPlace = PageStorageBucket();
+
+  Widget _keepingPlace(Widget list) => PageStorage(
+        bucket: _listPlace,
+        child: KeyedSubtree(
+          key: const PageStorageKey<String>('inbox_list'),
+          child: list,
+        ),
+      );
+
+  /// The desktop shell builds only its top page, so one that is covered is
+  /// built anew on the way back. What was open is held by the shell's entry.
+  static final Expando<_Covered> _covered = Expando<_Covered>();
+  Object? _shellEntry;
+
+  /// True when this page takes up what it had before it was covered.
+  bool _resume() {
+    _shellEntry = context
+        .getInheritedWidgetOfExactType<DesktopShellScope>()
+        ?.currentScreenIdentity;
+    final entry = _shellEntry;
+    final held = entry == null ? null : _covered[entry];
+    if (held == null ||
+        !identical(held.page, widget) ||
+        !held.scope.isCurrent) {
+      return false;
+    }
+    _selectedDesktopConversationId = held.selected;
+    _threadOpen = held.open;
+    _listPlace = held.listPlace;
+    _knownIds.addAll(held.knownIds);
+    _unsaidRemovals.addAll(held.unsaidRemovals);
+    _lastOpenedInitialConversationId = held.openedInitial;
+    return true;
+  }
+
+  void _hold() {
+    final entry = _shellEntry;
+    if (entry == null || _openingInitial) return;
+    _covered[entry] = _Covered(
+      page: widget,
+      scope: _cacheScope,
+      selected: _selectedDesktopConversationId,
+      open: _threadOpen,
+      listPlace: _listPlace,
+      knownIds: _knownIds,
+      unsaidRemovals: _unsaidRemovals,
+      openedInitial: _lastOpenedInitialConversationId,
+    );
+  }
+
+  final Set<String> _knownIds = <String>{};
+
+  /// Gone from the list and not yet said: the reason can arrive later.
+  final Set<String> _unsaidRemovals = <String>{};
+
+  // One state for the thread, wherever the layout puts it. Another account
+  // never inherits it.
+  GlobalKey _threadHolder = GlobalKey();
+  String _threadHolderFor = '';
+
+  Widget _threadFor(Conversation conversation, {required bool beside}) {
+    final holderFor = '$_cacheEpoch ${conversation.id}';
+    if (holderFor != _threadHolderFor) {
+      _threadHolderFor = holderFor;
+      _threadHolder = GlobalKey();
+    }
+    return KeyedSubtree(
+      key: _threadHolder,
+      child: ConversationScreen(
+        key: ValueKey<String>('desktop-thread-${conversation.id}'),
+        conversation: conversation,
+        presentation: beside
+            ? ConversationPresentation.embedded
+            : ConversationPresentation.fullscreen,
+        onClose: beside ? null : _closeThread,
+        onOpenConversation: (created) => _showThread(created.id),
+      ),
+    );
+  }
+
+  VoidCallback get _back {
+    final shellBack = DesktopPagePresentation.maybeOf(context)?.onBack;
+    return shellBack ?? () => unawaited(Navigator.of(context).maybePop());
+  }
+
+  /// The count and the "+" under the title. A guest has neither, and while the
+  /// empty state offers "New message" nothing says it a second time.
+  Widget? _headActions(ChatProvider cp, {required bool guest}) {
+    if (_sessionPending) return null;
+    final offeredBelow = cp.conversations.isEmpty &&
+        !cp.isLoadingConversations &&
+        cp.conversationsFailure == null;
+    if (guest || offeredBelow) return null;
+    return InboxHeadActions(
+      unread: cp.unreadCounts.values.fold<int>(0, (sum, n) => sum + n),
+      onNewMessage: _isStartingConversation ? null : _startConversation,
+    );
+  }
+
+  /// What the list shows, without the title: the notice, the rows, or one of
+  /// the states that stand in for them.
+  List<Widget> _listSlivers(
+    ChatProvider cp, {
+    required bool wide,
+    required bool guest,
+    Conversation? selected,
+  }) {
+    final rows = cp.conversations;
+    final failure = cp.conversationsFailure;
+    final searchable =
+        rows.isNotEmpty && MediaQuery.sizeOf(context).width >= _searchFrom;
+    final query = searchable ? _search.text.trim() : '';
+    final hits = query.isEmpty ? null : searchConversations(rows, cp, query);
+    final shown =
+        hits == null ? rows : [for (final hit in hits) hit.conversation];
+    return [
+      if (searchable)
+        SliverToBoxAdapter(child: InboxSearchField(controller: _search)),
+      if (hits != null)
+        SliverToBoxAdapter(child: _searchSummary(query, hits.length)),
+      if (failure != null && rows.isNotEmpty)
+        SliverToBoxAdapter(child: _notice(cp, overRows: true)),
+      if (rows.isNotEmpty)
+        SliverList.builder(
+          itemCount: shown.length,
+          itemBuilder: (context, index) => _buildRow(
+            context,
+            cp,
+            shown[index],
+            wide: wide,
+            selected: selected?.id == shown[index].id,
+            showRule: index > 0,
+            matched: hits?[index].preview,
+          ),
+        )
+      // A wide page says it in the main column instead.
+      else if (!wide)
+        SliverToBoxAdapter(child: _emptyState(cp, guest: guest)),
+    ];
+  }
+
+  /// How many were found, or that none was.
+  Widget _searchSummary(String query, int count) {
+    final l10n = AppLocalizations.of(context)!;
+    final type = KubusFamilyType.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: KubusSpace.s13),
+      child: count > 0
+          ? Text(
+              l10n.desktopCommunityMessagesSearchResultsLabel(count, query),
+              style: type.small,
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l10n.desktopCommunityMessagesNoMatchesTitle,
+                  style: type.subheading,
+                ),
+                const SizedBox(height: KubusSpace.s8),
+                Text(
+                  l10n.desktopCommunityMessagesNoResultsBody(query),
+                  style: type.body,
+                ),
+              ],
+            ),
+    );
+  }
+
+  Widget _notice(ChatProvider cp, {required bool overRows}) => InboxNotice(
+        offline: cp.conversationsFailure == ChatInboxFailure.offline,
+        overRows: overRows,
+        onRetry: () => unawaited(cp.refreshConversations()),
+      );
+
+  Widget _emptyState(ChatProvider cp, {required bool guest}) {
+    if (_sessionPending) return const InboxLoading();
+    if (!guest) {
+      if (cp.isLoadingConversations) return const InboxLoading();
+      if (cp.conversationsFailure != null) return _notice(cp, overRows: false);
+    }
+    return InboxEmpty(
+      guest: guest,
+      onAction: _isStartingConversation ? null : _startConversation,
+    );
+  }
+
+  /// Phone, tablet and narrow desktop: the family page, the thread over it.
+  Widget _buildOneColumn(
+    BuildContext context,
+    ChatProvider cp, {
+    required bool guest,
+  }) {
+    final hasIsland = context.read<MainTabProvider?>() != null &&
+        context.read<ProfileProvider?>() != null &&
+        context.read<NotificationProvider?>() != null &&
+        context.read<CollabProvider?>() != null;
+    return _keepingPlace(KubusPage(
+      title: AppLocalizations.of(context)!.messagesTitle,
+      place: KubusPlace.community,
+      onBack: _back,
+      island: hasIsland,
+      underHighEnd: _headActions(cp, guest: guest),
+      underHighAtEnd: true,
+      contentGap: KubusSpace.s55,
+      readingFromWindow: true,
+      slivers: _listSlivers(cp, wide: false, guest: guest),
+    ));
+  }
+
+  Widget _buildTwoColumns(
+    BuildContext context,
+    ChatProvider cp,
+    double width, {
+    required bool guest,
+  }) {
+    final l10n = AppLocalizations.of(context)!;
+    final colors = KubusFamilyColors.of(context);
+    final grid = KubusGrid.forWidth(width);
+    final rows = cp.conversations;
+    final selected = rows.isEmpty
+        ? null
+        : rows.firstWhere(
+            (c) => c.id == _selectedDesktopConversationId,
+            orElse: () => rows.first,
+          );
+    // Inside the shell the rail draws Back.
+    final ownBack = (KubusIslandScope.maybeOf(context)?.uprightInset ?? 0) == 0;
+    final top = MediaQuery.paddingOf(context).top + KubusFamilySquare.top;
+    final side = EdgeInsets.only(left: grid.titleX, right: grid.gap);
+    return Scaffold(
+      backgroundColor: colors.ground,
+      body: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: grid.readingX,
+            child: _keepingPlace(CustomScrollView(
+              slivers: [
+                SliverPadding(
+                  padding: side.copyWith(top: top),
+                  sliver: SliverToBoxAdapter(
+                    child: KubusSquareTitle(
+                      title: l10n.messagesTitle,
+                      overLowEnd: ownBack
+                          ? IconButton(
+                              key: const Key('page_back'),
+                              tooltip: l10n.commonBack,
+                              onPressed: _back,
+                              icon: KubusIcon(
+                                KubusGlyph.back,
+                                color: colors.ink,
+                              ),
+                            )
+                          : null,
+                      underHighEnd: _headActions(cp, guest: guest),
+                      underHighAtEnd: true,
+                      contentGap: KubusSpace.s55,
+                    ),
+                  ),
+                ),
+                SliverPadding(
+                  padding: side.copyWith(bottom: KubusSpace.s55),
+                  sliver: SliverMainAxisGroup(
+                    slivers: _listSlivers(
+                      cp,
+                      wide: true,
+                      guest: guest,
+                      selected: selected,
+                    ),
+                  ),
+                ),
+              ],
+            )),
+          ),
+          Expanded(
+            child: selected != null
+                ? _threadFor(selected, beside: true)
+                : SingleChildScrollView(
+                    padding: EdgeInsets.only(top: top, right: grid.gutter),
+                    child: Align(
+                      alignment: Alignment.topLeft,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 554),
+                        child: _emptyState(cp, guest: guest),
+                      ),
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _defaultPicture(String conversationId) => KubusIdentityAvatar(
+        wallet: '',
+        subjectId: conversationId,
+        radius: 27.5,
+        cornerRadiusFactor: 0,
+        fetchMissingAvatar: false,
+        resolveCachedRoles: false,
+        enableProfileNavigation: false,
+        showStatusIndicator: false,
+      );
+
+  Widget _buildRow(
+    BuildContext context,
+    ChatProvider cp,
+    Conversation c, {
+    required bool wide,
+    required bool selected,
+    required bool showRule,
+    String? matched,
+  }) {
+    final l10n = AppLocalizations.of(context)!;
+    String? avatar = c.displayAvatar ?? _conversationAvatars[c.id];
+    final memberWallets = _convToWalletList[c.id] ?? <String>[];
+    if (memberWallets.isNotEmpty) {
+      for (final wallet in memberWallets) {
+        _hydrateConversationFromCache(c.id, wallet);
+      }
+    }
+    final otherWallet =
+        (!c.isGroup && memberWallets.isNotEmpty) ? memberWallets.first : '';
+    String widgetWallet = otherWallet.isNotEmpty ? otherWallet : c.id;
+    // Prefer provider preloaded avatars when available (avoid local per-screen duplication)
+    if ((avatar == null || avatar.isEmpty)) {
+      try {
+        final pre = Provider.of<ChatProvider>(
+          context,
+          listen: false,
+        ).getPreloadedProfileMapsForConversation(c.id);
+        final avatars = (pre['avatars'] as Map<String, String?>?) ?? {};
+        if (avatars.isNotEmpty) {
+          final firstKey = avatars.keys.isNotEmpty ? avatars.keys.first : '';
+          if (firstKey.isNotEmpty) {
+            avatar = avatars[firstKey];
+          }
+        }
+      } catch (_) {}
+    }
+    avatar = _normalizeAvatarUrl(avatar);
+    if (_isFabricatedAvatar(avatar, widgetWallet)) {
+      avatar = null;
+    }
+    Widget leading;
+    if (avatar != null && avatar.isNotEmpty) {
+      final isLoading = false; // explicit avatar provided -> not loading
+      // If this is a direct conversation, prefer to associate the avatar
+      // with the other participant's wallet so AvatarWidget can fetch
+      // the authoritative profile. Fall back to conversation id when
+      // unknown (group avatars or server-provided URLs).
+      leading = KubusIdentityAvatar(
+        avatarUrl: avatar,
+        wallet: widgetWallet,
+        radius: 27.5,
+        cornerRadiusFactor: 0,
+        isLoading: isLoading,
+        allowFabricatedFallback: false,
+        enableProfileNavigation: false,
+      );
+    } else if (c.isGroup) {
+      if (memberWallets.isNotEmpty) {
+        leading = _buildGroupAvatar(memberWallets, 55);
+      } else {
+        leading = _defaultPicture(c.id);
+      }
+    } else {
+      // Fallback for one-to-one: use other participant's wallet if available
+      if (otherWallet.isNotEmpty) {
+        // Prefer cached user profile avatar if available (ChatProvider cache first, then persisted cache)
+        final cached = cp.getCachedUser(otherWallet);
+        String? fallbackAvatar;
+        if (cached != null && (cached.profileImageUrl ?? '').isNotEmpty) {
+          fallbackAvatar = cached.profileImageUrl!;
+        } else {
+          try {
+            final pre = cp.getPreloadedProfileMapsForConversation(
+              c.id,
+            );
+            final avatars = (pre['avatars'] as Map<String, String?>?) ?? {};
+            if (avatars.containsKey(otherWallet)) {
+              fallbackAvatar = avatars[otherWallet];
+            }
+          } catch (_) {}
+          // As a last-resort, check persisted UserService cache synchronously
+          if (fallbackAvatar == null || fallbackAvatar.isEmpty) {
+            final persisted = UserService.getCachedUser(
+              otherWallet,
+            );
+            if (persisted != null &&
+                (persisted.profileImageUrl ?? '').isNotEmpty) {
+              fallbackAvatar = persisted.profileImageUrl;
+            }
+          }
+        }
+        // Prefer any explicit avatar; do not fabricate a placeholder
+        // here; AvatarWidget will render a safe fallback.
+        final effectiveFallbackAvatar = _normalizeAvatarUrl(fallbackAvatar);
+        final sanitizedFallback = _isFabricatedAvatar(
+          effectiveFallbackAvatar,
+          otherWallet,
+        )
+            ? null
+            : effectiveFallbackAvatar;
+        final isLoading = (otherWallet.isNotEmpty &&
+            cp.getCachedUser(otherWallet) == null &&
+            UserService.getCachedUser(otherWallet) == null &&
+            (_conversationAvatars[c.id] == null ||
+                _conversationAvatars[c.id]!.isEmpty));
+        leading = KubusIdentityAvatar(
+          avatarUrl: sanitizedFallback,
+          wallet: otherWallet,
+          radius: 27.5,
+          cornerRadiusFactor: 0,
+          isLoading: isLoading,
+          allowFabricatedFallback: false,
+          enableProfileNavigation: false,
+        );
+      } else {
+        leading = _defaultPicture(c.id);
+      }
+      // If we still don't have avatar/name, try to proactively load members for this conversation
+    }
+    if ((avatar == null || avatar.isEmpty) &&
+        !_pendingMemberLoads.contains(c.id)) {
+      _ensureConversationMembersLoaded(c.id);
+    }
+    // Determine title preferring conversation title, then cached user name for direct chats, then precomputed conversation name
+    String titleText = c.title ?? '';
+    if (titleText.isEmpty) {
+      var nameless = false;
+      if (!c.isGroup) {
+        final fallbackWallet = (_convToWalletList[c.id] != null &&
+                _convToWalletList[c.id]!.isNotEmpty)
+            ? _convToWalletList[c.id]!.first
+            : '';
+        final cached = (fallbackWallet.isNotEmpty)
+            ? cp.getCachedUser(fallbackWallet)
+            : null;
+        // A placeholder such as "Unknown artist" is not a name.
+        for (final known in <String?>[
+          cached?.name,
+          UserService.getCachedUser(fallbackWallet)?.name,
+          _conversationNames[c.id],
+        ]) {
+          if ((known ?? '').isEmpty) continue;
+          titleText = CreatorDisplayFormat.normalizeDisplayName(known);
+          nameless = titleText.isEmpty;
+          if (!nameless) break;
+        }
+      }
+      if (titleText.isEmpty) {
+        titleText = c.isGroup
+            ? l10n.messagesFallbackGroupTitle
+            : nameless
+                ? l10n.collabUnknownSender
+                : l10n.messagesFallbackConversationTitle;
+      }
+    }
+    // An address is never a name.
+    if (!c.isGroup &&
+        <String>[...memberWallets, ...c.memberWallets]
+            .any((wallet) => WalletUtils.equals(wallet, titleText))) {
+      titleText = l10n.collabUnknownSender;
+    }
+    Widget titleWidget;
+    if ((titleText.isEmpty ||
+            titleText == l10n.messagesFallbackConversationTitle) &&
+        _convToWalletList[c.id]?.isNotEmpty == true) {
+      final first = memberWallets.isNotEmpty ? memberWallets.first : '';
+      final cached = cp.getCachedUser(first);
+      if (cached == null &&
+          (_conversationNames[c.id] == null ||
+              _conversationNames[c.id]!.isEmpty)) {
+        titleWidget = const Align(
+          alignment: Alignment.centerLeft,
+          child: SizedBox(
+            height: 16,
+            width: 120,
+            child: InlineLoading(
+              expand: true,
+              borderRadius: BorderRadius.zero,
+              tileSize: 6.0,
+            ),
+          ),
+        );
+      } else {
+        titleWidget = Text(
+          titleText.isNotEmpty
+              ? titleText
+              : l10n.messagesFallbackConversationTitle,
+        );
+      }
+    } else {
+      titleWidget = Text(titleText);
+    }
+    return InboxRow(
+      id: c.id,
+      picture: leading,
+      name: titleWidget,
+      preview: matched ?? c.lastMessage ?? '',
+      time:
+          c.lastMessageAt == null ? null : inboxTime(context, c.lastMessageAt!),
+      unreadCount: cp.unreadCounts[c.id] ?? 0,
+      selected: wide && selected,
+      showRule: showRule,
+      status: !c.isGroup && otherWallet.isNotEmpty
+          ? UserActivityStatusLine(
+              walletAddress: otherWallet,
+              textStyle: KubusFamilyType.of(context).small,
+            )
+          : null,
+      onTap: () => unawaited(_openRow(cp, c, wide: wide)),
+    );
+  }
+
+  Future<void> _openRow(
+    ChatProvider cp,
+    Conversation c, {
+    required bool wide,
+  }) async {
+    // Ensure member avatars/names are preloaded into ChatProvider cache; give a short timeout so navigation flows fast
+    List<String> wallets = [];
+    try {
+      await _ensureConversationMembersLoaded(
+        c.id,
+      ).timeout(const Duration(milliseconds: 700));
+      wallets = _convToWalletList[c.id] ?? [];
+    } catch (_) {
+      wallets = _convToWalletList[c.id] ?? [];
+    }
+    // Capture context-friendly variables before any more async awaits
+    // keep reference of provider 'cp' in closure if needed (no-op)
+    // Build preloaded maps for avatars and display names from cached users and our screen-level caches
+    final Map<String, String?> preAvatars = {};
+    final Map<String, String?> preNames = {};
+    for (final w in wallets) {
+      final cached = cp.getCachedUser(w);
+      if (cached != null) {
+        if (cached.profileImageUrl != null &&
+            cached.profileImageUrl!.isNotEmpty) {
+          preAvatars[w] = cached.profileImageUrl;
+        }
+        if (cached.name.isNotEmpty) {
+          preNames[w] = cached.name;
+        }
+      }
+      // also allow our screen-level maps as fallback
+      if (!preAvatars.containsKey(w) &&
+          (_conversationAvatars[c.id] ?? '').isNotEmpty) {
+        preAvatars[w] = _conversationAvatars[c.id];
+      }
+      if (!preNames.containsKey(w) &&
+          (_conversationNames[c.id] ?? '').isNotEmpty) {
+        preNames[w] = _conversationNames[c.id];
+      }
+      if (!preAvatars.containsKey(w)) {
+        final cachedAvatar = _cacheProvider.getAvatar(w);
+        if ((cachedAvatar ?? '').isNotEmpty) {
+          preAvatars[w] = cachedAvatar;
+        }
+      }
+      if (!preNames.containsKey(w)) {
+        final cachedName = _cacheProvider.getDisplayName(w);
+        if ((cachedName ?? '').isNotEmpty) {
+          preNames[w] = cachedName;
+        }
+      }
+    }
+    // Defensive preloads: ensure we don't pass an empty members list (which blocks
+    // ConversationScreen from falling back to provider-level preloads). If wallets
+    // is empty, try provider preloads or cached conv-to-wallet list. Also ensure
+    // avatar/name entries exist for the primary member when possible.
+    if (!mounted) return;
+    List<String>? finalMembers = wallets.isNotEmpty ? wallets : null;
+    if (finalMembers == null) {
+      try {
+        final p = cp.getPreloadedProfileMapsForConversation(
+          c.id,
+        );
+        final inferred =
+            (p['members'] as List<dynamic>?)?.cast<String>() ?? <String>[];
+        if (inferred.isNotEmpty) {
+          finalMembers = inferred;
+        }
+      } catch (_) {}
+    }
+    // As last-resort, try screen-level conv->wallet mapping
+    if ((finalMembers == null || finalMembers.isEmpty) &&
+        (_convToWalletList[c.id]?.isNotEmpty ?? false)) {
+      finalMembers = List<String>.from(
+        _convToWalletList[c.id]!,
+      );
+    }
+
+    // Ensure avatars/names include an entry for the primary member when available
+    if (finalMembers != null && finalMembers.isNotEmpty) {
+      final primary = finalMembers.first;
+      if (!preAvatars.containsKey(primary) ||
+          (preAvatars[primary] == null || preAvatars[primary]!.isEmpty)) {
+        // prefer ChatProvider cache, then our screen-level avatar cache
+        final cached = cp.getCachedUser(primary);
+        if (cached != null && (cached.profileImageUrl ?? '').isNotEmpty) {
+          preAvatars[primary] = cached.profileImageUrl;
+        } else if ((_conversationAvatars[c.id] ?? '').isNotEmpty) {
+          preAvatars[primary] ??= _conversationAvatars[c.id];
+        }
+      }
+      if (!preNames.containsKey(primary) ||
+          (preNames[primary] == null || preNames[primary]!.isEmpty)) {
+        final cached = cp.getCachedUser(primary);
+        if (cached != null && cached.name.isNotEmpty) {
+          preNames[primary] = cached.name;
+        } else if ((_conversationNames[c.id] ?? '').isNotEmpty) {
+          preNames[primary] ??= _conversationNames[c.id];
+        }
+      }
+    }
+
+    if (!mounted) return;
+    if (wide || MediaQuery.sizeOf(context).width >= _inPlaceFrom) {
+      _showThread(c.id);
+      return;
+    }
+    ConversationNavigator.openConversationWithPreload(
+      context,
+      c,
+      preloadedMembers: finalMembers,
+      preloadedAvatars: preAvatars.isNotEmpty ? preAvatars : null,
+      preloadedDisplayNames: preNames.isNotEmpty ? preNames : null,
     );
   }
 
   // Proactively fetch members and resolve avatars/names for a single conversation row.
   Future<void> _ensureConversationMembersLoaded(String conversationId) async {
-    final cacheScope = AccountCacheScope.capture();
-    if (_pendingMemberLoads.contains(conversationId)) return;
-    _pendingMemberLoads.add(conversationId);
+    _syncAccountCacheScope();
+    final cacheScope = _cacheScope;
+    final pendingKey = '$_cacheEpoch:$conversationId';
+    if (_pendingMemberLoads.contains(pendingKey)) return;
+    _pendingMemberLoads.add(pendingKey);
     try {
       final mbrs = await _chatProvider.fetchMembers(conversationId);
       if (!mounted || !cacheScope.isCurrent) return;
@@ -1438,6 +1761,17 @@ class _MessagesScreenState extends State<MessagesScreen> {
           .where((w) => w.isNotEmpty && !WalletUtils.equals(w, myWallet))
           .toList();
       if (wallets.isEmpty) return;
+      // What the row is drawn from: without a change there is nothing to draw
+      // again, and drawing again would ask again.
+      String drawn() => <Object?>[
+            _conversationAvatars[conversationId],
+            _conversationNames[conversationId],
+            _convToWalletList[conversationId]?.join(','),
+            for (final w in wallets)
+              _chatProvider.getCachedUser(w) != null ||
+                  UserService.getCachedUser(w) != null,
+          ].join('|');
+      final before = drawn();
       _setConversationMembers(conversationId, wallets);
       for (final wallet in wallets) {
         _hydrateConversationFromCache(conversationId, wallet);
@@ -1479,7 +1813,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
             scope: cacheScope,
           );
         } else {
-          final users = await UserService.getUsersByWallets(wallets);
+          final users = await _chatProvider.readProfiles(wallets);
           if (!mounted || !cacheScope.isCurrent) return;
           try {
             EventBus().emitProfilesUpdated(users);
@@ -1519,13 +1853,13 @@ class _MessagesScreenState extends State<MessagesScreen> {
         // Best effort: leave the fallback null so AvatarWidget shows a safe
         // placeholder instead of a fabricated avatar.
       }
-      if (mounted) setState(() {});
+      if (mounted && drawn() != before) setState(() {});
     } catch (e) {
       debugPrint(
         'MessagesScreen: _ensureConversationMembersLoaded failed for $conversationId: $e',
       );
     } finally {
-      _pendingMemberLoads.remove(conversationId);
+      _pendingMemberLoads.remove(pendingKey);
     }
   }
 
@@ -1580,11 +1914,37 @@ class _MessagesScreenState extends State<MessagesScreen> {
 
   @override
   void dispose() {
+    _hold();
+    PublicEntryNavigation.instance.releasePageAddress(_addressClaim);
     try {
       _chatProvider.removeListener(_onChatProviderChanged);
     } catch (_) {}
+    _search.dispose();
     super.dispose();
   }
+}
+
+/// What a covered Messages page takes up again, for the same account only.
+class _Covered {
+  const _Covered({
+    required this.page,
+    required this.scope,
+    required this.selected,
+    required this.open,
+    required this.listPlace,
+    required this.knownIds,
+    required this.unsaidRemovals,
+    required this.openedInitial,
+  });
+
+  final Widget page;
+  final AccountCacheScope scope;
+  final String? selected;
+  final bool open;
+  final PageStorageBucket listPlace;
+  final Set<String> knownIds;
+  final Set<String> unsaidRemovals;
+  final String? openedInitial;
 }
 
 class _CreateConversationDialog extends StatefulWidget {
@@ -1597,9 +1957,21 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
   final _title = TextEditingController();
   final BackendApiService _api = BackendApiService();
   final List<String> _memberList = [];
+
+  /// What a chosen member is called; an address is never shown for one.
+  final Map<String, String> _memberLabels = {};
+  String? _avatarName;
   final List<Map<String, dynamic>> _memberSuggestions = [];
   Uint8List? _avatarBytes;
-  bool _isGroup = true;
+  bool _isGroup = false;
+  bool _isCreating = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // The button follows what is typed.
+    _members.addListener(() => setState(() {}));
+  }
 
   @override
   void dispose() {
@@ -1608,291 +1980,450 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
+  /// Why the last try failed. A notice would lie behind the dialog.
+  String? _failure;
+
+  Future<void> _create() async {
+    if (_isCreating || !_hasMember) return;
+    final cacheScope = AccountCacheScope.capture();
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context)!;
-    return KubusAlertDialog(
-      title: Text(l10n.messagesCreateConversationTitle),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            controller: _title,
-            decoration: InputDecoration(
-              labelText: l10n.messagesCreateConversationTitleOptionalLabel,
-            ),
-          ),
-          Wrap(
-            children: _memberList
-                .map(
-                  (m) => Chip(
-                    label: Text(m),
-                    onDeleted: () => setState(() => _memberList.remove(m)),
-                  ),
-                )
-                .toList(),
-          ),
-          TextField(
-            controller: _members,
-            decoration: InputDecoration(
-              labelText: l10n.messagesCreateConversationMembersLabel,
-            ),
-            onChanged: (v) async {
-              if (v.trim().isEmpty) {
-                setState(() => _memberSuggestions.clear());
-                return;
-              }
-              try {
-                final resp = await _api.search(
-                  query: v.trim(),
-                  type: 'profiles',
-                  limit: 6,
-                );
-                final list = <Map<String, dynamic>>[];
-                if (resp['success'] == true) {
-                  // search may return results in different shapes; handle both
-                  if (resp['results'] is Map<String, dynamic>) {
-                    final data = resp['results'] as Map<String, dynamic>;
-                    final profiles = (data['profiles'] as List<dynamic>?) ??
-                        (data['results'] as List<dynamic>?) ??
-                        [];
-                    for (final d in profiles) {
-                      try {
-                        list.add(d as Map<String, dynamic>);
-                      } catch (_) {}
-                    }
-                  } else if (resp['data'] is List) {
-                    for (final d in resp['data']) {
-                      try {
-                        list.add(d as Map<String, dynamic>);
-                      } catch (_) {}
-                    }
-                  } else if (resp['data'] is Map<String, dynamic>) {
-                    final data = resp['data'] as Map<String, dynamic>;
-                    final profiles = (data['profiles'] as List<dynamic>?) ?? [];
-                    for (final d in profiles) {
-                      try {
-                        list.add(d as Map<String, dynamic>);
-                      } catch (_) {}
-                    }
-                  }
-                }
-                if (!mounted) return;
-                setState(() {
-                  _memberSuggestions.clear();
-                  _memberSuggestions.addAll(list);
-                });
-              } catch (e) {
-                debugPrint(
-                  'CreateConversationDialog: profile search error: $e',
-                );
-              }
-            },
-          ),
-          if (_memberSuggestions.isNotEmpty)
-            SizedBox(
-              height: 200,
-              child: ListView.builder(
-                physics: const AlwaysScrollableScrollPhysics(),
-                itemBuilder: (ctx, idx) {
-                  final s = _memberSuggestions[idx];
-                  final username =
-                      s['username'] ?? s['wallet_address'] ?? s['wallet'];
-                  final display = s['displayName'] ?? s['display_name'] ?? '';
-                  final avatar = s['avatar'] ?? s['avatar_url'] ?? '';
-                  final effectiveAvatar =
-                      (avatar != null && avatar.toString().isNotEmpty)
-                          ? avatar.toString()
-                          : null;
-                  // Prefer the wallet, then the account UUID of a walletless
-                  // account, then the username.
-                  final walletAddr =
-                      (s['wallet_address'] ?? s['wallet'] ?? s['walletAddress'])
-                              ?.toString() ??
-                          '';
-                  final accountUserId =
-                      ((s['userId'] ?? s['user_id'])?.toString() ?? '').trim();
-                  final addValue = walletAddr.isNotEmpty
-                      ? walletAddr
-                      : (WalletUtils.isAccountUuid(accountUserId)
-                          ? accountUserId
-                          : (username ?? '').toString());
-                  return ListTile(
-                    title: Text(display ?? username),
-                    subtitle: Text(
-                      walletAddr.isNotEmpty ? walletAddr : (username ?? ''),
-                    ),
-                    leading: KubusIdentityAvatar(
-                      avatarUrl: effectiveAvatar,
-                      wallet: (walletAddr.isNotEmpty
-                              ? walletAddr
-                              : (username ?? ''))
-                          .toString(),
-                      radius: 27.5,
-                      allowFabricatedFallback: false,
-                      enableProfileNavigation: false,
-                    ),
-                    onTap: () {
-                      if ((addValue).isNotEmpty) {
-                        setState(() {
-                          _memberList.add(addValue);
-                          _members.clear();
-                          _memberSuggestions.clear();
-                        });
-                      }
-                    },
-                  );
-                },
-                itemCount: _memberSuggestions.length,
+    final route = ModalRoute.of(context);
+    // Still on screen: a dialog on its way out takes no line and no pop.
+    bool open() => mounted && (route?.isActive ?? true);
+    void say(String text) {
+      if (open()) {
+        setState(() => _failure = text);
+      } else {
+        messenger.showKubusSnackBar(SnackBar(content: Text(text)));
+      }
+    }
+
+    setState(() {
+      _isCreating = true;
+      _failure = null;
+    });
+    try {
+      final manualMembers = _members.text
+          .split(',')
+          .map((s) => s.trim())
+          .where((s) => s.isNotEmpty)
+          .toList();
+      final members = [..._memberList, ...manualMembers];
+      final cp = Provider.of<ChatProvider>(context, listen: false);
+      final outcome = await cp.createConversationOutcome(
+        _isGroup ? _title.text : '',
+        _isGroup,
+        members,
+      );
+      if (!cacheScope.isCurrent) return;
+      if (outcome.recipientUnavailable) {
+        // Neutral: the dialog stays open and the reason is not
+        // shown.
+        say(l10n.messagingRecipientUnavailableToast);
+        return;
+      }
+      final res = outcome.conversation;
+      if (res == null) {
+        say(l10n.commonActionFailedToast);
+        return;
+      }
+      if (!open()) return;
+
+      final avatarBytes = _isGroup ? _avatarBytes : null;
+      if (avatarBytes != null) {
+        final uploaded = await uploadCreatedConversationAvatarWithRetry(
+          chatProvider: cp,
+          conversationId: res.id,
+          bytes: avatarBytes,
+          filename: 'group_avatar.png',
+          contentType: 'image/png',
+        );
+        if (!mounted || !cacheScope.isCurrent) return;
+        if (!uploaded) {
+          messenger.showKubusSnackBar(
+            SnackBar(
+              content: Text(
+                l10n.messagesUpdateAvatarFailedToast,
               ),
             ),
-          Row(
+          );
+        }
+      }
+      if (!open() || !cacheScope.isCurrent) return;
+      navigator.pop(res);
+    } catch (error) {
+      if (cacheScope.isCurrent) say(l10n.commonActionFailedToast);
+      debugPrint(
+        'CreateConversationDialog: create failed: $error',
+      );
+    } finally {
+      if (mounted) setState(() => _isCreating = false);
+    }
+  }
+
+  bool get _hasMember =>
+      _memberList.isNotEmpty ||
+      _members.text.split(',').any((entry) => entry.trim().isNotEmpty);
+
+  Future<void> _search(String v) async {
+    if (v.trim().isEmpty) {
+      setState(() => _memberSuggestions.clear());
+      return;
+    }
+    try {
+      final resp = await _api.search(
+        query: v.trim(),
+        type: 'profiles',
+        limit: 6,
+      );
+      final list = <Map<String, dynamic>>[];
+      if (resp['success'] == true) {
+        // search may return results in different shapes; handle both
+        if (resp['results'] is Map<String, dynamic>) {
+          final data = resp['results'] as Map<String, dynamic>;
+          final profiles = (data['profiles'] as List<dynamic>?) ??
+              (data['results'] as List<dynamic>?) ??
+              [];
+          for (final d in profiles) {
+            try {
+              list.add(d as Map<String, dynamic>);
+            } catch (_) {}
+          }
+        } else if (resp['data'] is List) {
+          for (final d in resp['data']) {
+            try {
+              list.add(d as Map<String, dynamic>);
+            } catch (_) {}
+          }
+        } else if (resp['data'] is Map<String, dynamic>) {
+          final data = resp['data'] as Map<String, dynamic>;
+          final profiles = (data['profiles'] as List<dynamic>?) ?? [];
+          for (final d in profiles) {
+            try {
+              list.add(d as Map<String, dynamic>);
+            } catch (_) {}
+          }
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _memberSuggestions.clear();
+        _memberSuggestions.addAll(list);
+      });
+    } catch (e) {
+      debugPrint(
+        'CreateConversationDialog: profile search error: $e',
+      );
+    }
+  }
+
+  Future<void> _pickAvatar() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(withData: true);
+      if (!mounted) return;
+      if (result?.files.isNotEmpty ?? false) {
+        final file = result!.files.first;
+        setState(() {
+          _avatarBytes = file.bytes;
+          _avatarName = file.name;
+        });
+      }
+    } catch (e) {
+      debugPrint('CreateConversationDialog: avatar pick error: $e');
+    }
+  }
+
+  Widget _suggestion(Map<String, dynamic> s) {
+    final l10n = AppLocalizations.of(context)!;
+    final type = KubusFamilyType.of(context);
+    final username = (s['username'] ?? '').toString();
+    final display =
+        (s['displayName'] ?? s['display_name'] ?? '').toString().trim();
+    final handle = ProfileHandle.normalize(username);
+    final name = display.isNotEmpty ? display : handle ?? l10n.commonUser;
+    final avatar = (s['avatar'] ?? s['avatar_url'] ?? '').toString();
+    // Prefer the wallet, then the account UUID of a walletless account, then
+    // the username.
+    final walletAddr =
+        (s['wallet_address'] ?? s['wallet'] ?? s['walletAddress'])
+                ?.toString() ??
+            '';
+    final accountUserId =
+        ((s['userId'] ?? s['user_id'])?.toString() ?? '').trim();
+    final addValue = walletAddr.isNotEmpty
+        ? walletAddr
+        : (WalletUtils.isAccountUuid(accountUserId) ? accountUserId : username);
+    return InkWell(
+      onTap: () {
+        if (addValue.isEmpty) return;
+        setState(() {
+          _memberList.add(addValue);
+          _memberLabels[addValue] = name;
+          _members.clear();
+          _memberSuggestions.clear();
+        });
+      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: KubusSpace.s8),
+        child: Row(
+          children: [
+            KubusIdentityAvatar(
+              avatarUrl: avatar.isEmpty ? null : avatar,
+              wallet: walletAddr.isNotEmpty ? walletAddr : username,
+              radius: 24,
+              allowFabricatedFallback: false,
+              enableProfileNavigation: false,
+            ),
+            const SizedBox(width: KubusSpace.s13),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: type.rowTitle),
+                  if (handle != null && handle != name)
+                    Text(handle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: type.small),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _fields() {
+    final l10n = AppLocalizations.of(context)!;
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
+    final decoration = messageFieldDecoration(context);
+    final canSubmit = !_isCreating && _hasMember;
+    final submitLabel =
+        _isGroup ? l10n.messagesCreateGroup : l10n.messagesStartConversation;
+    Widget field(String label, Widget child) => Padding(
+          padding: const EdgeInsets.only(bottom: KubusSpace.s21),
+          child: MergeSemantics(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(label, style: type.control),
+                const SizedBox(height: KubusSpace.s8),
+                child,
+              ],
+            ),
+          ),
+        );
+
+    return [
+      field(
+        l10n.messagesToLabel,
+        TextField(
+          key: const Key('new_members'),
+          controller: _members,
+          decoration: decoration.copyWith(
+            hintText: l10n.messagesToHint,
+            hintMaxLines: 2,
+          ),
+          style: type.body,
+          onChanged: (v) => unawaited(_search(v)),
+        ),
+      ),
+      if (_memberList.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(bottom: KubusSpace.s21),
+          child: Wrap(
+            spacing: KubusSpace.s8,
+            runSpacing: KubusSpace.s8,
             children: [
-              ElevatedButton.icon(
-                icon: Icon(Icons.upload_file),
-                label: Text(
-                  l10n.messagesCreateConversationGroupAvatarOptionalLabel,
-                ),
-                onPressed: () async {
-                  try {
-                    final result = await FilePicker.platform.pickFiles(
-                      withData: true,
-                    );
-                    if (!mounted) return;
-                    if (result?.files.isNotEmpty ?? false) {
-                      final file = result!.files.first;
-                      setState(() {
-                        _avatarBytes = file.bytes;
-                      });
-                    }
-                  } catch (e) {
-                    debugPrint(
-                      'CreateConversationDialog: avatar pick error: $e',
-                    );
-                  }
-                },
-              ),
-              const SizedBox(width: 8),
-              if (_avatarBytes != null)
-                KubusMonogramAvatar(
-                  radius: 20,
-                  image: MemoryImage(_avatarBytes!),
+              for (final member in _memberList)
+                InputChip(
+                  shape: const RoundedRectangleBorder(),
+                  label:
+                      Text(_memberLabels[member] ?? member, style: type.small),
+                  deleteButtonTooltipMessage: l10n.commonRemove,
+                  onDeleted: () => setState(() => _memberList.remove(member)),
                 ),
             ],
           ),
-          SwitchListTile(
-            value: _isGroup,
-            onChanged: (v) => setState(() => _isGroup = v),
-            title: Text(l10n.messagesCreateConversationIsGroupLabel),
+        ),
+      for (final suggestion in _memberSuggestions) _suggestion(suggestion),
+      if (_isGroup) ...[
+        field(
+          l10n.messagesCreateConversationTitleOptionalLabel,
+          TextField(
+            key: const Key('new_title'),
+            controller: _title,
+            decoration: decoration,
+            style: type.body,
           ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          child: Text(l10n.commonCancel),
-          onPressed: () => Navigator.of(context).pop(),
         ),
-        TextButton(
-          child: Text(l10n.commonCreate),
-          onPressed: () async {
-            final manualMembers = _members.text
-                .split(',')
-                .map((s) => s.trim())
-                .where((s) => s.isNotEmpty)
-                .toList();
-            final members = [..._memberList, ...manualMembers];
-            final cp = Provider.of<ChatProvider>(context, listen: false);
-            final navigator = Navigator.of(context);
-            final messenger = ScaffoldMessenger.of(context);
-            final l10n = AppLocalizations.of(context)!;
-            final outcome = await cp.createConversationOutcome(
-              _title.text,
-              _isGroup,
-              members,
-            );
-            if (!mounted) return;
-            if (outcome.recipientUnavailable) {
-              // Neutral: the dialog stays open and the reason is not shown.
-              messenger.showKubusSnackBar(
-                SnackBar(
-                  content: Text(l10n.messagingRecipientUnavailableToast),
-                ),
-              );
-              return;
-            }
-            final res = outcome.conversation;
-            if (res != null && _avatarBytes != null) {
-              try {
-                await cp.uploadConversationAvatar(
-                  res.id,
-                  _avatarBytes!,
-                  'group_avatar.png',
-                  'image/png',
-                );
-              } catch (e) {
-                debugPrint('Failed to upload group avatar after create: $e');
-              }
-            }
-            if (!mounted) return;
-            navigator.pop({
-              'title': _title.text,
-              'isGroup': _isGroup,
-              'members': members,
-            });
-          },
-        ),
-      ],
-    );
-  }
-}
-
-/// Flat conversation row: a tappable list row separated by a hairline, not a
-/// glass card. Unread conversations say so in words for screen readers.
-class _ConversationRowSurface extends StatelessWidget {
-  const _ConversationRowSurface({
-    required this.onTap,
-    required this.child,
-    required this.unreadCount,
-    required this.unreadLabel,
-    this.isSelected = false,
-  });
-
-  final VoidCallback onTap;
-  final Widget child;
-  final int unreadCount;
-  final String unreadLabel;
-  final bool isSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final roles = KubusColorRoles.of(context);
-    return Semantics(
-      button: true,
-      value: unreadCount > 0 ? '$unreadCount $unreadLabel' : null,
-      child: Material(
-        color: isSelected
-            ? roles.ground
-            : unreadCount > 0
-                ? roles.surfaceRaised
-                : Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          focusColor: roles.focus.withValues(alpha: 0.16),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 76),
-            padding: const EdgeInsets.symmetric(
-              horizontal: 21,
-              vertical: KubusSpacing.sm + 2,
-            ),
-            decoration: BoxDecoration(
-              border: Border(
-                bottom: BorderSide(
-                  color: roles.rule,
-                  width: KubusSizes.hairline,
-                ),
+        field(
+          l10n.messagesCreateConversationGroupAvatarOptionalLabel,
+          InkWell(
+            key: const Key('new_avatar'),
+            onTap: () => unawaited(_pickAvatar()),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 48),
+              padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s13),
+              decoration: BoxDecoration(
+                border: Border.all(color: colors.ink, width: 2),
+              ),
+              child: Row(
+                children: [
+                  if (_avatarBytes != null) ...[
+                    Image.memory(_avatarBytes!,
+                        width: 34, height: 34, fit: BoxFit.cover),
+                    const SizedBox(width: KubusSpace.s13),
+                  ],
+                  Expanded(
+                    child: Text(
+                      _avatarName ?? '',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: type.body,
+                    ),
+                  ),
+                  KubusIcon(KubusGlyph.upload, color: colors.ink),
+                ],
               ),
             ),
-            child: child,
+          ),
+        ),
+      ],
+      MergeSemantics(
+        child: InkWell(
+          onTap: () => setState(() => _isGroup = !_isGroup),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(l10n.messagesCreateConversationIsGroupLabel,
+                      style: type.control),
+                ),
+                Semantics(
+                  checked: _isGroup,
+                  child: Container(
+                    key: const Key('new_group_box'),
+                    width: 24,
+                    height: 24,
+                    decoration: BoxDecoration(
+                      color: _isGroup ? colors.ink : null,
+                      border: Border.all(color: colors.ink, width: 2),
+                    ),
+                    child: _isGroup
+                        ? KubusIcon(KubusGlyph.check,
+                            size: 18, color: colors.ground)
+                        : null,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      const SizedBox(height: KubusSpace.s34),
+      if (_failure case final failure?) ...[
+        Semantics(liveRegion: true, child: Text(failure, style: type.small)),
+        const SizedBox(height: KubusSpace.s13),
+      ],
+      Semantics(
+        key: const Key('new_submit'),
+        container: true,
+        hint: _hasMember ? null : l10n.messagesNeedsMember,
+        child: SizedBox(
+          width: double.infinity,
+          child: TextButton(
+            onPressed: canSubmit ? () => unawaited(_create()) : null,
+            style: TextButton.styleFrom(
+              backgroundColor: colors.ink,
+              disabledBackgroundColor: colors.panel,
+              foregroundColor: colors.ground,
+              disabledForegroundColor: colors.secondary,
+              minimumSize: const Size(44, 55),
+              shape: const RoundedRectangleBorder(),
+            ),
+            child: Text(submitLabel,
+                textAlign: TextAlign.center,
+                style: type.control.copyWith(
+                    color: canSubmit ? colors.ground : colors.secondary,
+                    // A filled button, not a text action (R64).
+                    decoration: TextDecoration.none)),
+          ),
+        ),
+      ),
+    ];
+  }
+
+  /// A full page on a phone, a plain square sheet of fields on a wider screen.
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
+    final fields = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: _fields(),
+    );
+    final width = MediaQuery.sizeOf(context).width;
+    if (width < 600) {
+      // "New message" where its squares stay 8 px or more, else "New".
+      final ramp = KubusSquareTitle.rampOf(
+        context,
+        l10n.messagesNewTitle,
+        slant: KubusSlant.rising,
+        room: width - 2 * KubusGrid.forWidth(width).gutter,
+      );
+      return Dialog.fullscreen(
+        backgroundColor: colors.ground,
+        child: KubusPage(
+          title: ramp != null && ramp.square >= 8
+              ? l10n.messagesNewTitle
+              : l10n.messagesNewTitleShort,
+          place: KubusPlace.community,
+          island: false,
+          onBack: () => Navigator.of(context).pop(),
+          slivers: [SliverToBoxAdapter(child: fields)],
+        ),
+      );
+    }
+    return Dialog(
+      backgroundColor: colors.ground,
+      shape: const RoundedRectangleBorder(),
+      insetPadding: const EdgeInsets.all(KubusSpace.s34),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 554),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(KubusSpace.s34),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(l10n.messagesNewTitle, style: type.heading),
+              ),
+              const SizedBox(height: KubusSpace.s21),
+              fields,
+              const SizedBox(height: KubusSpace.s8),
+              Align(
+                child: TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(44, 44),
+                    shape: const RoundedRectangleBorder(),
+                  ),
+                  child: Text(l10n.commonCancel, style: type.control),
+                ),
+              ),
+            ],
           ),
         ),
       ),

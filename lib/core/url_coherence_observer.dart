@@ -84,6 +84,8 @@ class UrlCoherenceObserver extends NavigatorObserver {
     if (entityUrl != null) return entityUrl;
     final pendingEntryUrl = _entityUrls.pendingEntryUrl;
     if (pendingEntryUrl != null) return pendingEntryUrl;
+    final pageUrl = _entityUrls.visiblePageAddress;
+    if (pageUrl != null) return pageUrl;
     for (var i = _stack.length - 1; i >= 0; i--) {
       final route = _stack[i];
       if (route is! PageRoute<dynamic>) continue;

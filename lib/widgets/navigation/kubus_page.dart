@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -36,6 +37,9 @@ class KubusPage extends StatefulWidget {
     this.onBack,
     this.actions,
     this.underHighEnd,
+    this.underHighAtEnd = false,
+    this.contentGap = KubusSpace.s34,
+    this.readingFromWindow = false,
     this.beside,
     this.stair = const [],
     this.side = const [],
@@ -46,6 +50,7 @@ class KubusPage extends StatefulWidget {
     this.embedded = false,
     this.appBar,
     this.holdSide = false,
+    this.island = true,
   });
 
   /// A detail page can lead with media instead of a square word. The title
@@ -64,6 +69,9 @@ class KubusPage extends StatefulWidget {
   /// On desktop the title and [side] keep their place while the content
   /// scrolls: for a page that shows the chosen item beside its list.
   final bool holdSide;
+
+  /// Off where the page is shown without the providers the island reads.
+  final bool island;
 
   /// The plain word. The square title adds the stop.
   final String title;
@@ -84,6 +92,16 @@ class KubusPage extends StatefulWidget {
 
   /// What stands under the title's high end: a count, a person, a control.
   final Widget? underHighEnd;
+
+  /// See [KubusSquareTitle.underHighAtEnd].
+  final bool underHighAtEnd;
+
+  /// From the word's lowest square to the content under it.
+  final double contentGap;
+
+  /// On a tablet, content starts on the window's reading edge even where the
+  /// upright island has taken room from the page (R53).
+  final bool readingFromWindow;
 
   /// One piece of data level with the title.
   final Widget? beside;
@@ -110,7 +128,8 @@ class KubusPage extends StatefulWidget {
     // A picture runs behind the rail; only its words keep clear of it.
     final left = wide || cover != null ? 0.0 : uprightInset;
     final grid = KubusGrid.forWidth(constraints.maxWidth - left);
-    final phoneIsland = !embedded &&
+    final phoneIsland = island &&
+        !embedded &&
         media.size.width < KubusIslandMetrics.uprightFrom &&
         uprightInset == 0;
     final keyboard = KeyboardInsetResolver.isKeyboardVisible(context);
@@ -134,6 +153,12 @@ class KubusPage extends StatefulWidget {
           (phoneIsland
               ? KubusSpace.s8 + (isTab ? 0 : KubusSpace.s13)
               : KubusFamilySquare.top),
+      readingX: readingFromWindow && !grid.isDesktop
+          ? math.max(
+              grid.gutter,
+              KubusGrid.forWidth(constraints.maxWidth).readingX - left,
+            )
+          : grid.readingX,
       bottom: keyboard
           ? KubusSpace.s21
           : phoneIsland
@@ -203,6 +228,7 @@ class KubusPage extends StatefulWidget {
     required GlobalKey contentKey,
     required GlobalKey sideKey,
     required double top,
+    required double readingX,
     required double bottom,
     required Widget? back,
   }) {
@@ -272,12 +298,14 @@ class KubusPage extends StatefulWidget {
       besideHighEnd:
           rising && (back != null || !grid.isDesktop) ? actions : null,
       underHighEnd: underHighEnd,
+      underHighAtEnd: underHighAtEnd,
+      contentGap: contentGap,
       beside: beside,
       stair: stair,
     );
     final content = SliverPadding(
       padding: EdgeInsets.only(
-        left: grid.isDesktop ? 0 : grid.readingX,
+        left: grid.isDesktop ? 0 : readingX,
         right: grid.gutter,
       ),
       sliver: SliverMainAxisGroup(key: contentKey, slivers: slivers),

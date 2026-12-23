@@ -2244,22 +2244,29 @@
   "commonUndo": "Razveljavi",
   "messagesTitle": "Sporočila",
   "messagesAttachTooltip": "Priloži datoteko",
-  "messagesPrivateNotion": "Zasebno",
-  "messagesUnreadSemantic": "neprebrano",
-  "messagesEmptyNoConversationsTitle": "Ni pogovorov",
+  "messagesGroupNoOwner": "Skupina zdaj nima lastnika.",
+  "messagesNewTitle": "Novo sporočilo",
+  "messagesNewTitleShort": "Novo",
+  "messagesToLabel": "Za",
+  "messagesToHint": "Ime ali uporabniško ime",
+  "messagesStartConversation": "Začni pogovor",
+  "messagesCreateGroup": "Ustvari skupino",
+  "messagesNeedsMember": "Najprej dodaj ime ali uporabniško ime.",
+  "messagesNotSentRetry": "Ni poslano. Poskusi znova",
+  "messagesWriteFirst": "Napiši prvo sporočilo.",
+  "messagesDayYesterday": "Včeraj",
+  "messagesUnreadCount": "{count, plural, one{{count} neprebrano} two{{count} neprebrani} few{{count} neprebrana} other{{count} neprebranih}}",
+  "messagesGuestTitle": "Prijavi se in piši drugim",
+  "messagesGuestDescription": "Ko se prijaviš, lahko pišeš umetnikom, institucijam in drugim članom.",
+  "messagesLoadFailed": "Sporočila se niso naložila.",
   "messagesEmptyNoConversationsDescription": "Tu se prikažejo tvoji zasebni pogovori z umetniki, institucijami in drugimi člani.",
   "messagesEmptyStartChatAction": "Začni klepet",
-  "messagesListHeaderTitle": "Pogovori",
-  "messagesListHeaderDescription": "Nadaljuj neposredne klepete in skupinske niti z ustvarjalci, podporniki in institucijami.",
   "messagesFallbackGroupTitle": "Skupina",
   "messagesFallbackConversationTitle": "Pogovor",
-  "messagesFallbackConversationInitial": "P",
-  "messagesCreateConversationTitle": "Ustvari pogovor",
   "messagesCreateConversationTitleOptionalLabel": "Naslov (neobvezno)",
-  "messagesCreateConversationMembersLabel": "Člani (uporabniško ime ali denarnica)",
-  "messagesCreateConversationGroupAvatarOptionalLabel": "Avatar skupine (neobvezno)",
+  "messagesCreateConversationGroupAvatarOptionalLabel": "Slika skupine (po želji)",
   "messagesCreateConversationIsGroupLabel": "Skupina",
-  "messagesReplyingToLabel": "Odgovarjaš {name}",
+  "messagesReplyingToLabel": "Odgovor: {name}",
   "@messagesReplyingToLabel": {
     "placeholders": {
       "name": {}
@@ -2275,7 +2282,7 @@
   "messagesMenuDeleteConversation": "Izbriši pogovor",
   "messagesMessageCopiedToClipboardToast": "Sporočilo je kopirano v odložišče",
   "messagesDeleteConversationTitle": "Izbriši pogovor",
-  "messagesDeleteConversationBody": "Ali res želiš izbrisati ta pogovor? To ga odstrani s tvojega seznama pogovorov.",
+  "messagesDeleteConversationBody": "Izbriše se samo pri tebi. Drugi osebi ostane, in kar bo pisala vanj, do tebe ne bo prišlo.",
   "messagesDeleteConversationSuccessToast": "Pogovor je izbrisan.",
   "messagesDeleteConversationFailedToast": "Pogovora trenutno ni mogoče izbrisati.",
   "messagesAttachmentDefaultFilename": "priloga",
@@ -2284,8 +2291,18 @@
   "messagesAttachmentPlayVideoButton": "Predvajaj video",
   "messagesAttachmentDownloadButton": "Prenesi",
   "messagesTypeMessageHint": "Vpiši sporočilo…",
+  "messagesConversationRemoved": "Ta pogovor ni več na voljo.",
+  "messagesLeaveGroup": "Zapusti skupino",
+  "messagesLeaveGroupConfirm": "Sporočil skupine ne dobiš več, skupina pa izgine s tvojega seznama. Če je skupina tvoja, jo najprej predaš drugemu članu.",
+  "messagesOnlyOwner": "To lahko stori samo lastnik skupine.",
+  "messagesNotGroup": "To ni skupina.",
+  "messagesMemberGone": "Te osebe ni več v skupini.",
+  "messagesHandOverFirst": "Preden zapustiš skupino, jo predaj nekomu drugemu.",
+  "messagesMemberActionUnavailable": "To trenutno ni mogoče. Nič se ni spremenilo.",
+  "messagesOlderLoading": "Nalagam starejša sporočila…",
+  "messagesOlderRetry": "Starejša sporočila se niso naložila. Poskusi znova",
+  "messagesTypeMessageShort": "Sporočilo",
   "messagesAddMemberDialogTitle": "Dodaj člana",
-  "messagesAddMemberIdentifierLabel": "Uporabniško ime ali denarnica",
   "messagesAddMemberDialogLoadFailedTitle": "Uporabnika ni mogoče naložiti",
   "messagesAddMemberDialogLoadFailedBody": "Uporabnika trenutno ni mogoče naložiti. Poskusi znova.",
   "messagesConversationMembersTitle": "Člani pogovora",
@@ -2300,11 +2317,10 @@
   "messagesTransferOwnershipAction": "Prenesi lastništvo",
   "messagesRemoveMemberAction": "Odstrani člana",
   "messagesTransferOwnershipTitle": "Prenos lastništva",
-  "messagesTransferOwnershipBody": "Prenesem lastništvo na {displayName} ({wallet})?",
+  "messagesTransferOwnershipBody": "Prenesem lastništvo na {displayName}?",
   "@messagesTransferOwnershipBody": {
     "placeholders": {
-      "displayName": {},
-      "wallet": {}
+      "displayName": {}
     }
   },
   "messagesOwnershipTransferredToast": "Lastništvo je preneseno.",
@@ -5316,7 +5332,6 @@
       }
     }
   },
-  "notificationDirectMessageFallbackSender": "Nekdo",
   "notificationDirectMessageEmptyBody": "Imaš novo sporočilo.",
   "notificationMessagesChannelName": "Sporočila",
   "messagesNotificationConversationUnavailable": "Ta pogovor ni več na voljo.",
@@ -5595,7 +5610,6 @@
   "desktopCommunitySelectCommunityDialogTitle": "Izberi skupnost",
   "desktopCommunityLocationSearchHint": "npr. Ljubljana, Slovenija",
   "desktopCommunityMessagesEmptyTitle": "Še ni sporočil",
-  "desktopCommunityMessagesEmptySubtitle": "Začni pogovor z umetnikom",
   "desktopCommunityWhoToFollowTitle": "Komu slediti",
   "desktopCommunityTrendingTitle": "Trendi",
   "desktopCommunityTrendingBasedOnRecentPostsLabel": "Na podlagi nedavnih objav",
@@ -5920,7 +5934,6 @@
     }
   },
   "desktopCommunitySearchUsersHint": "Išči uporabnike...",
-  "desktopCommunitySearchUsersToMessageHint": "Išči uporabnike za sporočila",
   "desktopCommunityNewMessageTitle": "Novo sporočilo",
   "desktopCommunitySearchFailedTryAgain": "Iskanje ni uspelo. Poskusi znova.",
   "desktopCommunityMessagesNoMatchesTitle": "Ni zadetkov",
@@ -5930,7 +5943,7 @@
       "query": {}
     }
   },
-  "desktopCommunityMessagesSearchResultsLabel": "Prikazujem {count, plural, =1{1 rezultat} other{{count} rezultatov}} za \"{query}\"",
+  "desktopCommunityMessagesSearchResultsLabel": "Prikazujem {count, plural, one{{count} rezultat} two{{count} rezultata} few{{count} rezultate} other{{count} rezultatov}} za \"{query}\"",
   "@desktopCommunityMessagesSearchResultsLabel": {
     "placeholders": {
       "count": {},

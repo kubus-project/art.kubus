@@ -202,14 +202,22 @@ void _chatProviderEvaluateConversationPolling(
       }
 
       final generation = provider._sessionGeneration;
+      final drops = provider.dropCount(nid);
       final resp = await provider._api.fetchMessages(nid);
-      if (generation != provider._sessionGeneration) return;
+      if (generation != provider._sessionGeneration ||
+          drops != provider.dropCount(nid)) {
+        return;
+      }
+      if (provider._refusedAsOutsider(resp)) {
+        provider._closeRefused(nid);
+        return;
+      }
       if (resp['success'] == true) {
         final items = (resp['data'] as List<dynamic>?) ?? [];
         final list = items
             .map((i) => ChatMessage.fromJson(i as Map<String, dynamic>))
             .toList();
-        provider._cacheMessages(nid, list);
+        provider._cacheNewestPage(nid, list, resp);
         provider._safeNotifyListeners();
       }
     } catch (e) {
