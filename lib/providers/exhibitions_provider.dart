@@ -156,6 +156,15 @@ class ExhibitionsProvider extends ChangeNotifier {
     await loadExhibitions(refresh: true);
   }
 
+  /// Reads the public list when nothing stands in it: a list that failed counts
+  /// as initialized, and offline the empty saved copy stands in without an
+  /// error. Adds to what is held: records outside the list keep their detail.
+  /// Starting the provider stays with the app's own start.
+  Future<void> ensurePublicList() async {
+    if (_isListLoading || (_initialized && _exhibitions.isNotEmpty)) return;
+    await loadExhibitions();
+  }
+
   Future<void> loadExhibitions({
     bool refresh = false,
     bool mine = false,

@@ -351,14 +351,10 @@ class _CommunitySubjectPickerContentState
     final provider = context.watch<ExhibitionsProvider>();
     // A record that was opened is not the list, and the owner's draft among
     // them is not a subject of a public post.
-    // A list that failed counts as initialized, and offline the empty saved copy
-    // stands in for it without an error: an empty list is asked for once more
-    // each time the picker opens.
+    // An empty list is asked for once more each time the picker opens.
     if (!_askedForExhibitions && !provider.isListLoading) {
       _askedForExhibitions = true;
-      if (!provider.initialized || provider.exhibitions.isEmpty) {
-        Future.microtask(() => provider.initialize(refresh: true));
-      }
+      Future.microtask(provider.ensurePublicList);
     }
     final listed = [
       for (final exhibition in provider.exhibitions)

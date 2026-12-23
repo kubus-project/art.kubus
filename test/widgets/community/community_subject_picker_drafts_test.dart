@@ -69,6 +69,9 @@ void main() {
     expect(find.text('Open rooms'), findsOneWidget);
     expect(find.text('Unlisted annex'), findsNothing);
     FlutterError.onError = onError;
+    expect(provider.isExhibitionDetailHydrated('unlisted'), isTrue,
+        reason: 'the picker reads the list; it does not start the provider '
+            'again and drop what was read');
   });
 
   testWidgets('a list that failed is asked for again when the picker reopens',
