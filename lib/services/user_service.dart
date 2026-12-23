@@ -2282,9 +2282,9 @@ class UserService {
               item['current_progress'] ??
               item['progress'],
         ).clamp(0, requiredCount);
-        final completed = item['isCompleted'] == true ||
-            item['is_completed'] == true ||
-            currentProgress >= requiredCount;
+        // Given by the server only: a full count alone is not a badge given.
+        final completed =
+            item['isCompleted'] == true || item['is_completed'] == true;
         progressEntries[code] = AchievementProgress(
           achievementId: code,
           currentProgress: completed && currentProgress < requiredCount
@@ -2302,7 +2302,9 @@ class UserService {
                 item['achievement_code'])
             ?.toString()
             .trim();
-        if (code == null || code.isEmpty || progressEntries.containsKey(code)) {
+        if (code == null ||
+            code.isEmpty ||
+            progressEntries[code]?.isCompleted == true) {
           continue;
         }
         final definition = definitionsByCode[code];

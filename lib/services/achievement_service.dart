@@ -535,24 +535,9 @@ class AchievementService {
     if (data['success'] == true) {
       return backend_achievements.UserAchievementsSummary.fromJson(data);
     }
-    return backend_achievements.UserAchievementsSummary(
-      definitions: achievementDefinitions.values
-          .map(
-            (def) => backend_achievements.AchievementDefinition(
-              code: def.id,
-              title: def.title,
-              description: def.description,
-              category: _categoryForType(def.type),
-              rarity: def.rarity.name,
-              isPoap: def.isPOAP,
-              requiredCount: def.requiredCount,
-              // Local definitions carry no authoritative reward:
-              // a KUB8 amount is only ever shown from the backend.
-              kub8Reward: 0,
-            ),
-          )
-          .toList(growable: false),
-    );
+    // A read that failed is a failure. A summary of built-in definitions with
+    // no progress would say "nothing earned", which nobody has counted.
+    throw StateError('Achievements could not be read.');
   }
 
   Future<backend_achievements.AchievementEventResult> recordEvent({
@@ -576,49 +561,6 @@ class AchievementService {
       result: result,
     );
     return result;
-  }
-
-  /// Get achievement progress
-  Future<Map<String, int>> getAchievementProgress(String userId) async {
-    try {
-      final data = await _backendApi.getUserAchievements(userId);
-      final progressList = data['progress'] as List<dynamic>? ?? [];
-      final knownIds = achievementDefinitions.values.map((a) => a.id).toSet();
-
-      final progressMap = <String, int>{};
-      for (final item in progressList) {
-        if (item is! Map) continue;
-
-        final achievementId = _resolveAchievementId(
-              item['type'] ??
-                  item['code'] ??
-                  item['achievementType'] ??
-                  item['achievement_type'],
-              knownIds,
-            ) ??
-            _resolveAchievementId(
-              item['achievementId'] ?? item['achievement_id'] ?? item['id'],
-              knownIds,
-            );
-
-        final currentProgress = _parseProgressValue(
-          item['currentProgress'] ??
-              item['current_progress'] ??
-              item['progress'],
-        );
-
-        if (achievementId != null) {
-          progressMap[achievementId] = currentProgress;
-        }
-      }
-
-      return progressMap;
-    } catch (e) {
-      AppConfig.debugPrint(
-        'AchievementService: getAchievementProgress failed: $e',
-      );
-      return {};
-    }
   }
 
   /// Get all available achievements from backend.
@@ -700,12 +642,5 @@ class AchievementService {
     if (value.isEmpty) return null;
     if (!knownIds.contains(value)) return null;
     return value;
-  }
-
-  int _parseProgressValue(dynamic rawValue) {
-    if (rawValue == null) return 0;
-    if (rawValue is int) return rawValue;
-    if (rawValue is num) return rawValue.toInt();
-    return int.tryParse(rawValue.toString()) ?? 0;
   }
 }

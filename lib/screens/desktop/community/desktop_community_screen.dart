@@ -36,6 +36,7 @@ import '../../../services/share/share_service.dart';
 import '../../../services/share/share_types.dart' as share_types;
 import '../../../widgets/identity/kubus_identity_avatar.dart';
 import '../../../widgets/empty_state_card.dart';
+import '../../../widgets/achievement/badge_unlock.dart';
 import '../../../widgets/user_activity_status_line.dart';
 import '../../../widgets/community/community_compose_intent_resumer.dart';
 import '../../../widgets/community/post_like_settlement.dart';

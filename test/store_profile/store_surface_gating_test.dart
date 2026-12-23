@@ -284,7 +284,8 @@ void main() {
       locale: const Locale('en'),
     );
     expect(find.byType(AchievementsPage), findsOneWidget);
-    expect(find.text(l10n.userProfileAchievementsTitle), findsOneWidget);
+    // R57: the page's own word, drawn in squares and spoken as its heading.
+    expect(find.bySemanticsLabel(l10n.badgesTitle), findsOneWidget);
     expect(tester.takeException(), isNull);
     _expectNoWeb3Copy(tester, 'achievements', const Locale('en'));
   });

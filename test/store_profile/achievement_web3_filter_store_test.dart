@@ -65,6 +65,10 @@ const _completed = <AchievementProgress>[
 ];
 
 class _SeededTasks extends TaskProvider {
+  // Earned on the server: a store build still says nothing about it.
+  @override
+  double get totalKub8Earned => 40;
+
   @override
   bool get hasBackendAchievementDefinitions => true;
 
@@ -122,8 +126,8 @@ void _expectOnlyOrdinary(WidgetTester tester) {
     expect(find.textContaining(hidden), findsNothing, reason: hidden);
   }
   expect(find.textContaining('KUB8'), findsNothing);
-  expect(find.textContaining('First Post'), findsWidgets);
-  expect(find.textContaining('Art Supporter'), findsWidgets);
+  expect(find.textContaining('First post'), findsWidgets);
+  expect(find.textContaining('Art supporter'), findsWidgets);
 }
 
 void main() {

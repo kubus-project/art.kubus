@@ -60,12 +60,16 @@ class AchievementDefinition {
               ruleMap['metricKey'] ??
               ruleMap['metric_key'])
           ?.toString(),
-      kub8Reward: _doubleValue(
-        json['kub8Reward'] ??
-            json['kub8_reward'] ??
-            json['tokenReward'] ??
-            json['token_reward'],
-      ),
+      // A reward that is switched off is not paid, whatever its amount.
+      kub8Reward:
+          _hasFalseValue(json['rewardEnabled'] ?? json['reward_enabled'])
+              ? 0
+              : _doubleValue(
+                  json['kub8Reward'] ??
+                      json['kub8_reward'] ??
+                      json['tokenReward'] ??
+                      json['token_reward'],
+                ),
     );
   }
 }
@@ -98,8 +102,7 @@ class AchievementProgress {
         fallback: 1,
       ),
       isCompleted: _boolValue(json['isCompleted'] ?? json['is_completed']),
-      completedAt:
-          _dateValue(json['completedAt'] ?? json['completed_at']),
+      completedAt: _dateValue(json['completedAt'] ?? json['completed_at']),
     );
   }
 }
@@ -127,8 +130,9 @@ class UserAchievement {
 
   factory UserAchievement.fromJson(Map<String, dynamic> json) {
     return UserAchievement(
-      code: (json['code'] ?? json['achievementCode'] ?? json['achievement_code'])
-          .toString(),
+      code:
+          (json['code'] ?? json['achievementCode'] ?? json['achievement_code'])
+              .toString(),
       title: (json['title'] ?? '').toString(),
       description: (json['description'] ?? '').toString(),
       category: (json['category'] ?? 'general').toString(),

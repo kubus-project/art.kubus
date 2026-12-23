@@ -12,14 +12,16 @@ import '../../providers/promotion_provider.dart';
 import '../../providers/wallet_provider.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../glass_components.dart';
 import '../../utils/support_links.dart';
 import 'duration_slider.dart';
 import 'price_summary_card.dart';
+import 'promotion_parts.dart';
 import 'slot_availability_grid.dart';
 import 'tier_selection_card.dart';
 import '../../utils/token_amount_display.dart';
-import '../common/kubus_flat_panel.dart';
+import '../kubus_button.dart';
 import '../dashboard/kubus_dashboard_chrome.dart';
 import '../states/kubus_product_states.dart';
 
@@ -41,30 +43,25 @@ Future<void> showPromotionBuilderSheet({
     isScrollControlled: true,
     showDragHandle: false,
     useSafeArea: true,
+    // A panel, not the whole width, on a wide window.
+    constraints: const BoxConstraints(maxWidth: 600),
     backgroundColor: Colors.transparent,
     builder: (sheetContext) {
       onRouteOpened?.call(ModalRoute.of(sheetContext));
-      final height = MediaQuery.of(sheetContext).size.height * 0.86;
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.sm),
-        // Opaque flat sheet: a translucent glass tint over the modal
-        // barrier read as muddy grey and dropped text contrast.
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: KubusColorRoles.of(sheetContext).ground,
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(KubusRadius.xl),
-            ),
-            border: Border.all(color: KubusColorRoles.of(sheetContext).rule),
-          ),
-          child: SizedBox(
-            height: height,
-            child: _PromotionBuilderSheet(
-              entityType: entityType,
-              entityId: entityId,
-              entityLabel: entityLabel,
-              onRouteOpened: onRouteOpened,
-            ),
+      final height = MediaQuery.of(sheetContext).size.height * 0.8;
+      return BackdropGlassSheet(
+        enableBlur: false,
+        // Opaque: a tint over the barrier reads muddy and drops contrast.
+        fallbackMinOpacity: 1,
+        backgroundColor: KubusFamilyColors.of(sheetContext).ground,
+        padding: const EdgeInsets.only(top: KubusSpace.s13),
+        child: SizedBox(
+          height: height,
+          child: _PromotionBuilderSheet(
+            entityType: entityType,
+            entityId: entityId,
+            entityLabel: entityLabel,
+            onRouteOpened: onRouteOpened,
           ),
         ),
       );
@@ -105,6 +102,11 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
   PromotionPaymentMethod _paymentMethod = PromotionPaymentMethod.fiatCard;
   PromotionRequestSubmission? _pendingFiatSubmission;
 
+  /// Placement, dates, payment.
+  static const int _steps = 3;
+  int _step = 0;
+  final ScrollController _scroll = ScrollController();
+
   bool _loadingQuote = false;
   bool _submitting = false;
   String? _error;
@@ -134,12 +136,28 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
       _selectedRateCard = rateCards.first;
       if (_selectedRateCard!.isSlotBased) _selectedSlot = 1;
     }
+    // A transfer already on chain waits on the payment step.
+    if (context.read<PromotionProvider>().pendingKub8Signature != null) {
+      _step = _steps - 1;
+      _paymentMethod = PromotionPaymentMethod.kub8Spl;
+    }
     // The first quote is still deferred: it is a network call that calls
     // setState when it lands.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _selectedRateCard == null) return;
       _updateQuote();
     });
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _goTo(int step) {
+    setState(() => _step = step);
+    if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
   /// Called whenever the selection changes. The previous quote no longer describes what the
@@ -515,8 +533,6 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final l10n = AppLocalizations.of(context)!;
 
     return Consumer2<PromotionProvider, WalletProvider>(
@@ -574,158 +590,208 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
                 // Fiat submission is never blocked by a KUB8 balance.
                 (!isKub8 || (kub8Supported && canSignKub8 && hasEnoughKub8)));
 
-        return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.lg),
+        final family = KubusFamilyColors.of(context);
+        final slotTaken = _selectedRateCard != null &&
+            _selectedRateCard!.isSlotBased &&
+            quote != null &&
+            !quote.slotAvailable;
+
+        Widget heading(String text) => Padding(
+              padding: const EdgeInsets.only(bottom: KubusSpace.s13),
+              child: Semantics(
+                header: true,
+                child: Text(
+                  text,
+                  style: promotionText(context, 17, FontWeight.w800),
+                ),
+              ),
+            );
+
+        final placement = <Widget>[
+          heading(l10n.promotionBuilderSelectTierTitle),
+          if (rateCards.isEmpty)
+            Text(
+              l10n.promotionBuilderNoRatesAvailable,
+              style: promotionText(context, 15, FontWeight.w500, muted: true),
+            ),
+          ...rateCards.map((rateCard) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: KubusSpace.s21),
+              child: TierSelectionCard(
+                rateCard: rateCard,
+                isSelected: _selectedRateCard?.id == rateCard.id,
+                onTap: () {
+                  _onSelectionChanged(() {
+                    _selectedRateCard = rateCard;
+                    if (rateCard.isSlotBased) {
+                      _selectedSlot ??= 1;
+                    } else {
+                      _selectedSlot = null;
+                    }
+                  });
+                },
+              ),
+            );
+          }),
+        ];
+
+        final dates = <Widget>[
+          if (_selectedRateCard != null) ...[
+            DurationSlider(
+              value: _durationDays,
+              min: _selectedRateCard!.minDays,
+              max: _selectedRateCard!.maxDays,
+              discountPercent:
+                  _selectedRateCard!.getDiscountPercent(_durationDays),
+              onChanged: (days) {
+                _onSelectionChanged(() => _durationDays = days);
+              },
+            ),
+            const SizedBox(height: KubusSpace.s34),
+          ],
+          // Slot selection (for premium tier)
+          if (_selectedRateCard != null &&
+              _selectedRateCard!.isSlotBased &&
+              availability != null) ...[
+            SlotAvailabilityGrid(
+              availability: availability,
+              selectedSlot: _selectedSlot,
+              alternatives: alternatives,
+              onSlotSelected: (slot) {
+                final promotionProvider = context.read<PromotionProvider>();
+                _onSelectionChanged(() => _selectedSlot = slot).then((_) {
+                  if (!mounted) return;
+                  // If slot is unavailable, load alternatives
+                  final newAvailability =
+                      promotionProvider.currentSlotAvailability;
+                  if (newAvailability?.slots != null) {
+                    final slotInfo = newAvailability!.slots!
+                        .where((s) => s.slotIndex == slot)
+                        .firstOrNull;
+                    if (slotInfo != null && !slotInfo.isAvailable) {
+                      _loadAlternatives();
+                    }
+                  }
+                });
+              },
+              onAlternativeSelected: (alt) {
+                _onSelectionChanged(() {
+                  _startDate = DateTime.parse(alt.startDate);
+                });
+              },
+            ),
+            const SizedBox(height: KubusSpace.s34),
+          ],
+          if (_selectedRateCard != null)
+            _StartDatePicker(
+              startDate: _startDate,
+              // The booking horizon is served by the backend and applies to
+              // the START date, so a selectable date can never be rejected
+              // later for being too far out.
+              maxDaysAhead: promotionProvider.config.maxBookingDaysAhead,
+              onChanged: (date) {
+                _onSelectionChanged(() => _startDate = date);
+              },
+              onRouteOpened: widget.onRouteOpened,
+            ),
+          if (slotTaken) ...[
+            const SizedBox(height: KubusSpace.s21),
+            PromotionNotice(
+              message: l10n.promotionBuilderSelectedSlotUnavailable,
+              tone: KubusColorRoles.of(context).error,
+            ),
+          ],
+        ];
+
+        final payment = <Widget>[
+          heading(l10n.promotionBuilderPriceSummaryTitle),
+          if (quote != null)
+            PriceSummaryCard(
+              quote: quote,
+              selectedPaymentMethod: _paymentMethod,
+              kub8Balance: kub8Balance,
+              hasEnoughKub8: kub8RequiredRaw == null ? null : hasEnoughKub8,
+              kub8AvailableText: kub8AvailableText,
+              onPaymentMethodChanged: (method) {
+                setState(() {
+                  _paymentMethod = method;
+                  if (_paymentMethod != PromotionPaymentMethod.fiatCard) {
+                    _pendingFiatSubmission = null;
+                  }
+                });
+              },
+            ),
+          // KUB8 payment readiness. The exact required and available amounts
+          // are shown so an insufficient balance is obvious before paying.
+          if (isKub8 && quote != null) ...[
+            const SizedBox(height: KubusSpace.s21),
+            _Kub8PaymentStatus(
+              supported: kub8Supported,
+              canSign: canSignKub8,
+              hasEnough: hasEnoughKub8,
+              requiredAmount: quote.kub8?.amount ?? '0',
+              availableAmount: kub8AvailableText,
+              pendingVerification: hasPendingKub8Verification,
+              stage: promotionProvider.kub8Stage,
+            ),
+          ],
+        ];
+
+        final next = _step < _steps - 1;
+        final VoidCallback? forward = next
+            ? (_selectedRateCard == null || (_step == 1 && slotTaken)
+                ? null
+                : () => _goTo(_step + 1))
+            : (canSubmit && !_submitting
+                ? (hasPendingKub8Verification
+                    ? _retryKub8Verification
+                    : (hasPendingFiatCheckout
+                        ? _retryPendingCheckout
+                        : _submit))
+                : null);
+        final label = next
+            ? l10n.commonContinue
+            : _submitting
+                ? l10n.promotionBuilderSubmitting
+                : hasPendingKub8Verification
+                    ? l10n.promotionBuilderVerifyPayment
+                    : hasPendingFiatCheckout
+                        ? l10n.promotionBuilderContinuePayment
+                        : l10n.promotionBuilderSubmitButton;
+
+        return PopScope(
+          canPop: _step == 0,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) _goTo(_step - 1);
+          },
           child: ListView(
             key: const Key('promotionBuilderListView'),
+            controller: _scroll,
+            padding: const EdgeInsets.all(KubusSpace.s21),
             children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: KubusSpacing.sm),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      l10n.promotionBuilderPromoteEntityTitle(
-                          widget.entityLabel),
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: KubusSpacing.xs),
-                    Text(
-                      l10n.promotionBuilderHeaderSubtitle,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+              Semantics(
+                header: true,
+                child: Text(
+                  l10n.promotionBuilderPromoteEntityTitle(widget.entityLabel),
+                  style: promotionText(context, 24, FontWeight.w800),
                 ),
               ),
-              const SizedBox(height: KubusSpacing.lg),
-
-              // Tier selection
+              const SizedBox(height: KubusSpace.s8),
               Text(
-                l10n.promotionBuilderSelectTierTitle,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
+                l10n.promotionBuilderHeaderSubtitle,
+                style: promotionText(context, 15, FontWeight.w500, muted: true),
+              ),
+              const SizedBox(height: KubusSpace.s21),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: PromotionSteps(
+                  step: _step,
+                  total: _steps,
+                  spoken: l10n.promotionBuilderStepSpoken(_step + 1, _steps),
                 ),
               ),
-              const SizedBox(height: 12),
-              if (rateCards.isEmpty) ...[
-                Text(
-                  l10n.promotionBuilderNoRatesAvailable,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 16),
-              ],
-              ...rateCards.map((rateCard) {
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: TierSelectionCard(
-                    rateCard: rateCard,
-                    isSelected: _selectedRateCard?.id == rateCard.id,
-                    onTap: () {
-                      _onSelectionChanged(() {
-                        _selectedRateCard = rateCard;
-                        if (rateCard.isSlotBased) {
-                          _selectedSlot ??= 1;
-                        } else {
-                          _selectedSlot = null;
-                        }
-                      });
-                    },
-                  ),
-                );
-              }),
-              const SizedBox(height: 16),
-
-              // Duration slider
-              if (_selectedRateCard != null) ...[
-                DurationSlider(
-                  value: _durationDays,
-                  min: _selectedRateCard!.minDays,
-                  max: _selectedRateCard!.maxDays,
-                  discountPercent:
-                      _selectedRateCard!.getDiscountPercent(_durationDays),
-                  onChanged: (days) {
-                    _onSelectionChanged(() => _durationDays = days);
-                  },
-                ),
-                const SizedBox(height: 24),
-              ],
-
-              // Slot selection (for premium tier)
-              if (_selectedRateCard != null &&
-                  _selectedRateCard!.isSlotBased &&
-                  availability != null) ...[
-                SlotAvailabilityGrid(
-                  availability: availability,
-                  selectedSlot: _selectedSlot,
-                  alternatives: alternatives,
-                  onSlotSelected: (slot) {
-                    final promotionProvider = context.read<PromotionProvider>();
-                    _onSelectionChanged(() => _selectedSlot = slot).then((_) {
-                      if (!mounted) return;
-                      // If slot is unavailable, load alternatives
-                      final newAvailability =
-                          promotionProvider.currentSlotAvailability;
-                      if (newAvailability?.slots != null) {
-                        final slotInfo = newAvailability!.slots!
-                            .where((s) => s.slotIndex == slot)
-                            .firstOrNull;
-                        if (slotInfo != null && !slotInfo.isAvailable) {
-                          _loadAlternatives();
-                        }
-                      }
-                    });
-                  },
-                  onAlternativeSelected: (alt) {
-                    _onSelectionChanged(() {
-                      _startDate = DateTime.parse(alt.startDate);
-                    });
-                  },
-                ),
-                const SizedBox(height: 24),
-              ],
-
-              // Start date picker
-              if (_selectedRateCard != null) ...[
-                _StartDatePicker(
-                  startDate: _startDate,
-                  // The booking horizon is served by the backend and applies to the START date,
-                  // so a selectable date can never be rejected later for being too far out.
-                  maxDaysAhead: promotionProvider.config.maxBookingDaysAhead,
-                  onChanged: (date) {
-                    _onSelectionChanged(() => _startDate = date);
-                  },
-                  onRouteOpened: widget.onRouteOpened,
-                ),
-                const SizedBox(height: 24),
-              ],
-
-              // Price summary
-              if (quote != null) ...[
-                PriceSummaryCard(
-                  quote: quote,
-                  selectedPaymentMethod: _paymentMethod,
-                  kub8Balance: kub8Balance,
-                  hasEnoughKub8: kub8RequiredRaw == null ? null : hasEnoughKub8,
-                  kub8AvailableText: kub8AvailableText,
-                  onPaymentMethodChanged: (method) {
-                    setState(() {
-                      _paymentMethod = method;
-                      if (_paymentMethod != PromotionPaymentMethod.fiatCard) {
-                        _pendingFiatSubmission = null;
-                      }
-                    });
-                  },
-                ),
-                const SizedBox(height: 24),
-              ],
-
-              // Loading indicator
+              const SizedBox(height: KubusSpace.s34),
+              ...switch (_step) { 0 => placement, 1 => dates, _ => payment },
               if (_loadingQuote)
                 const Center(
                   child: Padding(
@@ -733,81 +799,41 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
                     child: InlineLoading(tileSize: 4),
                   ),
                 ),
-
-              // Error message
               if (_error != null) ...[
-                _PromotionNotice(
-                  icon: Icons.error_outline,
-                  tone: KubusStatusTone.negative,
+                const SizedBox(height: KubusSpace.s21),
+                PromotionNotice(
                   message: _error!,
+                  tone: KubusColorRoles.of(context).error,
                 ),
-                const SizedBox(height: KubusSpacing.md),
               ],
-
-              // KUB8 payment readiness. The exact required and available amounts are shown so
-              // an insufficient balance is obvious before the user tries to pay.
-              if (isKub8 && quote != null) ...[
-                _Kub8PaymentStatus(
-                  supported: kub8Supported,
-                  canSign: canSignKub8,
-                  hasEnough: hasEnoughKub8,
-                  requiredAmount: quote.kub8?.amount ?? '0',
-                  availableAmount: kub8AvailableText,
-                  pendingVerification: hasPendingKub8Verification,
-                  stage: promotionProvider.kub8Stage,
+              const SizedBox(height: KubusSpace.s34),
+              KubusButton(
+                key: next
+                    ? const Key('promotionBuilderContinueButton')
+                    : const Key('promotionBuilderSubmitButton'),
+                label: label,
+                isFullWidth: true,
+                backgroundColor: family.ink,
+                foregroundColor: family.ground,
+                onPressed: forward,
+              ),
+              if (_step > 0) ...[
+                const SizedBox(height: KubusSpace.s8),
+                KubusButton(
+                  key: const Key('promotionBuilderBackButton'),
+                  label: l10n.commonBack,
+                  isFullWidth: true,
+                  variant: KubusButtonVariant.quiet,
+                  onPressed: _submitting ? null : () => _goTo(_step - 1),
                 ),
-                const SizedBox(height: KubusSpacing.md),
               ],
-
-              // Submit button
-              Padding(
-                padding: EdgeInsets.zero,
-                child: SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    key: const Key('promotionBuilderSubmitButton'),
-                    onPressed: canSubmit
-                        ? (hasPendingKub8Verification
-                            ? _retryKub8Verification
-                            : (hasPendingFiatCheckout
-                                ? _retryPendingCheckout
-                                : _submit))
-                        : null,
-                    icon: _submitting
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: InlineLoading(tileSize: 4),
-                          )
-                        : Icon(hasPendingKub8Verification
-                            ? Icons.refresh
-                            : (hasPendingFiatCheckout
-                                ? Icons.open_in_new
-                                : Icons.campaign_outlined)),
-                    label: Text(
-                      _submitting
-                          ? l10n.promotionBuilderSubmitting
-                          : (hasPendingKub8Verification
-                              ? l10n.promotionBuilderVerifyPayment
-                              : (hasPendingFiatCheckout
-                                  ? l10n.promotionBuilderContinuePayment
-                                  : l10n.promotionBuilderSubmitButton)),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(48),
-                    ),
-                  ),
+              // Active/scheduled promotions of this thing.
+              if (_step == 0)
+                _ScheduledPromotionsSection(
+                  entityType: widget.entityType,
+                  entityId: widget.entityId,
+                  onRouteOpened: widget.onRouteOpened,
                 ),
-              ),
-              const SizedBox(height: KubusSpacing.xl),
-
-              // Active/scheduled promotions section
-              _ScheduledPromotionsSection(
-                entityType: widget.entityType,
-                entityId: widget.entityId,
-                onRouteOpened: widget.onRouteOpened,
-              ),
-              const SizedBox(height: 16),
             ],
           ),
         );
@@ -830,7 +856,6 @@ class _ScheduledPromotionsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final provider = context.watch<PromotionProvider>();
     // Filter to requests for this entity that are not yet completed/rejected
     final requests = provider.myRequests.where((r) {
@@ -848,14 +873,12 @@ class _ScheduledPromotionsSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Divider(height: 32),
+        const SizedBox(height: KubusSpace.s34),
         Text(
           AppLocalizations.of(context)!.promotionBuilderScheduledTitle,
-          style: theme.textTheme.titleSmall?.copyWith(
-            fontWeight: FontWeight.w600,
-          ),
+          style: promotionText(context, 17, FontWeight.w800),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: KubusSpace.s13),
         ...requests.map((request) => _ScheduledPromotionTile(
             request: request, onRouteOpened: onRouteOpened)),
       ],
@@ -939,17 +962,14 @@ class _ScheduledPromotionTileState extends State<_ScheduledPromotionTile> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final request = widget.request;
     final status = request.reviewStatus.toLowerCase();
     final canCancel = status == 'pending_review' ||
         status == 'pending' ||
         status == 'approved';
 
-    return KubusFlatPanel(
-      margin: const EdgeInsets.only(bottom: KubusSpacing.sm),
-      padding: const EdgeInsets.all(KubusSpacing.sm + KubusSpacing.xs),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: KubusSpace.s13),
       child: Row(
         children: [
           Expanded(
@@ -972,9 +992,8 @@ class _ScheduledPromotionTileState extends State<_ScheduledPromotionTile> {
                     AppLocalizations.of(context)!.promotionBuilderStartsOn(
                       _formatDate(context, request.scheduledStartAt!),
                     ),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
+                    style: promotionText(context, 15, FontWeight.w500,
+                        muted: true),
                   ),
               ],
             ),
@@ -1058,87 +1077,31 @@ class _Kub8PaymentStatus extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
 
     String message;
-    IconData icon;
     KubusStatusTone tone;
 
     if (!supported) {
       message = l10n.promotionBuilderKub8Unavailable;
-      icon = Icons.block_outlined;
       tone = KubusStatusTone.negative;
     } else if (!canSign) {
       message = l10n.promotionBuilderConnectWalletForKub8;
-      icon = Icons.account_balance_wallet_outlined;
       tone = KubusStatusTone.warning;
     } else if (pendingVerification || stage == Kub8PaymentStage.submitted) {
       message = l10n.promotionBuilderPaymentConfirming;
-      icon = Icons.hourglass_bottom;
       tone = KubusStatusTone.warning;
     } else if (!hasEnough) {
       message = '${l10n.promotionBuilderKub8Required}: $requiredAmount KUB8 · '
           '${l10n.promotionBuilderKub8Available}: $availableAmount KUB8';
-      icon = Icons.warning_amber;
       tone = KubusStatusTone.negative;
     } else {
       message = '${l10n.promotionBuilderKub8Required}: $requiredAmount KUB8 · '
           '${l10n.promotionBuilderKub8Available}: $availableAmount KUB8';
-      icon = Icons.check_circle_outline;
       tone = KubusStatusTone.positive;
     }
 
-    return _PromotionNotice(
+    return PromotionNotice(
       key: const Key('promotionBuilderKub8Status'),
-      icon: icon,
-      tone: tone,
+      tone: kubusStatusToneColor(KubusColorRoles.of(context), tone),
       message: message,
-    );
-  }
-}
-
-/// Flat notice with a status-toned leading rule (never colour alone).
-class _PromotionNotice extends StatelessWidget {
-  const _PromotionNotice({
-    super.key,
-    required this.icon,
-    required this.tone,
-    required this.message,
-  });
-
-  final IconData icon;
-  final KubusStatusTone tone;
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    final roles = KubusColorRoles.of(context);
-    final color = kubusStatusToneColor(roles, tone);
-    return Semantics(
-      liveRegion: true,
-      container: true,
-      child: Container(
-        padding: const EdgeInsets.all(KubusSpacing.sm + KubusSpacing.xs),
-        decoration: BoxDecoration(
-          color: roles.surface,
-          borderRadius: BorderRadius.circular(KubusRadius.surface),
-          border: Border.all(color: roles.rule),
-        ),
-        foregroundDecoration: BoxDecoration(
-          border: Border(left: BorderSide(color: color, width: 3)),
-        ),
-        child: Row(
-          children: [
-            ExcludeSemantics(child: Icon(icon, color: color, size: 20)),
-            const SizedBox(width: KubusSpacing.sm),
-            Expanded(
-              child: Text(
-                message,
-                style: KubusTextStyles.detailBody.copyWith(
-                  color: roles.foreground,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -1158,131 +1121,53 @@ class _StartDatePicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final roles = KubusColorRoles.of(context);
     final l10n = AppLocalizations.of(context)!;
     final now = DateTime.now();
     final isToday = startDate.year == now.year &&
         startDate.month == now.month &&
         startDate.day == now.day;
 
-    return KubusFlatPanel(
-      padding: const EdgeInsets.all(KubusSpacing.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            l10n.promotionBuilderStartDateTitle,
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w600,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          l10n.promotionBuilderStartDateTitle,
+          style: promotionText(context, 17, FontWeight.w800),
+        ),
+        const SizedBox(height: KubusSpace.s8),
+        Wrap(
+          spacing: KubusSpace.s8,
+          runSpacing: KubusSpace.s8,
+          children: [
+            PromotionChoice(
+              selected: isToday,
+              onTap: () => onChanged(now),
+              child: Text(l10n.promotionBuilderStartImmediately),
             ),
-          ),
-          const SizedBox(height: KubusSpacing.sm),
-          Row(
-            children: [
-              Expanded(
-                child: _QuickDateChip(
-                  label: l10n.promotionBuilderStartImmediately,
-                  isSelected: isToday,
-                  onTap: () => onChanged(now),
-                ),
-              ),
-              const SizedBox(width: KubusSpacing.sm),
-              Expanded(
-                child: GestureDetector(
-                  onTap: () async {
-                    final picked = await showDatePicker(
-                      context: context,
-                      initialDate: startDate,
-                      firstDate: now,
-                      lastDate: now.add(Duration(days: maxDaysAhead)),
-                      builder: (pickerContext, child) {
-                        onRouteOpened?.call(ModalRoute.of(pickerContext));
-                        return child!;
-                      },
-                    );
-                    if (picked != null) {
-                      onChanged(picked);
-                    }
+            PromotionChoice(
+              selected: !isToday,
+              onTap: () async {
+                final picked = await showDatePicker(
+                  context: context,
+                  initialDate: startDate,
+                  firstDate: now,
+                  lastDate: now.add(Duration(days: maxDaysAhead)),
+                  builder: (pickerContext, child) {
+                    onRouteOpened?.call(ModalRoute.of(pickerContext));
+                    return child!;
                   },
-                  child: KubusFlatSelectable(
-                    onTap: null,
-                    selected: !isToday,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: KubusSpacing.md,
-                      vertical: KubusSpacing.sm + KubusSpacing.xs,
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.calendar_today,
-                          size: 18,
-                          color: !isToday
-                              ? roles.foreground
-                              : colors.onSurfaceVariant,
-                        ),
-                        const SizedBox(width: KubusSpacing.sm),
-                        Text(
-                          _formatDate(context, startDate),
-                          style: theme.textTheme.labelLarge?.copyWith(
-                            color: !isToday
-                                ? roles.foreground
-                                : colors.onSurfaceVariant,
-                            fontWeight:
-                                !isToday ? FontWeight.w600 : FontWeight.normal,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+                );
+                if (picked != null) onChanged(picked);
+              },
+              child: Text(_formatDate(context, startDate)),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
   String _formatDate(BuildContext context, DateTime date) {
     return MaterialLocalizations.of(context).formatMediumDate(date);
-  }
-}
-
-class _QuickDateChip extends StatelessWidget {
-  const _QuickDateChip({
-    required this.label,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool isSelected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final roles = KubusColorRoles.of(context);
-
-    return KubusFlatSelectable(
-      onTap: onTap,
-      selected: isSelected,
-      padding: const EdgeInsets.symmetric(
-        horizontal: KubusSpacing.md,
-        vertical: KubusSpacing.sm + KubusSpacing.xs,
-      ),
-      child: Text(
-        label,
-        textAlign: TextAlign.center,
-        style: theme.textTheme.labelLarge?.copyWith(
-          color: isSelected ? roles.foreground : colors.onSurfaceVariant,
-          fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-        ),
-      ),
-    );
   }
 }

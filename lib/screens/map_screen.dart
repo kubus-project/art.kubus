@@ -1191,28 +1191,9 @@ class _MapScreenState extends State<MapScreen>
         _perf.recordFetch('artworks:load');
         artworkProvider.loadArtworks();
       }
+      // The account's own progress is loaded at start-up and at sign-in.
       final taskProvider = context.read<TaskProvider>();
-      final walletProvider = context.read<WalletProvider>();
-
-      taskProvider.initializeProgress(); // Ensure proper initialization
-
-      // Load real progress from backend if wallet is connected
-      if (walletProvider.currentWalletAddress != null &&
-          walletProvider.currentWalletAddress!.isNotEmpty) {
-        AppConfig.debugPrint(
-          'MapScreen: loading progress from backend for wallet: ${walletProvider.currentWalletAddress}',
-        );
-        _perf.recordFetch('task:progress');
-        await taskProvider.loadProgressFromBackend(
-          walletProvider.currentWalletAddress!,
-        );
-      } else {
-        AppConfig.debugPrint(
-          'MapScreen: no wallet connected; using default empty progress',
-        );
-      }
-
-      if (!mounted) return;
+      if (taskProvider.taskProgress.isEmpty) taskProvider.initializeProgress();
 
       _scheduleMapTutorialStartIfEligible(reason: 'initial-layout');
     });

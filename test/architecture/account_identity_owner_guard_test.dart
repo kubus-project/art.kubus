@@ -322,6 +322,9 @@ void main() {
       // Staleness tokens of an in-flight artist-data load.
       'lib/screens/community/profile_screen.dart',
       'lib/screens/desktop/community/desktop_profile_screen.dart',
+      // Which badges this account has already been shown, and the change of
+      // account that starts that record again.
+      'lib/screens/web3/achievements/achievements_page.dart',
     };
     expect(
       filesMatching(
@@ -360,6 +363,8 @@ void main() {
       'lib/community/community_interactions.dart',
       'lib/services/block_list_service.dart',
       'lib/services/user_action_service.dart',
+      // The badges already shown to this account.
+      'lib/screens/web3/achievements/achievements_page.dart',
     };
     expect(
       filesMatching(
