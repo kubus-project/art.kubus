@@ -679,4 +679,40 @@ void main() {
     await _open(tester, find.text(l10n.commonRetry));
     expect(find.text('Official show'), findsOneWidget);
   });
+
+  for (final locale in ['en', 'sl']) {
+    testWidgets(
+        'at 320 px and double text every entry is written whole ($locale)',
+        (tester) async {
+      await pumpHub(
+        tester,
+        size: const Size(320, 2600),
+        textScale: 2,
+        locale: Locale(locale),
+        verification: await memberOf([cukrarna]),
+      );
+      final l10n = _l10n(tester);
+      for (final (id, label) in [
+        ('hub-exhibitions', l10n.institutionHubTabExhibitions),
+        ('hub-events', l10n.hubCubeEvents),
+        ('hub-reach', l10n.hubCubeReach),
+        ('hub-new', l10n.hubCubeNew),
+      ]) {
+        final word = find.descendant(
+          of: _key('cube-link:$id'),
+          matching: find.text(label),
+        );
+        expect(word, findsOneWidget, reason: label);
+        final text = tester.renderObject<RenderParagraph>(word);
+        expect(text.didExceedMaxLines, isFalse, reason: label);
+        expect(text.size.width,
+            greaterThanOrEqualTo(text.getMinIntrinsicWidth(double.infinity)),
+            reason: label);
+        expect(tester.getSize(_key('cube-link:$id')).height,
+            greaterThanOrEqualTo(44));
+      }
+      await _open(tester, _key('cube-link:hub-events'));
+      expect(find.byType(EventManager), findsOneWidget);
+    });
+  }
 }
