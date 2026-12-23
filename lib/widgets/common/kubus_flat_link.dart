@@ -36,6 +36,8 @@ class KubusFlatLink extends StatelessWidget {
       disabledForegroundColor: roles.foregroundMuted,
       minimumSize: const Size(48, 48),
       padding: padding,
+      // A label narrower than the 48 px target still starts at the edge.
+      alignment: AlignmentDirectional.centerStart,
       shape: const RoundedRectangleBorder(),
       textStyle: KubusTypography.content(
         fontSize: 15,

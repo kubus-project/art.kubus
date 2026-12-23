@@ -65,10 +65,10 @@ void main() {
     );
 
     expect(find.text('Profile badges'), findsOneWidget);
-    expect(find.text('Achievements'), findsOneWidget);
+    expect(find.text('Badges'), findsOneWidget);
     expect(
       find.ancestor(
-        of: find.text('Achievements'),
+        of: find.text('Badges'),
         matching: find.byType(AttestationBadgePanel),
       ),
       findsNothing,
@@ -92,7 +92,7 @@ void main() {
     );
 
     expect(find.text('Wallet badges'), findsOneWidget);
-    expect(find.text('Achievements'), findsNothing);
+    expect(find.text('Badges'), findsNothing);
   });
 
   testWidgets('public profile preview uses backend reward fixture data',
@@ -149,7 +149,7 @@ void main() {
       find.byKey(const ValueKey<String>('profile-achievements-loading')),
       findsOneWidget,
     );
-    expect(find.text('First Post'), findsNothing);
+    expect(find.text('First post'), findsNothing);
     expect(find.text('first_post'), findsNothing);
   });
 
@@ -172,7 +172,7 @@ void main() {
     );
 
     expect(find.text('Milestone recorded'), findsOneWidget);
-    expect(find.text('First Post'), findsNothing);
+    expect(find.text('First post'), findsNothing);
     expect(find.textContaining('KUB8'), findsNothing);
   });
 
@@ -206,7 +206,7 @@ void main() {
       find.byKey(const ValueKey<String>('profile-achievements-loading')),
       findsOneWidget,
     );
-    expect(find.text('First Post'), findsNothing);
+    expect(find.text('First post'), findsNothing);
 
     await taskProvider.refreshAchievementsForCurrentUser();
     await tester.pumpAndSettle();

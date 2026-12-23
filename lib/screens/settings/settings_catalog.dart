@@ -459,103 +459,45 @@ extension _SettingsCatalog on _SettingsScreenState {
                 _button(l.commonViewAll, open)
               ]));
     }
-    final available =
-        taskProvider.achievementDefinitions.map((d) => d.code).toSet();
-    final definitions = achievement_svc
-        .AchievementService.achievementDefinitions.values
-        .where((a) => available.contains(a.id))
-        .toList(growable: false);
-    if (definitions.isEmpty) {
+    final board = BadgeBoard.from(
+      taskProvider.achievementDefinitions,
+      taskProvider.achievementProgress,
+    );
+    if (board.total == 0) {
       return _Entry(
           'achievements', l.userProfileAchievementsTitle, KubusGlyph.award,
           body: () => _button(l.userProfileAchievementsTitle, open));
     }
-    final progressById = <String, AchievementProgress>{
-      for (final progress in taskProvider.achievementProgress)
-        progress.achievementId: progress,
-    };
-
-    bool isCompleted(achievement_svc.AchievementDefinition achievement) {
-      final progress = progressById[achievement.id];
-      if (progress == null) return false;
-      final required =
-          achievement.requiredCount > 0 ? achievement.requiredCount : 1;
-      return progress.isCompleted || progress.currentProgress >= required;
-    }
-
-    int currentProgressFor(
-      achievement_svc.AchievementDefinition achievement,
-    ) {
-      return progressById[achievement.id]?.currentProgress ?? 0;
-    }
-
-    int maxProgressForTypes(Set<achievement_svc.AchievementType> types) {
-      var maxProgress = 0;
-      for (final achievement in definitions) {
-        if (!types.contains(achievement.type)) continue;
-        final value = currentProgressFor(achievement);
-        if (value > maxProgress) {
-          maxProgress = value;
-        }
-      }
-      return maxProgress;
-    }
-
-    final discoveryCount = maxProgressForTypes({
-      achievement_svc.AchievementType.firstDiscovery,
-      achievement_svc.AchievementType.artExplorer,
-      achievement_svc.AchievementType.artMaster,
-      achievement_svc.AchievementType.artLegend,
-    });
-    final arViews = maxProgressForTypes({
-      achievement_svc.AchievementType.firstARView,
-      achievement_svc.AchievementType.arEnthusiast,
-      achievement_svc.AchievementType.arPro,
-    });
-    final eventCount = maxProgressForTypes({
-      achievement_svc.AchievementType.eventAttendee,
-      achievement_svc.AchievementType.galleryVisitor,
-      achievement_svc.AchievementType.workshopParticipant,
-    });
-
-    final completedCount =
-        definitions.where((achievement) => isCompleted(achievement)).length;
     // KUB8 actually recorded by the backend achievement summary (same
     // source as mobile), not a local sum of configured rewards.
     final kub8Earned = taskProvider.totalKub8Earned.round();
+    // Nothing counts events while no series of them exists.
+    final events = board.reached('events');
 
-    final progress = l.settingsPageProgress(completedCount, definitions.length);
     final web3 = AppConfig.allowsDestination('web3');
     return _Entry(
         'achievements', l.userProfileAchievementsTitle, KubusGlyph.award,
-        value: definitions.isEmpty ? null : progress,
+        value: l.settingsPageProgress(board.earned, board.total),
         body: () => _column([
               if (!widget.desktop || MediaQuery.sizeOf(context).width < 1024)
                 _heading(l.userProfileAchievementsTitle),
               for (final pair in [
                 (
                   l.desktopSettingsAchievementsStatArtworksDiscovered,
-                  discoveryCount
+                  board.reached('discovery') ?? 0
                 ),
-                (l.desktopSettingsAchievementsStatArViews, arViews),
-                (l.desktopSettingsAchievementsStatEventsAttended, eventCount),
+                (
+                  l.desktopSettingsAchievementsStatArViews,
+                  board.reached('ar') ?? 0
+                ),
+                if (events != null)
+                  (l.desktopSettingsAchievementsStatEventsAttended, events),
                 if (web3) (l.achievementsStatKub8Earned, kub8Earned)
               ])
                 Text('${pair.$1} · ${pair.$2}', style: type.body),
-              for (final a in definitions.take(9))
-                Builder(builder: (_) {
-                  final reward =
-                      taskProvider.backendDefinitionFor(a.id)?.kub8Reward ?? 0;
-                  final label = isCompleted(a)
-                      ? web3 && reward > 0
-                          ? '+${reward.round()} KUB8'
-                          : l.achievementUnlockedLabel
-                      : '${currentProgressFor(a)}/${math.max(a.requiredCount, 1)}';
-                  return _row(
-                      _Entry('achievement_${a.id}', a.title, KubusGlyph.award,
-                          value: label),
-                      null);
-                }),
+              const SizedBox(height: KubusSpace.s21),
+              BadgeShelf(badges: board.preview(9), showReward: web3),
+              const SizedBox(height: KubusSpace.s13),
               _button(l.commonViewAll, open)
             ]));
   }

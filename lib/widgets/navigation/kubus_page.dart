@@ -45,6 +45,7 @@ class KubusPage extends StatefulWidget {
     this.coverBeside = false,
     this.embedded = false,
     this.appBar,
+    this.holdSide = false,
   });
 
   /// A detail page can lead with media instead of a square word. The title
@@ -59,6 +60,10 @@ class KubusPage extends StatefulWidget {
   /// [onBack], its own Back.
   final bool embedded;
   final PreferredSizeWidget? appBar;
+
+  /// On desktop the title and [side] keep their place while the content
+  /// scrolls: for a page that shows the chosen item beside its list.
+  final bool holdSide;
 
   /// The plain word. The square title adds the stop.
   final String title;
@@ -287,6 +292,48 @@ class KubusPage extends StatefulWidget {
       children: side,
     );
 
+    final sideBlock = Padding(
+      padding: EdgeInsets.only(
+        left: grid.titleX - hang,
+        right: grid.gap - hang,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          heading,
+          if (side.isNotEmpty)
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: hang),
+              child: sideColumn,
+            ),
+        ],
+      ),
+    );
+    if (grid.isDesktop && holdSide) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: grid.readingX,
+            child: SingleChildScrollView(
+              padding: EdgeInsets.only(top: top, bottom: bottom),
+              child: sideBlock,
+            ),
+          ),
+          Expanded(
+            child: CustomScrollView(
+              controller: controller,
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                SliverToBoxAdapter(child: SizedBox(height: top)),
+                content,
+                room,
+              ],
+            ),
+          ),
+        ],
+      );
+    }
     if (grid.isDesktop) {
       return CustomScrollView(
         controller: controller,
@@ -296,25 +343,7 @@ class KubusPage extends StatefulWidget {
             slivers: [
               SliverConstrainedCrossAxis(
                 maxExtent: grid.readingX,
-                sliver: SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.only(
-                      left: grid.titleX - hang,
-                      right: grid.gap - hang,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        heading,
-                        if (side.isNotEmpty)
-                          Padding(
-                            padding: EdgeInsets.symmetric(horizontal: hang),
-                            child: sideColumn,
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
+                sliver: SliverToBoxAdapter(child: sideBlock),
               ),
               SliverCrossAxisExpanded(flex: 1, sliver: content),
             ],

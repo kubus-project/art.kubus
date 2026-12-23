@@ -3,8 +3,8 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 
 import '../../models/promotion.dart';
-import '../../utils/design_tokens.dart';
-import '../common/kubus_flat_panel.dart';
+import '../../utils/kubus_family_tokens.dart';
+import 'promotion_parts.dart';
 
 /// A visual grid showing slot availability for premium tier promotions
 class SlotAvailabilityGrid extends StatelessWidget {
@@ -23,10 +23,14 @@ class SlotAvailabilityGrid extends StatelessWidget {
   final AlternativeDatesResponse? alternatives;
   final ValueChanged<AlternativeDate>? onAlternativeSelected;
 
+  String _bookedUntil(BuildContext context, List<SlotBooking> bookings) {
+    if (bookings.isEmpty) return '';
+    return MaterialLocalizations.of(context)
+        .formatMediumDate(bookings.first.endsAt);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final l10n = AppLocalizations.of(context)!;
 
     if (!availability.isSlotBased || availability.slots == null) {
@@ -42,119 +46,46 @@ class SlotAvailabilityGrid extends StatelessWidget {
       children: [
         Text(
           l10n.promotionBuilderSelectSlotTitle,
-          style: theme.textTheme.titleSmall?.copyWith(
-            fontWeight: FontWeight.w600,
-          ),
+          style: promotionText(context, 17, FontWeight.w800),
         ),
-        const SizedBox(height: 4),
         Text(
           l10n.promotionBuilderPremiumSlotsHint,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: colors.onSurfaceVariant,
-          ),
+          style: promotionText(context, 15, FontWeight.w500, muted: true),
         ),
-        const SizedBox(height: KubusSpacing.md),
-        Row(
-          children: slots.map((slot) {
-            final isSelected = selectedSlot == slot.slotIndex;
-            final isAvailable = slot.isAvailable;
-
-            return Expanded(
-              child: Padding(
-                padding: EdgeInsets.only(
-                  right: slot.slotIndex < slots.length ? KubusSpacing.sm : 0,
-                ),
-                child: _SlotCard(
-                  slotIndex: slot.slotIndex,
-                  isSelected: isSelected,
-                  isAvailable: isAvailable,
-                  bookings: slot.bookings,
-                  onTap: () => onSlotSelected(slot.slotIndex),
+        const SizedBox(height: KubusSpace.s13),
+        Wrap(
+          spacing: KubusSpace.s8,
+          runSpacing: KubusSpace.s8,
+          children: [
+            for (final slot in slots)
+              PromotionChoice(
+                selected: selectedSlot == slot.slotIndex,
+                onTap: () => onSlotSelected(slot.slotIndex),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(l10n.promotionBuilderSlotLabel(slot.slotIndex)),
+                    // A taken slot says so in words.
+                    Text(
+                      slot.isAvailable
+                          ? l10n.promotionBuilderSlotAvailable
+                          : l10n.promotionBuilderSlotBookedUntil(
+                              _bookedUntil(context, slot.bookings),
+                            ),
+                    ),
+                  ],
                 ),
               ),
-            );
-          }).toList(),
+          ],
         ),
         if (hasUnavailableSelected && alternatives != null) ...[
-          const SizedBox(height: KubusSpacing.md),
+          const SizedBox(height: KubusSpace.s21),
           _AlternativeDatesSection(
             alternatives: alternatives!,
             onSelected: onAlternativeSelected,
           ),
         ],
       ],
-    );
-  }
-}
-
-class _SlotCard extends StatelessWidget {
-  const _SlotCard({
-    required this.slotIndex,
-    required this.isSelected,
-    required this.isAvailable,
-    required this.bookings,
-    required this.onTap,
-  });
-
-  final int slotIndex;
-  final bool isSelected;
-  final bool isAvailable;
-  final List<SlotBooking> bookings;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final roles = KubusColorRoles.of(context);
-    final l10n = AppLocalizations.of(context)!;
-
-    return KubusFlatSelectable(
-      onTap: onTap,
-      selected: isSelected,
-      invalid: !isAvailable,
-      padding: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(KubusSpacing.md),
-        child: Column(
-          children: [
-            Icon(
-              isAvailable ? Icons.check_circle_outline : Icons.block,
-              color: isAvailable
-                  ? (isSelected ? roles.statTeal : colors.onSurfaceVariant)
-                  : colors.error,
-              size: 28,
-            ),
-            const SizedBox(height: KubusSpacing.xs),
-            Text(
-              l10n.promotionBuilderSlotLabel(slotIndex),
-              style: theme.textTheme.labelLarge?.copyWith(
-                fontWeight: FontWeight.w600,
-                color: isAvailable ? colors.onSurface : colors.error,
-              ),
-            ),
-            const SizedBox(height: KubusSpacing.xxs + KubusSpacing.xxs),
-            Text(
-              isAvailable
-                  ? l10n.promotionBuilderSlotAvailable
-                  : l10n.promotionBuilderSlotBookedUntil(
-                      _formatBookingDate(context, bookings),
-                    ),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: isAvailable ? roles.statTeal : colors.error,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  String _formatBookingDate(BuildContext context, List<SlotBooking> bookings) {
-    if (bookings.isEmpty) return '';
-    return MaterialLocalizations.of(context).formatMediumDate(
-      bookings.first.endsAt,
     );
   }
 }
@@ -170,114 +101,49 @@ class _AlternativeDatesSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final roles = KubusColorRoles.of(context);
     final l10n = AppLocalizations.of(context)!;
 
     if (alternatives.alternatives.isEmpty) {
-      return KubusFlatPanel(
-        child: Row(
-          children: [
-            Icon(Icons.info_outline, color: colors.error, size: 20),
-            const SizedBox(width: KubusSpacing.sm),
-            Expanded(
-              child: Text(
-                l10n.promotionBuilderNoAlternativeDates,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.error,
-                ),
-              ),
-            ),
-          ],
-        ),
+      return PromotionNotice(
+        message: l10n.promotionBuilderNoAlternativeDates,
+        tone: KubusColorRoles.of(context).error,
       );
     }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
+        Text(
+          l10n.promotionBuilderAlternativeDates,
+          style: promotionText(context, 17, FontWeight.w800),
+        ),
+        const SizedBox(height: KubusSpace.s8),
+        Wrap(
+          spacing: KubusSpace.s8,
+          runSpacing: KubusSpace.s8,
           children: [
-            Icon(
-              Icons.lightbulb_outline,
-              size: KubusHeaderMetrics.actionIcon - 2,
-              color: roles.statBlue,
-            ),
-            const SizedBox(width: KubusSpacing.xs),
-            Text(
-              l10n.promotionBuilderAlternativeDates,
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w600,
+            for (final alternative in alternatives.alternatives)
+              PromotionChoice(
+                selected: false,
+                onTap:
+                    onSelected == null ? null : () => onSelected!(alternative),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(_formatDate(context, alternative.startDate)),
+                    Text(
+                      alternative.daysUntilStart == 0
+                          ? l10n.promotionBuilderStartImmediately
+                          : l10n.promotionBuilderDurationDays(
+                              alternative.daysUntilStart,
+                            ),
+                    ),
+                  ],
+                ),
               ),
-            ),
           ],
         ),
-        const SizedBox(height: KubusSpacing.sm),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: alternatives.alternatives.map((alt) {
-              return Padding(
-                padding: const EdgeInsets.only(right: KubusSpacing.sm),
-                child: _AlternativeDateChip(
-                  alternative: alt,
-                  onTap: onSelected != null ? () => onSelected!(alt) : null,
-                ),
-              );
-            }).toList(),
-          ),
-        ),
       ],
-    );
-  }
-}
-
-class _AlternativeDateChip extends StatelessWidget {
-  const _AlternativeDateChip({
-    required this.alternative,
-    this.onTap,
-  });
-
-  final AlternativeDate alternative;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final roles = KubusColorRoles.of(context);
-    final l10n = AppLocalizations.of(context)!;
-
-    final daysLabel = alternative.daysUntilStart == 0
-        ? l10n.promotionBuilderStartImmediately
-        : l10n.promotionBuilderDurationDays(alternative.daysUntilStart);
-
-    return KubusFlatSelectable(
-      onTap: onTap,
-      padding: const EdgeInsets.symmetric(
-        horizontal: KubusSpacing.md,
-        vertical: KubusSpacing.sm + KubusSpacing.xxs,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            _formatDate(context, alternative.startDate),
-            style: theme.textTheme.labelMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-              color: roles.foreground,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            daysLabel,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: colors.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
     );
   }
 

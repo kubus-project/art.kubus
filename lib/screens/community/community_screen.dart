@@ -24,6 +24,7 @@ import '../../widgets/common/keyboard_inset_padding.dart';
 import '../../widgets/common/kubus_flat_link.dart';
 import '../../widgets/common/kubus_flat_tap.dart';
 import '../../widgets/empty_state_card.dart';
+import '../../widgets/achievement/badge_unlock.dart';
 import '../../widgets/forms/kubus_form.dart'
     show KubusFlatFieldNode, kubusFlatFieldDecoration, kubusFlatFieldTextStyle;
 import '../../widgets/profile_identity_summary.dart';

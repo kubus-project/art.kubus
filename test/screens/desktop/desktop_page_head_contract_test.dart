@@ -351,8 +351,7 @@ List<_Case> _cases() => [
           'settings', 'Settings', DesktopSettingsScreen(embeddedInShell: true)),
       const _Case('history', 'View history', ViewHistoryScreen(embedded: true),
           strip: true),
-      const _Case('achievements', 'Achievements', AchievementsPage(),
-          strip: true),
+      const _Case('achievements', 'Badges', AchievementsPage()),
       const _Case(
           'desktop-wallet', 'Connect wallet', DesktopConnectWalletScreen(),
           label: 'Details'),
@@ -599,13 +598,15 @@ const _pictures = {
 const _covers = {'collection'};
 
 /// The pages whose Back stands on the rail: the three pages that open with a
-/// picture (artwork, event, exhibition), the page about AR and Settings.
+/// picture (artwork, event, exhibition), the page about AR, Settings and Badges
+/// (the family page frame, whose Back is the island's square: R11).
 bool _railBack(Widget page) =>
     page is ArtDetailScreen ||
     page is DesktopArtworkDetailScreen ||
     page is EventDetailScreen ||
     page is ExhibitionDetailScreen ||
     page is DownloadAppScreen ||
+    page is AchievementsPage ||
     page is DesktopSettingsScreen;
 
 void _backSquare(WidgetTester tester) {

@@ -239,10 +239,9 @@ extension _Visit on _ArtworkDetailState {
           return null;
         }),
       );
-      final wallet = context.read<WalletProvider>().currentWalletAddress;
-      if (wallet != null && wallet.trim().isNotEmpty) {
-        unawaited(context.read<TaskProvider>().loadProgressFromBackend(wallet));
-      }
+      unawaited(
+        context.read<TaskProvider>().refreshAchievementsForCurrentUser(),
+      );
     } on BackendApiRequestException catch (e) {
       if (!mounted || !_pageSessionStillHolds(session)) return;
       final authRequired = e.statusCode == 401 || e.statusCode == 403;

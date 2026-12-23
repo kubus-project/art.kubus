@@ -400,29 +400,13 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
       final achievementResult = createdPost.achievementResult;
       if (achievementResult != null && mounted) {
         context.read<TaskProvider>().applyAchievementResult(achievementResult);
-        if (achievementResult.unlocked.isNotEmpty) {
-          final first = achievementResult.unlocked.first;
-          final extra = achievementResult.unlocked.length > 1
-              ? ' +${achievementResult.unlocked.length - 1}'
-              : '';
-          ScaffoldMessenger.of(context).showKubusSnackBar(
-            SnackBar(
-              content: Text(
-                'Achievement unlocked\n${first.title}$extra\n+${first.kub8Reward.round()} ${first.rewardCurrency}',
-              ),
-              action: SnackBarAction(
-                label: 'View achievements',
-                onPressed: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => const AchievementsPage(),
-                    ),
-                  );
-                },
-              ),
-            ),
-          );
-        }
+        showBadgeUnlocked(
+          context,
+          achievementResult.unlocked,
+          onView: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const AchievementsPage()),
+          ),
+        );
       }
 
       if (mounted) {

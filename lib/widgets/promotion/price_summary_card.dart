@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 
 import '../../models/promotion.dart';
-import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
-import '../common/kubus_flat_panel.dart';
+import '../../utils/kubus_family_tokens.dart';
+import 'promotion_parts.dart';
 
 /// A card showing the price breakdown for a promotion quote
 class PriceSummaryCard extends StatelessWidget {
@@ -32,8 +32,6 @@ class PriceSummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final roles = KubusColorRoles.of(context);
     final l10n = AppLocalizations.of(context)!;
 
@@ -58,141 +56,84 @@ class PriceSummaryCard extends StatelessWidget {
       '$currencySymbol${pricePerDay.toStringAsFixed(2)}$currencySuffix',
     );
 
-    return KubusFlatPanel(
-      padding: const EdgeInsets.all(KubusChromeMetrics.compactCardPadding),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Payment method toggle
-          _PaymentMethodToggle(
-            selectedMethod: selectedPaymentMethod,
-            onChanged: onPaymentMethodChanged,
-            kub8Enabled: quote.supportsKub8,
-          ),
-          const SizedBox(height: KubusSpacing.md),
+    final muted = promotionText(context, 15, FontWeight.w500, muted: true);
+    final total = !isFiat && kub8Charged != null
+        ? '$kub8Charged$currencySuffix'
+        : '$currencySymbol${finalPrice.toStringAsFixed(2)}$currencySuffix';
 
-          // Price breakdown
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Payment method: one of two. KUB8 only when the quote allows it.
+        Wrap(
+          spacing: KubusSpace.s8,
+          runSpacing: KubusSpace.s8,
+          children: [
+            PromotionChoice(
+              selected: isFiat,
+              onTap: () =>
+                  onPaymentMethodChanged(PromotionPaymentMethod.fiatCard),
+              child: Text(l10n.promotionBuilderPaymentFiat),
+            ),
+            PromotionChoice(
+              selected: !isFiat,
+              onTap: quote.supportsKub8
+                  ? () => onPaymentMethodChanged(PromotionPaymentMethod.kub8Spl)
+                  : null,
+              child: Text(l10n.promotionBuilderPaymentKub8),
+            ),
+          ],
+        ),
+        const SizedBox(height: KubusSpace.s21),
+        _PriceRow(
+          label:
+              '${l10n.promotionBuilderDurationDays(quote.durationDays)} × $perDayLabel',
+          value:
+              '$currencySymbol${basePrice.toStringAsFixed(2)}$currencySuffix',
+        ),
+        if (hasDiscount)
           _PriceRow(
             label:
-                '${l10n.promotionBuilderDurationDays(quote.durationDays)} × $perDayLabel',
+                '${l10n.promotionBuilderPriceDiscount} (${pricing.discountPercent.toStringAsFixed(0)}%)',
             value:
-                '$currencySymbol${basePrice.toStringAsFixed(2)}$currencySuffix',
-            isSubtotal: true,
+                '-$currencySymbol${(basePrice - finalPrice).toStringAsFixed(2)}$currencySuffix',
           ),
-
-          if (hasDiscount) ...[
-            const SizedBox(height: KubusSpacing.sm),
-            _PriceRow(
-              label:
-                  '${l10n.promotionBuilderPriceDiscount} (${pricing.discountPercent.toStringAsFixed(0)}%)',
-              value:
-                  '-$currencySymbol${(basePrice - finalPrice).toStringAsFixed(2)}$currencySuffix',
-              isDiscount: true,
-              discountColor: roles.positiveAction,
-            ),
-          ],
-
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: KubusSpacing.md),
-            child: Divider(),
-          ),
-
-          // Total
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        const SizedBox(height: KubusSpace.s13),
+        MergeSemantics(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(
-                l10n.promotionBuilderPriceTotal,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              Text(
-                !isFiat && kub8Charged != null
-                    ? '$kub8Charged$currencySuffix'
-                    : '$currencySymbol${finalPrice.toStringAsFixed(2)}$currencySuffix',
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: roles.foreground,
-                ),
-              ),
-            ],
-          ),
-
-          // KUB8 balance warning
-          if (insufficientKub8) ...[
-            const SizedBox(height: KubusSpacing.md),
-            KubusFlatPanel(
-              child: Row(
-                children: [
-                  Icon(Icons.warning_amber,
-                      color: colors.error,
-                      size: KubusHeaderMetrics.actionIcon - 2),
-                  const SizedBox(width: KubusSpacing.sm),
-                  Expanded(
-                    child: Text(
-                      l10n.promotionBuilderInsufficientKub8Balance(
-                        kub8AvailableText ?? kub8Balance.toStringAsFixed(2),
-                      ),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: roles.negativeAction,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-
-          // Refund policy
-          const SizedBox(height: KubusSpacing.md),
-          Row(
-            children: [
-              Icon(
-                quote.isRefundable ? Icons.check_circle : Icons.info_outline,
-                size: KubusChromeMetrics.navMetaLabel + 4,
-                color: quote.isRefundable
-                    ? roles.positiveAction
-                    : colors.onSurfaceVariant,
-              ),
-              const SizedBox(width: KubusSpacing.xs),
               Expanded(
                 child: Text(
-                  quote.isRefundable
-                      ? l10n.promotionBuilderCancellationNote
-                      : l10n.promotionBuilderNoRefundNote,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: quote.isRefundable
-                        ? roles.positiveAction
-                        : colors.onSurfaceVariant,
-                  ),
+                  l10n.promotionBuilderPriceTotal,
+                  style: promotionText(context, 17, FontWeight.w800),
                 ),
               ),
+              Text(total, style: promotionText(context, 24, FontWeight.w800)),
             ],
           ),
-
-          // Schedule info
-          const SizedBox(height: KubusSpacing.sm),
-          Row(
-            children: [
-              Icon(
-                Icons.calendar_today,
-                size: KubusChromeMetrics.navMetaLabel + 4,
-                color: colors.onSurfaceVariant,
-              ),
-              const SizedBox(width: KubusSpacing.xs),
-              Expanded(
-                child: Text(
-                  '${_formatDate(context, quote.schedule.startDate)} → ${_formatDate(context, quote.schedule.endDate)}',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ],
+        ),
+        if (insufficientKub8) ...[
+          const SizedBox(height: KubusSpace.s21),
+          PromotionNotice(
+            message: l10n.promotionBuilderInsufficientKub8Balance(
+              kub8AvailableText ?? kub8Balance.toStringAsFixed(2),
+            ),
+            tone: roles.error,
           ),
         ],
-      ),
+        const SizedBox(height: KubusSpace.s21),
+        Text(
+          '${_formatDate(context, quote.schedule.startDate)} → ${_formatDate(context, quote.schedule.endDate)}',
+          style: muted,
+        ),
+        Text(
+          quote.isRefundable
+              ? l10n.promotionBuilderCancellationNote
+              : l10n.promotionBuilderNoRefundNote,
+          style: muted,
+        ),
+      ],
     );
   }
 
@@ -206,89 +147,30 @@ class PriceSummaryCard extends StatelessWidget {
   }
 }
 
-class _PaymentMethodToggle extends StatelessWidget {
-  const _PaymentMethodToggle({
-    required this.selectedMethod,
-    required this.onChanged,
-    this.kub8Enabled = true,
-  });
-
-  final PromotionPaymentMethod selectedMethod;
-  final ValueChanged<PromotionPaymentMethod> onChanged;
-
-  /// KUB8 is only offered when the quote actually allows it for this environment.
-  final bool kub8Enabled;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    return SegmentedButton<PromotionPaymentMethod>(
-      segments: <ButtonSegment<PromotionPaymentMethod>>[
-        ButtonSegment<PromotionPaymentMethod>(
-          value: PromotionPaymentMethod.fiatCard,
-          label: Text(l10n.promotionBuilderPaymentFiat),
-          icon: const Icon(Icons.credit_card, size: 18),
-        ),
-        ButtonSegment<PromotionPaymentMethod>(
-          value: PromotionPaymentMethod.kub8Spl,
-          label: Text(l10n.promotionBuilderPaymentKub8),
-          icon: const Icon(Icons.token, size: 18),
-          enabled: kub8Enabled,
-        ),
-      ],
-      selected: <PromotionPaymentMethod>{selectedMethod},
-      onSelectionChanged: (selection) {
-        if (selection.isNotEmpty) {
-          onChanged(selection.first);
-        }
-      },
-    );
-  }
-}
-
 class _PriceRow extends StatelessWidget {
-  const _PriceRow({
-    required this.label,
-    required this.value,
-    this.isSubtotal = false,
-    this.isDiscount = false,
-    this.discountColor,
-  });
+  const _PriceRow({required this.label, required this.value});
 
   final String label;
   final String value;
-  final bool isSubtotal;
-  final bool isDiscount;
-  final Color? discountColor;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Expanded(
-          child: Text(
-            label,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: isDiscount
-                  ? (discountColor ?? colors.secondary)
-                  : colors.onSurfaceVariant,
-            ),
+  Widget build(BuildContext context) => MergeSemantics(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: KubusSpace.s8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style:
+                      promotionText(context, 15, FontWeight.w500, muted: true),
+                ),
+              ),
+              const SizedBox(width: KubusSpace.s13),
+              Text(value, style: promotionText(context, 15, FontWeight.w700)),
+            ],
           ),
         ),
-        Text(
-          value,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            fontWeight: isSubtotal ? FontWeight.w500 : FontWeight.normal,
-            color: isDiscount
-                ? (discountColor ?? colors.secondary)
-                : colors.onSurface,
-          ),
-        ),
-      ],
-    );
-  }
+      );
 }

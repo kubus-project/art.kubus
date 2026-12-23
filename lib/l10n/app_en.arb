@@ -187,7 +187,7 @@
       "error": {}
     }
   },
-  "communityAchievementUnlockedToast": "Achievement unlocked\n{title}{extra}\n+{amount} {currency} recognition",
+  "communityAchievementUnlockedToast": "Badge unlocked\n{title}{extra}\n+{amount} {currency} recognition",
   "@communityAchievementUnlockedToast": {
     "placeholders": {
       "title": {},
@@ -196,7 +196,7 @@
       "currency": {}
     }
   },
-  "communityViewAchievementsAction": "View achievements",
+  "communityViewAchievementsAction": "View badges",
   "markerBadgePromoted": "Promoted",
   "markerBadgeAttendanceRecord": "Attendance record",
   "markerWorkPainting": "Painting",
@@ -251,7 +251,7 @@
     }
   },
   "recentActivityFallbackItemTitle": "something",
-  "recentActivityAchievementUnlockedTitle": "Achievement unlocked",
+  "recentActivityAchievementUnlockedTitle": "Badge unlocked",
   "recentActivitySystemTitle": "Notice",
   "recentActivityLikeCommentDescription": "{name} liked your comment",
   "@recentActivityLikeCommentDescription": {
@@ -286,7 +286,7 @@
       "title": {}
     }
   },
-  "recentActivityAchievementUnlockedDescription": "You unlocked a new achievement",
+  "recentActivityAchievementUnlockedDescription": "You unlocked a new badge",
   "recentActivitySystemFallbackDescription": "No details here",
   "recentActivityArchiveObjectStartedDescription": "A digital edition is being prepared for {title}",
   "@recentActivityArchiveObjectStartedDescription": {
@@ -304,7 +304,7 @@
   "@recentActivityArEventDescription": {
     "placeholders": { "title": {} }
   },
-  "recentActivityAchievementUnlockedWithTitleDescription": "New achievement: {title}",
+  "recentActivityAchievementUnlockedWithTitleDescription": "New badge: {title}",
   "@recentActivityAchievementUnlockedWithTitleDescription": {
     "placeholders": { "title": {} }
   },
@@ -417,7 +417,7 @@
   "recentActivityStakingUnstakeReadyWithoutPoolDescription": "You can now withdraw your staked tokens.",
   "recentActivityStakingPoolUpdateWithoutNameDescription": "There’s an update about a staking pool.",
   "notificationSomeoneFallback": "Someone",
-  "notificationAchievementFallback": "Achievement",
+  "notificationAchievementFallback": "Badge",
   "notificationCommunityLikeTitle": "New like",
   "notificationCommunityLikeBody": "{name} liked your post",
   "@notificationCommunityLikeBody": {
@@ -532,8 +532,8 @@
   "pushRecognitionChannelDescription": "Notifications for contribution recognition",
   "analyticsMetricArchiveObjectsCreatedLabel": "Digital editions created",
   "analyticsMetricArchiveObjectsCreatedDescription": "Digital editions connected to artworks.",
-  "analyticsMetricKub8RecognitionLabel": "KUB8 from achievements",
-  "analyticsMetricKub8RecognitionDescription": "Sum of the KUB8 rewards defined on achievements this profile has unlocked. Not income or sales.",
+  "analyticsMetricKub8RecognitionLabel": "KUB8 from badges",
+  "analyticsMetricKub8RecognitionDescription": "Sum of the KUB8 rewards defined on badges this profile has unlocked. Not income or sales.",
   "analyticsPresetArtistSubtitle": "Artwork reach, community response, AR activity, and recognition.",
   "analyticsPresetInstitutionSubtitle": "Visitor reach, hosted programs, exhibitions, and recognition.",
   "analyticsExportNoDataToast": "No analytics data available to export.",
@@ -1272,15 +1272,15 @@
   "desktopSettingsDisconnectButton": "Disconnect",
   "desktopSettingsExportingDataToast": "Exporting data…",
   "desktopSettingsPlatformSubtitle": "Check which capabilities are available on this device",
-  "desktopSettingsShowAchievementsTitle": "Show achievements",
+  "desktopSettingsShowAchievementsTitle": "Show badges",
   "desktopSettingsAllowMessagesTitle": "Allow messages",
   "desktopSettingsAllowMessagesSubtitle": "Allow others to message you",
-  "desktopSettingsAchievementsTitle": "Achievements & recognition",
+  "desktopSettingsAchievementsTitle": "Badges & recognition",
   "desktopSettingsAchievementsSubtitle": "Track milestones and signals of participation without presenting them as financial incentives",
   "desktopSettingsAchievementsStatArtworksDiscovered": "Artworks discovered",
   "desktopSettingsAchievementsStatArViews": "AR views",
   "desktopSettingsAchievementsStatEventsAttended": "Events attended",
-  "achievementsStatKub8Earned": "KUB8 earned from achievements",
+  "achievementsStatKub8Earned": "KUB8 earned from badges",
   "achievementUnlockedLabel": "Unlocked",
   "desktopSettingsAchievementFirstDiscoveryTitle": "First discovery",
   "desktopSettingsAchievementFirstDiscoveryDescription": "Discover your first public artwork",
@@ -1619,7 +1619,7 @@
   "settingsInAppNotificationsMasterTitle": "All app notifications",
   "settingsInAppNotificationsMasterSubtitle": "Master switch for in-app and push notification categories.",
   "settingsInAppNotificationsArtTitle": "Art notifications",
-  "settingsInAppNotificationsArtSubtitle": "In-app notifications for artwork activity and achievements.",
+  "settingsInAppNotificationsArtSubtitle": "In-app notifications for artwork activity and badges.",
   "settingsInAppNotificationsCommunityTitle": "Community notifications",
   "settingsInAppNotificationsCommunitySubtitle": "In-app notifications for comments, likes, follows, and shares.",
   "settingsInAppNotificationsDaoTitle": "Governance notifications",
@@ -2523,12 +2523,12 @@
   "userProfileConversationOpenFailedToast": "Could not open conversation.",
   "messagingRecipientUnavailableToast": "You cannot message this account.",
   "userProfileConversationOpenGenericErrorToast": "Failed to open conversation. Please try again.",
-  "userProfileAchievementsTitle": "Achievements",
+  "userProfileAchievementsTitle": "Badges",
   "profileBadgesVerificationTitle": "Profile badges",
   "profileBadgesVerificationSubtitle": "Role, verification and participation signals for this profile.",
   "walletBadgesVerificationTitle": "Wallet badges",
   "walletBadgesVerificationSubtitle": "Badges linked to this wallet and its activity on art.kubus.",
-  "profileAchievementsPreviewTitle": "Achievements",
+  "profileAchievementsPreviewTitle": "Badges",
   "profileAchievementsPreviewSubtitle": "Milestones recognized through activity across art.kubus.",
   "userProfileAchievementsProgressLabel": "{completed} of {total} unlocked",
   "@userProfileAchievementsProgressLabel": {
@@ -2537,13 +2537,13 @@
       "total": {}
     }
   },
-  "userProfileAchievementsEmptyTitle": "{name} hasn't unlocked any achievements yet.",
+  "userProfileAchievementsEmptyTitle": "{name} hasn't unlocked any badges yet.",
   "@userProfileAchievementsEmptyTitle": {
     "placeholders": {
       "name": {}
     }
   },
-  "userProfileAchievementsEmptyDescription": "Start exploring to unlock achievements",
+  "userProfileAchievementsEmptyDescription": "Start exploring to unlock badges",
   "userProfileAchievementCompletedLabel": "Completed",
   "userProfilePostsTitle": "Posts",
   "userProfileRecentActivitySubtitle": "Recent activity from {name}",
@@ -3310,7 +3310,7 @@
     }
   },
   "walletHomeRewardsTitle": "KUB8 recognition",
-  "walletHomeRewardsDescription": "{balance} KUB8 recorded from achievements",
+  "walletHomeRewardsDescription": "{balance} KUB8 recorded from badges",
   "@walletHomeRewardsDescription": {
     "placeholders": {
       "balance": {}
@@ -5769,7 +5769,7 @@
   "navigationScreenAnalytics": "Analytics",
   "navigationScreenSettings": "Settings",
   "navigationScreenMyStats": "My Stats",
-  "navigationScreenAchievements": "Achievements",
+  "navigationScreenAchievements": "Badges",
   "navigationScreenDaoHub": "Community Governance",
   "navigationScreenArtistStudio": "Artist Studio",
   "navigationScreenInstitutionHub": "Institution Hub",
@@ -6235,7 +6235,7 @@
   "profileCollectionCuratedByYouFooter": "Curated by you",
   "profileEventFallbackTitle": "Event",
   "profileEventLocationTba": "TBA",
-  "profileAchievementsEmptyTitle": "No achievements yet",
+  "profileAchievementsEmptyTitle": "No badges yet",
   "profilePerformanceSectionTitle": "Performance",
   "profilePerformanceArtworksViewedTitle": "Artworks viewed",
   "profilePerformanceDiscoveriesTitle": "Discoveries",
@@ -6675,8 +6675,8 @@
   "promotionCampaignLabel": "Campaign",
   "promotionCheckoutLabel": "Checkout",
   "profileAchievementsProgressOnlyTitle": "Milestone recorded",
-  "profileAchievementsUnavailableTitle": "Achievements unavailable",
-  "profileAchievementsUnavailableDescription": "Achievement details could not be loaded right now.",
+  "profileAchievementsUnavailableTitle": "Badges unavailable",
+  "profileAchievementsUnavailableDescription": "Badge details could not be loaded right now.",
   "recognitionBadgePanelLoadFailed": "Could not load recognition right now.",
   "recognitionBadgePanelEmpty": "No recognition yet. Visit events and take part in approvals to receive badges.",
   "recognitionBadgePanelAttendance": "Visits",
@@ -6988,8 +6988,8 @@
   "analyticsMetricCollectionsDescription": "Collections created by this profile.",
   "analyticsMetricLikesGivenLabel": "Likes given",
   "analyticsMetricLikesGivenDescription": "Likes this profile has sent.",
-  "analyticsMetricAchievementsUnlockedLabel": "Achievements",
-  "analyticsMetricAchievementsUnlockedDescription": "Unlocked achievements.",
+  "analyticsMetricAchievementsUnlockedLabel": "Badges",
+  "analyticsMetricAchievementsUnlockedDescription": "Unlocked badges.",
   "analyticsMetricLikesReceivedDescription": "Likes received across public work and posts.",
   "analyticsMetricViewsReceivedDescription": "Views across public work, posts, events, and exhibitions.",
   "analyticsMetricEventsHostedLabel": "Events hosted",
@@ -7631,7 +7631,7 @@
   "artworkEditionTypeLabel": "Digital edition type",
   "artworkEditionTypeStandard": "Standard digital edition",
   "artworkEditionTypeAttendanceRecord": "Attendance record",
-  "artworkEditionTypeAchievement": "Achievement record",
+  "artworkEditionTypeAchievement": "Badge record",
   "artworkEditionTypeLimited": "Limited digital edition",
   "artworkCreatorAttendanceRecordsTitle": "Attendance records",
   "artworkCreatorAttendanceNoneTitle": "No attendance record",
@@ -8993,7 +8993,7 @@
   "@pushTradeOfferReceivedBody": {
     "placeholders": { "buyerName": {}, "amount": {}, "artworkTitle": {} }
   },
-  "pushAchievementUnlockedTitle": "Achievement unlocked",
+  "pushAchievementUnlockedTitle": "Badge unlocked",
   "pushAchievementUnlockedBody": "{title}: {description} (+{rewardTokens} KUB8)",
   "@pushAchievementUnlockedBody": {
     "placeholders": { "title": {}, "description": {}, "rewardTokens": {} }
@@ -9126,19 +9126,19 @@
   "@pushTradeOfferReceivedWithoutAmountBody": {
     "placeholders": { "artworkTitle": {} }
   },
-  "pushAchievementUnlockedKnownBody": "Achievement: {title} (+{rewardTokens} KUB8)",
+  "pushAchievementUnlockedKnownBody": "Badge: {title} (+{rewardTokens} KUB8)",
   "@pushAchievementUnlockedKnownBody": {
     "placeholders": { "title": {}, "rewardTokens": {} }
   },
-  "pushAchievementUnlockedUnknownBody": "New achievement (+{rewardTokens} KUB8)",
+  "pushAchievementUnlockedUnknownBody": "New badge (+{rewardTokens} KUB8)",
   "@pushAchievementUnlockedUnknownBody": {
     "placeholders": { "rewardTokens": {} }
   },
-  "pushAchievementUnlockedKnownWithoutRewardBody": "Achievement: {title}",
+  "pushAchievementUnlockedKnownWithoutRewardBody": "Badge: {title}",
   "@pushAchievementUnlockedKnownWithoutRewardBody": {
     "placeholders": { "title": {} }
   },
-  "pushAchievementUnlockedUnknownWithoutRewardBody": "A new achievement was unlocked.",
+  "pushAchievementUnlockedUnknownWithoutRewardBody": "A new badge was unlocked.",
   "pushRecognitionRewardWithReasonBody": "+{amount} KUB8: {reason}",
   "@pushRecognitionRewardWithReasonBody": {
     "placeholders": { "amount": {}, "reason": {} }
@@ -9147,21 +9147,21 @@
   "@pushRecognitionRewardWithoutReasonBody": {
     "placeholders": { "amount": {} }
   },
-  "pushAchievementFirstDiscoveryTitle": "First discovery",
+  "pushAchievementFirstDiscoveryTitle": "First find",
   "pushAchievementArtExplorerTitle": "Art explorer",
   "pushAchievementArtMasterTitle": "Art master",
-  "pushAchievementArtLegendTitle": "Art legend",
-  "pushAchievementFirstArViewTitle": "First AR view",
+  "pushAchievementArtLegendTitle": "A room of finds",
+  "pushAchievementFirstArViewTitle": "First look",
   "pushAchievementArEnthusiastTitle": "AR enthusiast",
   "pushAchievementArProTitle": "AR pro",
   "pushAchievementFirstNftMintTitle": "First digital edition",
   "pushAchievementNftCollectorTitle": "Archive collector",
   "pushAchievementNftTraderTitle": "Archive supporter",
   "pushAchievementFirstPostTitle": "First post",
-  "pushAchievementInfluencerTitle": "Influencer",
-  "pushAchievementCommunityBuilderTitle": "Community builder",
+  "pushAchievementInfluencerTitle": "A hundred likes",
+  "pushAchievementCommunityBuilderTitle": "The long table",
   "pushAchievementFirstLikeTitle": "First like",
-  "pushAchievementPopularCreatorTitle": "Popular creator",
+  "pushAchievementPopularCreatorTitle": "A post people love",
   "pushAchievementFirstCommentTitle": "First comment",
   "pushAchievementCommentatorTitle": "Commentator",
   "pushAchievementFirstTradeTitle": "First archive exchange",
@@ -9170,13 +9170,13 @@
   "pushAchievementEarlyAdopterTitle": "Early adopter",
   "pushAchievementBetaTesterTitle": "Beta tester",
   "pushAchievementArtSupporterTitle": "Art supporter",
-  "pushAchievementEventAttendeeTitle": "Event attendee",
-  "pushAchievementGalleryVisitorTitle": "Gallery visitor",
-  "pushAchievementWorkshopParticipantTitle": "Workshop participant",
-  "pushAchievementStreetArtSpotterTitle": "Street art spotter",
-  "pushAchievementStreetArtScoutTitle": "Street art scout",
-  "pushAchievementStreetArtCuratorTitle": "Street art curator",
-  "pushAchievementStreetArtPatronTitle": "Street art patron",
+  "pushAchievementEventAttendeeTitle": "Event",
+  "pushAchievementGalleryVisitorTitle": "Gallery visit",
+  "pushAchievementWorkshopParticipantTitle": "Workshop",
+  "pushAchievementStreetArtSpotterTitle": "Spotter",
+  "pushAchievementStreetArtScoutTitle": "Scout",
+  "pushAchievementStreetArtCuratorTitle": "Curator",
+  "pushAchievementStreetArtPatronTitle": "Patron",
   "mapSearchFieldHint": "Search art and artists",
   "@mapSearchFieldHint": {
     "description": "Map search field on the map."
@@ -10212,9 +10212,9 @@
   "@pushChannelTradingName": {"description": "Notification or AR download page."},
   "pushChannelTradingDescription": "Offers on your works and finished sales.",
   "@pushChannelTradingDescription": {"description": "Notification or AR download page."},
-  "pushChannelAchievementsName": "Your achievements",
+  "pushChannelAchievementsName": "Your badges",
   "@pushChannelAchievementsName": {"description": "Notification or AR download page."},
-  "pushChannelAchievementsDescription": "Achievements you unlock.",
+  "pushChannelAchievementsDescription": "Badges you unlock.",
   "@pushChannelAchievementsDescription": {"description": "Notification or AR download page."},
   "pushChannelReactionsName": "Likes and comments",
   "@pushChannelReactionsName": {"description": "Notification or AR download page."},
@@ -10248,6 +10248,472 @@
   "@pushChannelStakingName": {"description": "Notification or AR download page."},
   "pushChannelStakingDescription": "Changes to your staked tokens.",
   "@pushChannelStakingDescription": {"description": "Notification or AR download page."},
+  "badgesTitle": "Badges",
+  "@badgesTitle": {
+    "description": "Badges page."
+  },
+  "badgesOfTotal": "of {total}",
+  "@badgesOfTotal": {
+    "description": "Badges page.",
+    "placeholders": {
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "badgesOnTheWay": "{done} of {needed}",
+  "@badgesOnTheWay": {
+    "description": "Badges page.",
+    "placeholders": {
+      "done": {
+        "type": "String"
+      },
+      "needed": {
+        "type": "String"
+      }
+    }
+  },
+  "badgesEarnedOn": "Earned {date}",
+  "@badgesEarnedOn": {
+    "description": "Badges page.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "badgesLoadFailed": "This did not load.",
+  "@badgesLoadFailed": {
+    "description": "Badges page."
+  },
+  "badgesSignedOutTitle": "A badge for what you see and do.",
+  "@badgesSignedOutTitle": {
+    "description": "Badges page."
+  },
+  "badgesSignedOutBody": "Sign in to see yours.",
+  "@badgesSignedOutBody": {
+    "description": "Badges page."
+  },
+  "promotionBuilderStepSpoken": "Step {step} of {total}",
+  "@promotionBuilderStepSpoken": {
+    "description": "Promotion sheet.",
+    "placeholders": {
+      "step": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "pushAchievementFirstArtworkTitle": "First artwork",
+  "@pushAchievementFirstArtworkTitle": {
+    "description": "Badge."
+  },
+  "achievementDescriptionFirstDiscovery": "Discover your first artwork",
+  "@achievementDescriptionFirstDiscovery": {
+    "description": "Badge."
+  },
+  "achievementDescriptionArtExplorer": "{count, plural, =1{Discover {count} artwork} other{Discover {count} artworks}}",
+  "@achievementDescriptionArtExplorer": {
+    "description": "Badge.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementDescriptionArtMaster": "{count, plural, =1{Discover {count} artwork} other{Discover {count} artworks}}",
+  "@achievementDescriptionArtMaster": {
+    "description": "Badge.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementDescriptionArtLegend": "{count, plural, =1{Discover {count} artwork} other{Discover {count} artworks}}",
+  "@achievementDescriptionArtLegend": {
+    "description": "Badge.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementDescriptionFirstArView": "View your first artwork in AR",
+  "@achievementDescriptionFirstArView": {
+    "description": "Badge."
+  },
+  "achievementDescriptionArEnthusiast": "{count, plural, =1{View {count} artwork in AR} other{View {count} artworks in AR}}",
+  "@achievementDescriptionArEnthusiast": {
+    "description": "Badge.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementDescriptionArPro": "{count, plural, =1{View {count} artwork in AR} other{View {count} artworks in AR}}",
+  "@achievementDescriptionArPro": {
+    "description": "Badge.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementDescriptionFirstNftMint": "Create your first digital edition",
+  "@achievementDescriptionFirstNftMint": {
+    "description": "Badge."
+  },
+  "achievementDescriptionNftCollector": "{count, plural, =1{Hold {count} digital edition} other{Hold {count} digital editions}}",
+  "@achievementDescriptionNftCollector": {
+    "description": "Badge.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementDescriptionNftTrader": "{count, plural, =1{Complete {count} digital edition action} other{Complete {count} digital edition actions}}",
+  "@achievementDescriptionNftTrader": {
+    "description": "Badge.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementDescriptionFirstPost": "Write your first community post",
+  "@achievementDescriptionFirstPost": {
+    "description": "Badge."
+  },
+  "achievementDescriptionInfluencer": "{count, plural, =1{Get {count} like on your posts} other{Get {count} likes on your posts}}",
+  "@achievementDescriptionInfluencer": {
+    "description": "Badge.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementDescriptionCommunityBuilder": "{count, plural, =1{Have {count} follower} other{Have {count} followers}}",
+  "@achievementDescriptionCommunityBuilder": {
+    "description": "Badge.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementDescriptionFirstLike": "Like your first post",
+  "@achievementDescriptionFirstLike": {
+    "description": "Badge."
+  },
+  "achievementDescriptionPopularCreator": "{count, plural, =1{Get {count} like on one post} other{Get {count} likes on one post}}",
+  "@achievementDescriptionPopularCreator": {
+    "description": "Badge.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementDescriptionFirstComment": "Leave your first comment",
+  "@achievementDescriptionFirstComment": {
+    "description": "Badge."
+  },
+  "achievementDescriptionCommentator": "{count, plural, =1{Leave {count} comment} other{Leave {count} comments}}",
+  "@achievementDescriptionCommentator": {
+    "description": "Badge.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementDescriptionFirstTrade": "Complete your first digital edition exchange",
+  "@achievementDescriptionFirstTrade": {
+    "description": "Badge."
+  },
+  "achievementDescriptionSmartTrader": "{count, plural, =1{Make a profit on {count} trade} other{Make a profit on {count} trades}}",
+  "@achievementDescriptionSmartTrader": {
+    "description": "Badge.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementDescriptionMarketMaster": "{count, plural, =1{Complete {count} trade} other{Complete {count} trades}}",
+  "@achievementDescriptionMarketMaster": {
+    "description": "Badge.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementDescriptionEarlyAdopter": "Join during the beta",
+  "@achievementDescriptionEarlyAdopter": {
+    "description": "Badge."
+  },
+  "achievementDescriptionBetaTester": "Help test the app",
+  "@achievementDescriptionBetaTester": {
+    "description": "Badge."
+  },
+  "achievementDescriptionArtSupporter": "{count, plural, =1{Support {count} artist} other{Support {count} artists}}",
+  "@achievementDescriptionArtSupporter": {
+    "description": "Badge.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementDescriptionEventAttendee": "Attend a special event",
+  "@achievementDescriptionEventAttendee": {
+    "description": "Badge."
+  },
+  "achievementDescriptionGalleryVisitor": "Visit a partner gallery",
+  "@achievementDescriptionGalleryVisitor": {
+    "description": "Badge."
+  },
+  "achievementDescriptionWorkshopParticipant": "Take part in an AR workshop",
+  "@achievementDescriptionWorkshopParticipant": {
+    "description": "Badge."
+  },
+  "achievementDescriptionStreetArtSpotter": "Add your first street artwork to the map",
+  "@achievementDescriptionStreetArtSpotter": {
+    "description": "Badge."
+  },
+  "achievementDescriptionStreetArtScout": "{count, plural, =1{Add {count} street artwork to the map} other{Add {count} street artworks to the map}}",
+  "@achievementDescriptionStreetArtScout": {
+    "description": "Badge.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementDescriptionStreetArtCurator": "{count, plural, =1{Add {count} street artwork to the map} other{Add {count} street artworks to the map}}",
+  "@achievementDescriptionStreetArtCurator": {
+    "description": "Badge.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementDescriptionStreetArtPatron": "{count, plural, =1{Add {count} street artwork to the map} other{Add {count} street artworks to the map}}",
+  "@achievementDescriptionStreetArtPatron": {
+    "description": "Badge.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementDescriptionFirstArtwork": "Create your first artwork",
+  "@achievementDescriptionFirstArtwork": {
+    "description": "Badge."
+  },
+  "pushAchievementGoodEyeTitle": "Good eye",
+  "@pushAchievementGoodEyeTitle": {
+    "description": "Badges."
+  },
+  "pushAchievementArtMuseumTitle": "Your own museum",
+  "@pushAchievementArtMuseumTitle": {
+    "description": "Badges."
+  },
+  "badgesEarned": "Earned",
+  "@badgesEarned": {
+    "description": "Badges."
+  },
+  "badgesNotEarned": "Not earned yet, {progress}",
+  "@badgesNotEarned": {
+    "description": "Badges.",
+    "placeholders": {
+      "progress": {
+        "type": "String"
+      }
+    }
+  },
+  "badgesStartHere": "Start here",
+  "@badgesStartHere": {
+    "description": "Badges."
+  },
+  "badgesNewest": "Newest: {name}",
+  "@badgesNewest": {
+    "description": "Badges.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "badgesNextIn": "Next in {series}",
+  "@badgesNextIn": {
+    "description": "Badges.",
+    "placeholders": {
+      "series": {
+        "type": "String"
+      }
+    }
+  },
+  "badgesStandsOnSteps": "{steps, select, one{stands on one step of five} two{stands on two steps of five} three{stands on three steps of five} four{stands on four steps of five} other{stands on five steps of five}}",
+  "@badgesStandsOnSteps": {
+    "description": "Badges.",
+    "placeholders": {
+      "steps": {
+        "type": "String"
+      }
+    }
+  },
+  "badgeRarityCommon": "Common",
+  "@badgeRarityCommon": {
+    "description": "Badges."
+  },
+  "badgeRarityUncommon": "Uncommon",
+  "@badgeRarityUncommon": {
+    "description": "Badges."
+  },
+  "badgeRarityRare": "Rare",
+  "@badgeRarityRare": {
+    "description": "Badges."
+  },
+  "badgeRarityExceptional": "Exceptional",
+  "@badgeRarityExceptional": {
+    "description": "Badges."
+  },
+  "badgeRarityLegendary": "Legendary",
+  "@badgeRarityLegendary": {
+    "description": "Badges."
+  },
+  "badgeSeriesFound": "Found",
+  "@badgeSeriesFound": {
+    "description": "Badges."
+  },
+  "badgeSeriesMapped": "Put on the map",
+  "@badgeSeriesMapped": {
+    "description": "Badges."
+  },
+  "badgeSeriesSeenInAr": "Seen in AR",
+  "@badgeSeriesSeenInAr": {
+    "description": "Badges."
+  },
+  "badgeSeriesTogether": "Together",
+  "@badgeSeriesTogether": {
+    "description": "Badges."
+  },
+  "badgeSeriesAttended": "Been there",
+  "@badgeSeriesAttended": {
+    "description": "Badges."
+  },
+  "badgeSeriesMade": "Made by you",
+  "@badgeSeriesMade": {
+    "description": "Badges."
+  },
+  "badgeEarnedFound": "{count, plural, =1{You have found {count} work of art.} other{You have found {count} works of art.}}",
+  "@badgeEarnedFound": {
+    "description": "Badges.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "badgeEarnedMapped": "{count, plural, =1{You have added {count} work of street art.} other{You have added {count} works of street art.}}",
+  "@badgeEarnedMapped": {
+    "description": "Badges.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "badgeEarnedSeenInAr": "{count, plural, =1{You have opened {count} work in AR.} other{You have opened {count} works in AR.}}",
+  "@badgeEarnedSeenInAr": {
+    "description": "Badges.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "badgeEarnedFirstLike": "You have given your first like.",
+  "@badgeEarnedFirstLike": {
+    "description": "Badges."
+  },
+  "badgeEarnedFirstComment": "You have left your first comment.",
+  "@badgeEarnedFirstComment": {
+    "description": "Badges."
+  },
+  "badgeEarnedFirstPost": "You have written your first post.",
+  "@badgeEarnedFirstPost": {
+    "description": "Badges."
+  },
+  "badgeEarnedComments": "{count, plural, =1{You have left {count} comment.} other{You have left {count} comments.}}",
+  "@badgeEarnedComments": {
+    "description": "Badges.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "badgeEarnedPostLikes": "{count, plural, =1{One of your posts reached {count} like.} other{One of your posts reached {count} likes.}}",
+  "@badgeEarnedPostLikes": {
+    "description": "Badges.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "badgeEarnedLikes": "{count, plural, =1{Your posts reached {count} like.} other{Your posts reached {count} likes.}}",
+  "@badgeEarnedLikes": {
+    "description": "Badges.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "badgeEarnedFollowers": "{count, plural, =1{You reached {count} follower.} other{You reached {count} followers.}}",
+  "@badgeEarnedFollowers": {
+    "description": "Badges.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "badgeEarnedEvent": "You have been to an event.",
+  "@badgeEarnedEvent": {
+    "description": "Badges."
+  },
+  "badgeEarnedGallery": "You have visited a gallery.",
+  "@badgeEarnedGallery": {
+    "description": "Badges."
+  },
+  "badgeEarnedWorkshop": "You have taken part in a workshop.",
+  "@badgeEarnedWorkshop": {
+    "description": "Badges."
+  },
+  "badgeUnlockedToast": "Badge unlocked\n{title}{extra}",
+  "@badgeUnlockedToast": {
+    "description": "Badges.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "extra": {
+        "type": "String"
+      }
+    }
+  },
   "hubTitle": "Hub",
   "@hubTitle": {"description": "Institution Hub page."},
   "hubApprovedInstitution": "Approved institution",
