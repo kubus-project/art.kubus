@@ -146,6 +146,9 @@ class _WebSpatialViewerState extends State<WebSpatialViewer> {
       ..setAttribute('referrerpolicy', 'no-referrer')
       ..setAttribute('allow', '')
       ..style.border = '0'
+      // web/index.html paints platform-view hosts dark; an inline frame would
+      // leave a line of that colour showing under it.
+      ..style.display = 'block'
       ..style.width = '100%'
       ..style.height = '100%'
       ..style.pointerEvents = 'none'

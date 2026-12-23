@@ -569,6 +569,9 @@
   "commonClear": "Clear",
   "commonClose": "Close",
   "commonContinue": "Continue",
+  "goneTitle": "Oops",
+  "commonOpenMap": "Open the map",
+  "stateReadFailedTitle": "This did not load.",
   "activationGateSaveArtworkTitle": "Save this artwork to your collection",
   "activationGateSaveEventTitle": "Save this event to your collection",
   "activationGateSaveInstitutionTitle": "Save this institution to your collection",
@@ -590,7 +593,7 @@
     }
   },
   "activationGateBody": "Create a free account to save artworks, follow artists and return to places you want to visit.",
-  "activationGateKeepBrowsingHint": "The public map stays open — an account only adds your own collection.",
+  "activationGateKeepBrowsingHint": "The public map stays open. An account only adds your own collection.",
   "activationGateContinueWithGoogle": "Continue with Google",
   "activationGateContinueWithEmail": "Continue with email",
   "activationGateNotNow": "Not now",
@@ -5842,18 +5845,19 @@
   "profileEditBioHint": "Tell us about yourself...",
   "profileEditSocialLinksTitle": "Social links",
   "profileEditSocialLinksSubtitle": "Connect your social profiles",
-  "profileEditSocialHandleHint": "@username",
+  "profileEditSocialHandleHint": "name",
+  "profileEditStillSaving": "Still saving. Wait a moment.",
   "profileEditSocialTwitterLabel": "Twitter",
   "profileEditSocialInstagramLabel": "Instagram",
   "profileEditSocialWebsiteLabel": "Website",
-  "profileEditSocialWebsiteHint": "example.com or https://example.com",
+  "profileEditSocialWebsiteHint": "example.com",
   "profileEditSocialUrlInvalidError": "Enter a valid website URL",
   "profileEditArtistInformationTitle": "Artist information",
   "profileEditArtistSpecialtiesLabel": "Specialties",
-  "profileEditArtistSpecialtiesHint": "e.g., Digital Art, Sculpture, Photography",
+  "profileEditArtistSpecialtiesHint": "e.g. sculpture",
   "profileEditArtistSpecialtiesHelper": "Separate multiple specialties with commas",
   "profileEditArtistYearsActiveLabel": "Years active",
-  "profileEditArtistYearsActiveHint": "How many years have you been creating art?",
+  "profileEditArtistYearsActiveHint": "e.g. 8",
   "profileEditArtistYearsActiveInvalidError": "Please enter a valid number",
   "profileEditInstitutionInformationTitle": "Institution information",
   "profileEditInstitutionDetailsSubtitle": "Information about your institution",
@@ -5861,14 +5865,16 @@
   "profileEditInstitutionFocusAreasLabel": "Focus areas",
   "profileEditInstitutionEstablishedYearLabel": "Established year",
   "profileEditPrivacyVisibilityTitle": "Privacy & visibility",
-  "profileEditPrivacyVisibilitySubtitle": "Control who can see your content",
+  "profileEditPrivacyVisibilitySubtitle": "Choose who sees what you share",
   "profileEditInstitutionAboutTitle": "About your institution",
   "profileEditInstitutionAboutBody": "Use the bio and social links above to describe your institution. You can manage exhibitions and events from the Institution Hub.",
   "profileEditVerifiedStatusTitle": "Verified status",
   "profileEditVerifiedArtistTitle": "Verified artist",
   "profileEditVerifiedInstitutionTitle": "Verified institution",
-  "profileEditVerifiedArtistSubtitle": "Your artist status is verified through governance review",
-  "profileEditVerifiedInstitutionSubtitle": "Your institution status is verified through governance review",
+  "profileEditVerifiedArtistSubtitle": "The DAO confirms your artist status",
+  "profileEditVerifiedInstitutionSubtitle": "The DAO confirms your institution status",
+  "profileEditVerifiedArtistReview": "Your artist status is confirmed after a review.",
+  "profileEditVerifiedInstitutionReview": "Your institution status is confirmed after a review.",
   "profileEditProfileUpdatedToast": "Profile updated successfully!",
   "profileEditPrivacySaveFailedToast": "Your profile was saved, but the privacy setting was not. Try again in Settings.",
   "profileEditErrorToast": "Something went wrong. Please try again.",
@@ -10005,6 +10011,121 @@
   "@settingsPageIndigo": {
     "description": "Settings page."
   },
+  "userProfileLoadFailedBody": "Check the connection and try again.",
+  "creatorLeaveTitle": "Leave without saving?",
+  "creatorLeaveBody": "What you typed here will be lost.",
+  "creatorKeepEditing": "Keep editing",
+  "creatorLeave": "Leave",
+  "creatorStillSaving": "Still publishing. Wait a moment.",
+  "walkAroundAction": "Walk around it",
+  "walkProgress": "{loaded} of {total} MB",
+  "@walkProgress": {
+    "placeholders": {
+      "loaded": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "walkProgressUnknown": "{loaded} MB",
+  "@walkProgressUnknown": {
+    "placeholders": {
+      "loaded": {
+        "type": "String"
+      }
+    }
+  },
+  "walkStartAgain": "Start again",
+  "walkDragHint": "Drag to walk around",
+  "walkFinestWithSize": "Load the finest version, {size}",
+  "@walkFinestWithSize": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "walkFinest": "Load the finest version",
+  "walkFinestQuestionTitle": "Load the finest version?",
+  "walkFinestQuestionBody": "It is about {size}. Best on Wi-Fi.",
+  "@walkFinestQuestionBody": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "walkFinestQuestionLoad": "Load",
+  "walkScannedOn": "Scanned on {date}",
+  "@walkScannedOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "walkFailed": "The 3D view could not be opened.",
+  "walkFinestFailed": "The finest version could not be loaded.",
+  "walkStageLabel": "3D view of {title}",
+  "@walkStageLabel": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "walkPlaceLeft": "Left of the work",
+  "walkPlaceFront": "In front of the work",
+  "walkPlaceRight": "Right of the work",
+  "scanAnswerLine": "A 3D view of this work is waiting for your yes",
+  "scanAnswerWord": "Your yes",
+  "scanAnswerIntroOwn": "This is the 3D view we made from your photographs. Walk around it. If it is right, say yes.",
+  "scanAnswerIntroOther": "This is the 3D view we made of this work. Walk around it. If it is right, say yes.",
+  "scanAnswerScannedOn": "Scanned on",
+  "scanAnswerBy": "By",
+  "scanAnswerFiles": "{count, plural, one{File} other{Files}}",
+  "@scanAnswerFiles": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "scanAnswerMeansTitle": "What your yes means",
+  "scanAnswerMeansSee": "People can see it and walk around it on kubus and its websites.",
+  "scanAnswerMeansDownload": "People can download the file.",
+  "scanAnswerMeansCopies": "Copies are kept on a public file network and cannot be called back from there.",
+  "scanAnswerMeansCheck": "A person at kubus checks it once more before anyone sees it.",
+  "scanAnswerTerms": "Terms",
+  "scanAnswerFinest": "Open the finest version too, {size}",
+  "@scanAnswerFinest": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "scanAnswerComputer": "Open this page on a computer to see the finest version.",
+  "scanAnswerTick": "I took these photographs myself.",
+  "scanAnswerYes": "Yes, show it",
+  "scanAnswerNotYet": "Not yet",
+  "scanAnswerNoteLabel": "What should change?",
+  "scanAnswerNeedView": "Open the 3D view first.",
+  "scanAnswerNeedFinest": "Open the finest version first.",
+  "scanAnswerNeedTick": "Tick the line about the photographs first.",
+  "scanAnswerThanksYes": "Thank you. We check it now, then it goes live.",
+  "scanAnswerThanksNo": "Thank you. We will change it and ask again.",
+  "scanAnswerLive": "It is live.",
+  "scanAnswerSeeWork": "See the work",
+  "scanAnswerChanged": "It has changed since you opened it. Look again.",
+  "scanAnswerUnavailable": "This page is not available.",
+  "scanAnswerCannot": "It cannot be published at the moment.",
+  "scanAnswerNotSent": "We could not send it. Try again.",
+  "scanAnswerTooMany": "Too many tries. Wait a moment.",
+  "scanAnswerLost": "The connection was lost.",
+  "scanAnswerSignIn": "Sign in to see the 3D view of your work.",
   "pushOfferAcceptedTitle": "Your offer was accepted",
   "@pushOfferAcceptedTitle": {"description": "Notification or AR download page."},
   "pushOfferAcceptedBody": "Your offer for \"{title}\" was accepted",

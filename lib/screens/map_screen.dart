@@ -52,6 +52,7 @@ import '../models/artwork.dart';
 import '../models/public_venue_projection.dart';
 import '../models/task.dart';
 import '../models/map_marker_subject.dart';
+import '../services/large_canvas_hold.dart';
 import '../services/ar_integration_service.dart';
 import '../services/guest_session_service.dart';
 import '../services/telemetry/telemetry_service.dart';
@@ -785,6 +786,8 @@ class _MapScreenState extends State<MapScreen>
   @override
   void initState() {
     super.initState();
+    _mapViewMounted = !LargeCanvasHold.held;
+    LargeCanvasHold.holders.addListener(_handleLargeCanvasHold);
     _legacyLocationPreferencesCleanup = _clearLegacyLocationPreferences();
     _walkingIntent = widget.walkingNavigationIntent;
     _programmeFlagsTracker = ProgrammeFlagsTracker(
@@ -1876,7 +1879,7 @@ class _MapScreenState extends State<MapScreen>
 
   void _handleActiveStateChanged() {
     if (_pollingEnabled) {
-      _setMapViewMounted(true);
+      _setMapViewMounted(!LargeCanvasHold.held);
       _resumePolling();
       _resumeProgramme();
     } else {
@@ -1889,6 +1892,14 @@ class _MapScreenState extends State<MapScreen>
         _setMapViewMounted(false);
       }
     }
+  }
+
+  /// A 3D stage on a phone's browser takes the large canvas, and gives it
+  /// back. A holder may say so while a frame is building, so the answer waits.
+  void _handleLargeCanvasHold() {
+    scheduleMicrotask(() {
+      if (mounted) _setMapViewMounted(!LargeCanvasHold.held);
+    });
   }
 
   void _setMapViewMounted(bool mounted) {
@@ -1908,6 +1919,8 @@ class _MapScreenState extends State<MapScreen>
       setLayersManager: (manager) => _layersManager = manager,
     );
     if (detachedController == null) return;
+    // A "show on map" asked while the view is away waits for the next one.
+    _mapTargetCoordinator.setMapControllerReady(false);
     _styleInitialized = false;
     _styleInitializationInProgress = false;
     _styleEpoch = _kubusMapController.styleEpoch;
@@ -2444,6 +2457,7 @@ class _MapScreenState extends State<MapScreen>
     _nearbySheetExtentNotifier.dispose();
     _markerChromeOcclusionNotifier.dispose();
     _mapBackdropHostController.dispose();
+    LargeCanvasHold.holders.removeListener(_handleLargeCanvasHold);
     WidgetsBinding.instance.removeObserver(this);
     _perf.logSummary(
       'dispose',
@@ -4678,6 +4692,9 @@ class _MapScreenState extends State<MapScreen>
             ? _currentPosition!
             : _cameraCenter,
         initialZoom: _lastZoom,
+        // A view that is made again (after a 3D stage) opens as it was left.
+        initialTilt: _lastPitch,
+        initialBearing: _lastBearing,
         minZoom: 3.0,
         maxZoom: 24.0,
         isDarkMode: isDark,

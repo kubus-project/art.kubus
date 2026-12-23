@@ -16,6 +16,7 @@ import '../screens/node/kubus_node_screen.dart';
 import '../services/contextual_auth_gate.dart';
 import '../utils/home/home_quick_action_executor.dart';
 import '../utils/home/home_quick_action_models.dart';
+import '../widgets/creator/flat/unsaved_guard.dart';
 import '../widgets/navigation/kubus_place.dart';
 import '../screens/home_updates_screen.dart';
 import 'mobile_shell_registry.dart';
@@ -119,7 +120,11 @@ Future<void> openShellTab(BuildContext context, int index,
         top = route;
         return true;
       });
-      if (!await navigator.maybePop()) {
+      CreatorUnsavedGuard.afterLeave = () => unawaited(
+          openShellTab(navigator.context, index, onActivated: onActivated));
+      final handled = await navigator.maybePop();
+      CreatorUnsavedGuard.afterLeave = null;
+      if (!handled) {
         if (top?.isCurrent != true || top?.isFirst != true) return;
         break;
       }
@@ -141,16 +146,33 @@ Future<void> openShellTab(BuildContext context, int index,
     );
     return;
   }
+  final left = await leavePagesOver(shell,
+      () => unawaited(openShellTab(shell, index, onActivated: onActivated)));
+  if (!left) return;
+  tabs.setIndex(index);
+  onActivated?.call();
+}
+
+/// Leaves every page and dialog that stands over [shell]'s own route, one by
+/// one, so that each can refuse. False when one stayed; [again] then runs after
+/// the person has confirmed "Leave" there.
+Future<bool> leavePagesOver(BuildContext shell, VoidCallback again) async {
+  final shellRoute = ModalRoute.of(shell);
+  if (shellRoute == null) return false;
   final navigator = Navigator.of(shell);
-  while (!shellRoute.isCurrent) {
+  while (navigator.mounted && !shellRoute.isCurrent) {
     Route<dynamic>? top;
     navigator.popUntil((route) {
       top = route;
       return true;
     });
-    if (!await navigator.maybePop()) return;
-    if (top?.isActive ?? true) return;
+    CreatorUnsavedGuard.afterLeave = () {
+      if (shell.mounted) again();
+    };
+    final handled = await navigator.maybePop();
+    CreatorUnsavedGuard.afterLeave = null;
+    if (!handled) return false;
+    if (top?.isActive ?? true) return false;
   }
-  tabs.setIndex(index);
-  onActivated?.call();
+  return shell.mounted;
 }

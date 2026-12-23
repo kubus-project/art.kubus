@@ -147,6 +147,18 @@ class _Photos {
         : const SizedBox.expand();
     return ProgrammeCoverOpening(
       grid: grid,
+      // The picture can give way to a walk around the work's 3D scan.
+      pictureFrame: (picture,
+              {required words, required rail, required beside}) =>
+          WalkAroundHost(
+              artwork: artwork,
+              words: words,
+              rail: rail,
+              beside: beside,
+              child: picture),
+      // Only the artist sees this, and only while their answer is wanted.
+      note: PreparedScanLine(
+          artworkId: artwork.id, ownerWallet: artwork.walletAddress),
       photographBuilder: empty
           ? null
           : (onImageSize) => KeyedSubtree(

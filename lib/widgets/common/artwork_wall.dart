@@ -1,0 +1,436 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+
+import '../../l10n/app_localizations.dart';
+import '../../utils/family_picture_variant.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../inline_loading.dart';
+import 'kubus_cached_image.dart';
+import 'kubus_pressable.dart';
+
+enum ArtworkWallState { ready, pending, failed }
+
+/// One work on the wall. Give only public or permitted data: a denied work is
+/// left out of the list, never passed as a state.
+class ArtworkWallItem {
+  const ArtworkWallItem({
+    required this.id,
+    this.title = '',
+    this.credit,
+    this.imageUrl,
+    this.aspectRatio,
+    this.state = ArtworkWallState.ready,
+    this.onOpen,
+    this.onRetry,
+    this.below,
+  });
+
+  final String id;
+  final String title;
+
+  /// The artist or maker line. Left out when blank.
+  final String? credit;
+
+  /// Null or blank shows the work's own default drawing.
+  final String? imageUrl;
+
+  /// Width over height, when it is known.
+  final double? aspectRatio;
+  final ArtworkWallState state;
+
+  /// Opens the work. In selection mode it toggles the choice.
+  final VoidCallback? onOpen;
+
+  /// For [ArtworkWallState.failed].
+  final VoidCallback? onRetry;
+
+  /// Extra controls or facts under the caption (a menu, likes).
+  final Widget? below;
+}
+
+/// The one staggered gallery of the family (R42): columns of works that step
+/// down to the right under a falling word. On a phone the left column starts
+/// lower than the right one.
+///
+/// It draws no heading and no empty text; those belong to the page.
+///
+/// The rows are not built lazily: columns of their own heights would need a
+/// sliver of their own. Instead each picture is decoded no larger than shown.
+/// In a lazy list the wall is kept alive, so it neither rises again nor
+/// forgets how far "Show more" opened it.
+class ArtworkWall extends StatefulWidget {
+  const ArtworkWall({
+    super.key,
+    required this.items,
+    this.selected,
+    this.pageSize = 12,
+    this.onShowMore,
+  }) : assert(pageSize > 0);
+
+  final List<ArtworkWallItem> items;
+
+  /// Non-null turns the wall into a selection control.
+  final Set<String>? selected;
+  final int pageSize;
+
+  /// Told how many works are shown after "Show more", so a caller that resolves
+  /// works one by one can ask for only those.
+  final ValueChanged<int>? onShowMore;
+
+  /// The left column's lead on a phone: its top is that much under the right's.
+  static const double phoneStep = 55;
+  static const double columnStep = KubusSpace.s21;
+
+  static int columnsFor(double width, {double textScale = 1}) {
+    if (textScale >= 1.5) return 1;
+    if (width >= 740) return 4;
+    if (width >= 530) return 3;
+    if (width >= 260) return 2;
+    return 1;
+  }
+
+  /// How far under the wall's top column [column] starts.
+  static double offsetFor(int column, {required int columns}) {
+    if (columns < 2) return 0;
+    if (columns == 2) return column == 0 ? phoneStep : 0;
+    return column * columnStep;
+  }
+
+  @override
+  State<ArtworkWall> createState() => _ArtworkWallState();
+}
+
+class _ArtworkWallState extends State<ArtworkWall>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  late int _limit = widget.pageSize;
+
+  /// Works that have already arrived: a new column count does not replay it.
+  final Set<String> _arrived = <String>{};
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    if (widget.items.isEmpty) return const SizedBox.shrink();
+    final shown = math.min(_limit, widget.items.length);
+    return LayoutBuilder(builder: (context, constraints) {
+      final columns = ArtworkWall.columnsFor(
+        constraints.maxWidth,
+        textScale: MediaQuery.textScalerOf(context).scale(1),
+      );
+      final gap = columns > 2 ? KubusSpace.s21 : KubusSpace.s13;
+      final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
+      // A single work stands at the top, with no step for a missing neighbour.
+      final stepped = shown > 1 ? columns : 1;
+      final wall = Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var column = 0; column < columns; column++) ...[
+            if (column > 0) SizedBox(width: gap),
+            SizedBox(
+              width: width,
+              child: Padding(
+                padding: EdgeInsets.only(
+                    top: ArtworkWall.offsetFor(column, columns: stepped)),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (var i = column; i < shown; i += columns)
+                      Padding(
+                        key: ValueKey('wall:${widget.items[i].id}'),
+                        padding: EdgeInsets.only(
+                            top: i == column ? 0 : KubusSpace.s21),
+                        // Read and tabbed in the order given, not by column.
+                        child: FocusTraversalOrder(
+                          order: NumericFocusOrder(i.toDouble()),
+                          child: Semantics(
+                            container: true,
+                            explicitChildNodes: true,
+                            sortKey: OrdinalSortKey(i.toDouble()),
+                            child: _Arrive(
+                              // The first screen is about two rows.
+                              order: i < columns * 2 ? i : null,
+                              id: widget.items[i].id,
+                              arrived: _arrived,
+                              child: _WallTile(
+                                item: widget.items[i],
+                                width: width,
+                                selected: widget.selected
+                                    ?.contains(widget.items[i].id),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          FocusTraversalGroup(
+            policy: OrderedTraversalPolicy(),
+            child: Semantics(
+                container: true, explicitChildNodes: true, child: wall),
+          ),
+          if (widget.items.length > shown) ...[
+            const SizedBox(height: KubusSpace.s21),
+            _WallLink(
+              label: AppLocalizations.of(context)!.galleryMore,
+              onPressed: () {
+                setState(() => _limit += widget.pageSize);
+                widget.onShowMore?.call(math.min(_limit, widget.items.length));
+              },
+            ),
+          ],
+        ],
+      );
+    });
+  }
+}
+
+/// An 8 px rise in 180 ms, once per work, each 40 ms after the one before.
+/// With reduced motion the work simply stands there.
+class _Arrive extends StatefulWidget {
+  const _Arrive(
+      {required this.order,
+      required this.id,
+      required this.arrived,
+      required this.child});
+
+  /// Null does not move.
+  final int? order;
+  final String id;
+  final Set<String> arrived;
+  final Widget child;
+
+  @override
+  State<_Arrive> createState() => _ArriveState();
+}
+
+class _ArriveState extends State<_Arrive> {
+  static const int _step = 40;
+  static const int _rise = 180;
+
+  late final int? _order = widget.arrived.add(widget.id) ? widget.order : null;
+
+  @override
+  Widget build(BuildContext context) {
+    final order = _order;
+    final moves = order != null && !MediaQuery.disableAnimationsOf(context);
+    final total = moves ? order * _step + _rise : _rise;
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: moves ? 0 : 1, end: 1),
+      duration: moves ? Duration(milliseconds: total) : Duration.zero,
+      curve: moves
+          ? Interval(order * _step / total, 1, curve: Curves.easeOut)
+          : Curves.linear,
+      child: widget.child,
+      builder: (context, v, child) =>
+          Transform.translate(offset: Offset(0, 8 * (1 - v)), child: child),
+    );
+  }
+}
+
+class _WallTile extends StatefulWidget {
+  const _WallTile(
+      {required this.item, required this.width, required this.selected});
+
+  final ArtworkWallItem item;
+  final double width;
+  final bool? selected;
+
+  @override
+  State<_WallTile> createState() => _WallTileState();
+}
+
+class _WallTileState extends State<_WallTile> {
+  bool _mediaFailed = false;
+  int _attempt = 0;
+
+  static const double _maxHeight = 360;
+
+  @override
+  void didUpdateWidget(covariant _WallTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.item.imageUrl != widget.item.imageUrl) _mediaFailed = false;
+  }
+
+  double get _height {
+    final ratio = widget.item.aspectRatio;
+    return math.min(
+      _maxHeight,
+      ratio != null && ratio.isFinite && ratio > 0
+          ? widget.width / ratio
+          : widget.width * 1.2,
+    );
+  }
+
+  Widget _drawing(BuildContext context) => SvgPicture.asset(
+        'assets/programme_covers/artwork-${familyPictureVariant(widget.item.id)}'
+        '-gallery-${Theme.of(context).brightness.name}.svg',
+        width: widget.width,
+        height: _height,
+        excludeFromSemantics: true,
+      );
+
+  Widget _picture(BuildContext context) {
+    final url = widget.item.imageUrl?.trim() ?? '';
+    if (url.isEmpty) return _drawing(context);
+    final ground = ColoredBox(color: KubusFamilyColors.of(context).panel);
+    return KubusCachedImage(
+      key: ValueKey('$url#$_attempt'),
+      imageUrl: url,
+      width: widget.width,
+      height: _height,
+      fit: BoxFit.contain,
+      decodeToDisplaySize: true,
+      excludeFromSemantics: true,
+      placeholderBuilder: (_) => ground,
+      errorBuilder: (context, _, __) {
+        if (!_mediaFailed) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) setState(() => _mediaFailed = true);
+          });
+        }
+        return _drawing(context);
+      },
+    );
+  }
+
+  Widget _state(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final type = KubusFamilyType.of(context);
+    final failed = widget.item.state == ArtworkWallState.failed;
+    return Container(
+      width: widget.width,
+      constraints: BoxConstraints(minHeight: _height),
+      color: KubusFamilyColors.of(context).panel,
+      alignment: Alignment.center,
+      padding: const EdgeInsets.all(KubusSpace.s13),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Loading is only the small bar; the word is spoken.
+          if (!failed)
+            Semantics(
+              label: l10n.commonLoading,
+              child: InlineLoading(
+                width: 34,
+                height: 4,
+                color: KubusFamilyColors.of(context).secondary,
+                highlight: KubusFamilyColors.of(context).secondary,
+              ),
+            )
+          else
+            Text(l10n.commonFailedToLoadLabel,
+                style: type.small, textAlign: TextAlign.center),
+          if (failed && widget.item.onRetry != null)
+            _WallLink(label: l10n.commonRetry, onPressed: widget.item.onRetry!),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
+    if (item.state != ArtworkWallState.ready) return _state(context);
+    final type = KubusFamilyType.of(context);
+    final colors = KubusFamilyColors.of(context);
+    final title = item.title.trim();
+    final credit = item.credit?.trim() ?? '';
+    final selected = widget.selected;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        KubusPressable(
+          label: [
+            title.isEmpty ? AppLocalizations.of(context)!.commonArtwork : title,
+            if (credit.isNotEmpty) credit,
+          ].join(', '),
+          selected: selected,
+          onPressed: item.onOpen,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: widget.width,
+                height: _height,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    _picture(context),
+                    if (selected != null)
+                      Positioned.directional(
+                        textDirection: Directionality.of(context),
+                        top: KubusSpace.s8,
+                        end: KubusSpace.s8,
+                        width: KubusSpace.s21,
+                        height: KubusSpace.s21,
+                        child: DecoratedBox(
+                          key: ValueKey('wall-choice:${item.id}:$selected'),
+                          decoration: BoxDecoration(
+                            color: selected ? colors.ink : colors.ground,
+                            border: Border.all(color: colors.ink, width: 2),
+                          ),
+                          child: selected
+                              ? Icon(Icons.check,
+                                  size: 15, color: colors.ground)
+                              : null,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (title.isNotEmpty) ...[
+                const SizedBox(height: KubusSpace.s8),
+                Text(title, style: type.rowTitle),
+              ],
+              if (credit.isNotEmpty) Text(credit, style: type.small),
+            ],
+          ),
+        ),
+        if (_mediaFailed)
+          _WallLink(
+            label: AppLocalizations.of(context)!.commonRetry,
+            onPressed: () => setState(() {
+              _mediaFailed = false;
+              _attempt++;
+            }),
+          ),
+        if (item.below != null) item.below!,
+      ],
+    );
+  }
+}
+
+class _WallLink extends StatelessWidget {
+  const _WallLink({required this.label, required this.onPressed});
+
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => KubusPressable(
+        label: label,
+        onPressed: onPressed,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+          child: Align(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Text(label, style: KubusFamilyType.of(context).link),
+          ),
+        ),
+      );
+}

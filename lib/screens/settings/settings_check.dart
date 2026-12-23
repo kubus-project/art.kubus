@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../utils/kubus_family_tokens.dart';
-import '../../widgets/common/kubus_icon.dart';
+import '../../widgets/common/kubus_check_square.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 
 /// One focus target for both the label and the square. No state is announced
@@ -59,17 +59,10 @@ class SettingsCheck extends StatelessWidget {
                       ])),
                   const SizedBox(width: 13),
                   if (value != null)
-                    SizedBox.square(
-                        key: const Key("settings_square"),
-                        dimension: 24,
-                        child: ColoredBox(
-                            color: value! ? colors.active : colors.secondary,
-                            child: Padding(
-                                padding: const EdgeInsets.all(2),
-                                child: value!
-                                    ? KubusIcon(KubusGlyph.check,
-                                        size: 20, color: colors.ground)
-                                    : ColoredBox(color: colors.ground))))
+                    // A locked-on row keeps the on colour; an off row nobody can
+                    // press is pale.
+                    KubusCheckSquare(
+                        value: value!, enabled: tap != null || value!)
                 ]))));
   }
 }

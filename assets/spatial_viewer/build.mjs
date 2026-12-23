@@ -9,6 +9,7 @@
 //     Flutter asset, and the app registers it with LicenseRegistry so it shows on
 //     the in-app licence page. The bundle's banner points at it for the crates.
 // The texts come from third_party/licenses/, the one place they are maintained.
+import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -61,3 +62,9 @@ await build({
   banner: { js: banner },
   logLevel: "info",
 });
+
+// The page names the bundle by its content, so a cached old bundle is never run
+// by a newer app: the page itself is revalidated, and it asks for a new address.
+const version = createHash("sha256").update(readFileSync(join(here, "viewer.bundle.js"))).digest("hex").slice(0, 16);
+const page = join(here, "index.html");
+writeFileSync(page, readFileSync(page, "utf8").replace(/viewer\.bundle\.js(\?v=[0-9a-f]+)?"/, `viewer.bundle.js?v=${version}"`));

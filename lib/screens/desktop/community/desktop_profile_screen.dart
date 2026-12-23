@@ -46,6 +46,7 @@ import '../../../models/artwork.dart';
 import 'desktop_profile_edit_screen.dart';
 import '../../../widgets/avatar_widget.dart';
 import '../../../widgets/user_activity_status_line.dart';
+import '../../../utils/restoring_scroll_controller.dart';
 import '../../../widgets/empty_state_card.dart';
 import '../../../widgets/detail/detail_shell_components.dart';
 import '../../../utils/kubus_entity_semantics.dart';
@@ -94,6 +95,7 @@ class _ProfileBody extends StatelessWidget with DesktopPageHead {
 class _ProfileScreenState extends State<ProfileScreen>
     with TickerProviderStateMixin {
   late AnimationController _animationController;
+  final _scrollController = RestoringScrollController();
   Future<List<CommunityPost>>? _postsFuture;
   String _postsAccountId = '';
   bool _didScheduleDataFetch = false;
@@ -183,6 +185,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   void dispose() {
     // Use the reference captured in didChangeDependencies: looking a provider
     // up through `context` here would query a deactivated element.
+    _scrollController.dispose();
     _listenedProfileProvider?.removeListener(_handleProfilePreferencesChanged);
     _listenedProfileProvider = null;
     AccountIdentity.removeListener(_handleAccountIdentityChanged);
@@ -251,6 +254,8 @@ class _ProfileScreenState extends State<ProfileScreen>
               onRefresh: _handleRefresh,
               color: KubusColorRoles.of(context).active,
               child: SingleChildScrollView(
+                key: const PageStorageKey<String>('own-profile'),
+                controller: _scrollController,
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: EdgeInsets.symmetric(horizontal: isLarge ? 32 : 24),
                 child: Center(

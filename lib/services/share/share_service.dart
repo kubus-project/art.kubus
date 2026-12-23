@@ -152,7 +152,17 @@ class ShareService {
             switch (action) {
               case ShareAction.copyLink:
                 if (!continueFrom(sheetNavigator)) return;
-                await Clipboard.setData(ClipboardData(text: shareUrl));
+                try {
+                  await Clipboard.setData(ClipboardData(text: shareUrl));
+                } catch (e) {
+                  AppConfig.debugPrint('ShareService: copy link failed: $e');
+                  if (!context.mounted || canContinue?.call() == false) return;
+                  sheetNavigator.pop();
+                  messenger.showKubusSnackBar(
+                    SnackBar(content: Text(l10n.commonActionFailedToast)),
+                  );
+                  return;
+                }
                 if (!context.mounted || canContinue?.call() == false) return;
                 sheetNavigator.pop();
                 messenger.showKubusSnackBar(

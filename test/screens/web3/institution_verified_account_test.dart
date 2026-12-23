@@ -765,4 +765,96 @@ void main() {
       expect(find.text('Follow'), findsOneWidget);
     });
   }
+
+  testWidgets(
+      'following the venue and following its account write different records',
+      (tester) async {
+    const venueId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const venuePath = '/api/institutions/$venueId/follow';
+    final owner = qaOwner();
+    final viewer = owner.copyWith(userId: owner.userId ?? owner.id);
+    AccountSessionFixture.start(
+      accountId: viewer.userId!,
+      wallet: viewer.walletAddress,
+    );
+    addTearDown(AccountSessionFixture.end);
+    final writes = <String>[];
+    var venueFollowed = false;
+    BackendApiService().setHttpClient(MockClient((request) async {
+      final path = request.url.path;
+      if (request.method != 'GET') writes.add('${request.method} $path');
+      if (path == '/api/institutions') {
+        return _json({
+          'success': true,
+          'institutions': [
+            {
+              ..._institution(verifiedAccountProfile: _verifiedAccount()),
+              'id': venueId,
+            },
+          ],
+        });
+      }
+      if (path == venuePath) {
+        if (request.method != 'GET') venueFollowed = request.method != 'DELETE';
+        return _json({
+          'success': true,
+          'data': {'following': venueFollowed},
+        });
+      }
+      if (path == _statusPath) {
+        return _json({'success': true, 'isFollowing': false});
+      }
+      if (path == _followPath) {
+        return _json({
+          'success': true,
+          'isFollowing': request.method == 'POST',
+          'changed': true,
+          'targetUserId': _userId,
+        });
+      }
+      return _json({
+        'success': true,
+        'data': {'events': <Object>[]},
+      });
+    }));
+
+    final prior = FlutterError.onError;
+    await pumpProductSurface(
+      tester,
+      signedInProfile: viewer,
+      child: const InstitutionDetailScreen(institutionId: venueId),
+    );
+    FlutterError.onError = prior;
+    Future<void> settle() async {
+      for (var i = 0; i < 10; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await settle();
+    List<String> follows() =>
+        writes.where((w) => w.contains('/follow')).toList(growable: false);
+
+    await tester.ensureVisible(find.text('Follow venue'));
+    await tester.tap(find.text('Follow venue'));
+    await settle();
+    expect(follows(), hasLength(1));
+    expect(follows().single, endsWith(venuePath));
+
+    writes.clear();
+    // Mid-screen, clear of the app bar that covers the top edge.
+    await Scrollable.ensureVisible(
+      tester.element(find.text('Follow')),
+      alignment: 0.5,
+    );
+    await tester.pump();
+    await tester.tap(find.text('Follow'));
+    await settle();
+    expect(follows(), ['POST $_followPath']);
+    expect(find.text('Unfollow venue'), findsOneWidget,
+        reason: 'the venue subscription is unchanged by the account follow');
+  });
 }
