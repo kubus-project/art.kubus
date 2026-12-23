@@ -6,11 +6,18 @@ import 'package:flutter/services.dart';
 import '../l10n/app_localizations.dart';
 import '../models/account_closure.dart';
 import '../services/backend_api_service.dart';
-import '../utils/design_tokens.dart';
-import '../widgets/inline_loading.dart';
+import '../utils/kubus_family_tokens.dart';
+import '../widgets/common/kubus_flat_link.dart';
+import '../widgets/forms/kubus_form.dart';
+import '../widgets/navigation/kubus_island.dart';
+import '../widgets/navigation/kubus_page.dart';
+import '../widgets/navigation/kubus_place.dart';
+import '../widgets/states/kubus_product_states.dart';
+import '../widgets/support/support_parts.dart';
 
 /// Public navigation, authenticated by the narrow receipt rather than a login.
-class AccountClosureStatusScreen extends StatefulWidget {
+class AccountClosureStatusScreen extends StatefulWidget
+    implements KubusIslandAware {
   const AccountClosureStatusScreen({super.key});
 
   @override
@@ -26,6 +33,9 @@ class _AccountClosureStatusScreenState
   AccountClosureStatus? _status;
   bool _busy = true;
   bool _failed = false;
+
+  /// The pasted receipt was not taken: said above the button that took it.
+  bool _importFailed = false;
 
   @override
   void initState() {
@@ -61,6 +71,7 @@ class _AccountClosureStatusScreenState
     setState(() {
       _busy = true;
       _failed = false;
+      _importFailed = false;
     });
     try {
       final receipt = AccountClosureReceipt.fromJson(
@@ -78,7 +89,7 @@ class _AccountClosureStatusScreenState
       if (mounted) {
         setState(() {
           _busy = false;
-          _failed = true;
+          _importFailed = true;
           _status = null;
         });
       }
@@ -102,76 +113,113 @@ class _AccountClosureStatusScreenState
         l10n.accountClosureCompletedManaged,
       null => null,
     };
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.accountClosureStatusTitle)),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: ListView(
-            padding: const EdgeInsets.all(KubusSpacing.lg),
-            children: [
-              if (_busy)
-                const Center(child: InlineLoading(width: 48, height: 24)),
-              if (stateText != null) ...[
-                Text(stateText,
-                    style: Theme.of(context).textTheme.headlineSmall),
-                const SizedBox(height: KubusSpacing.md),
-              ],
-              Text(l10n.accountClosureLimitations),
-              if (_status?.lawfulRetention == true) ...[
-                const SizedBox(height: KubusSpacing.md),
-                Text(l10n.accountClosureLawfulRetention),
-              ],
-              const SizedBox(height: KubusSpacing.lg),
-              if (_failed)
-                Text(l10n.accountClosureStatusUnavailable,
-                    style:
-                        TextStyle(color: Theme.of(context).colorScheme.error)),
-              if (_receipt != null) ...[
-                FilledButton.tonal(
-                    onPressed: _busy
-                        ? null
-                        : () async {
-                            await Clipboard.setData(
-                                ClipboardData(text: _receipt!.encode()));
-                          },
-                    child: Text(l10n.accountClosureCopyReceipt)),
-                Text(l10n.accountClosureReceiptPrivacy),
-                TextButton(
-                    onPressed: _busy
-                        ? null
-                        : () {
-                            setState(() {
-                              _busy = true;
-                              _failed = false;
-                            });
-                            _load();
-                          },
-                    child: Text(l10n.accountClosureRefresh)),
-              ],
-              if (_receipt == null) Text(l10n.accountClosureReceiptPrivacy),
-              ...[
-                const SizedBox(height: KubusSpacing.md),
-                TextField(
-                    controller: _input,
-                    obscureText: true,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    decoration: InputDecoration(
-                        labelText: l10n.accountClosurePasteReceipt)),
-                FilledButton(
-                    onPressed: _busy ? null : _import,
-                    child: Text(l10n.accountClosureRefresh)),
-              ],
-              const SizedBox(height: KubusSpacing.lg),
-              TextButton(
-                  onPressed: () => Navigator.of(context)
-                      .pushNamedAndRemoveUntil('/onboarding', (_) => false),
-                  child: Text(l10n.accountClosureContinue)),
-            ],
+    final type = KubusFamilyType.of(context);
+    final canPop = Navigator.of(context).canPop();
+    void refresh() {
+      setState(() {
+        _busy = true;
+        _failed = false;
+        _importFailed = false;
+      });
+      _load();
+    }
+
+    Widget link(String label, VoidCallback? onPressed) => Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: KubusFlatLink(
+              underline: true, label: label, onPressed: onPressed),
+        );
+    final receipt = _receipt;
+    // Reached after the account is gone, so no island: there is no place of
+    // the person's own to go to.
+    return KubusPage(
+      title: l10n.closureTitle,
+      place: KubusPlace.profile,
+      embedded: true,
+      isTab: !canPop,
+      onBack: canPop ? () => Navigator.of(context).maybePop() : null,
+      slivers: [
+        SliverToBoxAdapter(
+          child: Align(
+            alignment: AlignmentDirectional.topStart,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_busy) const KubusPageLoading(),
+                  if (stateText != null) ...[
+                    Semantics(
+                      header: true,
+                      child: Text(stateText, style: type.heading),
+                    ),
+                    const SizedBox(height: KubusSpace.s13),
+                  ],
+                  Text(l10n.accountClosureLimitations, style: type.body),
+                  if (_status?.lawfulRetention == true) ...[
+                    const SizedBox(height: KubusSpace.s13),
+                    Text(l10n.accountClosureLawfulRetention, style: type.body),
+                  ],
+                  const SizedBox(height: KubusSpace.s21),
+                  if (_failed)
+                    SupportError(l10n.accountClosureStatusUnavailable),
+                  if (receipt != null) ...[
+                    SupportInkButton(
+                      label: l10n.accountClosureRefresh,
+                      onPressed: _busy ? null : refresh,
+                    ),
+                    const SizedBox(height: KubusSpace.s8),
+                    link(
+                      l10n.accountClosureCopyReceipt,
+                      _busy
+                          ? null
+                          : () async {
+                              await Clipboard.setData(
+                                  ClipboardData(text: receipt.encode()));
+                            },
+                    ),
+                  ],
+                  Text(l10n.accountClosureReceiptPrivacy, style: type.small),
+                  const SizedBox(height: KubusSpace.s34),
+                  ExcludeSemantics(
+                    child: Text(l10n.accountClosurePasteReceipt,
+                        style: type.smallStrong),
+                  ),
+                  const SizedBox(height: KubusSpace.s8),
+                  Semantics(
+                    label: l10n.accountClosurePasteReceipt,
+                    child: TextField(
+                      controller: _input,
+                      obscureText: true,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      style: kubusFlatFieldTextStyle(context),
+                      decoration: kubusFlatFieldDecoration(context),
+                    ),
+                  ),
+                  const SizedBox(height: KubusSpace.s13),
+                  if (_importFailed)
+                    SupportError(l10n.accountClosureStatusUnavailable),
+                  if (receipt == null)
+                    SupportInkButton(
+                      label: l10n.accountClosureCheckReceipt,
+                      onPressed: _busy ? null : _import,
+                    )
+                  else
+                    link(l10n.accountClosureCheckReceipt,
+                        _busy ? null : _import),
+                  const SizedBox(height: KubusSpace.s34),
+                  link(
+                    l10n.accountClosureContinue,
+                    () => Navigator.of(context)
+                        .pushNamedAndRemoveUntil('/onboarding', (_) => false),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
-      ),
+      ],
     );
   }
 }

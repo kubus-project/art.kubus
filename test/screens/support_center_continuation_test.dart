@@ -19,6 +19,8 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Answers at once with nothing stored in secure storage (see the screen test).
+import '../support/support_page_fixture.dart';
+
 const _secureStorage =
     MethodChannel('plugins.it_nomads.com/flutter_secure_storage');
 
@@ -96,6 +98,7 @@ Widget _app({
 }) {
   return MultiProvider(
     providers: [
+      ...islandProviders(),
       ChangeNotifierProvider<SupportCenterProvider>.value(value: support),
       ChangeNotifierProvider<PendingActionProvider>.value(value: pending),
       ChangeNotifierProvider<ArtworkProvider>.value(value: artworks),
@@ -170,7 +173,7 @@ void main() {
     }
   }
 
-  Finder field(String label) => find.widgetWithText(TextFormField, label);
+  Finder field(String label) => supportField(label);
 
   String fieldText(WidgetTester tester, String label) =>
       tester.widget<TextFormField>(field(label)).controller!.text;
@@ -203,6 +206,8 @@ void main() {
     // 1. The guest fills the form and sends it. The gate interrupts.
     await tester.enterText(field('Subject'), 'Login help');
     await tester.enterText(field('Message'), 'I cannot sign in on Android.');
+    await tester.ensureVisible(find.text('Send request'));
+    await tester.pump();
     await tester.tap(find.text('Send request'));
     await settle(tester);
     expect(
@@ -246,6 +251,8 @@ void main() {
     );
 
     // 4. The visitor sends the restored request. It goes out exactly once.
+    await tester.ensureVisible(find.text('Send request'));
+    await tester.pump();
     await tester.tap(find.text('Send request'));
     await settle(tester);
     final posts = requests.where((r) => r.method == 'POST').toList();
@@ -323,7 +330,7 @@ void main() {
 
     expect(
       tester
-          .widget<TextField>(find.widgetWithText(TextField, 'Reply'))
+          .widget<TextField>(supportField('Reply', type: TextField))
           .controller!
           .text,
       'Still broken after the update',

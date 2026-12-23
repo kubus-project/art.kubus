@@ -45,7 +45,20 @@ class KubusPage extends StatefulWidget {
     this.coverBeside = false,
     this.embedded = false,
     this.appBar,
+    this.pinnedHead = false,
+    this.titleMaxWidth,
+    this.evenStair = false,
   });
+
+  /// See [KubusSquareTitle.evenStair].
+  final bool evenStair;
+
+  /// A narrower title than its columns allow, where content hangs beside it.
+  final double? titleMaxWidth;
+
+  /// From 1024 px the title column stays where it is while the reading column
+  /// scrolls (a page whose stair switches that column).
+  final bool pinnedHead;
 
   /// A detail page can lead with media instead of a square word. The title
   /// labels that media and the slivers carry the object's full display name.
@@ -254,6 +267,8 @@ class KubusPage extends StatefulWidget {
     final rising = !isTab;
     final heading = KubusSquareTitle(
       title: title,
+      maxWidth: titleMaxWidth,
+      evenStair: evenStair,
       slant: rising ? KubusSlant.rising : KubusSlant.falling,
       gutter: grid.isDesktop ? 0 : grid.gutter,
       overLowEnd:
@@ -281,6 +296,38 @@ class KubusPage extends StatefulWidget {
       children: side,
     );
 
+    if (grid.isDesktop && pinnedHead) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: grid.readingX,
+            child: SingleChildScrollView(
+              padding: EdgeInsets.only(
+                top: top,
+                left: grid.titleX,
+                right: grid.gap,
+                bottom: bottom,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [heading, if (side.isNotEmpty) sideColumn],
+              ),
+            ),
+          ),
+          Expanded(
+            child: CustomScrollView(
+              controller: controller,
+              slivers: [
+                SliverToBoxAdapter(child: SizedBox(height: top)),
+                content,
+                room,
+              ],
+            ),
+          ),
+        ],
+      );
+    }
     if (grid.isDesktop) {
       return CustomScrollView(
         controller: controller,

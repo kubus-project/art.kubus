@@ -18465,22 +18465,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get communityComposerCheckFeed => 'Check feed';
 
   @override
-  String get supportCenterTitle => 'Help & support';
+  String get supportCenterSectionFaq => 'Questions';
 
   @override
-  String get supportCenterSectionsLabel => 'Help sections';
+  String get supportCenterSectionContact => 'Write to us';
 
   @override
-  String get supportCenterSectionFaq => 'FAQ';
+  String get supportCenterSectionBug => 'Report a problem';
 
   @override
-  String get supportCenterSectionContact => 'Contact support';
-
-  @override
-  String get supportCenterSectionBug => 'Report a bug';
-
-  @override
-  String get supportCenterSectionRequests => 'My requests';
+  String get supportCenterSectionRequests => 'Your requests';
 
   @override
   String get supportFaqQuestion1 => 'What is art.kubus?';
@@ -18508,14 +18502,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get supportFaqAnswer4 =>
-      'Choose Report a bug and describe the steps to reproduce it. You can follow the report under My requests.';
+      'Choose Report a problem and describe the steps to reproduce it. You can follow the report under Your requests.';
 
   @override
   String get supportFaqQuestion5 => 'Where are support replies?';
 
   @override
   String get supportFaqAnswer5 =>
-      'Open My requests and select a request to read replies and respond.';
+      'Open Your requests and select a request to read replies and respond.';
 
   @override
   String get supportFaqQuestion6 =>
@@ -18569,8 +18563,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get supportBugPlatformLabel => 'Include device platform';
 
   @override
-  String get supportBugPlatformHint =>
-      'Optional. No logs, credentials or personal data are collected.';
+  String supportBugPlatformHint(String platform) {
+    return 'Optional. Adds this line to your report: Platform (consented): $platform';
+  }
 
   @override
   String get supportRequestSentToast => 'Request sent to support.';
@@ -18583,9 +18578,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get supportRequestsRefresh => 'Refresh';
-
-  @override
-  String get supportRequestsBack => 'Back to all requests';
 
   @override
   String supportRequestUpdatedOn(Object date) {
@@ -18635,7 +18627,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Closed requests are read-only. If you still need help, send a new request.';
 
   @override
-  String get supportClosedNewRequest => 'Send a new request';
+  String get supportClosedNewRequest => 'Write a new one';
 
   @override
   String get supportErrorLoadRequests =>
@@ -18654,12 +18646,20 @@ class AppLocalizationsEn extends AppLocalizations {
       'Check the highlighted fields and try again.';
 
   @override
+  String get supportErrorNotSent =>
+      'This could not be sent as written. Change it and try again.';
+
+  @override
   String get supportErrorRateLimited =>
       'Too many requests. Try again in about an hour.';
 
   @override
   String get supportErrorClosedReply =>
       'This request is closed, so it cannot take a reply.';
+
+  @override
+  String get supportReplySentNotRefreshed =>
+      'Your reply was sent, but the conversation could not be refreshed.';
 
   @override
   String get supportErrorGeneric =>
@@ -18670,14 +18670,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get supportUnavailable =>
-      'Support requests are not available right now. The FAQ is still open.';
+      'Support requests are not available right now. Questions are still open.';
 
   @override
   String get supportSignInTitle => 'Sign in to contact support';
 
   @override
   String get supportSignInBody =>
-      'Support requests are linked to your account. You can read the FAQ without signing in.';
+      'Support requests are linked to your account. You can read Questions without signing in.';
 
   @override
   String get supportSignInAction => 'Sign in';
@@ -19264,7 +19264,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Status could not be confirmed. Try again later or check the receipt. This does not confirm completion.';
 
   @override
-  String get accountClosureCopyReceipt => 'Copy private status receipt';
+  String get accountClosureCopyReceipt => 'Copy your receipt';
 
   @override
   String get accountClosureReceiptPrivacy =>
@@ -19274,7 +19274,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get accountClosureRefresh => 'Check status';
 
   @override
-  String get accountClosurePasteReceipt => 'Paste private status receipt';
+  String get accountClosurePasteReceipt => 'Have a receipt? Paste it here';
 
   @override
   String get accountClosureContinue => 'Continue to welcome';
@@ -21594,4 +21594,49 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pushChannelStakingDescription => 'Changes to your staked tokens.';
+
+  @override
+  String get helpTitle => 'Help';
+
+  @override
+  String get helpWriteTitle => 'Write';
+
+  @override
+  String get helpFixTitle => 'Fix';
+
+  @override
+  String get helpRepliesTitle => 'Replies';
+
+  @override
+  String get helpAddDetails => 'Add details';
+
+  @override
+  String get reportsTitle => 'Reports';
+
+  @override
+  String get reportsNothing =>
+      'No decision is about you and you have not reported anything.';
+
+  @override
+  String get reportsSent => 'Sent';
+
+  @override
+  String get reportsDiscardTitle => 'Leave without sending?';
+
+  @override
+  String get reportsDiscardBody => 'What you typed will be lost.';
+
+  @override
+  String get reportsDiscardLeave => 'Leave';
+
+  @override
+  String reportsCharactersLeft(int count) {
+    return '$count characters left';
+  }
+
+  @override
+  String get accountClosureCheckReceipt => 'Check this receipt';
+
+  @override
+  String get closureTitle => 'Closure';
 }

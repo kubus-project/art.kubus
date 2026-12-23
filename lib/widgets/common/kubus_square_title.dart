@@ -38,6 +38,7 @@ class KubusSquareTitle extends StatelessWidget {
     this.underHighInset,
     this.beside,
     this.stair = const <KubusCubeItem>[],
+    this.evenStair = false,
     this.stopColor,
     this.fallbackStyle,
     this.headingFocusNode,
@@ -93,6 +94,10 @@ class KubusSquareTitle extends StatelessWidget {
   /// A cube menu resting on the slope: above a falling word, under a rising
   /// one.
   final List<KubusCubeItem> stair;
+
+  /// Under a rising word on a phone or tablet: cubes past the last letter
+  /// keep climbing by the same step instead of standing level.
+  final bool evenStair;
 
   /// Defaults to the app's member colour.
   final Color? stopColor;
@@ -163,6 +168,7 @@ class KubusSquareTitle extends StatelessWidget {
       openWidth: grid.width - 2 * grid.gutter,
       desktopRoom: grid.isDesktop ? grid.titleWidth : null,
       underHighInset: underHighInset,
+      evenStair: evenStair,
       steps: steps,
       ink: colors.ink,
       stop: stopColor ?? colors.stop,
@@ -283,6 +289,7 @@ class _TitleLayout extends MultiChildRenderObjectWidget {
     required this.openWidth,
     required this.desktopRoom,
     required this.underHighInset,
+    required this.evenStair,
     required this.steps,
     required this.ink,
     required this.stop,
@@ -303,6 +310,7 @@ class _TitleLayout extends MultiChildRenderObjectWidget {
   final double? desktopRoom;
   final double? underHighInset;
   final KubusStairSteps? steps;
+  final bool evenStair;
   final Color ink;
   final Color stop;
   final TextStyle fallbackStyle;
@@ -505,6 +513,29 @@ class RenderKubusSquareTitle extends RenderBox
       }
     }
 
+    // Under a rising word the stair follows the word's lower edge, and past
+    // the last letter it keeps the same step, so no two cubes stand level.
+    double lineUnder(double x) =>
+        ramp.bottomAt(x) -
+        (_config.evenStair
+            ? KubusTitleRamp.slope * math.max(0, x - ramp.end)
+            : 0);
+    if (_config.evenStair &&
+        !falling &&
+        !desktop &&
+        cubes.isNotEmpty &&
+        _one(_Slot.underHighEnd) == null) {
+      // The highest cube stays on the page and clear of the controls there.
+      final x = steps!.x(cubes.length - 1);
+      top = math.max(
+        top,
+        (actions == null ? 0.0 : cornerBottom) -
+            (lineUnder(x) +
+                KubusTitleRamp.stairGap -
+                KubusCube.edgeFor(steps.column) / 2),
+      );
+    }
+
     final beside = _one(_Slot.beside);
     Size? stacked;
     if (beside != null) {
@@ -560,7 +591,7 @@ class RenderKubusSquareTitle extends RenderBox
         } else {
           // The cube's upper corners, not its box, keep the gap.
           y = top +
-              ramp.bottomAt(x) +
+              lineUnder(x) +
               KubusTitleRamp.stairGap -
               KubusCube.edgeFor(steps.column) / 2;
         }

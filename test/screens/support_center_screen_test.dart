@@ -1,14 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ui' show CheckedState, SemanticsRole, Tristate;
+import 'dart:ui' show Tristate;
 
 import 'package:art_kubus/l10n/app_localizations.dart';
-import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/support_center_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/screens/support_center_screen.dart';
+import 'package:art_kubus/utils/kubus_color_roles.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/legal_document_link_action.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -19,6 +20,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/signed_in_profile.dart';
+import '../support/support_page_fixture.dart';
 
 const _authToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.'
     'eyJleHAiOjQ3MzM4NTYwMDAsIndhbGxldEFkZHJlc3MiOiJXYWxsZXRUZXN0MTExMTExMTExMTExMTExMTExMTExMTExMTExMSJ9.'
@@ -177,8 +179,7 @@ void main() {
             create: (_) =>
                 SupportCenterProvider(supportEnabled: supportEnabled),
           ),
-          if (owner != null)
-            ChangeNotifierProvider<ProfileProvider>.value(value: owner),
+          ...islandProviders(profile: owner),
         ],
         child: MaterialApp(
           locale: locale,
@@ -204,9 +205,17 @@ void main() {
     await settle(tester);
   }
 
-  Finder field(String label) => find.widgetWithText(TextFormField, label);
+  Finder field(String label) => supportField(label);
 
-  Finder replyField() => find.widgetWithText(TextField, 'Reply');
+  /// Scrolls to the words and presses them; the page is longer than a phone.
+  Future<void> press(WidgetTester tester, Finder finder) async {
+    await tester.ensureVisible(finder);
+    await settle(tester);
+    await tester.tap(finder);
+    await settle(tester);
+  }
+
+  Finder replyField() => supportField('Reply', type: TextField);
 
   group('FAQ', () {
     testWidgets('is visible to a guest and answers expand without a request',
@@ -233,6 +242,7 @@ void main() {
       const question =
           'I hold rights in something shown here. How do I ask for its removal?';
       await tester.ensureVisible(find.text(question));
+      await tester.pump();
       await tester.tap(find.text(question));
       await settle(tester);
       expect(find.textContaining('support@kubus.site'), findsOneWidget);
@@ -250,7 +260,7 @@ void main() {
       final fake = backend((_) async => _ok(<Object?>[]));
       await pumpScreen(tester, section: SupportSection.contact);
 
-      await tester.tap(find.text('Send request'));
+      await press(tester, find.text('Send request'));
       await settle(tester);
 
       expect(find.text('This field is required.'), findsNWidgets(2));
@@ -263,7 +273,7 @@ void main() {
 
       await tester.enterText(field('Subject'), '     ');
       await tester.enterText(field('Message'), 'Some detail');
-      await tester.tap(find.text('Send request'));
+      await press(tester, find.text('Send request'));
       await settle(tester);
       expect(find.text('This field is required.'), findsOneWidget);
     });
@@ -281,7 +291,7 @@ void main() {
       expect(find.text('Use 255 characters or fewer.'), findsOneWidget);
 
       await tester.enterText(field('Message'), 'Some detail');
-      await tester.tap(find.text('Send request'));
+      await press(tester, find.text('Send request'));
       await settle(tester);
       expect(fake.requestsTo('POST', '/api/support/tickets'), isEmpty);
     });
@@ -300,7 +310,7 @@ void main() {
       await settle(tester);
       expect(find.text('5002/5000'), findsOneWidget);
       expect(find.text('Use 5000 characters or fewer.'), findsOneWidget);
-      await tester.tap(find.text('Send request'));
+      await press(tester, find.text('Send request'));
       await settle(tester);
       expect(fake.requestsTo('POST', '/api/support/tickets'), isEmpty);
 
@@ -308,9 +318,100 @@ void main() {
       await tester.enterText(field('Message'), '\u{1F600}' * 2500);
       await settle(tester);
       expect(find.text('5000/5000'), findsOneWidget);
-      await tester.tap(find.text('Send request'));
+      await press(tester, find.text('Send request'));
       await settle(tester);
       expect(fake.requestsTo('POST', '/api/support/tickets'), hasLength(1));
+    });
+
+    const problem = 'Check the highlighted fields and try again.';
+
+    bool focused(WidgetTester tester, String label) => tester
+        .widget<EditableText>(find.descendant(
+            of: field(label), matching: find.byType(EditableText)))
+        .focusNode
+        .hasFocus;
+
+    testWidgets('Write: no links, and the first missing field takes the focus',
+        (tester) async {
+      backend((_) async => _ok(<Object?>[]));
+      await pumpScreen(tester, section: SupportSection.contact);
+
+      await press(tester, find.text('Send request'));
+
+      expect(find.text(problem), findsOneWidget);
+      for (final id in ['subject', 'message']) {
+        expect(find.byKey(ValueKey<String>('support_error_$id')), findsNothing);
+      }
+      expect(focused(tester, 'Subject'), isTrue);
+    });
+
+    testWidgets('Report a problem: the links stand 13 px under the sentence',
+        (tester) async {
+      backend((_) async => _ok(<Object?>[]));
+      await pumpScreen(tester, section: SupportSection.bug);
+
+      await press(tester, find.text('Send bug report'));
+
+      final link = find.descendant(
+          of: find.byKey(const ValueKey<String>('support_error_subject')),
+          matching: find.text('Subject'));
+      expect(
+        tester.getRect(link).top - tester.getRect(find.text(problem)).bottom,
+        moreOrLessEquals(13, epsilon: .5),
+      );
+      expect(focused(tester, 'Subject'), isTrue);
+    });
+
+    testWidgets('a field with a fault has a destructive frame', (tester) async {
+      backend((_) async => _ok(<Object?>[]));
+      await pumpScreen(tester, section: SupportSection.contact);
+
+      await press(tester, find.text('Send request'));
+
+      for (final label in ['Subject', 'Message']) {
+        final decorator = find.descendant(
+            of: field(label), matching: find.byType(InputDecorator));
+        final decoration = tester.widget<InputDecorator>(decorator).decoration;
+        final red = KubusColorRoles.of(tester.element(decorator)).destructive;
+        expect(decoration.errorText, isNotNull, reason: label);
+        expect(decoration.errorBorder!.borderSide.color, red, reason: label);
+        expect(decoration.focusedErrorBorder!.borderSide.color, red,
+            reason: label);
+      }
+    });
+
+    testWidgets('a support answer and a problem line set text alike',
+        (tester) async {
+      backend((request) async {
+        if (request.url.path.endsWith('/$_ticketId')) {
+          return _ok(_ticket(
+            status: 'pending',
+            messages: <Map<String, Object?>>[
+              {
+                'id': 'm-1',
+                'sender_type': 'admin',
+                'message': 'Could you try a hard refresh?',
+                'created_at': '2026-10-08T12:00:00.000Z',
+              },
+            ],
+          ));
+        }
+        return _ok(<Object?>[_ticket(status: 'pending')]);
+      });
+      await pumpScreen(tester, section: SupportSection.requests);
+      await press(tester, find.text('Map does not load'));
+      await press(tester, find.text('Send reply'));
+
+      double gap(String words) {
+        final text = find.text(words);
+        final row = find.ancestor(of: text, matching: find.byType(Row)).first;
+        final square =
+            find.descendant(of: row, matching: find.byType(ColoredBox));
+        return tester.getRect(text).left - tester.getRect(square.first).right;
+      }
+
+      expect(
+          gap('Could you try a hard refresh?'), gap('This field is required.'));
     });
 
     testWidgets('a visible error is a live alert that carries its message',
@@ -351,7 +452,7 @@ void main() {
         field('Message'),
         '  The map stays blank after sign-in.  ',
       );
-      await tester.tap(find.text('Send request'));
+      await press(tester, find.text('Send request'));
       await settle(tester);
 
       final posts = fake.requestsTo('POST', '/api/support/tickets');
@@ -376,6 +477,8 @@ void main() {
       });
       await pumpScreen(tester, section: SupportSection.bug);
 
+      expect(find.text('Steps to reproduce'), findsNothing);
+      await press(tester, find.text('Add details'));
       expect(find.text('Steps to reproduce'), findsOneWidget);
       expect(find.text('Expected behaviour'), findsOneWidget);
       expect(find.text('Actual behaviour'), findsOneWidget);
@@ -386,7 +489,7 @@ void main() {
       await tester.enterText(field('Steps to reproduce'), '1. Open editor');
       await tester.enterText(field('Expected behaviour'), 'Upload finishes');
       await tester.enterText(field('Actual behaviour'), 'Spinner forever');
-      await tester.tap(find.text('Send bug report'));
+      await press(tester, find.text('Send bug report'));
       await settle(tester);
 
       final body = jsonDecode(
@@ -403,13 +506,14 @@ void main() {
         (tester) async {
       final fake = backend((_) async => _ok(<Object?>[]));
       await pumpScreen(tester, section: SupportSection.bug);
+      await press(tester, find.text('Add details'));
 
       await tester.enterText(field('Subject'), 'Long');
       await tester.enterText(field('What happened?'), 'a' * 3000);
       await tester.enterText(field('Steps to reproduce'), 'b' * 3000);
       await tester.enterText(field('Expected behaviour'), 'c');
       await tester.enterText(field('Actual behaviour'), 'd');
-      await tester.tap(find.text('Send bug report'));
+      await press(tester, find.text('Send bug report'));
       await settle(tester);
 
       expect(
@@ -427,7 +531,7 @@ void main() {
 
       await tester.enterText(field('Subject'), 'Need help');
       await tester.enterText(field('Message'), 'Please call me back');
-      await tester.tap(find.text('Send request'));
+      await press(tester, find.text('Send request'));
       await settle(tester);
 
       expect(fake.requestsTo('POST', '/api/support/tickets'), isEmpty);
@@ -450,7 +554,7 @@ void main() {
 
       await tester.enterText(field('Subject'), 'Still broken');
       await tester.enterText(field('Message'), 'Details here');
-      await tester.tap(find.text('Send request'));
+      await press(tester, find.text('Send request'));
       await settle(tester);
 
       expect(
@@ -475,7 +579,7 @@ void main() {
 
       await tester.enterText(field('Subject'), 'Valid subject');
       await tester.enterText(field('Message'), 'Valid message');
-      await tester.tap(find.text('Send request'));
+      await press(tester, find.text('Send request'));
       await settle(tester);
 
       expect(
@@ -511,7 +615,7 @@ void main() {
         findsOneWidget,
       );
       failing = false;
-      await tester.tap(find.text('Try again'));
+      await press(tester, find.text('Try again'));
       await settle(tester);
       expect(find.text('Map does not load'), findsOneWidget);
     });
@@ -593,12 +697,12 @@ void main() {
       await tester.tap(find.text('Map does not load'));
       await settle(tester);
 
-      expect(find.text('Support team · 8.10.2026'), findsOneWidget);
+      expect(find.text('Support team · Oct 8, 2026'), findsOneWidget);
       expect(find.text('Could you try a hard refresh?'), findsOneWidget);
       expect(find.textContaining('Waiting for your reply'), findsOneWidget);
 
       await tester.enterText(replyField(), 'Still blank on Android.');
-      await tester.tap(find.text('Send reply'));
+      await press(tester, find.text('Send reply'));
       await settle(tester);
 
       final posts = fake.requestsTo('POST', '/replies');
@@ -630,7 +734,7 @@ void main() {
       await tester.tap(find.text('Map does not load'));
       await settle(tester);
       await tester.enterText(replyField(), 'One more thing');
-      await tester.tap(find.text('Send reply'));
+      await press(tester, find.text('Send reply'));
       await settle(tester);
 
       expect(
@@ -665,7 +769,7 @@ void main() {
 
       expect(replyField(), findsNothing);
       expect(find.text('Send reply'), findsNothing);
-      await tester.tap(find.text('Send a new request'));
+      await press(tester, find.text('Write a new one'));
       await settle(tester);
       expect(find.text('Send request'), findsOneWidget);
     });
@@ -723,7 +827,7 @@ void main() {
 
       await tester.tap(find.text('First request'));
       await settle(tester);
-      await tester.tap(find.byTooltip('Back to all requests'));
+      await tester.tap(find.byTooltip('Back'));
       await settle(tester);
       await tester.tap(find.text('Second request'));
       await settle(tester);
@@ -774,7 +878,8 @@ void main() {
 
       expect(
         find.text(
-          'Support requests are not available right now. The FAQ is still open.',
+          // Finding 8 of the first review (lead): the part is "Questions".
+          'Support requests are not available right now. Questions are still open.',
         ),
         findsOneWidget,
       );
@@ -787,10 +892,10 @@ void main() {
       backend((_) async => _ok(<Object?>[_ticket()]));
       await pumpScreen(tester, section: SupportSection.requests);
 
-      expect(find.byTooltip('Refresh'), findsOneWidget);
+      expect(find.text('Refresh'), findsOneWidget);
       await tester.tap(find.text('Map does not load'));
       await settle(tester);
-      expect(find.byTooltip('Back to all requests'), findsOneWidget);
+      expect(find.byTooltip('Back'), findsOneWidget);
     });
   });
 
@@ -844,26 +949,28 @@ void main() {
           // Error state with a retry action first.
           expect(tester.takeException(), isNull);
           failing = true;
-          await tester.tap(find.byTooltip('Refresh'));
+          await press(tester, find.text('Refresh'));
           await settle(tester);
           expect(find.text('Try again'), findsOneWidget);
           expect(tester.takeException(), isNull);
 
           // Empty history.
+          // One failure offers one action (R61).
+          expect(find.text('Refresh'), findsNothing);
           failing = false;
           empty = true;
-          await tester.tap(find.byTooltip('Refresh'));
+          await press(tester, find.text('Try again'));
           await settle(tester);
           expect(find.text('No requests yet.'), findsOneWidget);
           expect(tester.takeException(), isNull);
 
           // Long content in the detail view.
           empty = false;
-          await tester.tap(find.byTooltip('Refresh'));
+          await press(tester, find.text('Refresh'));
           await settle(tester);
           await tester.tap(find.text('Short row'));
           await settle(tester);
-          expect(find.byTooltip('Back to all requests'), findsOneWidget);
+          expect(find.byTooltip('Back'), findsOneWidget);
           expect(find.text(longSubject), findsOneWidget);
           expect(tester.takeException(), isNull);
         });
@@ -897,7 +1004,11 @@ void main() {
         locale: const Locale('sl'),
       );
 
-      expect(find.text('Pomoč in podpora'), findsWidgets);
+      // R57: the page's name is the word in squares.
+      expect(
+        tester.widget<KubusSquareTitle>(find.byType(KubusSquareTitle)).title,
+        'Pomoč',
+      );
       expect(find.text('Zadeva'), findsOneWidget);
       expect(find.text('Sporočilo'), findsOneWidget);
       expect(find.text('Pošlji zahtevek'), findsOneWidget);
@@ -914,121 +1025,43 @@ void main() {
           '/sign-in': (_) => const _FakeSignInRoute(token: freshToken),
         };
 
-    testWidgets('section chips are tabs in a tab bar, not checkboxes',
+    testWidgets('the four parts are cubes and the current one is selected',
         (tester) async {
       final handle = tester.ensureSemantics();
       backend((_) async => _ok(<Object?>[]));
       await pumpScreen(tester, section: SupportSection.contact);
 
-      final tabFinder = find.byWidgetPredicate(
-        (w) => w is Semantics && w.properties.role == SemanticsRole.tab,
-      );
-      expect(tabFinder, findsNWidgets(4));
-      final selectedTab = find.byWidgetPredicate(
-        (w) =>
-            w is Semantics &&
-            w.properties.role == SemanticsRole.tab &&
-            w.properties.selected == true,
-      );
-      expect(selectedTab, findsOneWidget);
-      expect(
-        find.byWidgetPredicate(
-          (w) => w is Semantics && w.properties.role == SemanticsRole.tabBar,
-        ),
-        findsOneWidget,
-      );
-      final contactTab = tester.getSemantics(find
-          .ancestor(
-            of: find.text('Contact support'),
-            matching: find.byWidgetPredicate(
-              (w) => w is Semantics && w.properties.role == SemanticsRole.tab,
-            ),
-          )
-          .first);
-      final flags = contactTab.getSemanticsData().flagsCollection;
-      expect(contactTab.getSemanticsData().label, contains('Contact support'));
-      expect(flags.isSelected, Tristate.isTrue);
-      expect(flags.isChecked, CheckedState.none);
-      // The chip's own checkable child is excluded, on every platform.
-      expect(contactTab.childrenCount, 0);
+      for (final section in SupportSection.values) {
+        final cube =
+            find.byKey(ValueKey<String>('cube:support-${section.name}'));
+        expect(cube, findsOneWidget);
+        expect(
+          tester.getSemantics(cube).flagsCollection.isSelected,
+          section == SupportSection.contact
+              ? Tristate.isTrue
+              : Tristate.isFalse,
+          reason: section.name,
+        );
+      }
+      await press(
+          tester, find.byKey(const ValueKey<String>('cube:support-requests')));
+      expect(find.text('No requests yet.'), findsOneWidget);
       handle.dispose();
     });
 
-    testWidgets(
-        'keyboard focus rings one tab; selected and focused are separate',
+    testWidgets('a cube is reached and pressed with the keyboard',
         (tester) async {
-      final handle = tester.ensureSemantics();
       backend((_) async => _ok(<Object?>[]));
       await pumpScreen(tester, section: SupportSection.faq);
 
-      Finder tab(String label) => find.byWidgetPredicate(
-            (w) =>
-                w is Semantics &&
-                w.properties.role == SemanticsRole.tab &&
-                w.properties.label == label,
-          );
-      double ringWidth(String section) {
-        final box = tester.widget<DecoratedBox>(
-          find.byKey(ValueKey<String>('support-tab-ring-$section')),
-        );
-        final shape =
-            (box.decoration as ShapeDecoration).shape as StadiumBorder;
-        return shape.side.width;
-      }
-
-      // Tab lands on FAQ first: focused and selected at once.
-      for (var i = 0;
-          i < 12 &&
-              FocusManager.instance.primaryFocus?.debugLabel !=
-                  'support-tab-faq';
-          i++) {
-        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-        await settle(tester);
-      }
-      expect(FocusManager.instance.primaryFocus?.debugLabel, 'support-tab-faq');
-      final faqFocused = tester.getSemantics(tab('FAQ')).flagsCollection;
-      expect(faqFocused.isSelected, Tristate.isTrue);
-      expect(faqFocused.isFocused, Tristate.isTrue);
-      expect(ringWidth('faq'), 2);
-
-      // Tab again: focused only (Contact support is not selected).
-      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      final cube = find.byKey(const ValueKey<String>('cube:support-contact'));
+      Focus.of(tester.element(find.descendant(
+              of: cube, matching: find.byType(GestureDetector))))
+          .requestFocus();
       await settle(tester);
-      expect(FocusManager.instance.primaryFocus?.debugLabel,
-          'support-tab-contact');
-      final contact =
-          tester.getSemantics(tab('Contact support')).flagsCollection;
-      expect(contact.isFocused, Tristate.isTrue);
-      expect(contact.isSelected, Tristate.isFalse);
-      expect(ringWidth('contact'), 2);
-      // The ring box encloses the chip with a gap at least as wide as the ring,
-      // so the chip's fill cannot cover it.
-      final ringBox = tester.getRect(
-        find.byKey(const ValueKey<String>('support-tab-ring-contact')),
-      );
-      final chipBox = tester.getRect(
-        find.widgetWithText(ChoiceChip, 'Contact support'),
-      );
-      expect(chipBox.left - ringBox.left, greaterThanOrEqualTo(2));
-      expect(ringBox.right - chipBox.right, greaterThanOrEqualTo(2));
-      expect(ringWidth('faq'), 0, reason: 'the ring moves with focus');
-      // FAQ stays selected while focus is elsewhere.
-      final faqSelectedOnly = tester.getSemantics(tab('FAQ')).flagsCollection;
-      expect(faqSelectedOnly.isSelected, Tristate.isTrue);
-      expect(faqSelectedOnly.isFocused, isNot(Tristate.isTrue));
-      // The selected tab carries the check mark, so selection is not fill alone.
-      expect(
-        tester
-            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'FAQ'))
-            .showCheckmark,
-        isTrue,
-      );
-
-      // A pointer press is not keyboard navigation: its focus draws no ring.
-      await tester.tap(tab('My requests'));
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await settle(tester);
-      expect(ringWidth('requests'), 0);
-      handle.dispose();
+      expect(find.text('Send request'), findsOneWidget);
     });
 
     testWidgets(
@@ -1113,22 +1146,19 @@ void main() {
       }
 
       await fill('What happened?', 'Blank map');
-      await fill('Steps to reproduce', 'Open the map');
-      await fill('Expected behaviour', 'Markers show');
-      await fill('Actual behaviour', 'Nothing');
       // Subject is left empty at the top of the form; Send is at the bottom,
       // so the field is below the fold when the submit is tapped.
       await tester.ensureVisible(find.text('Send bug report'));
       await settle(tester);
       expect(
         tester.getRect(field('Subject')).top,
-        lessThan(tester.getRect(find.byType(ListView)).top),
+        lessThan(tester.getRect(find.byType(CustomScrollView)).top),
         reason: 'the empty subject starts above the visible area',
       );
-      await tester.tap(find.text('Send bug report'));
+      await press(tester, find.text('Send bug report'));
       await settle(tester);
 
-      final list = tester.getRect(find.byType(ListView));
+      final list = tester.getRect(find.byType(CustomScrollView));
       final missing = tester.getRect(field('Subject'));
       expect(missing.top, greaterThanOrEqualTo(list.top));
       expect(missing.bottom, lessThanOrEqualTo(list.bottom));
@@ -1148,7 +1178,7 @@ void main() {
       );
       await tester.enterText(field('Subject'), 'Kept subject');
       await tester.enterText(field('Message'), 'Kept message');
-      await tester.tap(find.text('Send request'));
+      await press(tester, find.text('Send request'));
       await settle(tester);
 
       expect(find.text('Complete sign-in'), findsOneWidget);
@@ -1186,7 +1216,7 @@ void main() {
       await tester.tap(find.text('Map does not load'));
       await settle(tester);
       await tester.enterText(replyField(), 'Account A private reply');
-      await tester.tap(find.text('Send reply'));
+      await press(tester, find.text('Send reply'));
       await settle(tester);
       expect(find.text('Complete sign-in'), findsOneWidget);
 
@@ -1224,7 +1254,7 @@ void main() {
       await tester.tap(find.text('Map does not load'));
       await settle(tester);
       await tester.enterText(replyField(), 'Account A private reply');
-      await tester.tap(find.text('Send reply'));
+      await press(tester, find.text('Send reply'));
       await settle(tester);
 
       final support = tester
@@ -1257,7 +1287,7 @@ void main() {
       await tester.tap(find.text('Map does not load'));
       await settle(tester);
       await tester.enterText(replyField(), 'Reply that was refused');
-      await tester.tap(find.text('Send reply'));
+      await press(tester, find.text('Send reply'));
       await settle(tester);
 
       expect(find.text('Complete sign-in'), findsOneWidget);

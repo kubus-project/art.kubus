@@ -31767,40 +31767,28 @@ abstract class AppLocalizations {
   /// **'Check feed'**
   String get communityComposerCheckFeed;
 
-  /// No description provided for @supportCenterTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Help & support'**
-  String get supportCenterTitle;
-
-  /// No description provided for @supportCenterSectionsLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Help sections'**
-  String get supportCenterSectionsLabel;
-
   /// No description provided for @supportCenterSectionFaq.
   ///
   /// In en, this message translates to:
-  /// **'FAQ'**
+  /// **'Questions'**
   String get supportCenterSectionFaq;
 
   /// No description provided for @supportCenterSectionContact.
   ///
   /// In en, this message translates to:
-  /// **'Contact support'**
+  /// **'Write to us'**
   String get supportCenterSectionContact;
 
   /// No description provided for @supportCenterSectionBug.
   ///
   /// In en, this message translates to:
-  /// **'Report a bug'**
+  /// **'Report a problem'**
   String get supportCenterSectionBug;
 
   /// No description provided for @supportCenterSectionRequests.
   ///
   /// In en, this message translates to:
-  /// **'My requests'**
+  /// **'Your requests'**
   String get supportCenterSectionRequests;
 
   /// No description provided for @supportFaqQuestion1.
@@ -31848,7 +31836,7 @@ abstract class AppLocalizations {
   /// No description provided for @supportFaqAnswer4.
   ///
   /// In en, this message translates to:
-  /// **'Choose Report a bug and describe the steps to reproduce it. You can follow the report under My requests.'**
+  /// **'Choose Report a problem and describe the steps to reproduce it. You can follow the report under Your requests.'**
   String get supportFaqAnswer4;
 
   /// No description provided for @supportFaqQuestion5.
@@ -31860,7 +31848,7 @@ abstract class AppLocalizations {
   /// No description provided for @supportFaqAnswer5.
   ///
   /// In en, this message translates to:
-  /// **'Open My requests and select a request to read replies and respond.'**
+  /// **'Open Your requests and select a request to read replies and respond.'**
   String get supportFaqAnswer5;
 
   /// No description provided for @supportFaqQuestion6.
@@ -31959,11 +31947,11 @@ abstract class AppLocalizations {
   /// **'Include device platform'**
   String get supportBugPlatformLabel;
 
-  /// No description provided for @supportBugPlatformHint.
+  /// The exact line a problem report adds.
   ///
   /// In en, this message translates to:
-  /// **'Optional. No logs, credentials or personal data are collected.'**
-  String get supportBugPlatformHint;
+  /// **'Optional. Adds this line to your report: Platform (consented): {platform}'**
+  String supportBugPlatformHint(String platform);
 
   /// No description provided for @supportRequestSentToast.
   ///
@@ -31988,12 +31976,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Refresh'**
   String get supportRequestsRefresh;
-
-  /// No description provided for @supportRequestsBack.
-  ///
-  /// In en, this message translates to:
-  /// **'Back to all requests'**
-  String get supportRequestsBack;
 
   /// No description provided for @supportRequestUpdatedOn.
   ///
@@ -32082,7 +32064,7 @@ abstract class AppLocalizations {
   /// No description provided for @supportClosedNewRequest.
   ///
   /// In en, this message translates to:
-  /// **'Send a new request'**
+  /// **'Write a new one'**
   String get supportClosedNewRequest;
 
   /// No description provided for @supportErrorLoadRequests.
@@ -32109,6 +32091,12 @@ abstract class AppLocalizations {
   /// **'Check the highlighted fields and try again.'**
   String get supportErrorInvalid;
 
+  /// No description provided for @supportErrorNotSent.
+  ///
+  /// In en, this message translates to:
+  /// **'This could not be sent as written. Change it and try again.'**
+  String get supportErrorNotSent;
+
   /// No description provided for @supportErrorRateLimited.
   ///
   /// In en, this message translates to:
@@ -32120,6 +32108,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This request is closed, so it cannot take a reply.'**
   String get supportErrorClosedReply;
+
+  /// Under a support request: the reply reached the server but reading the conversation again failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Your reply was sent, but the conversation could not be refreshed.'**
+  String get supportReplySentNotRefreshed;
 
   /// No description provided for @supportErrorGeneric.
   ///
@@ -32136,7 +32130,7 @@ abstract class AppLocalizations {
   /// No description provided for @supportUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'Support requests are not available right now. The FAQ is still open.'**
+  /// **'Support requests are not available right now. Questions are still open.'**
   String get supportUnavailable;
 
   /// No description provided for @supportSignInTitle.
@@ -32148,7 +32142,7 @@ abstract class AppLocalizations {
   /// No description provided for @supportSignInBody.
   ///
   /// In en, this message translates to:
-  /// **'Support requests are linked to your account. You can read the FAQ without signing in.'**
+  /// **'Support requests are linked to your account. You can read Questions without signing in.'**
   String get supportSignInBody;
 
   /// No description provided for @supportSignInAction.
@@ -33138,7 +33132,7 @@ abstract class AppLocalizations {
   /// No description provided for @accountClosureCopyReceipt.
   ///
   /// In en, this message translates to:
-  /// **'Copy private status receipt'**
+  /// **'Copy your receipt'**
   String get accountClosureCopyReceipt;
 
   /// No description provided for @accountClosureReceiptPrivacy.
@@ -33156,7 +33150,7 @@ abstract class AppLocalizations {
   /// No description provided for @accountClosurePasteReceipt.
   ///
   /// In en, this message translates to:
-  /// **'Paste private status receipt'**
+  /// **'Have a receipt? Paste it here'**
   String get accountClosurePasteReceipt;
 
   /// No description provided for @accountClosureContinue.
@@ -37082,6 +37076,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Changes to your staked tokens.'**
   String get pushChannelStakingDescription;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'Help'**
+  String get helpTitle;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'Write'**
+  String get helpWriteTitle;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'Fix'**
+  String get helpFixTitle;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'Replies'**
+  String get helpRepliesTitle;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'Add details'**
+  String get helpAddDetails;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'Reports'**
+  String get reportsTitle;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'No decision is about you and you have not reported anything.'**
+  String get reportsNothing;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent'**
+  String get reportsSent;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave without sending?'**
+  String get reportsDiscardTitle;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'What you typed will be lost.'**
+  String get reportsDiscardBody;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave'**
+  String get reportsDiscardLeave;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} characters left'**
+  String reportsCharactersLeft(int count);
+
+  /// No description provided for @accountClosureCheckReceipt.
+  ///
+  /// In en, this message translates to:
+  /// **'Check this receipt'**
+  String get accountClosureCheckReceipt;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'Closure'**
+  String get closureTitle;
 }
 
 class _AppLocalizationsDelegate

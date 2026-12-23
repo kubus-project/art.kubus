@@ -14,6 +14,8 @@ class KubusFlatLink extends StatelessWidget {
     this.icon,
     this.padding = const EdgeInsets.only(right: KubusSpacing.md),
     this.color,
+    this.underline = false,
+    this.alignment,
   });
 
   final VoidCallback? onPressed;
@@ -29,6 +31,12 @@ class KubusFlatLink extends StatelessWidget {
   /// longer tells it from the text beside it.
   final Color? color;
 
+  /// Underlines the label, where a page sets its text actions that way.
+  final bool underline;
+
+  /// Where the label stands inside its target; centred when null.
+  final AlignmentGeometry? alignment;
+
   @override
   Widget build(BuildContext context) {
     final roles = KubusColorRoles.of(context);
@@ -37,6 +45,7 @@ class KubusFlatLink extends StatelessWidget {
       disabledForegroundColor: roles.foregroundMuted,
       minimumSize: const Size(48, 48),
       padding: padding,
+      alignment: alignment,
       shape: const RoundedRectangleBorder(),
       textStyle: KubusTypography.content(
         fontSize: 15,
@@ -45,7 +54,7 @@ class KubusFlatLink extends StatelessWidget {
     );
     final text = Text(
       label,
-      style: color == null
+      style: color == null && !underline
           ? null
           : TextStyle(
               decoration: TextDecoration.underline,
