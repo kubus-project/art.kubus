@@ -200,7 +200,7 @@ void main() {
     });
 
     test('throws on an unparseable 2xx instead of re-reading', () async {
-      // `getExhibition` is an unauthenticated public read with a snapshot
+      // `getExhibition` is a public read with a snapshot
       // fallback, so it can return a stale or pre-update record. It must never
       // be used to confirm that a write landed.
       var getCalls = 0;

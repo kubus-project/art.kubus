@@ -64,6 +64,82 @@ void main() {
     );
   });
 
+  test('phone public entries hand off only when their own route stays on top',
+      () {
+    const records = <(String, String)>[
+      ('event', '/en/events/event-1'),
+      ('exhibition', '/en/exhibitions/exhibition-1'),
+      ('artwork', '/en/artworks/artwork-1'),
+      ('venue', '/en/institutions/venue-1'),
+      ('profile', '/en/profiles/profile-1'),
+      ('collection', '/en/collections/collection-1'),
+    ];
+
+    for (final (kind, path) in records) {
+      expect(
+        ShellRoutes.shouldHandoffPhonePublicEntryToDesktop(
+          isWeb: true,
+          wasDesktopLayout: false,
+          isDesktopLayout: true,
+          entryPath: path,
+          browserPath: path,
+          entryRouteIsTop: true,
+        ),
+        isTrue,
+        reason: '$kind should transfer from its own top route',
+      );
+      expect(
+        ShellRoutes.shouldHandoffPhonePublicEntryToDesktop(
+          isWeb: true,
+          wasDesktopLayout: false,
+          isDesktopLayout: true,
+          entryPath: path,
+          browserPath: path,
+          entryRouteIsTop: false,
+        ),
+        isFalse,
+        reason: '$kind must stay put when another page is above it',
+      );
+    }
+
+    expect(
+      ShellRoutes.shouldHandoffPhonePublicEntryToDesktop(
+        isWeb: false,
+        wasDesktopLayout: false,
+        isDesktopLayout: true,
+        entryPath: '/en/events/event-1',
+        browserPath: '/en/events/event-1',
+        entryRouteIsTop: true,
+      ),
+      isFalse,
+      reason: 'native phone and tablet navigation does not change',
+    );
+    expect(
+      ShellRoutes.shouldHandoffPhonePublicEntryToDesktop(
+        isWeb: true,
+        wasDesktopLayout: false,
+        isDesktopLayout: true,
+        entryPath: '/en/events/event-1',
+        browserPath: '/en/events/another-event',
+        entryRouteIsTop: true,
+      ),
+      isFalse,
+      reason: 'a different browser address does not own this entry',
+    );
+    expect(
+      ShellRoutes.shouldHandoffPhonePublicEntryToDesktop(
+        isWeb: true,
+        wasDesktopLayout: true,
+        isDesktopLayout: true,
+        entryPath: '/en/events/event-1',
+        browserPath: '/en/events/event-1',
+        entryRouteIsTop: true,
+      ),
+      isFalse,
+      reason: 'the initial desktop build is not a resize handoff',
+    );
+  });
+
   test('shell cold starts accept only benign launch parameters', () {
     expect(ShellRoutes.shouldWrapInitialUri(Uri.parse('/map')), isTrue);
     expect(

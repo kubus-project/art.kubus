@@ -78,6 +78,10 @@ abstract final class KubusIslandMetrics {
           thickness +
           KubusOffsetBlock.phoneDepth +
           KubusSpace.s13;
+
+  /// The same, 0 where the window is too narrow for the upright island.
+  static double uprightInsetOrZero(double width) =>
+      width >= uprightFrom ? uprightInset(width) : 0;
 }
 
 /// A screen that composes itself around the upright island and reaches the left

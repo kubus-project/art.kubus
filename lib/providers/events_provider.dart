@@ -461,6 +461,7 @@ class EventsProvider extends ChangeNotifier {
     int limit = 50,
     int offset = 0,
   }) async {
+    final epoch = _accountEpoch;
     _setFlag(_Flag.relation, true);
     try {
       final list = await _api.listEventExhibitions(
@@ -468,6 +469,9 @@ class EventsProvider extends ChangeNotifier {
         limit: limit,
         offset: offset,
       );
+      // Asked for an account that has since signed out: neither kept nor
+      // handed back.
+      if (epoch != _accountEpoch) return const <Exhibition>[];
       if (refresh) {
         _exhibitionsByEventId[eventId] = list;
       } else {
@@ -480,7 +484,7 @@ class EventsProvider extends ChangeNotifier {
       debugPrint('EventsProvider.loadEventExhibitions failed: $e');
       rethrow;
     } finally {
-      _setFlag(_Flag.relation, false);
+      if (epoch == _accountEpoch) _setFlag(_Flag.relation, false);
     }
   }
 
@@ -489,6 +493,7 @@ class EventsProvider extends ChangeNotifier {
     List<String> exhibitionIds, {
     String? relationType,
   }) async {
+    final epoch = _accountEpoch;
     _setFlag(_Flag.relation, true);
     try {
       await _api.linkEventExhibitions(
@@ -496,12 +501,13 @@ class EventsProvider extends ChangeNotifier {
         exhibitionIds,
         relationType: relationType,
       );
+      if (epoch != _accountEpoch) return;
       await loadEventExhibitions(eventId, refresh: true);
     } catch (e) {
       debugPrint('EventsProvider.linkEventExhibitions failed: $e');
       rethrow;
     } finally {
-      _setFlag(_Flag.relation, false);
+      if (epoch == _accountEpoch) _setFlag(_Flag.relation, false);
     }
   }
 
@@ -509,9 +515,11 @@ class EventsProvider extends ChangeNotifier {
     String eventId,
     String exhibitionId,
   ) async {
+    final epoch = _accountEpoch;
     _setFlag(_Flag.relation, true);
     try {
       await _api.unlinkEventExhibition(eventId, exhibitionId);
+      if (epoch != _accountEpoch) return;
       final existing = _exhibitionsByEventId[eventId];
       if (existing != null) {
         _exhibitionsByEventId[eventId] =
@@ -522,7 +530,7 @@ class EventsProvider extends ChangeNotifier {
       debugPrint('EventsProvider.unlinkEventExhibition failed: $e');
       rethrow;
     } finally {
-      _setFlag(_Flag.relation, false);
+      if (epoch == _accountEpoch) _setFlag(_Flag.relation, false);
     }
   }
 
@@ -534,9 +542,11 @@ class EventsProvider extends ChangeNotifier {
       return _poapByEventId[eventId];
     }
 
+    final epoch = _accountEpoch;
     _setFlag(_Flag.poapLoading, true);
     try {
       final status = await _api.getEventPoap(eventId);
+      if (epoch != _accountEpoch) return null;
       if (status != null) {
         _poapByEventId[eventId] = status;
         notifyListeners();
@@ -546,7 +556,7 @@ class EventsProvider extends ChangeNotifier {
       debugPrint('EventsProvider.fetchEventPoap failed: $e');
       rethrow;
     } finally {
-      _setFlag(_Flag.poapLoading, false);
+      if (epoch == _accountEpoch) _setFlag(_Flag.poapLoading, false);
     }
   }
 
@@ -556,6 +566,7 @@ class EventsProvider extends ChangeNotifier {
     String? claimProofToken,
     String? proofSource,
   }) async {
+    final epoch = _accountEpoch;
     _setFlag(_Flag.poapClaiming, true);
     try {
       final status = await _api.claimEventPoap(
@@ -564,6 +575,7 @@ class EventsProvider extends ChangeNotifier {
         claimProofToken: claimProofToken,
         proofSource: proofSource,
       );
+      if (epoch != _accountEpoch) return null;
       if (status != null) {
         _poapByEventId[eventId] = status;
         notifyListeners();
@@ -573,7 +585,7 @@ class EventsProvider extends ChangeNotifier {
       debugPrint('EventsProvider.claimEventPoap failed: $e');
       rethrow;
     } finally {
-      _setFlag(_Flag.poapClaiming, false);
+      if (epoch == _accountEpoch) _setFlag(_Flag.poapClaiming, false);
     }
   }
 
@@ -582,9 +594,11 @@ class EventsProvider extends ChangeNotifier {
     String eventId,
     Map<String, dynamic> payload,
   ) async {
+    final epoch = _accountEpoch;
     _setFlag(_Flag.relation, true);
     try {
       await _api.upsertEventPoap(eventId, payload);
+      if (epoch != _accountEpoch) return;
       try {
         await fetchEventPoap(eventId, force: true);
       } catch (_) {
@@ -595,7 +609,7 @@ class EventsProvider extends ChangeNotifier {
       debugPrint('EventsProvider.upsertEventPoap failed: $e');
       rethrow;
     } finally {
-      _setFlag(_Flag.relation, false);
+      if (epoch == _accountEpoch) _setFlag(_Flag.relation, false);
     }
   }
 

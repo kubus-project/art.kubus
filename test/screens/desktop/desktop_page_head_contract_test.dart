@@ -310,7 +310,7 @@ List<_Case> _cases() => [
       const _Case(
           'portfolio', 'Your gallery', ArtistPortfolioScreen(walletAddress: ''),
           label: 'My Gallery'),
-      const _Case('shows', 'Shows', ExhibitionListScreen(embedded: true),
+      const _Case('shows', 'Exhibitions', ExhibitionListScreen(embedded: true),
           label: 'Exhibitions'),
       const _Case('analytics', 'Artist analytics', ArtistAnalytics(),
           label: 'Analytics'),
@@ -375,40 +375,56 @@ List<_Case> _cases() => [
           strip: true),
     ];
 
-Widget _host(_Case sample, VoidCallback pop, {VoidCallback? menu}) => DesktopShellScope(
-    pushScreen: (_) {},
-    popScreen: pop,
-    navigateToRoute: (_) {},
-    openNotifications: () {},
-    openFunctionsPanel: (_, {Widget? content}) {},
-    setFunctionsPanelContent: (_) {},
-    closeFunctionsPanel: () {},
-    canPop: true,
-    isCanonicalPublicEntry: menu != null,
-    onOpenPublicEntryNavigation: menu,
-    child: Builder(
+Widget _host(_Case sample, VoidCallback pop, {bool publicView = false}) =>
+    DesktopShellScope(
+      pushScreen: (_) {},
+      popScreen: pop,
+      navigateToRoute: (_) {},
+      openNotifications: () {},
+      openFunctionsPanel: (_, {Widget? content}) {},
+      setFunctionsPanelContent: (_) {},
+      closeFunctionsPanel: () {},
+      canPop: true,
+      isPublicEntityView: publicView,
+      child: Builder(
         builder: (context) => Material(
-            color: KubusColorRoles.of(context).ground,
-            child: DesktopShellFrame(
-                fullWidth: DesktopShellFrame.usesRailBack(sample.page),
-                island: menu != null
-                    ? null
-                    : KubusUprightIslands(
-                        selected: const {KubusPlace.map},
-                        onBack: DesktopShellFrame.usesRailBack(sample.page)
-                            ? pop
-                            : null,
-                        onPressed: (_) {},
-                        onOpen: () {}),
-                child: Builder(
-                    builder: (context) => Padding(
-                        padding: EdgeInsets.only(
-                            left:
-                                menu != null || DesktopShellFrame.usesRailBack(sample.page)
-                                    ? 0
-                                    : KubusIslandMetrics.uprightInset(
-                                        MediaQuery.sizeOf(context).width)),
-                        child: KubusIslandScope(uprightInset: menu == null && DesktopShellFrame.usesRailBack(sample.page) ? KubusIslandMetrics.uprightInset(MediaQuery.sizeOf(context).width) : 0, openPlaces: () {}, child: Semantics(container: true, explicitChildNodes: true, key: const Key('host'), child: DesktopSubScreen(title: sample.label ?? sample.title, child: sample.page)))))))));
+          color: KubusColorRoles.of(context).ground,
+          child: DesktopShellFrame(
+            fullWidth: DesktopShellFrame.usesRailBack(sample.page),
+            island: KubusUprightIslands(
+              selected: const {KubusPlace.map},
+              onBack: DesktopShellFrame.usesRailBack(sample.page) ? pop : null,
+              onPressed: (_) {},
+              onOpen: () {},
+            ),
+            child: Builder(
+              builder: (context) {
+                final railBack = DesktopShellFrame.usesRailBack(sample.page);
+                final inset = KubusIslandMetrics.uprightInset(
+                  MediaQuery.sizeOf(context).width,
+                );
+                return Padding(
+                  padding: EdgeInsets.only(left: railBack ? 0 : inset),
+                  child: KubusIslandScope(
+                    uprightInset: railBack ? inset : 0,
+                    openPlaces: () {},
+                    child: Semantics(
+                      container: true,
+                      explicitChildNodes: true,
+                      key: const Key('host'),
+                      child: DesktopSubScreen(
+                        title: sample.label ?? sample.title,
+                        child: sample.page,
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
 
 Future<void> _pump(WidgetTester tester, double width, Widget child,
     {bool signedIn = false,
@@ -581,18 +597,15 @@ const _pictures = {
   'settings'
 };
 
-const _covers = {
-  'exhibition',
-  'exhibition-map',
-  'event',
-  'event-link',
-  'collection'
-};
+const _covers = {'collection'};
 
-/// The pages whose Back stands on the rail: the artwork page and Settings.
+/// The pages whose Back stands on the rail: the three pages that open with a
+/// picture (artwork, event, exhibition) and Settings.
 bool _railBack(Widget page) =>
     page is ArtDetailScreen ||
     page is DesktopArtworkDetailScreen ||
+    page is EventDetailScreen ||
+    page is ExhibitionDetailScreen ||
     page is DesktopSettingsScreen;
 
 void _backSquare(WidgetTester tester) {
@@ -713,7 +726,7 @@ void main() {
               find.byType(DesktopPagePresentation));
           expect(presentation.owner,
               sample.strip ? DesktopHeadOwner.shell : DesktopHeadOwner.page);
-          expect(presentation.isCanonicalPublicEntry, isFalse);
+          expect(presentation.isPublicEntityView, isFalse);
           expect(presentation.onBack, isNotNull);
           _backSquare(tester);
           expect(tester.getTopLeft(find.byWidget(sample.page)).dy,
@@ -1169,25 +1182,17 @@ void main() {
     }
   });
 
-  testWidgets('canonical brand and menu remain in the strip', (tester) async {
-    var opened = 0;
+  testWidgets('shared event keeps the ordinary desktop head and rail',
+      (tester) async {
     await _pump(
         tester,
         1440,
         _host(_cases().firstWhere((c) => c.name == 'event'), () {},
-            menu: () => opened++));
+            publicView: true));
     _backSquare(tester);
-    expect(find.bySemanticsLabel('art.kubus'), findsOneWidget);
-    final brand =
-        tester.widget<Text>(find.text('art.kubus')).textSpan! as TextSpan;
-    final word = brand.children!
-        .whereType<TextSpan>()
-        .singleWhere((span) => span.text == 'kubus');
-    expect(word.style!.fontWeight, FontWeight.w800);
-    expect(word.style!.fontStyle, FontStyle.italic);
-    expect(find.byIcon(Icons.menu), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.menu));
-    expect(opened, 1);
+    expect(find.bySemanticsLabel('art.kubus'), findsNothing);
+    expect(find.byType(KubusUprightIslands), findsOneWidget);
+    expect(find.byIcon(Icons.menu), findsNothing);
     _oneTitle(tester, 'Winter walk');
     await _dispose(tester);
   });

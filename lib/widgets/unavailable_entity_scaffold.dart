@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../utils/design_tokens.dart';
 import '../utils/kubus_color_roles.dart';
-import 'common/kubus_family_brand.dart';
 import 'empty_state_card.dart';
 
 /// Why a detail screen has no entity to show.
@@ -26,7 +25,7 @@ class UnavailableEntityScaffold extends StatelessWidget {
     required this.entityLabel,
     required this.reason,
     required this.onRetry,
-    this.canonicalPublicEntry = false,
+    this.publicEntityView = false,
     this.showAppBar = true,
   });
 
@@ -34,7 +33,7 @@ class UnavailableEntityScaffold extends StatelessWidget {
   final String entityLabel;
   final UnavailableEntityReason reason;
   final VoidCallback onRetry;
-  final bool canonicalPublicEntry;
+  final bool publicEntityView;
   final bool showAppBar;
 
   @override
@@ -42,16 +41,13 @@ class UnavailableEntityScaffold extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final roles = KubusColorRoles.of(context);
     return Scaffold(
-      backgroundColor: canonicalPublicEntry ? roles.surface : null,
+      backgroundColor: publicEntityView ? roles.surface : null,
       appBar: showAppBar
           ? AppBar(
-              backgroundColor: canonicalPublicEntry ? roles.surface : null,
+              backgroundColor: publicEntityView ? roles.surface : null,
               elevation: 0,
-              title: canonicalPublicEntry
-                  ? KubusFamilyBrandText(
-                      'art.kubus',
-                      style: KubusTextStyles.screenTitle,
-                    )
+              title: publicEntityView
+                  ? null
                   : Text(entityLabel, style: KubusTextStyles.screenTitle),
             )
           : null,

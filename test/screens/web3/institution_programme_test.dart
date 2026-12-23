@@ -9,6 +9,7 @@ import 'package:art_kubus/screens/web3/institution/institution_programme.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -58,6 +59,9 @@ class _EditingApi extends Fake implements BackendApiService {
 }
 
 void main() {
+  // The record reads load the stored session first; without a mock the secure
+  // storage plugin never answers in a widget test.
+  setUp(() => FlutterSecureStorage.setMockInitialValues(<String, String>{}));
   setUp(() => SharedPreferences.setMockInitialValues({}));
   tearDown(() => BackendApiService().setHttpClient(createPlatformHttpClient()));
 

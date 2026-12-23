@@ -16,6 +16,7 @@ import 'providers/collab_provider.dart';
 import 'providers/notification_provider.dart';
 import 'providers/presence_provider.dart';
 import 'core/mobile_shell_registry.dart';
+import 'core/public_entry_navigation.dart';
 import 'core/shell_routes.dart';
 import 'services/telemetry/telemetry_service.dart';
 import 'utils/share_deep_link_navigation.dart';
@@ -57,6 +58,10 @@ class _MainAppState extends State<MainApp> {
   bool _didConsumeInitialDeepLink = false;
   bool _deferInitialMapForEntityEntry = false;
   bool? _previousDesktopLayout;
+  bool? _lastObservedDesktopLayout;
+  ShareDeepLinkTarget? _phoneEntryDesktopHandoff;
+  bool _phoneEntryHandoffWaitingForTop = false;
+  bool _phoneEntryHandoffCheckScheduled = false;
 
   late final TutorialOverlayController _tutorialOverlayController;
 
@@ -71,6 +76,9 @@ class _MainAppState extends State<MainApp> {
   void initState() {
     super.initState();
     _tutorialOverlayController = TutorialOverlayController();
+    PublicEntryNavigation.instance
+      ..addListener(_handlePublicEntryNavigationChanged)
+      ..routeStack.addListener(_handlePublicEntryNavigationChanged);
     final pendingTarget =
         Provider.of<DeepLinkProvider?>(context, listen: false)?.pending;
     final initialTarget =
@@ -121,10 +129,183 @@ class _MainAppState extends State<MainApp> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final provider = Provider.of<MainTabProvider>(context);
-    if (_tabProvider == provider) return;
-    _tabProvider?.removeListener(_handleTabProviderChanged);
-    _tabProvider = provider;
-    _tabProvider?.addListener(_handleTabProviderChanged);
+    if (_tabProvider != provider) {
+      _tabProvider?.removeListener(_handleTabProviderChanged);
+      _tabProvider = provider;
+      _tabProvider?.addListener(_handleTabProviderChanged);
+    }
+
+    final isDesktopLayout = DesktopBreakpoints.isDesktop(context);
+    final wasDesktopLayout = _lastObservedDesktopLayout;
+    _lastObservedDesktopLayout = isDesktopLayout;
+    if (!kIsWeb || wasDesktopLayout == null) {
+      return;
+    }
+    if (wasDesktopLayout) {
+      if (!isDesktopLayout && _phoneEntryDesktopHandoff != null) {
+        final pendingHandoff = _phoneEntryDesktopHandoff!;
+        final deepLinks =
+            Provider.of<DeepLinkProvider?>(context, listen: false);
+        final entry = Provider.of<PublicEntityTakeoverProvider?>(
+          context,
+          listen: false,
+        )?.target;
+        final pendingTarget = deepLinks?.pending;
+        final browserUri = Uri.base;
+        if (deepLinks != null &&
+            pendingTarget != null &&
+            entry != null &&
+            matchesLocalizedCanonicalPublicEntryAddress(
+              seededTarget: entry,
+              requestedTarget: pendingTarget,
+              browserUri: browserUri,
+            ) &&
+            matchesLocalizedCanonicalPublicEntryAddress(
+              seededTarget: entry,
+              requestedTarget: pendingHandoff,
+              browserUri: browserUri,
+            )) {
+          deepLinks.setPending(null);
+        }
+        _phoneEntryDesktopHandoff = null;
+      }
+      if (!isDesktopLayout) {
+        _phoneEntryHandoffWaitingForTop = false;
+      }
+      return;
+    }
+
+    if (!isDesktopLayout) {
+      _phoneEntryHandoffWaitingForTop = false;
+      return;
+    }
+
+    final entry = Provider.of<PublicEntityTakeoverProvider?>(
+      context,
+      listen: false,
+    )?.target;
+    final browserUri = Uri.base;
+    final target = const ShareDeepLinkParser().parse(browserUri);
+    final navigation = PublicEntryNavigation.instance;
+    final addressStillNamesEntry = target != null &&
+        matchesLocalizedCanonicalPublicEntryAddress(
+          seededTarget: entry,
+          requestedTarget: target,
+          browserUri: browserUri,
+        );
+    if (!navigation.entryRouteIsActive) {
+      _phoneEntryHandoffWaitingForTop = false;
+      _phoneEntryDesktopHandoff = null;
+      return;
+    }
+    if (!navigation.entryRouteIsTop) {
+      _phoneEntryHandoffWaitingForTop = true;
+      _phoneEntryDesktopHandoff = null;
+      return;
+    }
+    if (!addressStillNamesEntry) {
+      _phoneEntryHandoffWaitingForTop = false;
+      _phoneEntryDesktopHandoff = null;
+      return;
+    }
+
+    final shouldHandoff = ShellRoutes.shouldHandoffPhonePublicEntryToDesktop(
+      isWeb: kIsWeb,
+      wasDesktopLayout: wasDesktopLayout,
+      isDesktopLayout: isDesktopLayout,
+      entryPath: browserUri.path,
+      browserPath: browserUri.path,
+      entryRouteIsTop: navigation.entryRouteIsTop,
+    );
+    if (!shouldHandoff || entry == null) {
+      _phoneEntryDesktopHandoff = null;
+      return;
+    }
+
+    _phoneEntryHandoffWaitingForTop = false;
+    _phoneEntryDesktopHandoff = _stagePhoneEntryDesktopHandoff(
+      entry,
+      target,
+      browserUri,
+    );
+  }
+
+  ShareDeepLinkTarget? _stagePhoneEntryDesktopHandoff(
+    PublicEntityTakeoverTarget entry,
+    ShareDeepLinkTarget target,
+    Uri browserUri,
+  ) {
+    final deepLinks = Provider.of<DeepLinkProvider?>(context, listen: false);
+    final pending = deepLinks?.pending;
+    if (deepLinks == null ||
+        (pending != null &&
+            !matchesLocalizedCanonicalPublicEntryAddress(
+              seededTarget: entry,
+              requestedTarget: pending,
+              browserUri: browserUri,
+            ))) {
+      return null;
+    }
+    deepLinks.setPending(target);
+    return deepLinks.pending;
+  }
+
+  void _handlePublicEntryNavigationChanged() {
+    if (!mounted ||
+        !_phoneEntryHandoffWaitingForTop ||
+        _phoneEntryHandoffCheckScheduled) {
+      return;
+    }
+    _phoneEntryHandoffCheckScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _phoneEntryHandoffCheckScheduled = false;
+      if (!mounted || !_phoneEntryHandoffWaitingForTop) {
+        return;
+      }
+
+      final isDesktopLayout = DesktopBreakpoints.isDesktop(context);
+      final browserUri = Uri.base;
+      final entry = Provider.of<PublicEntityTakeoverProvider?>(
+        context,
+        listen: false,
+      )?.target;
+      final target = const ShareDeepLinkParser().parse(browserUri);
+      final addressStillNamesEntry = target != null &&
+          matchesLocalizedCanonicalPublicEntryAddress(
+            seededTarget: entry,
+            requestedTarget: target,
+            browserUri: browserUri,
+          );
+      final navigation = PublicEntryNavigation.instance;
+      if (!isDesktopLayout || !navigation.entryRouteIsActive) {
+        _phoneEntryHandoffWaitingForTop = false;
+        return;
+      }
+      if (!navigation.entryRouteIsTop || !addressStillNamesEntry) {
+        return;
+      }
+      if (!navigation.shouldResumeDesktopHandoff(
+        waitingForTop: _phoneEntryHandoffWaitingForTop,
+        isDesktopLayout: isDesktopLayout,
+        addressStillNamesEntry: addressStillNamesEntry,
+      )) {
+        return;
+      }
+
+      _phoneEntryHandoffWaitingForTop = false;
+      if (entry == null) {
+        return;
+      }
+      final handoff = _stagePhoneEntryDesktopHandoff(
+        entry,
+        target,
+        browserUri,
+      );
+      if (handoff == null) {
+        return;
+      }
+      setState(() => _phoneEntryDesktopHandoff = handoff);
+    });
   }
 
   void _handleTabProviderChanged() {
@@ -154,6 +335,9 @@ class _MainAppState extends State<MainApp> {
   @override
   void dispose() {
     MobileShellRegistry.instance.unregister(context);
+    PublicEntryNavigation.instance
+      ..removeListener(_handlePublicEntryNavigationChanged)
+      ..routeStack.removeListener(_handlePublicEntryNavigationChanged);
     _tabProvider?.removeListener(_handleTabProviderChanged);
     _tabProvider = null;
     _tutorialOverlayController.dispose();
@@ -176,11 +360,16 @@ class _MainAppState extends State<MainApp> {
         context,
         listen: false,
       )?.target;
-      if (entry != null && entry.path == Uri.base.path) {
-        final target = const ShareDeepLinkParser().parse(
-          Uri.parse(entry.browserRoute),
-        );
-        if (target != null) {
+      final browserUri = Uri.base;
+      final target = const ShareDeepLinkParser().parse(browserUri);
+      if (entry != null &&
+          target != null &&
+          matchesLocalizedCanonicalPublicEntryAddress(
+            seededTarget: entry,
+            requestedTarget: target,
+            browserUri: browserUri,
+          )) {
+        if (!PublicEntryNavigation.instance.entryRouteIsActive) {
           _deferInitialMapForEntityEntry =
               kIsWeb && ShellRoutes.shouldDeferInitialMapForEntityEntry(target);
           WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -189,12 +378,8 @@ class _MainAppState extends State<MainApp> {
               _resumeMapAfterEntityEntry();
               return;
             }
-            unawaited(
-              _openInitialDeepLink(target, ensureShell: false),
-            );
+            unawaited(_openInitialDeepLink(target, ensureShell: false));
           });
-        } else {
-          _deferInitialMapForEntityEntry = false;
         }
       } else {
         _deferInitialMapForEntityEntry = false;
@@ -203,7 +388,12 @@ class _MainAppState extends State<MainApp> {
 
     if (useDesktopLayout) {
       MobileShellRegistry.instance.unregister(context);
-      return const DesktopShell();
+      final handoffTarget = _phoneEntryDesktopHandoff;
+      return DesktopShell(
+        onPublicEntryResizeHandoffReady: handoffTarget == null
+            ? null
+            : () => _removePhoneEntryRouteForDesktopHandoff(handoffTarget),
+      );
     }
 
     MobileShellRegistry.instance.register(context);
@@ -330,11 +520,71 @@ class _MainAppState extends State<MainApp> {
         context,
         listen: false,
       )?.target;
-      if (entry == null || entry.path != Uri.base.path) return null;
-      return const ShareDeepLinkParser().parse(Uri.parse(entry.browserRoute));
+      final browserUri = Uri.base;
+      final target = const ShareDeepLinkParser().parse(browserUri);
+      if (entry == null ||
+          target == null ||
+          !matchesLocalizedCanonicalPublicEntryAddress(
+            seededTarget: entry,
+            requestedTarget: target,
+            browserUri: browserUri,
+          )) {
+        return null;
+      }
+      return target;
     } catch (_) {
       return null;
     }
+  }
+
+  bool _removePhoneEntryRouteForDesktopHandoff(
+    ShareDeepLinkTarget expectedTarget,
+  ) {
+    // One widening, one handoff. A shell that keeps an older callback must not
+    // touch the link that a browser Back has just seeded for the next shell.
+    if (!mounted || !identical(_phoneEntryDesktopHandoff, expectedTarget)) {
+      return false;
+    }
+    setState(() => _phoneEntryDesktopHandoff = null);
+    if (!DesktopBreakpoints.isDesktop(context)) {
+      return false;
+    }
+    final entry = Provider.of<PublicEntityTakeoverProvider?>(
+      context,
+      listen: false,
+    )?.target;
+    final browserUri = Uri.base;
+    if (entry == null ||
+        !matchesLocalizedCanonicalPublicEntryAddress(
+          seededTarget: entry,
+          requestedTarget: expectedTarget,
+          browserUri: browserUri,
+        )) {
+      return false;
+    }
+    final deepLinks = Provider.of<DeepLinkProvider?>(context, listen: false);
+    final pendingTarget = deepLinks?.pending;
+    if (deepLinks == null ||
+        pendingTarget == null ||
+        !matchesLocalizedCanonicalPublicEntryAddress(
+          seededTarget: entry,
+          requestedTarget: pendingTarget,
+          browserUri: browserUri,
+        )) {
+      return false;
+    }
+    final navigation = PublicEntryNavigation.instance;
+    if (navigation.entryRouteIsActive && !navigation.entryRouteIsTop) {
+      _phoneEntryHandoffWaitingForTop = true;
+      return false;
+    }
+    final removed = PublicEntryNavigation.instance.removeTopEntryRoute(
+      type: expectedTarget.type,
+      entityId: expectedTarget.id,
+      entryPath: entry.path,
+      addressStillNamesEntry: true,
+    );
+    return removed;
   }
 
   void _resumeMapAfterEntityEntry() {

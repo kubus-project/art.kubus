@@ -2,6 +2,7 @@
 // view, so the screen wiring (programme tracker -> decorator -> visible
 // markers) has a test that CI and a developer machine can both run.
 import 'dart:async';
+import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/features/map/controller/map_target_coordinator.dart';
 import 'package:art_kubus/features/map/filters/map_filter_state.dart';
 import 'package:art_kubus/features/map/navigation/walking_navigation_models.dart';
@@ -31,6 +32,7 @@ import 'package:art_kubus/screens/map_screen.dart';
 import 'package:art_kubus/utils/geo_bounds.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart' as ll;
 import 'package:provider/provider.dart';
@@ -157,6 +159,15 @@ final _venueMarker = ArtMarker(
 );
 
 void main() {
+  // The record reads load the stored session first; without a mock the secure
+  // storage plugin never answers in a widget test.
+  setUp(() {
+    // A store of its own: a read left in an earlier test's fake clock would
+    // never finish in this one.
+    BackendApiService().resetCredentialStoreForTesting();
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
   Future<void> verifyFlags(
     WidgetTester tester, {
     required Widget mapScreen,

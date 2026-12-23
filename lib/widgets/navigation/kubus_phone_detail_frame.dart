@@ -12,9 +12,8 @@ import 'kubus_place.dart';
 
 /// Adds the phone's shared island to a standalone, ordinary detail page.
 ///
-/// Canonical public entries and pages embedded in another shell should opt
-/// out. Pages with their own island, editor, or result controls should not use
-/// this frame.
+/// Embedded pages and pages with their own island, editor, or result controls
+/// should opt out of this frame.
 class KubusPhoneDetailFrame extends StatelessWidget {
   const KubusPhoneDetailFrame({
     super.key,

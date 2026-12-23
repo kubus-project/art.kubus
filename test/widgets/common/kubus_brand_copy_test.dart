@@ -131,8 +131,8 @@ void main() {
   });
 
   testWidgets(
-      'the unavailable public artwork page titles art.kubus in brand '
-      'style', (tester) async {
+      'the unavailable shared page says what is missing without a brand '
+      'strip', (tester) async {
     await tester.pumpWidget(MaterialApp(
       locale: const Locale('en'),
       localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -141,17 +141,12 @@ void main() {
         entityLabel: 'Artwork',
         reason: UnavailableEntityReason.notFound,
         onRetry: () {},
-        canonicalPublicEntry: true,
+        publicEntityView: true,
       ),
     ));
     await tester.pump();
-    final bar = find.descendant(
-      of: find.byType(AppBar),
-      matching: find.byType(RichText),
-    );
-    final runs = brandRuns(tester.widget<RichText>(bar.first).text);
-    expect(runs, hasLength(1));
-    expect(runs.single.style?.fontStyle, FontStyle.italic);
+    expect(find.textContaining('kubus'), findsNothing);
+    expect(find.text('Artwork'), findsOneWidget);
   });
 
   test('brand-bearing pilot strings are never handed to a plain Text', () {
@@ -187,24 +182,24 @@ void main() {
     expect(offenders, isEmpty);
   });
 
-  testWidgets(
-      'the public profile app bar renders art.kubus with kubus bold italic',
-      (tester) async {
+  testWidgets('the shared profile has no brand strip', (tester) async {
     await pumpProfileSurface(
       tester,
       surface: ProfileSurface.mobilePublic,
-      canonicalPublicEntry: true,
+      publicEntityView: true,
     );
-    final bar = find.descendant(
-      of: find.byType(AppBar),
-      matching: find.byType(RichText),
+    expect(
+      find
+          .descendant(
+            of: find.byType(AppBar),
+            matching: find.byType(RichText),
+          )
+          .evaluate()
+          .where((element) => (element.widget as RichText)
+              .text
+              .toPlainText()
+              .contains('kubus')),
+      isEmpty,
     );
-    final texts = tester.widgetList<RichText>(bar).toList();
-    final branded = texts.where((t) => t.text.toPlainText() == 'art.kubus');
-    expect(branded, hasLength(1));
-    final runs = brandRuns(branded.single.text);
-    expect(runs, hasLength(1));
-    expect(runs.single.style?.fontStyle, FontStyle.italic);
-    expect(runs.single.style?.fontWeight, FontWeight.w800);
   });
 }

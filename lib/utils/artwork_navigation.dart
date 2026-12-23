@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/app_localizations.dart';
+import '../core/public_entry_navigation.dart';
 import '../providers/artwork_provider.dart';
 import '../providers/public_entity_takeover_provider.dart';
 import '../screens/art/art_detail_screen.dart';
@@ -16,6 +17,7 @@ Future<void> openArtwork(
   String? source,
   String? attendanceMarkerId,
   ShareEntityType publicEntityType = ShareEntityType.artwork,
+  String? routeName,
 }) async {
   var id = artworkId.trim();
   if (id.isEmpty) return;
@@ -81,18 +83,26 @@ Future<void> openArtwork(
       publicEntityType: publicEntityType,
       publicEntityId: publicEntryId,
     );
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
+    final route = MaterialPageRoute<void>(
+      settings: routeName == null ? null : RouteSettings(name: routeName),
+      builder: (_) => screen,
+    );
+    if (routeName != null) {
+      PublicEntryNavigation.instance.trackEntryRoute(route);
+    }
+    await Navigator.of(context).push(route);
     return;
   }
 
-  await Navigator.of(context).push(
-    MaterialPageRoute(
-      builder: (_) => ArtDetailScreen(
-        artworkId: id,
-        attendanceMarkerId: attendanceMarkerId,
-        publicEntityType: publicEntityType,
-        publicEntityId: publicEntryId,
-      ),
+  final route = MaterialPageRoute<void>(
+    settings: routeName == null ? null : RouteSettings(name: routeName),
+    builder: (_) => ArtDetailScreen(
+      artworkId: id,
+      attendanceMarkerId: attendanceMarkerId,
+      publicEntityType: publicEntityType,
+      publicEntityId: publicEntryId,
     ),
   );
+  if (routeName != null) PublicEntryNavigation.instance.trackEntryRoute(route);
+  await Navigator.of(context).push(route);
 }

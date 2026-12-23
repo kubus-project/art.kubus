@@ -16,7 +16,8 @@ import '../../widgets/kubus_snackbar.dart';
 
 /// The picker proposes only eligible records. The API authorizes the link.
 Future<List<KubusEvent>> pickExhibitionEvents(BuildContext context,
-    {required Set<String> excluded}) async {
+    {required Set<String> excluded,
+    void Function(Route<dynamic>?)? onRouteOpened}) async {
   final l10n = AppLocalizations.of(context)!;
   final events = context.read<EventsProvider>();
   if (!events.initialized) {
@@ -27,6 +28,7 @@ Future<List<KubusEvent>> pickExhibitionEvents(BuildContext context,
   if (!context.mounted) return [];
   const roles = {'owner', 'admin', 'publisher', 'editor', 'curator'};
   return _pickMany(context,
+      onRouteOpened: onRouteOpened,
       candidates: events.events
           .where((e) =>
               !excluded.contains(e.id) &&
@@ -39,7 +41,9 @@ Future<List<KubusEvent>> pickExhibitionEvents(BuildContext context,
 }
 
 Future<List<Artwork>> pickExhibitionArtworks(BuildContext context,
-    {String? exhibitionId, required Set<String> excluded}) async {
+    {String? exhibitionId,
+    required Set<String> excluded,
+    void Function(Route<dynamic>?)? onRouteOpened}) async {
   final l10n = AppLocalizations.of(context)!;
   final provider = context.read<ArtworkProvider>();
   final accountIds = <String>{};
@@ -87,6 +91,7 @@ Future<List<Artwork>> pickExhibitionArtworks(BuildContext context,
         (accountIds.contains(creator) || wallets.contains(wallet));
   }).toList();
   return _pickMany(context,
+      onRouteOpened: onRouteOpened,
       candidates: artworks,
       title: l10n.exhibitionDetailAddArtworksDialogTitle,
       emptyMessage: l10n.exhibitionDetailNoArtworksAvailableToLinkToast,
@@ -101,7 +106,8 @@ Future<List<T>> _pickMany<T>(BuildContext context,
     required String emptyMessage,
     required String Function(T) id,
     required String Function(T) label,
-    String Function(T)? subtitle}) async {
+    String Function(T)? subtitle,
+    void Function(Route<dynamic>?)? onRouteOpened}) async {
   if (candidates.isEmpty) {
     ScaffoldMessenger.of(context)
         .showKubusSnackBar(SnackBar(content: Text(emptyMessage)));
@@ -111,43 +117,46 @@ Future<List<T>> _pickMany<T>(BuildContext context,
   final selected = <String>{};
   final confirmed = await showKubusDialog<bool>(
       context: context,
-      builder: (dialogContext) => StatefulBuilder(
-          builder: (context, update) => KubusAlertDialog(
-                  title: Text(title),
-                  content: SizedBox(
-                      width: 520,
-                      child: ListView.builder(
-                          shrinkWrap: true,
-                          itemCount: candidates.length,
-                          itemBuilder: (_, index) {
-                            final item = candidates[index], itemId = id(item);
-                            final detail = subtitle?.call(item);
-                            return CheckboxListTile(
-                                value: selected.contains(itemId),
-                                title: Text(label(item)),
-                                subtitle: detail == null || detail.isEmpty
-                                    ? null
-                                    : Text(detail),
-                                controlAffinity:
-                                    ListTileControlAffinity.leading,
-                                onChanged: (checked) => update(() {
-                                      if (checked == true) {
-                                        selected.add(itemId);
-                                      } else {
-                                        selected.remove(itemId);
-                                      }
-                                    }));
-                          })),
-                  actions: [
-                    TextButton(
-                        onPressed: () => Navigator.pop(dialogContext, false),
-                        child: Text(l10n.commonCancel)),
-                    FilledButton(
-                        onPressed: selected.isEmpty
-                            ? null
-                            : () => Navigator.pop(dialogContext, true),
-                        child: Text(l10n.commonLink)),
-                  ])));
+      builder: (dialogContext) {
+        onRouteOpened?.call(ModalRoute.of(dialogContext));
+        return StatefulBuilder(
+            builder: (context, update) => KubusAlertDialog(
+                    title: Text(title),
+                    content: SizedBox(
+                        width: 520,
+                        child: ListView.builder(
+                            shrinkWrap: true,
+                            itemCount: candidates.length,
+                            itemBuilder: (_, index) {
+                              final item = candidates[index], itemId = id(item);
+                              final detail = subtitle?.call(item);
+                              return CheckboxListTile(
+                                  value: selected.contains(itemId),
+                                  title: Text(label(item)),
+                                  subtitle: detail == null || detail.isEmpty
+                                      ? null
+                                      : Text(detail),
+                                  controlAffinity:
+                                      ListTileControlAffinity.leading,
+                                  onChanged: (checked) => update(() {
+                                        if (checked == true) {
+                                          selected.add(itemId);
+                                        } else {
+                                          selected.remove(itemId);
+                                        }
+                                      }));
+                            })),
+                    actions: [
+                      TextButton(
+                          onPressed: () => Navigator.pop(dialogContext, false),
+                          child: Text(l10n.commonCancel)),
+                      FilledButton(
+                          onPressed: selected.isEmpty
+                              ? null
+                              : () => Navigator.pop(dialogContext, true),
+                          child: Text(l10n.commonLink)),
+                    ]));
+      });
   return confirmed == true
       ? candidates.where((item) => selected.contains(id(item))).toList()
       : [];

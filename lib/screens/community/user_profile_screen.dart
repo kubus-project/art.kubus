@@ -1,7 +1,6 @@
 import 'package:art_kubus/models/gallery_presentation.dart';
 import 'package:art_kubus/widgets/detail/gallery_presentation.dart';
 import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
-import 'package:art_kubus/widgets/common/kubus_family_brand.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -491,14 +490,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       _withPhoneIsland(context, _buildProfilePage(context));
 
   Widget _withPhoneIsland(BuildContext context, Widget child) {
-    final canonical = isCanonicalPublicEntityEntry(
-      context,
-      type: 'profile',
-      id: widget.userId,
-    );
     return KubusPhoneDetailFrame(
       place: KubusPlace.profile,
-      showIsland: !canonical,
       child: child,
     );
   }
@@ -530,7 +523,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           entityLabel: l10n.userProfileTitle,
           reason: UnavailableEntityReason.loadFailed,
           onRetry: _retryCriticalLoad,
-          canonicalPublicEntry: isCanonicalPublicEntityEntry(
+          publicEntityView: isCanonicalPublicEntityView(
             context,
             type: 'profile',
             id: widget.userId,
@@ -555,7 +548,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     final isArtist = user!.isArtist;
     final isInstitution = user!.isInstitution;
 
-    final isCanonicalPublicEntry = isCanonicalPublicEntityEntry(
+    final isPublicEntityView = isCanonicalPublicEntityView(
       context,
       type: 'profile',
       id: widget.userId,
@@ -563,28 +556,21 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     final roles = KubusColorRoles.of(context);
 
     final scaffold = Scaffold(
-      backgroundColor:
-          isCanonicalPublicEntry ? roles.surface : Colors.transparent,
+      backgroundColor: isPublicEntityView ? roles.surface : Colors.transparent,
       appBar: AppBar(
         backgroundColor:
-            isCanonicalPublicEntry ? roles.surface : Colors.transparent,
+            isPublicEntityView ? roles.surface : Colors.transparent,
         elevation: 0,
-        surfaceTintColor: isCanonicalPublicEntry ? roles.surface : null,
+        surfaceTintColor: isPublicEntityView ? roles.surface : null,
         scrolledUnderElevation: 0,
-        flexibleSpace: isCanonicalPublicEntry
+        flexibleSpace: isPublicEntityView
             ? DecoratedBox(
                 decoration: BoxDecoration(
                   border: Border(bottom: BorderSide(color: roles.rule)),
                 ),
               )
             : const KubusGlassAppBarBackdrop(showBottomDivider: true),
-        title: isCanonicalPublicEntry
-            ? KubusFamilyBrandText(
-                'art.kubus',
-                style: KubusTextStyles.screenTitle
-                    .copyWith(color: roles.foreground),
-              )
-            : null,
+        title: null,
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: KubusSpacing.sm),
@@ -603,15 +589,14 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       body: CommunityMediaViewport(
           child: RefreshIndicator(
         onRefresh: _handleRefresh,
-        color:
-            isCanonicalPublicEntry ? roles.active : themeProvider.accentColor,
+        color: isPublicEntityView ? roles.active : themeProvider.accentColor,
         child: SingleChildScrollView(
           controller: _scrollController,
           physics: const AlwaysScrollableScrollPhysics(),
           child: Padding(
             padding: EdgeInsets.symmetric(
               horizontal:
-                  isCanonicalPublicEntry ? KubusSpacing.md : DetailSpacing.xl,
+                  isPublicEntityView ? KubusSpacing.md : DetailSpacing.xl,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -633,7 +618,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                     l10n: l10n,
                     isArtist: isArtist,
                     isInstitution: isInstitution,
-                    isCanonicalPublicEntry: isCanonicalPublicEntry,
+                    isPublicEntityView: isPublicEntityView,
                   ),
                 ),
                 const SizedBox(height: DetailSpacing.xxl),
@@ -643,7 +628,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         ),
       )),
     );
-    final content = isCanonicalPublicEntry
+    final content = isPublicEntityView
         ? scaffold
         : ColoredBox(color: roles.ground, child: scaffold);
     return PublicEntityTakeoverReady(
@@ -1093,14 +1078,13 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     required AppLocalizations l10n,
     required bool isArtist,
     required bool isInstitution,
-    required bool isCanonicalPublicEntry,
+    required bool isPublicEntityView,
   }) {
     switch (section) {
       case ProfileSection.identity:
-        final media =
-            isCanonicalPublicEntry ? ProfileCover.visitor(user!) : null;
+        final media = isPublicEntityView ? ProfileCover.visitor(user!) : null;
         return [
-          if (isCanonicalPublicEntry)
+          if (isPublicEntityView)
             _buildCanonicalPublicEntryProfileHero(
               isArtist: isArtist,
               isInstitution: isInstitution,
@@ -1137,7 +1121,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         ];
       case ProfileSection.publicArt:
         // The canonical hero already carries the added-public-art count.
-        return [if (!isCanonicalPublicEntry) _buildAddedPublicArtSection(l10n)];
+        return [if (!isPublicEntityView) _buildAddedPublicArtSection(l10n)];
       case ProfileSection.activity:
         return [_buildPostsSection(l10n)];
       case ProfileSection.recognition:

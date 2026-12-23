@@ -6,6 +6,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/events_provider.dart';
+import 'package:art_kubus/providers/exhibitions_provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/screens/events/event_detail_screen.dart';
 import 'package:art_kubus/screens/web3/institution/institution_programme.dart';
@@ -31,6 +32,7 @@ import 'package:url_launcher_platform_interface/link.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 import '../../support/product_surface_harness.dart';
+import '../../support/profile_image_http_fixture.dart';
 
 const _title = 'Museum evening';
 const _sourceUrl = 'https://museum.example/programme/evening';
@@ -110,6 +112,8 @@ List<Uri> _installProgrammeFixture(
   Future<http.Response>? detailResponse,
   List<Future<http.Response>>? eventDetailResponses,
   Future<http.Response>? otherDetailResponse,
+  bool failEventPoap = false,
+  bool failLinkedExhibitions = false,
   List<Map<String, Object?>> linkedExhibitions = const [],
   List<Map<String, Object?>> ownExhibitions = const [],
 }) {
@@ -127,6 +131,13 @@ List<Uri> _installProgrammeFixture(
     if (request.url.path == '/api/events/other' &&
         otherDetailResponse != null) {
       return otherDetailResponse;
+    }
+    if (failEventPoap && request.url.path == '/api/events/event-1/poap') {
+      return _jsonResponse({'success': false, 'error': 'Unavailable'}, 503);
+    }
+    if (failLinkedExhibitions &&
+        request.url.path == '/api/events/event-1/exhibitions') {
+      return _jsonResponse({'success': false, 'error': 'Unavailable'}, 503);
     }
     if (request.url.path == '/api/exhibitions' &&
         request.url.queryParameters['mine'] == 'true' &&
@@ -257,6 +268,44 @@ void main() {
         copied.locationProvenance?.dataSources.single.fields, ['coordinates']);
     expect(copied.endsAt, isNull);
   });
+
+  for (final (name, failPoap, failRelations) in [
+    ('event badge', true, false),
+    ('linked exhibitions', false, true),
+  ]) {
+    testWidgets('$name failure stays in place with Retry and a cached page',
+        (tester) async {
+      _installProgrammeFixture(
+        _event,
+        failEventPoap: failPoap,
+        failLinkedExhibitions: failRelations,
+      );
+      await _mountProgrammeOnPhone(tester);
+      await _openProgrammeDetail(tester);
+      final l10n = AppLocalizations.of(tester.element(_detail))!;
+      // Programme ruling 14: the failed part names itself; a visitor hears
+      // nothing about a badge that may never have existed.
+      if (failPoap) {
+        for (var frame = 0; frame < 20; frame++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(find.text(l10n.programmeBadgeLoadFailed), findsNothing);
+        expect(find.text(l10n.commonRetry), findsNothing);
+      } else {
+        await _pumpUntil(
+          tester,
+          () => find
+              .text(l10n.programmeLinkedExhibitionsLoadFailed)
+              .evaluate()
+              .isNotEmpty,
+          'The failed $name part did not show its local error',
+        );
+        expect(find.text(l10n.commonRetry), findsOneWidget);
+      }
+      expect(find.byKey(const ValueKey<String>('public-event-title')),
+          findsOneWidget);
+    });
+  }
 
   test('date-only event values remain date-only through serialization', () {
     final event = KubusEvent.fromJson({
@@ -466,6 +515,14 @@ void main() {
     expect(find.byType(AnimatedGradientBackground), findsNothing);
     expect(find.byType(CustomScrollView), findsWidgets);
     final l10n = AppLocalizations.of(tester.element(detailScreen))!;
+    await _pumpUntil(tester, () {
+      final context = tester.element(detailScreen);
+      return !context.read<EventsProvider>().isRelationSyncing &&
+          !context.read<EventsProvider>().isPoapLoading &&
+          !context.read<ExhibitionsProvider>().isPoapLoading;
+    }, 'The independent event sections did not settle');
+    expect(find.text(l10n.eventDetailLinkedExhibitionsTitle), findsNothing);
+    expect(find.text(l10n.eventDetailLinkedExhibitionsEmpty), findsNothing);
     expect(find.byTooltip(l10n.commonShare), findsOneWidget);
     expect(find.byTooltip(l10n.commonSave), findsOneWidget);
     expect(
@@ -483,6 +540,7 @@ void main() {
     expect(find.byKey(const ValueKey<String>('public-event-time-range')),
         findsOneWidget);
     expect(find.byType(ProgrammeCoverFallback), findsOneWidget);
+    final slovenianDay = DateFormat.d('sl').format(DateTime(2026, 12, 18));
     expect(
       tester
           .widget<Text>(
@@ -497,7 +555,7 @@ void main() {
             find.byKey(const ValueKey<String>('public-event-day-number')),
           )
           .data,
-      DateFormat.d('sl').format(DateTime(2026, 12, 18)),
+      slovenianDay.endsWith('.') ? slovenianDay : '$slovenianDay.',
     );
     expect(
       tester
@@ -517,7 +575,7 @@ void main() {
     );
     expect(find.text(l10n.eventDetailScheduleTimeZone('Europe/Ljubljana')),
         findsOneWidget);
-    expect(find.text('Odpovedan'), findsOneWidget);
+    expect(find.text('Dogodek · Odpovedan'), findsOneWidget);
     expect(find.text(l10n.commonPublished), findsNothing);
     expect(find.text('Preverjeno prizorišče · Test Museum'), findsOneWidget);
     expect(find.text(_credit), findsOneWidget);
@@ -626,6 +684,16 @@ void main() {
       );
     }));
 
+    // The page opens on the drawing until the photograph has arrived, so the
+    // photograph has to arrive here.
+    final pictures = ProfileImageHttpFixture();
+    await tester.runAsync(() async {
+      final bytes = await pictures.imageBytes(width: 960, height: 540);
+      pictures.registerImage('event-cover.jpg', bytes);
+      pictures.registerImage('proxy', bytes);
+    });
+    debugNetworkImageHttpClientProvider = () => pictures.createHttpClient(null);
+
     final originalReducedMotion =
         tester.platformDispatcher.accessibilityFeatures.disableAnimations;
     tester.platformDispatcher.accessibilityFeaturesTestValue =
@@ -669,6 +737,12 @@ void main() {
         findsOneWidget);
     expect(find.byTooltip(AppLocalizations.of(detailContext)!.commonSave),
         findsOneWidget);
+    for (var frame = 0; frame < 8; frame++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    debugNetworkImageHttpClientProvider = null;
     final cover = find.byKey(const ValueKey<String>('public-event-cover'));
     expect(cover, findsOneWidget);
     final cachedImage = tester.widget<KubusCachedImage>(
@@ -773,8 +847,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<EventDetailScreen>(_detail).programmePresentation,
         isFalse);
-    expect(find.byKey(const ValueKey<String>('event-open-institution')),
-        findsOneWidget);
+    expect(
+        find.byKey(const ValueKey<String>('event-open-venue')), findsOneWidget);
     expect(find.byKey(const ValueKey<String>('public-venue-map-event')),
         findsOneWidget);
   });
@@ -788,6 +862,8 @@ void main() {
     testWidgets(
         'programme detail distinguishes $label on the same local day in $language',
         (tester) async {
+      tester.platformDispatcher.alwaysUse24HourFormatTestValue = true;
+      addTearDown(tester.platformDispatcher.clearAlwaysUse24HourTestValue);
       _installProgrammeFixture({
         ..._event,
         'startsAt': startsAt,
@@ -825,6 +901,33 @@ void main() {
       }
     });
   }
+
+  testWidgets('explicit midnight follows the installed 12-hour preference',
+      (tester) async {
+    tester.platformDispatcher.alwaysUse24HourFormatTestValue = false;
+    addTearDown(tester.platformDispatcher.clearAlwaysUse24HourTestValue);
+    _installProgrammeFixture({
+      ..._event,
+      'startsAt': '2026-12-17T23:00:00Z',
+    });
+    await _mountProgrammeOnPhone(tester);
+    await _openProgrammeDetail(tester);
+
+    final detail = tester.element(_detail);
+    final material = MaterialLocalizations.of(detail);
+    final expected = material.formatTimeOfDay(
+      const TimeOfDay(hour: 0, minute: 0),
+      alwaysUse24HourFormat: false,
+    );
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(const ValueKey<String>('public-event-time-range')),
+          )
+          .data,
+      expected,
+    );
+  });
 
   testWidgets('programme links exhibitions in the shared solid dialog',
       (tester) async {
@@ -907,7 +1010,10 @@ void main() {
   ]) {
     testWidgets('desktop $label is a heading-safe routed calendar action',
         (tester) async {
-      _installProgrammeFixture(_event);
+      _installProgrammeFixture({
+        ..._event,
+        'startsAt': '2099-12-17T23:30:00Z',
+      });
       final priorErrorHandler = FlutterError.onError;
       late final List<String> errors;
       try {
@@ -954,7 +1060,10 @@ void main() {
 
     testWidgets('phone $label in More exports the calendar file',
         (tester) async {
-      _installProgrammeFixture(_event);
+      _installProgrammeFixture({
+        ..._event,
+        'startsAt': '2099-12-17T23:30:00Z',
+      });
       await _mountProgrammeOnPhone(tester, locale: locale);
       await _openProgrammeDetail(tester);
       final l10n = AppLocalizations.of(tester.element(_detail))!;
@@ -985,8 +1094,52 @@ void main() {
       final file = params.files!.single;
       expect(file.mimeType, 'text/calendar; charset=utf-8');
       expect(utf8.decode(await file.readAsBytes()),
-          contains('DTSTART:20261217T233000Z\r\n'));
+          contains('DTSTART:20991217T233000Z\r\n'));
     });
+
+    for (final (width, status, startsAt, endsAt) in [
+      (390.0, 'scheduled', '2020-12-17T23:30:00Z', '2020-12-18T01:00:00Z'),
+      (1440.0, 'scheduled', '2020-12-17T23:30:00Z', '2020-12-18T01:00:00Z'),
+      (390.0, 'cancelled', '2099-12-17T23:30:00Z', '2099-12-18T01:00:00Z'),
+      (1440.0, 'cancelled', '2099-12-17T23:30:00Z', '2099-12-18T01:00:00Z'),
+    ]) {
+      testWidgets(
+          'does not offer Add to calendar at $width for $status records',
+          (tester) async {
+        _installProgrammeFixture({
+          ..._event,
+          'scheduleStatus': status,
+          'startsAt': startsAt,
+          'endsAt': endsAt,
+        });
+        if (width == 390) {
+          await _mountProgrammeOnPhone(tester);
+        } else {
+          expect(
+              await pumpProductSurface(
+                tester,
+                size: Size(width, 900),
+                child: _programme,
+              ),
+              isEmpty);
+        }
+        await _openProgrammeDetail(tester);
+        final l10n = AppLocalizations.of(tester.element(_detail))!;
+        if (width == 390) {
+          final more = find.descendant(
+              of: _detail, matching: find.byTooltip(l10n.commonMore));
+          await tester.ensureVisible(more);
+          await tester.tap(more);
+          await tester.pumpAndSettle();
+          expect(
+            find.widgetWithText(PopupMenuItem<int>, l10n.eventAddToCalendar),
+            findsNothing,
+          );
+        } else {
+          expect(find.byTooltip(l10n.eventAddToCalendar), findsNothing);
+        }
+      });
+    }
 
     for (final (name, width, crossYear, showYear) in [
       ('phone cross-year', 390.0, true, true),
@@ -1026,12 +1179,15 @@ void main() {
                 matching:
                     find.text(DateFormat.y(locale.languageCode).format(start))),
             showYear ? findsOneWidget : findsNothing);
+        // Programme ruling 1a: past midnight is one evening, and a small line
+        // names the day it ends.
         if (end != null) {
+          final l10n = AppLocalizations.of(tester.element(_detail))!;
           expect(
               find.descendant(
                   of: schedule,
-                  matching: find
-                      .text(DateFormat.yMMMd(locale.languageCode).format(end))),
+                  matching: find.text(l10n.programmeEndsDay(
+                      DateFormat.yMMMd(locale.languageCode).format(end)))),
               findsOneWidget);
         }
       });
@@ -1295,21 +1451,45 @@ void main() {
     expect(find.byType(AppBar), findsNothing);
     final detail = tester.element(find.byType(EventDetailScreen));
     final material = MaterialLocalizations.of(detail);
-    const date = 'Dec 18, 2026';
     final time = material.formatTimeOfDay(
       const TimeOfDay(hour: 0, minute: 30),
       alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(detail),
     );
     final l10n = AppLocalizations.of(detail)!;
-    expect(find.text(l10n.eventScheduleStatus('scheduled')), findsOneWidget);
+    expect(find.text(l10n.eventScheduleStatus('scheduled')), findsNothing);
     expect(find.text(l10n.commonPublished), findsOneWidget);
-    expect(find.text('$date · $time'), findsOneWidget);
+    final schedule =
+        find.byKey(const ValueKey<String>('public-event-schedule'));
+    expect(
+        find.descendant(
+            of: schedule,
+            matching:
+                find.text(DateFormat.E('en').format(DateTime(2026, 12, 18)))),
+        findsOneWidget);
+    expect(
+        find.descendant(
+            of: schedule,
+            matching:
+                find.byKey(const ValueKey<String>('public-event-day-number'))),
+        findsOneWidget);
+    expect(
+        find.descendant(
+            of: schedule,
+            matching: find.byKey(const ValueKey<String>('public-event-month'))),
+        findsOneWidget);
+    expect(find.descendant(of: schedule, matching: find.text(time)),
+        findsOneWidget);
     expect(find.text('Official source · museum.example'), findsOneWidget);
     expect(find.text('Verified venue · Test Museum'), findsOneWidget);
     expect(find.text(_credit), findsOneWidget);
     expect(find.byTooltip(l10n.eventDetailPromoteTooltip), findsOneWidget);
     expect(find.byTooltip(l10n.eventDetailInvitesTooltip), findsOneWidget);
-    expect(find.byTooltip(l10n.commonOpenOnMap), findsOneWidget);
+    // The action is written out beside the place, so it needs no tooltip.
+    expect(
+        find.descendant(
+            of: find.byKey(const ValueKey<String>('event-open-map')),
+            matching: find.text(l10n.commonOpenOnMap)),
+        findsOneWidget);
   });
 
   for (final (label, metadata) in [
@@ -1348,7 +1528,14 @@ void main() {
       expect(find.text(_credit), findsNothing);
       expect(find.text('ODbL-1.0'), findsNothing);
       if (metadata.isNotEmpty) {
-        expect(find.text('Dec 17, 2026'), findsOneWidget);
+        // Programme ruling 2: a date without a time is the large date alone.
+        expect(
+            tester
+                .widget<Text>(find
+                    .byKey(const ValueKey<String>('public-event-day-number')))
+                .data,
+            '17');
+        expect(find.text('Dec 17, 2026'), findsNothing);
         expect(find.textContaining('Dec 17, 2026 ·'), findsNothing);
         expect(find.textContaining('2026-12-17 ·'), findsNothing);
       }

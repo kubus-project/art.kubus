@@ -16,6 +16,7 @@ import 'package:art_kubus/services/share/share_types.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/creator/creator_kit.dart';
 import 'package:art_kubus/widgets/public_entity_not_found_body.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -23,6 +24,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 import '../../support/account_session_fixture.dart';
+import '../../support/island_harness.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -32,15 +34,17 @@ void main() {
     final harness = _CollectionHarness();
     addTearDown(harness.dispose);
 
-    await tester.pumpWidget(harness.app(const CollectionDetailScreen(
-      collectionId: 'collection-1',
-    )));
+    await pumpWithIsland(
+      tester,
+      harness.app(const CollectionDetailScreen(collectionId: 'collection-1')),
+    );
     await tester.pumpAndSettle();
 
     expect(find.byType(CreatorSubjectActionsButton), findsNothing);
     expect(find.byIcon(Icons.more_horiz), findsNothing);
     expect(find.text('Save'), findsOneWidget);
     expect(find.text('Share'), findsOneWidget);
+    expect(find.byType(KubusPhoneIsland), findsOneWidget);
   });
 
   testWidgets('public embedded collection hides the empty menu trigger',

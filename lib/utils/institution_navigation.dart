@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/public_entry_navigation.dart';
 import '../screens/desktop/desktop_shell.dart';
 import '../screens/web3/institution/institution_detail_screen.dart';
 import 'user_profile_navigation.dart';
@@ -15,6 +16,7 @@ class InstitutionNavigation {
     String? title,
     Future<void> Function(String profileTargetId)? openProfileTarget,
     bool recordOnly = false,
+    String? routeName,
   }) async {
     // [recordOnly]: the id is known to name an institution record (a public
     // /institutions/{id} link), so it never resolves to an account profile.
@@ -33,6 +35,7 @@ class InstitutionNavigation {
       await UserProfileNavigation.open(
         context,
         userId: resolvedProfileTargetId,
+        routeName: routeName,
       );
       return;
     }
@@ -57,9 +60,14 @@ class InstitutionNavigation {
       return;
     }
 
-    await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => screen),
+    final route = MaterialPageRoute<void>(
+      settings: routeName == null ? null : RouteSettings(name: routeName),
+      builder: (_) => screen,
     );
+    if (routeName != null) {
+      PublicEntryNavigation.instance.trackEntryRoute(route);
+    }
+    await Navigator.of(context).push(route);
   }
 
   static String? resolveProfileTargetId({

@@ -16408,7 +16408,7 @@ abstract class AppLocalizations {
   /// No description provided for @exhibitionListTitle.
   ///
   /// In en, this message translates to:
-  /// **'Shows'**
+  /// **'Exhibitions'**
   String get exhibitionListTitle;
 
   /// No description provided for @exhibitionListMoreActions.
@@ -26776,8 +26776,80 @@ abstract class AppLocalizations {
   /// No description provided for @eventDetailPoapAggregationHint.
   ///
   /// In en, this message translates to:
-  /// **'Claims are handled on the linked exhibition cards below.'**
+  /// **'Open the exhibition to claim its badge.'**
   String get eventDetailPoapAggregationHint;
+
+  /// No description provided for @programmeFromDay.
+  ///
+  /// In en, this message translates to:
+  /// **'From · {day}'**
+  String programmeFromDay(String day);
+
+  /// No description provided for @programmeUntilDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Until · {day}'**
+  String programmeUntilDay(String day);
+
+  /// No description provided for @programmeUntilTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Until {time}'**
+  String programmeUntilTime(String time);
+
+  /// No description provided for @programmeBadgeLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The badge could not be loaded.'**
+  String get programmeBadgeLoadFailed;
+
+  /// No description provided for @programmeLinkedExhibitionsLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Linked exhibitions could not be loaded.'**
+  String get programmeLinkedExhibitionsLoadFailed;
+
+  /// No description provided for @programmeProgramLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The program could not be loaded.'**
+  String get programmeProgramLoadFailed;
+
+  /// No description provided for @programmeWorksLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Works could not be loaded.'**
+  String get programmeWorksLoadFailed;
+
+  /// No description provided for @programmeEndsDay.
+  ///
+  /// In en, this message translates to:
+  /// **'ends {day}'**
+  String programmeEndsDay(String day);
+
+  /// No description provided for @programmeEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'Ended'**
+  String get programmeEnded;
+
+  /// No description provided for @programmeMapCoordinates.
+  ///
+  /// In en, this message translates to:
+  /// **'Open coordinates on map'**
+  String get programmeMapCoordinates;
+
+  /// No description provided for @programmeConfirmNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirming records your visit.'**
+  String get programmeConfirmNote;
+
+  /// No description provided for @programmeCancelledSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled · {title}'**
+  String programmeCancelledSummary(String title);
 
   /// No description provided for @exhibitionDetailHostedBy.
   ///
@@ -26878,7 +26950,7 @@ abstract class AppLocalizations {
   /// No description provided for @exhibitionDetailPoapAttendanceHint.
   ///
   /// In en, this message translates to:
-  /// **'Attendance verification appears below for live events.'**
+  /// **'Confirm your visit at the venue.'**
   String get exhibitionDetailPoapAttendanceHint;
 
   /// No description provided for @exhibitionDetailPoapEligibilityClaimed.
@@ -26944,7 +27016,7 @@ abstract class AppLocalizations {
   /// No description provided for @exhibitionDetailPoapEligibilityAttendanceHint.
   ///
   /// In en, this message translates to:
-  /// **'Visit the exhibition marker to verify attendance before saving.'**
+  /// **'Confirm your visit at the venue before claiming the badge.'**
   String get exhibitionDetailPoapEligibilityAttendanceHint;
 
   /// No description provided for @exhibitionDetailPoapProofTypeMarkerAttendance.

@@ -538,8 +538,8 @@ void main() {
 
   for (final embedded in [false, true]) {
     testWidgets(
-        'institution Shows scroll the dashboard header '
-        'and switch Shows tabs (embedded: $embedded)', (tester) async {
+        'institution Exhibitions scroll the dashboard header '
+        'and switch Exhibitions tabs (embedded: $embedded)', (tester) async {
       await _pumpInstitutionHub(
         tester,
         user: _buildUser(isInstitution: true, persona: 'institution'),
@@ -579,7 +579,7 @@ void main() {
     }, skip: !AppConfig.isFeatureEnabled('exhibitions'));
   }
 
-  testWidgets('Artist Studio opens Shows and returns to the gallery',
+  testWidgets('Artist Studio opens Exhibitions and returns to the gallery',
       (tester) async {
     await _pumpArtistStudio(
       tester,
@@ -602,7 +602,7 @@ void main() {
   }, skip: !AppConfig.isFeatureEnabled('exhibitions'));
 
   testWidgets(
-      'standalone Shows switches between hosted and collaborating lists',
+      'standalone Exhibitions switches between hosted and collaborating lists',
       (tester) async {
     _configureBackendApi();
     await tester.pumpWidget(

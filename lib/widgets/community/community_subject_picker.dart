@@ -83,6 +83,7 @@ class _CommunitySubjectPickerContentState
 
   late String _selectedType;
   String _query = '';
+  bool _askedForExhibitions = false;
 
   @override
   void initState() {
@@ -348,15 +349,22 @@ class _CommunitySubjectPickerContentState
     CommunitySubjectProvider subjectProvider,
   ) {
     final provider = context.watch<ExhibitionsProvider>();
-    final shouldLoad = provider.exhibitions.isEmpty && !provider.isLoading;
-    if (shouldLoad) {
-      Future.microtask(() => provider.loadExhibitions(refresh: true));
+    // A record that was opened is not the list, and the owner's draft among
+    // them is not a subject of a public post.
+    // An empty list is asked for once more each time the picker opens.
+    if (!_askedForExhibitions && !provider.isListLoading) {
+      _askedForExhibitions = true;
+      Future.microtask(provider.ensurePublicList);
     }
-    if (provider.isLoading && provider.exhibitions.isEmpty) {
+    final listed = [
+      for (final exhibition in provider.exhibitions)
+        if (exhibition.status?.trim().toLowerCase() != 'draft') exhibition,
+    ];
+    if (provider.isListLoading && listed.isEmpty) {
       return const Center(child: InlineLoading(expand: false));
     }
     final filtered = _filterByQuery(
-      provider.exhibitions,
+      listed,
       (exhibition) => exhibition.title,
     );
     if (filtered.isEmpty) {

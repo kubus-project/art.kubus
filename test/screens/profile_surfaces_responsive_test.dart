@@ -213,7 +213,7 @@ void main() {
       surface: ProfileSurface.desktopPublic,
       user: ProfileFixtures.user(),
       size: const Size(1024, 900),
-      canonicalPublicEntry: true,
+      publicEntityView: true,
     );
 
     final context = tester.element(find.byType(ProfileIdentityBlock).first);
@@ -244,7 +244,7 @@ void main() {
           tester,
           surface: surface,
           user: profile,
-          canonicalPublicEntry: true,
+          publicEntityView: true,
           artistArtworks: const <Map<String, dynamic>>[
             <String, dynamic>{
               'id': 'damjan-work-1',

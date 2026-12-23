@@ -7,6 +7,7 @@ import '../../utils/keyboard_inset_resolver.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_cube.dart';
 import '../common/kubus_icon.dart';
+import '../common/kubus_offset_block.dart';
 import '../common/kubus_square_title.dart';
 import 'kubus_family_header.dart';
 import 'kubus_island.dart';
@@ -41,6 +42,7 @@ class KubusPage extends StatefulWidget {
     this.controller,
     this.onRefresh,
     this.cover,
+    this.coverBeside = false,
     this.embedded = false,
     this.appBar,
   });
@@ -49,7 +51,12 @@ class KubusPage extends StatefulWidget {
   /// labels that media and the slivers carry the object's full display name.
   final Widget? cover;
 
-  /// An enclosing panel supplies its own navigation and back affordance.
+  /// The cover is a drawing, not a photograph: on a tablet it stands beside the
+  /// head in the left third, as on the desktop.
+  final bool coverBeside;
+
+  /// An enclosing panel supplies its own navigation and, unless it hands over
+  /// [onBack], its own Back.
   final bool embedded;
   final PreferredSizeWidget? appBar;
 
@@ -95,7 +102,8 @@ class KubusPage extends StatefulWidget {
     // A panel beside the page, or a small desktop window, can leave less than
     // twelve columns. The page then starts after the island.
     final wide = KubusGrid.forWidth(constraints.maxWidth).isDesktop;
-    final left = wide && cover == null ? 0.0 : uprightInset;
+    // A picture runs behind the rail; only its words keep clear of it.
+    final left = wide || cover != null ? 0.0 : uprightInset;
     final grid = KubusGrid.forWidth(constraints.maxWidth - left);
     final phoneIsland = !embedded &&
         media.size.width < KubusIslandMetrics.uprightFrom &&
@@ -106,10 +114,10 @@ class KubusPage extends StatefulWidget {
         (onBack ?? () => unawaited(Navigator.of(context).maybePop()))();
     // The shell draws Back for a page inside it.
     final ownBack = !isTab &&
-        !embedded &&
         appBar == null &&
         uprightInset == 0 &&
-        (cover == null || onBack != null || Navigator.canPop(context));
+        (onBack != null ||
+            !embedded && (cover == null || Navigator.canPop(context)));
     final backBeside = ownBack && grid.isDesktop && cover == null;
 
     Widget page = _scroll(
@@ -126,17 +134,23 @@ class KubusPage extends StatefulWidget {
           : phoneIsland
               ? KubusIslandMetrics.contentClearance(context)
               : media.padding.bottom + KubusSpace.s55,
-      back: ownBack && !backBeside
-          ? IconButton(
-              key: const Key('page_back'),
-              tooltip: AppLocalizations.of(context)!.commonBack,
-              onPressed: back,
-              icon: KubusIcon(
-                KubusGlyph.back,
-                color: KubusFamilyColors.of(context).ink,
-              ),
-            )
-          : null,
+      back: !ownBack || backBeside
+          ? null
+          : cover != null
+              ? KubusBackSquare(
+                  onPressed: back,
+                  block: !(coverBeside && grid.isPhone),
+                  size: Size(grid.isDesktop ? 56 : 48, 48),
+                )
+              : IconButton(
+                  key: const Key('page_back'),
+                  tooltip: AppLocalizations.of(context)!.commonBack,
+                  onPressed: back,
+                  icon: KubusIcon(
+                    KubusGlyph.back,
+                    color: KubusFamilyColors.of(context).ink,
+                  ),
+                ),
     );
     if (onRefresh case final refresh?) {
       page = RefreshIndicator(onRefresh: refresh, child: page);
@@ -153,7 +167,9 @@ class KubusPage extends StatefulWidget {
         ],
       );
     }
-    if (phoneIsland && !isTab) {
+    // A picture starts at the top edge, so there is no room above it for the
+    // family's handle.
+    if (phoneIsland && !isTab && cover == null) {
       page = KubusFamilyPull(map: place == KubusPlace.map, child: page);
     }
 
@@ -183,30 +199,39 @@ class KubusPage extends StatefulWidget {
     required Widget? back,
   }) {
     if (cover case final media?) {
-      final wide = grid.width >= KubusIslandMetrics.uprightFrom;
+      final beside = grid.isDesktop || coverBeside && !grid.isPhone;
       final hero = SliverToBoxAdapter(
         key: sideKey,
         child: Stack(children: [
           Semantics(label: title, image: true, child: media),
           if (back != null)
             PositionedDirectional(
-              start: grid.gap,
-              top: grid.gap,
-              child: ColoredBox(
-                  color: KubusFamilyColors.of(context).ground, child: back),
+              start: grid.gutter,
+              top: grid.gutter,
+              child: back,
             ),
           if (actions != null)
             PositionedDirectional(
-              end: grid.gap,
-              top: grid.gap,
-              child: ColoredBox(
-                  color: KubusFamilyColors.of(context).ground, child: actions!),
+              end: grid.gutter,
+              top: grid.gutter,
+              // Over a drawing on the phone the control has no block.
+              child: coverBeside && grid.isPhone
+                  ? actions!
+                  : KubusOffsetBlock(child: actions!),
             ),
         ]),
       );
       final details = SliverPadding(
-        padding: EdgeInsetsDirectional.fromSTEB(wide ? grid.gap : grid.gutter,
-            wide ? KubusSpace.s34 : KubusSpace.s21, grid.gutter, 0),
+        padding: EdgeInsetsDirectional.fromSTEB(
+          beside
+              ? grid.gap
+              : grid.isPhone
+                  ? grid.gutter
+                  : grid.readingX,
+          KubusSpace.s34,
+          grid.gutter,
+          0,
+        ),
         sliver: SliverMainAxisGroup(key: contentKey, slivers: slivers),
       );
       return SafeArea(
@@ -214,10 +239,11 @@ class KubusPage extends StatefulWidget {
         child: CustomScrollView(
           controller: controller,
           slivers: [
-            if (wide)
+            if (beside)
               SliverCrossAxisGroup(slivers: [
-                SliverCrossAxisExpanded(flex: 1, sliver: hero),
-                SliverCrossAxisExpanded(flex: 2, sliver: details),
+                SliverConstrainedCrossAxis(
+                    maxExtent: grid.readingX - grid.gap, sliver: hero),
+                SliverCrossAxisExpanded(flex: 1, sliver: details),
               ])
             else ...[hero, details],
             SliverToBoxAdapter(child: SizedBox(height: bottom)),
