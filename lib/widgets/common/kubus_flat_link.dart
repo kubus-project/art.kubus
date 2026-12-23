@@ -25,8 +25,7 @@ class KubusFlatLink extends StatelessWidget {
   final EdgeInsetsGeometry padding;
 
   /// The label's colour on a filled block (the error banner), where the active
-  /// colour cannot be read. The label is underlined there, since its colour no
-  /// longer tells it from the text beside it.
+  /// colour cannot be read.
   final Color? color;
 
   @override
@@ -41,17 +40,13 @@ class KubusFlatLink extends StatelessWidget {
       textStyle: KubusTypography.content(
         fontSize: 15,
         fontWeight: FontWeight.w600,
+      ).copyWith(
+        decoration:
+            onPressed == null ? TextDecoration.none : TextDecoration.underline,
+        decorationColor: color,
       ),
     );
-    final text = Text(
-      label,
-      style: color == null
-          ? null
-          : TextStyle(
-              decoration: TextDecoration.underline,
-              decorationColor: color,
-            ),
-    );
+    final text = Text(label);
     return icon == null
         ? TextButton(onPressed: onPressed, style: style, child: text)
         : TextButton.icon(

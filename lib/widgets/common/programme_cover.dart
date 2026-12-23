@@ -356,20 +356,24 @@ class ProgrammeCoverOpening extends StatelessWidget {
         left: left,
         top: ProgrammeCoverGeometry.drawingTop(grid, railInset: rail),
       ),
-      child: _framed(
-        Align(
-          alignment: bleed || grid.isPhone
-              ? Alignment.topCenter
-              : AlignmentDirectional.topStart,
-          heightFactor: 1,
-          child: SizedBox(
-            key: pictureKey,
-            width: width,
-            child: AspectRatio(aspectRatio: drawingAspectRatio, child: drawing),
+      // A drawing beside the head has only its own column, not the page.
+      child: LayoutBuilder(
+        builder: (context, room) => _framed(
+          Align(
+            alignment: bleed || grid.isPhone
+                ? Alignment.topCenter
+                : AlignmentDirectional.topStart,
+            heightFactor: 1,
+            child: SizedBox(
+              key: pictureKey,
+              width: width,
+              child:
+                  AspectRatio(aspectRatio: drawingAspectRatio, child: drawing),
+            ),
           ),
+          words: grid.isPhone ? _wordsEdge(context) : EdgeInsets.zero,
+          beside: math.max(0, room.maxWidth - width) / (grid.isPhone ? 2 : 1),
         ),
-        words: grid.isPhone ? _wordsEdge(context) : EdgeInsets.zero,
-        beside: (grid.width - left - width) / (grid.isPhone ? 2 : 1),
       ),
     );
   }
