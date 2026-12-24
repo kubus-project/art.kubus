@@ -22218,7 +22218,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get artworkCreatorAfterSpatial => 'Prostorski arhiv';
 
   @override
-  String get artworkCreatorAfterSpatialHelp => 'Plasti, posnete na kraju';
+  String get artworkCreatorAfterSpatialHelp => 'Plasti, narejene na kraju';
 
   @override
   String get artworkCreatorAfterEdition => 'Digitalna izdaja';
