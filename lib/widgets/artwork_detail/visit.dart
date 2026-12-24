@@ -39,7 +39,7 @@ extension _Visit on _ArtworkDetailState {
       const SizedBox(height: 34),
       Text(l10n.exhibitionDetailPoapTitle, style: type.rowTitle),
       Text(l10n.workRecordHint, style: type.small),
-      if (rewardAmount != null)
+      if (AppConfig.web3Enabled && rewardAmount != null)
         Text(
             l10n.exhibitionDetailAttendanceRewardPending(
                 rewardAmount.toString()),
@@ -53,7 +53,9 @@ extension _Visit on _ArtworkDetailState {
         Text(l10n.workRecordTo(date(validTo)), style: type.small),
       if (eventId != null && eventId.isNotEmpty)
         Text('${l10n.workRecordEvent} $eventId', style: type.small),
-      if (uri != null &&
+      // The claim link leaves the app for a wallet page: web only.
+      if (AppConfig.web3Enabled &&
+          uri != null &&
           uri.host.isNotEmpty &&
           ['https', 'http'].contains(uri.scheme))
         _action(
@@ -195,7 +197,7 @@ extension _Visit on _ArtworkDetailState {
       final parts = <String>[
         wasIdempotent ? l10n.workVisitAlready : l10n.workVisitConfirmed,
       ];
-      if (awarded != null && awarded > 0) {
+      if (AppConfig.web3Enabled && awarded != null && awarded > 0) {
         parts.add(
           l10n.exhibitionDetailAttendanceRewardPending(
             awarded.toStringAsFixed(awarded % 1 == 0 ? 0 : 1),
@@ -209,7 +211,7 @@ extension _Visit on _ArtworkDetailState {
       }
 
       SnackBarAction? action;
-      if (claimUrl != null && claimUrl.isNotEmpty) {
+      if (AppConfig.web3Enabled && claimUrl != null && claimUrl.isNotEmpty) {
         final uri = Uri.tryParse(claimUrl);
         if (uri != null &&
             uri.host.isNotEmpty &&

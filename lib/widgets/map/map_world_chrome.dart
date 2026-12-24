@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
+import '../../config/config.dart';
 import '../../features/map/capabilities/kubus_map_capabilities.dart';
 import '../../features/map/controller/kubus_map_controller.dart';
 import '../../features/map/shared/map_spatial_framing.dart';
@@ -138,7 +139,8 @@ class MapWorldTools extends StatelessWidget {
         MapSquare(l.mapEmptyZoomOutAction, KubusGlyph.minus, () => zoom(-1)),
         MapSquare(l.mapResetBearingTooltip, KubusGlyph.compass,
             controller.resetBearing),
-        MapSquare(l.mapAddMapMarkerTooltip, KubusGlyph.map, create),
+        if (AppConfig.markerWritesEnabled)
+          MapSquare(l.mapAddMapMarkerTooltip, KubusGlyph.map, create),
         MapSquare(l.mapShowFiltersTooltip, KubusGlyph.layers, filters),
         MapSquare(l.mapToolsTitle, KubusGlyph.more, more)
       ];

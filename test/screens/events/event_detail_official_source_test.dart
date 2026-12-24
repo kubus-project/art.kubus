@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' show SemanticsAction;
 
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/models/user_profile.dart';
@@ -1482,7 +1483,9 @@ void main() {
     expect(find.text('Official source · museum.example'), findsOneWidget);
     expect(find.text('Verified venue · Test Museum'), findsOneWidget);
     expect(find.text(_credit), findsOneWidget);
-    expect(find.byTooltip(l10n.eventDetailPromoteTooltip), findsOneWidget);
+    // Promotion opens a paid checkout: a store build has no payment link.
+    expect(find.byTooltip(l10n.eventDetailPromoteTooltip),
+        AppConfig.web3Enabled ? findsOneWidget : findsNothing);
     expect(find.byTooltip(l10n.eventDetailInvitesTooltip), findsOneWidget);
     // The action is written out beside the place, so it needs no tooltip.
     expect(

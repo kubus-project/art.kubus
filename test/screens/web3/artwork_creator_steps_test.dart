@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/artwork_drafts_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
@@ -361,5 +362,27 @@ void main() {
     await toPublish(tester, drafts, id);
     expect(find.text('Create digital edition'), expected);
     expect(find.text('Enable AR'), findsOneWidget);
+  });
+
+  testWidgets('a rewarded badge is not offered in the store build',
+      (tester) async {
+    final (drafts, id) = await open(tester);
+    drafts.updateOptionalFeatures(
+        draftId: id, poapMode: ArtworkPoapMode.kubusPoap, poapRewardAmount: 24);
+    await toPublish(tester, drafts, id);
+    final choice = tester.widget<CreatorChoice<ArtworkPoapMode>>(
+        find.byType(CreatorChoice<ArtworkPoapMode>));
+    final modes = choice.options.map((option) => option.$1).toList();
+    expect(modes, contains(ArtworkPoapMode.existingPoap));
+    expect(modes.contains(ArtworkPoapMode.kubusPoap), AppConfig.web3Enabled);
+    expect(
+        choice.selected,
+        AppConfig.web3Enabled
+            ? ArtworkPoapMode.kubusPoap
+            : ArtworkPoapMode.none);
+    expect(
+        find.text(lookupAppLocalizations(const Locale('en'))
+            .artworkCreatorAttendanceRecognitionAmountLabel),
+        AppConfig.web3Enabled ? findsOneWidget : findsNothing);
   });
 }

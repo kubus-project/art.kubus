@@ -294,7 +294,9 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
   }
 
   bool _canPromoteExhibition(Exhibition exhibition) {
-    return exhibition.canPublish &&
+    // Paid promotion is bought outside the store's billing: web only.
+    return AppConfig.web3Enabled &&
+        exhibition.canPublish &&
         exhibition.isPublished &&
         exhibition.id.trim().isNotEmpty;
   }
@@ -534,7 +536,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
   }
 
   Future<void> _claimExhibitionPoap() async {
-    if (_isClaimingPoap) return;
+    if (!AppConfig.web3Enabled || _isClaimingPoap) return;
 
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
@@ -1024,7 +1026,9 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
         force: true,
       );
       if (!mounted || left()) return;
-      if (refreshedPoap?.claimed != true && refreshedPoap?.canClaim == true) {
+      if (AppConfig.web3Enabled &&
+          refreshedPoap?.claimed != true &&
+          refreshedPoap?.canClaim == true) {
         unawaited(_claimExhibitionPoap());
       }
     } on BackendApiRequestException catch (e) {

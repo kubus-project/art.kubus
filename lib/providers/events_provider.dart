@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
+import '../config/config.dart';
 import '../models/event.dart';
 import '../models/exhibition.dart';
 import '../services/account_identity.dart';
@@ -584,6 +585,7 @@ class EventsProvider extends ChangeNotifier {
     String? claimProofToken,
     String? proofSource,
   }) async {
+    if (!AppConfig.web3Enabled) return null;
     final epoch = _accountEpoch;
     _setFlag(_Flag.poapClaiming, true);
     try {

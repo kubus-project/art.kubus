@@ -1,3 +1,4 @@
+import '../config/config.dart';
 import '../l10n/app_localizations.dart';
 
 enum PoapEligibilityContext {
@@ -60,6 +61,13 @@ class PoapEligibilityDecision {
 class PoapEligibility {
   const PoapEligibility._();
 
+  static bool canClaimReward({
+    required bool claimed,
+    required bool eligible,
+  }) {
+    return AppConfig.web3Enabled && !claimed && eligible;
+  }
+
   static PoapEligibilityDecision decide({
     required PoapEligibilityContext context,
     required bool claimed,
@@ -95,7 +103,8 @@ class PoapEligibility {
         hint: isLinked
             ? PoapEligibilityCopy.aggregationHint
             : PoapEligibilityCopy.claimReadyHint,
-        canClaim: !isLinked,
+        canClaim:
+            !isLinked && canClaimReward(claimed: claimed, eligible: canClaim),
       );
     }
 

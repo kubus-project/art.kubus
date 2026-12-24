@@ -267,6 +267,38 @@ test('XML Android manifest callback scheme and host are detected together', () =
   assert.ok(result.report.hits.some((hit) => hit.pattern === 'artkubus://walletconnect'));
 });
 
+const blockedManifestNames = [
+  'io.metamask',
+  'app.phantom',
+  'com.solflare.mobile',
+  'android.permission.READ_MEDIA_IMAGES',
+  'android.permission.READ_MEDIA_VIDEO',
+  'android.permission.READ_MEDIA_AUDIO',
+  'android.permission.RECORD_AUDIO',
+  'android.permission.WRITE_EXTERNAL_STORAGE',
+];
+
+test('a store manifest naming a wallet app or forbidden plugin permission fails', () => {
+  for (const name of blockedManifestNames) {
+    for (const [form, manifest] of [
+      ['xml', `<manifest><queries><package android:name="${name}"/></queries></manifest>`],
+      ['binary', binaryManifest({ forbiddenPackage: name })],
+    ]) {
+      const result = scan(apk([['AndroidManifest.xml', manifest]]));
+      assert.equal(result.status, 1, `${form} manifest with ${name}: ${result.stderr}`);
+      assert.ok(result.report.hits.some((hit) => hit.pattern === name), `${form} ${name}`);
+    }
+    const bundle = scan(aab([['base/manifest/AndroidManifest.xml',
+      Buffer.from([0x0a, ...Buffer.from(`safe ${name} manifest`)])]]), 'aab');
+    assert.ok(bundle.report.hits.some((hit) => hit.pattern === name), `aab ${name}`);
+  }
+});
+
+test('the same names outside a manifest are not manifest hits', () => {
+  const result = scan(apk([['assets/flutter_assets/assets/notes.json', blockedManifestNames.filter((name) => !/metamask|solflare/.test(name)).join(' ')]]));
+  assert.equal(result.status, 0, JSON.stringify(result.report.hits));
+});
+
 test('Android native library names are scanned', () => {
   const result = scan(apk([['lib/arm64-v8a/libwalletconnect_crypto.so', Buffer.from([0x7f, 0x45, 0x4c, 0x46])]]));
   assert.ok(result.report.hits.some((hit) => hit.kind === 'android_native_library_name' && hit.pattern === 'walletconnect_'));

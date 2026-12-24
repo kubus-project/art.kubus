@@ -241,17 +241,18 @@ class _DesktopArtistStudioScreenState extends State<DesktopArtistStudioScreen>
             isFullWidth: true,
             variant: KubusButtonVariant.secondary,
           ),
-        KubusActionSidebarTile(
-          title: l10n.manageMarkersTitle,
-          subtitle: l10n.manageMarkersQuickActionSubtitle,
-          icon: Icons.place_outlined,
-          semantic: KubusActionSemantic.manage,
-          onTap: () {
-            unawaited(
-              CreatorShellNavigation.openManageMarkersWorkspace(context),
-            );
-          },
-        ),
+        if (AppConfig.markerWritesEnabled)
+          KubusActionSidebarTile(
+            title: l10n.manageMarkersTitle,
+            subtitle: l10n.manageMarkersQuickActionSubtitle,
+            icon: Icons.place_outlined,
+            semantic: KubusActionSemantic.manage,
+            onTap: () {
+              unawaited(
+                CreatorShellNavigation.openManageMarkersWorkspace(context),
+              );
+            },
+          ),
       ],
       if (isApprovedArtist && section == DesktopArtistStudioSection.gallery)
         KubusActionSidebarTile(

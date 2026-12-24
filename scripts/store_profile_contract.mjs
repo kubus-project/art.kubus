@@ -78,6 +78,18 @@ export const FORBIDDEN_STORE_ARTIFACT_PATTERNS = Object.freeze([
     kind: 'plist_query_scheme',
     value: scheme,
   })),
+  // Read in Android manifests only: wallet apps under <queries> and permissions
+  // the store build's picker, upload, and attendance flows do not need.
+  ...[
+    'io.metamask',
+    'app.phantom',
+    'com.solflare.mobile',
+    'android.permission.READ_MEDIA_IMAGES',
+    'android.permission.READ_MEDIA_VIDEO',
+    'android.permission.READ_MEDIA_AUDIO',
+    'android.permission.RECORD_AUDIO',
+    'android.permission.WRITE_EXTERNAL_STORAGE',
+  ].map((pattern) => ({ pattern, kind: 'android_manifest_literal' })),
   {
     pattern: 'artkubus://walletconnect',
     kind: 'android_manifest_scheme_host',
