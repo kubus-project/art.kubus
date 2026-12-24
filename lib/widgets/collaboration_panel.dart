@@ -10,6 +10,7 @@ import '../models/collab_member.dart';
 import '../models/user.dart';
 import '../providers/collab_provider.dart';
 import '../providers/profile_provider.dart';
+import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
 import '../services/user_service.dart';
 import '../utils/creator_display_format.dart';
@@ -17,6 +18,7 @@ import '../utils/design_tokens.dart';
 import '../utils/kubus_family_tokens.dart';
 import '../utils/wallet_utils.dart';
 import '../utils/user_profile_navigation.dart';
+import 'common/kubus_account_watch.dart';
 import 'common/kubus_icon.dart';
 import 'creator/flat/creator_fields.dart';
 import 'creator/flat/creator_list_row.dart';
@@ -60,7 +62,14 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
   String _lastResolvedWalletsSignature = '';
   List<String> _pendingResolveWallets = const <String>[];
   bool _pendingResolveForceRefresh = false;
+  int _pendingResolveReadGeneration = 0;
   int _requestSeq = 0;
+  int _memberReadSeq = 0;
+  String _memberReadAccountKey = '';
+  bool _membersLoading = true;
+  bool _membersReadSettled = false;
+  bool _membersReadSucceeded = false;
+  bool _membersLoadFailed = false;
 
   bool _loadingSuggestions = false;
   List<_ProfileSuggestion> _suggestions = <_ProfileSuggestion>[];
@@ -73,36 +82,146 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
   @override
   void initState() {
     super.initState();
+    _memberReadAccountKey = AccountIdentity.accountKey;
+    AccountIdentity.addListener(_handleAccountIdentityChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _loadMembers();
+      unawaited(_loadMembers());
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant CollaborationPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.entityType != widget.entityType ||
+        oldWidget.entityId != widget.entityId ||
+        _memberReadAccountKey != AccountIdentity.accountKey) {
+      _resetForReadScope(AccountIdentity.accountKey);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_loadMembers());
+      });
+    }
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
     _memberProfileResolveDebounce?.cancel();
+    AccountIdentity.removeListener(_handleAccountIdentityChanged);
+    _memberReadSeq++;
     _inviteController.dispose();
     super.dispose();
   }
 
   Future<void> _loadMembers() async {
+    if (!mounted) return;
+    final entityType = widget.entityType;
+    final entityId = widget.entityId;
+    final accountKey = AccountIdentity.accountKey;
+    if (accountKey.isEmpty) return;
+    _memberReadAccountKey = accountKey;
+    final readSeq = ++_memberReadSeq;
+    setState(() {
+      _membersLoading = true;
+      if (_membersReadSucceeded) _membersLoadFailed = false;
+    });
     final collab = context.read<CollabProvider>();
     try {
-      await collab.loadCollaborators(widget.entityType, widget.entityId);
-      if (!mounted) return;
-      final members =
-          collab.collaboratorsFor(widget.entityType, widget.entityId);
-      _queueMemberProfileResolution(members, forceRefresh: true);
+      final members = await collab.loadCollaborators(
+        entityType,
+        entityId,
+        showLoadingIndicator: false,
+      );
+      if (!_isCurrentMemberRead(readSeq, entityType, entityId, accountKey)) {
+        return;
+      }
+      setState(() {
+        _membersReadSettled = true;
+        _membersReadSucceeded = true;
+        _membersLoadFailed = false;
+      });
+      _queueMemberProfileResolution(
+        members,
+        forceRefresh: true,
+        readGeneration: readSeq,
+      );
     } catch (_) {
-      // provider handles error state
+      if (!_isCurrentMemberRead(readSeq, entityType, entityId, accountKey)) {
+        return;
+      }
+      setState(() {
+        _membersReadSettled = true;
+        _membersLoadFailed = true;
+      });
+    } finally {
+      if (_isCurrentMemberRead(readSeq, entityType, entityId, accountKey)) {
+        setState(() => _membersLoading = false);
+      }
     }
+  }
+
+  bool _isCurrentMemberRead(
+    int readSeq,
+    String entityType,
+    String entityId,
+    String accountKey,
+  ) =>
+      mounted &&
+      readSeq == _memberReadSeq &&
+      entityType == widget.entityType &&
+      entityId == widget.entityId &&
+      accountKey == _memberReadAccountKey &&
+      accountKey == AccountIdentity.accountKey;
+
+  void _resetForReadScope(String accountKey) {
+    _memberReadSeq++;
+    _memberReadAccountKey = accountKey;
+    _membersLoading = true;
+    _membersReadSettled = false;
+    _membersReadSucceeded = false;
+    _membersLoadFailed = false;
+    _requestSeq++;
+    _debounce?.cancel();
+    _memberProfileResolveDebounce?.cancel();
+    _lastResolvedWalletsSignature = '';
+    _pendingResolveWallets = const <String>[];
+    _pendingResolveForceRefresh = false;
+    _pendingResolveReadGeneration = 0;
+    _suggestions = <_ProfileSuggestion>[];
+    _loadingSuggestions = false;
+    _inviteController.clear();
+    _inviteRole = 'viewer';
+    _resolvedUsersByWallet.clear();
+  }
+
+  void _handleAccountChanged(BuildContext _, bool __) {
+    final accountKey = AccountIdentity.accountKey;
+    if (accountKey == _memberReadAccountKey) return;
+    _resetForReadScope(accountKey);
+    if (!mounted) return;
+    setState(() {});
+    unawaited(_loadMembers());
+  }
+
+  void _handleAccountIdentityChanged() {
+    final accountKey = AccountIdentity.accountKey;
+    if (accountKey == _memberReadAccountKey) return;
+    scheduleMicrotask(() {
+      if (!mounted ||
+          accountKey != AccountIdentity.accountKey ||
+          accountKey == _memberReadAccountKey) {
+        return;
+      }
+      _resetForReadScope(accountKey);
+      setState(() {});
+      unawaited(_loadMembers());
+    });
   }
 
   void _queueMemberProfileResolution(
     List<CollabMember> members, {
     required bool forceRefresh,
+    required int readGeneration,
   }) {
     if (members.isEmpty) return;
 
@@ -122,6 +241,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
     _lastResolvedWalletsSignature = signature;
     _pendingResolveWallets = wallets;
     _pendingResolveForceRefresh = forceRefresh;
+    _pendingResolveReadGeneration = readGeneration;
 
     if (_memberProfileResolutionQueued) return;
     _memberProfileResolutionQueued = true;
@@ -130,11 +250,14 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
       if (!mounted) return;
       final pending = _pendingResolveWallets;
       final pendingForceRefresh = _pendingResolveForceRefresh;
+      final pendingGeneration = _pendingResolveReadGeneration;
       _pendingResolveWallets = const <String>[];
       _pendingResolveForceRefresh = false;
+      _pendingResolveReadGeneration = 0;
       _scheduleWalletProfileResolution(
         pending,
         forceRefresh: pendingForceRefresh,
+        readGeneration: pendingGeneration,
       );
     });
   }
@@ -142,6 +265,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
   void _scheduleWalletProfileResolution(
     List<String> wallets, {
     required bool forceRefresh,
+    required int readGeneration,
   }) {
     if (wallets.isEmpty) return;
     if (_memberProfileResolutionInFlight) {
@@ -149,6 +273,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
       // Store the latest requested wallets and retry once the current call settles.
       _pendingResolveWallets = wallets;
       _pendingResolveForceRefresh = _pendingResolveForceRefresh || forceRefresh;
+      _pendingResolveReadGeneration = readGeneration;
       return;
     }
 
@@ -156,13 +281,19 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
     _memberProfileResolveDebounce =
         Timer(const Duration(milliseconds: 120), () {
       if (!mounted) return;
-      unawaited(_resolveMemberProfiles(wallets, forceRefresh: forceRefresh));
+      if (readGeneration != _memberReadSeq) return;
+      unawaited(_resolveMemberProfiles(
+        wallets,
+        forceRefresh: forceRefresh,
+        readGeneration: readGeneration,
+      ));
     });
   }
 
   Future<void> _resolveMemberProfiles(
     List<String> wallets, {
     required bool forceRefresh,
+    required int readGeneration,
   }) async {
     if (wallets.isEmpty) return;
     if (_memberProfileResolutionInFlight) return;
@@ -176,7 +307,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
         forceRefresh: forceRefresh,
         batchFirstThreshold: 2,
       );
-      if (!mounted) return;
+      if (!mounted || readGeneration != _memberReadSeq) return;
       setState(() {
         for (final u in users) {
           final key = WalletUtils.canonical(u.id);
@@ -192,8 +323,13 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
         if (pending.isNotEmpty) {
           scheduleWallets = pending;
           scheduleForceRefresh = _pendingResolveForceRefresh;
+          final scheduleGeneration = _pendingResolveReadGeneration;
           _pendingResolveWallets = const <String>[];
           _pendingResolveForceRefresh = false;
+          _pendingResolveReadGeneration = 0;
+          if (scheduleGeneration != _memberReadSeq) {
+            scheduleWallets = const <String>[];
+          }
         }
       }
     }
@@ -203,6 +339,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
     _scheduleWalletProfileResolution(
       scheduleWallets,
       forceRefresh: scheduleForceRefresh,
+      readGeneration: _memberReadSeq,
     );
   }
 
@@ -225,6 +362,40 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
       'creator': 5,
     };
     return ranks[r];
+  }
+
+  Widget _failedMembersRead(
+    AppLocalizations l10n, {
+    required bool retrying,
+  }) {
+    final style = KubusFamilyType.of(context)
+        .small
+        .copyWith(fontSize: 15, height: 21 / 15, letterSpacing: 0);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(l10n.stateReadFailedTitle, style: style),
+        const SizedBox(height: KubusSpace.s8),
+        if (retrying)
+          const SizedBox(
+            width: KubusSizes.trailingChevron + KubusSpacing.xxs,
+            height: KubusSizes.trailingChevron + KubusSpacing.xxs,
+            child: InlineLoading(tileSize: 4),
+          )
+        else
+          TextButton(
+            onPressed: () => unawaited(_loadMembers()),
+            style: TextButton.styleFrom(
+              alignment: AlignmentDirectional.centerStart,
+              foregroundColor: KubusFamilyColors.of(context).active,
+              minimumSize: const Size(48, 48),
+              padding: EdgeInsets.zero,
+              textStyle: style.copyWith(decoration: TextDecoration.underline),
+            ),
+            child: Text(l10n.commonRetry),
+          ),
+      ],
+    );
   }
 
   String? _resolveMyRole(
@@ -557,22 +728,37 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
 
   @override
   Widget build(BuildContext context) {
+    Widget watchAccount(Widget child) => KubusAccountWatch(
+          onChanged: _handleAccountChanged,
+          child: child,
+        );
+
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
     final profile = context.watch<ProfileProvider>();
     if (profile.isSignedIn != true) {
       // Hide collaboration UI when the user is not authenticated.
-      return const SizedBox.shrink();
+      return watchAccount(const SizedBox.shrink());
     }
 
     final collab = context.watch<CollabProvider>();
+    if (!_membersReadSettled) {
+      return watchAccount(const InlineLoading(height: 2));
+    }
+    if (!_membersReadSucceeded) {
+      return watchAccount(_failedMembersRead(l10n, retrying: _membersLoading));
+    }
     final members = collab.collaboratorsFor(widget.entityType, widget.entityId);
     final viewerWallet = (profile.currentUser?.walletAddress ?? '').trim();
     final myRole = _resolveMyRole(widget.myRole, members, viewerWallet);
     final canManageMembers = _canManageMembers(myRole);
 
     // Keep member identities fresh (e.g. username/displayName changes).
-    _queueMemberProfileResolution(members, forceRefresh: false);
+    _queueMemberProfileResolution(
+      members,
+      forceRefresh: false,
+      readGeneration: _memberReadSeq,
+    );
 
     final type = KubusFamilyType.of(context);
     final emptyText = Text(l10n.collabPanelNoCollaborators, style: type.small);
@@ -585,19 +771,21 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
           children: [
             Expanded(
               child: widget.embedded
-                  ? (members.isEmpty ? emptyText : const SizedBox.shrink())
+                  ? (members.isEmpty && !_membersLoadFailed
+                      ? emptyText
+                      : const SizedBox.shrink())
                   : Text(
                       l10n.collectionSettingsCollaboration,
                       style: type.subheading,
                     ),
             ),
-            if (collab.isLoading)
+            if (_membersLoading || collab.isLoading)
               SizedBox(
                 width: KubusSizes.trailingChevron + KubusSpacing.xxs,
                 height: KubusSizes.trailingChevron + KubusSpacing.xxs,
                 child: InlineLoading(tileSize: 4, color: scheme.primary),
               )
-            else
+            else if (!_membersLoadFailed)
               IconButton(
                 tooltip: AppLocalizations.of(context)!.commonRefresh,
                 onPressed: _loadMembers,
@@ -608,16 +796,11 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
               ),
           ],
         ),
-        if ((collab.error ?? '').isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(bottom: KubusSpace.s8),
-            child: CreatorProblem(l10n.collabPanelLoadFailed),
-          ),
-        if (canManageMembers) ...[
+        if (_membersReadSucceeded && canManageMembers) ...[
           _buildInviteSection(myRole: myRole),
           const SizedBox(height: KubusSpacing.sm + KubusSpacing.xs),
         ],
-        if (members.isEmpty)
+        if (members.isEmpty && !_membersLoadFailed)
           widget.embedded
               ? const SizedBox.shrink()
               : Padding(
@@ -635,10 +818,14 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
                     ))
                 .toList(growable: false),
           ),
+        if (_membersLoadFailed) ...[
+          const SizedBox(height: KubusSpace.s8),
+          _failedMembersRead(l10n, retrying: _membersLoading),
+        ],
       ],
     );
 
-    return content;
+    return watchAccount(content);
   }
 
   Widget _buildInviteSection({required String? myRole}) {

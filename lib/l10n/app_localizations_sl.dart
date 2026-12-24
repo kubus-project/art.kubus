@@ -9396,9 +9396,6 @@ class AppLocalizationsSl extends AppLocalizations {
       'Ustvari svojo prvo umetnino, da začneš.';
 
   @override
-  String get artistGalleryCreateArtworkButton => 'Ustvari umetnino';
-
-  @override
   String artistGalleryEditingToast(Object title) {
     return 'Urejanje: $title';
   }
@@ -9515,14 +9512,23 @@ class AppLocalizationsSl extends AppLocalizations {
       'Sledi 4-koraknemu postopku za ustvarjanje AR umetnine:\n\n1. Naloži: Izberi sliko umetnine\n2. Podrobnosti: Vnesi naslov, opis in ceno\n3. Nastavitve: Nastavi lokacijo in funkcije\n4. Pregled: Potrdi in objavi umetnino';
 
   @override
-  String get artistStudioTitle => 'Umetniški studio';
+  String get artistStudioPageTitle => 'Studio';
 
   @override
-  String get artistStudioHeaderWelcome => 'Tu je tvoj studio';
+  String get artistStudioArStatLabel => 'v AR';
 
   @override
-  String get artistStudioHeaderSubtitle =>
-      'Ustvari AR označevalce za svojo umetnino in jih deli s svetom';
+  String artistStudioWorksCountLabel(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count del',
+      few: '$count dela',
+      two: '$count deli',
+      one: '$count delo',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get artistStudioAccountPortfolioInvalid =>
@@ -9561,9 +9567,6 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get artistStudioTabGallery => 'Galerija';
-
-  @override
-  String get artistStudioTabCreate => 'Ustvari';
 
   @override
   String get artistStudioTabExhibitions => 'Razstave';
@@ -17022,7 +17025,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get analyticsBlockedInstitutionPendingDescription =>
-      'Analitika institucije se odklene po odobritvi DAO.';
+      'Številke se odprejo, ko bo tvoja ustanova odobrena.';
 
   @override
   String get analyticsBlockedInstitutionRejectedTitle =>
@@ -17038,7 +17041,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get analyticsBlockedInstitutionApprovalRequiredDescription =>
-      'Za odklep analitike institucije oddaj vlogo za DAO preverjanje institucije.';
+      'Za te številke oddaj vlogo za pregled ustanove.';
 
   @override
   String get analyticsNoMetricsTitle => 'Ni podprtih metrik';
@@ -19548,18 +19551,10 @@ class AppLocalizationsSl extends AppLocalizations {
   }
 
   @override
-  String get artistPortfolioSectionAuthored => 'Avtorska dela';
-
-  @override
-  String get artistPortfolioSectionPublicArt => 'Dodana javna umetnost';
+  String get artistPortfolioSectionPublicArt => 'Tvoji vnosi javne umetnosti';
 
   @override
   String get artistPortfolioSectionCollections => 'Zbirke in razstave';
-
-  @override
-  String artistPortfolioSectionLabelWithCount(String label, int count) {
-    return '$label ($count)';
-  }
 
   @override
   String get artistPortfolioAuthoredUnsupported =>
@@ -19570,34 +19565,15 @@ class AppLocalizationsSl extends AppLocalizations {
       'Na tem strežniku še ne moremo ločeno prikazati dodanih del javne umetnosti. Tvoji prispevki na zemljevidu so še vedno vidni.';
 
   @override
-  String get artistPortfolioSectionLoadFailed =>
-      'Seznama ni bilo mogoče naložiti.';
-
-  @override
   String get artistPortfolioLoadMore => 'Naloži več';
 
   @override
-  String get artistPortfolioPublicArtEmptyTitle =>
-      'Še ni dodane javne umetnosti';
-
-  @override
   String get artistPortfolioPublicArtEmptyDescription =>
-      'Javna umetnost, ki jo dokumentirate na zemljevidu, se prikaže tukaj. Ostane pripisana svojemu avtorju.';
-
-  @override
-  String get artistPortfolioCollectionsEmptyTitle => 'Še ni zbirk ali razstav';
+      'Zabeležena na zemljevidu. Avtorstvo ostane pri umetniku.';
 
   @override
   String get artistPortfolioCollectionsEmptyDescription =>
       'Zbirke in razstave, ki jih ustvariš, se prikažejo tukaj.';
-
-  @override
-  String artistPortfolioArtistLine(String artist) {
-    return 'Avtor: $artist';
-  }
-
-  @override
-  String get artistPortfolioAddedByYou => 'Tvoj vnos';
 
   @override
   String artistPortfolioCardActionsLabel(String title) {
@@ -21072,6 +21048,10 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get artistStudioNewWorkLabel => 'Novo delo';
+
+  @override
+  String get artistStudioNewWorkTileDescription =>
+      'Dodaj slike, vpiši podatke, objavi';
 
   @override
   String get islandGroupPlaces => 'Mesta';
@@ -23442,6 +23422,105 @@ class AppLocalizationsSl extends AppLocalizations {
   String get hubCubeReach => 'Doseg';
 
   @override
+  String get reachWhose => 'Dogodki in razstave, ki jih gosti tvoj račun';
+
+  @override
+  String get reachInAll => 'Skupaj';
+
+  @override
+  String get reachViewsProgramme => 'ogledi dogodkov in razstav';
+
+  @override
+  String get reachViewsAll => 'ogledi tvojih javnih vsebin';
+
+  @override
+  String get reachOverTime => 'Skozi čas';
+
+  @override
+  String get reachThisPeriod => 'To obdobje';
+
+  @override
+  String get reachBefore => 'Prej';
+
+  @override
+  String get reachChange => 'Sprememba';
+
+  @override
+  String get reachAverage => 'Povprečje';
+
+  @override
+  String get reachBusiest => 'Največ';
+
+  @override
+  String get reachActive => 'Obdobja z ogledi';
+
+  @override
+  String get reachWhere => 'Kje so ogledi';
+
+  @override
+  String get reachShareNumbers => 'Deli številke';
+
+  @override
+  String get reachExportCsv => 'Izvozi CSV';
+
+  @override
+  String get reachNothing => 'Nič še ni prešteto.';
+
+  @override
+  String get reachNeedsAccount => 'Številke za ta račun še niso na voljo.';
+
+  @override
+  String get reachNoSeries => 'Časovni podatki še niso na voljo.';
+
+  @override
+  String reachActiveCount(int active, int total) {
+    return '$active od $total';
+  }
+
+  @override
+  String get reachExhibitionWorks => 'dela na razstavah';
+
+  @override
+  String get reachNotAvailable => 'Ni na voljo';
+
+  @override
+  String reachDateRange(Object start, Object end) {
+    return 'Od $start do $end';
+  }
+
+  @override
+  String reachColumnSemantics(Object period, int count) {
+    return '$period: $count';
+  }
+
+  @override
+  String get reachPeriod24h => '24 ur';
+
+  @override
+  String get reachPeriod7d => '7 dni';
+
+  @override
+  String get reachPeriod30d => '30 dni';
+
+  @override
+  String get reachPeriod90d => '90 dni';
+
+  @override
+  String get reachPeriod1y => '1 leto';
+
+  @override
+  String get reachEventsLabel => 'Dogodki';
+
+  @override
+  String get reachExhibitionsLabel => 'Razstave';
+
+  @override
+  String get reachWorksLabel => 'Dela';
+
+  @override
+  String get reachPostsLabel => 'Objave';
+
+  @override
   String get hubCubeNew => 'Novo';
 
   @override
@@ -23517,4 +23596,30 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get hubRequestsWaiting => 'Tvoje zahteve čakajo na pregled.';
+
+  @override
+  String eventDetailEntryPrice(String price) {
+    return 'Vstopnina $price';
+  }
+
+  @override
+  String eventDetailCapacity(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '# oseb',
+      few: '# osebe',
+      two: '# osebi',
+      one: '# oseba',
+    );
+    return 'Največ $_temp0';
+  }
+
+  @override
+  String get eventDetailRegister => 'Prijavi se';
+
+  @override
+  String eventDetailRegisterOpens(String host) {
+    return 'Odpre $host';
+  }
 }

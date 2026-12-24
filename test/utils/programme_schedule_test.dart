@@ -13,12 +13,14 @@ ProgrammeScheduleProjection _eventSchedule(
   String locale = 'en',
   DateTime? now,
   bool use24HourFormat = true,
+  Duration Function(int millisecondsSinceEpoch)? deviceOffsetAt,
 }) =>
     ProgrammeScheduleProjection.forEvent(
       event,
       locale: locale,
       now: now ?? DateTime.utc(2026, 6, 1),
       use24HourFormat: use24HourFormat,
+      deviceOffsetAt: deviceOffsetAt ?? ((_) => Duration.zero),
       formatTime: (value, {required use24HourFormat}) =>
           DateFormat(use24HourFormat ? 'HH:mm' : 'h:mm a', locale)
               .format(value),
@@ -30,12 +32,14 @@ ProgrammeScheduleProjection _exhibitionSchedule(
   String locale = 'en',
   DateTime? now,
   bool use24HourFormat = true,
+  Duration Function(int millisecondsSinceEpoch)? deviceOffsetAt,
 }) =>
     ProgrammeScheduleProjection.forExhibition(
       exhibition,
       locale: locale,
       now: now ?? DateTime.utc(2026, 6, 1),
       use24HourFormat: use24HourFormat,
+      deviceOffsetAt: deviceOffsetAt ?? ((_) => Duration.zero),
       formatTime: (value, {required use24HourFormat}) =>
           DateFormat(use24HourFormat ? 'HH:mm' : 'h:mm a', locale)
               .format(value),
@@ -49,6 +53,81 @@ void main() {
   });
 
   group('ProgrammeScheduleProjection', () {
+    test('hides a Ljubljana zone when its winter offset matches the device',
+        () {
+      final projection = _eventSchedule(
+        const KubusEvent(
+          id: 'ljubljana-berlin-winter',
+          title: 'Winter event',
+          startsAtRaw: '2027-01-15T12:00',
+          timeZone: 'Europe/Ljubljana',
+        ),
+        deviceOffsetAt: (_) => const Duration(hours: 1),
+      );
+
+      expect(projection.start!.zoneName, isNull);
+      expect(projection.spokenRange, isNot(contains('Europe/Ljubljana')));
+    });
+
+    test('keeps a Ljubljana zone for a UTC device in winter', () {
+      final projection = _eventSchedule(
+        const KubusEvent(
+          id: 'ljubljana-utc-winter',
+          title: 'Winter event',
+          startsAtRaw: '2027-01-15T12:00',
+          timeZone: 'Europe/Ljubljana',
+        ),
+        deviceOffsetAt: (_) => Duration.zero,
+      );
+
+      expect(projection.start!.zoneName, 'Europe/Ljubljana');
+      expect(projection.spokenRange, contains('Europe/Ljubljana'));
+    });
+
+    test('compares both endpoints against the device offset across DST', () {
+      final transitionMillis =
+          DateTime.utc(2026, 3, 29, 1).millisecondsSinceEpoch;
+      final projection = _eventSchedule(
+        KubusEvent(
+          id: 'ljubljana-dst-endpoints',
+          title: 'Clock change event',
+          startsAt: DateTime.utc(2026, 3, 29, 0, 30),
+          endsAt: DateTime.utc(2026, 3, 29, 1, 30),
+          startsAtRaw: '2026-03-29T00:30:00Z',
+          endsAtRaw: '2026-03-29T01:30:00Z',
+          timeZone: 'Europe/Ljubljana',
+        ),
+        // Ljubljana advances from UTC+1 to UTC+2 at 01:00 UTC on this date.
+        deviceOffsetAt: (instantMillis) => instantMillis < transitionMillis
+            ? const Duration(hours: 1)
+            : const Duration(hours: 2),
+      );
+
+      expect(projection.start!.zoneName, isNull);
+      expect(projection.end!.zoneName, isNull);
+      expect(projection.spokenRange, isNot(contains('Europe/Ljubljana')));
+    });
+
+    test('an exhibition names only the endpoint in a different zone offset',
+        () {
+      final projection = _exhibitionSchedule(
+        const Exhibition(
+          id: 'two-zone-offsets',
+          title: 'Two-zone exhibition',
+          startsAtRaw: '2027-01-15T12:00',
+          timeZone: 'Europe/Ljubljana',
+          endsAtRaw: '2027-01-15T13:00',
+          endTimeZone: 'Europe/London',
+        ),
+        deviceOffsetAt: (_) => const Duration(hours: 1),
+      );
+
+      expect(projection.start!.zoneName, isNull);
+      expect(projection.end!.zoneName, 'Europe/London');
+      expect(projection.spokenRange, contains('Europe/London'));
+      expect(projection.spokenRange, isNot(contains('Europe/Ljubljana')));
+    });
+
     test('projects the model wall clock for every schedule shape', () {
       final previous = EventScheduleTime.deviceZoneForTesting;
       EventScheduleTime.deviceZoneForTesting = EventScheduleTime.location(

@@ -1191,8 +1191,8 @@ class KubusBorders {
   /// Width of the square outlines used by the home slice.
   static const double outlineWidth = 2;
 
-  static Border outline(Color color) =>
-      Border.all(color: color, width: outlineWidth);
+  static Border outline(Color color, {double width = outlineWidth}) =>
+      Border.all(color: color, width: width);
 
   /// Width used by [focus] and [active] emphasis borders.
   static const double emphasisWidth = 1.25;

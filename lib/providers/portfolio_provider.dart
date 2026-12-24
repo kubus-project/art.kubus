@@ -184,6 +184,7 @@ class PortfolioProvider extends ChangeNotifier {
       : _api = api ?? BackendApiService();
 
   String _walletAddress = '';
+  bool _ownedByAccount = false;
   ArtworkProvider? _artworkProvider;
   AppRefreshProvider? _appRefreshProvider;
   int _lastPortfolioRefreshVersion = -1;
@@ -201,6 +202,13 @@ class PortfolioProvider extends ChangeNotifier {
   List<CollectionRecord> _collections = const <CollectionRecord>[];
   List<Exhibition> _exhibitions = const <Exhibition>[];
   bool _collectionsLoaded = false;
+  bool _collectionsHasMore = false;
+  bool _exhibitionsHasMore = false;
+  int _collectionsNextPage = 1;
+  int _exhibitionsNextOffset = 0;
+  bool _combinedLoadingMore = false;
+  String? _combinedError;
+  Future<void>? _combinedLoadMoreRequest;
 
   final _ProfileArtworkScope _authored = _ProfileArtworkScope('authored');
   final _ProfileArtworkScope _documented = _ProfileArtworkScope('documented');
@@ -210,9 +218,7 @@ class PortfolioProvider extends ChangeNotifier {
   bool _markersLoading = false;
   String? _markersError;
 
-  PortfolioStudioSection _section = PortfolioStudioSection.authoredArtworks;
   PortfolioPublishState? _statusFilter;
-  PortfolioEntryType? _typeFilter;
 
   String get walletAddress => _walletAddress;
   bool get isLoading => _loading;
@@ -222,9 +228,7 @@ class PortfolioProvider extends ChangeNotifier {
   List<CollectionRecord> get collections => _collections;
   List<Exhibition> get exhibitions => _exhibitions;
 
-  PortfolioStudioSection get section => _section;
   PortfolioPublishState? get statusFilter => _statusFilter;
-  PortfolioEntryType? get typeFilter => _typeFilter;
 
   void bindArtworkProvider(ArtworkProvider? artworkProvider) {
     if (identical(_artworkProvider, artworkProvider)) return;
@@ -240,24 +244,9 @@ class PortfolioProvider extends ChangeNotifier {
     _handleAppRefreshChanged();
   }
 
-  /// The view state survives the studio being rebuilt: opening a detail from
-  /// the desktop studio replaces the studio in the shell, so a widget-local
-  /// selection would be lost on Back.
-  void setSection(PortfolioStudioSection value) {
-    if (_section == value) return;
-    _section = value;
-    notifyListeners();
-  }
-
   void setStatusFilter(PortfolioPublishState? value) {
     if (_statusFilter == value) return;
     _statusFilter = value;
-    notifyListeners();
-  }
-
-  void setTypeFilter(PortfolioEntryType? value) {
-    if (_typeFilter == value) return;
-    _typeFilter = value;
     notifyListeners();
   }
 
@@ -304,11 +293,13 @@ class PortfolioProvider extends ChangeNotifier {
         return PortfolioSectionStatus(
           loaded: _collectionsLoaded,
           isLoading: _loading,
-          isLoadingMore: false,
-          hasMore: false,
+          isLoadingMore: _combinedLoadingMore,
+          hasMore: _collectionsHasMore || _exhibitionsHasMore,
           honoured: true,
-          total: _collections.length + _exhibitions.length,
-          error: _error,
+          total: _collectionsHasMore || _exhibitionsHasMore
+              ? null
+              : _collections.length + _exhibitions.length,
+          error: _combinedError,
         );
     }
   }
@@ -357,6 +348,15 @@ class PortfolioProvider extends ChangeNotifier {
     }).toList(growable: false);
   }
 
+  /// Whose records are shown. An account without a wallet (every account of
+  /// the store version) is asked for by its account id: the profile reads take
+  /// either, and its own artworks are read as "mine".
+  void setOwner({required String walletAddress, String? accountId}) {
+    final wallet = walletAddress.trim();
+    _ownedByAccount = wallet.isEmpty;
+    setWalletAddress(wallet.isEmpty ? accountId : wallet);
+  }
+
   void setWalletAddress(String? walletAddress) {
     final next = (walletAddress ?? '').trim();
 
@@ -378,6 +378,13 @@ class PortfolioProvider extends ChangeNotifier {
     _collections = const <CollectionRecord>[];
     _exhibitions = const <Exhibition>[];
     _collectionsLoaded = false;
+    _collectionsHasMore = false;
+    _exhibitionsHasMore = false;
+    _collectionsNextPage = 1;
+    _exhibitionsNextOffset = 0;
+    _combinedLoadingMore = false;
+    _combinedError = null;
+    _combinedLoadMoreRequest = null;
     _authored.reset();
     _documented.reset();
     _publicArtMarkers = const <PortfolioEntry>[];
@@ -423,20 +430,33 @@ class PortfolioProvider extends ChangeNotifier {
 
     try {
       Object? firstError;
+      Object? combinedReadError;
 
       final artworksFuture = _loadAllArtworksForWallet(wallet).catchError((e) {
         firstError ??= e;
         return const <Artwork>[];
       });
-      final collectionsFuture =
-          _loadAllCollectionsForWallet(wallet).catchError((e) {
-        firstError ??= e;
-        return const <CollectionRecord>[];
-      });
-      final exhibitionsFuture = _api
-          .listExhibitions(mine: true, limit: 50, offset: 0)
+      const combinedPageSize = 50;
+      final collectionsFuture = _api
+          .getCollections(
+        walletAddress: wallet,
+        page: 1,
+        limit: combinedPageSize,
+      )
           .catchError((e) {
         firstError ??= e;
+        combinedReadError ??= e;
+        return const <Map<String, dynamic>>[];
+      });
+      final exhibitionsFuture = _api
+          .listExhibitions(
+        mine: true,
+        limit: combinedPageSize,
+        offset: 0,
+      )
+          .catchError((e) {
+        firstError ??= e;
+        combinedReadError ??= e;
         return const <Exhibition>[];
       });
 
@@ -474,9 +494,16 @@ class PortfolioProvider extends ChangeNotifier {
       if (epoch != _epoch) return;
 
       _artworks = (results[0] as List<Artwork>);
-      _collections = (results[1] as List<CollectionRecord>);
+      final collectionMaps = results[1] as List<Map<String, dynamic>>;
+      _collections =
+          collectionMaps.map(CollectionRecord.fromMap).toList(growable: false);
       _exhibitions = (results[2] as List<Exhibition>);
       _collectionsLoaded = true;
+      _collectionsHasMore = collectionMaps.length == combinedPageSize;
+      _collectionsNextPage = 2;
+      _exhibitionsHasMore = _exhibitions.length == combinedPageSize;
+      _exhibitionsNextOffset = _exhibitions.length;
+      _combinedError = combinedReadError?.toString();
 
       if (firstError != null) {
         _error = firstError.toString();
@@ -511,6 +538,24 @@ class PortfolioProvider extends ChangeNotifier {
   /// Loads the next page of an artwork section. Markers are not paged: they are
   /// the owner's own contributions and come back whole.
   Future<void> loadMore(PortfolioStudioSection section) {
+    if (section == PortfolioStudioSection.collectionsAndExhibitions) {
+      final running = _combinedLoadMoreRequest;
+      if (running != null) return running;
+      if (!_collectionsHasMore && !_exhibitionsHasMore) {
+        return Future<void>.value();
+      }
+      final epoch = _epoch;
+      _combinedLoadingMore = true;
+      notifyListeners();
+      final request = _loadCombinedPage(epoch).whenComplete(() {
+        if (epoch != _epoch) return;
+        _combinedLoadingMore = false;
+        _combinedLoadMoreRequest = null;
+        notifyListeners();
+      });
+      _combinedLoadMoreRequest = request;
+      return request;
+    }
     final scope = switch (section) {
       PortfolioStudioSection.authoredArtworks => _authored,
       PortfolioStudioSection.publicArt => _documented,
@@ -546,6 +591,68 @@ class PortfolioProvider extends ChangeNotifier {
     });
     scope.loadMoreRequest = request;
     return request;
+  }
+
+  Future<void> _loadCombinedPage(int epoch) async {
+    const pageSize = 50;
+    final wallet = _walletAddress;
+    Object? pageError;
+    final collectionFuture = _collectionsHasMore
+        ? _api
+            .getCollections(
+            walletAddress: wallet,
+            page: _collectionsNextPage,
+            limit: pageSize,
+          )
+            .catchError((error) {
+            pageError ??= error;
+            return const <Map<String, dynamic>>[];
+          })
+        : Future.value(const <Map<String, dynamic>>[]);
+    final exhibitionsFuture = _exhibitionsHasMore
+        ? _api
+            .listExhibitions(
+            mine: true,
+            limit: pageSize,
+            offset: _exhibitionsNextOffset,
+          )
+            .catchError((error) {
+            pageError ??= error;
+            return const <Exhibition>[];
+          })
+        : Future.value(const <Exhibition>[]);
+    final pages = await Future.wait<dynamic>([
+      collectionFuture,
+      exhibitionsFuture,
+    ]);
+    if (epoch != _epoch) return;
+
+    final collectionMaps = pages[0] as List<Map<String, dynamic>>;
+    final exhibitionRows = pages[1] as List<Exhibition>;
+    if (pageError == null) {
+      if (_collectionsHasMore) {
+        final existingIds = _collections.map((item) => item.id).toSet();
+        final additions = collectionMaps
+            .map(CollectionRecord.fromMap)
+            .where((item) => item.id.isNotEmpty && existingIds.add(item.id))
+            .toList(growable: false);
+        _collections = <CollectionRecord>[..._collections, ...additions];
+        _collectionsHasMore =
+            collectionMaps.length == pageSize && additions.isNotEmpty;
+        _collectionsNextPage += 1;
+      }
+      if (_exhibitionsHasMore) {
+        final existingIds = _exhibitions.map((item) => item.id).toSet();
+        final additions = exhibitionRows
+            .where((item) => item.id.isNotEmpty && existingIds.add(item.id))
+            .toList(growable: false);
+        _exhibitions = <Exhibition>[..._exhibitions, ...additions];
+        _exhibitionsHasMore =
+            exhibitionRows.length == pageSize && additions.isNotEmpty;
+        _exhibitionsNextOffset += exhibitionRows.length;
+      }
+    }
+    _combinedError = pageError?.toString();
   }
 
   Future<void> _loadScopePage(
@@ -627,8 +734,9 @@ class PortfolioProvider extends ChangeNotifier {
       final batch = await _api.getArtworks(
         page: page,
         limit: pageSize,
-        walletAddress: walletAddress,
-        includePrivateForWallet: true,
+        walletAddress: _ownedByAccount ? null : walletAddress,
+        includePrivateForWallet: !_ownedByAccount,
+        mine: _ownedByAccount,
       );
       final newItems = batch
           .where((artwork) => artwork.id.isNotEmpty && ids.add(artwork.id))
@@ -640,38 +748,6 @@ class PortfolioProvider extends ChangeNotifier {
         newItemCount: newItems.length,
         pageSize: pageSize,
         shortPageEndsList: true,
-      );
-      if (!progress.hasMore) break;
-    }
-
-    return results;
-  }
-
-  Future<List<CollectionRecord>> _loadAllCollectionsForWallet(
-      String walletAddress) async {
-    const pageSize = 50;
-    const maxPages = 10;
-    final results = <CollectionRecord>[];
-    final ids = <String>{};
-    var progress = const PageProgress();
-
-    for (var page = 1; page <= maxPages; page++) {
-      final batch = await _api.getCollections(
-        walletAddress: walletAddress,
-        page: page,
-        limit: pageSize,
-      );
-      final records = batch.map(CollectionRecord.fromMap).toList();
-      final newItems = records
-          .where((record) => record.id.isNotEmpty && ids.add(record.id))
-          .toList(growable: false);
-      results.addAll(newItems);
-      progress = progress.afterPage(
-        succeeded: true,
-        returnedCount: batch.length,
-        newItemCount: newItems.length,
-        pageSize: pageSize,
-        shortPageEndsList: false,
       );
       if (!progress.hasMore) break;
     }

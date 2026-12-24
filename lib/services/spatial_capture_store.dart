@@ -1191,6 +1191,8 @@ class SpatialCaptureStore {
   /// - A directory with no usable samples is debris — an aborted open, or a
   ///   capture killed before its first frame — and is removed once
   ///   [emptyCaptureGrace] has passed so it cannot race a live session.
+  /// - An untransferred directory whose pictures cannot be read is kept: a
+  ///   failed read says nothing about what the directory holds.
   ///
   /// Returns the number of directories removed.
   static Future<int> cleanUp({
@@ -1208,6 +1210,9 @@ class SpatialCaptureStore {
         deletable = age > retention;
       } else if (capture.sampleCount > 0) {
         // Untransferred user work is never reclaimed by age.
+        deletable = false;
+      } else if (!capture.picturesReadable) {
+        // A folder that could not be read is not known to be empty.
         deletable = false;
       } else {
         deletable = age > emptyCaptureGrace;

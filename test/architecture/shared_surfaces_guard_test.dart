@@ -146,14 +146,6 @@ void main() {
         1,
         'text or mark of a failed or invalid state'
       ),
-      'lib/screens/web3/artist/artist_portfolio_screen.dart': (
-        1,
-        'text or mark of a failed or invalid state'
-      ),
-      'lib/screens/web3/artist/artist_studio.dart': (
-        1,
-        'badge of waiting invites'
-      ),
       'lib/screens/web3/artist/artwork_ar_manager_screen.dart': (
         1,
         'text or mark of a failed or invalid state'

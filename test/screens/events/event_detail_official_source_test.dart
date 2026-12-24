@@ -14,9 +14,12 @@ import 'package:art_kubus/screens/web3/institution/institution_programme.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/utils/programme_schedule.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/common/programme_cover_fallback.dart';
 import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
+import 'package:art_kubus/widgets/collaboration_panel.dart';
+import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:art_kubus/widgets/navigation/kubus_page.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:art_kubus/widgets/unavailable_entity_scaffold.dart';
@@ -117,6 +120,8 @@ List<Uri> _installProgrammeFixture(
   Future<http.Response>? otherDetailResponse,
   bool failEventPoap = false,
   bool failLinkedExhibitions = false,
+  bool failCollaboratorMembers = false,
+  List<Future<http.Response>>? collaboratorResponses,
   List<Map<String, Object?>> linkedExhibitions = const [],
   List<Map<String, Object?>> ownExhibitions = const [],
 }) {
@@ -141,6 +146,14 @@ List<Uri> _installProgrammeFixture(
     if (failLinkedExhibitions &&
         request.url.path == '/api/events/event-1/exhibitions') {
       return _jsonResponse({'success': false, 'error': 'Unavailable'}, 503);
+    }
+    if (failCollaboratorMembers &&
+        request.url.path == '/api/collab/events/event-1/members') {
+      return _jsonResponse({'success': false, 'error': 'Unavailable'}, 503);
+    }
+    if (request.url.path == '/api/collab/events/event-1/members' &&
+        collaboratorResponses?.isNotEmpty == true) {
+      return collaboratorResponses!.removeAt(0);
     }
     if (request.url.path == '/api/exhibitions' &&
         request.url.queryParameters['mine'] == 'true' &&
@@ -245,12 +258,14 @@ void main() {
   tearDownAll(() => SharePlatform.instance = originalSharePlatform);
   setUp(() {
     calendarShare.calls.clear();
+    ProgrammeScheduleProjection.deviceOffsetAtForTesting = (_) => Duration.zero;
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues(<String, String>{});
     BackendApiService()
         .resetCredentialStoreForTesting(store: AuthCredentialStore(web: true));
   });
   tearDown(() {
+    ProgrammeScheduleProjection.deviceOffsetAtForTesting = null;
     BackendApiService().resetCredentialStoreForTesting();
     BackendApiService().setHttpClient(createPlatformHttpClient());
   });
@@ -309,6 +324,166 @@ void main() {
           findsOneWidget);
     });
   }
+
+  testWidgets(
+      'a failed collaborators read shows only a generic failure and Retry',
+      (tester) async {
+    final requests = _installProgrammeFixture(
+      {..._event, 'myRole': 'owner'},
+      failCollaboratorMembers: true,
+    );
+    final owner = UserProfile(
+      id: 'collaboration-owner',
+      walletAddress: 'collaboration-owner-wallet',
+      username: 'owner',
+      displayName: 'Owner',
+      bio: '',
+      avatar: '',
+      createdAt: DateTime.utc(2026),
+      updatedAt: DateTime.utc(2026),
+    );
+    await _mountProgrammeOnPhone(tester, signedInProfile: owner);
+    await _openProgrammeDetail(tester);
+
+    final l10n = AppLocalizations.of(tester.element(_detail))!;
+    await _pumpUntil(
+      tester,
+      () => find.text(l10n.stateReadFailedTitle).evaluate().isNotEmpty,
+      'The failed collaborators read did not show a generic failure',
+    );
+    expect(find.text(l10n.commonRetry), findsOneWidget);
+    expect(find.text(l10n.collabPanelLoadFailed), findsNothing);
+    expect(find.text(l10n.collabPanelNoCollaborators), findsNothing);
+
+    final retry = find.text(l10n.commonRetry);
+    await tester.ensureVisible(retry);
+    await tester.pump();
+    await tester.tap(retry);
+    await tester.pump(const Duration(milliseconds: 100));
+    await _pumpUntil(
+      tester,
+      () =>
+          requests
+                  .where(
+                      (uri) => uri.path == '/api/collab/events/event-1/members')
+                  .length >=
+              2 &&
+          find.text(l10n.commonRetry).evaluate().isNotEmpty,
+      'Retry did not reload collaborators into the failed state',
+    );
+    expect(find.text(l10n.stateReadFailedTitle), findsOneWidget);
+    expect(find.text(l10n.collabPanelNoCollaborators), findsNothing);
+  });
+
+  testWidgets('a collaborator refresh keeps members and invite field visible',
+      (tester) async {
+    final refreshResponse = Completer<http.Response>();
+    final requests = _installProgrammeFixture(
+      {..._event, 'myRole': 'owner'},
+      collaboratorResponses: [
+        Future<http.Response>.value(
+          _jsonResponse({
+            'success': true,
+            'data': {
+              'members': [
+                {
+                  'userId': 'member-2',
+                  'role': 'viewer',
+                  'user': {
+                    'id': 'member-2',
+                    'username': 'shared_member',
+                    'displayName': 'Shared member',
+                  },
+                },
+              ],
+            },
+          }),
+        ),
+        refreshResponse.future,
+      ],
+    );
+    final owner = UserProfile(
+      id: 'collaboration-owner',
+      walletAddress: 'collaboration-owner-wallet',
+      username: 'owner',
+      displayName: 'Owner',
+      bio: '',
+      avatar: '',
+      createdAt: DateTime.utc(2026),
+      updatedAt: DateTime.utc(2026),
+    );
+    await _mountProgrammeOnPhone(tester, signedInProfile: owner);
+    await _openProgrammeDetail(tester);
+
+    final l10n = AppLocalizations.of(tester.element(_detail))!;
+    final panel = find.byType(CollaborationPanel);
+    final inviteField = find.text(l10n.collabPanelUsernameOrEmailHint);
+    await _pumpUntil(
+      tester,
+      () =>
+          find.text('Shared member').evaluate().isNotEmpty &&
+          inviteField.evaluate().isNotEmpty,
+      'The first collaboration read did not show members and invite controls',
+    );
+
+    final refresh = find.descendant(
+      of: panel,
+      matching: find.byTooltip(l10n.commonRefresh),
+    );
+    await tester.ensureVisible(refresh);
+    await tester.pump();
+    await tester.tap(refresh);
+    await _pumpUntil(
+      tester,
+      () =>
+          requests
+                  .where(
+                      (uri) => uri.path == '/api/collab/events/event-1/members')
+                  .length >=
+              2 &&
+          find
+              .descendant(
+                of: panel,
+                matching: find.byType(InlineLoading),
+              )
+              .evaluate()
+              .isNotEmpty,
+      'The refresh did not start a second collaborator read',
+    );
+    expect(find.text('Shared member'), findsOneWidget);
+    expect(inviteField, findsOneWidget);
+    expect(
+      find.descendant(of: panel, matching: find.byTooltip(l10n.commonRefresh)),
+      findsNothing,
+    );
+
+    refreshResponse.complete(
+      _jsonResponse({'success': false, 'error': 'Unavailable'}, 503),
+    );
+    final panelRetry = find.descendant(
+      of: panel,
+      matching: find.text(l10n.commonRetry),
+    );
+    final failure = find.descendant(
+      of: panel,
+      matching: find.text(l10n.stateReadFailedTitle),
+    );
+    await _pumpUntil(
+      tester,
+      () => panelRetry.evaluate().isNotEmpty && failure.evaluate().isNotEmpty,
+      'The failed repeat read did not keep its error and Retry',
+    );
+    expect(find.text('Shared member'), findsOneWidget);
+    expect(inviteField, findsOneWidget);
+    expect(
+      find.descendant(of: panel, matching: find.byTooltip(l10n.commonRefresh)),
+      findsNothing,
+    );
+    expect(
+      tester.getRect(failure).bottom,
+      lessThan(tester.getRect(panelRetry).bottom),
+    );
+  });
 
   test('date-only event values remain date-only through serialization', () {
     final event = KubusEvent.fromJson({
@@ -1424,11 +1599,19 @@ void main() {
       return http.Response(
         jsonEncode({
           'success': true,
-          'data': path == '/api/events/event-1'
-              ? {
-                  'event': {..._event, 'myRole': 'admin'},
-                }
-              : <String, dynamic>{},
+          'data': switch (path) {
+            '/api/events/event-1' => {
+                'event': {..._event, 'myRole': 'admin'},
+              },
+            '/api/app/promotion-config' => {
+                'enabled': true,
+                'paymentMethods': {
+                  'fiat': {'enabled': true},
+                  'kub8': {'enabled': false},
+                },
+              },
+            _ => <String, dynamic>{},
+          },
         }),
         200,
         headers: {'content-type': 'application/json'},
@@ -1495,7 +1678,8 @@ void main() {
     expect(find.text('Official source · museum.example'), findsOneWidget);
     expect(find.text('Verified venue · Test Museum'), findsOneWidget);
     expect(find.text(_credit), findsOneWidget);
-    // Promotion opens a paid checkout: a store build has no payment link.
+    // Keep the action under test by returning the enabled promotion policy.
+    // Store builds still expose no paid checkout.
     expect(find.byTooltip(l10n.eventDetailPromoteTooltip),
         AppConfig.web3Enabled ? findsOneWidget : findsNothing);
     expect(find.byTooltip(l10n.eventDetailInvitesTooltip), findsOneWidget);

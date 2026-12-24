@@ -9306,9 +9306,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Create your first artwork to get started.';
 
   @override
-  String get artistGalleryCreateArtworkButton => 'Create artwork';
-
-  @override
   String artistGalleryEditingToast(Object title) {
     return 'Editing $title';
   }
@@ -9425,14 +9422,21 @@ class AppLocalizationsEn extends AppLocalizations {
       'Follow the 4-step process to create your AR artwork:\n\n1. Upload: Select your artwork image\n2. Details: Enter title, description, and pricing\n3. Settings: Configure location and features\n4. Review: Confirm and publish your artwork';
 
   @override
-  String get artistStudioTitle => 'Artist Studio';
+  String get artistStudioPageTitle => 'Studio';
 
   @override
-  String get artistStudioHeaderWelcome => 'Welcome to your Studio';
+  String get artistStudioArStatLabel => 'in AR';
 
   @override
-  String get artistStudioHeaderSubtitle =>
-      'Create AR markers for your artwork and share them with the world';
+  String artistStudioWorksCountLabel(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count works',
+      one: '1 work',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get artistStudioAccountPortfolioInvalid =>
@@ -9471,9 +9475,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get artistStudioTabGallery => 'Gallery';
-
-  @override
-  String get artistStudioTabCreate => 'Create';
 
   @override
   String get artistStudioTabExhibitions => 'Exhibitions';
@@ -9617,7 +9618,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Checking verification status';
 
   @override
-  String get desktopArtistStudioVerificationApprovedTitle => 'Verified Artist';
+  String get desktopArtistStudioVerificationApprovedTitle => 'Verified artist';
 
   @override
   String get desktopArtistStudioVerificationApprovedDescription =>
@@ -16825,7 +16826,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get analyticsBlockedInstitutionPendingDescription =>
-      'Institution analytics unlock after DAO approval.';
+      'Numbers open once your institution is approved.';
 
   @override
   String get analyticsBlockedInstitutionRejectedTitle =>
@@ -16841,7 +16842,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get analyticsBlockedInstitutionApprovalRequiredDescription =>
-      'Apply for DAO institution review to unlock institution analytics.';
+      'Apply for institution review to unlock these numbers.';
 
   @override
   String get analyticsNoMetricsTitle => 'No supported metrics';
@@ -19323,18 +19324,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get artistPortfolioSectionAuthored => 'Authored artworks';
+  String get artistPortfolioSectionPublicArt => 'Public art you added';
 
   @override
-  String get artistPortfolioSectionPublicArt => 'Added public art';
-
-  @override
-  String get artistPortfolioSectionCollections => 'Collections & exhibitions';
-
-  @override
-  String artistPortfolioSectionLabelWithCount(String label, int count) {
-    return '$label ($count)';
-  }
+  String get artistPortfolioSectionCollections => 'Collections and exhibitions';
 
   @override
   String get artistPortfolioAuthoredUnsupported =>
@@ -19345,34 +19338,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'Added public art from artworks cannot be listed separately on this server yet. Your map contributions are still shown.';
 
   @override
-  String get artistPortfolioSectionLoadFailed =>
-      'This list could not be loaded.';
-
-  @override
   String get artistPortfolioLoadMore => 'Load more';
 
   @override
-  String get artistPortfolioPublicArtEmptyTitle => 'No public art added yet';
-
-  @override
   String get artistPortfolioPublicArtEmptyDescription =>
-      'Public art you document on the map appears here. It stays credited to its artist.';
-
-  @override
-  String get artistPortfolioCollectionsEmptyTitle =>
-      'No collections or exhibitions yet';
+      'Documented on the map. It stays credited to its artist.';
 
   @override
   String get artistPortfolioCollectionsEmptyDescription =>
       'Collections and exhibitions you create appear here.';
-
-  @override
-  String artistPortfolioArtistLine(String artist) {
-    return 'By $artist';
-  }
-
-  @override
-  String get artistPortfolioAddedByYou => 'Added by you';
 
   @override
   String artistPortfolioCardActionsLabel(String title) {
@@ -20840,6 +20814,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get artistStudioNewWorkLabel => 'New work';
+
+  @override
+  String get artistStudioNewWorkTileDescription =>
+      'Upload media, set details, publish';
 
   @override
   String get islandGroupPlaces => 'Places';
@@ -23141,6 +23119,105 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hubCubeReach => 'Reach';
 
   @override
+  String get reachWhose => 'Events and exhibitions your account hosts';
+
+  @override
+  String get reachInAll => 'In all';
+
+  @override
+  String get reachViewsProgramme => 'views of events and exhibitions';
+
+  @override
+  String get reachViewsAll => 'views of your public work';
+
+  @override
+  String get reachOverTime => 'Over time';
+
+  @override
+  String get reachThisPeriod => 'This period';
+
+  @override
+  String get reachBefore => 'Before';
+
+  @override
+  String get reachChange => 'Change';
+
+  @override
+  String get reachAverage => 'Average';
+
+  @override
+  String get reachBusiest => 'Busiest';
+
+  @override
+  String get reachActive => 'Active periods';
+
+  @override
+  String get reachWhere => 'Where the views are';
+
+  @override
+  String get reachShareNumbers => 'Share the numbers';
+
+  @override
+  String get reachExportCsv => 'Export as CSV';
+
+  @override
+  String get reachNothing => 'Nothing counted yet.';
+
+  @override
+  String get reachNeedsAccount => 'Numbers are not ready for this account yet.';
+
+  @override
+  String get reachNoSeries => 'Time data is not available yet.';
+
+  @override
+  String reachActiveCount(int active, int total) {
+    return '$active of $total';
+  }
+
+  @override
+  String get reachExhibitionWorks => 'works in exhibitions';
+
+  @override
+  String get reachNotAvailable => 'Not available';
+
+  @override
+  String reachDateRange(Object start, Object end) {
+    return 'From $start to $end';
+  }
+
+  @override
+  String reachColumnSemantics(Object period, int count) {
+    return '$period: $count';
+  }
+
+  @override
+  String get reachPeriod24h => '24 hours';
+
+  @override
+  String get reachPeriod7d => '7 days';
+
+  @override
+  String get reachPeriod30d => '30 days';
+
+  @override
+  String get reachPeriod90d => '90 days';
+
+  @override
+  String get reachPeriod1y => '1 year';
+
+  @override
+  String get reachEventsLabel => 'Events';
+
+  @override
+  String get reachExhibitionsLabel => 'Exhibitions';
+
+  @override
+  String get reachWorksLabel => 'Works';
+
+  @override
+  String get reachPostsLabel => 'Posts';
+
+  @override
   String get hubCubeNew => 'New';
 
   @override
@@ -23206,4 +23283,28 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hubRequestsWaiting => 'Your requests are waiting for review.';
+
+  @override
+  String eventDetailEntryPrice(String price) {
+    return 'Entry $price';
+  }
+
+  @override
+  String eventDetailCapacity(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '# people',
+      one: '# person',
+    );
+    return 'Up to $_temp0';
+  }
+
+  @override
+  String get eventDetailRegister => 'Sign up';
+
+  @override
+  String eventDetailRegisterOpens(String host) {
+    return 'Opens $host';
+  }
 }

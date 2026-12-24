@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
+import 'package:art_kubus/features/analytics/widgets/analytics_state_widgets.dart';
+import 'package:art_kubus/providers/config_provider.dart';
 import 'package:art_kubus/screens/desktop/web3/desktop_artist_studio_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell.dart';
 import 'package:art_kubus/providers/desktop_dashboard_state_provider.dart';
@@ -14,11 +16,14 @@ import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/presence_provider.dart';
 import 'package:art_kubus/providers/public_entity_takeover_provider.dart';
 import 'package:art_kubus/providers/recent_activity_provider.dart';
-import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/widgets/common/artwork_wall.dart';
 import 'package:art_kubus/widgets/common/kubus_entity_card.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
+import 'package:art_kubus/widgets/navigation/kubus_page.dart';
 import '../support/profile_image_http_fixture.dart';
 
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/account_verification_provider.dart';
@@ -31,10 +36,10 @@ import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/screens/web3/artist/artist_studio.dart';
 import 'package:art_kubus/screens/web3/artist/artist_portfolio_screen.dart';
-import 'package:art_kubus/screens/web3/artist/artist_studio_create_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/solana_wallet_service.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -68,6 +73,7 @@ UserProfile _buildUser({
 }) {
   return UserProfile(
     id: 'user-1',
+    userId: 'user-1',
     walletAddress: 'wallet-1',
     username: 'artist',
     displayName: 'Artist',
@@ -84,6 +90,7 @@ UserProfile _buildUser({
 void _configureBackendApi({
   bool populatedPortfolio = false,
   bool longCaption = false,
+  bool failingArtworkCover = false,
 }) {
   final api = BackendApiService();
   api.setAuthTokenForTesting(
@@ -100,6 +107,37 @@ void _configureBackendApi({
           path == '/api/artworks' ||
           path.startsWith('/api/profiles/')) {
         final relationship = request.url.queryParameters['relationship'];
+        final records = populatedPortfolio && path == '/api/artworks'
+            ? <Object?>[
+                <String, Object?>{
+                  'id': 'studio-river-notes',
+                  'title': longCaption ? _longArtworkTitle : 'River notes',
+                  'artist': 'Ana',
+                  'description': 'Description',
+                  'latitude': 46.05,
+                  'longitude': 14.5,
+                  'imageUrl': failingArtworkCover
+                      ? 'https://fixture.invalid/failure.png'
+                      : 'https://fixture.invalid/wide.png',
+                  'createdAt': '2026-03-17T10:00:00.000Z',
+                  'isPublic': true,
+                  'isActive': true,
+                  'category': longCaption ? 'Installation' : 'mural',
+                },
+                <String, Object?>{
+                  'id': 'studio-breath',
+                  'title': 'Breath',
+                  'artist': 'Ana',
+                  'description': 'Description',
+                  'latitude': 46.05,
+                  'longitude': 14.5,
+                  'createdAt': '2026-03-17T10:00:00.000Z',
+                  'isPublic': false,
+                  'isActive': true,
+                  'category': 'General',
+                },
+              ]
+            : <Object?>[];
         final authored = populatedPortfolio &&
                 path.startsWith('/api/profiles/') &&
                 relationship == 'authored'
@@ -124,12 +162,13 @@ void _configureBackendApi({
         return http.Response(
           jsonEncode(<String, Object?>{
             'success': true,
-            'data': authored,
+            'data': path == '/api/artworks' ? records : authored,
             if (path.startsWith('/api/profiles/')) 'relationship': relationship,
             'pagination': <String, Object?>{
               'limit': 24,
               'offset': 0,
-              'total': authored.length,
+              'total':
+                  path == '/api/artworks' ? records.length : authored.length,
             },
           }),
           200,
@@ -175,6 +214,12 @@ void _configureBackendApi({
   );
 }
 
+/// The person has allowed usage numbers.
+class _NumbersOn extends ConfigProvider {
+  @override
+  bool get enableAnalytics => true;
+}
+
 Future<void> _pumpArtistStudio(
   WidgetTester tester, {
   required UserProfile user,
@@ -184,8 +229,11 @@ Future<void> _pumpArtistStudio(
   ThemeMode themeMode = ThemeMode.system,
   bool populatedPortfolio = false,
   bool longCaption = false,
+  bool failingArtworkCover = false,
+  double textScale = 1,
   bool desktopEntry = false,
   bool outerShell = false,
+  bool? analyticsOn,
 }) async {
   SharedPreferences.setMockInitialValues(<String, Object>{
     'Artist Studio_onboarding_completed': true,
@@ -193,6 +241,7 @@ Future<void> _pumpArtistStudio(
   _configureBackendApi(
     populatedPortfolio: populatedPortfolio,
     longCaption: longCaption,
+    failingArtworkCover: failingArtworkCover,
   );
   await tester.binding.setSurfaceSize(size);
   addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -212,6 +261,9 @@ Future<void> _pumpArtistStudio(
         ChangeNotifierProvider<AccountVerificationProvider>.value(
           value: verification,
         ),
+        if (analyticsOn != null)
+          ChangeNotifierProvider<ConfigProvider>(
+              create: (_) => analyticsOn ? _NumbersOn() : ConfigProvider()),
         ChangeNotifierProvider<PortfolioProvider>(
           create: (_) => PortfolioProvider(),
         ),
@@ -256,7 +308,7 @@ Future<void> _pumpArtistStudio(
             data: MediaQuery.of(context).copyWith(
               size: size,
               disableAnimations: true,
-              textScaler: longCaption ? const TextScaler.linear(1.6) : null,
+              textScaler: TextScaler.linear(longCaption ? 1.6 : textScale),
             ),
             child: child!,
           ),
@@ -283,9 +335,24 @@ Future<void> _pumpArtistStudio(
   await tester.pumpAndSettle();
 }
 
+Future<ProfileImageHttpFixture> _installStudioImageFixture(
+  WidgetTester tester,
+) async {
+  await tester.runAsync(QaFontLoader.ensureLoaded);
+  final fixture = ProfileImageHttpFixture();
+  await tester.runAsync(fixture.prepare);
+  final previous = debugNetworkImageHttpClientProvider;
+  debugNetworkImageHttpClientProvider = () => fixture.createHttpClient(null);
+  addTearDown(() => debugNetworkImageHttpClientProvider = previous);
+  PaintingBinding.instance.imageCache.clear();
+  PaintingBinding.instance.imageCache.clearLiveImages();
+  return fixture;
+}
+
 Future<void> capture(WidgetTester tester, String name) async {
   final directory = Platform.environment['STUDIO_EVIDENCE_DIR'];
   if (directory == null) return;
+  Directory(directory).createSync(recursive: true);
   final frame = tester
       .renderObject<RenderRepaintBoundary>(find.byKey(_studioEvidenceKey));
   final bytes = await tester.runAsync(() async {
@@ -297,6 +364,10 @@ Future<void> capture(WidgetTester tester, String name) async {
   File('$directory/$name.png').writeAsBytesSync(bytes!);
 }
 
+Finder _pageTitle(String title) => find.byWidgetPredicate(
+      (widget) => widget is KubusSquareTitle && widget.title == title,
+    );
+
 void main() {
   setUp(() {
     installEmptySecureStorage();
@@ -304,15 +375,12 @@ void main() {
 
   for (final (label, size, desktopEntry, outerShell) in [
     ('phone', const Size(390, 844), false, false),
+    ('tablet', const Size(800, 980), true, false),
     ('desktop', const Size(1440, 1000), true, false),
-    ('medium-desktop', const Size(800, 980), true, false),
-    ('tablet-long-caption', const Size(800, 1140), true, false),
     ('desktop-shell', const Size(1440, 1000), true, true),
-    ('medium-desktop-shell', const Size(900, 980), true, true),
   ]) {
     for (final locale in [const Locale('en'), const Locale('sl')]) {
-      testWidgets('$label ${locale.languageCode} Studio route', (tester) async {
-        final longCaption = label == 'tablet-long-caption';
+      testWidgets('$label ${locale.languageCode} Studio wall', (tester) async {
         await tester.runAsync(QaFontLoader.ensureLoaded);
         final fixture = ProfileImageHttpFixture();
         await tester.runAsync(fixture.prepare);
@@ -323,6 +391,7 @@ void main() {
             debugNetworkImageHttpClientProvider = previousHttpClientProvider);
         PaintingBinding.instance.imageCache.clear();
         PaintingBinding.instance.imageCache.clearLiveImages();
+
         await _pumpArtistStudio(
           tester,
           size: size,
@@ -335,142 +404,290 @@ void main() {
           verification:
               await readyVerificationProvider(verificationState(artist: true)),
           populatedPortfolio: true,
-          longCaption: longCaption,
         );
 
         final studio = find.byType(ArtistStudio);
         final l10n = AppLocalizations.of(tester.element(studio))!;
+        expect(_pageTitle(l10n.artistStudioPageTitle), findsOneWidget);
         expect(find.byType(ArtistPortfolioScreen), findsOneWidget);
-        final gallery = tester.widget<SliverGrid>(find.byType(SliverGrid));
-        final columns =
-            (gallery.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount)
-                .crossAxisCount;
-        final newWork = find.ancestor(
-            of: find.text(l10n.artistStudioNewWorkLabel),
-            matching: find.byWidgetPredicate((widget) =>
-                widget is CustomPaint &&
-                widget.painter.runtimeType.toString() ==
-                    '_DashedGalleryOutline'));
-        final tile = tester.getRect(newWork.first);
-        final studioBounds = tester.getRect(studio);
-        if (outerShell) {
-          // The islands stand at the left edge; the studio keeps clear of them.
-          expect(find.byType(KubusIsland), findsWidgets);
-          for (final island in find.byType(KubusIsland).evaluate()) {
-            final rect = tester.getRect(find.byWidget(island.widget));
-            expect(studioBounds.left - rect.right, greaterThanOrEqualTo(13));
-          }
+        expect(find.byType(ArtworkWall), findsWidgets);
+        for (final title in ['River notes', 'Breath']) {
+          final ownerMenu = find.byTooltip(
+            l10n.artistPortfolioCardActionsLabel(title),
+          );
+          expect(ownerMenu, findsOneWidget);
+          expect(tester.getSize(ownerMenu).width, greaterThanOrEqualTo(44));
         }
-        final images = find.descendant(
-            of: find.byType(KubusCachedImage), matching: find.byType(Image));
-        expect(images, findsNWidgets(2));
-        for (final image in images.evaluate()) {
-          await tester.runAsync(
-              () => precacheImage((image.widget as Image).image, image));
-        }
-        await tester.pumpAndSettle();
-        final rendered = find.descendant(
-            of: find.byType(KubusCachedImage), matching: find.byType(RawImage));
+        final artworkTheme = locale.languageCode == 'sl' ? 'dark' : 'light';
         expect(
-            rendered
-                .evaluate()
-                .where((element) =>
-                    (element.renderObject as RenderImage).image != null)
-                .length,
-            2);
-        expect(fixture.requests, greaterThanOrEqualTo(2));
-        final cards = find.byType(KubusEntityCard);
-        for (final (card, title, boardHeight) in [
-          (cards.first, longCaption ? _longArtworkTitle : 'River notes', 232),
-          (cards.last, 'Breath', columns == 4 ? 184 : 200),
-        ]) {
-          final cover = find.descendant(
-            of: card,
-            matching: find.byType(KubusCachedImage),
-          );
-          final media = tester.getRect(cover);
-          final caption = tester.getRect(find.text(title));
-          expect(caption.top - media.bottom, closeTo(8, 1));
-          expect(caption.left, closeTo(media.left, 1));
-          expect(media.height, closeTo(media.width * boardHeight / 209, 1));
-          expect(media.top, closeTo(tester.getTopLeft(card).dy, 1));
-          expect(find.descendant(of: card, matching: find.byType(ClipRRect)),
-              findsNothing);
+          find.byKey(ValueKey<String>(
+            'artwork-wall-drawing:studio-breath:$artworkTheme',
+          )),
+          findsOneWidget,
+        );
+        expect(find.text(l10n.commonCollection),
+            AppConfig.web3Enabled ? findsOneWidget : findsNothing);
+
+        if (label == 'phone') {
+          expect(ArtworkWall.columnsFor(348), 2);
+          expect(find.text(l10n.artistStudioNewWorkLabel), findsNWidgets(2));
         }
-        if (longCaption) {
-          expect(find.text('Installation'), findsOneWidget);
-          expect(
-            tester.getBottomLeft(find.text('Installation')).dy,
-            lessThan(tester.getTopLeft(cards.last).dy),
+        if (label == 'desktop') {
+          expect(ArtworkWall.columnsFor(900), 4);
+          final gallery = tester.getRect(
+            find.byKey(const ValueKey<String>('studio-tab-0')),
           );
+          final exhibitionsEnabled = AppConfig.isFeatureEnabled('exhibitions');
+          final lastSectionIndex = exhibitionsEnabled ? 2 : 1;
+          final analytics = tester.getRect(
+            find.byKey(ValueKey<String>('studio-tab-$lastSectionIndex')),
+          );
+          if (exhibitionsEnabled) {
+            final exhibitions = tester.getRect(
+              find.byKey(const ValueKey<String>('studio-tab-1')),
+            );
+            expect(
+              exhibitions.left - gallery.right,
+              closeTo(KubusSpace.s13, 0.1),
+            );
+            expect(
+              analytics.left - exhibitions.right,
+              closeTo(KubusSpace.s13, 0.1),
+            );
+          } else {
+            expect(
+              analytics.left - gallery.right,
+              closeTo(KubusSpace.s13, 0.1),
+            );
+          }
+          final activeFilter = tester.getRect(
+            find.byKey(const ValueKey<String>('studio-filter-active')),
+          );
+          expect(activeFilter.top, gallery.top);
+          expect(activeFilter.left, greaterThan(analytics.right));
         }
-        debugPrint(
-            'STUDIO_MEASURE $label ${locale.languageCode} columns=$columns studio=$studioBounds tile=$tile artworks=${cards.evaluate().map((entry) => tester.getRect(find.byWidget(entry.widget))).toList()} paintedCovers=2 imageRequests=${fixture.requests}');
+        if (outerShell) {
+          expect(find.byType(KubusIsland), findsWidgets);
+          final shell = DesktopShellScope.of(
+            tester.element(find.byType(ArtistStudio)),
+          )!;
+          shell.pushSubScreen(
+            title: l10n.artistStudioPageTitle,
+            child: const DesktopArtistStudioScreen(),
+          );
+          await tester.pumpAndSettle();
+          // The hosted Studio leaves the only Back on the upright rail.
+          expect(find.byKey(const Key('page_back')), findsOneWidget);
+        }
         await capture(tester, '$label-${locale.languageCode}');
-        if (Platform.environment['STUDIO_REQUIRE_BOARD_GEOMETRY'] == '1' &&
-            size.width == 1440) {
-          expect(columns, 4,
-              reason:
-                  'Board 148 has four authored columns at 1440 px on the actual desktop Studio route');
-          expect(tile.left, closeTo(500, 24),
-              reason:
-                  'Board 148 starts its authored grid around the one-third guide');
-          expect(tile.top, closeTo(220, 2));
-          expect(tile.height, closeTo(200, 1));
-          final firstArtwork =
-              tester.getRect(find.byType(KubusEntityCard).first);
-          final secondArtwork =
-              tester.getRect(find.byType(KubusEntityCard).last);
-          expect(firstArtwork.left, closeTo(730, 2));
-          expect(firstArtwork.top, closeTo(186, 2));
-          expect(secondArtwork.left, closeTo(961, 2));
-          expect(secondArtwork.top, closeTo(152, 2));
-        }
-        if (label == 'phone') {
-          expect(tile.top, closeTo(407, 2));
-          final firstArtwork =
-              tester.getRect(find.byType(KubusEntityCard).first);
-          expect(firstArtwork.top, closeTo(352, 2));
-        }
-        await tester.tap(find.text(l10n.artistStudioNewWorkLabel));
-        await tester.pumpAndSettle();
-        expect(find.byType(ArtistStudioCreateScreen), findsOneWidget);
-        final create = find.byType(ArtistStudioCreateScreen);
-        for (final action in [
-          l10n.artistStudioCreateOptionArtworkTitle,
-          l10n.artistStudioCreateOptionCollectionTitle,
-          l10n.exhibitionCreatorAppBarTitle,
-          l10n.manageMarkersTitle,
-        ]) {
-          expect(find.descendant(of: create, matching: find.text(action)),
-              findsOneWidget);
-        }
-        await tester.tap(find.byKey(const ValueKey('studio-create-return')));
-        await tester.pumpAndSettle();
-        expect(find.byType(ArtistPortfolioScreen), findsOneWidget);
-        debugNetworkImageHttpClientProvider = previousHttpClientProvider;
-        final newWorkText = find.text(l10n.artistStudioNewWorkLabel);
-        final backToGallery =
-            find.byKey(const ValueKey('studio-create-return'));
-        debugPrint(
-            'STUDIO_ACTIONS $label ${locale.languageCode} createOptions=4 galleryReturn=true');
-        if (label == 'phone') {
-          await tester.ensureVisible(newWorkText);
-          await tester.tap(newWorkText);
-          await tester.pumpAndSettle();
-          expect(find.byType(ArtistStudioCreateScreen), findsOneWidget);
-          debugPrint(
-              'STUDIO_SCROLLED_CREATE ${locale.languageCode} returnInitiallyVisible=${backToGallery.hitTestable().evaluate().isNotEmpty}');
-          await tester.drag(
-              find.byType(ArtistStudioCreateScreen), const Offset(0, 430));
-          await tester.pumpAndSettle();
-          expect(backToGallery.hitTestable(), findsOneWidget);
-          await tester.tap(backToGallery);
-          await tester.pumpAndSettle();
-          expect(find.byType(ArtistPortfolioScreen), findsOneWidget);
-        }
         expect(tester.takeException(), isNull);
+        debugNetworkImageHttpClientProvider = previousHttpClientProvider;
       });
     }
   }
+
+  testWidgets('320 px at 200% text keeps one readable wall column',
+      (tester) async {
+    await _installStudioImageFixture(tester);
+    await _pumpArtistStudio(
+      tester,
+      size: const Size(320, 800),
+      textScale: 2,
+      user: _buildUser(isArtist: true, persona: 'creator'),
+      verification:
+          await readyVerificationProvider(verificationState(artist: true)),
+      populatedPortfolio: true,
+    );
+    expect(ArtworkWall.columnsFor(278, textScale: 2), 1);
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey<String>('artwork-wall-column-0')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    final column = tester.getRect(
+      find.byKey(const ValueKey<String>('artwork-wall-column-0')),
+    );
+    final firstItem = tester.getRect(
+      find.byKey(const ValueKey<String>('wall:studio-new-work')),
+    );
+    expect(column.top, closeTo(firstItem.top, 0.1));
+    expect(
+      find.byKey(const ValueKey<String>('artwork-wall-column-1')),
+      findsNothing,
+    );
+    debugNetworkImageHttpClientProvider = null;
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('390 px Studio status filters share one compact row',
+      (tester) async {
+    await _pumpArtistStudio(
+      tester,
+      size: const Size(390, 844),
+      user: _buildUser(isArtist: true, persona: 'creator'),
+      verification:
+          await readyVerificationProvider(verificationState(artist: true)),
+    );
+
+    final all = tester.getRect(
+      find.byKey(const ValueKey<String>('studio-filter-all')),
+    );
+    final draft = tester.getRect(
+      find.byKey(const ValueKey<String>('studio-filter-draft')),
+    );
+    final active = tester.getRect(
+      find.byKey(const ValueKey<String>('studio-filter-active')),
+    );
+    expect(draft.top, closeTo(all.top, 0.1));
+    expect(active.top, closeTo(all.top, 0.1));
+    expect(draft.left - all.right, closeTo(KubusSpace.s13, 0.1));
+    expect(active.left - draft.right, closeTo(KubusSpace.s13, 0.1));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Studio wall columns rise 34 px to the right', (tester) async {
+    await _installStudioImageFixture(tester);
+    await _pumpArtistStudio(
+      tester,
+      size: const Size(390, 844),
+      user: _buildUser(isArtist: true, persona: 'creator'),
+      verification:
+          await readyVerificationProvider(verificationState(artist: true)),
+      populatedPortfolio: true,
+    );
+
+    final firstWork = tester.getRect(
+      find.byKey(const ValueKey<String>('wall:studio-new-work')),
+    );
+    final secondWork = tester.getRect(
+      find.byKey(const ValueKey<String>('wall:artwork:studio-river-notes')),
+    );
+    expect(firstWork.top - secondWork.top, closeTo(KubusSpace.s34, 0.1));
+    expect(ArtworkWall.offsetFor(0, columns: 2), ArtworkWall.phoneStep);
+    debugNetworkImageHttpClientProvider = null;
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('failed Studio cover shows the record family drawing',
+      (tester) async {
+    final fixture = await _installStudioImageFixture(tester);
+    await _pumpArtistStudio(
+      tester,
+      size: const Size(390, 844),
+      themeMode: ThemeMode.light,
+      user: _buildUser(isArtist: true, persona: 'creator'),
+      verification:
+          await readyVerificationProvider(verificationState(artist: true)),
+      populatedPortfolio: true,
+      failingArtworkCover: true,
+    );
+
+    final riverCard = find.ancestor(
+      of: find.text('River notes'),
+      matching: find.byType(KubusEntityCard),
+    );
+    expect(fixture.requests, greaterThan(0));
+    expect(
+      find.descendant(
+        of: riverCard,
+        matching: find.byKey(const ValueKey<String>(
+          'artwork-wall-drawing:studio-river-notes:light',
+        )),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: riverCard,
+        matching: find.byKey(const ValueKey<String>('kubus_entity_card_field')),
+      ),
+      findsNothing,
+    );
+    debugNetworkImageHttpClientProvider = null;
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('with the numbers on Studio keeps the periods', (tester) async {
+    await _pumpArtistStudio(
+      tester,
+      size: const Size(1440, 900),
+      user: _buildUser(isArtist: true, persona: 'creator'),
+      verification:
+          await readyVerificationProvider(verificationState(artist: true)),
+      analyticsOn: true,
+    );
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(ArtistStudio)))!;
+    await tester.tap(find.text(l10n.artistStudioTabAnalytics).first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text(l10n.analyticsTimeframeLabel7d), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('with the numbers off Studio shows one message, no periods',
+      (tester) async {
+    await _pumpArtistStudio(
+      tester,
+      size: const Size(1440, 900),
+      user: _buildUser(isArtist: true, persona: 'creator'),
+      verification:
+          await readyVerificationProvider(verificationState(artist: true)),
+      analyticsOn: false,
+    );
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(ArtistStudio)))!;
+    await tester.tap(find.text(l10n.artistStudioTabAnalytics).first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text(l10n.analyticsTimeframeLabel7d), findsNothing);
+    final message = find.byType(AnalyticsPermissionState);
+    expect(message, findsOneWidget);
+    final words = find.descendant(of: message, matching: find.byType(Text));
+    expect(tester.getTopLeft(words.first).dx,
+        closeTo(tester.getTopLeft(message).dx, 1),
+        reason: 'the message starts on the edge of the reading column');
+    expect(tester.getTopLeft(words.first).dy,
+        lessThan(tester.getTopLeft(message).dy + 56),
+        reason: 'and at its top, not in the middle of the page');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Studio keeps pull to refresh on the Gallery section',
+      (tester) async {
+    await _pumpArtistStudio(
+      tester,
+      user: _buildUser(isArtist: true, persona: 'creator'),
+      verification:
+          await readyVerificationProvider(verificationState(artist: true)),
+    );
+
+    expect(
+      tester.widget<KubusPage>(find.byType(KubusPage)).onRefresh,
+      isNotNull,
+    );
+  });
+
+  testWidgets(
+    'store Studio omits collection and keeps marker management',
+    (tester) async {
+      await _pumpArtistStudio(
+        tester,
+        size: const Size(390, 844),
+        user: _buildUser(isArtist: true, persona: 'creator'),
+        verification:
+            await readyVerificationProvider(verificationState(artist: true)),
+        populatedPortfolio: true,
+      );
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(ArtistStudio)))!;
+      expect(find.text(l10n.commonCollection), findsNothing);
+      expect(find.text(l10n.artistStudioPromoteAction), findsNothing);
+      expect(find.text(l10n.manageMarkersTitle), findsOneWidget);
+      expect(find.text(l10n.userProfileCollectionsTitle), findsNothing);
+    },
+    skip: AppConfig.web3Enabled,
+  );
 }

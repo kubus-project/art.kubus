@@ -73,7 +73,6 @@ import 'package:art_kubus/screens/events/exhibition_list_screen.dart';
 import 'package:art_kubus/screens/map_markers/manage_markers_screen.dart';
 import 'package:art_kubus/screens/web3/achievements/achievements_page.dart';
 import 'package:art_kubus/screens/web3/artist/artist_analytics.dart';
-import 'package:art_kubus/screens/web3/artist/artist_portfolio_screen.dart';
 import 'package:art_kubus/screens/web3/artist/artwork_ar_manager_screen.dart';
 import 'package:art_kubus/screens/web3/dao/dao_analytics.dart';
 import 'package:art_kubus/screens/web3/institution/event_manager.dart';
@@ -410,18 +409,14 @@ List<_Case> _cases() => [
               embedded: true)),
       const _Case('download', 'View in AR', DownloadAppScreen(),
           label: 'Download'),
-      const _Case(
-          'portfolio', 'Your gallery', ArtistPortfolioScreen(walletAddress: ''),
-          label: 'My Gallery'),
       const _Case('shows', 'Exhibitions', ExhibitionListScreen(embedded: true),
           label: 'Exhibitions'),
       const _Case('analytics', 'Artist analytics', ArtistAnalytics(),
           label: 'Analytics'),
       const _Case('dao', 'DAO analytics', DAOAnalytics(embedded: true),
           label: 'Analytics'),
-      const _Case('institution-analytics', 'Institution analytics',
-          InstitutionAnalytics(),
-          label: 'Analytics'),
+      const _Case('institution-analytics', 'Reach', InstitutionAnalytics(),
+          label: 'Reach'),
       const _Case('manager', 'Manage', EventManager(embedded: true),
           label: 'Manage'),
       const _Case('artwork', 'Riverside mural',

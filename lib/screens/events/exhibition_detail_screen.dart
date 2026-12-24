@@ -26,6 +26,7 @@ import '../../providers/attestation_provider.dart';
 import '../../providers/events_provider.dart';
 import '../../providers/exhibitions_provider.dart';
 import '../../providers/profile_provider.dart';
+import '../../providers/promotion_provider.dart';
 import '../../providers/saved_items_provider.dart';
 import '../../providers/public_entity_takeover_provider.dart';
 import '../../screens/collab/invites_inbox_screen.dart';
@@ -144,6 +145,10 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
     _scanAccountId = context.read<ProfileProvider>().currentUser?.accountId;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      final promotions = context.read<PromotionProvider?>();
+      if (AppConfig.web3Enabled && promotions != null) {
+        unawaited(promotions.loadConfig(force: true));
+      }
       final provider = context.read<ExhibitionsProvider>();
       unawaited(
         provider.recordExhibitionView(
@@ -297,13 +302,14 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
   bool _canPromoteExhibition(Exhibition exhibition) {
     // Paid promotion is bought outside the store's billing: web only.
     return AppConfig.web3Enabled &&
+        context.read<PromotionProvider?>()?.isOpen == true &&
         exhibition.canPublish &&
         exhibition.isPublished &&
         exhibition.id.trim().isNotEmpty;
   }
 
   Future<void> _openPromotionFlow(Exhibition exhibition) async {
-    if (!_canPromoteExhibition(exhibition)) return;
+    if (!mounted || !_canPromoteExhibition(exhibition)) return;
     final asked = accountChanges;
     await showPromotionBuilderSheet(
       onRouteOpened: (route) => closeWithAccount(route, since: asked),
@@ -1054,7 +1060,10 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
   Widget build(BuildContext context) => GalleryHostScope(
         type: GalleryHostType.exhibition,
         hostId: widget.exhibitionId,
-        builder: _buildWithGallery,
+        builder: (context) {
+          context.watch<PromotionProvider?>();
+          return _buildWithGallery(context);
+        },
       );
 
   Widget _buildWithGallery(BuildContext context) {

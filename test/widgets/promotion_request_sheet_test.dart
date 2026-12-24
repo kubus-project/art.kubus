@@ -7,6 +7,7 @@ import 'package:art_kubus/models/promotion.dart';
 import 'package:art_kubus/models/wallet.dart';
 import 'package:art_kubus/providers/promotion_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/widgets/promotion/promotion_builder_sheet.dart';
@@ -98,7 +99,9 @@ class _FakeUrlLauncherPlatform extends UrlLauncherPlatform {
 }
 
 class _SheetLauncher extends StatelessWidget {
-  const _SheetLauncher();
+  const _SheetLauncher({this.requestsOnly = false});
+
+  final bool requestsOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -110,6 +113,8 @@ class _SheetLauncher extends StatelessWidget {
             entityType: PromotionEntityType.artwork,
             entityId: 'art-1',
             entityLabel: 'Test artwork',
+            requestsOnly: requestsOnly,
+            loadRequests: !requestsOnly,
           ),
           child: const Text('Open sheet'),
         ),
@@ -127,6 +132,7 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    AccountIdentity.setAccountKey('');
     originalLauncher = UrlLauncherPlatform.instance;
   });
 
@@ -145,6 +151,7 @@ void main() {
     String kub8AmountRaw = '70000000',
     String? checkoutUrl,
     ValueSetter<int>? setQuoteCalls,
+    List<Object?> myRequests = const <Object?>[],
   }) {
     final api = BackendApiService();
     api.setAuthTokenForTesting('test-token');
@@ -158,6 +165,7 @@ void main() {
             jsonEncode(<String, Object?>{
               'success': true,
               'data': <String, Object?>{
+                'enabled': true,
                 'maxBookingDaysAhead': 90,
                 'cancellationWindowHours': 24,
                 'quoteTtlSeconds': 900,
@@ -269,7 +277,7 @@ void main() {
           return http.Response(
             jsonEncode(<String, Object?>{
               'success': true,
-              'data': const <Object?>[],
+              'data': myRequests,
             }),
             200,
             headers: const <String, String>{'content-type': 'application/json'},
@@ -320,23 +328,29 @@ void main() {
     WidgetTester tester, {
     required BackendApiService api,
     required _FakeWalletProvider walletProvider,
+    bool requestsOnly = false,
   }) async {
+    final provider = PromotionProvider(api: api);
+    addTearDown(provider.dispose);
     await tester.pumpWidget(
       MultiProvider(
         providers: <SingleChildWidget>[
-          ChangeNotifierProvider<PromotionProvider>(
-            create: (_) => PromotionProvider(api: api),
-          ),
+          ChangeNotifierProvider<PromotionProvider>.value(value: provider),
           ChangeNotifierProvider<WalletProvider>.value(value: walletProvider),
         ],
-        child: const MaterialApp(
-          locale: Locale('en'),
+        child: MaterialApp(
+          locale: const Locale('en'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: _SheetLauncher(),
+          home: _SheetLauncher(requestsOnly: requestsOnly),
         ),
       ),
     );
+
+    if (requestsOnly) {
+      AccountIdentity.setAccountKey('test-account');
+      await provider.loadMyRequests(force: true);
+    }
 
     await tester.tap(find.text('Open sheet'));
     await tester.pumpAndSettle();
@@ -399,6 +413,42 @@ void main() {
     );
     return button.onPressed != null;
   }
+
+  testWidgets('a closed promotion can show only the request list and states',
+      (tester) async {
+    final api = buildPromotionApi(
+      setCreateCalls: (_) {},
+      setCreateBody: (_) {},
+      myRequests: <Object?>[
+        <String, Object?>{
+          'id': 'request-1',
+          'targetEntityId': 'profile-1',
+          'entityType': 'profile',
+          'reviewStatus': 'pending_review',
+          'paymentStatus': 'pending',
+        },
+      ],
+    );
+    final wallet = _FakeWalletProvider(const <Token>[]);
+    final l10n = lookupAppLocalizations(const Locale('en'));
+
+    await pumpSheet(
+      tester,
+      api: api,
+      walletProvider: wallet,
+      requestsOnly: true,
+    );
+
+    expect(
+        find.text(l10n.verificationInstitutionRequestsTitle), findsOneWidget);
+    expect(find.text(l10n.promotionStatusPendingReview), findsOneWidget);
+    expect(find.byKey(const Key('promotionBuilderSubmitButton')), findsNothing);
+    expect(
+        find.byKey(const Key('promotionBuilderContinueButton')), findsNothing);
+    expect(find.text(l10n.promotionBuilderSelectTierTitle), findsNothing);
+    expect(find.text(l10n.promotionBuilderPriceSummaryTitle), findsNothing);
+    expect(find.byTooltip(l10n.promotionBuilderCancelTooltip), findsNothing);
+  });
 
   testWidgets('three steps, with Back to the one before and nothing lost',
       (tester) async {

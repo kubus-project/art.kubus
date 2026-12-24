@@ -250,12 +250,14 @@ Future<AppLocalizations> _pump(
 
 Future<AppLocalizations> _pumpEvent(WidgetTester tester, KubusEvent record,
         {_Events? events,
+        _Exhibitions? exhibitions,
         Size size = const Size(390, 2400),
         UserProfile? profile}) =>
     _pump(
       tester,
       EventDetailScreen(eventId: record.id, initialEvent: record),
       events: events ?? _Events(record),
+      exhibitions: exhibitions,
       size: size,
       profile: profile,
     );
@@ -281,10 +283,14 @@ Rect _rect(WidgetTester tester, Finder finder) => tester.getRect(finder.first);
 
 void main() {
   setUp(() {
+    ProgrammeScheduleProjection.deviceOffsetAtForTesting = (_) => Duration.zero;
     SharedPreferences.setMockInitialValues(<String, Object>{});
     _installBackend();
   });
-  tearDown(() => BackendApiService().setHttpClient(createPlatformHttpClient()));
+  tearDown(() {
+    ProgrammeScheduleProjection.deviceOffsetAtForTesting = null;
+    BackendApiService().setHttpClient(createPlatformHttpClient());
+  });
 
   testWidgets('1a an overnight event up to 12 hours is one evening',
       (tester) async {
@@ -445,6 +451,34 @@ void main() {
     expect(sources.top - tools.bottom, 34, reason: 'above the sources');
   });
 
+  testWidgets('5 a failed linked badge keeps 34 px before the tools',
+      (tester) async {
+    final record = _event({
+      'startsAt': '2027-03-10T19:00:00+01:00',
+      'host': {'id': 'account-guest', 'displayName': 'Reader'},
+      'sourceAttribution': {
+        'label': 'museum.example',
+        'sourceUrl': 'https://museum.example/a',
+      },
+    });
+    final l10n = await _pumpEvent(
+      tester,
+      record,
+      events: _Events(record, linked: [_exhibition()]),
+      exhibitions: _Exhibitions(_exhibition(), failPoap: true),
+      profile: _visitorAccount(),
+    );
+
+    expect(find.text(l10n.programmeBadgeLoadFailed), findsOneWidget);
+    final tools = _rect(tester, _key('programme-event-tools'));
+    final card = _rect(tester, _key('programme-linked-exhibitions'));
+    expect(
+      tools.top - card.bottom,
+      34,
+      reason: 'above the tools after failure',
+    );
+  });
+
   testWidgets('5 absent event sections take no room', (tester) async {
     final record = _event({
       'sourceAttribution': {'label': 'museum.example'},
@@ -569,6 +603,23 @@ void main() {
         ProgrammeScheduleProjection.eventHasEnded(record,
             now: DateTime.utc(2027, 3, 11, 13)),
         isTrue);
+  });
+
+  test('19 an event without an end is over three hours after its start', () {
+    KubusEvent event(String startsAt) => KubusEvent.fromJson(<String, dynamic>{
+          'id': 'x',
+          'title': 'x',
+          'startsAt': startsAt,
+        });
+    bool ended(String startsAt, DateTime now) =>
+        ProgrammeScheduleProjection.eventHasEnded(event(startsAt), now: now);
+    const evening = '2027-03-10T18:00:00.000Z';
+    expect(ended(evening, DateTime.utc(2027, 3, 10, 17)), isFalse);
+    expect(ended(evening, DateTime.utc(2027, 3, 10, 20, 59)), isFalse);
+    expect(ended(evening, DateTime.utc(2027, 3, 10, 21)), isTrue);
+    // A day without a time lasts the whole day.
+    expect(ended('2027-03-10', DateTime.utc(2027, 3, 10, 12)), isFalse);
+    expect(ended('2027-03-10', DateTime.utc(2027, 3, 11, 13)), isTrue);
   });
 
   testWidgets('20 a confirmed 404 removes a stale exhibition preview',

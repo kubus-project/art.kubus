@@ -268,6 +268,8 @@ extension _Preferences on _SettingsScreenState {
     final app = profile.preferences.notificationPreferences;
     final wallet = AppConfig.allowsDestination(AppDestination.wallet);
     final governance = AppConfig.allowsDestination(AppDestination.governance);
+    final promotionsOpen = AppConfig.web3Enabled &&
+        (context.watch<PromotionProvider?>()?.isOpen ?? false);
     _Entry mail(String id, String title, String help, bool value,
             EmailPreferences Function(bool) next, {String? group}) =>
         _toggle(
@@ -373,12 +375,13 @@ extension _Preferences on _SettingsScreenState {
                 l.settingsEmailPreferencesActivityInstitutionHubSubtitle,
                 email.activityInstitutionHub,
                 (v) => email.copyWith(activityInstitutionHub: v)),
-            mail(
-                'activityPromotion',
-                l.settingsEmailPreferencesActivityPromotionTitle,
-                l.settingsEmailPreferencesActivityPromotionSubtitle,
-                email.activityPromotion,
-                (v) => email.copyWith(activityPromotion: v)),
+            if (promotionsOpen)
+              mail(
+                  'activityPromotion',
+                  l.settingsEmailPreferencesActivityPromotionTitle,
+                  l.settingsEmailPreferencesActivityPromotionSubtitle,
+                  email.activityPromotion,
+                  (v) => email.copyWith(activityPromotion: v)),
             _Entry('mandatory', l.settingsEmailGroupEssential, KubusGlyph.mail,
                 body: () => _column([
                       _heading(l.settingsEmailGroupEssential),
@@ -457,12 +460,13 @@ extension _Preferences on _SettingsScreenState {
               l.settingsInAppNotificationsAccountSubtitle,
               app.account,
               (v) => app.copyWith(account: v)),
-          category(
-              'promotion',
-              l.settingsInAppNotificationsPromotionTitle,
-              l.settingsInAppNotificationsPromotionSubtitle,
-              app.promotion,
-              (v) => app.copyWith(promotion: v)),
+          if (promotionsOpen)
+            category(
+                'promotion',
+                l.settingsInAppNotificationsPromotionTitle,
+                l.settingsInAppNotificationsPromotionSubtitle,
+                app.promotion,
+                (v) => app.copyWith(promotion: v)),
         ]);
   }
 

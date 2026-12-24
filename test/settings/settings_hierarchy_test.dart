@@ -35,6 +35,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../helpers/secure_storage_absent.dart';
 import '../support/account_session_fixture.dart';
 import '../support/qa_platform_provider.dart';
+import 'package:art_kubus/providers/promotion_provider.dart';
+import '../support/quiet_promotions.dart';
 
 /// Wave 5A settings hierarchy: email preferences read as Marketing /
 /// Activity / Essential groups, app notifications are their own section,
@@ -155,6 +157,8 @@ void main() {
       MultiProvider(
         providers: [
           ChangeNotifierProvider(create: (_) => ConfigProvider()),
+          ChangeNotifierProvider<PromotionProvider>(
+              create: (_) => SwitchedPromotions(open: true)),
           ChangeNotifierProvider(create: (_) => ThemeProvider()),
           ChangeNotifierProvider.value(value: profileProvider),
           ChangeNotifierProvider(

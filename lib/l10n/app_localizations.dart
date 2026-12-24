@@ -16069,12 +16069,6 @@ abstract class AppLocalizations {
   /// **'Create your first artwork to get started.'**
   String get artistGalleryEmptyDescription;
 
-  /// No description provided for @artistGalleryCreateArtworkButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Create artwork'**
-  String get artistGalleryCreateArtworkButton;
-
   /// No description provided for @artistGalleryEditingToast.
   ///
   /// In en, this message translates to:
@@ -16249,23 +16243,23 @@ abstract class AppLocalizations {
   /// **'Follow the 4-step process to create your AR artwork:\n\n1. Upload: Select your artwork image\n2. Details: Enter title, description, and pricing\n3. Settings: Configure location and features\n4. Review: Confirm and publish your artwork'**
   String get artistCreatorHelpBody;
 
-  /// No description provided for @artistStudioTitle.
+  /// No description provided for @artistStudioPageTitle.
   ///
   /// In en, this message translates to:
-  /// **'Artist Studio'**
-  String get artistStudioTitle;
+  /// **'Studio'**
+  String get artistStudioPageTitle;
 
-  /// No description provided for @artistStudioHeaderWelcome.
+  /// No description provided for @artistStudioArStatLabel.
   ///
   /// In en, this message translates to:
-  /// **'Welcome to your Studio'**
-  String get artistStudioHeaderWelcome;
+  /// **'in AR'**
+  String get artistStudioArStatLabel;
 
-  /// No description provided for @artistStudioHeaderSubtitle.
+  /// No description provided for @artistStudioWorksCountLabel.
   ///
   /// In en, this message translates to:
-  /// **'Create AR markers for your artwork and share them with the world'**
-  String get artistStudioHeaderSubtitle;
+  /// **'{count, plural, =1{1 work} other{{count} works}}'**
+  String artistStudioWorksCountLabel(num count);
 
   /// No description provided for @artistStudioAccountPortfolioInvalid.
   ///
@@ -16332,12 +16326,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Gallery'**
   String get artistStudioTabGallery;
-
-  /// No description provided for @artistStudioTabCreate.
-  ///
-  /// In en, this message translates to:
-  /// **'Create'**
-  String get artistStudioTabCreate;
 
   /// No description provided for @artistStudioTabExhibitions.
   ///
@@ -16582,7 +16570,7 @@ abstract class AppLocalizations {
   /// No description provided for @desktopArtistStudioVerificationApprovedTitle.
   ///
   /// In en, this message translates to:
-  /// **'Verified Artist'**
+  /// **'Verified artist'**
   String get desktopArtistStudioVerificationApprovedTitle;
 
   /// No description provided for @desktopArtistStudioVerificationApprovedDescription.
@@ -28990,7 +28978,7 @@ abstract class AppLocalizations {
   /// No description provided for @analyticsBlockedInstitutionPendingDescription.
   ///
   /// In en, this message translates to:
-  /// **'Institution analytics unlock after DAO approval.'**
+  /// **'Numbers open once your institution is approved.'**
   String get analyticsBlockedInstitutionPendingDescription;
 
   /// No description provided for @analyticsBlockedInstitutionRejectedTitle.
@@ -29014,7 +29002,7 @@ abstract class AppLocalizations {
   /// No description provided for @analyticsBlockedInstitutionApprovalRequiredDescription.
   ///
   /// In en, this message translates to:
-  /// **'Apply for DAO institution review to unlock institution analytics.'**
+  /// **'Apply for institution review to unlock these numbers.'**
   String get analyticsBlockedInstitutionApprovalRequiredDescription;
 
   /// No description provided for @analyticsNoMetricsTitle.
@@ -33219,29 +33207,17 @@ abstract class AppLocalizations {
   /// **'Stripe session: {sessionId}'**
   String promotionCheckoutReturnSessionLabel(String sessionId);
 
-  /// No description provided for @artistPortfolioSectionAuthored.
-  ///
-  /// In en, this message translates to:
-  /// **'Authored artworks'**
-  String get artistPortfolioSectionAuthored;
-
   /// No description provided for @artistPortfolioSectionPublicArt.
   ///
   /// In en, this message translates to:
-  /// **'Added public art'**
+  /// **'Public art you added'**
   String get artistPortfolioSectionPublicArt;
 
   /// No description provided for @artistPortfolioSectionCollections.
   ///
   /// In en, this message translates to:
-  /// **'Collections & exhibitions'**
+  /// **'Collections and exhibitions'**
   String get artistPortfolioSectionCollections;
-
-  /// No description provided for @artistPortfolioSectionLabelWithCount.
-  ///
-  /// In en, this message translates to:
-  /// **'{label} ({count})'**
-  String artistPortfolioSectionLabelWithCount(String label, int count);
 
   /// No description provided for @artistPortfolioAuthoredUnsupported.
   ///
@@ -33255,53 +33231,23 @@ abstract class AppLocalizations {
   /// **'Added public art from artworks cannot be listed separately on this server yet. Your map contributions are still shown.'**
   String get artistPortfolioPublicArtUnsupported;
 
-  /// No description provided for @artistPortfolioSectionLoadFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'This list could not be loaded.'**
-  String get artistPortfolioSectionLoadFailed;
-
   /// No description provided for @artistPortfolioLoadMore.
   ///
   /// In en, this message translates to:
   /// **'Load more'**
   String get artistPortfolioLoadMore;
 
-  /// No description provided for @artistPortfolioPublicArtEmptyTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'No public art added yet'**
-  String get artistPortfolioPublicArtEmptyTitle;
-
   /// No description provided for @artistPortfolioPublicArtEmptyDescription.
   ///
   /// In en, this message translates to:
-  /// **'Public art you document on the map appears here. It stays credited to its artist.'**
+  /// **'Documented on the map. It stays credited to its artist.'**
   String get artistPortfolioPublicArtEmptyDescription;
-
-  /// No description provided for @artistPortfolioCollectionsEmptyTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'No collections or exhibitions yet'**
-  String get artistPortfolioCollectionsEmptyTitle;
 
   /// No description provided for @artistPortfolioCollectionsEmptyDescription.
   ///
   /// In en, this message translates to:
   /// **'Collections and exhibitions you create appear here.'**
   String get artistPortfolioCollectionsEmptyDescription;
-
-  /// No description provided for @artistPortfolioArtistLine.
-  ///
-  /// In en, this message translates to:
-  /// **'By {artist}'**
-  String artistPortfolioArtistLine(String artist);
-
-  /// No description provided for @artistPortfolioAddedByYou.
-  ///
-  /// In en, this message translates to:
-  /// **'Added by you'**
-  String get artistPortfolioAddedByYou;
 
   /// No description provided for @artistPortfolioCardActionsLabel.
   ///
@@ -35835,6 +35781,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'New work'**
   String get artistStudioNewWorkLabel;
+
+  /// No description provided for @artistStudioNewWorkTileDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload media, set details, publish'**
+  String get artistStudioNewWorkTileDescription;
 
   /// Heading in the open island: the five main places of the app.
   ///
@@ -39381,6 +39333,192 @@ abstract class AppLocalizations {
   /// **'Reach'**
   String get hubCubeReach;
 
+  /// No description provided for @reachWhose.
+  ///
+  /// In en, this message translates to:
+  /// **'Events and exhibitions your account hosts'**
+  String get reachWhose;
+
+  /// No description provided for @reachInAll.
+  ///
+  /// In en, this message translates to:
+  /// **'In all'**
+  String get reachInAll;
+
+  /// No description provided for @reachViewsProgramme.
+  ///
+  /// In en, this message translates to:
+  /// **'views of events and exhibitions'**
+  String get reachViewsProgramme;
+
+  /// No description provided for @reachViewsAll.
+  ///
+  /// In en, this message translates to:
+  /// **'views of your public work'**
+  String get reachViewsAll;
+
+  /// No description provided for @reachOverTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Over time'**
+  String get reachOverTime;
+
+  /// No description provided for @reachThisPeriod.
+  ///
+  /// In en, this message translates to:
+  /// **'This period'**
+  String get reachThisPeriod;
+
+  /// No description provided for @reachBefore.
+  ///
+  /// In en, this message translates to:
+  /// **'Before'**
+  String get reachBefore;
+
+  /// No description provided for @reachChange.
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get reachChange;
+
+  /// No description provided for @reachAverage.
+  ///
+  /// In en, this message translates to:
+  /// **'Average'**
+  String get reachAverage;
+
+  /// No description provided for @reachBusiest.
+  ///
+  /// In en, this message translates to:
+  /// **'Busiest'**
+  String get reachBusiest;
+
+  /// No description provided for @reachActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Active periods'**
+  String get reachActive;
+
+  /// No description provided for @reachWhere.
+  ///
+  /// In en, this message translates to:
+  /// **'Where the views are'**
+  String get reachWhere;
+
+  /// No description provided for @reachShareNumbers.
+  ///
+  /// In en, this message translates to:
+  /// **'Share the numbers'**
+  String get reachShareNumbers;
+
+  /// No description provided for @reachExportCsv.
+  ///
+  /// In en, this message translates to:
+  /// **'Export as CSV'**
+  String get reachExportCsv;
+
+  /// No description provided for @reachNothing.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing counted yet.'**
+  String get reachNothing;
+
+  /// No description provided for @reachNeedsAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Numbers are not ready for this account yet.'**
+  String get reachNeedsAccount;
+
+  /// No description provided for @reachNoSeries.
+  ///
+  /// In en, this message translates to:
+  /// **'Time data is not available yet.'**
+  String get reachNoSeries;
+
+  /// No description provided for @reachActiveCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{active} of {total}'**
+  String reachActiveCount(int active, int total);
+
+  /// No description provided for @reachExhibitionWorks.
+  ///
+  /// In en, this message translates to:
+  /// **'works in exhibitions'**
+  String get reachExhibitionWorks;
+
+  /// No description provided for @reachNotAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Not available'**
+  String get reachNotAvailable;
+
+  /// No description provided for @reachDateRange.
+  ///
+  /// In en, this message translates to:
+  /// **'From {start} to {end}'**
+  String reachDateRange(Object start, Object end);
+
+  /// No description provided for @reachColumnSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'{period}: {count}'**
+  String reachColumnSemantics(Object period, int count);
+
+  /// No description provided for @reachPeriod24h.
+  ///
+  /// In en, this message translates to:
+  /// **'24 hours'**
+  String get reachPeriod24h;
+
+  /// No description provided for @reachPeriod7d.
+  ///
+  /// In en, this message translates to:
+  /// **'7 days'**
+  String get reachPeriod7d;
+
+  /// No description provided for @reachPeriod30d.
+  ///
+  /// In en, this message translates to:
+  /// **'30 days'**
+  String get reachPeriod30d;
+
+  /// No description provided for @reachPeriod90d.
+  ///
+  /// In en, this message translates to:
+  /// **'90 days'**
+  String get reachPeriod90d;
+
+  /// No description provided for @reachPeriod1y.
+  ///
+  /// In en, this message translates to:
+  /// **'1 year'**
+  String get reachPeriod1y;
+
+  /// No description provided for @reachEventsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Events'**
+  String get reachEventsLabel;
+
+  /// No description provided for @reachExhibitionsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Exhibitions'**
+  String get reachExhibitionsLabel;
+
+  /// No description provided for @reachWorksLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Works'**
+  String get reachWorksLabel;
+
+  /// No description provided for @reachPostsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Posts'**
+  String get reachPostsLabel;
+
   /// Institution Hub page.
   ///
   /// In en, this message translates to:
@@ -39482,6 +39620,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your requests are waiting for review.'**
   String get hubRequestsWaiting;
+
+  /// No description provided for @eventDetailEntryPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'Entry {price}'**
+  String eventDetailEntryPrice(String price);
+
+  /// No description provided for @eventDetailCapacity.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to {count, plural, one{# person} other{# people}}'**
+  String eventDetailCapacity(num count);
+
+  /// Event registration button.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign up'**
+  String get eventDetailRegister;
+
+  /// No description provided for @eventDetailRegisterOpens.
+  ///
+  /// In en, this message translates to:
+  /// **'Opens {host}'**
+  String eventDetailRegisterOpens(String host);
 }
 
 class _AppLocalizationsDelegate

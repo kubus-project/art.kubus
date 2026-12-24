@@ -12,11 +12,13 @@ class ShareCreatePostLauncher {
   static bool _looksLikeUuid(String value) {
     final v = value.trim();
     if (v.isEmpty) return false;
-    return RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$')
+    return RegExp(
+            r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$')
         .hasMatch(v);
   }
 
-  static Future<void> openComposerForShare(BuildContext context, ShareTarget target) async {
+  static Future<void> openComposerForShare(
+      BuildContext context, ShareTarget target) async {
     final hub = context.read<CommunityHubProvider>();
 
     final presetCategory = switch (target.type) {
@@ -28,7 +30,9 @@ class ShareCreatePostLauncher {
     final presetArtwork = target.type == ShareEntityType.artwork
         ? CommunityArtworkReference(
             id: target.shareId,
-            title: (target.title ?? '').trim().isEmpty ? 'Artwork' : target.title!.trim(),
+            title: (target.title ?? '').trim().isEmpty
+                ? 'Artwork'
+                : target.title!.trim(),
           )
         : null;
 
@@ -82,4 +86,3 @@ class ShareCreatePostLauncher {
     });
   }
 }
-

@@ -158,6 +158,7 @@ class _InstitutionHubState extends State<InstitutionHub> {
           if (mounted) setState(() {});
         }),
       );
+      unawaited(promotions.loadMyRequests(force: true).catchError((_) {}));
     }
 
     final today = _civilDay(DateTime.now()).toIso8601String().split('T').first;
@@ -294,6 +295,7 @@ class _InstitutionHubState extends State<InstitutionHub> {
       title: l10n.desktopArtistStudioQuickActionAnalyticsTitle,
       page: InstitutionAnalytics(embedded: inShell),
       phonePage: const InstitutionAnalytics(embedded: false),
+      phonePageOwnsIsland: true,
     );
   }
 
@@ -372,7 +374,10 @@ class _InstitutionHubState extends State<InstitutionHub> {
   /// action only. Eligibility starts from the server-confirmed membership of the
   /// institution the account is acting for; the server decides the rest.
   Future<void> _promote() async {
-    if (!AppConfig.web3Enabled) return;
+    if (!AppConfig.web3Enabled ||
+        context.read<PromotionProvider?>()?.isOpen != true) {
+      return;
+    }
     final l10n = AppLocalizations.of(context)!;
     final membership =
         context.read<AccountVerificationProvider>().selectedMembership;
@@ -401,6 +406,26 @@ class _InstitutionHubState extends State<InstitutionHub> {
       entityType: PromotionEntityType.institution,
       entityId: entityId,
       entityLabel: profile?.displayName ?? l10n.navigationScreenInstitutionHub,
+      loadRequests: false,
+    );
+  }
+
+  Future<void> _openOwnPromotionRequests() async {
+    if (!AppConfig.web3Enabled) return;
+    final promotions = context.read<PromotionProvider?>();
+    if (promotions?.requestsLoaded != true || promotions!.myRequests.isEmpty) {
+      return;
+    }
+    final membership =
+        context.read<AccountVerificationProvider>().selectedMembership;
+    if (membership == null || membership.institutionId.isEmpty) return;
+    await showPromotionBuilderSheet(
+      context: context,
+      entityType: PromotionEntityType.institution,
+      entityId: membership.institutionId,
+      entityLabel: membership.institutionName,
+      requestsOnly: true,
+      loadRequests: false,
     );
   }
 
@@ -987,9 +1012,18 @@ class _InstitutionHubState extends State<InstitutionHub> {
     final name = membership?.institutionName ?? '';
     // A failed or refused read of the policy offers nothing.
     final promotions = context.watch<PromotionProvider?>();
+    final promotionsOpen = promotions?.isOpen == true;
     final offered = promotions != null &&
-        promotions.configLoaded &&
+        promotionsOpen &&
         (promotions.config.fiatEnabled || promotions.config.kub8Enabled);
+    final canPromote = AppConfig.web3Enabled &&
+        offered &&
+        membership != null &&
+        membership.canAdminister;
+    final hasOwnPromotionRequests = AppConfig.web3Enabled &&
+        !promotionsOpen &&
+        promotions?.requestsLoaded == true &&
+        promotions!.myRequests.isNotEmpty;
     final entries = <HomeEntry>[
       if (AppConfig.markerWritesEnabled)
         HomeEntry(
@@ -1001,17 +1035,17 @@ class _InstitutionHubState extends State<InstitutionHub> {
           glyph: KubusGlyph.map,
           detail: count > 0 ? '$count' : null,
         ),
-      if (AppConfig.web3Enabled &&
-          offered &&
-          membership != null &&
-          membership.canAdminister)
+      if (canPromote || hasOwnPromotionRequests)
         HomeEntry(
-          name.isEmpty
-              ? l10n.desktopInstitutionPromoteProfileTitle
-              : l10n.hubPromote(name),
-          () => unawaited(_promote()),
+          canPromote
+              ? name.isEmpty
+                  ? l10n.desktopInstitutionPromoteProfileTitle
+                  : l10n.hubPromote(name)
+              : l10n.verificationInstitutionRequestsTitle,
+          () =>
+              unawaited(canPromote ? _promote() : _openOwnPromotionRequests()),
           id: 'hub-promote',
-          glyph: KubusGlyph.announce,
+          glyph: canPromote ? KubusGlyph.announce : KubusGlyph.document,
         ),
       HomeEntry(
         l10n.commonNotifications,

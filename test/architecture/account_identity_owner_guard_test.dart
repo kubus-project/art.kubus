@@ -301,6 +301,11 @@ void main() {
       'lib/providers/activation_prompt_provider.dart',
       'lib/providers/attendance_provider.dart',
       'lib/providers/chat_provider.dart',
+      // A member list or a promotion request asked for by one account is
+      // dropped when another has signed in meanwhile.
+      'lib/providers/collab_provider.dart',
+      'lib/providers/promotion_provider.dart',
+      'lib/widgets/collaboration_panel.dart',
       'lib/providers/community_art_discovery_provider.dart',
       'lib/providers/community_comments_provider.dart',
       'lib/providers/community_hub_provider.dart',

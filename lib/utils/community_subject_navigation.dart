@@ -53,7 +53,8 @@ class CommunitySubjectNavigation {
         );
         return;
       }
-      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
+      await Navigator.of(context)
+          .push(MaterialPageRoute(builder: (_) => screen));
       return;
     }
 
@@ -68,7 +69,8 @@ class CommunitySubjectNavigation {
         );
         return;
       }
-      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
+      await Navigator.of(context)
+          .push(MaterialPageRoute(builder: (_) => screen));
       return;
     }
 

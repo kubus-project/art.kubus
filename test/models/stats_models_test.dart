@@ -9,6 +9,7 @@ void main() {
       'scope': 'public',
       'metrics': ['followers', 'following'],
       'counters': {'followers': 12, 'following': '34'},
+      'uncountedMetrics': ['posts'],
       'generatedAt': '2025-01-01T00:00:00.000Z',
     });
 
@@ -18,7 +19,24 @@ void main() {
     expect(snapshot.metrics, containsAll(<String>['followers', 'following']));
     expect(snapshot.counters['followers'], 12);
     expect(snapshot.counters['following'], 34);
+    expect(snapshot.uncountedMetrics, contains('posts'));
+    expect(snapshot.countFor('followers'), 12);
+    expect(snapshot.countFor('posts'), isNull);
+    expect(snapshot.countFor('missing'), isNull);
     expect(snapshot.generatedAt, isNotNull);
+  });
+
+  test('StatsSnapshot distinguishes unknown counters from known zero', () {
+    final snapshot = StatsSnapshot.fromJson(<String, dynamic>{
+      'metrics': ['followers', 'following', 'posts'],
+      'counters': {'followers': 12},
+      'uncounted_metrics': ['posts'],
+    });
+
+    expect(snapshot.countFor('followers'), 12);
+    expect(snapshot.countFor('following'), 0);
+    expect(snapshot.countFor('posts'), isNull);
+    expect(snapshot.countFor('comments'), isNull);
   });
 
   test('StatsSeries.fromJson parses grouped points', () {

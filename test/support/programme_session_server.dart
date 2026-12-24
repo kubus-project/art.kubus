@@ -33,6 +33,9 @@ class ProgrammeSessionServer {
   /// The id the reader's own exhibition list names.
   String? mine;
 
+  /// Whether paid promotion is offered; it is off unless a test opens it.
+  bool promotionsOpen = false;
+
   final List<http.Request> requests = <http.Request>[];
 
   static String? readerOf(http.BaseRequest request) {
@@ -78,6 +81,9 @@ class ProgrammeSessionServer {
     if (added != null) return added;
     final owner = reader == programmeOwner;
     final segments = request.url.pathSegments;
+    if (promotionsOpen && request.url.path == '/api/app/promotion-config') {
+      return _ok({'enabled': true});
+    }
     if (request.url.path == '/api/exhibitions' && owner && mine != null) {
       return _ok({
         'exhibitions': [_record(mine!, 'Quiet currents', status, owner: true)],

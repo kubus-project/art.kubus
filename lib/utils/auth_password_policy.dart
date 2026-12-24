@@ -10,4 +10,3 @@ class AuthPasswordPolicy {
     return hasLetter && hasNumber;
   }
 }
-

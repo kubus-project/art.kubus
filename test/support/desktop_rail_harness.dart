@@ -18,6 +18,8 @@ import '../helpers/secure_storage_absent.dart';
 import 'product_surface_harness.dart';
 import 'product_v5_qa_fixtures.dart';
 import 'qa_platform_provider.dart';
+import 'package:art_kubus/providers/promotion_provider.dart';
+import 'quiet_promotions.dart';
 
 const railCapture = Key('rail_capture');
 
@@ -67,6 +69,8 @@ Future<void> withRail(
     extraProviders: [
       ChangeNotifierProvider(create: (_) => ActivationPromptProvider()),
       ChangeNotifierProvider(create: (_) => DeepLinkProvider()),
+      ChangeNotifierProvider<PromotionProvider>(
+          create: (_) => QuietPromotions()),
       ChangeNotifierProvider<PlatformProvider>.value(
         value: qaPlatformProvider(),
       ),

@@ -10,7 +10,7 @@ import 'package:art_kubus/screens/desktop/desktop_settings_screen.dart';
 import 'package:art_kubus/screens/home_screen.dart';
 import 'package:art_kubus/screens/season0/season0_screen.dart';
 import 'package:art_kubus/screens/settings_screen.dart';
-import 'package:art_kubus/screens/web3/artist/artist_studio_create_screen.dart';
+import 'package:art_kubus/screens/web3/artist/artist_studio.dart';
 import 'package:art_kubus/screens/web3/wallet/connectwallet_screen.dart';
 import 'package:art_kubus/screens/web3/wallet/wallet_home.dart';
 import 'package:art_kubus/services/share/share_types.dart';
@@ -371,20 +371,20 @@ void main() {
     );
   });
 
-  // -------------------------------------------------------- studio create tab
-  scene('studio-create-390', (tester) async {
+  // -------------------------------------------------------------- studio
+  scene('studio-390', (tester) async {
     await surface(
       tester,
-      'studio-create-390-light-en',
-      () => const Scaffold(body: ArtistStudioCreateScreen()),
+      'studio-390-light-en',
+      () => const ArtistStudio(),
       signedIn: artist,
     );
   });
-  scene('studio-create-320-dark-sl', (tester) async {
+  scene('studio-320-dark-sl', (tester) async {
     await surface(
       tester,
-      'studio-create-320-dark-sl',
-      () => const Scaffold(body: ArtistStudioCreateScreen()),
+      'studio-320-dark-sl',
+      () => const ArtistStudio(),
       size: const Size(320, 900),
       brightness: Brightness.dark,
       locale: const Locale('sl'),

@@ -3478,7 +3478,6 @@
   "artistGalleryGoToCreateButton": "Pojdi na Ustvari",
   "artistGalleryEmptyTitle": "Še ni umetnin",
   "artistGalleryEmptyDescription": "Ustvari svojo prvo umetnino, da začneš.",
-  "artistGalleryCreateArtworkButton": "Ustvari umetnino",
   "artistGalleryEditingToast": "Urejanje: {title}",
   "@artistGalleryEditingToast": {
     "placeholders": {
@@ -3548,9 +3547,16 @@
   "artistCreatorCreateFailedToast": "Ustvarjanje umetnine ni uspelo. Poskusi znova.",
   "artistCreatorHelpTitle": "Ustvarjanje AR označevalca",
   "artistCreatorHelpBody": "Sledi 4-koraknemu postopku za ustvarjanje AR umetnine:\n\n1. Naloži: Izberi sliko umetnine\n2. Podrobnosti: Vnesi naslov, opis in ceno\n3. Nastavitve: Nastavi lokacijo in funkcije\n4. Pregled: Potrdi in objavi umetnino",
-  "artistStudioTitle": "Umetniški studio",
-  "artistStudioHeaderWelcome": "Tu je tvoj studio",
-  "artistStudioHeaderSubtitle": "Ustvari AR označevalce za svojo umetnino in jih deli s svetom",
+  "artistStudioPageTitle": "Studio",
+  "artistStudioArStatLabel": "v AR",
+  "artistStudioWorksCountLabel": "{count, plural, one{{count} delo} two{{count} deli} few{{count} dela} other{{count} del}}",
+  "@artistStudioWorksCountLabel": {
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
   "artistStudioAccountPortfolioInvalid": "Vnesi veljaven spletni naslov, na primer primer.si.",
   "artistPromotionRequiresWalletReason": "Poveži odobreno umetniško denarnico za zahtevo promocije profila.",
   "artistPromotionConflictWithInstitutionReason": "Institucijske denarnice ne morejo same upravljati promocije umetnika. Uporabi ločeno umetniško denarnico.",
@@ -3562,7 +3568,6 @@
   "artistStudioPromoteCollection": "Promoviraj zbirko",
   "artistStudioPromoteComingSoon": "Orodja za promocijo bodo kmalu na voljo.",
   "artistStudioTabGallery": "Galerija",
-  "artistStudioTabCreate": "Ustvari",
   "artistStudioTabAnalytics": "Analitika",
   "artistStudioUnlocksAfterDaoApprovalToast": "Studio za umetnike se odklene, ko je tvoja prijava odobrena.",
   "artistStudioLockedTitle": "Umetniški studio je zaklenjen",
@@ -6948,11 +6953,11 @@
   "analyticsBlockedArtistApprovalRequiredTitle": "Potrebna je odobritev umetnika",
   "analyticsBlockedArtistApprovalRequiredDescription": "Za odklep analitike umetnika oddaj vlogo za DAO preverjanje umetnika.",
   "analyticsBlockedInstitutionPendingTitle": "Preverjanje institucije je v teku",
-  "analyticsBlockedInstitutionPendingDescription": "Analitika institucije se odklene po odobritvi DAO.",
+  "analyticsBlockedInstitutionPendingDescription": "Številke se odprejo, ko bo tvoja ustanova odobrena.",
   "analyticsBlockedInstitutionRejectedTitle": "Preverjanje institucije je zavrnjeno",
   "analyticsBlockedInstitutionRejectedDescription": "Za uporabo analitike je potrebna odobrena vloga institucije.",
   "analyticsBlockedInstitutionApprovalRequiredTitle": "Potrebna je odobritev institucije",
-  "analyticsBlockedInstitutionApprovalRequiredDescription": "Za odklep analitike institucije oddaj vlogo za DAO preverjanje institucije.",
+  "analyticsBlockedInstitutionApprovalRequiredDescription": "Za te številke oddaj vlogo za pregled ustanove.",
   "analyticsNoMetricsTitle": "Ni podprtih metrik",
   "analyticsNoMetricsDescription": "Ta analitični pogled nima metrik za trenutni obseg.",
   "analyticsSeriesUnavailableTitle": "Časovna vrsta ni na voljo",
@@ -8118,37 +8123,13 @@
       }
     }
   },
-  "artistPortfolioSectionAuthored": "Avtorska dela",
-  "artistPortfolioSectionPublicArt": "Dodana javna umetnost",
+  "artistPortfolioSectionPublicArt": "Tvoji vnosi javne umetnosti",
   "artistPortfolioSectionCollections": "Zbirke in razstave",
-  "artistPortfolioSectionLabelWithCount": "{label} ({count})",
-  "@artistPortfolioSectionLabelWithCount": {
-    "placeholders": {
-      "label": {
-        "type": "String"
-      },
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "artistPortfolioAuthoredUnsupported": "Avtorskih del na tem strežniku zaenkrat ni mogoče prikazati ločeno.",
   "artistPortfolioPublicArtUnsupported": "Na tem strežniku še ne moremo ločeno prikazati dodanih del javne umetnosti. Tvoji prispevki na zemljevidu so še vedno vidni.",
-  "artistPortfolioSectionLoadFailed": "Seznama ni bilo mogoče naložiti.",
   "artistPortfolioLoadMore": "Naloži več",
-  "artistPortfolioPublicArtEmptyTitle": "Še ni dodane javne umetnosti",
-  "artistPortfolioPublicArtEmptyDescription": "Javna umetnost, ki jo dokumentirate na zemljevidu, se prikaže tukaj. Ostane pripisana svojemu avtorju.",
-  "artistPortfolioCollectionsEmptyTitle": "Še ni zbirk ali razstav",
+  "artistPortfolioPublicArtEmptyDescription": "Zabeležena na zemljevidu. Avtorstvo ostane pri umetniku.",
   "artistPortfolioCollectionsEmptyDescription": "Zbirke in razstave, ki jih ustvariš, se prikažejo tukaj.",
-  "artistPortfolioArtistLine": "Avtor: {artist}",
-  "@artistPortfolioArtistLine": {
-    "placeholders": {
-      "artist": {
-        "type": "String"
-      }
-    }
-  },
-  "artistPortfolioAddedByYou": "Tvoj vnos",
   "artistPortfolioCardActionsLabel": "Dejanja za {title}",
   "@artistPortfolioCardActionsLabel": {
     "placeholders": {
@@ -8666,6 +8647,7 @@
   "spatialDraftUploadRemoveTitle": "Odstrani zasebni osnutek",
   "spatialDraftUploadRemoveBody": "Želiš iz zasebnega osnutka odstraniti model in vse že naložene dele?",
   "artistStudioNewWorkLabel": "Novo delo",
+  "artistStudioNewWorkTileDescription": "Dodaj slike, vpiši podatke, objavi",
   "islandGroupPlaces": "Mesta",
   "islandGroupYours": "Tvoje",
   "islandGroupLabs": "Labs, devnet",
@@ -9897,6 +9879,40 @@
   "@hubCubeEvents": {"description": "Institution Hub page."},
   "hubCubeReach": "Doseg",
   "@hubCubeReach": {"description": "Institution Hub page."},
+  "reachWhose": "Dogodki in razstave, ki jih gosti tvoj račun",
+  "reachInAll": "Skupaj",
+  "reachViewsProgramme": "ogledi dogodkov in razstav",
+  "reachViewsAll": "ogledi tvojih javnih vsebin",
+  "reachOverTime": "Skozi čas",
+  "reachThisPeriod": "To obdobje",
+  "reachBefore": "Prej",
+  "reachChange": "Sprememba",
+  "reachAverage": "Povprečje",
+  "reachBusiest": "Največ",
+  "reachActive": "Obdobja z ogledi",
+  "reachWhere": "Kje so ogledi",
+  "reachShareNumbers": "Deli številke",
+  "reachExportCsv": "Izvozi CSV",
+  "reachNothing": "Nič še ni prešteto.",
+  "reachNeedsAccount": "Številke za ta račun še niso na voljo.",
+  "reachNoSeries": "Časovni podatki še niso na voljo.",
+  "reachActiveCount": "{active} od {total}",
+  "@reachActiveCount": {"placeholders": {"active": {"type": "int"}, "total": {"type": "int"}}},
+  "reachExhibitionWorks": "dela na razstavah",
+  "reachNotAvailable": "Ni na voljo",
+  "reachDateRange": "Od {start} do {end}",
+  "@reachDateRange": {"placeholders": {"start": {}, "end": {}}},
+  "reachColumnSemantics": "{period}: {count}",
+  "@reachColumnSemantics": {"placeholders": {"period": {}, "count": {"type": "int"}}},
+  "reachPeriod24h": "24 ur",
+  "reachPeriod7d": "7 dni",
+  "reachPeriod30d": "30 dni",
+  "reachPeriod90d": "90 dni",
+  "reachPeriod1y": "1 leto",
+  "reachEventsLabel": "Dogodki",
+  "reachExhibitionsLabel": "Razstave",
+  "reachWorksLabel": "Dela",
+  "reachPostsLabel": "Objave",
   "hubCubeNew": "Novo",
   "@hubCubeNew": {"description": "Institution Hub page."},
   "hubNewEvent": "Nov dogodek",
@@ -9930,5 +9946,13 @@
   "hubWithdraw": "Umakni zahtevo",
   "@hubWithdraw": {"description": "Institution Hub page."},
   "hubRequestsWaiting": "Tvoje zahteve čakajo na pregled.",
-  "@hubRequestsWaiting": {"description": "Institution Hub page."}
+  "@hubRequestsWaiting": {"description": "Institution Hub page."},
+  "eventDetailEntryPrice": "Vstopnina {price}",
+  "@eventDetailEntryPrice": {"placeholders": {"price": {"type": "String"}}},
+  "eventDetailCapacity": "Največ {count, plural, one{# oseba} two{# osebi} few{# osebe} other{# oseb}}",
+  "@eventDetailCapacity": {"placeholders": {"count": {"type": "num"}}},
+  "eventDetailRegister": "Prijavi se",
+  "@eventDetailRegister": {"description": "Gumb za prijavo na dogodek."},
+  "eventDetailRegisterOpens": "Odpre {host}",
+  "@eventDetailRegisterOpens": {"placeholders": {"host": {"type": "String"}}}
 }

@@ -154,10 +154,8 @@ class _SessionReauthPromptState extends State<SessionReauthPrompt> {
                 const SizedBox(height: KubusSpacing.sm),
                 Text(
                   widget.message,
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodyMedium
-                      ?.copyWith(color: scheme.onSurface.withValues(alpha: 0.8)),
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurface.withValues(alpha: 0.8)),
                 ),
                 if (_error != null) ...[
                   const SizedBox(height: KubusSpacing.md),
@@ -211,7 +209,8 @@ class _SessionReauthPromptState extends State<SessionReauthPrompt> {
                       key: const Key('reauth_cancel'),
                       onPressed: _busy
                           ? null
-                          : () => Navigator.of(context).pop(SessionReauthDecision.cancelled),
+                          : () => Navigator.of(context)
+                              .pop(SessionReauthDecision.cancelled),
                       child: Text(widget.cancelLabel),
                     ),
                     const Spacer(),
@@ -220,7 +219,8 @@ class _SessionReauthPromptState extends State<SessionReauthPrompt> {
                         key: const Key('reauth_sign_in'),
                         onPressed: _busy
                             ? null
-                            : () => Navigator.of(context).pop(SessionReauthDecision.signIn),
+                            : () => Navigator.of(context)
+                                .pop(SessionReauthDecision.signIn),
                         child: Text(widget.signInLabel),
                       ),
                   ],

@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../../widgets/inline_loading.dart';
 import 'package:provider/provider.dart';
-import 'package:art_kubus/widgets/glass_components.dart';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../../config/config.dart';
@@ -12,6 +11,7 @@ import '../../../models/promotion.dart';
 import '../../../models/portfolio_entry.dart';
 import '../../../providers/portfolio_provider.dart';
 import '../../../providers/profile_provider.dart';
+import '../../../providers/promotion_provider.dart';
 import '../../../providers/wallet_provider.dart';
 import '../../../screens/desktop/desktop_shell.dart';
 import '../../../services/share/share_deep_link_parser.dart';
@@ -21,27 +21,30 @@ import '../../../utils/artwork_navigation.dart';
 import '../../../utils/media_url_resolver.dart';
 import '../../../utils/artwork_edit_navigation.dart';
 import '../../../utils/artwork_editorial_hold_message.dart';
-import '../../../utils/creator_shell_navigation.dart';
 import '../../../services/backend_api_service.dart';
+import '../../../utils/creator_shell_navigation.dart';
 import '../../../utils/share_deep_link_navigation.dart';
 import '../../../utils/wallet_action_guard.dart';
-import '../../../utils/design_tokens.dart';
-import '../../../utils/kubus_color_roles.dart';
 import '../../../utils/kubus_entity_semantics.dart';
+import '../../../utils/kubus_family_tokens.dart';
+import '../../../widgets/glass_components.dart';
 import '../../../widgets/common/kubus_entity_card.dart';
+import '../../../widgets/common/kubus_cached_image.dart';
+import '../../../widgets/common/kubus_icon.dart';
+import '../../../widgets/common/kubus_pressable.dart';
+import '../../../widgets/common/artwork_wall.dart';
+import '../../../widgets/common/programme_cover_fallback.dart';
 import '../../../widgets/artwork_private_preview_image.dart';
-import '../../../widgets/kubus_button.dart';
-import '../../../widgets/kubus_card.dart';
 import '../../art/collection_detail_screen.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../../widgets/common/subject_options_sheet.dart';
 import '../../../widgets/promotion/promotion_builder_sheet.dart';
-import '../../../widgets/common/kubus_account_watch.dart';
+import 'artwork_ar_manager_screen.dart';
 
 bool _artworkCanBePromoted(Artwork artwork) =>
     artwork.isPublic && artwork.isActive;
 
-class ArtistPortfolioScreen extends StatefulWidget with DesktopPageHead {
+class ArtistPortfolioScreen extends StatefulWidget {
   final String walletAddress;
   final VoidCallback? onCreateRequested;
 
@@ -49,23 +52,16 @@ class ArtistPortfolioScreen extends StatefulWidget with DesktopPageHead {
   /// or the collection or exhibition detail. Tests inject a spy here.
   final Future<void> Function(BuildContext context, PortfolioEntry entry)?
       onOpenEntry;
-  final bool phoneStudioComposition;
-  final bool desktopGalleryComposition;
-  final bool showNewWorkTile;
-  final bool? exhibitionsEnabled;
-
-  bool get _showExhibitions =>
-      exhibitionsEnabled ?? AppConfig.isFeatureEnabled('exhibitions');
+  final String? accountId;
+  final ValueChanged<String>? onAccountSynchronized;
 
   const ArtistPortfolioScreen({
     super.key,
     required this.walletAddress,
     this.onCreateRequested,
     this.onOpenEntry,
-    this.phoneStudioComposition = false,
-    this.desktopGalleryComposition = false,
-    this.showNewWorkTile = false,
-    this.exhibitionsEnabled,
+    this.accountId,
+    this.onAccountSynchronized,
   });
 
   @override
@@ -73,8 +69,17 @@ class ArtistPortfolioScreen extends StatefulWidget with DesktopPageHead {
 }
 
 class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
+  /// A tile as the board draws it: its picture is this wide and 200 high.
+  static const double _boardCardWidth = 209;
+
   final Set<String> _deleteDialogOpenArtworkIds = <String>{};
   final Set<String> _deleteInFlightArtworkIds = <String>{};
+  String _requestedIdentity = '';
+  String _syncedIdentity = '';
+  String? _lastAccountId;
+
+  String get _widgetIdentity =>
+      '${widget.accountId ?? ''}|${widget.walletAddress.trim().toLowerCase()}';
 
   @override
   void didChangeDependencies() {
@@ -85,7 +90,10 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
   @override
   void didUpdateWidget(covariant ArtistPortfolioScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.walletAddress.trim() == widget.walletAddress.trim()) return;
+    if (oldWidget.walletAddress.trim() == widget.walletAddress.trim() &&
+        oldWidget.accountId == widget.accountId) {
+      return;
+    }
     _syncWallet();
   }
 
@@ -94,9 +102,18 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
   /// build would mark the studio dirty while it is being built.
   void _syncWallet() {
     final wallet = widget.walletAddress;
+    final accountId = widget.accountId;
+    final identity = _widgetIdentity;
+    if (_requestedIdentity == identity) return;
+    _requestedIdentity = identity;
     Future.microtask(() {
-      if (!mounted) return;
-      context.read<PortfolioProvider>().setWalletAddress(wallet);
+      if (!mounted || _requestedIdentity != identity) return;
+      final provider = context.read<PortfolioProvider>();
+      if (_lastAccountId != accountId) provider.setWalletAddress('');
+      provider.setOwner(walletAddress: wallet, accountId: accountId);
+      _lastAccountId = accountId;
+      setState(() => _syncedIdentity = identity);
+      widget.onAccountSynchronized?.call(identity);
     });
   }
 
@@ -106,714 +123,429 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
 
     return Consumer<PortfolioProvider>(
       builder: (context, provider, _) {
-        final section = provider.section;
-        final status = provider.statusFor(section);
-        final entries = provider
-            .entriesFor(section)
-            .where((entry) => _matchesFilters(provider, section, entry))
-            .toList(growable: false);
-
-        return Container(
-          color: Colors.transparent,
-          child: Column(
-            children: [
-              if (!widget.desktopGalleryComposition)
-                _buildHeader(
-                  title: l10n.artistGalleryTitle,
-                  isBusy: provider.isLoading,
-                  error: provider.error,
-                  showTitle: !widget.phoneStudioComposition,
-                ),
-              if (widget.phoneStudioComposition)
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 21),
-                    child: _buildFilterButton(context, l10n, provider),
-                  ),
-                )
-              else if (!widget.desktopGalleryComposition) ...[
-                _buildSectionChips(l10n, provider),
-                _buildFilterRow(l10n, provider),
-              ] else
-                _buildFilterRow(l10n, provider, showSectionPicker: true),
-              Expanded(
-                child: RefreshIndicator(
-                  onRefresh: () => provider.refresh(force: true),
-                  child: _buildSectionBody(
-                    context,
-                    l10n,
-                    provider,
-                    section,
-                    status,
-                    entries,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
+        if (_syncedIdentity != _widgetIdentity) {
+          return const Center(
+            child: InlineLoading(height: 4, borderRadius: BorderRadius.zero),
+          );
+        }
+        return _buildStudioPortfolio(context, l10n, provider);
       },
     );
   }
 
-  /// The status filter applies to every section. The type filter belongs to
-  /// the collections section only, so an artwork section is never emptied by a
-  /// type chosen elsewhere.
-  bool _matchesFilters(
-    PortfolioProvider provider,
-    PortfolioStudioSection section,
-    PortfolioEntry entry,
-  ) {
-    final statusFilter = provider.statusFilter;
-    if (statusFilter != null && entry.publishState != statusFilter) {
-      return false;
-    }
-    final typeFilter = provider.typeFilter;
-    if (widget._showExhibitions &&
-        section == PortfolioStudioSection.collectionsAndExhibitions &&
-        typeFilter != null &&
-        entry.type != typeFilter) {
-      return false;
-    }
-    return true;
-  }
-
-  Widget _buildHeader({
-    required String title,
-    required bool isBusy,
-    required String? error,
-    required bool showTitle,
-  }) {
-    final scheme = Theme.of(context).colorScheme;
-    final l10n = AppLocalizations.of(context)!;
-
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        widget.phoneStudioComposition ? 21 : KubusSpacing.md,
-        widget.phoneStudioComposition ? 0 : KubusSpacing.md,
-        widget.phoneStudioComposition ? 21 : KubusSpacing.md,
-        widget.phoneStudioComposition ? 0 : KubusSpacing.sm,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (showTitle)
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    title,
-                    style: KubusTextStyles.mobileAppBarTitle.copyWith(
-                      color: scheme.onSurface,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                IconButton(
-                  onPressed: widget.onCreateRequested,
-                  icon: Icon(Icons.add, color: scheme.onSurface),
-                  tooltip: l10n.artistGalleryCreateArtworkButton,
-                ),
-              ],
-            ),
-          if (error != null && error.isNotEmpty) ...[
-            const SizedBox(height: KubusSpacing.sm),
-            Text(
-              error,
-              style: KubusTextStyles.sectionSubtitle.copyWith(
-                color: scheme.error,
-              ),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
-          if (isBusy) ...[
-            const SizedBox(height: KubusSpacing.sm + KubusSpacing.xxs),
-            InlineLoading(height: 3, borderRadius: BorderRadius.circular(2)),
-          ],
-        ],
-      ),
-    );
-  }
-
-  /// The three studio sections. Each chip carries the section's own total so
-  /// the count shown is the backend's count for that scope.
-  Widget _buildSectionChips(AppLocalizations l10n, PortfolioProvider provider) {
-    final entries = <({PortfolioStudioSection section, String label})>[
-      (
-        section: PortfolioStudioSection.authoredArtworks,
-        label: l10n.artistPortfolioSectionAuthored,
-      ),
-      (
-        section: PortfolioStudioSection.publicArt,
-        label: l10n.artistPortfolioSectionPublicArt,
-      ),
-      (
-        section: PortfolioStudioSection.collectionsAndExhibitions,
-        label: l10n.artistPortfolioSectionCollections,
-      ),
-    ];
-
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        widget.phoneStudioComposition ? 21 : KubusSpacing.md,
-        KubusSpacing.none,
-        widget.phoneStudioComposition ? 21 : KubusSpacing.md,
-        KubusSpacing.sm,
-      ),
-      child: Wrap(
-        spacing: KubusSpacing.sm,
-        runSpacing: KubusSpacing.xs,
-        children: [
-          for (final item in entries)
-            _buildSectionChip(l10n, provider, item.section, item.label),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSectionChip(
+  Widget _buildStudioPortfolio(
+    BuildContext context,
     AppLocalizations l10n,
     PortfolioProvider provider,
-    PortfolioStudioSection section,
-    String label,
   ) {
-    final total = provider.statusFor(section).total;
-    final text = total == null
-        ? label
-        : l10n.artistPortfolioSectionLabelWithCount(label, total);
-    return ChoiceChip(
-      label: Text(text),
-      selected: provider.section == section,
-      onSelected: (_) => provider.setSection(section),
+    final authoredStatus =
+        provider.statusFor(PortfolioStudioSection.authoredArtworks);
+    final authored = _studioEntries(
+      provider,
+      PortfolioStudioSection.authoredArtworks,
     );
-  }
+    final publicStatus = provider.statusFor(PortfolioStudioSection.publicArt);
+    final publicArt =
+        _studioEntries(provider, PortfolioStudioSection.publicArt);
+    final combinedStatus =
+        provider.statusFor(PortfolioStudioSection.collectionsAndExhibitions);
+    final collectionsAndExhibitions = _studioEntries(
+      provider,
+      PortfolioStudioSection.collectionsAndExhibitions,
+    );
 
-  Widget _buildFilterRow(AppLocalizations l10n, PortfolioProvider provider,
-      {bool showSectionPicker = false}) {
-    final section = provider.section;
-    final statusFilter = provider.statusFilter;
-    final typeFilter = provider.typeFilter;
-
-    String typeLabel(PortfolioEntryType? type) {
-      if (type == null) return l10n.artistGalleryFilterAll;
-      switch (type) {
-        case PortfolioEntryType.collection:
-          return l10n.userProfileCollectionsTitle;
-        case PortfolioEntryType.exhibition:
-          return l10n.artistStudioTabExhibitions;
-        case PortfolioEntryType.artwork:
-        case PortfolioEntryType.publicArtMarker:
-          return l10n.artistGalleryFilterAll;
-      }
-    }
-
-    String statusLabel(PortfolioPublishState? status) {
-      if (status == null) return l10n.artistGalleryFilterAll;
-      switch (status) {
-        case PortfolioPublishState.draft:
-          return l10n.artistGalleryFilterDraft;
-        case PortfolioPublishState.published:
-          return l10n.artistGalleryFilterActive;
-      }
-    }
-
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        widget.phoneStudioComposition ? 21 : KubusSpacing.md,
-        KubusSpacing.none,
-        widget.phoneStudioComposition ? 21 : KubusSpacing.md,
-        KubusSpacing.sm,
-      ),
-      child: Row(
-        children: [
-          if (showSectionPicker) _buildFilterButton(context, l10n, provider),
-          Expanded(
-            child: _DropdownFilter<PortfolioPublishState>(
-              label: statusLabel(statusFilter),
-              value: statusFilter,
-              items: <_DropdownItem<PortfolioPublishState>>[
-                _DropdownItem(value: null, label: l10n.artistGalleryFilterAll),
-                _DropdownItem(
-                  value: PortfolioPublishState.published,
-                  label: l10n.artistGalleryFilterActive,
-                ),
-                _DropdownItem(
-                  value: PortfolioPublishState.draft,
-                  label: l10n.artistGalleryFilterDraft,
-                ),
-              ],
-              onSelected: provider.setStatusFilter,
-            ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildStudioWall(
+          provider,
+          PortfolioStudioSection.authoredArtworks,
+          authored,
+          l10n,
+        ),
+        if (authoredStatus.error != null)
+          _buildStudioReadFailure(provider)
+        else if (!authoredStatus.loaded && authoredStatus.isLoading)
+          const InlineLoading(height: 4, borderRadius: BorderRadius.zero)
+        else if (authoredStatus.loaded && !authoredStatus.honoured)
+          _buildNotice(context,
+              message: l10n.artistPortfolioAuthoredUnsupported),
+        if (authoredStatus.loaded &&
+            authoredStatus.error == null &&
+            authoredStatus.honoured &&
+            authored.isEmpty &&
+            provider
+                .entriesFor(PortfolioStudioSection.authoredArtworks)
+                .isEmpty) ...[
+          const SizedBox(height: KubusSpace.s13),
+          Text(
+            l10n.artistGalleryEmptyDescription,
+            style: KubusFamilyType.of(context).body,
           ),
-          if (widget._showExhibitions &&
-              section == PortfolioStudioSection.collectionsAndExhibitions) ...[
-            const SizedBox(width: KubusSpacing.md),
-            Expanded(
-              child: _DropdownFilter<PortfolioEntryType>(
-                label: typeLabel(typeFilter),
-                value: typeFilter,
-                items: <_DropdownItem<PortfolioEntryType>>[
-                  _DropdownItem(
-                    value: null,
-                    label: l10n.artistGalleryFilterAll,
-                  ),
-                  _DropdownItem(
-                    value: PortfolioEntryType.collection,
-                    label: l10n.userProfileCollectionsTitle,
-                  ),
-                  _DropdownItem(
-                    value: PortfolioEntryType.exhibition,
-                    label: l10n.artistStudioTabExhibitions,
-                  ),
+        ],
+        if (authoredStatus.hasMore)
+          _buildStudioLoadMore(
+            l10n,
+            provider,
+            PortfolioStudioSection.authoredArtworks,
+            authoredStatus,
+          ),
+        const SizedBox(height: KubusSpace.s55),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final publicSection = _buildStudioSection(
+              l10n: l10n,
+              provider: provider,
+              section: PortfolioStudioSection.publicArt,
+              status: publicStatus,
+              entries: publicArt,
+              title: l10n.artistPortfolioSectionPublicArt,
+              emptyDescription: l10n.artistPortfolioPublicArtEmptyDescription,
+              unsupportedMessage: l10n.artistPortfolioPublicArtUnsupported,
+            );
+            final combinedTitle = _collectionsHeading(l10n);
+            final combinedDescription = !AppConfig.web3Enabled
+                ? l10n.exhibitionListEmptyMineDescriptionCanCreate
+                : AppConfig.isFeatureEnabled('exhibitions')
+                    ? l10n.artistPortfolioCollectionsEmptyDescription
+                    : l10n.userProfileNoCollectionsDescription;
+            final combinedSection = _buildStudioSection(
+              l10n: l10n,
+              provider: provider,
+              section: PortfolioStudioSection.collectionsAndExhibitions,
+              status: combinedStatus,
+              entries: collectionsAndExhibitions,
+              title: combinedTitle,
+              emptyDescription: combinedDescription,
+              unsupportedMessage: l10n.stateUnsupportedDescription,
+            );
+            if (constraints.maxWidth >= 800) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: publicSection),
+                  const SizedBox(width: KubusSpace.s21),
+                  Expanded(child: combinedSection),
                 ],
-                onSelected: provider.setTypeFilter,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFilterButton(
-    BuildContext context,
-    AppLocalizations l10n,
-    PortfolioProvider provider,
-  ) {
-    return IconButton(
-      tooltip: l10n.mapShowFiltersTooltip,
-      onPressed: () => showAccountModalBottomSheet<void>(
-        context: context,
-        useSafeArea: true,
-        isScrollControlled: true,
-        backgroundColor: Theme.of(context).colorScheme.surface,
-        builder: (sheetContext) =>
-            ChangeNotifierProvider<PortfolioProvider>.value(
-                value: provider,
-                child: Consumer<PortfolioProvider>(
-                    builder: (sheetContext, liveProvider, _) => Padding(
-                          padding: EdgeInsets.fromLTRB(
-                            21,
-                            21,
-                            21,
-                            MediaQuery.viewInsetsOf(sheetContext).bottom + 21,
-                          ),
-                          child: SingleChildScrollView(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  l10n.mapFiltersTitle,
-                                  style: KubusTextStyles.sectionTitle.copyWith(
-                                    color: Theme.of(sheetContext)
-                                        .colorScheme
-                                        .onSurface,
-                                  ),
-                                ),
-                                const SizedBox(height: 21),
-                                _buildSectionChips(l10n, liveProvider),
-                                _buildFilterRow(l10n, liveProvider),
-                              ],
-                            ),
-                          ),
-                        ))),
-      ),
-      icon: const Icon(Icons.tune),
-    );
-  }
-
-  /// One section's body. Each section owns its own notices, loading, empty and
-  /// error states; an unsupported scope is an explicit notice, never a list.
-  Widget _buildSectionBody(
-    BuildContext context,
-    AppLocalizations l10n,
-    PortfolioProvider provider,
-    PortfolioStudioSection section,
-    PortfolioSectionStatus status,
-    List<PortfolioEntry> entries,
-  ) {
-    final unsupported = status.loaded &&
-        !status.honoured &&
-        section != PortfolioStudioSection.collectionsAndExhibitions;
-    final initialLoading = status.isLoading && !status.loaded;
-    // An empty state is only true once the section has actually loaded; before
-    // the first page arrives (including the frame after a wallet switch) the
-    // section shows nothing rather than a misleading "no artworks yet".
-    // A client-side filter can hide every loaded row while later pages still
-    // hold matches, so the section is only empty once no more pages remain.
-    final showEmpty = entries.isEmpty &&
-        status.loaded &&
-        !status.hasMore &&
-        !initialLoading &&
-        !unsupported &&
-        status.error == null;
-
-    final notices = <Widget>[
-      if (unsupported)
-        _buildNotice(
-          context,
-          message: section == PortfolioStudioSection.authoredArtworks
-              ? l10n.artistPortfolioAuthoredUnsupported
-              : l10n.artistPortfolioPublicArtUnsupported,
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                publicSection,
+                const SizedBox(height: KubusSpace.s55),
+                combinedSection,
+              ],
+            );
+          },
         ),
-      if (status.error != null)
-        _buildNotice(
-          context,
-          message: l10n.artistPortfolioSectionLoadFailed,
-          action: KubusButton(
-            onPressed: () => unawaited(provider.refresh(force: true)),
-            label: l10n.commonRetry,
-            icon: Icons.refresh,
-            variant: KubusButtonVariant.secondary,
-          ),
-        ),
-    ];
-
-    return CustomScrollView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      slivers: [
-        if (notices.isNotEmpty)
-          SliverToBoxAdapter(
-            child: Column(mainAxisSize: MainAxisSize.min, children: notices),
-          ),
-        if (entries.isNotEmpty ||
-            ((widget.phoneStudioComposition || widget.showNewWorkTile) &&
-                section == PortfolioStudioSection.authoredArtworks))
-          _buildGallery(context, entries, provider, section, l10n),
-        // Shown whenever more pages exist, even if the client filter hides every
-        // loaded row, so matches on later pages stay reachable.
-        if (status.hasMore)
-          SliverToBoxAdapter(
-            child: _buildLoadMore(l10n, provider, section, status),
-          ),
-        if (showEmpty)
-          SliverFillRemaining(
-            hasScrollBody: false,
-            child: _buildEmptyState(l10n, section),
-          ),
       ],
     );
   }
 
-  Widget _buildNotice(
-    BuildContext context, {
-    required String message,
-    Widget? action,
+  Widget _buildStudioSection({
+    required AppLocalizations l10n,
+    required PortfolioProvider provider,
+    required PortfolioStudioSection section,
+    required PortfolioSectionStatus status,
+    required List<PortfolioEntry> entries,
+    required String title,
+    required String emptyDescription,
+    required String unsupportedMessage,
   }) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        KubusSpacing.md,
-        KubusSpacing.none,
-        KubusSpacing.md,
-        KubusSpacing.sm,
-      ),
-      child: KubusCard(
-        padding: const EdgeInsets.all(KubusSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              message,
-              style: KubusTextStyles.sectionSubtitle.copyWith(
-                color: scheme.onSurface.withValues(alpha: 0.8),
-              ),
-            ),
-            if (action != null) ...[
-              const SizedBox(height: KubusSpacing.sm),
-              Align(alignment: Alignment.centerLeft, child: action),
-            ],
-          ],
+    final type = KubusFamilyType.of(context);
+    final colors = KubusFamilyColors.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          key: ValueKey('studio-list-heading-${section.name}'),
+          style: type.subheading,
         ),
-      ),
+        const SizedBox(height: KubusSpace.s13),
+        if (status.error != null)
+          _buildStudioReadFailure(provider)
+        else if (!status.loaded && status.isLoading)
+          const InlineLoading(height: 4, borderRadius: BorderRadius.zero)
+        else if (status.loaded && !status.honoured)
+          _buildNotice(context, message: unsupportedMessage)
+        else if (status.loaded && entries.isEmpty)
+          Text(
+            emptyDescription,
+            style: type.body.copyWith(color: colors.secondary),
+          )
+        else
+          for (final entry in entries) ...[
+            _buildStudioRecordRow(l10n, provider, entry),
+            if (entry != entries.last) const SizedBox(height: KubusSpace.s13),
+          ],
+        if (status.hasMore)
+          _buildStudioLoadMore(l10n, provider, section, status),
+      ],
     );
   }
 
-  Widget _buildLoadMore(
+  Widget _buildStudioRecordRow(
+    AppLocalizations l10n,
+    PortfolioProvider provider,
+    PortfolioEntry entry,
+  ) {
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
+    final kindLabel = switch (entry.type) {
+      PortfolioEntryType.artwork ||
+      PortfolioEntryType.publicArtMarker =>
+        entry.publishState == PortfolioPublishState.draft
+            ? l10n.commonDraft
+            : _workKindLabel(l10n, entry.subtitle),
+      PortfolioEntryType.collection => l10n.userProfileCollectionsTitle,
+      PortfolioEntryType.exhibition => l10n.artistStudioTabExhibitions,
+    };
+    final title =
+        entry.title.trim().isEmpty ? l10n.commonUntitled : entry.title;
+    final canManage = entry.type == PortfolioEntryType.collection ||
+        entry.type == PortfolioEntryType.exhibition;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        ClipRect(child: _studioRecordPicture(entry)),
+        const SizedBox(width: KubusSpace.s13),
+        Expanded(
+          child: KubusPressable(
+            label: [if (kindLabel != null) kindLabel, title].join(', '),
+            onPressed: () => _activate(context, entry, provider),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (kindLabel != null) ...[
+                  Text(
+                    kindLabel,
+                    style: type.small.copyWith(color: colors.secondary),
+                  ),
+                  const SizedBox(height: KubusSpace.s8),
+                ],
+                Text(title, style: type.rowTitle),
+              ],
+            ),
+          ),
+        ),
+        if (canManage)
+          _actionsButton(l10n, title, () {
+            unawaited(_showEntryOptionsSheet(context, provider, entry));
+          }),
+      ],
+    );
+  }
+
+  Widget _studioRecordPicture(PortfolioEntry entry) {
+    final defaultPicture = SizedBox.square(
+      dimension: KubusSpace.s55,
+      child: switch (entry.type) {
+        PortfolioEntryType.artwork ||
+        PortfolioEntryType.publicArtMarker ||
+        PortfolioEntryType.collection =>
+          ArtworkWallDrawing(
+            recordId: entry.id,
+            width: KubusSpace.s55,
+            height: KubusSpace.s55,
+          ),
+        PortfolioEntryType.exhibition => ProgrammeCoverFallback(
+            kind: ProgrammeCoverKind.exhibition,
+            recordId: entry.id,
+          ),
+      },
+    );
+    final imageUrl = MediaUrlResolver.resolve(entry.coverUrl);
+    if (imageUrl == null || imageUrl.isEmpty) return defaultPicture;
+    return KubusCachedImage(
+      imageUrl: imageUrl,
+      width: KubusSpace.s55,
+      height: KubusSpace.s55,
+      fit: BoxFit.cover,
+      excludeFromSemantics: true,
+      placeholderBuilder: (_) => defaultPicture,
+      errorBuilder: (_, __, ___) => defaultPicture,
+    );
+  }
+
+  String? _workKindLabel(AppLocalizations l10n, String? rawKind) {
+    switch (rawKind?.trim().toLowerCase()) {
+      case 'mural':
+      case 'wall mural':
+        return l10n.markerWorkMural;
+      case 'sculpture':
+        return l10n.artworkCreatorKindSculpture;
+      case 'digital':
+      case 'digital art':
+        return l10n.artworkCreatorKindDigital;
+      case 'street':
+      case 'street art':
+        return l10n.artworkCreatorKindStreet;
+      case 'photography':
+        return l10n.artworkCreatorKindPhotography;
+      case 'installation':
+        return l10n.eventCreatorCategoryInstallation;
+      case 'mixed media':
+        return l10n.eventCreatorCategoryMixedMedia;
+      default:
+        return null;
+    }
+  }
+
+  List<PortfolioEntry> _studioEntries(
+    PortfolioProvider provider,
+    PortfolioStudioSection section,
+  ) {
+    final statusFilter = section == PortfolioStudioSection.authoredArtworks
+        ? provider.statusFilter
+        : null;
+    return provider.entriesFor(section).where((entry) {
+      if (section == PortfolioStudioSection.collectionsAndExhibitions &&
+          ((!AppConfig.web3Enabled &&
+                  entry.type == PortfolioEntryType.collection) ||
+              (!AppConfig.isFeatureEnabled('exhibitions') &&
+                  entry.type == PortfolioEntryType.exhibition))) {
+        return false;
+      }
+      return statusFilter == null || entry.publishState == statusFilter;
+    }).toList(growable: false);
+  }
+
+  String _collectionsHeading(AppLocalizations l10n) => AppConfig.web3Enabled
+      ? l10n.artistPortfolioSectionCollections
+      : l10n.artistStudioTabExhibitions;
+
+  Widget _buildStudioReadFailure(PortfolioProvider provider) {
+    final l10n = AppLocalizations.of(context)!;
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: KubusSpace.s13,
+      children: [
+        Text(l10n.stateReadFailedTitle, style: type.body),
+        InkWell(
+          key: const ValueKey('studio-portfolio-retry'),
+          onTap: () => unawaited(provider.refresh(force: true)),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+            child: Align(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: Text(
+                l10n.commonRetry,
+                style: type.link.copyWith(
+                  color: colors.active,
+                  decoration: TextDecoration.underline,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStudioLoadMore(
     AppLocalizations l10n,
     PortfolioProvider provider,
     PortfolioStudioSection section,
     PortfolioSectionStatus status,
   ) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        KubusSpacing.md,
-        KubusSpacing.none,
-        KubusSpacing.md,
-        KubusSpacing.lg,
-      ),
-      child: Center(
-        child: KubusButton(
-          onPressed: status.isLoadingMore
-              ? null
-              : () => unawaited(provider.loadMore(section)),
-          label: l10n.artistPortfolioLoadMore,
-          icon: Icons.expand_more,
-          isLoading: status.isLoadingMore,
-          variant: KubusButtonVariant.secondary,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildEmptyState(
-    AppLocalizations l10n,
-    PortfolioStudioSection section,
-  ) {
-    final scheme = Theme.of(context).colorScheme;
-    if ((widget.phoneStudioComposition || widget.showNewWorkTile) &&
-        section == PortfolioStudioSection.authoredArtworks) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(21, 34, 21, 89),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              l10n.artistGalleryEmptyTitle,
-              style: KubusTextStyles.sectionTitle.copyWith(
-                color: scheme.onSurface,
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: InkWell(
+        onTap: status.isLoadingMore
+            ? null
+            : () => unawaited(provider.loadMore(section)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+          child: Align(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Text(
+              l10n.artistPortfolioLoadMore,
+              style: type.link.copyWith(
+                color: colors.active,
+                decoration: TextDecoration.underline,
               ),
             ),
-            const SizedBox(height: 13),
-            Text(
-              l10n.artistGalleryEmptyDescription,
-              style: KubusTextStyles.detailBody.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-    final (icon, title, description, showCreate) = switch (section) {
-      PortfolioStudioSection.authoredArtworks => (
-          Icons.collections_bookmark_outlined,
-          l10n.artistGalleryEmptyTitle,
-          l10n.artistGalleryEmptyDescription,
-          true,
-        ),
-      PortfolioStudioSection.publicArt => (
-          Icons.place_outlined,
-          l10n.artistPortfolioPublicArtEmptyTitle,
-          l10n.artistPortfolioPublicArtEmptyDescription,
-          false,
-        ),
-      PortfolioStudioSection.collectionsAndExhibitions => (
-          Icons.collections_outlined,
-          l10n.artistPortfolioCollectionsEmptyTitle,
-          l10n.artistPortfolioCollectionsEmptyDescription,
-          false,
-        ),
-    };
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        KubusSpacing.md,
-        KubusSpacing.xl,
-        KubusSpacing.md,
-        KubusSpacing.lg,
-      ),
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: 64,
-              color: scheme.onSurface.withValues(alpha: 0.3),
-            ),
-            const SizedBox(height: KubusSpacing.md),
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: KubusTextStyles.sectionTitle.copyWith(
-                color: scheme.onSurface.withValues(alpha: 0.7),
-              ),
-            ),
-            const SizedBox(height: KubusSpacing.sm),
-            Text(
-              description,
-              textAlign: TextAlign.center,
-              style: KubusTextStyles.sectionSubtitle.copyWith(
-                color: scheme.onSurface.withValues(alpha: 0.5),
-              ),
-            ),
-            if (showCreate) ...[
-              const SizedBox(height: KubusSpacing.lg),
-              ElevatedButton.icon(
-                onPressed: widget.onCreateRequested,
-                icon: const Icon(Icons.add),
-                label: Text(l10n.artistGalleryCreateArtworkButton),
-              ),
-            ],
-          ],
+          ),
         ),
       ),
     );
   }
 
-  /// The workspace's dominant surface: an image-led adaptive grid.
-  ///
-  /// The column count comes from the available width against a target card
-  /// width, so a wide window gets more columns at a consistent rhythm instead
-  /// of one narrow list stranded in the middle of it, and cards never stretch
-  /// to fill the screen. Below [_galleryGridMinWidth] it stays a one-column
-  /// list for a standalone gallery. Studio uses the board's two columns on
-  /// phone and adapts to two through four columns on desktop.
-  Widget _buildGallery(
-    BuildContext context,
-    List<PortfolioEntry> entries,
+  Widget _buildStudioWall(
     PortfolioProvider provider,
     PortfolioStudioSection section,
+    List<PortfolioEntry> entries,
     AppLocalizations l10n,
   ) {
-    return SliverLayoutBuilder(
-      builder: (context, constraints) {
-        final padding = widget.phoneStudioComposition ? 21.0 : KubusSpacing.md;
-        final leftPadding = widget.desktopGalleryComposition ? 0.0 : padding;
-        final rightPadding = widget.desktopGalleryComposition ? 40.0 : padding;
-        final gap = widget.phoneStudioComposition
-            ? 13.0
-            : widget.desktopGalleryComposition
-                ? 21.0
-                : KubusSpacing.md;
-        final available =
-            constraints.crossAxisExtent - leftPadding - rightPadding;
-        final columns = widget.phoneStudioComposition
-            ? 2
-            : widget.desktopGalleryComposition
-                ? (available < _galleryGridMinWidth
-                    ? 2
-                    : (available / _studioGalleryTargetCardWidth)
-                        .floor()
-                        .clamp(2, 4))
-                : available < _galleryGridMinWidth
-                    ? 1
-                    : (available / _galleryTargetCardWidth).floor().clamp(1, 5);
-        final cardWidth = (available - (gap * (columns - 1))) / columns;
-        final showNewWork =
-            widget.phoneStudioComposition || widget.showNewWorkTile;
-        final galleryCount = entries.length + (showNewWork ? 1 : 0);
-        final tallestOffset = widget.desktopGalleryComposition
-            ? (columns - 1) * 34.0
-            : widget.phoneStudioComposition || showNewWork
-                ? 55.0
-                : gap;
-        const newWorkHeight = 200.0;
-        final cardHeight =
-            cardWidth * (_galleryMaxMediaHeight / _boardCardWidth) +
-                KubusEntityCard.galleryCaptionExtent(
-                  MediaQuery.textScalerOf(context),
-                );
-
-        return SliverPadding(
-          padding: EdgeInsets.fromLTRB(
-            leftPadding,
-            widget.desktopGalleryComposition ? 3 : KubusSpacing.sm,
-            rightPadding,
-            KubusSpacing.sm,
-          ),
-          sliver: SliverGrid.builder(
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: columns,
-              mainAxisSpacing: gap,
-              crossAxisSpacing: gap,
-              mainAxisExtent:
-                  math.max(cardHeight, showNewWork ? newWorkHeight : 0.0) +
-                      tallestOffset,
+    final items = <ArtworkWallItem>[
+      ArtworkWallItem(
+        id: 'studio-new-work',
+        title: l10n.artistStudioNewWorkLabel,
+        contentBuilder: (context, width) =>
+            _buildStudioNewWorkTile(l10n, width),
+      ),
+      for (final entry in entries)
+        ArtworkWallItem(
+          id: '${entry.type.name}:${entry.id}',
+          title: entry.title,
+          contentBuilder: (context, width) => SizedBox(
+            width: width,
+            child: _buildEntryCard(
+              context,
+              entry,
+              provider,
+              l10n,
+              mediaAspectRatio: _boardCardWidth / 200,
+              mediaWidth: width,
             ),
-            itemCount: galleryCount,
-            itemBuilder: (context, index) {
-              final isNewWork = showNewWork && index == 0;
-              final offset = widget.desktopGalleryComposition
-                  ? (columns - index % columns - 1) * 34.0
-                  : isNewWork || (widget.phoneStudioComposition && index.isEven)
-                      ? 55.0
-                      : index.isEven
-                          ? gap
-                          : 0.0;
-              final entryIndex = index - (showNewWork ? 1 : 0);
-              return Align(
-                alignment: Alignment.topCenter,
-                child: Padding(
-                  padding: EdgeInsets.only(top: offset),
-                  child: isNewWork
-                      ? SizedBox(
-                          width: double.infinity,
-                          height: newWorkHeight,
-                          child: _buildNewWorkTile(l10n),
-                        )
-                      : _buildEntryCard(
-                          context,
-                          entries[entryIndex],
-                          provider,
-                          section,
-                          l10n,
-                          mediaAspectRatio: _galleryMediaAspectRatio(
-                            row: index ~/ columns,
-                            column: index % columns,
-                          ),
-                        ),
-                ),
-              );
-            },
           ),
-        );
-      },
-    );
+        ),
+    ];
+    return ArtworkWall(items: items, riseToRight: true);
   }
 
-  /// Below this the standalone gallery uses one column.
-  static const double _galleryGridMinWidth = 560;
-
-  /// Target card width the column count is derived from.
-  static const double _galleryTargetCardWidth = 300;
-  static const double _studioGalleryTargetCardWidth = 210;
-
-  // The covers published to Studio carry no dimensions. Repeat the two rows
-  // from boards 138 and 148, using the available lanes at narrower widths.
-  static const double _boardCardWidth = 209;
-  static const double _galleryMaxMediaHeight = 232;
-  static const _galleryMediaHeights = [
-    [200.0, _galleryMaxMediaHeight, 184.0, 167.0],
-    [200.0, 167.0, _galleryMaxMediaHeight, 184.0],
-  ];
-
-  double _galleryMediaAspectRatio({required int row, required int column}) =>
-      _boardCardWidth /
-      _galleryMediaHeights[row % _galleryMediaHeights.length]
-          [column % _galleryMediaHeights.first.length];
-
-  Widget _buildNewWorkTile(AppLocalizations l10n) {
-    final roles = KubusColorRoles.of(context);
-    return SizedBox.expand(
+  Widget _buildStudioNewWorkTile(AppLocalizations l10n, double width) {
+    final colors = KubusFamilyColors.of(context);
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    return SizedBox(
+      width: width,
+      height: width * (200 / _boardCardWidth) + KubusSpace.s89 * textScale,
       child: Semantics(
         button: true,
         label: l10n.artistStudioNewWorkLabel,
         child: Material(
           color: Colors.transparent,
           child: InkWell(
-            onTap: widget.onCreateRequested,
+            key: const ValueKey('studio-new-work-tile'),
+            onTap: _openArtworkCreator,
             child: CustomPaint(
-              painter: _DashedGalleryOutline(color: roles.foregroundMuted),
+              painter: _DashedGalleryOutline(color: colors.secondary),
               child: Padding(
-                padding: const EdgeInsets.all(13),
+                padding: const EdgeInsets.all(KubusSpace.s13),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Icon(Icons.add, size: 32, color: roles.foreground),
-                    Text(
-                      l10n.artistStudioNewWorkLabel,
-                      style: KubusTextStyles.detailCardTitle.copyWith(
-                        color: roles.foreground,
-                      ),
+                    KubusIcon(KubusGlyph.add, size: 32, color: colors.ink),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(l10n.artistStudioNewWorkLabel,
+                            style: KubusFamilyType.of(context).rowTitle),
+                        const SizedBox(height: KubusSpace.s8),
+                        Text(
+                          l10n.artistStudioNewWorkTileDescription,
+                          style: KubusFamilyType.of(context).small,
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -825,116 +557,99 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
     );
   }
 
-  String _artistLine(AppLocalizations l10n, String? artistName) {
-    final name = artistName?.trim();
-    if (name == null || name.isEmpty) return l10n.commonUnknownArtist;
-    return l10n.artistPortfolioArtistLine(name);
+  void _openArtworkCreator() {
+    final callback = widget.onCreateRequested;
+    if (callback != null) {
+      callback();
+      return;
+    }
+    unawaited(CreatorShellNavigation.openArtworkCreatorWorkspace(context));
   }
 
-  /// One studio card: the shared [KubusEntityCard] with the publication state
-  /// (always visible, because it is information) and, only where the owner
-  /// manages the record, one rectangular actions control over the media's
-  /// top-right corner. Documented public art carries no management control.
+  Widget _buildNotice(
+    BuildContext context, {
+    required String message,
+  }) {
+    final colors = KubusFamilyColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: KubusSpace.s13),
+      child: Text(
+        message,
+        style: KubusFamilyType.of(context).body.copyWith(
+              color: colors.secondary,
+            ),
+      ),
+    );
+  }
+
+  /// One studio card with its owner menu in the drawn top-left ground notch.
   Widget _buildEntryCard(
     BuildContext context,
     PortfolioEntry entry,
     PortfolioProvider provider,
-    PortfolioStudioSection section,
     AppLocalizations l10n, {
     required double mediaAspectRatio,
+    required double mediaWidth,
   }) {
-    final roles = KubusColorRoles.of(context);
-    final artwork = entry.type == PortfolioEntryType.artwork
-        ? provider.artworkById(entry.id)
-        : null;
+    final artwork = provider.artworkById(entry.id);
     final coverUrl = artwork != null
         ? (ArtworkMediaResolver.resolveCover(artwork: artwork) ??
             MediaUrlResolver.resolve(entry.coverUrl))
         : MediaUrlResolver.resolve(entry.coverUrl);
 
-    final kind = switch (entry.type) {
-      PortfolioEntryType.artwork ||
-      PortfolioEntryType.publicArtMarker =>
-        KubusEntityKind.artwork,
-      PortfolioEntryType.collection => KubusEntityKind.collection,
-      PortfolioEntryType.exhibition => KubusEntityKind.exhibition,
-    };
-    final (primaryLine, secondaryLine) = switch (entry.type) {
-      PortfolioEntryType.artwork || PortfolioEntryType.publicArtMarker => (
-          _artistLine(l10n, entry.artistName),
-          section == PortfolioStudioSection.publicArt
-              ? l10n.artistPortfolioAddedByYou
-              : _nonEmpty(entry.subtitle),
-        ),
-      PortfolioEntryType.collection => (
-          l10n.userProfileCollectionsTitle,
-          _nonEmpty(entry.subtitle),
-        ),
-      PortfolioEntryType.exhibition => (
-          l10n.artistStudioTabExhibitions,
-          _nonEmpty(entry.subtitle),
-        ),
-    };
-
-    final title = entry.title.isEmpty ? l10n.commonArtwork : entry.title;
-    final actions = <Widget>[];
-    if (entry.type == PortfolioEntryType.artwork) {
-      // Only a record the owner's full data confirms gets management actions.
-      if (section == PortfolioStudioSection.authoredArtworks &&
-          artwork != null) {
-        actions.add(
-          _actionsButton(l10n, title, () {
-            unawaited(_showEntryOptionsSheet(context, provider, entry));
-          }),
-        );
-      }
-    } else if (entry.type == PortfolioEntryType.collection ||
-        entry.type == PortfolioEntryType.exhibition) {
-      actions.add(
-        _actionsButton(l10n, title, () {
-          unawaited(_showEntryOptionsSheet(context, provider, entry));
-        }),
-      );
-    }
+    final title =
+        entry.title.trim().isEmpty ? l10n.commonUntitled : entry.title;
+    final secondaryLine = entry.publishState == PortfolioPublishState.draft
+        ? l10n.commonDraft
+        : _workKindLabel(l10n, artwork?.category) ??
+            _workKindLabel(l10n, entry.subtitle);
+    final defaultPicture = ArtworkWallDrawing(
+      recordId: entry.id,
+      width: mediaWidth,
+      height: mediaWidth / mediaAspectRatio,
+    );
 
     final privateArtwork = artwork != null && !artwork.isPublic;
-    return KubusEntityCard(
+    final hasPrivateCover = artwork != null &&
+        !artwork.isPublic &&
+        artwork.mediaPreview?.pathFor('cover') != null;
+    final card = KubusEntityCard(
       variant: KubusEntityCardVariant.media,
       galleryMediaAspectRatio: mediaAspectRatio,
-      kind: kind,
+      kind: KubusEntityKind.artwork,
       imageUrl: privateArtwork ? null : coverUrl,
-      mediaChild: privateArtwork
+      mediaFallback: defaultPicture,
+      mediaChild: hasPrivateCover
           ? ArtworkPrivatePreviewImage(
               artworkId: artwork.id,
               isPublic: false,
               slot: 'cover',
               descriptor: artwork.mediaPreview,
               descriptorProvided: artwork.mediaPreviewProvided,
-              publicFallback: const SizedBox.expand(),
+              publicFallback: defaultPicture,
             )
-          : null,
+          : privateArtwork || coverUrl == null || coverUrl.isEmpty
+              ? defaultPicture
+              : null,
       title: title,
-      subtitle: primaryLine,
-      meta: secondaryLine,
+      subtitle: secondaryLine,
       onTap: () => _activate(context, entry, provider),
-      status: entry.publishState == null
-          ? null
-          : _PublicationStateChip(
-              label: entry.isPublished
-                  ? l10n.artistGalleryFilterActive
-                  : l10n.artistGalleryFilterDraft,
-              tone: entry.isPublished
-                  ? roles.positiveAction
-                  : roles.warningAction,
-            ),
-      actions: actions,
-      alwaysShowActions: true,
+      actions: const <Widget>[],
     );
-  }
-
-  String? _nonEmpty(String? value) {
-    final trimmed = value?.trim();
-    return (trimmed == null || trimmed.isEmpty) ? null : trimmed;
+    final canManage = artwork != null;
+    if (!canManage) return card;
+    return Stack(
+      children: [
+        card,
+        PositionedDirectional(
+          top: 0,
+          start: 0,
+          child: _actionsButton(l10n, title, () {
+            unawaited(_showEntryOptionsSheet(context, provider, entry));
+          }),
+        ),
+      ],
+    );
   }
 
   Widget _actionsButton(
@@ -942,13 +657,21 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
     String title,
     VoidCallback onPressed,
   ) {
-    return Tooltip(
-      message: l10n.artistPortfolioCardActionsLabel(title),
-      child: KubusButton(
-        onPressed: onPressed,
-        label: l10n.commonActions,
-        icon: Icons.more_horiz,
-        variant: KubusButtonVariant.secondary,
+    final label = l10n.artistPortfolioCardActionsLabel(title);
+    final colors = KubusFamilyColors.of(context);
+    return KubusPressable(
+      label: label,
+      tooltip: label,
+      onPressed: onPressed,
+      child: DecoratedBox(
+        decoration: BoxDecoration(color: colors.ground),
+        child: SizedBox(
+          width: 44,
+          height: 44,
+          child: Center(
+            child: KubusIcon(KubusGlyph.more, color: colors.ink),
+          ),
+        ),
       ),
     );
   }
@@ -1026,6 +749,14 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
           source: 'artist_portfolio',
         );
         return;
+      case 'ar':
+        if (!AppConfig.web3Enabled || !AppConfig.markerWritesEnabled) return;
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => ArtworkArManagerScreen(artworkId: artwork.id),
+          ),
+        );
+        return;
       case 'publish':
         await _runPublishActionWithGuard(
           context: context,
@@ -1074,7 +805,10 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
         }
         return;
       case 'promote':
-        if (!AppConfig.web3Enabled) return;
+        if (!AppConfig.web3Enabled ||
+            context.read<PromotionProvider?>()?.isOpen != true) {
+          return;
+        }
         if (!_artworkCanBePromoted(artwork)) {
           messenger.showKubusSnackBar(
             SnackBar(content: Text(l10n.artistGalleryPromoteUnavailableToast)),
@@ -1112,20 +846,30 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
           label: l10n.commonEdit,
           onSelected: () => _handleAction(context, provider, entry, 'edit'),
         ),
-        SubjectOptionsAction(
-          id: isPublished ? 'unpublish' : 'publish',
-          icon: isPublished
-              ? Icons.visibility_off_outlined
-              : Icons.publish_outlined,
-          label: isPublished ? l10n.commonUnpublish : l10n.commonPublish,
-          onSelected: () => _handleAction(
-            context,
-            provider,
-            entry,
-            isPublished ? 'unpublish' : 'publish',
+        if (AppConfig.web3Enabled && AppConfig.markerWritesEnabled)
+          SubjectOptionsAction(
+            id: 'ar-marker',
+            icon: Icons.view_in_ar_outlined,
+            label: l10n.arMarkerManagerTitle,
+            onSelected: () => _handleAction(context, provider, entry, 'ar'),
           ),
-        ),
-        if (AppConfig.web3Enabled && _artworkCanBePromoted(artwork))
+        if (AppConfig.web3Enabled)
+          SubjectOptionsAction(
+            id: isPublished ? 'unpublish' : 'publish',
+            icon: isPublished
+                ? Icons.visibility_off_outlined
+                : Icons.publish_outlined,
+            label: isPublished ? l10n.commonUnpublish : l10n.commonPublish,
+            onSelected: () => _handleAction(
+              context,
+              provider,
+              entry,
+              isPublished ? 'unpublish' : 'publish',
+            ),
+          ),
+        if (AppConfig.web3Enabled &&
+            context.read<PromotionProvider?>()?.isOpen == true &&
+            _artworkCanBePromoted(artwork))
           SubjectOptionsAction(
             id: 'promote',
             icon: Icons.campaign_outlined,
@@ -1243,88 +987,6 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
   }
 }
 
-/// The publication state over a gallery card's media.
-///
-/// State is information, so it is always visible; a small tinted pill rather
-/// than a block of colour, so it never competes with the artwork.
-class _PublicationStateChip extends StatelessWidget {
-  const _PublicationStateChip({required this.label, required this.tone});
-
-  final String label;
-  final Color tone;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: KubusSpacing.sm,
-        vertical: KubusSpacing.xxs,
-      ),
-      decoration: BoxDecoration(
-        color: tone.withValues(alpha: 0.92),
-        borderRadius: BorderRadius.circular(KubusRadius.xs),
-      ),
-      child: Text(
-        label.toUpperCase(),
-        style: KubusTextStyles.compactBadge.copyWith(color: Colors.white),
-      ),
-    );
-  }
-}
-
-class _DropdownItem<T> {
-  final T? value;
-  final String label;
-
-  const _DropdownItem({required this.value, required this.label});
-}
-
-class _DropdownFilter<T> extends StatelessWidget {
-  final String label;
-  final T? value;
-  final List<_DropdownItem<T>> items;
-  final ValueChanged<T?> onSelected;
-
-  const _DropdownFilter({
-    required this.label,
-    required this.value,
-    required this.items,
-    required this.onSelected,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: KubusSpacing.md - KubusSpacing.xxs,
-      ),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(KubusRadius.md),
-        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.5)),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<T?>(
-          isExpanded: true,
-          value: value,
-          hint: Text(label, overflow: TextOverflow.ellipsis),
-          items: items
-              .map(
-                (e) => DropdownMenuItem<T?>(
-                  value: e.value,
-                  child: Text(e.label, overflow: TextOverflow.ellipsis),
-                ),
-              )
-              .toList(growable: false),
-          onChanged: onSelected,
-        ),
-      ),
-    );
-  }
-}
-
 class _DashedGalleryOutline extends CustomPainter {
   const _DashedGalleryOutline({required this.color});
 
@@ -1337,7 +999,7 @@ class _DashedGalleryOutline extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2;
     const dash = 8.0;
-    const gap = 6.0;
+    const gap = 8.0;
     final path = Path();
     void line(Offset start, Offset end) {
       final length = (end - start).distance;

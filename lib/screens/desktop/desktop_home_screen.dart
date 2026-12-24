@@ -428,7 +428,9 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
           );
         } else {
           Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const InstitutionAnalytics()),
+            MaterialPageRoute(
+              builder: (_) => const InstitutionAnalytics(embedded: false),
+            ),
           );
         }
         return;

@@ -1,6 +1,7 @@
 import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/models/exhibition.dart';
 import 'package:art_kubus/providers/events_provider.dart';
+import 'package:art_kubus/providers/promotion_provider.dart';
 import 'package:art_kubus/screens/events/event_detail_screen.dart';
 import 'package:art_kubus/utils/creator_shell_navigation.dart';
 import 'package:art_kubus/widgets/navigation/kubus_phone_detail_frame.dart';
@@ -10,6 +11,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/product_surface_harness.dart';
+import '../support/quiet_promotions.dart';
 
 const _event = KubusEvent(id: 'programme-visit', title: 'Print workshop');
 
@@ -56,7 +58,9 @@ void main() {
       tester,
       size: const Size(1440, 900),
       extraProviders: [
-        ChangeNotifierProvider<EventsProvider>.value(value: events)
+        ChangeNotifierProvider<EventsProvider>.value(value: events),
+        ChangeNotifierProvider<PromotionProvider>(
+            create: (_) => QuietPromotions()),
       ],
       child: Builder(
         builder: (context) => Center(

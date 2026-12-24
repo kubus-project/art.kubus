@@ -30,6 +30,8 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../helpers/secure_storage_absent.dart';
 import 'account_session_fixture.dart';
+import 'package:art_kubus/providers/promotion_provider.dart';
+import 'quiet_promotions.dart';
 
 class _BoardProfile extends ProfileProvider {
   _BoardProfile(this.confirmed);
@@ -80,6 +82,7 @@ Future<void> settingsFixture(WidgetTester t, Size size,
     bool email = true,
     bool sparseStats = false,
     bool rail = true,
+    bool promotionsOpen = true,
     bool endedSession = false}) async {
   installEmptySecureStorage();
   SettingsDevControls.debugOverride = false;
@@ -142,6 +145,8 @@ Future<void> settingsFixture(WidgetTester t, Size size,
             ChangeNotifierProvider<SecurityGateProvider>(create: (_) => gate),
             ChangeNotifierProvider(create: (_) => EmailPreferencesProvider()),
             ChangeNotifierProvider(create: (_) => CollabProvider()),
+            ChangeNotifierProvider<PromotionProvider>(
+                create: (_) => SwitchedPromotions(open: promotionsOpen)),
             ChangeNotifierProvider(create: (_) => ConfigProvider()),
             ChangeNotifierProvider(create: (_) => ThemeProvider()),
             ChangeNotifierProvider(create: (_) => LocaleProvider()),
