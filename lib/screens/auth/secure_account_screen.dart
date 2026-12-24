@@ -7,6 +7,7 @@ import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/utils/auth_password_policy.dart';
+import 'package:art_kubus/utils/kubus_failure.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/app_mode_unavailable_state.dart';
 import 'package:art_kubus/widgets/auth_entry_shell.dart';
@@ -16,7 +17,6 @@ import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import '../../widgets/inline_loading.dart';
 import 'package:provider/provider.dart';
 
@@ -129,7 +129,8 @@ class _SecureAccountScreenState extends State<SecureAccountScreen> {
   /// shown, and nothing says that an address is taken.
   String _submitFailure(AppLocalizations l10n, Object error,
       {required bool addingEmail}) {
-    if (error is TimeoutException || error is http.ClientException) {
+    final kind = classifyKubusFailure(error);
+    if (kind == KubusFailureKind.network || kind == KubusFailureKind.offline) {
       return l10n.commonNetworkErrorToast;
     }
     if (error is BackendApiRequestException) {
