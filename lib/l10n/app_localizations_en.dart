@@ -14629,7 +14629,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get profileInstitutionHighlightsSubtitle =>
-      'Promote upcoming programs and featured collections.';
+      'Show upcoming events and chosen collections.';
 
   @override
   String get profileInstitutionEventsEmptyLabel =>
@@ -15953,7 +15953,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get exhibitionDetailPoapNoneConfiguredOwnerHint =>
-      'No POAP badge is configured yet. Enable one in the exhibition editor.';
+      'No attendance record is set up yet. Turn one on in the exhibition editor.';
 
   @override
   String get eventRelationTypeOpening => 'Opening';
@@ -16001,7 +16001,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get eventDetailUnlinkExhibition => 'Unlink exhibition';
 
   @override
-  String get eventDetailPoapTitle => 'Event POAP';
+  String get eventDetailPoapTitle => 'Attendance record';
 
   @override
   String get eventDetailPoapDescription =>
@@ -16012,7 +16012,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get eventDetailPoapEligibilityNotPublishedHint =>
-      'The event POAP can be claimed once the event is published.';
+      'The attendance record can be saved once the event is published.';
 
   @override
   String get eventDetailPoapScanProofRequired => 'Scan proof required';
@@ -16027,10 +16027,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get eventDetailPoapClaimFailedToast =>
-      'Could not claim the event POAP. Please try again.';
+      'Could not save the attendance record. Please try again.';
 
   @override
-  String get eventDetailPoapClaimSuccessToast => 'Event POAP claimed!';
+  String get eventDetailPoapClaimSuccessToast => 'Attendance record saved.';
 
   @override
   String get creatorPoapSectionTitle => 'Attendance badge';
@@ -20088,7 +20088,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get gallerySectionProgram => 'Programme';
 
   @override
-  String get gallerySectionPoap => 'Attendance collectible';
+  String get gallerySectionPoap => 'Attendance record';
 
   @override
   String get gallerySectionVisit => 'Visit';

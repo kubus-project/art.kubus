@@ -53,7 +53,10 @@ ContributionCardAction? resolveContributionCardAction({
   }
   // A persona is a preference, never publishing authority. Documenting street
   // art is the one action here that still needs a linked wallet.
-  if (persona == UserPersona.lover && streetArtEnabled && hasWallet) {
+  if (persona == UserPersona.lover &&
+      streetArtEnabled &&
+      hasWallet &&
+      AppConfig.markerWritesEnabled) {
     return ContributionCardAction.document;
   }
   return null;

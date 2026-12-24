@@ -25256,7 +25256,7 @@ abstract class AppLocalizations {
   /// No description provided for @profileInstitutionHighlightsSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Promote upcoming programs and featured collections.'**
+  /// **'Show upcoming events and chosen collections.'**
   String get profileInstitutionHighlightsSubtitle;
 
   /// No description provided for @profileInstitutionEventsEmptyLabel.
@@ -27472,7 +27472,7 @@ abstract class AppLocalizations {
   /// No description provided for @exhibitionDetailPoapNoneConfiguredOwnerHint.
   ///
   /// In en, this message translates to:
-  /// **'No POAP badge is configured yet. Enable one in the exhibition editor.'**
+  /// **'No attendance record is set up yet. Turn one on in the exhibition editor.'**
   String get exhibitionDetailPoapNoneConfiguredOwnerHint;
 
   /// No description provided for @eventRelationTypeOpening.
@@ -27568,7 +27568,7 @@ abstract class AppLocalizations {
   /// No description provided for @eventDetailPoapTitle.
   ///
   /// In en, this message translates to:
-  /// **'Event POAP'**
+  /// **'Attendance record'**
   String get eventDetailPoapTitle;
 
   /// No description provided for @eventDetailPoapDescription.
@@ -27586,7 +27586,7 @@ abstract class AppLocalizations {
   /// No description provided for @eventDetailPoapEligibilityNotPublishedHint.
   ///
   /// In en, this message translates to:
-  /// **'The event POAP can be claimed once the event is published.'**
+  /// **'The attendance record can be saved once the event is published.'**
   String get eventDetailPoapEligibilityNotPublishedHint;
 
   /// No description provided for @eventDetailPoapScanProofRequired.
@@ -27610,13 +27610,13 @@ abstract class AppLocalizations {
   /// No description provided for @eventDetailPoapClaimFailedToast.
   ///
   /// In en, this message translates to:
-  /// **'Could not claim the event POAP. Please try again.'**
+  /// **'Could not save the attendance record. Please try again.'**
   String get eventDetailPoapClaimFailedToast;
 
   /// No description provided for @eventDetailPoapClaimSuccessToast.
   ///
   /// In en, this message translates to:
-  /// **'Event POAP claimed!'**
+  /// **'Attendance record saved.'**
   String get eventDetailPoapClaimSuccessToast;
 
   /// No description provided for @creatorPoapSectionTitle.
@@ -34590,7 +34590,7 @@ abstract class AppLocalizations {
   /// No description provided for @gallerySectionPoap.
   ///
   /// In en, this message translates to:
-  /// **'Attendance collectible'**
+  /// **'Attendance record'**
   String get gallerySectionPoap;
 
   /// No description provided for @gallerySectionVisit.

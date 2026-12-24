@@ -1,3 +1,4 @@
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/models/account_verification.dart';
 import 'package:art_kubus/models/user_persona.dart';
 import 'package:art_kubus/widgets/community/contextual_contribution_card.dart';
@@ -109,7 +110,8 @@ void main() {
       );
       expect(
         resolve(persona: UserPersona.lover, hasWallet: true, streetArt: true),
-        ContributionCardAction.document,
+        // A store build cannot sign the place it would save.
+        AppConfig.markerWritesEnabled ? ContributionCardAction.document : null,
       );
     });
   });

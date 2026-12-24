@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/providers/artwork_drafts_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
@@ -107,12 +109,14 @@ void main() {
     Future<Map<String, dynamic>> submitWith(
       void Function(ArtworkDraftsProvider provider, String draftId) arrange, {
       String wallet = _wallet,
+      List<String>? uploadPaths,
     }) async {
       final l10n = await AppLocalizations.delegate.load(const Locale('en'));
       Map<String, dynamic>? sent;
       BackendApiService().setHttpClient(
         MockClient((request) async {
           if (request.url.path == '/api/upload') {
+            uploadPaths?.add(request.url.path);
             return http.Response(
               jsonEncode(<String, Object?>{
                 'success': true,
@@ -232,6 +236,95 @@ void main() {
       // The uploading account is carried by the wallet, never by artistName.
       expect(body['walletAddress'], _wallet);
       expect(body['artistName'], isNot(_wallet));
+    });
+
+    test('a previous reward-bearing draft cannot send a store reward',
+        () async {
+      final uploadPaths = <String>[];
+      final body = await submitWith(
+        (p, id) {
+          p.updateOptionalFeatures(
+            draftId: id,
+            poapMode: ArtworkPoapMode.kubusPoap,
+            poapRewardAmount: 24,
+            poapEventId: 'legacy-reward-event',
+            poapClaimUrl: 'https://rewards.example.test/legacy',
+            poapTitle: 'Legacy reward title',
+            poapDescription: 'Legacy reward description',
+            poapClaimDurationDays: 30,
+            poapValidFrom: DateTime.utc(2026, 12, 1),
+            poapValidTo: DateTime.utc(2027, 1, 1),
+          );
+          p.setPoapImage(
+            draftId: id,
+            bytes: _png1x1(),
+            fileName: 'legacy-reward.png',
+          );
+        },
+        uploadPaths: uploadPaths,
+      );
+
+      if (AppConfig.web3Enabled) {
+        expect(body['poapMode'], 'KUBUS_POAP');
+        expect(body['poapRewardAmount'], 24);
+        expect(body['poapTitle'], 'Legacy reward title');
+        expect(body['poapValidFrom'], '2026-12-01T00:00:00.000Z');
+        expect(uploadPaths, <String>['/api/upload', '/api/upload']);
+      } else {
+        expect(
+          body.keys.where((key) => key.toLowerCase().contains('poap')),
+          isEmpty,
+        );
+        expect(uploadPaths, <String>['/api/upload']);
+      }
+    });
+
+    test('a store build does not request token fee estimates', () async {
+      final actions = <String>[];
+      BackendApiService().setHttpClient(
+        MockClient((request) async {
+          if (request.url.path == '/api/fees/estimate') {
+            actions.add(request.url.queryParameters['action'] ?? '');
+          }
+          return http.Response(
+            jsonEncode(<String, Object?>{
+              'success': true,
+              'data': <String, Object?>{'minCost': 1, 'maxCost': 2},
+            }),
+            200,
+            headers: const <String, String>{
+              'content-type': 'application/json',
+            },
+          );
+        }),
+      );
+
+      final provider = ArtworkDraftsProvider();
+      await provider.estimatePoapFees(ArtworkPoapMode.kubusPoap);
+      await provider.estimatePoapFees(ArtworkPoapMode.existingPoap);
+
+      if (AppConfig.web3Enabled) {
+        expect(actions, <String>['kubus_poap_create', 'poap_claim']);
+      } else {
+        expect(actions, isEmpty);
+      }
+    });
+
+    test('existing attendance records remain usable without a store reward',
+        () async {
+      final body = await submitWith((p, id) => p.updateOptionalFeatures(
+            draftId: id,
+            poapMode: ArtworkPoapMode.existingPoap,
+            poapEventId: 'existing-attendance-event',
+            poapClaimUrl: 'https://records.example.test/attendance/1',
+          ));
+
+      expect(body['poapMode'], 'EXISTING_POAP');
+      expect(body['poapEventId'], 'existing-attendance-event');
+      expect(body['poapClaimUrl'], 'https://records.example.test/attendance/1');
+      if (!AppConfig.web3Enabled) {
+        expect(body.containsKey('poapRewardAmount'), isFalse);
+      }
     });
   });
 

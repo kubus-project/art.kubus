@@ -3655,6 +3655,7 @@ class _MapScreenState extends State<MapScreen>
   }
 
   Future<void> _startMarkerCreationFlow({LatLng? position}) async {
+    if (!AppConfig.markerWritesEnabled) return;
     final l10n = AppLocalizations.of(context)!;
     final authenticated = await const ContextualAuthGate().ensureAuthenticated(
       requirements: ProtectedActionRequirements.participant,
@@ -6579,7 +6580,8 @@ class _MapScreenState extends State<MapScreen>
                           child: SingleChildScrollView(
                               clipBehavior: Clip.none,
                               child: KubusMapPrimaryControls(
-                                showCreate: !route,
+                                showCreate:
+                                    !route && AppConfig.markerWritesEnabled,
                                 showZoomControls: !route,
                                 controller: _kubusMapController,
                                 layout: KubusMapPrimaryControlsLayout

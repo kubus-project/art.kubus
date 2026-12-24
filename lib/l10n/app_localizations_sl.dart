@@ -14808,7 +14808,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get profileInstitutionHighlightsSubtitle =>
-      'Promoviraj prihajajoče programe in izpostavljene zbirke.';
+      'Pokaži prihajajoče dogodke in izbrane zbirke.';
 
   @override
   String get profileInstitutionEventsEmptyLabel =>
@@ -16142,7 +16142,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get exhibitionDetailPoapNoneConfiguredOwnerHint =>
-      'Značka POAP še ni nastavljena. Omogoči jo v urejevalniku razstave.';
+      'Zapis prisotnosti še ni nastavljen. Vklopi ga v urejevalniku razstave.';
 
   @override
   String get eventRelationTypeOpening => 'Otvoritev';
@@ -16190,7 +16190,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get eventDetailUnlinkExhibition => 'Odstrani povezavo z razstavo';
 
   @override
-  String get eventDetailPoapTitle => 'POAP dogodka';
+  String get eventDetailPoapTitle => 'Zapis prisotnosti';
 
   @override
   String get eventDetailPoapDescription => 'Značka prisotnosti za ta dogodek.';
@@ -16200,7 +16200,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get eventDetailPoapEligibilityNotPublishedHint =>
-      'Značko POAP dogodka bo mogoče prevzeti, ko bo dogodek objavljen.';
+      'Zapis prisotnosti bo mogoče shraniti, ko bo dogodek objavljen.';
 
   @override
   String get eventDetailPoapScanProofRequired =>
@@ -16216,11 +16216,11 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get eventDetailPoapClaimFailedToast =>
-      'Značke POAP dogodka ni bilo mogoče prevzeti. Poskusi znova.';
+      'Zapisa prisotnosti ni bilo mogoče shraniti. Poskusi znova.';
 
   @override
   String get eventDetailPoapClaimSuccessToast =>
-      'Značka POAP dogodka prevzeta!';
+      'Zapis prisotnosti je shranjen.';
 
   @override
   String get creatorPoapSectionTitle => 'Značka prisotnosti';
@@ -20310,7 +20310,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get gallerySectionProgram => 'Program';
 
   @override
-  String get gallerySectionPoap => 'Zbirateljski predmet za udeležbo';
+  String get gallerySectionPoap => 'Zapis prisotnosti';
 
   @override
   String get gallerySectionVisit => 'Obisk';

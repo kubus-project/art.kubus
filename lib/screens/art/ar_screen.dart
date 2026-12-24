@@ -4096,18 +4096,15 @@ class _ARScreenState extends State<ARScreen>
                         color: Theme.of(context).colorScheme.onSurface,
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    ListTile(
-                      leading: const Icon(Icons.add_location_alt_outlined),
-                      title: Text(l10n.arCreateArtworkLocationMarkerTitle),
-                      subtitle: const Text(
-                        'Advanced contributor action using your live location.',
+                    if (AppConfig.markerWritesEnabled) ...[
+                      const SizedBox(height: 12),
+                      ArCreateArtworkLocationMarkerAction(
+                        onPressed: () {
+                          Navigator.pop(context);
+                          _createArtwork();
+                        },
                       ),
-                      onTap: () {
-                        Navigator.pop(context);
-                        _createArtwork();
-                      },
-                    ),
+                    ],
                     ListTile(
                       leading: const Icon(Icons.delete_sweep),
                       title: Text(
@@ -4233,6 +4230,29 @@ class _ARScreenState extends State<ARScreen>
           ],
         );
       },
+    );
+  }
+}
+
+class ArCreateArtworkLocationMarkerAction extends StatelessWidget {
+  const ArCreateArtworkLocationMarkerAction({
+    super.key,
+    required this.onPressed,
+  });
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!AppConfig.markerWritesEnabled) return const SizedBox.shrink();
+    final l10n = AppLocalizations.of(context)!;
+    return ListTile(
+      leading: const Icon(Icons.add_location_alt_outlined),
+      title: Text(l10n.arCreateArtworkLocationMarkerTitle),
+      subtitle: const Text(
+        'Advanced contributor action using your live location.',
+      ),
+      onTap: onPressed,
     );
   }
 }

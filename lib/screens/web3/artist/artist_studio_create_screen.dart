@@ -111,16 +111,18 @@ class ArtistStudioCreateScreen extends StatelessWidget {
             },
           ),
         ],
-        const SizedBox(height: 12),
-        _CreateOptionTile(
-          title: l10n.manageMarkersTitle,
-          subtitle: l10n.manageMarkersCardSubtitle,
-          icon: Icons.place_outlined,
-          accent: studioAccent,
-          onTap: () async {
-            await CreatorShellNavigation.openManageMarkersWorkspace(context);
-          },
-        ),
+        if (AppConfig.markerWritesEnabled) ...[
+          const SizedBox(height: 12),
+          _CreateOptionTile(
+            title: l10n.manageMarkersTitle,
+            subtitle: l10n.manageMarkersCardSubtitle,
+            icon: Icons.place_outlined,
+            accent: studioAccent,
+            onTap: () async {
+              await CreatorShellNavigation.openManageMarkersWorkspace(context);
+            },
+          ),
+        ],
       ],
     );
   }

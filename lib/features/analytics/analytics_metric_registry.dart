@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../config/config.dart';
 import '../../utils/app_color_utils.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_count_format.dart';
@@ -609,10 +610,16 @@ class AnalyticsMetricRegistry {
     ),
   ];
 
+  /// A store build reports no token amounts on an account. The DAO's own
+  /// metrics stay: every page that shows them is web3 only.
+  static Iterable<AnalyticsMetricDefinition> get _offered =>
+      metrics.where((metric) =>
+          AppConfig.web3Enabled || metric.id != 'achievementTokensTotal');
+
   static final Map<String, AnalyticsMetricDefinition> _byId =
       Map<String, AnalyticsMetricDefinition>.unmodifiable(
     <String, AnalyticsMetricDefinition>{
-      for (final metric in metrics) metric.id: metric,
+      for (final metric in _offered) metric.id: metric,
     },
   );
 
@@ -632,7 +639,7 @@ class AnalyticsMetricRegistry {
     AnalyticsEntityType entityType, {
     bool includePrivate = true,
   }) {
-    final out = metrics
+    final out = _offered
         .where((metric) => metric.supportsEntity(entityType))
         .where((metric) => includePrivate || !metric.privateOnly)
         .toList(growable: false)

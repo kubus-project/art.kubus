@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/models/artwork.dart';
@@ -510,7 +511,8 @@ void main() {
       _switchTo(page, 'account-b');
       await _settle(tester);
       expect(find.byType(BottomSheet), findsNothing);
-    });
+      // A store build has no payment link, so no promotion sheet to close.
+    }, skip: !AppConfig.web3Enabled);
 
     testWidgets('$kind page: a collaboration dialog closes with the account',
         (tester) async {

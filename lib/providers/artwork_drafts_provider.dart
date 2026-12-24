@@ -450,6 +450,7 @@ class ArtworkDraftsProvider extends ChangeNotifier {
 
   Future<Map<String, dynamic>?> estimatePoapFees(ArtworkPoapMode mode) async {
     if (mode == ArtworkPoapMode.none) return null;
+    if (!AppConfig.web3Enabled) return null;
     final action =
         mode == ArtworkPoapMode.kubusPoap ? 'kubus_poap_create' : 'poap_claim';
     final cacheKey = 'fees:none:$action';
@@ -590,10 +591,14 @@ class ArtworkDraftsProvider extends ChangeNotifier {
         return null;
       }
 
-      final poapMode = draft.poapMode;
+      final poapMode =
+          !AppConfig.web3Enabled && draft.poapMode == ArtworkPoapMode.kubusPoap
+              ? ArtworkPoapMode.none
+              : draft.poapMode;
       final poapEventId = draft.poapEventId.trim();
       final poapClaimUrl = draft.poapClaimUrl.trim();
-      final poapRewardAmount = max(1, draft.poapRewardAmount);
+      final poapRewardAmount =
+          AppConfig.web3Enabled ? max(1, draft.poapRewardAmount) : 0;
 
       if (poapMode == ArtworkPoapMode.existingPoap) {
         if (!AppConfig.isFeatureEnabled('attendance')) {

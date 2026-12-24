@@ -597,8 +597,11 @@ class _HomeScreenState extends State<HomeScreen> {
     if (shortcuts.isNotEmpty) {
       section('quick', actionTitle, const SizedBox.shrink());
     }
-    section('support', l.supportSectionTitle,
-        const HomeReading(SupportSectionCard()));
+    // Donation links are not part of a store build.
+    if (AppConfig.web3Enabled) {
+      section('support', l.supportSectionTitle,
+          const HomeReading(SupportSectionCard()));
+    }
     return Scaffold(
         backgroundColor: KubusFamilyColors.of(context).ground,
         body: Padding(

@@ -1004,15 +1004,16 @@ class _InstitutionHubState extends State<InstitutionHub> {
         promotions.configLoaded &&
         (promotions.config.fiatEnabled || promotions.config.kub8Enabled);
     final entries = <HomeEntry>[
-      HomeEntry(
-        l10n.hubMarkers,
-        () => unawaited(
-          CreatorShellNavigation.openManageMarkersWorkspace(context),
+      if (AppConfig.markerWritesEnabled)
+        HomeEntry(
+          l10n.hubMarkers,
+          () => unawaited(
+            CreatorShellNavigation.openManageMarkersWorkspace(context),
+          ),
+          id: 'hub-markers',
+          glyph: KubusGlyph.map,
+          detail: count > 0 ? '$count' : null,
         ),
-        id: 'hub-markers',
-        glyph: KubusGlyph.map,
-        detail: count > 0 ? '$count' : null,
-      ),
       if (AppConfig.web3Enabled &&
           offered &&
           membership != null &&

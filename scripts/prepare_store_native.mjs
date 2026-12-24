@@ -33,13 +33,33 @@ function replaceOnce(source, pattern, replacement, label) {
 
 function storeTransform(path, source) {
   switch (path) {
-    case 'android/app/src/main/AndroidManifest.xml':
-      return replaceOnce(
+    case 'android/app/src/main/AndroidManifest.xml': {
+      const withoutCallback = replaceOnce(
         source,
         /^[\t ]*<!--[\t ]*External wallet callback for Reown AppKit[\t ]*-->\r?\n[\t ]*<intent-filter>[\s\S]*?android:host="walletconnect"\s*\/>\r?\n[\t ]*<\/intent-filter>\r?\n/m,
         '',
         path,
       );
+      // A store build offers no wallet, so it asks the phone about no wallet app.
+      const withoutWalletQueries = replaceOnce(
+        withoutCallback,
+        /(?:^[\t ]*<package android:name="(?:io\.metamask|app\.phantom|com\.solflare\.mobile)" \/>\r?\n){3}/m,
+        '',
+        `${path} wallet queries`,
+      );
+      const lineEnding = source.includes('\r\n') ? '\r\n' : '\n';
+      // CameraX's recorder is unused; video_compress writes inside the app's
+      // external-files directory, so neither plugin permission belongs in store.
+      return replaceOnce(
+        withoutWalletQueries,
+        /^([\t ]*<uses-permission android:name="android\.permission\.CAMERA" \/>)(\r?\n)/m,
+        (_match, permission, ending) =>
+          `${permission}${ending}` +
+          `<uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />${lineEnding}` +
+          `<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove" />${lineEnding}`,
+        `${path} unused plugin permissions`,
+      );
+    }
     case 'ios/Runner/Info.plist': {
       let output = replaceOnce(
         source,
