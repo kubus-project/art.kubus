@@ -82,6 +82,13 @@ void main() {
         expect(slovene.length, lessThan(160));
       });
     }
+
+    test('idle capture guidance warns that a recording can show a face or home',
+        () {
+      expect(en.spatialCaptureGuideIdle, contains("person's face or home"));
+      expect(sl.spatialCaptureGuideIdle, contains('obraz osebe'));
+      expect(sl.spatialCaptureGuideIdle, contains('njen dom'));
+    });
   });
 
   group('placement guidance exists in EN and SL', () {

@@ -27,7 +27,8 @@ class AnalyticsPermissionState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
+    return Align(
+      alignment: AlignmentDirectional.topStart,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
         child: EmptyStateCard(

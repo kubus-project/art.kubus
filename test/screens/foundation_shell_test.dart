@@ -24,12 +24,14 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/main.dart' show ArtKubus;
 import 'package:art_kubus/models/user_persona.dart';
 import 'package:art_kubus/models/recent_activity.dart';
+import 'package:art_kubus/models/stats/stats_models.dart';
 import 'package:art_kubus/providers/recent_activity_provider.dart';
 import 'package:art_kubus/providers/analytics_filters_provider.dart';
 import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/providers/deferred_onboarding_provider.dart';
 import 'package:art_kubus/providers/navigation_provider.dart';
 import 'package:art_kubus/providers/portfolio_provider.dart';
+import 'package:art_kubus/providers/stats_provider.dart';
 import 'package:art_kubus/providers/presence_provider.dart';
 import 'package:art_kubus/providers/public_entity_takeover_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
@@ -45,6 +47,7 @@ import 'package:art_kubus/screens/onboarding/web3/web3_onboarding.dart';
 import 'package:art_kubus/screens/web3/artist/artist_studio.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/stats_api_service.dart';
 import 'package:art_kubus/utils/home/home_quick_action_executor.dart';
 import 'package:art_kubus/utils/home/home_quick_action_models.dart';
 import 'package:art_kubus/utils/home/home_quick_action_suggestions.dart';
@@ -52,6 +55,7 @@ import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_panel.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/verification/artist_verification_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -77,6 +81,27 @@ class _Saved extends SavedItemsProvider {
   }
 }
 
+class _EmptyStatsApi extends StatsApiService {
+  @override
+  Future<StatsSnapshot> fetchSnapshot({
+    required String entityType,
+    required String entityId,
+    List<String> metrics = const <String>[],
+    String scope = 'public',
+    String? groupBy,
+    bool forceRefresh = false,
+  }) async {
+    return StatsSnapshot(
+      entityType: entityType,
+      entityId: entityId,
+      scope: scope,
+      metrics: metrics,
+      counters: const <String, int>{},
+      generatedAt: DateTime.utc(2026, 12, 24),
+    );
+  }
+}
+
 Finder key(String name) => find.byKey(Key(name));
 Future<void> advance(WidgetTester t) async {
   await t.pump();
@@ -87,7 +112,9 @@ Future<void> advance(WidgetTester t) async {
 Future<List<String>> showSurface(WidgetTester t, Widget child,
     {double width = 1440,
     String lang = 'en',
-    SavedItemsProvider? saved}) async {
+    SavedItemsProvider? saved,
+    List<InheritedProvider<Object?>> extraProviders =
+        const <InheritedProvider<Object?>>[]}) async {
   final profile = signedInProfile(accountId: 'fixture');
   final prior = FlutterError.onError;
   final errors = await pumpProductSurface(t,
@@ -111,6 +138,7 @@ Future<List<String>> showSurface(WidgetTester t, Widget child,
         ChangeNotifierProvider(create: (_) => AnalyticsFiltersProvider()),
         if (saved != null)
           ChangeNotifierProvider<SavedItemsProvider>.value(value: saved),
+        ...extraProviders,
       ]);
   FlutterError.onError = prior;
   expect(errors, isEmpty);
@@ -811,22 +839,34 @@ void main() {
       expect(find.text(l.desktopSettingsFeatureWeb3IntegrationTitle),
           AppConfig.enableWeb3 ? findsOneWidget : findsNothing);
       await finish(t, errors);
-      final studio =
-          await showSurface(t, const ArtistStudio(), width: 390, lang: lang);
+      final studio = await showSurface(
+        t,
+        const ArtistStudio(),
+        width: 390,
+        lang: lang,
+        extraProviders: [
+          ChangeNotifierProvider<StatsProvider>(
+            create: (_) => StatsProvider(api: _EmptyStatsApi()),
+          ),
+        ],
+      );
       await advance(t);
-      final onboarding =
-          t.widget<Web3OnboardingScreen>(find.byType(Web3OnboardingScreen));
-      expect(onboarding.pages.length, greaterThan(1));
-      for (final page in onboarding.pages) {
-        if (!AppConfig.enableWeb3) {
-          expect(
-              [page.title, page.description, ...page.features]
-                  .where(blocked.hasMatch),
-              isEmpty);
-        }
-      }
+      final studioScreen = find.byType(ArtistStudio);
+      expect(studioScreen, findsOneWidget);
+      expect(find.byType(Web3OnboardingScreen), findsNothing);
+      final studioL10n = AppLocalizations.of(t.element(studioScreen))!;
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is KubusSquareTitle &&
+              widget.title == studioL10n.artistStudioPageTitle,
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(ArtistVerificationPanel), findsOneWidget);
+      expect(find.byKey(const Key('studio-tab-0')), findsOneWidget);
       check('Studio $lang');
-      final context = t.element(find.byType(Web3OnboardingScreen));
+      final context = t.element(studioScreen);
       for (final path in [
         '/wallet',
         '/web3?lang=$lang',

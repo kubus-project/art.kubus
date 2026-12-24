@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../models/stats/stats_models.dart';
@@ -12,7 +11,6 @@ import '../../providers/account_verification_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../providers/stats_provider.dart';
 import '../../utils/wallet_utils.dart';
-import '../../widgets/kubus_snackbar.dart';
 import '../../screens/settings_screen.dart';
 import '../../screens/desktop/desktop_settings_screen.dart';
 import '../../screens/desktop/desktop_shell_scope.dart';
@@ -36,6 +34,7 @@ import 'widgets/analytics_shell_scaffold.dart';
 import 'widgets/analytics_state_widgets.dart';
 import 'widgets/analytics_trend_panel.dart';
 import '../../widgets/navigation/kubus_island.dart';
+import 'analytics_export.dart';
 
 @visibleForTesting
 void handleAnalyticsBack(BuildContext context, {required bool hasAuthSession}) {
@@ -756,39 +755,18 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
     required AnalyticsSeriesSummary summary,
     required String timeframe,
   }) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
     final metricLabel = metric.localizedLabel(l10n);
     final presetTitle = preset.localizedTitle(l10n);
-    final text = StringBuffer()
-      ..writeln(presetTitle)
-      ..writeln(l10n.analyticsShareMetricValue(metricLabel))
-      ..writeln(l10n.analyticsSharePeriodValue(timeframe.toUpperCase()))
-      ..writeln(
-        l10n.analyticsShareTotalValue(
+    await AnalyticsExport.shareSummary(
+      context,
+      title: presetTitle,
+      metricLabel: metricLabel,
+      timeframe: timeframe,
+      totalValue:
           metric.formatValue(summary.currentTotal, locale: l10n.localeName),
-        ),
-      )
-      ..writeln(
-        l10n.analyticsShareChangeValue(
-          _formatChange(l10n, summary.changePercent),
-        ),
-      );
-
-    try {
-      await SharePlus.instance.share(
-        ShareParams(text: text.toString(), subject: presetTitle),
-      );
-    } catch (_) {
-      if (!mounted) return;
-      messenger.showKubusSnackBar(
-        SnackBar(
-          content: Text(l10n.analyticsShareUnavailable),
-          backgroundColor: scheme.error,
-        ),
-      );
-    }
+      changeValue: _formatChange(l10n, summary.changePercent),
+    );
   }
 
   Future<void> _exportAnalytics({
@@ -797,53 +775,16 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
     required AnalyticsSeriesSummary summary,
     required AnalyticsTimeWindow window,
   }) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
     final metricLabel = metric.localizedLabel(l10n);
-    if (!summary.hasData) {
-      messenger.showKubusSnackBar(
-        SnackBar(
-          content: Text(l10n.analyticsExportNoDataToast),
-          backgroundColor: scheme.error,
-        ),
-      );
-      return;
-    }
-
-    final labels = window.labels();
-    final buffer = StringBuffer()
-      ..writeln('bucket,value,previous')
-      ..writeAll(
-        List<String>.generate(summary.values.length, (index) {
-          final current = summary.values[index].toStringAsFixed(0);
-          final previous = index < summary.previousValues.length
-              ? summary.previousValues[index].toStringAsFixed(0)
-              : '0';
-          final label =
-              index < labels.length ? labels[index] : index.toString();
-          return '$label,$current,$previous\n';
-        }),
-      );
-
-    try {
-      await SharePlus.instance.share(
-        ShareParams(
-          text: buffer.toString(),
-          subject: l10n.analyticsExportSubjectLabel(
-            preset.localizedTitle(l10n),
-            metricLabel,
-          ),
-        ),
-      );
-    } catch (_) {
-      if (!mounted) return;
-      messenger.showKubusSnackBar(
-        SnackBar(
-          content: Text(l10n.analyticsExportFailedToast),
-          backgroundColor: scheme.error,
-        ),
-      );
-    }
+    await AnalyticsExport.exportCsv(
+      context,
+      title: preset.localizedTitle(l10n),
+      metricLabel: metricLabel,
+      labels: window.labels(),
+      values: summary.values,
+      previousValues: summary.previousValues,
+      hasData: summary.hasData,
+    );
   }
 }

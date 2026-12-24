@@ -304,8 +304,7 @@ class HomeMetrics extends StatelessWidget {
     }
     if (action.type == HomeActivityCardActionType.institutionAnalytics) {
       Navigator.of(context).push(MaterialPageRoute(
-          builder: (_) =>
-              const Scaffold(body: SafeArea(child: InstitutionAnalytics()))));
+          builder: (_) => const InstitutionAnalytics(embedded: false)));
       return;
     }
     final statType = action.statType;

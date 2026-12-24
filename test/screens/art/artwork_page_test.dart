@@ -1469,8 +1469,27 @@ void main() {
       (tester) async {
     final sample = SampleProvider()
       ..seedSpatialHistoryForTesting(
-          artworkKey, const ArtworkSpatialHistory(history: []));
-    await showWork(tester, const Size(1440, 900), sample: sample);
+        artworkKey,
+        ArtworkSpatialHistory(
+          history: [
+            ArtworkSpatialCapture(
+              id: 'public-capture',
+              artworkId: artworkKey,
+              capturedAt: DateTime.utc(2026, 12, 12),
+              publishedAt: DateTime.utc(2026, 12, 12),
+              version: 1,
+              variants: const [],
+              isCurrent: true,
+            ),
+          ],
+        ),
+      );
+    await showWork(
+      tester,
+      const Size(1440, 900),
+      sample: sample,
+      spatialCaptureCount: 1,
+    );
     final story = tester.getRect(part('story'));
     final date = tester.getRect(part('date'));
     expect(date.left, closeTo(story.right + 21, 1));

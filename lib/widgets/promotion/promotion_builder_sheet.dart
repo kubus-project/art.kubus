@@ -33,11 +33,13 @@ Future<void> showPromotionBuilderSheet({
   required PromotionEntityType entityType,
   required String entityId,
   required String entityLabel,
+  bool requestsOnly = false,
+  bool loadRequests = true,
   void Function(Route<dynamic>?)? onRouteOpened,
 }) async {
   final provider = context.read<PromotionProvider>();
-  await provider.loadRateCards(entityType);
-  await provider.loadMyRequests(force: true);
+  if (!requestsOnly) await provider.loadRateCards(entityType);
+  if (loadRequests) await provider.loadMyRequests(force: true);
   if (!context.mounted) return;
 
   await showAccountModalBottomSheet<void>(
@@ -63,6 +65,7 @@ Future<void> showPromotionBuilderSheet({
             entityType: entityType,
             entityId: entityId,
             entityLabel: entityLabel,
+            requestsOnly: requestsOnly,
             onRouteOpened: onRouteOpened,
           ),
         ),
@@ -81,12 +84,14 @@ class _PromotionBuilderSheet extends StatefulWidget {
     required this.entityType,
     required this.entityId,
     required this.entityLabel,
+    this.requestsOnly = false,
     this.onRouteOpened,
   });
 
   final PromotionEntityType entityType;
   final String entityId;
   final String entityLabel;
+  final bool requestsOnly;
 
   /// Told of every dialog and sheet opened from here, so that the page can
   /// close them when its account changes.
@@ -126,6 +131,7 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
   @override
   void initState() {
     super.initState();
+    if (widget.requestsOnly) return;
     // Consume state, do not create it. The global config is warmed by
     // AppBootstrapService and this entity's rate cards are loaded by
     // showPromotionBuilderSheet before the sheet is built, so choosing a
@@ -535,6 +541,9 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
 
     return Consumer2<PromotionProvider, WalletProvider>(
       builder: (context, promotionProvider, walletProvider, _) {
+        if (widget.requestsOnly) {
+          return _myRequestsOnly(context, promotionProvider);
+        }
         final rateCards = promotionProvider.rateCardsFor(widget.entityType);
         final quote = promotionProvider.currentQuote;
         final availability = promotionProvider.currentSlotAvailability;
@@ -838,6 +847,65 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
       },
     );
   }
+
+  Widget _myRequestsOnly(
+    BuildContext context,
+    PromotionProvider promotionProvider,
+  ) {
+    final l10n = AppLocalizations.of(context)!;
+    final requests = promotionProvider.myRequests;
+    return ListView(
+      padding: const EdgeInsetsDirectional.fromSTEB(
+        KubusSpace.s21,
+        KubusSpace.s21,
+        KubusSpace.s21,
+        KubusSpace.s34,
+      ),
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            l10n.verificationInstitutionRequestsTitle,
+            style: promotionText(context, 24, FontWeight.w800),
+          ),
+        ),
+        const SizedBox(height: KubusSpace.s21),
+        for (final request in requests)
+          Padding(
+            padding: const EdgeInsets.only(bottom: KubusSpace.s21),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _promotionRequestStatusLabel(
+                    l10n,
+                    request.reviewStatus.toLowerCase(),
+                  ),
+                  style: promotionText(context, 17, FontWeight.w700),
+                ),
+                if (request.scheduledStartAt ?? request.createdAt
+                    case final date?)
+                  Text(
+                    request.scheduledStartAt == null
+                        ? MaterialLocalizations.of(context)
+                            .formatMediumDate(date)
+                        : l10n.promotionBuilderStartsOn(
+                            MaterialLocalizations.of(context)
+                                .formatMediumDate(date),
+                          ),
+                    style: promotionText(
+                      context,
+                      15,
+                      FontWeight.w500,
+                      muted: true,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
 }
 
 /// Section showing scheduled/active promotions with cancellation option
@@ -1016,35 +1084,52 @@ class _ScheduledPromotionTileState extends State<_ScheduledPromotionTile> {
   }
 
   String _statusLabel(String status) {
-    final l10n = AppLocalizations.of(context)!;
-    switch (status) {
-      case 'pending_review':
-      case 'pending':
-        return l10n.promotionStatusPendingReview;
-      case 'approved':
-        return l10n.promotionStatusApproved;
-      case 'active':
-        return l10n.promotionStatusActive;
-      default:
-        return status;
-    }
+    return _promotionRequestStatusLabel(
+      AppLocalizations.of(context)!,
+      status,
+    );
   }
 
   KubusStatusTone _statusTone(String status) {
-    switch (status) {
-      case 'pending_review':
-      case 'pending':
-        return KubusStatusTone.warning;
-      case 'approved':
-      case 'active':
-        return KubusStatusTone.positive;
-      default:
-        return KubusStatusTone.neutral;
-    }
+    return _promotionRequestStatusTone(status);
   }
 
   String _formatDate(BuildContext context, DateTime date) {
     return MaterialLocalizations.of(context).formatMediumDate(date);
+  }
+}
+
+String _promotionRequestStatusLabel(AppLocalizations l10n, String status) {
+  switch (status) {
+    case 'pending_review':
+    case 'pending':
+      return l10n.promotionStatusPendingReview;
+    case 'approved':
+      return l10n.promotionStatusApproved;
+    case 'active':
+      return l10n.promotionStatusActive;
+    case 'rejected':
+      return l10n.verificationRequestStatusRejected;
+    case 'draft':
+      return l10n.commonDraft;
+    case 'cancelled':
+    case 'canceled':
+      return l10n.promotionBuilderCancelSuccess;
+    default:
+      return status.replaceAll('_', ' ');
+  }
+}
+
+KubusStatusTone _promotionRequestStatusTone(String status) {
+  switch (status) {
+    case 'pending_review':
+    case 'pending':
+      return KubusStatusTone.warning;
+    case 'approved':
+    case 'active':
+      return KubusStatusTone.positive;
+    default:
+      return KubusStatusTone.neutral;
   }
 }
 

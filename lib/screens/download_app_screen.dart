@@ -92,7 +92,7 @@ class DownloadAppScreen extends StatelessWidget
                   TextButton(
                     onPressed: browse,
                     style: TextButton.styleFrom(
-                      foregroundColor: colors.ink,
+                      foregroundColor: colors.active,
                       minimumSize: const Size(44, 48),
                       padding: EdgeInsets.zero,
                       shape: square,

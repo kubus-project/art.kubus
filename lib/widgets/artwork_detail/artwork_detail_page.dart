@@ -58,6 +58,7 @@ import '../artwork_gallery_view.dart';
 import '../artwork_private_preview_image.dart';
 import '../collaboration_panel.dart';
 import '../common/kubus_cached_image.dart';
+import '../common/kubus_arrival.dart';
 import '../common/programme_cover.dart';
 import '../common/programme_detail_head.dart';
 import '../common/kubus_icon.dart';

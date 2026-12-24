@@ -5,6 +5,7 @@ import 'package:art_kubus/models/collab_member.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/collab_api.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -63,12 +64,15 @@ class _FakeCollabApi implements CollabApi {
   }
 
   Object? collaboratorsFailure;
+  Completer<List<CollabMember>>? collaboratorsCompleter;
 
   @override
   Future<List<CollabMember>> listCollaborators(
       String entityType, String entityId) async {
     final failure = collaboratorsFailure;
     if (failure != null) throw failure;
+    final completer = collaboratorsCompleter;
+    if (completer != null) return completer.future;
     throw UnimplementedError();
   }
 
@@ -90,6 +94,30 @@ class _FakeCollabApi implements CollabApi {
 }
 
 void main() {
+  test('late collaborator reads do not populate another account cache',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    AccountIdentity.setAccountKey('account-a');
+    addTearDown(() => AccountIdentity.setAccountKey(''));
+    final members = Completer<List<CollabMember>>();
+    final api = _FakeCollabApi()..collaboratorsCompleter = members;
+    final provider = CollabProvider(api: api);
+    addTearDown(provider.dispose);
+
+    final read = provider.loadCollaborators(
+      'events',
+      'event-1',
+      showLoadingIndicator: false,
+    );
+    AccountIdentity.setAccountKey('account-b');
+    members.complete(const <CollabMember>[
+      CollabMember(userId: 'account-a-member', role: 'viewer'),
+    ]);
+    await read;
+
+    expect(provider.collaboratorsFor('events', 'event-1'), isEmpty);
+  });
+
   test('CollabProvider keeps the typed invite load failure, then clears it',
       () async {
     SharedPreferences.setMockInitialValues({});

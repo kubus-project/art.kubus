@@ -7,6 +7,7 @@ import 'package:art_kubus/providers/navigation_provider.dart';
 import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/platform_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/providers/promotion_provider.dart';
 import 'package:art_kubus/providers/stats_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
@@ -57,6 +58,23 @@ class _NoWayBackPushPreferenceStore extends InMemorySharedPreferencesStore {
   }
 }
 
+class _SwitchingPromotionProvider extends PromotionProvider {
+  _SwitchingPromotionProvider(this.open);
+
+  bool open;
+
+  @override
+  bool get isOpen => open;
+
+  @override
+  Future<void> loadConfig({bool force = false}) async {}
+
+  void setOpen(bool value) {
+    open = value;
+    notifyListeners();
+  }
+}
+
 UserProfile _signedInProfile() => UserProfile(
       id: 'notification-settings-profile',
       walletAddress: 'notification-settings-wallet',
@@ -79,6 +97,7 @@ Widget _wrapWithApp({
   required NavigationProvider navigationProvider,
   required LocaleProvider localeProvider,
   required StatsProvider statsProvider,
+  PromotionProvider? promotionProvider,
 }) {
   return MultiProvider(
     providers: [
@@ -96,6 +115,10 @@ Widget _wrapWithApp({
         create: (_) =>
             EmailPreferencesProvider(backendApi: BackendApiService()),
       ),
+      if (promotionProvider != null)
+        ChangeNotifierProvider<PromotionProvider>.value(
+          value: promotionProvider,
+        ),
     ],
     child: MaterialApp(
       locale: const Locale('en'),
@@ -202,8 +225,8 @@ void main() {
     await pumpFrames(tester, count: 6);
 
     expect(find.text('Device notifications'), findsWidgets);
-    expect(find.text('Promotion activity'), findsWidgets);
-    expect(find.text('Promotion notifications'), findsWidgets);
+    expect(find.text('Promotion activity'), findsNothing);
+    expect(find.text('Promotion notifications'), findsNothing);
   });
 
   testWidgets(
@@ -249,6 +272,16 @@ void main() {
     final navigationProvider = NavigationProvider();
     final localeProvider = LocaleProvider();
     final statsProvider = StatsProvider();
+    final promotionProvider = _SwitchingPromotionProvider(false);
+    addTearDown(promotionProvider.dispose);
+    final profileWithStoredPromotionChoice = _signedInProfile().copyWith(
+      preferences: ProfilePreferences(
+        notificationPreferences: const NotificationPreferenceSettings(
+          promotion: false,
+        ),
+      ),
+    );
+    profileProvider.setCurrentUser(profileWithStoredPromotionChoice);
 
     await tester.pumpWidget(
       _wrapWithApp(
@@ -262,6 +295,7 @@ void main() {
         navigationProvider: navigationProvider,
         localeProvider: localeProvider,
         statsProvider: statsProvider,
+        promotionProvider: promotionProvider,
       ),
     );
     await pumpFrames(tester, count: 8);
@@ -276,6 +310,40 @@ void main() {
 
     expect(
         find.byKey(const Key('settings_detail_notifications')), findsWidgets);
+    expect(find.text('Promotion activity'), findsNothing);
+    expect(find.text('Promotion notifications'), findsNothing);
+
+    final emailProvider = Provider.of<EmailPreferencesProvider>(
+      tester.element(find.byType(SettingsScreen)),
+      listen: false,
+    );
+    expect(emailProvider.preferences.activityPromotion, isTrue);
+    expect(
+      profileProvider.preferences.notificationPreferences.promotion,
+      isFalse,
+    );
+
+    promotionProvider.setOpen(true);
+    await pumpFrames(tester, count: 4);
+    expect(find.text('Promotion activity'), findsOneWidget);
+    expect(find.text('Promotion notifications'), findsOneWidget);
+    final appPromotionSwitch = tester.widget<SettingsCheck>(
+      find.byKey(const Key('settings_switch_app_promotion')),
+    );
+    expect(appPromotionSwitch.value, isFalse);
+
+    promotionProvider.setOpen(false);
+    await pumpFrames(tester, count: 4);
+    expect(find.text('Promotion activity'), findsNothing);
+    expect(find.text('Promotion notifications'), findsNothing);
+    expect(emailProvider.preferences.activityPromotion, isTrue);
+    expect(
+      profileProvider.preferences.notificationPreferences.promotion,
+      isFalse,
+    );
+
+    promotionProvider.setOpen(true);
+    await pumpFrames(tester, count: 4);
     expect(find.text('Promotion activity'), findsOneWidget);
     expect(find.text('Promotion notifications'), findsOneWidget);
     await tester.tap(

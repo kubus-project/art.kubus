@@ -1,5 +1,31 @@
 import 'spatial_mask_review.dart';
 
+/// A short-lived permission binding for the verified pictures in one workspace.
+class SpatialProcessingOffer {
+  SpatialProcessingOffer.fromJson(Map<String, dynamic> value)
+      : version = value['version'] as String,
+        operatorName = value['operatorName'] as String,
+        restricted = value['restricted'] == true,
+        sourceRevision = value['sourceRevision'] as int,
+        sourceDigest = value['sourceDigest'] as String,
+        binding = value['binding'] as String {
+    if (version.isEmpty ||
+        operatorName.trim().isEmpty ||
+        !restricted ||
+        sourceDigest.isEmpty ||
+        binding.isEmpty) {
+      throw const FormatException('Invalid spatial processing offer');
+    }
+  }
+
+  final String version;
+  final String operatorName;
+  final bool restricted;
+  final int sourceRevision;
+  final String sourceDigest;
+  final String binding;
+}
+
 class SpatialSourceFile {
   SpatialSourceFile.fromJson(Map<String, dynamic> value)
       : id = value['id'] as String,

@@ -114,8 +114,9 @@ class HubServer {
           jsonEncode({
             'success': true,
             'data': {
+              'enabled': promotion == 'on',
               'paymentMethods': {
-                'fiat': {'enabled': promotion == 'on'},
+                'fiat': {'enabled': promotion != 'refused'},
                 'kub8': {'enabled': false},
               },
             },

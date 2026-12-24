@@ -276,7 +276,8 @@ Future<SampleProvider> showWork(WidgetTester tester, Size size,
     String? name,
     bool edited = false,
     String? recordedPlace,
-    bool signerReady = false}) async {
+    bool signerReady = false,
+    int spatialCaptureCount = 0}) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -441,6 +442,7 @@ Future<SampleProvider> showWork(WidgetTester tester, Size size,
                 ? 0
                 : 18,
         commentsCount: unknownFacts ? null : provider.discussion.length,
+        spatialCaptureCount: spatialCaptureCount,
         arEnabled: !sparse,
         arStatus: (inspectRoutes || arDraft)
             ? ArtworkArStatus.draft

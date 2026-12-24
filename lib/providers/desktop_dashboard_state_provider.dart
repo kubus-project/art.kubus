@@ -15,8 +15,10 @@ enum DesktopInstitutionSection {
 }
 
 class DesktopDashboardStateProvider extends ChangeNotifier {
-  DesktopArtistStudioSection _artistStudioSection = DesktopArtistStudioSection.gallery;
-  DesktopInstitutionSection _institutionSection = DesktopInstitutionSection.events;
+  DesktopArtistStudioSection _artistStudioSection =
+      DesktopArtistStudioSection.gallery;
+  DesktopInstitutionSection _institutionSection =
+      DesktopInstitutionSection.events;
 
   DesktopArtistStudioSection get artistStudioSection => _artistStudioSection;
   DesktopInstitutionSection get institutionSection => _institutionSection;
@@ -88,4 +90,3 @@ class DesktopDashboardStateProvider extends ChangeNotifier {
     return null;
   }
 }
-

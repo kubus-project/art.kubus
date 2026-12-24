@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
-import '../../utils/app_color_utils.dart';
 import '../../utils/design_tokens.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../../widgets/app_loading.dart';
 
 /// A single line of localized status copy in an AR loading group.
@@ -145,27 +145,30 @@ class ArLoadingOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
     return ArLoadingLayout(
       drawing: const AppLoading(),
       statusLines: [
         ArLoadingStatusLine(
           text: l10n.arInitializingTitle,
-          style: KubusTypography.inter(
-            color: AppColorUtils.cyanAccent,
-            fontSize: 18,
-            fontWeight: FontWeight.w600,
+          style: type.heading.copyWith(
+            color: colors.ink,
+            fontSize: 21,
+            height: 1,
+            fontWeight: FontWeight.w800,
           ),
         ),
         ArLoadingStatusLine(
           text: isARReady ? l10n.arReadyStatus : l10n.arSettingUpStatus,
-          style: KubusTypography.inter(
-            color:
-                Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
-            fontSize: 14,
+          style: type.body.copyWith(
+            color: colors.ink,
+            fontSize: 17,
+            height: 1,
           ),
         ),
       ],
-      statusLineSpacing: 8,
+      statusLineSpacing: 2,
     );
   }
 }

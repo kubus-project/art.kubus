@@ -6455,6 +6455,8 @@ class BackendApiService
     return ArtworkCurrentMediaDetail(
       artwork: artwork.copyWith(
         currentPublicMediaAllowed: publicMediaAllowed,
+        viewerIsOwner:
+            includeAuth && payload['viewerIsOwner'] == true ? true : null,
       ),
       publicMediaAllowed: publicMediaAllowed,
     );

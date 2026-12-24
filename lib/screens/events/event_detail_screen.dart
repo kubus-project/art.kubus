@@ -9,6 +9,7 @@ import '../../widgets/unavailable_entity_scaffold.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../config/config.dart';
 import '../../models/exhibition.dart';
@@ -19,6 +20,7 @@ import '../../models/promotion.dart';
 import '../../providers/events_provider.dart';
 import '../../providers/exhibitions_provider.dart';
 import '../../providers/profile_provider.dart';
+import '../../providers/promotion_provider.dart';
 import '../../providers/saved_items_provider.dart';
 import '../../providers/public_entity_takeover_provider.dart';
 import '../../services/contextual_auth_gate.dart';
@@ -54,6 +56,7 @@ import '../../widgets/common/programme_place_row.dart';
 import '../../widgets/common/programme_load_failure.dart';
 import '../../widgets/common/programme_host_line.dart';
 import '../../widgets/common/programme_source_credit.dart';
+import '../../widgets/kubus_button.dart';
 import '../../widgets/collaboration_panel.dart';
 import '../../widgets/promotion/promotion_builder_sheet.dart';
 import '../../widgets/detail/account_reload.dart';
@@ -68,6 +71,19 @@ import '../../widgets/kubus_snackbar.dart';
 import '../../widgets/profile/family_page_measure.dart';
 import '../../utils/design_tokens.dart';
 import '../../providers/activation_prompt_provider.dart';
+
+Uri? _publicRegistrationUri(KubusEvent event) {
+  final raw = event.registrationUrl?.trim();
+  if (raw == null || raw.isEmpty) return null;
+  final uri = Uri.tryParse(raw);
+  if (uri == null ||
+      uri.scheme.toLowerCase() != 'https' ||
+      uri.host.trim().isEmpty ||
+      uri.userInfo.isNotEmpty) {
+    return null;
+  }
+  return uri;
+}
 
 class EventDetailScreen extends StatefulWidget
     with DesktopPageHead
@@ -116,6 +132,10 @@ class _EventDetailScreenState extends State<EventDetailScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final events = context.read<EventsProvider>();
+      final promotions = context.read<PromotionProvider?>();
+      if (AppConfig.web3Enabled && promotions != null) {
+        unawaited(promotions.loadConfig(force: true));
+      }
       unawaited(events.recordEventView(widget.eventId, source: 'event_detail'));
       unawaited(TelemetryService().trackEventViewed(widget.eventId));
       ActivationPromptProvider.recordEntityViewFor(context);
@@ -231,13 +251,14 @@ class _EventDetailScreenState extends State<EventDetailScreen>
         role == 'owner' || role == 'admin' || role == 'publisher';
     // Paid promotion is bought outside the store's billing: web only.
     return AppConfig.web3Enabled &&
+        context.read<PromotionProvider?>()?.isOpen == true &&
         canPublish &&
         event.isPublished &&
         event.id.trim().isNotEmpty;
   }
 
   Future<void> _openPromotionFlow(KubusEvent event) async {
-    if (!_canPromoteEvent(event)) return;
+    if (!mounted || !_canPromoteEvent(event)) return;
     final asked = accountChanges;
     await showPromotionBuilderSheet(
       onRouteOpened: (route) => closeWithAccount(route, since: asked),
@@ -245,6 +266,22 @@ class _EventDetailScreenState extends State<EventDetailScreen>
       entityType: PromotionEntityType.event,
       entityId: event.id,
       entityLabel: event.title,
+    );
+  }
+
+  Future<void> _openRegistration(Uri uri) async {
+    bool opened = false;
+    try {
+      opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (error) {
+      debugPrint('EventDetailScreen: registration link failed: $error');
+    }
+    if (!mounted || opened) return;
+    ScaffoldMessenger.of(context).showKubusSnackBar(
+      SnackBar(
+        content: Text(AppLocalizations.of(context)!.commonActionFailedToast),
+      ),
+      tone: KubusSnackBarTone.error,
     );
   }
 
@@ -542,6 +579,7 @@ class _EventDetailScreenState extends State<EventDetailScreen>
     final hosted = DesktopPagePresentation.maybeOf(context) != null;
     final events = context.watch<EventsProvider>();
     final isSignedIn = context.watch<ProfileProvider>().isSignedIn;
+    final promotionsOpen = context.watch<PromotionProvider?>()?.isOpen ?? false;
     final savedItems = context.watch<SavedItemsProvider>();
 
     final loadedEvent = events.eventById(widget.eventId);
@@ -599,7 +637,8 @@ class _EventDetailScreenState extends State<EventDetailScreen>
     final exhibitionsProvider = context.watch<ExhibitionsProvider>();
     // A route preview can outlive an account change. Only the provider's
     // current record can supply permissions for this mounted screen.
-    final canPromote = loadedEvent != null && _canPromoteEvent(loadedEvent);
+    final canPromote =
+        promotionsOpen && loadedEvent != null && _canPromoteEvent(loadedEvent);
     final canManage = loadedEvent != null && _canManageEvent(loadedEvent);
     final eventPoap = events.poapStatusFor(widget.eventId);
 
@@ -656,6 +695,14 @@ class _EventDetailScreenState extends State<EventDetailScreen>
                   'ended',
                 }.contains(event.scheduleStatus?.trim().toLowerCase()) &&
                 EventCalendarExport.build(event) != null;
+            final scheduleStatus =
+                (event.scheduleStatus ?? '').trim().toLowerCase();
+            final registrationUri =
+                !ProgrammeScheduleProjection.eventHasEnded(event) &&
+                        !const {'cancelled', 'canceled', 'ended'}
+                            .contains(scheduleStatus)
+                    ? _publicRegistrationUri(event)
+                    : null;
             final type = KubusFamilyType.of(context);
             final more = PopupMenuButton<int>(
               key: !isWide ? _secondaryActionsKey : null,
@@ -689,6 +736,29 @@ class _EventDetailScreenState extends State<EventDetailScreen>
             final actions = Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (registrationUri != null) ...[
+                  Semantics(
+                    button: true,
+                    hint: registrationUri.host,
+                    child: SizedBox(
+                      width: isWide ? 220 : double.infinity,
+                      child: KubusButton(
+                        onPressed: () =>
+                            unawaited(_openRegistration(registrationUri)),
+                        label: l10n.eventDetailRegister,
+                        isFullWidth: !isWide,
+                        form: true,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: KubusSpace.s8),
+                  Text(
+                    l10n.eventDetailRegisterOpens(registrationUri.host),
+                    style: type.small,
+                  ),
+                  if (isWide && calendar)
+                    const SizedBox(height: KubusSpace.s13),
+                ],
                 if (isWide && calendar)
                   Tooltip(
                     key: _secondaryActionsKey,
@@ -707,6 +777,10 @@ class _EventDetailScreenState extends State<EventDetailScreen>
                       ),
                     ),
                   ),
+                if (registrationUri != null && isWide && calendar)
+                  const SizedBox(height: KubusSpace.s13),
+                if (registrationUri != null && !(isWide && calendar))
+                  const SizedBox(height: KubusSpace.s21),
                 ProgrammeActionRow(
                   label: l10n.subjectActionsSocialHeading,
                   leadingGlyph: KubusGlyph.save,
@@ -766,7 +840,8 @@ class _EventDetailScreenState extends State<EventDetailScreen>
               showPublicationStatus: canManage && !isPublicEntityView,
               mapAction: mapAction,
               actions: actions,
-              actionsStartWithIcons: !(isWide && calendar),
+              actionsStartWithIcons:
+                  !(registrationUri != null || isWide && calendar),
               more: moreInHead ? more : null,
             );
 
@@ -797,6 +872,7 @@ class _EventDetailScreenState extends State<EventDetailScreen>
               canManage: canManage,
               isSyncing: events.isRelationSyncing,
               hasFailed: _linkedExhibitionsFailed,
+              relatedPoapSection: exhibitionPoapSection,
               onRetry: () => unawaited(_load()),
               onOpen: _openExhibition,
               onLink: _showLinkExhibitionsDialog,
@@ -862,8 +938,12 @@ class _EventDetailScreenState extends State<EventDetailScreen>
                 details,
                 if (host != null) _sectionAbove(ProgrammeHostLine(host: host)),
                 eventPoapCard,
-                linkedExhibitionsSection,
-                exhibitionPoapSection,
+                if (exhibitions.isNotEmpty ||
+                    canManage ||
+                    _linkedExhibitionsFailed)
+                  linkedExhibitionsSection
+                else
+                  exhibitionPoapSection,
                 if (tools.isNotEmpty)
                   _sectionAbove(
                     Column(
@@ -1040,6 +1120,19 @@ class _EventDetails extends StatelessWidget {
     final hasStatus =
         showPublicationStatus && (event.status ?? '').trim().isNotEmpty;
     final description = event.description?.trim() ?? '';
+    final price = _entryPrice(event, l10n);
+    final capacity = event.capacity != null && event.capacity! > 0
+        ? l10n.eventDetailCapacity(event.capacity!)
+        : null;
+    final entryFacts = <String>[
+      if (price != null) price,
+      if (capacity != null) capacity,
+    ];
+    final kind = _eventKindLabel(l10n, event.eventType);
+    const typeStatusSeparator = '\u00b7';
+    final kindWithStatus = scheduleLabel.isEmpty
+        ? kind
+        : '$kind $typeStatusSeparator $scheduleLabel';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1051,12 +1144,21 @@ class _EventDetails extends StatelessWidget {
                 spacing: KubusSpace.s8,
                 children: [
                   const KubusKindSquare(kind: KubusEntityKind.event),
-                  Text(
-                    scheduleLabel.isEmpty
-                        ? l10n.mapMarkerSubjectTypeEvent
-                        : '${l10n.mapMarkerSubjectTypeEvent} · $scheduleLabel',
-                    style: type.smallStrong,
-                  ),
+                  if (event.eventType?.trim().isEmpty ?? true)
+                    Text(
+                      scheduleLabel.isEmpty
+                          ? l10n.mapMarkerSubjectTypeEvent
+                          : '${l10n.mapMarkerSubjectTypeEvent} · $scheduleLabel',
+                      style: type.smallStrong,
+                    ),
+                  if (event.eventType?.trim().isNotEmpty == true)
+                    KeyedSubtree(
+                      key: const ValueKey<String>('public-event-kind'),
+                      child: Text(
+                        kindWithStatus,
+                        style: type.smallStrong,
+                      ),
+                    ),
                   if (hasStatus)
                     Text(
                       _labelForStatus(l10n, event.status),
@@ -1096,12 +1198,28 @@ class _EventDetails extends StatelessWidget {
             itemId: event.id,
           ),
         ],
-        // Under the place row both targets are 48 px, so 8 reads as 34.
-        SizedBox(
-          height: hasPlace && actionsStartWithIcons
-              ? KubusSpace.s8
-              : KubusSpace.s21,
-        ),
+        if (entryFacts.isNotEmpty) ...[
+          const SizedBox(height: KubusSpace.s21),
+          KeyedSubtree(
+            key: const ValueKey<String>('event-entry-facts'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var index = 0; index < entryFacts.length; index++) ...[
+                  if (index > 0) const SizedBox(height: KubusSpace.s8),
+                  Text(entryFacts[index], style: type.body),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: KubusSpace.s21),
+        ] else
+          // Under the place row both targets are 48 px, so 8 reads as 34.
+          SizedBox(
+            height: hasPlace && actionsStartWithIcons
+                ? KubusSpace.s8
+                : KubusSpace.s21,
+          ),
         KeyedSubtree(
           key: const ValueKey<String>('programme-actions'),
           child: actions,
@@ -1120,6 +1238,32 @@ class _EventDetails extends StatelessWidget {
     if (value == 'published') return l10n.commonPublished;
     if (value == 'draft') return l10n.commonDraft;
     return value;
+  }
+
+  static String _eventKindLabel(AppLocalizations l10n, String? raw) =>
+      switch (raw?.trim().toLowerCase()) {
+        'workshop' => l10n.eventCreatorEventTypeWorkshop,
+        'talk' => l10n.eventCreatorEventTypeTalk,
+        'performance' => l10n.eventCreatorEventTypePerformance,
+        'conference' => l10n.eventCreatorEventTypeConference,
+        'gallery_opening' => l10n.eventCreatorEventTypeGalleryOpening,
+        'auction' => l10n.eventCreatorEventTypeAuction,
+        _ => l10n.mapMarkerSubjectTypeEvent,
+      };
+
+  static String? _entryPrice(KubusEvent event, AppLocalizations l10n) {
+    if (event.isFree == true) return l10n.eventCreatorFreeEntry;
+    final amount = event.priceAmount;
+    if (amount == null || !amount.isFinite || amount < 0) return null;
+    if (amount == 0) return l10n.eventCreatorFreeEntry;
+    final currency = (event.priceCurrency ?? 'EUR').trim().toUpperCase();
+    if (!RegExp(r'^[A-Z]{3}$').hasMatch(currency)) return null;
+    final formatted = NumberFormat.simpleCurrency(
+      locale: l10n.localeName,
+      name: currency,
+      decimalDigits: amount.truncateToDouble() == amount ? 0 : 2,
+    ).format(amount);
+    return l10n.eventDetailEntryPrice(formatted);
   }
 }
 
@@ -1435,6 +1579,7 @@ class _LinkedExhibitionsSection extends StatelessWidget {
     required this.canManage,
     required this.isSyncing,
     required this.hasFailed,
+    required this.relatedPoapSection,
     required this.onRetry,
     required this.onOpen,
     required this.onLink,
@@ -1446,6 +1591,7 @@ class _LinkedExhibitionsSection extends StatelessWidget {
   final bool canManage;
   final bool isSyncing;
   final bool hasFailed;
+  final Widget relatedPoapSection;
   final VoidCallback onRetry;
   final ValueChanged<Exhibition> onOpen;
   final VoidCallback onLink;
@@ -1550,6 +1696,7 @@ class _LinkedExhibitionsSection extends StatelessWidget {
               ),
             ),
           ],
+          relatedPoapSection,
         ],
       ),
     );

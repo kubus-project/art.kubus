@@ -433,7 +433,7 @@ class _MainAppState extends State<MainApp> {
         // Keep heavy AR resources out of the tree unless the AR tab is active.
         children: _buildScreens(currentIndex),
       ),
-      bottomNavigationBar: keyboardVisible
+      bottomNavigationBar: keyboardVisible || currentIndex == 1
           ? null
           : KubusPhoneIsland(
               current: KubusPlace.main[currentIndex],

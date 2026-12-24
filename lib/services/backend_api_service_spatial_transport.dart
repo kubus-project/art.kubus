@@ -347,13 +347,29 @@ extension BackendApiServiceSpatialTransport on BackendApiService {
         _spatialReviewResponse(response, uri));
   }
 
+  Future<SpatialProcessingOffer> getSpatialProcessingOffer(
+      String artworkId, String workspaceId) async {
+    final uri = _spatialReconstructionUri(artworkId, '/processing-offer')
+        .replace(queryParameters: {'workspaceId': workspaceId});
+    final response = await _get(uri);
+    return SpatialProcessingOffer.fromJson(
+        _spatialReviewResponse(response, uri));
+  }
+
   /// Starts an attempt over the workspace revision the artist last saw.
-  Future<SpatialReconstruction> startSpatialReconstruction(
-      String artworkId, String workspaceId, int revision) async {
+  Future<SpatialReconstruction> startSpatialReconstruction(String artworkId,
+      String workspaceId, int revision, SpatialProcessingOffer offer) async {
     final uri = _spatialReconstructionUri(artworkId);
     final response = await _post(uri,
-        body: jsonEncode(
-            {'workspaceId': workspaceId, 'expectedRevision': revision}));
+        body: jsonEncode({
+          'workspaceId': workspaceId,
+          'expectedRevision': revision,
+          'processingPermission': {
+            'accepted': true,
+            'version': offer.version,
+            'binding': offer.binding,
+          },
+        }));
     return SpatialReconstruction.fromJson(
         _spatialReviewResponse(response, uri));
   }

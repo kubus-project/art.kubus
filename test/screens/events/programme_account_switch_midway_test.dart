@@ -495,8 +495,8 @@ void main() {
 
     testWidgets('$kind page: the promotion sheet closes with the account',
         (tester) async {
-      final page = await _open(
-          tester, kind, ProgrammeSessionServer(status: 'published'));
+      final page = await _open(tester, kind,
+          ProgrammeSessionServer(status: 'published')..promotionsOpen = true);
       if (kind == 'event') {
         await _tap(tester, find.text(page.l10n.eventDetailPromoteLabel));
       } else {

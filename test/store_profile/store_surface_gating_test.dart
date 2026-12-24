@@ -16,7 +16,6 @@ import 'package:art_kubus/screens/onboarding/onboarding_flow_screen.dart';
 import 'package:art_kubus/screens/settings_screen.dart';
 import 'package:art_kubus/screens/web3/achievements/achievements_page.dart';
 import 'package:art_kubus/screens/web3/artist/artist_studio.dart';
-import 'package:art_kubus/screens/web3/artist/artist_studio_create_screen.dart';
 import 'package:art_kubus/screens/web3/institution/institution_hub.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/auth_methods_panel.dart';
@@ -123,6 +122,7 @@ Future<void> _pumpStoreSurface(
   bool desktop = false,
   bool localSecurityReady = false,
   Size? viewport,
+  List<SingleChildWidget> extraProviders = const [],
 }) async {
   final signedInProfile = signedIn
       ? qaOwner().copyWith(
@@ -141,8 +141,10 @@ Future<void> _pumpStoreSurface(
       size:
           viewport ?? (desktop ? const Size(1440, 1000) : const Size(390, 844)),
       signedInProfile: signedInProfile,
-      extraProviders:
-          _settingsProviders(localSecurityReady: localSecurityReady),
+      extraProviders: [
+        ..._settingsProviders(localSecurityReady: localSecurityReady),
+        ...extraProviders,
+      ],
       settle: const Duration(milliseconds: 100),
     );
     await tester.pump(const Duration(milliseconds: 250));
@@ -257,15 +259,14 @@ void main() {
 
     await _pumpStoreSurface(
       tester,
-      surface: 'artist create',
-      child: const ArtistStudioCreateScreen(),
+      surface: 'artist Studio',
+      child: const ArtistStudio(),
       locale: const Locale('en'),
+      extraProviders: [qaAccountVerification(artist: true)],
     );
-    expect(
-        find.text(l10n.artistStudioCreateOptionArtworkTitle), findsOneWidget);
-    expect(
-        find.text(l10n.artistStudioCreateOptionCollectionTitle), findsNothing);
-    _expectNoWeb3Copy(tester, 'artist create', const Locale('en'));
+    expect(find.text(l10n.artistStudioNewWorkLabel), findsWidgets);
+    expect(find.text(l10n.commonCollection), findsNothing);
+    _expectNoWeb3Copy(tester, 'artist Studio', const Locale('en'));
 
     await _pumpStoreSurface(
       tester,

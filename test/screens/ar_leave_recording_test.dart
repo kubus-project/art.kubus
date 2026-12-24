@@ -29,6 +29,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../spatial/spatial_test_fixtures.dart';
+import '../support/spatial_page_test_harness.dart';
 
 /// The AR screen while a recording is left, or cannot be saved.
 void main() {
@@ -112,30 +113,36 @@ void main() {
     ProfileProvider? profile,
     bool observeRoutes = false,
   }) =>
-      MultiProvider(
-        providers: [
-          ChangeNotifierProvider<SpatialCaptureProvider>.value(value: capture),
-          ChangeNotifierProvider<SpatialLibraryProvider>.value(value: library),
-          ChangeNotifierProvider(create: (_) => ThemeProvider()),
-          ChangeNotifierProvider<PlatformProvider>.value(
-              value: PlatformProvider()),
-          ChangeNotifierProvider(create: (_) => ArtworkProvider()),
-          ChangeNotifierProvider(create: (_) => profile ?? ProfileProvider()),
-          ChangeNotifierProvider(
-              create: (_) => WalletProvider(deferInit: true)),
-          ChangeNotifierProvider(
-            create: (_) =>
-                KubusNodeProvider(service: KubusNodeService(isWeb: false)),
+      // The island of a family page reads the shell's providers.
+      spatialPageTestHarness(
+        accountId: 'account-a',
+        child: MultiProvider(
+          providers: [
+            ChangeNotifierProvider<SpatialCaptureProvider>.value(
+                value: capture),
+            ChangeNotifierProvider<SpatialLibraryProvider>.value(
+                value: library),
+            ChangeNotifierProvider(create: (_) => ThemeProvider()),
+            ChangeNotifierProvider<PlatformProvider>.value(
+                value: PlatformProvider()),
+            ChangeNotifierProvider(create: (_) => ArtworkProvider()),
+            ChangeNotifierProvider(create: (_) => profile ?? ProfileProvider()),
+            ChangeNotifierProvider(
+                create: (_) => WalletProvider(deferInit: true)),
+            ChangeNotifierProvider(
+              create: (_) =>
+                  KubusNodeProvider(service: KubusNodeService(isWeb: false)),
+            ),
+          ],
+          child: MaterialApp(
+            navigatorObservers: observeRoutes
+                ? <NavigatorObserver>[appRouteObserver]
+                : const <NavigatorObserver>[],
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            home: home,
+            onGenerateRoute: onGenerateRoute,
           ),
-        ],
-        child: MaterialApp(
-          navigatorObservers: observeRoutes
-              ? <NavigatorObserver>[appRouteObserver]
-              : const <NavigatorObserver>[],
-          supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          home: home,
-          onGenerateRoute: onGenerateRoute,
         ),
       );
 
@@ -164,9 +171,9 @@ void main() {
 
   /// Taps Resume and lets it look at the kept files first. No timed pump: a
   /// sampler with no interval would never let it end.
-  Future<void> resume(
-      WidgetTester tester, SpatialCaptureProvider capture) async {
-    await tester.tap(find.text(l10n.spatialCaptureResume));
+  Future<void> resume(WidgetTester tester, SpatialCaptureProvider capture,
+      {Finder? control}) async {
+    await tester.tap(control ?? find.text(l10n.spatialCaptureResume));
     for (var i = 0;
         i < 40 && capture.state != SpatialCaptureState.capturing;
         i++) {
@@ -187,7 +194,8 @@ void main() {
     final dynamic screen = tester.state(find.byType(ARScreen));
     screen.debugShowChrome();
     await tester.pump();
-    await tester.tap(find.text(l10n.arModeCreateName));
+    // The dock writes out only the mode in use; the others carry their names.
+    await tester.tap(find.byTooltip(l10n.arModeCreateName));
     await settle(tester);
     return screen;
   }
@@ -353,7 +361,7 @@ void main() {
     final (capture, library, _) = await recording(tester);
     await loseTracking(tester, capture);
 
-    await tester.tap(find.text(l10n.arModePlaceName));
+    await tester.tap(find.byTooltip(l10n.arModePlaceName));
     await settle(tester);
     await track(tester, true);
 
@@ -422,19 +430,17 @@ void main() {
     ));
     await tester.pump();
     expect(capture.state, SpatialCaptureState.paused);
-    // No camera, so nothing offers to record.
-    expect(primaryAction(tester), isNull);
+    // No camera, so nothing offers to record: the stopped page stands in the
+    // place of the camera and its controls.
+    expect(find.byType(ArControlsRegion), findsNothing);
+    expect(find.text(l10n.spatialCaptureResume), findsNothing);
+    expect(find.text(l10n.spatialCaptureStart), findsNothing);
+    expect(find.text(l10n.spatialCaptureFinish), findsNothing);
 
     // However it came to be running, Retry leaves it waiting.
     capture.resume();
     await tester.pump();
-    // The chrome lies over the middle of this small test window, so the
-    // button is pressed directly.
-    tester
-        .widget<FilledButton>(
-          find.widgetWithText(FilledButton, l10n.commonRetry),
-        )
-        .onPressed!();
+    await tapSpatialControl(tester, find.text(l10n.commonRetry));
     await settle(tester);
 
     expect(capture.state, SpatialCaptureState.paused);
@@ -456,7 +462,11 @@ void main() {
     await settle(tester);
 
     expect(capture.state, SpatialCaptureState.paused);
-    expect(primaryAction(tester), isNull);
+    // The page asks for the camera in the place of the camera and its controls.
+    expect(find.text(l10n.arPermissionHeading), findsOneWidget);
+    expect(find.byType(ArControlsRegion), findsNothing);
+    expect(find.text(l10n.spatialCaptureResume), findsNothing);
+    expect(find.text(l10n.spatialCaptureStart), findsNothing);
     await done(tester, capture, library);
   }, timeout: const Timeout(Duration(seconds: 60)));
 
@@ -500,7 +510,7 @@ void main() {
       (tester) async {
     await awayWhileOpening(
       tester,
-      () => tester.tap(find.text(l10n.arModePlaceName)),
+      () => tester.tap(find.byTooltip(l10n.arModePlaceName)),
     );
   }, timeout: const Timeout(Duration(seconds: 60)));
 
@@ -537,7 +547,11 @@ void main() {
     await tester.tap(find.text(l10n.spatialCaptureStart));
     // The whole tree goes, so the screen on this route goes with it.
     await tester.pumpWidget(const SizedBox.shrink());
-    await settle(tester);
+    // As above: opening the recording takes more than one round on a busy
+    // machine.
+    for (var i = 0; i < 8 && capture.state != SpatialCaptureState.paused; i++) {
+      await settle(tester);
+    }
 
     expect(capture.state, SpatialCaptureState.paused);
     expect(tester.takeException(), isNull);
@@ -568,10 +582,12 @@ void main() {
 
     expect(find.text(l10n.spatialCaptureStart), findsNothing);
     expect(find.text(l10n.spatialCaptureFinish), findsOneWidget);
-    expect(find.text(l10n.spatialCaptureResume), findsOneWidget);
+    // Beside Finish, Resume is a square that carries its name.
+    final goOn = find.byTooltip(l10n.spatialCaptureResume);
+    expect(goOn, findsOneWidget);
     expect(find.text(l10n.spatialCaptureFinishFailed), findsOneWidget);
 
-    await resume(tester, capture);
+    await resume(tester, capture, control: goOn);
     expect(capture.frameCount, 30);
 
     await leave(tester, capture, library);
@@ -582,7 +598,7 @@ void main() {
   Future<(SpatialCaptureProvider, SpatialLibraryProvider, SpatialLibraryRecord)>
       lost(WidgetTester tester, {required bool picturesToo}) async {
     final (capture, library, record) = await recording(tester);
-    await tester.tap(find.text(l10n.arModePlaceName));
+    await tester.tap(find.byTooltip(l10n.arModePlaceName));
     await settle(tester);
     await tester.runAsync(() async {
       final folder = await library.store.recordDirectory(record.localSpatialId);
@@ -594,7 +610,8 @@ void main() {
         if (entry is File) await entry.delete();
       }
     });
-    await tester.tap(find.text(l10n.arModeCreateName));
+    // The dock writes out only the mode in use; the others carry their names.
+    await tester.tap(find.byTooltip(l10n.arModeCreateName));
     // Moving the pictures to their own folder is many file steps.
     final notice = picturesToo
         ? l10n.spatialCaptureRecordGoneRestart
@@ -646,6 +663,10 @@ void main() {
     );
     expect(capture.state, isNot(SpatialCaptureState.complete));
 
+    // The other account's screen reads the record folder again; let those
+    // file steps end before the folder is removed.
+    await settle(tester);
+    await settle(tester);
     await done(tester, capture, library);
   }, timeout: const Timeout(Duration(seconds: 60)));
 
@@ -660,9 +681,10 @@ void main() {
     expect(find.text(l10n.spatialCaptureFinish), findsNothing);
     expect(find.text(l10n.spatialCaptureStart), findsOneWidget);
     // Said once.
-    await tester.tap(find.text(l10n.arModePlaceName));
+    await tester.tap(find.byTooltip(l10n.arModePlaceName));
     await settle(tester);
-    await tester.tap(find.text(l10n.arModeCreateName));
+    // The dock writes out only the mode in use; the others carry their names.
+    await tester.tap(find.byTooltip(l10n.arModeCreateName));
     await settle(tester);
     expect(find.text(l10n.spatialCaptureRecordGoneRestart), findsNothing);
 

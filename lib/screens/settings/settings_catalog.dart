@@ -361,6 +361,13 @@ extension _SettingsCatalog on _SettingsScreenState {
               help: effects?.autoReduceEffectsApplied == true
                   ? l.settingsReduceEffectsAutoSubtitle
                   : l.settingsReduceEffectsSubtitle),
+          _toggle(
+            'showAnimals',
+            l.settingsShowGang,
+            SettingsService.showAnimals.value,
+            SettingsService.setShowAnimals,
+            account: false,
+          ),
         ]);
   }
 

@@ -89,6 +89,26 @@ void main() {
           closeTo(t.getTopLeft(title.last).dy, 1));
       expect(t.getTopLeft(title.last).dx, closeTo(960.67, .01));
     });
+    testWidgets('no promotion choices while promotion is off $language',
+        (t) async {
+      await settingsFixture(t, const Size(1440, 900),
+          language: language, promotionsOpen: false);
+      final l = AppLocalizations.of(t.element(find.byType(SettingsScreen)))!;
+      await openSetting(t, 'settings_search');
+      Future<Finder> result(String query) async {
+        await t.enterText(find.byType(TextField), query);
+        await t.pump();
+        return find.descendant(
+            of: find.byType(ListView), matching: find.text(query));
+      }
+
+      expect(await result(l.settingsInAppNotificationsArtistHubTitle),
+          findsOneWidget);
+      expect(await result(l.settingsInAppNotificationsPromotionTitle),
+          findsNothing);
+      expect(await result(l.settingsEmailPreferencesActivityPromotionTitle),
+          findsNothing);
+    });
     for (final desktop in [false, true]) {
       for (final guest in [false, true]) {
         testWidgets(

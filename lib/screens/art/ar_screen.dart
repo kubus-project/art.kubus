@@ -14,7 +14,11 @@ import '../../utils/app_animations.dart';
 import '../../widgets/app_loading.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../../widgets/common/kubus_icon.dart';
+import '../../widgets/common/kubus_square_button.dart';
 import '../../widgets/kubus_button.dart';
+import '../../widgets/navigation/kubus_island_mount.dart';
 import '../../utils/node_state_presentation.dart';
 import 'package:provider/provider.dart';
 import '../../services/share/share_service.dart';
@@ -29,9 +33,12 @@ import '../../models/kubus_node_models.dart';
 import '../../models/spatial_capture_target.dart';
 import '../../features/spatial/spatial_capture_target_picker.dart';
 import '../../core/app_route_observer.dart';
+import '../../core/place_navigation.dart';
 import '../../features/spatial/spatial_status_presentation.dart';
 import '../spatial/spatial_capture_launch.dart';
 import 'ar_status_presentation.dart';
+import 'ar_interactions.dart';
+import 'ar_sheets.dart';
 import '../../providers/artwork_provider.dart';
 import '../../providers/kubus_node_provider.dart';
 import '../../providers/spatial_capture_provider.dart';
@@ -51,7 +58,6 @@ import '../../services/spatial_capture_session.dart';
 import '../../providers/dao_provider.dart';
 import '../../providers/institution_provider.dart';
 import '../../providers/exhibitions_provider.dart';
-import '../../providers/themeprovider.dart';
 import '../../providers/platform_provider.dart';
 import '../../providers/saved_items_provider.dart';
 import '../../services/user_action_logger.dart';
@@ -65,8 +71,6 @@ import '../../services/ar_integration_service.dart';
 import '../../services/achievement_service.dart';
 import '../../services/ar_marker_service.dart';
 import '../../widgets/ar_marker_scanner.dart';
-import '../../community/community_interactions.dart';
-import '../../models/profile_identity_data.dart';
 import '../../utils/marker_subject_utils.dart';
 import '../download_app_screen.dart';
 import '../community/profile_screen_methods.dart';
@@ -76,12 +80,39 @@ import 'package:art_kubus/widgets/common/kubus_family_brand.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import '../../widgets/spatial/spatial_viewer.dart';
 import '../../utils/share_deep_link_navigation.dart';
+import '../../utils/artwork_media_resolver.dart';
 import '../../widgets/common/kubus_account_watch.dart';
+import '../../widgets/navigation/kubus_island.dart';
+import '../../widgets/navigation/kubus_place.dart';
+import '../desktop/desktop_shell_scope.dart';
+import 'ar_blocked_page.dart';
 
 /// AR Screen with seamless Android and iOS support
 /// On web, redirects to download app screen
-class ARScreen extends StatefulWidget {
-  const ARScreen({super.key});
+class ARScreen extends StatefulWidget
+    with DesktopPageHead
+    implements KubusIslandAware {
+  const ARScreen({
+    super.key,
+    @visibleForTesting this.platformOverride,
+    @visibleForTesting this.supportsArOverride,
+    @visibleForTesting this.permissionCoordinator,
+  });
+
+  @visibleForTesting
+  final PlatformType? platformOverride;
+
+  @visibleForTesting
+  final bool? supportsArOverride;
+
+  @visibleForTesting
+  final CameraPermissionCoordinator? permissionCoordinator;
+
+  @override
+  bool get ownsDesktopBack => true;
+
+  @override
+  KubusPlace? get desktopPlace => KubusPlace.ar;
 
   @override
   State<ARScreen> createState() => _ARScreenState();
@@ -151,10 +182,16 @@ Future<bool?> showSpatialCaptureRecoveryDialog({
               ),
               actions: failed
                   ? <Widget>[
-                      FilledButton(
+                      TextButton(
+                        onPressed: resuming
+                            ? null
+                            : () => Navigator.of(dialogContext).pop(null),
+                        child: Text(l10n.commonCancel),
+                      ),
+                      KubusSquareButton(
+                        label: l10n.commonRetry,
                         onPressed:
                             resuming ? null : () => unawaited(tryResume()),
-                        child: Text(l10n.commonRetry),
                       ),
                     ]
                   : <Widget>[
@@ -162,7 +199,7 @@ Future<bool?> showSpatialCaptureRecoveryDialog({
                         onPressed: resuming
                             ? null
                             : () => Navigator.of(dialogContext).pop(null),
-                        child: Text(l10n.spatialRecoveryKeep),
+                        child: Text(l10n.commonCancel),
                       ),
                       TextButton(
                         style: kubusDestructiveStyle(context, filled: false),
@@ -171,10 +208,10 @@ Future<bool?> showSpatialCaptureRecoveryDialog({
                             : () => Navigator.of(dialogContext).pop(false),
                         child: Text(l10n.spatialRecoveryDiscard),
                       ),
-                      FilledButton(
+                      KubusSquareButton(
+                        label: l10n.spatialRecoveryResume,
                         onPressed:
                             resuming ? null : () => unawaited(tryResume()),
-                        child: Text(l10n.spatialRecoveryResume),
                       ),
                     ],
             );
@@ -241,24 +278,26 @@ class _SpatialProcessingProgressDialog extends StatelessWidget {
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: KubusSpacing.md),
-            Wrap(
-              spacing: KubusSpacing.sm,
-              runSpacing: KubusSpacing.xs,
-              children: [
-                for (var index = 0; index < stages.length; index++)
-                  Chip(
-                    avatar: Icon(
-                      index < progress.stageIndex
-                          ? Icons.check_circle_rounded
+            for (var index = 0; index < stages.length; index++) ...[
+              if (index > 0) const SizedBox(height: KubusSpacing.xs),
+              Row(
+                children: [
+                  SizedBox(
+                    width: 13,
+                    height: 13,
+                    child: ColoredBox(
+                      color: index < progress.stageIndex
+                          ? KubusFamilyColors.of(context).active
                           : index == progress.stageIndex
-                              ? Icons.radio_button_checked_rounded
-                              : Icons.radio_button_unchecked_rounded,
-                      size: 16,
+                              ? KubusFamilyColors.of(context).ink
+                              : KubusFamilyColors.of(context).offset,
                     ),
-                    label: Text(stages[index]),
                   ),
-              ],
-            ),
+                  const SizedBox(width: KubusSpacing.sm),
+                  Expanded(child: Text(stages[index])),
+                ],
+              ),
+            ],
           ],
         ),
       ),
@@ -278,18 +317,21 @@ class _CameraHandoffSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = KubusFamilyColors.of(context);
     return ColoredBox(
-      color: Colors.black,
+      color: colors.ground,
       child: ArLoadingLayout(
         drawing: const AppLoading(),
         drawingStatusSpacing: KubusSpacing.md,
         statusLines: [
           ArLoadingStatusLine(
             text: label,
-            style: KubusTypography.inter(
-              color: Colors.white70,
-              fontSize: 14,
-            ),
+            style: KubusFamilyType.of(context).body.copyWith(
+                  color: colors.ink,
+                  fontSize: 17,
+                  height: 24 / 17,
+                  fontWeight: FontWeight.w600,
+                ),
           ),
         ],
       ),
@@ -361,7 +403,7 @@ class _ProcessingDestination extends StatelessWidget {
           SizedBox(
             width: double.infinity,
             child: primary
-                ? FilledButton(onPressed: onPressed, child: Text(actionLabel))
+                ? KubusSquareButton(label: actionLabel, onPressed: onPressed)
                 : OutlinedButton(
                     onPressed: onPressed,
                     child: Text(actionLabel),
@@ -387,8 +429,7 @@ class _ARScreenState extends State<ARScreen>
 
   /// Single owner of the camera permission request, so the scanner and the AR
   /// session cannot both prompt for it.
-  final CameraPermissionCoordinator _cameraPermission =
-      CameraPermissionCoordinator();
+  late final CameraPermissionCoordinator _cameraPermission;
 
   /// Explicit camera ownership. The scanner and ARCore cannot both hold the
   /// camera, and widget disposal alone does not sequence the handoff.
@@ -428,6 +469,7 @@ class _ARScreenState extends State<ARScreen>
 
   bool _isARReady = false;
   String? _arSessionErrorCode;
+  ArBlockedKind? _blockedKind;
   SpatialCaptureSession? _captureSession;
   PageRoute<dynamic>? _subscribedRoute;
   SpatialLostRecord? _pendingLostRecord;
@@ -474,13 +516,6 @@ class _ARScreenState extends State<ARScreen>
 
   LatLng? _currentLocation;
 
-  // AR Settings
-  bool _showFeaturePoints = false;
-  bool _showPlanes = true;
-  bool _autoDetectSurfaces = true;
-  bool _showDebugInfo = false;
-  double _modelScale = 1.0;
-
   // Scanner controls
   bool _flashEnabled = false;
   dynamic _scannerController;
@@ -503,8 +538,6 @@ class _ARScreenState extends State<ARScreen>
   SpatialCaptureLaunchRequest? _pendingLaunchRequest;
 
   String? _selectedSpatialId;
-  final Set<String> _likedArtworks = {};
-  final Set<String> _savedArtworks = {};
   final List<SpatialContentProxy> _arAssetProxies = [];
 
   List<Map<String, dynamic>> get _availableArtworks => context
@@ -519,9 +552,12 @@ class _ARScreenState extends State<ARScreen>
       .map(
         (artwork) => <String, dynamic>{
           'id': artwork.id,
+          'artworkId': artwork.id,
           'title': artwork.title,
           'artist': artwork.artist,
           'description': artwork.description,
+          'coverUrl': ArtworkMediaResolver.resolveCover(artwork: artwork),
+          'walletAddress': artwork.walletAddress,
           'modelURL': (artwork.model3DCID ?? '').isNotEmpty
               ? 'ipfs://${artwork.model3DCID}'
               : artwork.model3DURL,
@@ -595,23 +631,11 @@ class _ARScreenState extends State<ARScreen>
   bool _hasInitialized = false;
   final ValueNotifier<int> _placementRevision = ValueNotifier<int>(0);
 
-  // Measures the actual rendered height of the bottom mode dock / actions
-  // region so floating snackbars can sit above it instead of overlapping it
-  // (Part 17). The dock's height isn't a fixed constant — it grows with the
-  // primary/secondary actions and with text-scale — so a real measurement is
-  // used instead of a guessed pixel offset.
-  final GlobalKey _controlsRegionKey = GlobalKey();
-
-  double get _controlsRegionInset {
-    final box =
-        _controlsRegionKey.currentContext?.findRenderObject() as RenderBox?;
-    if (box == null || !box.hasSize) return 0;
-    return box.size.height;
-  }
-
   @override
   void initState() {
     super.initState();
+    _cameraPermission =
+        widget.permissionCoordinator ?? CameraPermissionCoordinator();
     _animationController = AnimationController(
       duration: AppAnimationTheme.defaults.long,
       vsync: this,
@@ -646,7 +670,16 @@ class _ARScreenState extends State<ARScreen>
   }
 
   void _onCameraChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    if (_cameraOrchestrator.permissionDenied) {
+      setState(() {
+        _isLoading = false;
+        _isARReady = false;
+        _blockedKind = _permissionBlockedKind;
+      });
+      return;
+    }
+    setState(() {});
   }
 
   void _onPreviewError(Object error) {
@@ -679,14 +712,24 @@ class _ARScreenState extends State<ARScreen>
     setState(() {
       _arSessionErrorCode = null;
       _isLoading = true;
+      _isARReady = false;
+      _arCameraView = null;
     });
     try {
       await _cameraOrchestrator.releaseAll();
       if (!mounted) return;
+      setState(() => _isARReady = true);
       await _acquireCameraFor(_currentMode);
-    } catch (_) {
       if (!mounted) return;
       setState(() => _isLoading = false);
+    } catch (error) {
+      if (!mounted) return;
+      _onArSessionError(
+        SpatialTrackingSessionError(
+          code: 'session_unavailable',
+          message: error.toString(),
+        ),
+      );
     }
   }
 
@@ -709,6 +752,12 @@ class _ARScreenState extends State<ARScreen>
         // settings while the app was backgrounded. The orchestrator then
         // re-acquires whichever mode was active, and tracking is reacquired by
         // the sampler's own gate.
+        if (_blockedKind == ArBlockedKind.cameraDenied ||
+            _blockedKind == ArBlockedKind.cameraPermanentlyDenied ||
+            _blockedKind == ArBlockedKind.cameraRestricted) {
+          unawaited(_refreshBlockedCameraPermission());
+          return;
+        }
         unawaited(
           _cameraPermission
               .refresh()
@@ -719,6 +768,16 @@ class _ARScreenState extends State<ARScreen>
           }),
         );
     }
+  }
+
+  Future<void> _refreshBlockedCameraPermission() async {
+    final permission = await _cameraPermission.refresh();
+    if (!mounted) return;
+    if (permission.isGranted) {
+      await _initializeAR();
+      return;
+    }
+    setState(() => _blockedKind = _permissionBlockedKind);
   }
 
   void _onTrackingChanged() {
@@ -839,21 +898,43 @@ class _ARScreenState extends State<ARScreen>
       }
     }
 
-    // Initialize AR only once after dependencies are available
+    // Initialize AR only once after dependencies are available. The browser
+    // route is a download page and never probes native AR.
     if (!_hasInitialized) {
       _hasInitialized = true;
-      // Schedule initialization after the first frame to avoid showing dialogs during build
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          _initializeAR();
-        }
-      });
+      if (!_isWebPlatform) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) unawaited(_initializeAR());
+        });
+      }
     }
   }
+
+  PlatformType get _platform =>
+      widget.platformOverride ??
+      context.read<PlatformProvider>().currentPlatform;
+
+  bool get _isWebPlatform => _platform == PlatformType.web;
+
+  bool get _supportsAr =>
+      widget.supportsArOverride ??
+      context.read<PlatformProvider>().supportsARFeatures;
+
+  ArBlockedKind get _permissionBlockedKind => switch (_cameraPermission.state) {
+        CameraPermissionState.permanentlyDenied =>
+          ArBlockedKind.cameraPermanentlyDenied,
+        CameraPermissionState.restricted => ArBlockedKind.cameraRestricted,
+        CameraPermissionState.unknown ||
+        CameraPermissionState.denied =>
+          ArBlockedKind.cameraDenied,
+        CameraPermissionState.granted => ArBlockedKind.cameraDenied,
+      };
 
   /// Shows the chrome on a host that has no AR to become ready.
   @visibleForTesting
   void debugShowChrome() => setState(() {
+        _blockedKind = null;
+        _arSessionErrorCode = null;
         _isARReady = true;
         _isLoading = false;
       });
@@ -942,25 +1023,29 @@ class _ARScreenState extends State<ARScreen>
 
   Future<void> _initializeAR() async {
     if (!mounted) return;
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _blockedKind = null;
+    });
 
     try {
-      final platformProvider = Provider.of<PlatformProvider>(
-        context,
-        listen: false,
-      );
+      if (!_supportsAr) {
+        setState(() {
+          _isARReady = false;
+          _isLoading = false;
+          _blockedKind = ArBlockedKind.unsupported;
+        });
+        return;
+      }
 
-      if (!platformProvider.supportsARFeatures) {
-        if (mounted) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) {
-              _showARNotSupportedDialog();
-            }
-          });
-        }
-        if (mounted) {
-          setState(() => _isLoading = false);
-        }
+      final permission = await _cameraPermission.ensureGranted();
+      if (!mounted) return;
+      if (!permission.isGranted) {
+        setState(() {
+          _isARReady = false;
+          _isLoading = false;
+          _blockedKind = _permissionBlockedKind;
+        });
         return;
       }
 
@@ -970,7 +1055,7 @@ class _ARScreenState extends State<ARScreen>
       if (!mounted) return;
 
       final location = await _locationService.acquireLiveFix(
-        requestPermission: true,
+        requestPermission: false,
       );
       if (location.isAvailable) {
         _currentLocation = location.fix!.position;
@@ -1008,7 +1093,6 @@ class _ARScreenState extends State<ARScreen>
         _isARReady = true;
         _isLoading = false;
       });
-      _syncSavedArtworkStateFromProvider();
       _animationController.forward();
       // Register the initial camera owner through the same mechanism as every
       // later switch. The scanner used to mount straight from the mode while
@@ -1028,25 +1112,27 @@ class _ARScreenState extends State<ARScreen>
         debugPrint('ARScreen: AR initialization error: $e');
       }
       if (mounted) {
-        setState(() => _isLoading = false);
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) {
-            _showARInitializationErrorDialog();
-          }
+        setState(() {
+          _isLoading = false;
+          _isARReady = false;
+          _blockedKind = ArBlockedKind.initializationFailure;
         });
       }
     }
   }
 
-  void _syncSavedArtworkStateFromProvider() {
-    try {
-      final savedItemsProvider = context.read<SavedItemsProvider>();
-      _savedArtworks
-        ..clear()
-        ..addAll(savedItemsProvider.savedArtworkIds);
-    } catch (_) {
-      // Saved state is best-effort in AR mode.
+  Future<void> _requestCameraPermission() async {
+    final permission = await _cameraPermission.ensureGranted();
+    if (!mounted) return;
+    if (permission.isGranted) {
+      await _initializeAR();
+      return;
     }
+    setState(() => _blockedKind = _permissionBlockedKind);
+  }
+
+  Future<void> _openCameraSettings() async {
+    await _cameraPermission.openSettings();
   }
 
   void _launchARForMarker(String? artworkId) {
@@ -1163,21 +1249,37 @@ class _ARScreenState extends State<ARScreen>
 
   @override
   Widget build(BuildContext context) {
-    final themeProvider = Provider.of<ThemeProvider>(context);
-    final platformProvider = Provider.of<PlatformProvider>(context);
     final l10n = AppLocalizations.of(context)!;
 
-    // If on web, show download app screen instead
-    if (platformProvider.isWeb) {
+    if (_isWebPlatform) {
       return const DownloadAppScreen();
     }
+    if (_arSessionErrorCode case final code?) {
+      return ArBlockedPage(
+        kind: ArBlockedKind.sessionError,
+        sessionErrorCode: code,
+        onRetry: _retryArSession,
+      );
+    }
+    if (_blockedKind case final blocked?) {
+      return ArBlockedPage(
+        kind: blocked,
+        onAllowCamera: _requestCameraPermission,
+        onOpenSettings: _openCameraSettings,
+        onRetry: _initializeAR,
+      );
+    }
+
+    final pushed = ModalRoute.of(context)?.canPop ?? false;
 
     return Scaffold(
-      // Keep AR chrome transparent so the root gradient can still paint.
-      // (The AR view itself remains opaque and renders its own content.)
-      backgroundColor: Colors.transparent,
+      backgroundColor: KubusFamilyColors.of(context).ground,
+      bottomNavigationBar: _isLoading &&
+              MediaQuery.sizeOf(context).width < KubusIslandMetrics.uprightFrom
+          ? const KubusPhoneIsland(current: KubusPlace.ar)
+          : null,
       body: ArScreenChrome(
-        header: _isARReady
+        header: _isARReady && !_isLoading
             ? ValueListenableBuilder<int>(
                 valueListenable: _placementRevision,
                 builder: (_, __, ___) {
@@ -1185,7 +1287,11 @@ class _ARScreenState extends State<ARScreen>
                   return ArStatusHeader(
                     statusLabel: status.label,
                     statusAccent: status.tone.of(context),
-                    isDark: themeProvider.isDarkMode,
+                    isError: status.kind == ArStatusKind.error,
+                    onBack: pushed
+                        ? () => unawaited(Navigator.of(context).maybePop())
+                        : null,
+                    backTooltip: l10n.commonBack,
                     moreTooltip: l10n.arMoreActions,
                     onOpenMore: () => unawaited(_showArOverflow(l10n)),
                     flashTooltip: l10n.arToggleFlash,
@@ -1204,21 +1310,30 @@ class _ARScreenState extends State<ARScreen>
               )
             : null,
         cameraSurface: _isARReady ? _buildCameraSurface(l10n) : _emptyCanvas(),
+        cameraLabel: l10n.arCameraViewLabel,
         overlay: _isLoading ? _buildLoadingOverlay() : null,
         guidance: _isARReady && !_isLoading ? _buildGuidance(l10n) : null,
-        controls: _isARReady && _showControls
-            ? KeyedSubtree(
-                key: _controlsRegionKey,
-                child: ValueListenableBuilder<int>(
-                  valueListenable: _placementRevision,
-                  builder: (_, __, ___) => ArControlsRegion(
-                    modes: _modeOptions(l10n),
-                    selectedModeId: _currentMode,
-                    onSelectMode: _changeMode,
-                    isDark: themeProvider.isDarkMode,
-                    primaryAction: _primaryAction(l10n),
-                    secondaryActions: _secondaryActions(l10n),
-                  ),
+        controls: _isARReady && !_isLoading && _showControls
+            ? ValueListenableBuilder<int>(
+                valueListenable: _placementRevision,
+                builder: (_, __, ___) => ArControlsRegion(
+                  primaryAction: _primaryAction(l10n),
+                  secondaryActions: _secondaryActions(l10n),
+                  choices: _currentMode == 'view'
+                      ? _archiveChoices(l10n)
+                      : const <ArTextChoice>[],
+                ),
+              )
+            : const SizedBox.shrink(),
+        modeDock: _isARReady && !_isLoading && _showControls
+            ? ValueListenableBuilder<int>(
+                valueListenable: _placementRevision,
+                builder: (_, __, ___) => ArModeDock(
+                  modes: _modeOptions(l10n),
+                  selectedModeId: _currentMode,
+                  onSelect: _changeMode,
+                  onBackToMap: _backToMap,
+                  backToMapLabel: l10n.arBackToMap,
                 ),
               )
             : const SizedBox.shrink(),
@@ -1226,9 +1341,13 @@ class _ARScreenState extends State<ARScreen>
     );
   }
 
-  Widget _emptyCanvas() => const ColoredBox(color: Colors.black);
+  Widget _emptyCanvas() => ColoredBox(
+        color: KubusFamilyColors.of(context).ground,
+      );
 
   List<ArModeOption> _modeOptions(AppLocalizations l10n) => _availableArModes
+      .where(
+          (mode) => !(_platform == PlatformType.ios && mode['id'] == 'place'))
       .map(
         (mode) => ArModeOption(
           id: mode['id'] as String,
@@ -1248,6 +1367,7 @@ class _ARScreenState extends State<ARScreen>
     final capture = context.read<SpatialCaptureProvider>();
     return ArStatusPresentation.resolve(
       l10n,
+      modeId: _currentMode,
       sessionErrorCode: _arSessionErrorCode,
       isSwitchingCamera: _cameraOrchestrator.isTransitioning,
       isCapturing: capture.state == SpatialCaptureState.capturing,
@@ -1259,25 +1379,15 @@ class _ARScreenState extends State<ARScreen>
 
   /// Secondary AR controls, kept off the header row.
   Future<void> _showArOverflow(AppLocalizations l10n) async {
-    final action = await showAccountModalBottomSheet<String>(
+    final action = await showAccountKubusSheet<String>(
       context: context,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) => BackdropGlassSheet(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            ListTile(
-              leading: const Icon(Icons.video_library_outlined),
-              title: Text(l10n.spatialLibraryOpen),
-              onTap: () => Navigator.of(sheetContext).pop('library'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.settings),
-              title: Text(l10n.arOpenArSettings),
-              onTap: () => Navigator.of(sheetContext).pop('settings'),
-            ),
-          ],
-        ),
+      title: l10n.arMoreActions,
+      titleContent: ArSheetTitle(title: l10n.arMoreActions),
+      builder: (sheetContext) => ArMoreActionsSheet(
+        libraryLabel: l10n.spatialLibraryOpen,
+        onOpenLibrary: () => Navigator.of(sheetContext).pop('library'),
+        settingsLabel: l10n.arOpenArSettings,
+        onOpenSettings: () => Navigator.of(sheetContext).pop('settings'),
       ),
     );
     if (!mounted || action == null) return;
@@ -1302,6 +1412,10 @@ class _ARScreenState extends State<ARScreen>
     }
   }
 
+  void _backToMap() {
+    unawaited(openShellTab(context, KubusPlace.map.index));
+  }
+
   /// The camera surface for whoever actually holds the camera.
   ///
   /// Driven by [ArCameraOrchestrator.surface], not by the selected mode.
@@ -1309,8 +1423,6 @@ class _ARScreenState extends State<ARScreen>
   /// outgoing owner was still releasing the device, which is exactly the
   /// contention the ownership sequencing exists to prevent.
   Widget _buildCameraSurface(AppLocalizations l10n) {
-    final errorCode = _arSessionErrorCode;
-    if (errorCode != null) return _buildArSessionError(l10n, errorCode);
     switch (_cameraOrchestrator.surface) {
       case ArCameraSurface.none:
         // Neither camera is mounted during a handoff. This is the invariant:
@@ -1329,6 +1441,7 @@ class _ARScreenState extends State<ARScreen>
             if (!mounted) return;
             setState(() {
               _placedObjects.add({
+                ...ArArtworkIdentity.scanned(artworkData),
                 'id': artworkData['id'] ?? DateTime.now().toString(),
                 'title': artworkData['title'] ?? l10n.commonUnknown,
                 'artist': artworkData['artist'] ?? l10n.commonUnknown,
@@ -1370,36 +1483,6 @@ class _ARScreenState extends State<ARScreen>
           ],
         );
     }
-  }
-
-  Widget _buildArSessionError(AppLocalizations l10n, String code) {
-    final retryable = ArErrorMessages.isRetryable(code);
-    return ColoredBox(
-      color: Theme.of(context).colorScheme.surface,
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(KubusSpacing.xl),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.videocam_off_outlined, size: 48),
-              const SizedBox(height: KubusSpacing.md),
-              Text(
-                ArErrorMessages.forSessionError(l10n, code),
-                textAlign: TextAlign.center,
-              ),
-              if (retryable) ...[
-                const SizedBox(height: KubusSpacing.lg),
-                FilledButton(
-                  onPressed: _retryArSession,
-                  child: Text(l10n.commonRetry),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
   }
 
   /// The ARCore/ARKit view, built once and reused.
@@ -1456,8 +1539,46 @@ class _ARScreenState extends State<ARScreen>
   Widget _buildSpatialArchive() {
     final l10n = AppLocalizations.of(context)!;
     final node = context.watch<KubusNodeProvider>();
-    final selectedArtworkId = _selectedArtwork?['id']?.toString();
-    final histories = node.jobs
+    final histories = _completedSpatialHistories(node.jobs);
+    if (histories.isEmpty) {
+      return ColoredBox(
+        color: KubusFamilyColors.of(context).ground,
+        child: Align(
+          alignment: AlignmentDirectional.topStart,
+          child: Padding(
+            padding: const EdgeInsets.all(KubusSpace.s21),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  l10n.spatialArchiveEmptyTitle,
+                  style: KubusFamilyType.of(context).heading,
+                ),
+                const SizedBox(height: KubusSpace.s8),
+                Text(l10n.spatialArchiveEmptyBody),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    final selected =
+        histories.where((job) => job.id == _selectedSpatialId).firstOrNull ??
+            histories.first;
+    final manifest = SpatialContent.fromJson(
+      Map<String, dynamic>.from(selected.output!['manifest'] as Map),
+    );
+    return SpatialViewer(
+      content: manifest,
+      nodeService: node.service,
+    );
+  }
+
+  List<KubusNodeJob> _completedSpatialHistories(List<KubusNodeJob> jobs) {
+    final selectedArtworkId =
+        ArArtworkIdentity.idFor(_selectedArtwork ?? const <String, dynamic>{});
+    final histories = jobs
         .where(
       (job) => job.state == 'completed' && job.output?['manifest'] is Map,
     )
@@ -1473,78 +1594,32 @@ class _ARScreenState extends State<ARScreen>
             (b.output!['manifest'] as Map)['capturedAt']?.toString() ?? '';
         return bDate.compareTo(aDate);
       });
-    if (histories.isEmpty) {
-      return ColoredBox(
-        color: Theme.of(context).colorScheme.surface,
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(KubusSpacing.xl),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.view_in_ar_outlined, size: 52),
-                const SizedBox(height: KubusSpacing.md),
-                Text(
-                  l10n.spatialArchiveEmptyTitle,
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
-                const SizedBox(height: KubusSpacing.sm),
-                Text(
-                  l10n.spatialArchiveEmptyBody,
-                  textAlign: TextAlign.center,
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-    final selected =
-        histories.where((job) => job.id == _selectedSpatialId).firstOrNull ??
-            histories.first;
-    final manifest = SpatialContent.fromJson(
-      Map<String, dynamic>.from(selected.output!['manifest'] as Map),
+    return histories;
+  }
+
+  List<ArTextChoice> _archiveChoices(AppLocalizations l10n) {
+    final histories = _completedSpatialHistories(
+      context.watch<KubusNodeProvider>().jobs,
     );
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: SpatialViewer(content: manifest, nodeService: node.service),
+    final selectedId = _selectedSpatialId ?? histories.firstOrNull?.id;
+    return [
+      for (final job in histories)
+        ArTextChoice(
+          label: _spatialHistoryLabel(l10n, job),
+          selected: job.id == selectedId,
+          onSelected: () => setState(() => _selectedSpatialId = job.id),
         ),
-        Positioned(
-          left: 16,
-          right: 16,
-          bottom: 150,
-          child: GlassSurface(
-            child: SizedBox(
-              height: 64,
-              child: ListView.separated(
-                padding: const EdgeInsets.all(KubusSpacing.sm),
-                scrollDirection: Axis.horizontal,
-                itemCount: histories.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 8),
-                itemBuilder: (context, index) {
-                  final job = histories[index];
-                  final value = job.output!['manifest'] as Map;
-                  final capturedAt = DateTime.tryParse(
-                    value['capturedAt']?.toString() ?? '',
-                  );
-                  return ChoiceChip(
-                    selected: job.id == selected.id,
-                    label: Text(
-                      capturedAt == null
-                          ? l10n.spatialArchiveRecord
-                          : '${capturedAt.month}/${capturedAt.year}',
-                    ),
-                    onSelected: (_) =>
-                        setState(() => _selectedSpatialId = job.id),
-                  );
-                },
-              ),
-            ),
-          ),
-        ),
-      ],
+    ];
+  }
+
+  String _spatialHistoryLabel(AppLocalizations l10n, KubusNodeJob job) {
+    final manifest = job.output!['manifest'] as Map;
+    final capturedAt = DateTime.tryParse(
+      manifest['capturedAt']?.toString() ?? '',
     );
+    return capturedAt == null
+        ? l10n.spatialArchiveRecord
+        : '${capturedAt.month}/${capturedAt.year}';
   }
 
   /// Commits the previewed placement into the scene.
@@ -1756,6 +1831,7 @@ class _ARScreenState extends State<ARScreen>
   /// with it, each unaware of the other.
   ArContextualGuidance _buildGuidance(AppLocalizations l10n) {
     final capture = context.watch<SpatialCaptureProvider>();
+    final status = _statusPresentation(l10n);
     ArCaptureReadout? readout;
     ArTransferReadout? transfer;
 
@@ -1779,7 +1855,17 @@ class _ARScreenState extends State<ARScreen>
       transfer = _transferReadout(l10n, capture);
     }
 
+    final media = MediaQuery.of(context);
+    final compactModeName =
+        media.size.width < 360 || media.textScaler.scale(14) >= 25;
     return ArContextualGuidance(
+      key: ValueKey<ArStatusKind>(status.kind),
+      modeLabel: compactModeName ? _modeName(l10n, _currentMode) : null,
+      linkLabel: _placedObjects.isEmpty
+          ? null
+          : l10n.arPlacedLink(_placedObjects.length),
+      onLink: _placedObjects.isEmpty ? null : _viewArtworkDetails,
+      liveRegion: true,
       message: _contextualGuidanceMessage(l10n),
       capture: readout,
       transfer: transfer,
@@ -1912,15 +1998,29 @@ class _ARScreenState extends State<ARScreen>
   /// handler had already stopped the sampler: the capture was left running with
   /// nothing driving it and no way forward.
   ArPrimaryAction? _primaryAction(AppLocalizations l10n) {
-    if (_currentMode == 'scan') return null;
+    if (_currentMode == 'scan') {
+      return ArPrimaryAction(
+        label: l10n.arChooseWorkAction,
+        icon: Icons.qr_code_scanner,
+        onPressed: _handleAction,
+      );
+    }
     final capture = context.watch<SpatialCaptureProvider>();
 
     switch (_currentMode) {
       case 'place':
         final canConfirm = _placement.canConfirm;
         return ArPrimaryAction(
-          label: canConfirm ? l10n.arPlacementConfirm : l10n.arActionPlace,
-          icon: canConfirm ? Icons.check : Icons.add_location,
+          label: canConfirm
+              ? l10n.arPlacementConfirm
+              : _selectedArtwork == null
+                  ? l10n.arChooseWorkAction
+                  : l10n.arActionPlace,
+          icon: canConfirm
+              ? Icons.check
+              : _selectedArtwork == null
+                  ? Icons.qr_code_scanner
+                  : Icons.add_location,
           onPressed: _cameraOrchestrator.isTransitioning ? null : _handleAction,
         );
       case 'view':
@@ -2440,8 +2540,8 @@ class _ARScreenState extends State<ARScreen>
           children: <Widget>[
             Row(
               children: <Widget>[
-                Icon(
-                  Icons.check_circle_rounded,
+                KubusIcon(
+                  KubusGlyph.check,
                   color: KubusColorRoles.of(sheetContext).positiveAction,
                 ),
                 const SizedBox(width: KubusSpacing.sm),
@@ -2459,19 +2559,14 @@ class _ARScreenState extends State<ARScreen>
               style: KubusTextStyles.sheetSubtitle,
             ),
             const SizedBox(height: KubusSpacing.lg),
-            KubusButton(
+            KubusSquareButton(
               onPressed: () => Navigator.of(sheetContext).pop(true),
               label: l10n.spatialLibraryOpen,
-              icon: Icons.video_library_outlined,
-              variant: KubusButtonVariant.accent,
-              isFullWidth: true,
             ),
             const SizedBox(height: KubusSpacing.sm),
-            KubusButton(
+            TextButton(
               onPressed: () => Navigator.of(sheetContext).pop(false),
-              label: l10n.spatialCaptureContinueLater,
-              variant: KubusButtonVariant.secondary,
-              isFullWidth: true,
+              child: Text(l10n.spatialCaptureContinueLater),
             ),
           ],
         ),
@@ -2580,7 +2675,7 @@ class _ARScreenState extends State<ARScreen>
             onPressed: () => Navigator.of(
               dialogContext,
             ).pop(_SpatialFailureAction.keepForLater),
-            child: Text(l10n.spatialFailedKeepForLater),
+            child: Text(l10n.commonCancel),
           ),
           if (remote && localAvailable)
             TextButton(
@@ -2589,13 +2684,12 @@ class _ARScreenState extends State<ARScreen>
               ).pop(_SpatialFailureAction.processLocally),
               child: Text(l10n.spatialFailedProcessLocally),
             ),
-          if (remote)
-            FilledButton(
-              onPressed: () => Navigator.of(
-                dialogContext,
-              ).pop(_SpatialFailureAction.tryAnother),
-              child: Text(l10n.spatialFailedTryAnother),
-            ),
+          KubusSquareButton(
+            onPressed: () => Navigator.of(
+              dialogContext,
+            ).pop(_SpatialFailureAction.tryAnother),
+            label: l10n.spatialFailedTryAnother,
+          ),
         ],
       ),
     );
@@ -2779,9 +2873,9 @@ class _ARScreenState extends State<ARScreen>
                 onPressed: () => Navigator.of(dialogContext).pop(false),
                 child: Text(l10n.commonCancel),
               ),
-              FilledButton(
+              KubusSquareButton(
+                label: l10n.spatialRemotePrivacyConfirm,
                 onPressed: () => Navigator.of(dialogContext).pop(true),
-                child: Text(l10n.spatialRemotePrivacyConfirm),
               ),
             ],
           ),
@@ -2840,12 +2934,12 @@ class _ARScreenState extends State<ARScreen>
               onPressed: () => Navigator.of(
                 dialogContext,
               ).pop(_SpatialResultAction.keepUnpublished),
-              child: Text(l10n.spatialResultKeepPrivate),
+              child: Text(l10n.commonCancel),
             ),
-            FilledButton(
+            KubusSquareButton(
+              label: l10n.spatialResultPublish,
               onPressed: () =>
                   Navigator.of(dialogContext).pop(_SpatialResultAction.publish),
-              child: Text(l10n.spatialResultPublish),
             ),
           ],
         ),
@@ -2868,137 +2962,52 @@ class _ARScreenState extends State<ARScreen>
 
   void _startScanning() {
     final l10n = AppLocalizations.of(context)!;
-    // Show available artworks in scan mode (data from backend)
-    showAccountModalBottomSheet(
+    showAccountKubusSheet<void>(
       context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (context) => DraggableScrollableSheet(
-        initialChildSize: 0.6,
-        minChildSize: 0.4,
-        maxChildSize: 0.9,
-        builder: (context, scrollController) => LiquidGlassPanel(
-          padding: EdgeInsets.zero,
-          borderRadius: const BorderRadius.vertical(
-            top: Radius.circular(KubusRadius.xl),
-          ),
-          child: Column(
-            children: [
-              Container(
-                margin: const EdgeInsets.only(top: 12),
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.onSurface.withValues(alpha: 0.3),
-                  borderRadius: BorderRadius.circular(2),
-                ),
+      title: l10n.arWorksTitle,
+      titleContent: ArSheetTitle(title: l10n.arWorksTitle),
+      builder: (sheetContext) {
+        final artworkProvider = sheetContext.watch<ArtworkProvider>();
+        return ArArtworkChoiceSheet(
+          works: [
+            for (final artwork in _availableArtworks)
+              ArArtworkChoice(
+                id: artwork['artworkId']?.toString() ??
+                    artwork['id'].toString(),
+                title: artwork['title']?.toString() ?? l10n.commonUnknown,
+                artist: artwork['artist']?.toString() ?? l10n.commonUnknown,
+                coverUrl: artwork['coverUrl']?.toString(),
+                onPressed: () {
+                  final alreadyInPlaceMode = _currentMode == 'place';
+                  setState(() => _selectedArtwork = artwork);
+                  closeKubusRoute(sheetContext);
+                  if (alreadyInPlaceMode) {
+                    _armPlacementForSelection();
+                  } else {
+                    _changeMode('place');
+                  }
+                },
               ),
-              Padding(
-                padding: const EdgeInsets.all(KubusSpacing.lg),
-                child: Text(
-                  l10n.arNearbyArtworksTitle,
-                  style: KubusTypography.inter(
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
-                    color: Theme.of(context).colorScheme.onSurface,
-                  ),
-                ),
-              ),
-              Expanded(
-                child: ListView.builder(
-                  controller: scrollController,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  itemCount: _availableArtworks.length,
-                  itemBuilder: (context, index) {
-                    final artwork = _availableArtworks[index];
-                    return Card(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      child: ListTile(
-                        leading: Container(
-                          width: 50,
-                          height: 50,
-                          decoration: BoxDecoration(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.primaryContainer,
-                            borderRadius: BorderRadius.circular(KubusRadius.sm),
-                          ),
-                          child: Icon(
-                            Icons.view_in_ar,
-                            color: Theme.of(context).colorScheme.primary,
-                          ),
-                        ),
-                        title: Text(
-                          artwork['title'],
-                          style: KubusTypography.inter(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        subtitle: Text(
-                          l10n.commonByArtist(
-                            artwork['artist']?.toString() ?? l10n.commonUnknown,
-                          ),
-                          style: KubusTypography.inter(fontSize: 12),
-                        ),
-                        trailing: Icon(Icons.arrow_forward_ios, size: 16),
-                        onTap: () {
-                          setState(() => _selectedArtwork = artwork);
-                          // Through the handoff, so the AR session is actually
-                          // in hand before Place renders.
-                          _changeMode('place');
-                          Navigator.pop(context);
-
-                          // Show snackbar after navigation completes and context is still mounted
-                          WidgetsBinding.instance.addPostFrameCallback((_) {
-                            if (mounted && context.mounted) {
-                              ScaffoldMessenger.of(context).showKubusSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    l10n.arSelectedArtworkToast(
-                                      artwork['title']?.toString() ??
-                                          l10n.commonUnknown,
-                                    ),
-                                  ),
-                                  duration: const Duration(seconds: 2),
-                                ),
-                              );
-                            }
-                          });
-                        },
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+          ],
+          emptyLabel: artworkProvider.artworksReadFailed
+              ? l10n.commonDidNotLoad
+              : artworkProvider.hasLoadedArtworks
+                  ? l10n.arNoWorksInAr
+                  : null,
+          isLoading: artworkProvider.isLoading('load_artworks'),
+          didNotLoad: artworkProvider.artworksReadFailed,
+          retryLabel: l10n.commonRetry,
+          onRetry: () => unawaited(artworkProvider.loadArtworks(refresh: true)),
+          byArtist: l10n.commonByArtist,
+        );
+      },
     );
   }
 
   void _placeArtwork() {
     if (_selectedArtwork == null) {
-      if (_availableArtworks.isEmpty) {
-        final l10n = AppLocalizations.of(context)!;
-        ScaffoldMessenger.of(context).showKubusSnackBar(
-          SnackBar(
-            content: Text(l10n.arSelectArtworkBeforePlacingToast),
-            backgroundColor: Theme.of(context).colorScheme.error,
-            // Floats above the measured mode-dock/actions region instead of
-            // behind it — see `_controlsRegionInset`.
-            margin: EdgeInsets.only(
-              left: KubusSpacing.md,
-              right: KubusSpacing.md,
-              bottom: _controlsRegionInset + KubusSpacing.md,
-            ),
-          ),
-        );
-        return;
-      }
-      _selectedArtwork = _availableArtworks.first;
+      _startScanning();
+      return;
     }
 
     final selected = _selectedArtwork!;
@@ -3028,6 +3037,7 @@ class _ARScreenState extends State<ARScreen>
       'artworkId': artworkId,
       'title': selected?['title'],
       'artist': selected?['artist'],
+      'coverUrl': selected?['coverUrl'],
       'model': selected?['model'] ?? selected?['modelURL'],
       'modelURL': selected?['modelURL'],
       'scale': ((selected?['scale'] as double?) ?? 1.0) * transform.localScale,
@@ -3062,87 +3072,60 @@ class _ARScreenState extends State<ARScreen>
   }
 
   void _viewArtworkDetails() {
-    if (_placedObjects.isEmpty) {
-      final l10n = AppLocalizations.of(context)!;
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(content: Text(l10n.arNoPlacedArtworksToast)),
-      );
-      return;
-    }
-
-    // Show list of placed objects
-    showAccountModalBottomSheet(
+    if (_placedObjects.isEmpty) return;
+    final l10n = AppLocalizations.of(context)!;
+    final objects = List<Map<String, dynamic>>.of(_placedObjects);
+    final title = l10n.arPlacedArtworksTitle(objects.length);
+    final countSuffix = '(${objects.length})';
+    final countIndex = title.lastIndexOf(countSuffix);
+    final heading =
+        countIndex < 0 ? title : title.substring(0, countIndex).trimRight();
+    showAccountKubusSheet<void>(
       context: context,
-      backgroundColor: Colors.transparent,
-      builder: (context) {
-        final l10n = AppLocalizations.of(context)!;
-        return SizedBox(
-          height: MediaQuery.of(context).size.height * 0.6,
-          child: BackdropGlassSheet(
-            padding: EdgeInsets.zero,
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(KubusSpacing.lg),
-                  child: Text(
-                    l10n.arPlacedArtworksTitle(_placedObjects.length),
-                    style: KubusTypography.inter(
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: ListView.builder(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    itemCount: _placedObjects.length,
-                    itemBuilder: (context, index) {
-                      final obj = _placedObjects[index];
-                      return Card(
-                        margin: const EdgeInsets.only(bottom: 12),
-                        child: ListTile(
-                          leading: Icon(
-                            Icons.view_in_ar,
-                            color: Theme.of(context).colorScheme.primary,
-                          ),
-                          title: Text(obj['title']),
-                          subtitle: Text(
-                            l10n.commonByArtist(
-                              obj['artist']?.toString() ?? l10n.commonUnknown,
-                            ),
-                          ),
-                          trailing: IconButton(
-                            icon: Icon(
-                              Icons.delete,
-                              color: KubusColorRoles.of(context).destructive,
-                            ),
-                            onPressed: () {
-                              setState(() {
-                                _placedObjects.removeAt(index);
-                              });
-                              Navigator.pop(context);
-                              ScaffoldMessenger.of(context).showKubusSnackBar(
-                                SnackBar(
-                                  content: Text(l10n.arArtworkRemovedToast),
-                                ),
-                              );
-                            },
-                          ),
-                          onTap: () {
-                            Navigator.pop(context);
-                            _showArtworkDetails(obj['id']);
-                          },
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
+      title: title,
+      titleContent: ArCountedSheetTitle(
+        title: heading,
+        count: objects.length,
+      ),
+      builder: (sheetContext) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final object in objects) ...[
+            ArPlacedArtworkRow(
+              title: object['title']?.toString() ?? l10n.commonUnknown,
+              recordId:
+                  ArArtworkIdentity.idFor(object) ?? object['id']?.toString(),
+              artist: l10n.commonByArtist(
+                object['artist']?.toString() ?? l10n.commonUnknown,
+              ),
+              coverUrl: object['coverUrl']?.toString(),
+              onOpen: () {
+                closeKubusRoute(sheetContext);
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) {
+                    _showArtworkDetails(object['id']?.toString() ?? '');
+                  }
+                });
+              },
+              onRemove: () {
+                setState(() {
+                  _placedObjects.removeWhere(
+                    (item) => item['id'] == object['id'],
+                  );
+                });
+                closeKubusRoute(sheetContext);
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showKubusSnackBar(
+                  SnackBar(content: Text(l10n.arArtworkRemovedToast)),
+                );
+              },
+              removeLabel: l10n.commonDelete,
             ),
-          ),
-        );
-      },
+            const SizedBox(height: KubusSpace.s8),
+          ],
+        ],
+      ),
     );
   }
 
@@ -3151,14 +3134,27 @@ class _ARScreenState extends State<ARScreen>
   @visibleForTesting
   void createMarkerForTesting(LatLng location) {
     _currentLocation = location;
-    _createArtwork();
+    unawaited(_createArtwork());
   }
 
-  void _createArtwork() {
+  Future<void> _createArtwork() async {
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
     final colorScheme = Theme.of(context).colorScheme;
-    final location = _currentLocation;
+    var location = _currentLocation;
+    if (location == null) {
+      final access = await _locationService.acquireLiveFix(
+        requestPermission: true,
+      );
+      if (!mounted) return;
+      if (access.isAvailable) {
+        final position = access.fix!.position;
+        location = position;
+        _currentLocation = position;
+        await _arIntegrationService.updateLocation(position);
+        if (!mounted) return;
+      }
+    }
     if (location == null) {
       messenger.showKubusSnackBar(
         SnackBar(
@@ -3169,6 +3165,7 @@ class _ARScreenState extends State<ARScreen>
       return;
     }
 
+    final LatLng place = location;
     final artworkProvider = context.read<ArtworkProvider>();
     final institutionProvider = context.read<InstitutionProvider>();
     final daoProvider = context.read<DAOProvider?>();
@@ -3372,9 +3369,13 @@ class _ARScreenState extends State<ARScreen>
               l10n.commonUnknown;
           final newArtwork = {
             'id': marker.id,
+            'artworkId': marker.artworkId ?? selectedSubject!.id,
             'title': marker.name,
             'artist': artistName,
             'description': marker.description,
+            'coverUrl': ArtworkMediaResolver.resolveCover(
+              artwork: selectedArtwork,
+            ),
             'model': resolvedUrl ?? 'uploaded_model',
             'modelURL': resolvedUrl,
             'scale': marker.scale,
@@ -3773,7 +3774,7 @@ class _ARScreenState extends State<ARScreen>
                               const SizedBox(width: 12),
                               Expanded(
                                 child: Text(
-                                  '${location.latitude.toStringAsFixed(6)}, ${location.longitude.toStringAsFixed(6)}',
+                                  '${place.latitude.toStringAsFixed(6)}, ${place.longitude.toStringAsFixed(6)}',
                                   style: KubusTypography.inter(fontSize: 13),
                                 ),
                               ),
@@ -3839,21 +3840,20 @@ class _ARScreenState extends State<ARScreen>
     });
   }
 
-  Future<void> _showArtworkDetails(String artworkId) async {
+  void _showArtworkDetails(String placedObjectId) {
     final artwork = _placedObjects.firstWhere(
-      (obj) => obj['id'] == artworkId,
-      orElse: () => {},
+      (object) => object['id'] == placedObjectId,
+      orElse: () => <String, dynamic>{},
     );
-
     if (artwork.isEmpty) return;
 
-    // Track AR view achievement, for the signed-in account only.
-    final account =
-        Provider.of<ProfileProvider>(context, listen: false).currentUser;
-    final userId = account?.accountId;
-    if (userId != null) {
-      await AchievementService().checkAchievements(
-        userId: userId,
+    final artworkId = ArArtworkIdentity.idFor(artwork);
+    final accountId = context.read<ProfileProvider>().currentUser?.accountId;
+    if (artworkId != null && accountId != null) {
+      // The sheet opens at once: it does not wait for this report, and so can
+      // never open for an account that has left in the meantime.
+      unawaited(AchievementService().checkAchievements(
+        userId: accountId,
         action: 'ar_viewed',
         data: {
           'subjectId': artworkId,
@@ -3861,169 +3861,61 @@ class _ARScreenState extends State<ARScreen>
           'idempotencyKey':
               'ar_viewed:$artworkId:${DateTime.now().toUtc().toIso8601String().substring(0, 13)}',
         },
-      );
+      ));
     }
-    if (!mounted) return;
 
-    showAccountModalBottomSheet(
+    final l10n = AppLocalizations.of(context)!;
+    final title = artwork['title']?.toString() ?? l10n.commonUnknown;
+    final artist = artwork['artist']?.toString() ?? l10n.commonUnknown;
+    final rawModel = artwork['model']?.toString().trim();
+    final normalizedModel = rawModel?.toLowerCase();
+    final model = rawModel == null ||
+            rawModel.isEmpty ||
+            normalizedModel == 'open model' ||
+            normalizedModel == 'uploaded_model' ||
+            normalizedModel == l10n.commonUnknown.toLowerCase() ||
+            (Uri.tryParse(rawModel)?.hasScheme ?? false)
+        ? null
+        : rawModel;
+    final scale = artwork['scale'] is num
+        ? '${((artwork['scale'] as num) * 100).toStringAsFixed(0)}%'
+        : l10n.commonUnknown;
+    showAccountKubusSheet<void>(
       context: context,
-      backgroundColor: Colors.transparent,
-      builder: (context) => StatefulBuilder(
-        builder: (BuildContext context, StateSetter setModalState) {
-          final l10n = AppLocalizations.of(context)!;
-          final title = artwork['title']?.toString() ?? l10n.commonUnknown;
-          final artist = artwork['artist']?.toString() ?? l10n.commonUnknown;
-          final model = artwork['model']?.toString() ?? l10n.commonUnknown;
-          final scale = artwork['scale'] is num
-              ? (artwork['scale'] as num).toDouble()
-              : null;
-          final scalePercent = scale == null
-              ? l10n.commonUnknown
-              : (scale * 100).toStringAsFixed(0);
-
-          return SizedBox(
-            height: MediaQuery.of(context).size.height * 0.6,
-            child: LiquidGlassPanel(
-              padding: EdgeInsets.zero,
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(KubusRadius.xl),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(KubusSpacing.lg),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            title,
-                            style: KubusTypography.inter(
-                              fontSize: 24,
-                              fontWeight: FontWeight.bold,
-                              color: Theme.of(context).colorScheme.onSurface,
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.close),
-                          onPressed: () => Navigator.pop(context),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      l10n.commonByArtist(artist),
-                      style: KubusTypography.inter(
-                        fontSize: 16,
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.onSurface.withValues(alpha: 0.7),
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    _buildDetailRow(l10n.arDetailModelLabel, model),
-                    _buildDetailRow(l10n.arDetailScaleLabel, '$scalePercent%'),
-                    _buildDetailRow(
-                      l10n.arDetailPlacedLabel,
-                      _formatTimestamp(l10n, artwork['timestamp']),
-                    ),
-                    const SizedBox(height: 24),
-                    const Divider(),
-                    const SizedBox(height: 16),
-                    Text(
-                      l10n.commonActions,
-                      style: KubusTypography.inter(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: Theme.of(context).colorScheme.onSurface,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        _buildInteractionButton(
-                          Icons.share_outlined,
-                          l10n.arShareButtonLabel,
-                          onTap: () {
-                            _handleShare(artwork);
-                            setModalState(() {});
-                          },
-                        ),
-                        const SizedBox(width: 12),
-                        _buildInteractionButton(
-                          _likedArtworks.contains(artwork['id'])
-                              ? Icons.favorite
-                              : Icons.favorite_border,
-                          _likedArtworks.contains(artwork['id'])
-                              ? l10n.arLikedButtonLabel
-                              : l10n.arLikeButtonLabel,
-                          onTap: () {
-                            _handleLike(artwork);
-                            setModalState(
-                              () {},
-                            ); // Update modal state immediately
-                          },
-                          isActive: _likedArtworks.contains(artwork['id']),
-                          activeColor: Theme.of(context).colorScheme.error,
-                        ),
-                        const SizedBox(width: 12),
-                        _buildInteractionButton(
-                          _savedArtworks.contains(artwork['id'])
-                              ? Icons.bookmark
-                              : Icons.bookmark_border,
-                          _savedArtworks.contains(artwork['id'])
-                              ? l10n.arSavedButtonLabel
-                              : l10n.arSaveButtonLabel,
-                          onTap: () {
-                            _handleSave(artwork);
-                            setModalState(
-                              () {},
-                            ); // Update modal state immediately
-                          },
-                          isActive: _savedArtworks.contains(artwork['id']),
-                          activeColor: Theme.of(context).colorScheme.primary,
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
+      title: title,
+      titleContent: ArSheetTitle(title: title),
+      builder: (_) => Consumer2<ArtworkProvider, SavedItemsProvider>(
+        builder: (_, artworkProvider, savedItemsProvider, __) {
+          final artworkRecord = artworkId == null
+              ? null
+              : artworkProvider.getArtworkById(artworkId);
+          final liked = artworkRecord?.isLikedByCurrentUser ?? false;
+          final saved =
+              artworkId != null && savedItemsProvider.isArtworkSaved(artworkId);
+          return ArArtworkDetailsSheet(
+            artist: l10n.commonByArtist(artist),
+            modelLabel: model == null ? null : l10n.arDetailModelLabel,
+            scaleLabel: l10n.arDetailScaleLabel,
+            placedLabel: l10n.arDetailPlacedLabel,
+            model: model,
+            scale: scale,
+            placed: _formatTimestamp(l10n, artwork['timestamp']),
+            shareLabel: l10n.arShareButtonLabel,
+            likeLabel: liked ? l10n.arLikedButtonLabel : l10n.arLikeButtonLabel,
+            saveLabel: saved ? l10n.arSavedButtonLabel : l10n.arSaveButtonLabel,
+            liked: liked,
+            saved: saved,
+            onShare: artworkId == null
+                ? null
+                : () => unawaited(_handleShare(artwork)),
+            onLike: artworkId == null
+                ? null
+                : () => unawaited(_handleLike(artwork)),
+            onSave: artworkId == null
+                ? null
+                : () => unawaited(_handleSave(artwork)),
           );
         },
-      ),
-    );
-  }
-
-  Widget _buildDetailRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 80,
-            child: Text(
-              label,
-              style: KubusTypography.inter(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: Theme.of(
-                  context,
-                ).colorScheme.onSurface.withValues(alpha: 0.6),
-              ),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              style: KubusTypography.inter(
-                fontSize: 14,
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -4039,84 +3931,10 @@ class _ARScreenState extends State<ARScreen>
     return l10n.commonDaysAgo(diff.inDays);
   }
 
-  /// Build animated interaction button with visual feedback
-  Widget _buildInteractionButton(
-    IconData icon,
-    String label, {
-    VoidCallback? onTap,
-    bool isActive = false,
-    Color? activeColor,
-  }) {
-    final animationTheme = context.animationTheme;
-    final color = isActive && activeColor != null
-        ? activeColor
-        : Theme.of(context).colorScheme.primary;
-
-    return GestureDetector(
-      onTapDown: (_) {
-        // Immediate haptic-like feedback via rebuild
-        if (onTap != null && mounted) {
-          setState(() {
-            // Force immediate rebuild for ultra-fast visual response
-          });
-        }
-      },
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: animationTheme.short,
-        curve: animationTheme.defaultCurve,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(KubusRadius.xl),
-          color: isActive ? color.withValues(alpha: 0.15) : Colors.transparent,
-          border: Border.all(
-            color: isActive ? color : Theme.of(context).colorScheme.outline,
-            width: 1.5,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AnimatedScale(
-              scale: isActive ? 1.15 : 1.0,
-              duration: animationTheme.short,
-              curve: animationTheme.emphasisCurve,
-              child: Icon(
-                icon,
-                color: isActive
-                    ? color
-                    : Theme.of(
-                        context,
-                      ).colorScheme.onSurface.withValues(alpha: 0.7),
-                size: 18,
-              ),
-            ),
-            const SizedBox(width: 6),
-            AnimatedDefaultTextStyle(
-              duration: animationTheme.short,
-              curve: animationTheme.defaultCurve,
-              style: KubusTypography.inter(
-                fontSize: 13,
-                fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
-                color: isActive
-                    ? color
-                    : Theme.of(
-                        context,
-                      ).colorScheme.onSurface.withValues(alpha: 0.7),
-              ),
-              child: Text(label),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   // Social interaction handlers
   Future<void> _handleShare(Map<String, dynamic> artwork) async {
-    final artworkId =
-        (artwork['artworkId'] ?? artwork['id'])?.toString().trim();
-    if (artworkId == null || artworkId.isEmpty) return;
+    final artworkId = ArArtworkIdentity.idFor(artwork);
+    if (artworkId == null) return;
 
     await ShareService().showShareSheet(
       context,
@@ -4129,75 +3947,67 @@ class _ARScreenState extends State<ARScreen>
   }
 
   Future<void> _handleLike(Map<String, dynamic> artwork) async {
+    final artworkId = ArArtworkIdentity.idFor(artwork);
+    if (artworkId == null) return;
+    final accountKey = AccountIdentity.accountKey;
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
     final scheme = Theme.of(context).colorScheme;
-
-    setState(() {
-      if (_likedArtworks.contains(artwork['id'])) {
-        _likedArtworks.remove(artwork['id']);
-      } else {
-        _likedArtworks.add(artwork['id']);
-      }
-    });
-    final walletAddress = Provider.of<WalletProvider>(
+    final authenticated = await const ContextualAuthGate().ensureAuthenticated(
       context,
-      listen: false,
-    ).currentWalletAddress;
-
-    final isNowLiked = _likedArtworks.contains(artwork['id']);
-    if (isNowLiked) {
-      UserActionLogger.logArtworkLike(
-        artworkId: artwork['id'].toString(),
-        artworkTitle: artwork['title']?.toString() ?? l10n.commonUnknown,
-        artistName: artwork['artist']?.toString(),
-      );
-    }
-
-    // Track like in community interactions
-    final post = CommunityPost(
-      id: artwork['id'],
-      authorIdentityData: ProfileIdentityData.fromIdentityPayload({
-        'author': {
-          'id': artwork['artworkId'] ?? artwork['id'],
-          'displayName': artwork['artist'],
-        },
-      }, fallbackLabel: l10n.commonUnknown),
-      content: artwork['title'],
-      timestamp: _parseArtworkTimestamp(artwork['timestamp']),
-      isLiked: _likedArtworks.contains(artwork['id']),
+      actionLabel: l10n.commonLikes.toLowerCase(),
+      returnRoute: '/a/${Uri.encodeComponent(artworkId)}',
+      actionType: PendingActionType.like,
+      targetType: PendingActionTargetType.artwork,
+      targetId: artworkId,
+      targetLabel: (artwork['title'] ?? '').toString(),
+      sourceScreen: 'ar_viewer',
     );
-
-    try {
-      await CommunityService.togglePostLike(
-        post,
-        currentUserWallet: walletAddress,
-        trackUserAction: true,
-      );
-    } catch (e) {
-      // The server did not record the like (for example a 404 for a post the
-      // viewer cannot see). Keep the error inside the tap handler.
-      if (kDebugMode) {
-        debugPrint('ARScreen: like sync failed: $e');
-      }
+    if (!authenticated ||
+        !mounted ||
+        accountKey != AccountIdentity.accountKey) {
       return;
     }
 
-    if (!mounted) return;
-    final isLiked = _likedArtworks.contains(artwork['id']);
+    final artworkProvider = context.read<ArtworkProvider>();
+    var artworkRecord = artworkProvider.getArtworkById(artworkId);
+    if (artworkRecord == null) {
+      try {
+        artworkRecord = await artworkProvider.fetchArtworkIfNeeded(artworkId);
+      } catch (error) {
+        if (kDebugMode) {
+          debugPrint('ARScreen: artwork needed for like did not load: $error');
+        }
+        return;
+      }
+      if (!mounted || accountKey != AccountIdentity.accountKey) return;
+    }
+    if (artworkRecord == null) return;
+
+    final wasLiked = artworkRecord.isLikedByCurrentUser;
+    await artworkProvider.toggleLike(artworkId);
+    if (!mounted || accountKey != AccountIdentity.accountKey) return;
+
+    final liked =
+        artworkProvider.getArtworkById(artworkId)?.isLikedByCurrentUser;
+    if (liked == null || liked == wasLiked) {
+      return;
+    }
+
     messenger.showKubusSnackBar(
       SnackBar(
         content: Row(
           children: [
-            Icon(
-              isLiked ? Icons.favorite : Icons.favorite_border,
+            KubusIcon(
+              KubusGlyph.like,
+              color: liked ? scheme.primary : scheme.onSurface,
             ),
             const SizedBox(width: 8),
-            Text(isLiked ? l10n.arLikeAddedToast : l10n.arLikeRemovedToast),
+            Text(liked ? l10n.arLikeAddedToast : l10n.arLikeRemovedToast),
           ],
         ),
         backgroundColor:
-            isLiked ? scheme.primary : scheme.surfaceContainerHighest,
+            liked ? scheme.primary : scheme.surfaceContainerHighest,
         behavior: SnackBarBehavior.floating,
         duration: const Duration(seconds: 2),
       ),
@@ -4205,11 +4015,12 @@ class _ARScreenState extends State<ARScreen>
   }
 
   Future<void> _handleSave(Map<String, dynamic> artwork) async {
+    final artworkId = ArArtworkIdentity.idFor(artwork);
+    if (artworkId == null) return;
+    final accountKey = AccountIdentity.accountKey;
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
     final scheme = Theme.of(context).colorScheme;
-    final artworkId = (artwork['id'] ?? '').toString().trim();
-    if (artworkId.isEmpty) return;
     final authenticated = await const ContextualAuthGate().ensureAuthenticated(
       context,
       actionLabel: l10n.commonSave.toLowerCase(),
@@ -4220,46 +4031,35 @@ class _ARScreenState extends State<ARScreen>
       targetLabel: (artwork['title'] ?? '').toString(),
       sourceScreen: 'ar_viewer',
     );
-    if (!authenticated || !mounted) return;
+    if (!authenticated ||
+        !mounted ||
+        accountKey != AccountIdentity.accountKey) {
+      return;
+    }
 
-    // Update SavedItemsProvider
-    final savedItemsProvider = Provider.of<SavedItemsProvider>(
-      context,
-      listen: false,
-    );
+    final savedItemsProvider = context.read<SavedItemsProvider>();
     await savedItemsProvider.toggleArtworkSaved(artworkId);
-    if (!mounted) return;
-    setState(() {
-      _savedArtworks
-        ..clear()
-        ..addAll(savedItemsProvider.savedArtworkIds);
-    });
+    if (!mounted || accountKey != AccountIdentity.accountKey) return;
 
-    final isNowSaved = savedItemsProvider.isArtworkSaved(artworkId);
-    if (isNowSaved) {
+    final isSaved = savedItemsProvider.isArtworkSaved(artworkId);
+    if (isSaved) {
       UserActionLogger.logArtworkSave(
         artworkId: artworkId,
         artworkTitle: artwork['title']?.toString() ?? l10n.commonUnknown,
         artistName: artwork['artist']?.toString(),
       );
-    }
-
-    // Track save/bookmark in community interactions
-    // Track in profile for "Saved Items" section
-    if (_savedArtworks.contains(artwork['id'])) {
       if (kDebugMode) {
-        debugPrint('ARScreen: Artwork saved to profile: ${artwork['id']}');
+        debugPrint('ARScreen: Artwork saved to profile: $artworkId');
       }
     }
 
-    if (!mounted) return;
-    final isSaved = isNowSaved;
     messenger.showKubusSnackBar(
       SnackBar(
         content: Row(
           children: [
-            Icon(
-              isSaved ? Icons.bookmark : Icons.bookmark_border,
+            KubusIcon(
+              KubusGlyph.save,
+              color: isSaved ? scheme.primary : scheme.onSurface,
             ),
             const SizedBox(width: 8),
             Text(isSaved ? l10n.arSaveAddedToast : l10n.arSaveRemovedToast),
@@ -4274,16 +4074,9 @@ class _ARScreenState extends State<ARScreen>
                 label: l10n.commonView,
                 textColor: scheme.onPrimary,
                 onPressed: () {
-                  final navigator = Navigator.of(context);
-                  // Close AR screen first, then present collections using a still-mounted navigator
-                  navigator.pop();
-
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    final navContext = navigator.context;
-                    if (navContext.mounted) {
-                      ProfileScreenMethods.showCollections(navContext);
-                    }
-                  });
+                  if (context.mounted) {
+                    ProfileScreenMethods.showCollections(context);
+                  }
                 },
               )
             : null,
@@ -4291,354 +4084,58 @@ class _ARScreenState extends State<ARScreen>
     );
   }
 
-  void _showARSettings() {
-    showAccountModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setModalState) {
-          final l10n = AppLocalizations.of(context)!;
-          final messenger = ScaffoldMessenger.of(context);
+  bool get _canCreateLocationMarker {
+    if (!AppConfig.markerWritesEnabled) return false;
+    final profile = context.read<ProfileProvider>().currentUser;
+    if (profile == null) return false;
+    if (profile.isArtist || profile.isInstitution) return true;
+    final wallet = context
+        .read<WalletProvider>()
+        .currentWalletAddress
+        ?.trim()
+        .toLowerCase();
+    if (wallet == null || wallet.isEmpty) return false;
+    return context.read<ArtworkProvider>().artworks.any(
+          (artwork) => artwork.walletAddress?.trim().toLowerCase() == wallet,
+        );
+  }
 
-          return SizedBox(
-            height: MediaQuery.of(context).size.height * 0.7,
-            child: LiquidGlassPanel(
-              padding: EdgeInsets.zero,
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(KubusRadius.xl),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(KubusSpacing.lg),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            l10n.arSettingsTitle,
-                            style: KubusTypography.inter(
-                              fontSize: 24,
-                              fontWeight: FontWeight.bold,
-                              color: Theme.of(context).colorScheme.onSurface,
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.close),
-                          onPressed: () => Navigator.pop(context),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 24),
-                    // Scan Settings Section
-                    if (_currentMode == 'scan') ...[
-                      Text(
-                        l10n.arScannerSettingsTitle,
-                        style: KubusTypography.inter(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                          color: Theme.of(context).colorScheme.onSurface,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      ListTile(
-                        leading: Icon(
-                          Icons.flash_on,
-                          color: Theme.of(context).colorScheme.primary,
-                        ),
-                        title: Text(
-                          l10n.arFlashControlTitle,
-                          style: KubusTypography.inter(fontSize: 14),
-                        ),
-                        subtitle: Text(
-                          _flashEnabled
-                              ? l10n.commonCurrentlyOn
-                              : l10n.commonCurrentlyOff,
-                          style: KubusTypography.inter(fontSize: 12),
-                        ),
-                        trailing: Switch(
-                          value: _flashEnabled,
-                          onChanged: (value) async {
-                            if (_scannerController != null) {
-                              try {
-                                await _scannerController.toggleTorch();
-                                if (!context.mounted || !mounted) return;
-                                setModalState(
-                                  () => _flashEnabled = !_flashEnabled,
-                                );
-                                setState(() => _flashEnabled = !_flashEnabled);
-                              } catch (e) {
-                                if (kDebugMode) {
-                                  debugPrint(
-                                      'ARScreen: Flash toggle failed: $e');
-                                }
-                                if (!context.mounted) return;
-                                messenger.showKubusSnackBar(
-                                  SnackBar(
-                                    content:
-                                        Text(l10n.arFlashNotAvailableToast),
-                                  ),
-                                );
-                              }
-                            }
-                          },
-                        ),
-                      ),
-                      ListTile(
-                        leading: Icon(
-                          Icons.qr_code_scanner,
-                          color: Theme.of(context).colorScheme.primary,
-                        ),
-                        title: Text(
-                          l10n.arScannerOverlayTitle,
-                          style: KubusTypography.inter(fontSize: 14),
-                        ),
-                        subtitle: Text(
-                          l10n.arScannerOverlaySubtitle,
-                          style: KubusTypography.inter(fontSize: 12),
-                        ),
-                        onTap: () {
-                          Navigator.pop(context);
-                          messenger.showKubusSnackBar(
-                            SnackBar(
-                              content: Text(l10n.arScannerOverlayResetToast),
-                            ),
-                          );
-                        },
-                      ),
-                      const SizedBox(height: 16),
-                      const Divider(),
-                      const SizedBox(height: 16),
-                    ],
-                    Text(
-                      l10n.arDisplayTitle,
-                      style: KubusTypography.inter(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: Theme.of(context).colorScheme.onSurface,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    SwitchListTile(
-                      title: Text(
-                        l10n.arShowFeaturePointsTitle,
-                        style: KubusTypography.inter(fontSize: 14),
-                      ),
-                      subtitle: Text(
-                        l10n.arShowFeaturePointsSubtitle,
-                        style: KubusTypography.inter(fontSize: 12),
-                      ),
-                      value: _showFeaturePoints,
-                      onChanged: (value) {
-                        setModalState(() => _showFeaturePoints = value);
-                        setState(() => _showFeaturePoints = value);
-                      },
-                    ),
-                    SwitchListTile(
-                      title: Text(
-                        l10n.arShowPlanesTitle,
-                        style: KubusTypography.inter(fontSize: 14),
-                      ),
-                      subtitle: Text(
-                        l10n.arShowPlanesSubtitle,
-                        style: KubusTypography.inter(fontSize: 12),
-                      ),
-                      value: _showPlanes,
-                      onChanged: (value) {
-                        setModalState(() => _showPlanes = value);
-                        setState(() => _showPlanes = value);
-                      },
-                    ),
-                    SwitchListTile(
-                      title: Text(
-                        l10n.arAutoDetectSurfacesTitle,
-                        style: KubusTypography.inter(fontSize: 14),
-                      ),
-                      subtitle: Text(
-                        l10n.arAutoDetectSurfacesSubtitle,
-                        style: KubusTypography.inter(fontSize: 12),
-                      ),
-                      value: _autoDetectSurfaces,
-                      onChanged: (value) {
-                        setModalState(() => _autoDetectSurfaces = value);
-                        setState(() => _autoDetectSurfaces = value);
-                      },
-                    ),
-                    SwitchListTile(
-                      title: Text(
-                        l10n.arDebugInfoTitle,
-                        style: KubusTypography.inter(fontSize: 14),
-                      ),
-                      subtitle: Text(
-                        l10n.arDebugInfoSubtitle,
-                        style: KubusTypography.inter(fontSize: 12),
-                      ),
-                      value: _showDebugInfo,
-                      onChanged: (value) {
-                        setModalState(() => _showDebugInfo = value);
-                        setState(() => _showDebugInfo = value);
-                      },
-                    ),
-                    const SizedBox(height: 24),
-                    Text(
-                      l10n.arModelScaleLabel(
-                        (_modelScale * 100).toStringAsFixed(0),
-                      ),
-                      style: KubusTypography.inter(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: Theme.of(context).colorScheme.onSurface,
-                      ),
-                    ),
-                    Slider(
-                      value: _modelScale,
-                      min: 0.5,
-                      max: 2.0,
-                      divisions: 15,
-                      label: '${(_modelScale * 100).toStringAsFixed(0)}%',
-                      onChanged: (value) {
-                        setModalState(() => _modelScale = value);
-                        setState(() => _modelScale = value);
-                      },
-                    ),
-                    const SizedBox(height: 16),
-                    const Divider(),
-                    const SizedBox(height: 16),
-                    Text(
-                      l10n.commonActions,
-                      style: KubusTypography.inter(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: Theme.of(context).colorScheme.onSurface,
-                      ),
-                    ),
-                    if (AppConfig.markerWritesEnabled) ...[
-                      const SizedBox(height: 12),
-                      ArCreateArtworkLocationMarkerAction(
-                        onPressed: () {
-                          Navigator.pop(context);
-                          _createArtwork();
-                        },
-                      ),
-                    ],
-                    ListTile(
-                      leading: const Icon(Icons.delete_sweep),
-                      title: Text(
-                        l10n.arClearAllArtworksTitle,
-                        style: KubusTypography.inter(fontSize: 14),
-                      ),
-                      subtitle: Text(
-                        l10n.arClearAllArtworksSubtitle,
-                        style: KubusTypography.inter(fontSize: 12),
-                      ),
-                      onTap: () {
-                        setState(() => _placedObjects.clear());
-                        Navigator.pop(context);
-                        messenger.showKubusSnackBar(
-                          SnackBar(
-                              content: Text(l10n.arAllArtworksClearedToast)),
-                        );
-                      },
-                    ),
-                    ListTile(
-                      leading: const Icon(Icons.refresh),
-                      title: Text(
-                        l10n.arResetSessionTitle,
-                        style: KubusTypography.inter(fontSize: 14),
-                      ),
-                      subtitle: Text(
-                        l10n.arResetSessionSubtitle,
-                        style: KubusTypography.inter(fontSize: 12),
-                      ),
-                      onTap: () {
-                        Navigator.pop(context);
-                        _initializeAR();
-                        messenger.showKubusSnackBar(
-                          SnackBar(content: Text(l10n.arSessionResetToast)),
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ),
+  void _showARSettings() {
+    final l10n = AppLocalizations.of(context)!;
+    final showFlash = _currentMode == 'scan' && _scannerController != null;
+    final showCreateMarker = _canCreateLocationMarker;
+    showAccountKubusSheet<void>(
+      context: context,
+      title: l10n.arSettingsTitle,
+      titleContent: ArSheetTitle(title: l10n.arSettingsTitle),
+      builder: (sheetContext) => ArSettingsSheet(
+        flashLabel: showFlash ? l10n.arFlashControlTitle : null,
+        flashEnabled: _flashEnabled,
+        onToggleFlash: showFlash ? () => unawaited(_toggleFlash()) : null,
+        markerAction: showCreateMarker
+            ? ArCreateArtworkLocationMarkerAction(
+                onPressed: () {
+                  closeKubusRoute(sheetContext);
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted) unawaited(_createArtwork());
+                  });
+                },
+              )
+            : null,
+        clearAllLabel: l10n.arClearAllArtworksTitle,
+        onClearAll: () {
+          setState(_placedObjects.clear);
+          closeKubusRoute(sheetContext);
+          ScaffoldMessenger.of(context).showKubusSnackBar(
+            SnackBar(content: Text(l10n.arAllArtworksClearedToast)),
           );
         },
+        resetLabel: l10n.arResetSessionTitle,
+        onReset: () {
+          closeKubusRoute(sheetContext);
+          unawaited(_retryArSession());
+        },
       ),
-    );
-  }
-
-  void _showARNotSupportedDialog() {
-    showKubusDialog(
-      context: context,
-      builder: (context) {
-        final l10n = AppLocalizations.of(context)!;
-        return KubusAlertDialog(
-          size: KubusDialogSize.compact,
-          backgroundColor: Theme.of(context).colorScheme.surface,
-          title: Text(
-            l10n.arNotSupportedTitle,
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurface,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          content: Text(
-            l10n.arNotSupportedMessage,
-            style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(context);
-              },
-              child: Text(l10n.commonOk),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  void _showARInitializationErrorDialog() {
-    showKubusDialog(
-      context: context,
-      builder: (context) {
-        final l10n = AppLocalizations.of(context)!;
-        return KubusAlertDialog(
-          size: KubusDialogSize.compact,
-          backgroundColor: Theme.of(context).colorScheme.surface,
-          title: Text(
-            l10n.arInitializationFailedTitle,
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurface,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          content: Text(
-            l10n.arInitializationFailedMessage,
-            style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(context);
-                Navigator.pop(context);
-              },
-              child: Text(l10n.commonCancel),
-            ),
-            TextButton(
-              onPressed: () {
-                Navigator.pop(context);
-                _initializeAR();
-              },
-              child: Text(l10n.commonRetry),
-            ),
-          ],
-        );
-      },
     );
   }
 }
@@ -4655,13 +4152,11 @@ class ArCreateArtworkLocationMarkerAction extends StatelessWidget {
   Widget build(BuildContext context) {
     if (!AppConfig.markerWritesEnabled) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context)!;
-    return ListTile(
-      leading: const Icon(Icons.add_location_alt_outlined),
-      title: Text(l10n.arCreateArtworkLocationMarkerTitle),
-      subtitle: const Text(
-        'Advanced contributor action using your live location.',
-      ),
-      onTap: onPressed,
+    return ArSheetActionRow(
+      label: l10n.arCreateArtworkLocationMarkerTitle,
+      subtitle: l10n.arCreateMarkerHint,
+      glyph: KubusGlyph.locate,
+      onPressed: onPressed,
     );
   }
 }

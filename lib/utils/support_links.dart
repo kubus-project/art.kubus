@@ -18,7 +18,8 @@ class SupportLinks {
   /// button ID.
   ///
   /// Recipient: theraxig@gmail.com
-  static const String paypalDonateUri = 'https://www.paypal.com/donate/?hosted_button_id=RP46AX9XJ8VMN';
+  static const String paypalDonateUri =
+      'https://www.paypal.com/donate/?hosted_button_id=RP46AX9XJ8VMN';
 
   static String get paypalDonateUrl => paypalDonateUri.toString();
 

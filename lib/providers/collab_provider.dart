@@ -9,6 +9,7 @@ import '../models/collab_member.dart';
 import '../config/config.dart';
 import '../providers/app_refresh_provider.dart';
 import '../providers/profile_provider.dart';
+import '../services/account_identity.dart';
 import '../services/backend_api_service.dart' show BackendApiRequestException;
 import '../services/collab_api.dart';
 import '../services/push_notification_service.dart';
@@ -625,6 +626,7 @@ class CollabProvider extends ChangeNotifier {
   }) async {
     final normalizedType = _normalizeEntityType(entityType);
     final entityKey = _key(normalizedType, entityId);
+    final requestAccountKey = AccountIdentity.accountKey;
     if (!refresh) {
       final cached = _membersByEntityKey[entityKey];
       if (cached != null) return List.unmodifiable(cached);
@@ -632,18 +634,25 @@ class CollabProvider extends ChangeNotifier {
     if (showLoadingIndicator) {
       _setLoading(true);
     }
-    _error = null;
+    bool accountStillMatches() =>
+        requestAccountKey == AccountIdentity.accountKey;
+
+    if (accountStillMatches()) _error = null;
     try {
       final members = await _api.listCollaborators(normalizedType, entityId);
-      _membersByEntityKey[entityKey] = members;
-      notifyListeners();
+      if (accountStillMatches()) {
+        _membersByEntityKey[entityKey] = members;
+        notifyListeners();
+      }
       return members;
     } catch (e) {
-      _error = e.toString();
-      notifyListeners();
+      if (accountStillMatches()) {
+        _error = e.toString();
+        notifyListeners();
+      }
       rethrow;
     } finally {
-      if (showLoadingIndicator) {
+      if (showLoadingIndicator && accountStillMatches()) {
         _setLoading(false);
       }
     }

@@ -9,6 +9,9 @@ class AppLocalizationsSl extends AppLocalizations {
   AppLocalizationsSl([String locale = 'sl']) : super(locale);
 
   @override
+  String get arNearbyArtworksTitle => 'Umetnine v bližini';
+
+  @override
   String get homeBoardPeople => 'Ljudje';
 
   @override
@@ -3238,6 +3241,9 @@ class AppLocalizationsSl extends AppLocalizations {
       'Samodejno vklopljeno za to napravo';
 
   @override
+  String get settingsShowGang => 'Pokaži druščino';
+
+  @override
   String get settingsThemeModeTitle => 'Način teme';
 
   @override
@@ -5606,31 +5612,26 @@ class AppLocalizationsSl extends AppLocalizations {
       'Umetnine ni bilo mogoče postaviti. Poskusi znova.';
 
   @override
-  String get arActionScan => 'Odkrij umetnino';
-
-  @override
   String get arActionPlace => 'Postavi umetnino sem';
-
-  @override
-  String get arActionView => 'Razišči prostorski arhiv';
-
-  @override
-  String get arActionCreate => 'Zajemi sleden pogled';
 
   @override
   String get arArtworkPlacedToast => 'Umetnina je postavljena!';
 
   @override
-  String get arNearbyArtworksTitle => 'Umetnine v bližini';
+  String get arWorksTitle => 'Dela v AR';
+
+  @override
+  String get arNoWorksInAr => 'V AR še ni nobenega dela.';
+
+  @override
+  String arPlacedLink(Object count) {
+    return 'Postavljeno ($count)';
+  }
 
   @override
   String arSelectedArtworkToast(Object title) {
     return 'Izbrano: $title';
   }
-
-  @override
-  String get arSelectArtworkBeforePlacingToast =>
-      'Pred postavljanjem izberi ali ustvari umetnino.';
 
   @override
   String get arNoPlacedArtworksToast =>
@@ -6883,11 +6884,40 @@ class AppLocalizationsSl extends AppLocalizations {
       'Tvoja naprava ne podpira funkcij razširjene resničnosti (AR).';
 
   @override
-  String get arInitializationFailedTitle => 'Inicializacija AR ni uspela';
+  String get arPermissionHeading => 'AR potrebuje tvojo kamero.';
+
+  @override
+  String get arPermissionBody =>
+      'art.kubus jo uporablja za branje kod in za postavljanje del okoli tebe.';
+
+  @override
+  String get arPermissionAllow => 'Dovoli kamero';
+
+  @override
+  String get arPermissionOpenSettings => 'Odpri nastavitve telefona';
+
+  @override
+  String get arPermissionRestricted =>
+      'Ta naprava aplikacijam ne dovoli uporabe kamere.';
+
+  @override
+  String get arUnsupportedHeading => 'Na tej napravi AR ne deluje.';
+
+  @override
+  String get arUnsupportedBody => 'Dela lahko še vedno najdeš na zemljevidu.';
+
+  @override
+  String get arInitializationFailedTitle => 'AR se ni zagnal.';
 
   @override
   String get arInitializationFailedMessage =>
-      'AR ni bilo mogoče inicializirati. Preveri dovoljenja za kamero in poskusi znova.';
+      'Preveri, ali sme art.kubus uporabljati kamero, in poskusi znova.';
+
+  @override
+  String get arSessionStoppedTitle => 'AR se je ustavil.';
+
+  @override
+  String get arSessionStoppedMessage => 'Poskusi znova.';
 
   @override
   String get commonRequired => 'obvezno';
@@ -6974,52 +7004,11 @@ class AppLocalizationsSl extends AppLocalizations {
   String get arSettingsTitle => 'AR nastavitve';
 
   @override
-  String get arScannerSettingsTitle => 'Nastavitve skenerja';
-
-  @override
   String get arFlashControlTitle => 'Nadzor bliskavice';
 
   @override
   String get arFlashNotAvailableToast =>
       'Bliskavica na tej napravi ni na voljo.';
-
-  @override
-  String get arScannerOverlayTitle => 'Prekrivni prikaz skenerja';
-
-  @override
-  String get arScannerOverlaySubtitle => 'Prikaži/skrij vodič skenerja';
-
-  @override
-  String get arScannerOverlayResetToast =>
-      'Prekrivni prikaz skenerja se po 3 sekundah samodejno ponastavi.';
-
-  @override
-  String get arDisplayTitle => 'AR prikaz';
-
-  @override
-  String get arShowFeaturePointsTitle => 'Pokaži točke sledenja';
-
-  @override
-  String get arShowFeaturePointsSubtitle =>
-      'Prikaži točke sledenja na površinah';
-
-  @override
-  String get arShowPlanesTitle => 'Pokaži ravnine';
-
-  @override
-  String get arShowPlanesSubtitle => 'Prikaži zaznane ravninske površine';
-
-  @override
-  String get arAutoDetectSurfacesTitle => 'Samodejno zaznaj površine';
-
-  @override
-  String get arAutoDetectSurfacesSubtitle => 'Samodejno zaznaj ravne površine';
-
-  @override
-  String get arDebugInfoTitle => 'Podatki za odpravljanje napak';
-
-  @override
-  String get arDebugInfoSubtitle => 'Prikaži tehnične informacije';
 
   @override
   String arModelScaleLabel(Object percent) {
@@ -7028,10 +7017,6 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get arClearAllArtworksTitle => 'Počisti vse umetnine';
-
-  @override
-  String get arClearAllArtworksSubtitle =>
-      'Odstrani vse postavljene AR objekte';
 
   @override
   String get arAllArtworksClearedToast => 'Vse umetnine so počiščene';
@@ -9396,9 +9381,6 @@ class AppLocalizationsSl extends AppLocalizations {
       'Ustvari svojo prvo umetnino, da začneš.';
 
   @override
-  String get artistGalleryCreateArtworkButton => 'Ustvari umetnino';
-
-  @override
   String artistGalleryEditingToast(Object title) {
     return 'Urejanje: $title';
   }
@@ -9515,14 +9497,23 @@ class AppLocalizationsSl extends AppLocalizations {
       'Sledi 4-koraknemu postopku za ustvarjanje AR umetnine:\n\n1. Naloži: Izberi sliko umetnine\n2. Podrobnosti: Vnesi naslov, opis in ceno\n3. Nastavitve: Nastavi lokacijo in funkcije\n4. Pregled: Potrdi in objavi umetnino';
 
   @override
-  String get artistStudioTitle => 'Umetniški studio';
+  String get artistStudioPageTitle => 'Studio';
 
   @override
-  String get artistStudioHeaderWelcome => 'Tu je tvoj studio';
+  String get artistStudioArStatLabel => 'v AR';
 
   @override
-  String get artistStudioHeaderSubtitle =>
-      'Ustvari AR označevalce za svojo umetnino in jih deli s svetom';
+  String artistStudioWorksCountLabel(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count del',
+      few: '$count dela',
+      two: '$count deli',
+      one: '$count delo',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get artistStudioAccountPortfolioInvalid =>
@@ -9561,9 +9552,6 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get artistStudioTabGallery => 'Galerija';
-
-  @override
-  String get artistStudioTabCreate => 'Ustvari';
 
   @override
   String get artistStudioTabExhibitions => 'Razstave';
@@ -14987,6 +14975,9 @@ class AppLocalizationsSl extends AppLocalizations {
       'Shrani umetnine, institucije in druge vsebine, da jih pozneje najdeš na enem mestu.';
 
   @override
+  String get savedKiwiLine => '';
+
+  @override
   String get savedItemsEmptyLibraryTitle => 'Tu še ni shranjenih vsebin';
 
   @override
@@ -17022,7 +17013,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get analyticsBlockedInstitutionPendingDescription =>
-      'Analitika institucije se odklene po odobritvi DAO.';
+      'Številke se odprejo, ko bo tvoja ustanova odobrena.';
 
   @override
   String get analyticsBlockedInstitutionRejectedTitle =>
@@ -17038,7 +17029,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get analyticsBlockedInstitutionApprovalRequiredDescription =>
-      'Za odklep analitike institucije oddaj vlogo za DAO preverjanje institucije.';
+      'Za te številke oddaj vlogo za pregled ustanove.';
 
   @override
   String get analyticsNoMetricsTitle => 'Ni podprtih metrik';
@@ -17383,19 +17374,19 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialArchiveConsentBody =>
-      'Arhivska različica je zajem v polni podrobnosti. Je velika in lahko porabi veliko podatkov, zato se naloži le na vašo zahtevo.';
+      'Arhivska različica je zajem v polni podrobnosti. Je velika in lahko porabi veliko podatkov, zato se naloži le, ko to želiš.';
 
   @override
   String get spatialArchiveConfirmTitle => 'Naložim velik arhiv?';
 
   @override
   String spatialArchiveConfirmBody(String size) {
-    return 'Prenos je velik približno $size. Nadaljujte le na povezavi, ki jo želite uporabiti.';
+    return 'Prenos je velik približno $size. Nadaljuj le na povezavi, ki jo želiš uporabiti.';
   }
 
   @override
   String get spatialArchiveConfirmBodyUnknownSize =>
-      'Prenos je velik, njegova velikost pa ni znana. Nadaljujte le na povezavi, ki jo želite uporabiti.';
+      'Prenos je velik, njegova velikost pa ni znana. Nadaljuj le na povezavi, ki jo želiš uporabiti.';
 
   @override
   String get spatialLoadFullQuality => 'Naloži polno kakovost';
@@ -17414,7 +17405,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialFullConsentBody =>
-      'Model v polni kakovosti je velik in lahko porabi veliko podatkov, zato se naloži le na vašo zahtevo.';
+      'Model v polni kakovosti je velik in lahko porabi veliko podatkov, zato se naloži le, ko to želiš.';
 
   @override
   String get spatialReviewLightweightNotice =>
@@ -17524,7 +17515,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get arErrorCameraPermissionRequired =>
-      'AR potrebuje dostop do kamere. Dovolite ga za nadaljevanje.';
+      'AR potrebuje dostop do kamere. Dovoli ga za nadaljevanje.';
 
   @override
   String get arTrackingInitializing =>
@@ -17563,7 +17554,8 @@ class AppLocalizationsSl extends AppLocalizations {
   String get arPlacementRotate => 'Zavrti';
 
   @override
-  String get spatialCaptureGuideIdle => 'Za začetek usmeri telefon v umetnino.';
+  String get spatialCaptureGuideIdle =>
+      'Za začetek usmeri telefon v umetnino. Na posnetku je lahko viden obraz osebe ali njen dom.';
 
   @override
   String get spatialCaptureGuidePaused =>
@@ -17847,6 +17839,9 @@ class AppLocalizationsSl extends AppLocalizations {
   String get arStatusTracking => 'Sledenje';
 
   @override
+  String get arStatusScanning => 'Iskanje kode';
+
+  @override
   String get arStatusFindingSurface => 'Iskanje površine';
 
   @override
@@ -17862,6 +17857,15 @@ class AppLocalizationsSl extends AppLocalizations {
   String get arStatusSwitching => 'Preklapljanje';
 
   @override
+  String get arBackToMap => 'Nazaj na zemljevid';
+
+  @override
+  String get arCameraViewLabel => 'Pogled kamere';
+
+  @override
+  String get arChooseWorkAction => 'Izberi delo';
+
+  @override
   String get arMoreActions => 'Več dejanj';
 
   @override
@@ -17869,6 +17873,9 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get arOpenArSettings => 'Nastavitve AR';
+
+  @override
+  String get arCreateMarkerHint => 'Uporablja kraj, kjer zdaj stojiš.';
 
   @override
   String get spatialTargetPickerTitle => 'Izberi umetniško delo';
@@ -19548,18 +19555,10 @@ class AppLocalizationsSl extends AppLocalizations {
   }
 
   @override
-  String get artistPortfolioSectionAuthored => 'Avtorska dela';
-
-  @override
-  String get artistPortfolioSectionPublicArt => 'Dodana javna umetnost';
+  String get artistPortfolioSectionPublicArt => 'Tvoji vnosi javne umetnosti';
 
   @override
   String get artistPortfolioSectionCollections => 'Zbirke in razstave';
-
-  @override
-  String artistPortfolioSectionLabelWithCount(String label, int count) {
-    return '$label ($count)';
-  }
 
   @override
   String get artistPortfolioAuthoredUnsupported =>
@@ -19570,34 +19569,15 @@ class AppLocalizationsSl extends AppLocalizations {
       'Na tem strežniku še ne moremo ločeno prikazati dodanih del javne umetnosti. Tvoji prispevki na zemljevidu so še vedno vidni.';
 
   @override
-  String get artistPortfolioSectionLoadFailed =>
-      'Seznama ni bilo mogoče naložiti.';
-
-  @override
   String get artistPortfolioLoadMore => 'Naloži več';
 
   @override
-  String get artistPortfolioPublicArtEmptyTitle =>
-      'Še ni dodane javne umetnosti';
-
-  @override
   String get artistPortfolioPublicArtEmptyDescription =>
-      'Javna umetnost, ki jo dokumentirate na zemljevidu, se prikaže tukaj. Ostane pripisana svojemu avtorju.';
-
-  @override
-  String get artistPortfolioCollectionsEmptyTitle => 'Še ni zbirk ali razstav';
+      'Zabeležena na zemljevidu. Avtorstvo ostane pri umetniku.';
 
   @override
   String get artistPortfolioCollectionsEmptyDescription =>
       'Zbirke in razstave, ki jih ustvariš, se prikažejo tukaj.';
-
-  @override
-  String artistPortfolioArtistLine(String artist) {
-    return 'Avtor: $artist';
-  }
-
-  @override
-  String get artistPortfolioAddedByYou => 'Tvoj vnos';
 
   @override
   String artistPortfolioCardActionsLabel(String title) {
@@ -20564,6 +20544,12 @@ class AppLocalizationsSl extends AppLocalizations {
   String get spatialDraftUploadTitle => 'Prostorski zapis';
 
   @override
+  String get spatialUploadWord => 'Model';
+
+  @override
+  String get spatialPhotosWord => 'Fotografije';
+
+  @override
   String get spatialDraftUploadEditorSummary =>
       'Naloži pripravljen 3D-model kot zasebni osnutek.';
 
@@ -20590,6 +20576,29 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get spatialDraftUploadReady =>
       'Nalaganje je končano. Model je shranjen kot zasebni osnutek.';
+
+  @override
+  String get spatialReviewNeedMarker => 'Izberi oznako.';
+
+  @override
+  String get spatialReviewNoMarker =>
+      'To delo še nima oznake. Najprej jo dodaj na zemljevidu.';
+
+  @override
+  String get spatialReviewNeedDate => 'Nastavi datum zajema.';
+
+  @override
+  String get spatialReviewDateOutside =>
+      'Datum zajema je zunaj obdobja dovoljenja.';
+
+  @override
+  String get spatialReviewNeedConfirm => 'Potrdi izjavo.';
+
+  @override
+  String get spatialReviewNeedPreview => 'Najprej odpri predogled.';
+
+  @override
+  String get spatialReviewWithdrawn => 'Umaknjeno';
 
   @override
   String get spatialReviewNewCandidate => 'Začni nov osnutek';
@@ -20631,10 +20640,22 @@ class AppLocalizationsSl extends AppLocalizations {
   String get spatialSourceVerified => 'Preverjeno';
 
   @override
+  String spatialSourcePermission(String operator) {
+    return 'Strinjam se, da $operator te fotografije in posnetke obdela na svojem računalniku.';
+  }
+
+  @override
+  String get spatialSourcePermissionChanged =>
+      'Fotografije so se spremenile. Preberi posodobljene pogoje in pred začetkom znova označi polje.';
+
+  @override
   String get spatialSourceDelete => 'Izbriši izvorne datoteke zdaj';
 
   @override
   String get spatialSourceDeleteFile => 'Izbriši to izvorno datoteko';
+
+  @override
+  String get spatialSourceDeleteFileQuestion => 'Želiš izbrisati to datoteko?';
 
   @override
   String get spatialSourceDeleteConfirmation =>
@@ -20745,6 +20766,12 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialMaskReviewTitle => 'Preveri zakrita območja';
+
+  @override
+  String get spatialMaskLeaveTitle => 'Želiš zapustiti brez pošiljanja?';
+
+  @override
+  String get spatialMaskLeaveBody => 'Tvoje odločitve se bodo izgubile.';
 
   @override
   String get spatialMaskReviewIntro =>
@@ -20896,6 +20923,9 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get spatialSourceRetention =>
       'Po neuspelem ali pretečenem poskusu lahko neprekrite izvorne fotografije ostanejo na vozlišču kubus Node, ki je poskus zahtevalo, do sedem dni. Ko vozlišče miruje, jih lahko izbrišeš prej.';
+
+  @override
+  String get spatialReviewOpen => 'Odpri pregled';
 
   @override
   String get spatialReviewTitle => 'Predogled in oddaja';
@@ -21072,6 +21102,10 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get artistStudioNewWorkLabel => 'Novo delo';
+
+  @override
+  String get artistStudioNewWorkTileDescription =>
+      'Dodaj slike, vpiši podatke, objavi';
 
   @override
   String get islandGroupPlaces => 'Mesta';
@@ -23442,6 +23476,105 @@ class AppLocalizationsSl extends AppLocalizations {
   String get hubCubeReach => 'Doseg';
 
   @override
+  String get reachWhose => 'Dogodki in razstave, ki jih gosti tvoj račun';
+
+  @override
+  String get reachInAll => 'Skupaj';
+
+  @override
+  String get reachViewsProgramme => 'ogledi dogodkov in razstav';
+
+  @override
+  String get reachViewsAll => 'ogledi tvojih javnih vsebin';
+
+  @override
+  String get reachOverTime => 'Skozi čas';
+
+  @override
+  String get reachThisPeriod => 'To obdobje';
+
+  @override
+  String get reachBefore => 'Prej';
+
+  @override
+  String get reachChange => 'Sprememba';
+
+  @override
+  String get reachAverage => 'Povprečje';
+
+  @override
+  String get reachBusiest => 'Največ';
+
+  @override
+  String get reachActive => 'Obdobja z ogledi';
+
+  @override
+  String get reachWhere => 'Kje so ogledi';
+
+  @override
+  String get reachShareNumbers => 'Deli številke';
+
+  @override
+  String get reachExportCsv => 'Izvozi CSV';
+
+  @override
+  String get reachNothing => 'Nič še ni prešteto.';
+
+  @override
+  String get reachNeedsAccount => 'Številke za ta račun še niso na voljo.';
+
+  @override
+  String get reachNoSeries => 'Časovni podatki še niso na voljo.';
+
+  @override
+  String reachActiveCount(int active, int total) {
+    return '$active od $total';
+  }
+
+  @override
+  String get reachExhibitionWorks => 'dela na razstavah';
+
+  @override
+  String get reachNotAvailable => 'Ni na voljo';
+
+  @override
+  String reachDateRange(Object start, Object end) {
+    return 'Od $start do $end';
+  }
+
+  @override
+  String reachColumnSemantics(Object period, int count) {
+    return '$period: $count';
+  }
+
+  @override
+  String get reachPeriod24h => '24 ur';
+
+  @override
+  String get reachPeriod7d => '7 dni';
+
+  @override
+  String get reachPeriod30d => '30 dni';
+
+  @override
+  String get reachPeriod90d => '90 dni';
+
+  @override
+  String get reachPeriod1y => '1 leto';
+
+  @override
+  String get reachEventsLabel => 'Dogodki';
+
+  @override
+  String get reachExhibitionsLabel => 'Razstave';
+
+  @override
+  String get reachWorksLabel => 'Dela';
+
+  @override
+  String get reachPostsLabel => 'Objave';
+
+  @override
   String get hubCubeNew => 'Novo';
 
   @override
@@ -23517,4 +23650,30 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get hubRequestsWaiting => 'Tvoje zahteve čakajo na pregled.';
+
+  @override
+  String eventDetailEntryPrice(String price) {
+    return 'Vstopnina $price';
+  }
+
+  @override
+  String eventDetailCapacity(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '# oseb',
+      few: '# osebe',
+      two: '# osebi',
+      one: '# oseba',
+    );
+    return 'Največ $_temp0';
+  }
+
+  @override
+  String get eventDetailRegister => 'Prijavi se';
+
+  @override
+  String eventDetailRegisterOpens(String host) {
+    return 'Odpre $host';
+  }
 }

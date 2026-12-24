@@ -22,6 +22,7 @@ import '../providers/platform_provider.dart';
 import '../providers/profile_provider.dart';
 import '../providers/security_gate_provider.dart';
 import '../providers/email_preferences_provider.dart';
+import '../providers/promotion_provider.dart';
 import '../providers/saved_items_provider.dart';
 import '../models/email_preferences.dart';
 import '../models/user_profile.dart';
@@ -163,6 +164,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void initState() {
     super.initState();
     AccountIdentity.addListener(_identityChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !AppConfig.web3Enabled) return;
+      final promotions = context.read<PromotionProvider?>();
+      if (promotions != null) unawaited(promotions.loadConfig(force: true));
+    });
   }
 
   final _accountDialogs = <Route<dynamic>>{};

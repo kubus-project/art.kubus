@@ -220,6 +220,10 @@ class Artwork {
   /// Runtime-only permission from a current-media response. It is excluded
   /// from snapshots because a hold or restriction can change between reads.
   final bool? currentPublicMediaAllowed;
+
+  /// Runtime-only ownership answer from the signed-in current-media response.
+  /// It is never stored in a public artwork row or snapshot.
+  final bool? viewerIsOwner;
   final bool isForSale;
   final double? price;
   final String? currency;
@@ -326,6 +330,7 @@ class Artwork {
     this.isActive = true,
     this.editorialState,
     this.currentPublicMediaAllowed,
+    this.viewerIsOwner,
     this.isForSale = false,
     this.price,
     this.currency,
@@ -615,6 +620,7 @@ class Artwork {
     bool? isActive,
     String? editorialState,
     bool? currentPublicMediaAllowed,
+    bool? viewerIsOwner,
     bool? isForSale,
     double? price,
     String? currency,
@@ -669,6 +675,7 @@ class Artwork {
     bool clearModel3DURL = false,
     bool clearPoapImageUrl = false,
     bool clearMediaPreview = false,
+    bool clearViewerIsOwner = false,
     bool clearDiscoveredAt = false,
     bool clearDiscoveryUserId = false,
     bool clearAuthorProfile = false,
@@ -697,6 +704,8 @@ class Artwork {
       editorialState: editorialState ?? this.editorialState,
       currentPublicMediaAllowed:
           currentPublicMediaAllowed ?? this.currentPublicMediaAllowed,
+      viewerIsOwner:
+          clearViewerIsOwner ? null : (viewerIsOwner ?? this.viewerIsOwner),
       isForSale: isForSale ?? this.isForSale,
       price: clearPrice ? null : (price ?? this.price),
       currency: currency ?? this.currency,

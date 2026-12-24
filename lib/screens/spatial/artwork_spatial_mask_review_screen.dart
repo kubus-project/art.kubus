@@ -72,6 +72,9 @@ class _ArtworkSpatialMaskReviewScreenState
   bool _busy = false;
   bool _loadFailed = false;
   bool _submitFailed = false;
+  bool _edited = false;
+  bool _allowPop = false;
+  bool _askingLeave = false;
 
   /// Set when a refused send sent the artist to read the review again: the
   /// set changed under the decisions, so the choices were cleared. It tells
@@ -166,6 +169,7 @@ class _ArtworkSpatialMaskReviewScreenState
       _loading = true;
       _loadFailed = false;
       _choicesCleared = false;
+      _edited = false;
       // A failed send was made on the decisions this read replaces, so its line
       // goes with them. The send bar shows the line for whatever decisions are on
       // screen, and a read leaves none of the earlier ones there.
@@ -228,9 +232,13 @@ class _ArtworkSpatialMaskReviewScreenState
   void onAccountIdentityChanged() {
     if (!mounted) return;
     if (!_readable) {
+      _pictureRefusals.clear();
       setState(() {
         _set = null;
         _decisions = null;
+        _edited = false;
+        _submitFailed = false;
+        _choicesCleared = false;
         _readDue = true;
       });
       return;
@@ -400,7 +408,7 @@ class _ArtworkSpatialMaskReviewScreenState
         decisions: decisions,
         loadImage: () => _loadImage(image, decisions: decisions),
         onChanged: () {
-          if (_readable) setState(() {});
+          if (_readable) setState(() => _edited = true);
         },
         inSession: () => _readable,
         canDecide: () => _canDecide,
@@ -521,110 +529,145 @@ class _ArtworkSpatialMaskReviewScreenState
     }
   }
 
+  Future<void> _askToLeave() async {
+    if (!_edited || !_readable || _askingLeave) return;
+    _askingLeave = true;
+    final l10n = AppLocalizations.of(context)!;
+    final leave = await showAccountDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: KubusWholeWords(child: Text(l10n.spatialMaskLeaveTitle)),
+        content: Text(l10n.spatialMaskLeaveBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.creatorKeepEditing),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(l10n.creatorLeave),
+          ),
+        ],
+      ),
+    );
+    _askingLeave = false;
+    if (leave != true || !mounted || !_readable) return;
+    setState(() => _allowPop = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(Navigator.of(context).maybePop());
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
     final decisions = _decisions;
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.spatialMaskReviewTitle)),
-      body: !_readable
-          ? Center(child: Text(l10n.spatialAccountSignInRequired))
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(KubusSpacing.md,
-                      KubusSpacing.md, KubusSpacing.md, KubusSpacing.sm),
-                  child: Semantics(
-                    container: true,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: scheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(KubusRadius.md),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(KubusSpacing.md),
-                        child: Text(
-                          l10n.spatialMaskReviewNotice,
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                if (_loading) const InlineLoading(height: 4),
-                if (_loadFailed)
+    return PopScope(
+      canPop: !_readable || !_edited || _allowPop,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _readable && _edited) unawaited(_askToLeave());
+      },
+      child: Scaffold(
+        appBar: AppBar(title: Text(l10n.spatialMaskReviewTitle)),
+        body: !_readable
+            ? Center(child: Text(l10n.spatialAccountSignInRequired))
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                   Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: KubusSpacing.md),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Semantics(
-                          liveRegion: true,
-                          child: Text(l10n.spatialMaskReviewLoadFailed,
-                              style: TextStyle(color: scheme.error)),
-                        ),
-                        TextButton(
-                          onPressed: _loading ? null : _load,
-                          child: Text(l10n.commonRetry),
-                        ),
-                      ],
-                    ),
-                  ),
-                if (!_loading && !_loadFailed && !_reviewable)
-                  Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: KubusSpacing.md),
-                    child: Text(_set != null &&
-                            _set!.awaitingDecision &&
-                            !_set!.noticeIsCurrent
-                        ? l10n.spatialMaskReviewNoticeChanged
-                        : l10n.spatialMaskReviewClosed),
-                  ),
-                if (_choicesCleared)
-                  Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: KubusSpacing.md),
+                    padding: const EdgeInsets.fromLTRB(KubusSpacing.md,
+                        KubusSpacing.md, KubusSpacing.md, KubusSpacing.sm),
                     child: Semantics(
-                      liveRegion: true,
-                      child: Text(l10n.spatialMaskReviewChoicesCleared),
+                      container: true,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: scheme.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(KubusRadius.md),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(KubusSpacing.md),
+                          child: Text(
+                            l10n.spatialMaskReviewNotice,
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
-                if (_reviewable && decisions != null) ...[
-                  Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: KubusSpacing.md),
-                    child: Text(l10n.spatialMaskReviewIntro),
-                  ),
-                  Expanded(
-                    // Keyed by the decisions of this read. A read that replaces
-                    // the set can land before a frame is drawn, and the tiles
-                    // would then keep the pictures of the set they were built
-                    // for. A new read always builds its own tiles, so every
-                    // picture on screen is the one its set asked for.
-                    child: _MaskImageGrid(
-                      key: ObjectKey(decisions),
-                      images: _set!.images,
+                  if (_loading) const InlineLoading(height: 4),
+                  if (_loadFailed)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: KubusSpacing.md),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Semantics(
+                            liveRegion: true,
+                            child: Text(l10n.spatialMaskReviewLoadFailed,
+                                style: TextStyle(color: scheme.error)),
+                          ),
+                          TextButton(
+                            onPressed: _loading ? null : _load,
+                            child: Text(l10n.commonRetry),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (!_loading && !_loadFailed && !_reviewable)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: KubusSpacing.md),
+                      child: Text(_set != null &&
+                              _set!.awaitingDecision &&
+                              !_set!.noticeIsCurrent
+                          ? l10n.spatialMaskReviewNoticeChanged
+                          : l10n.spatialMaskReviewClosed),
+                    ),
+                  if (_choicesCleared)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: KubusSpacing.md),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(l10n.spatialMaskReviewChoicesCleared),
+                      ),
+                    ),
+                  if (_reviewable && decisions != null) ...[
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: KubusSpacing.md),
+                      child: Text(l10n.spatialMaskReviewIntro),
+                    ),
+                    Expanded(
+                      // Keyed by the decisions of this read. A read that replaces
+                      // the set can land before a frame is drawn, and the tiles
+                      // would then keep the pictures of the set they were built
+                      // for. A new read always builds its own tiles, so every
+                      // picture on screen is the one its set asked for.
+                      child: _MaskImageGrid(
+                        key: ObjectKey(decisions),
+                        images: _set!.images,
+                        decisions: decisions,
+                        loadThumb: (image) =>
+                            _loadImage(image, decisions: decisions),
+                        onOpen: _canDecide ? _openImage : null,
+                      ),
+                    ),
+                    _SendBar(
                       decisions: decisions,
-                      loadThumb: (image) =>
-                          _loadImage(image, decisions: decisions),
-                      onOpen: _canDecide ? _openImage : null,
+                      busy: _busy,
+                      submitFailed: _submitFailed,
+                      onChanged: () {
+                        if (_readable) setState(() => _edited = true);
+                      },
+                      onSend: _send,
                     ),
-                  ),
-                  _SendBar(
-                    decisions: decisions,
-                    busy: _busy,
-                    submitFailed: _submitFailed,
-                    onChanged: () {
-                      if (_readable) setState(() {});
-                    },
-                    onSend: _send,
-                  ),
+                  ],
                 ],
-              ],
-            ),
+              ),
+      ),
     );
   }
 }

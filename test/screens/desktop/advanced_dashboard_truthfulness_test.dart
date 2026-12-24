@@ -1,19 +1,32 @@
+import 'dart:convert';
+
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/stats/stats_models.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/account_verification_provider.dart';
+import 'package:art_kubus/providers/portfolio_provider.dart';
 import 'package:art_kubus/providers/stats_provider.dart';
 import 'package:art_kubus/screens/desktop/web3/desktop_artist_studio_screen.dart';
 import 'package:art_kubus/screens/desktop/web3/desktop_institution_hub_screen.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/stats_api_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/product_surface_harness.dart';
 import '../../support/profile_fixtures.dart';
 import '../../support/verification_fixtures.dart';
+
+class _StatsOn extends StatsProvider {
+  _StatsOn({super.api});
+
+  @override
+  bool get analyticsBuildAvailable => true;
+}
 
 /// Returns every counter the backend knows, including the achievement
 /// reward sum, whether or not the screen asked for it. The dashboards must
@@ -64,6 +77,53 @@ UserProfile _owner({bool artist = false, bool institution = false}) {
     createdAt: ProfileFixtures.fetchedAt,
     updatedAt: ProfileFixtures.fetchedAt,
   );
+}
+
+http.Response _json(Object? body) => http.Response(
+      jsonEncode(body),
+      200,
+      headers: const <String, String>{'content-type': 'application/json'},
+    );
+
+PortfolioProvider _emptyPortfolioProvider() {
+  final api = BackendApiService();
+  api.setAuthTokenForTesting('test-token');
+  api.setHttpClient(
+    MockClient((request) async {
+      final path = request.url.path;
+      if (path == '/api/artworks' ||
+          path == '/api/art-markers/mine' ||
+          path == '/api/collections') {
+        return _json(<String, Object?>{
+          'success': true,
+          'data': const <Object?>[],
+        });
+      }
+      if (RegExp(r'^/api/profiles/[^/]+/artworks$').hasMatch(path)) {
+        final relationship = request.url.queryParameters['relationship'];
+        return _json(<String, Object?>{
+          'success': true,
+          'relationship': relationship,
+          'data': const <Object?>[],
+          'pagination': const <String, Object?>{
+            'limit': 24,
+            'offset': 0,
+            'total': 0,
+          },
+        });
+      }
+      if (path == '/api/exhibitions') {
+        return _json(<String, Object?>{
+          'success': true,
+          'data': <String, Object?>{'exhibitions': const <Object?>[]},
+        });
+      }
+      throw StateError(
+        'Unexpected request: ${request.method} ${request.url}',
+      );
+    }),
+  );
+  return PortfolioProvider(api: api);
 }
 
 Future<void> _pumpDashboard(
@@ -140,33 +200,53 @@ void main() {
         reason: 'page views are not physical visitors');
   });
 
-  testWidgets(
-      'Artist Studio desktop panel: no "Sales" KUB8 tile, no placeholder '
-      'activity; practice leads, promotion sits under infrastructure',
+  testWidgets('Artist Studio desktop panel: real counters sit below making',
       (tester) async {
     final api = _FakeStatsApi();
+    final portfolio = _emptyPortfolioProvider();
+    final verification = await readyVerificationProvider(
+      verificationState(accountId: ProfileFixtures.wallet, artist: true),
+    );
+    addTearDown(portfolio.dispose);
+    addTearDown(verification.dispose);
     await _pumpDashboard(
       tester,
       child: const DesktopArtistStudioScreen(),
       onboardingKey: 'Artist Studio',
       owner: _owner(artist: true),
       api: api,
+      extraProviders: [
+        // Studio reads nothing where usage numbers are off, as in a test build.
+        ChangeNotifierProvider<StatsProvider>(
+          create: (_) => _StatsOn(api: api),
+        ),
+        ChangeNotifierProvider<PortfolioProvider>.value(value: portfolio),
+        ChangeNotifierProvider<AccountVerificationProvider>.value(
+          value: verification,
+        ),
+      ],
     );
 
+    expect(api.calls, greaterThan(0), reason: 'studio reads its real counters');
     expect(find.textContaining('Sales'), findsNothing);
     expect(find.textContaining('KUB8'), findsNothing);
     expect(find.text('1250'), findsNothing);
     expect(find.text('No recent activity'), findsNothing);
+    expect(find.text('5'), findsOneWidget);
     expect(find.text('900'), findsOneWidget);
     expect(find.text('64'), findsOneWidget);
 
     final studio = find.byType(DesktopArtistStudioScreen);
     final l10n = AppLocalizations.of(tester.element(studio))!;
-    final practice = tester.getTopLeft(
-      find.text(l10n.desktopArtistStudioQuickActionsTitle.toUpperCase()),
+    expect(find.text(l10n.desktopArtistStudioStatArtworks), findsOneWidget);
+    expect(find.text(l10n.desktopArtistStudioStatViews), findsOneWidget);
+    expect(find.text(l10n.desktopArtistStudioStatLikes), findsOneWidget);
+    await tester.ensureVisible(find.text('900'));
+    await tester.pump();
+    final making = tester.getRect(
+      find.byKey(const ValueKey<String>('cube:studio-new-work')),
     );
-    final numbers =
-        tester.getTopLeft(find.text(l10n.dashboardNotionNumbers.toUpperCase()));
-    expect(practice.dy, lessThan(numbers.dy));
+    final firstNumber = tester.getRect(find.text('900'));
+    expect(making.bottom, lessThan(firstNumber.top));
   });
 }

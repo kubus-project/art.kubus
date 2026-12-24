@@ -7,6 +7,7 @@ class StatsSnapshot {
   final String scope;
   final List<String> metrics;
   final Map<String, int> counters;
+  final List<String> uncountedMetrics;
   final DateTime? generatedAt;
 
   const StatsSnapshot({
@@ -15,6 +16,7 @@ class StatsSnapshot {
     required this.scope,
     required this.metrics,
     required this.counters,
+    this.uncountedMetrics = const <String>[],
     required this.generatedAt,
   });
 
@@ -39,9 +41,25 @@ class StatsSnapshot {
 
   static List<String> _parseMetrics(dynamic value) {
     if (value is List) {
-      return value.map((e) => e.toString()).where((e) => e.trim().isNotEmpty).toList();
+      return value
+          .map((e) => e.toString())
+          .where((e) => e.trim().isNotEmpty)
+          .toList();
     }
     return const [];
+  }
+
+  bool isCounted(String metric) {
+    final normalized = metric.trim();
+    if (normalized.isEmpty || uncountedMetrics.contains(normalized)) {
+      return false;
+    }
+    return counters.containsKey(normalized) || metrics.contains(normalized);
+  }
+
+  int? countFor(String metric) {
+    if (!isCounted(metric)) return null;
+    return counters[metric.trim()] ?? 0;
   }
 
   factory StatsSnapshot.fromJson(Map<String, dynamic> json) {
@@ -56,6 +74,9 @@ class StatsSnapshot {
       scope: (json['scope'] ?? 'public').toString(),
       metrics: _parseMetrics(json['metrics']),
       counters: _parseCounters(json['counters']),
+      uncountedMetrics: _parseMetrics(
+        json['uncountedMetrics'] ?? json['uncounted_metrics'],
+      ),
       generatedAt: generatedAt,
     );
   }
@@ -126,7 +147,8 @@ class StatsSeries {
   }
 
   factory StatsSeries.fromJson(Map<String, dynamic> json) {
-    DateTime? parseDate(dynamic raw) => raw == null ? null : DateTime.tryParse(raw.toString());
+    DateTime? parseDate(dynamic raw) =>
+        raw == null ? null : DateTime.tryParse(raw.toString());
     return StatsSeries(
       entityType: (json['entityType'] ?? json['entity_type'] ?? '').toString(),
       entityId: (json['entityId'] ?? json['entity_id'] ?? '').toString(),
@@ -141,4 +163,3 @@ class StatsSeries {
     );
   }
 }
-

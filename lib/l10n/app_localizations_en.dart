@@ -9,6 +9,9 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get arNearbyArtworksTitle => 'Nearby artworks';
+
+  @override
   String get homeBoardPeople => 'People';
 
   @override
@@ -3213,6 +3216,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Automatically enabled for this device';
 
   @override
+  String get settingsShowGang => 'Show the gang';
+
+  @override
   String get settingsThemeModeTitle => 'Theme mode';
 
   @override
@@ -5555,31 +5561,26 @@ class AppLocalizationsEn extends AppLocalizations {
       'Failed to place artwork. Please try again.';
 
   @override
-  String get arActionScan => 'Discover artwork';
-
-  @override
   String get arActionPlace => 'Place artwork here';
-
-  @override
-  String get arActionView => 'Explore spatial archive';
-
-  @override
-  String get arActionCreate => 'Capture tracked view';
 
   @override
   String get arArtworkPlacedToast => 'Artwork placed successfully!';
 
   @override
-  String get arNearbyArtworksTitle => 'Nearby artworks';
+  String get arWorksTitle => 'Works in AR';
+
+  @override
+  String get arNoWorksInAr => 'No works in AR yet.';
+
+  @override
+  String arPlacedLink(Object count) {
+    return 'Placed ($count)';
+  }
 
   @override
   String arSelectedArtworkToast(Object title) {
     return 'Selected: $title';
   }
-
-  @override
-  String get arSelectArtworkBeforePlacingToast =>
-      'Select or create an artwork before placing it.';
 
   @override
   String get arNoPlacedArtworksToast =>
@@ -6808,11 +6809,40 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your device does not support AR features.';
 
   @override
-  String get arInitializationFailedTitle => 'AR initialization failed';
+  String get arPermissionHeading => 'AR needs your camera.';
+
+  @override
+  String get arPermissionBody =>
+      'art.kubus uses it to read codes and to place works around you.';
+
+  @override
+  String get arPermissionAllow => 'Allow camera';
+
+  @override
+  String get arPermissionOpenSettings => 'Open phone settings';
+
+  @override
+  String get arPermissionRestricted =>
+      'This device does not let apps use the camera.';
+
+  @override
+  String get arUnsupportedHeading => 'This device cannot show AR.';
+
+  @override
+  String get arUnsupportedBody => 'You can still find the works on the map.';
+
+  @override
+  String get arInitializationFailedTitle => 'AR did not start.';
 
   @override
   String get arInitializationFailedMessage =>
-      'Could not initialize AR. Please check camera permissions and try again.';
+      'Check that art.kubus may use the camera, then try again.';
+
+  @override
+  String get arSessionStoppedTitle => 'AR stopped.';
+
+  @override
+  String get arSessionStoppedMessage => 'Try again.';
 
   @override
   String get commonRequired => 'required';
@@ -6900,53 +6930,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get arSettingsTitle => 'AR settings';
 
   @override
-  String get arScannerSettingsTitle => 'Scanner settings';
-
-  @override
   String get arFlashControlTitle => 'Flash control';
 
   @override
   String get arFlashNotAvailableToast =>
       'Flash is not available on this device.';
-
-  @override
-  String get arScannerOverlayTitle => 'Scanner overlay';
-
-  @override
-  String get arScannerOverlaySubtitle => 'Show/hide scanner guide';
-
-  @override
-  String get arScannerOverlayResetToast =>
-      'Scanner overlay resets automatically after 3 seconds.';
-
-  @override
-  String get arDisplayTitle => 'AR display';
-
-  @override
-  String get arShowFeaturePointsTitle => 'Show feature points';
-
-  @override
-  String get arShowFeaturePointsSubtitle =>
-      'Display tracking points on surfaces';
-
-  @override
-  String get arShowPlanesTitle => 'Show planes';
-
-  @override
-  String get arShowPlanesSubtitle => 'Display detected plane surfaces';
-
-  @override
-  String get arAutoDetectSurfacesTitle => 'Auto-detect surfaces';
-
-  @override
-  String get arAutoDetectSurfacesSubtitle =>
-      'Automatically detect flat surfaces';
-
-  @override
-  String get arDebugInfoTitle => 'Debug info';
-
-  @override
-  String get arDebugInfoSubtitle => 'Show technical information';
 
   @override
   String arModelScaleLabel(Object percent) {
@@ -6955,9 +6943,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get arClearAllArtworksTitle => 'Clear all artworks';
-
-  @override
-  String get arClearAllArtworksSubtitle => 'Remove all placed AR objects';
 
   @override
   String get arAllArtworksClearedToast => 'All artworks cleared';
@@ -9306,9 +9291,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Create your first artwork to get started.';
 
   @override
-  String get artistGalleryCreateArtworkButton => 'Create artwork';
-
-  @override
   String artistGalleryEditingToast(Object title) {
     return 'Editing $title';
   }
@@ -9425,14 +9407,21 @@ class AppLocalizationsEn extends AppLocalizations {
       'Follow the 4-step process to create your AR artwork:\n\n1. Upload: Select your artwork image\n2. Details: Enter title, description, and pricing\n3. Settings: Configure location and features\n4. Review: Confirm and publish your artwork';
 
   @override
-  String get artistStudioTitle => 'Artist Studio';
+  String get artistStudioPageTitle => 'Studio';
 
   @override
-  String get artistStudioHeaderWelcome => 'Welcome to your Studio';
+  String get artistStudioArStatLabel => 'in AR';
 
   @override
-  String get artistStudioHeaderSubtitle =>
-      'Create AR markers for your artwork and share them with the world';
+  String artistStudioWorksCountLabel(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count works',
+      one: '1 work',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get artistStudioAccountPortfolioInvalid =>
@@ -9471,9 +9460,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get artistStudioTabGallery => 'Gallery';
-
-  @override
-  String get artistStudioTabCreate => 'Create';
 
   @override
   String get artistStudioTabExhibitions => 'Exhibitions';
@@ -9617,7 +9603,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Checking verification status';
 
   @override
-  String get desktopArtistStudioVerificationApprovedTitle => 'Verified Artist';
+  String get desktopArtistStudioVerificationApprovedTitle => 'Verified artist';
 
   @override
   String get desktopArtistStudioVerificationApprovedDescription =>
@@ -14806,6 +14792,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Save artworks, institutions and other items to find them here later.';
 
   @override
+  String get savedKiwiLine => 'Kiwi is keeping the place warm.';
+
+  @override
   String get savedItemsEmptyLibraryTitle => 'Nothing saved yet';
 
   @override
@@ -16825,7 +16814,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get analyticsBlockedInstitutionPendingDescription =>
-      'Institution analytics unlock after DAO approval.';
+      'Numbers open once your institution is approved.';
 
   @override
   String get analyticsBlockedInstitutionRejectedTitle =>
@@ -16841,7 +16830,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get analyticsBlockedInstitutionApprovalRequiredDescription =>
-      'Apply for DAO institution review to unlock institution analytics.';
+      'Apply for institution review to unlock these numbers.';
 
   @override
   String get analyticsNoMetricsTitle => 'No supported metrics';
@@ -17360,7 +17349,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get spatialCaptureGuideIdle =>
-      'Point your phone at the artwork to begin.';
+      'Point your phone at the artwork to begin. A recording may show a person\'s face or home.';
 
   @override
   String get spatialCaptureGuidePaused =>
@@ -17643,6 +17632,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get arStatusTracking => 'Tracking';
 
   @override
+  String get arStatusScanning => 'Looking for a code';
+
+  @override
   String get arStatusFindingSurface => 'Finding surface';
 
   @override
@@ -17658,6 +17650,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get arStatusSwitching => 'Switching';
 
   @override
+  String get arBackToMap => 'Back to the map';
+
+  @override
+  String get arCameraViewLabel => 'Camera view';
+
+  @override
+  String get arChooseWorkAction => 'Choose a work';
+
+  @override
   String get arMoreActions => 'More actions';
 
   @override
@@ -17665,6 +17666,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get arOpenArSettings => 'AR settings';
+
+  @override
+  String get arCreateMarkerHint => 'Uses the place where you stand now.';
 
   @override
   String get spatialTargetPickerTitle => 'Choose the artwork';
@@ -19323,18 +19327,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get artistPortfolioSectionAuthored => 'Authored artworks';
+  String get artistPortfolioSectionPublicArt => 'Public art you added';
 
   @override
-  String get artistPortfolioSectionPublicArt => 'Added public art';
-
-  @override
-  String get artistPortfolioSectionCollections => 'Collections & exhibitions';
-
-  @override
-  String artistPortfolioSectionLabelWithCount(String label, int count) {
-    return '$label ($count)';
-  }
+  String get artistPortfolioSectionCollections => 'Collections and exhibitions';
 
   @override
   String get artistPortfolioAuthoredUnsupported =>
@@ -19345,34 +19341,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'Added public art from artworks cannot be listed separately on this server yet. Your map contributions are still shown.';
 
   @override
-  String get artistPortfolioSectionLoadFailed =>
-      'This list could not be loaded.';
-
-  @override
   String get artistPortfolioLoadMore => 'Load more';
 
   @override
-  String get artistPortfolioPublicArtEmptyTitle => 'No public art added yet';
-
-  @override
   String get artistPortfolioPublicArtEmptyDescription =>
-      'Public art you document on the map appears here. It stays credited to its artist.';
-
-  @override
-  String get artistPortfolioCollectionsEmptyTitle =>
-      'No collections or exhibitions yet';
+      'Documented on the map. It stays credited to its artist.';
 
   @override
   String get artistPortfolioCollectionsEmptyDescription =>
       'Collections and exhibitions you create appear here.';
-
-  @override
-  String artistPortfolioArtistLine(String artist) {
-    return 'By $artist';
-  }
-
-  @override
-  String get artistPortfolioAddedByYou => 'Added by you';
 
   @override
   String artistPortfolioCardActionsLabel(String title) {
@@ -20339,6 +20316,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get spatialDraftUploadTitle => 'Spatial';
 
   @override
+  String get spatialUploadWord => 'Model';
+
+  @override
+  String get spatialPhotosWord => 'Photos';
+
+  @override
   String get spatialDraftUploadEditorSummary =>
       'Upload a prepared 3D model as a private draft.';
 
@@ -20365,6 +20348,29 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get spatialDraftUploadReady =>
       'Upload complete. This model is saved as a private draft.';
+
+  @override
+  String get spatialReviewNeedMarker => 'Choose the marker.';
+
+  @override
+  String get spatialReviewNoMarker =>
+      'This work has no marker yet. Add one on the map first.';
+
+  @override
+  String get spatialReviewNeedDate => 'Set the capture date.';
+
+  @override
+  String get spatialReviewDateOutside =>
+      'The capture date is outside the permission period.';
+
+  @override
+  String get spatialReviewNeedConfirm => 'Tick the confirmation.';
+
+  @override
+  String get spatialReviewNeedPreview => 'Open the preview first.';
+
+  @override
+  String get spatialReviewWithdrawn => 'Withdrawn';
 
   @override
   String get spatialReviewNewCandidate => 'Start a new candidate';
@@ -20404,10 +20410,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get spatialSourceVerified => 'Verified';
 
   @override
+  String spatialSourcePermission(String operator) {
+    return 'I agree that $operator processes these photos and clips on their computer.';
+  }
+
+  @override
+  String get spatialSourcePermissionChanged =>
+      'The pictures changed. Read the updated terms and tick again before starting.';
+
+  @override
   String get spatialSourceDelete => 'Delete source files now';
 
   @override
   String get spatialSourceDeleteFile => 'Delete this source file';
+
+  @override
+  String get spatialSourceDeleteFileQuestion => 'Delete this file?';
 
   @override
   String get spatialSourceDeleteConfirmation =>
@@ -20516,6 +20534,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get spatialMaskReviewTitle => 'Check covered areas';
+
+  @override
+  String get spatialMaskLeaveTitle => 'Leave without sending?';
+
+  @override
+  String get spatialMaskLeaveBody => 'Your decisions will be lost.';
 
   @override
   String get spatialMaskReviewIntro =>
@@ -20664,6 +20688,9 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get spatialSourceRetention =>
       'After a failed or expired attempt, unmasked source photos may remain on the requesting kubus Node for up to seven days. You can delete them sooner when it is idle.';
+
+  @override
+  String get spatialReviewOpen => 'Open the review';
 
   @override
   String get spatialReviewTitle => 'Preview and submit';
@@ -20840,6 +20867,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get artistStudioNewWorkLabel => 'New work';
+
+  @override
+  String get artistStudioNewWorkTileDescription =>
+      'Upload media, set details, publish';
 
   @override
   String get islandGroupPlaces => 'Places';
@@ -23141,6 +23172,105 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hubCubeReach => 'Reach';
 
   @override
+  String get reachWhose => 'Events and exhibitions your account hosts';
+
+  @override
+  String get reachInAll => 'In all';
+
+  @override
+  String get reachViewsProgramme => 'views of events and exhibitions';
+
+  @override
+  String get reachViewsAll => 'views of your public work';
+
+  @override
+  String get reachOverTime => 'Over time';
+
+  @override
+  String get reachThisPeriod => 'This period';
+
+  @override
+  String get reachBefore => 'Before';
+
+  @override
+  String get reachChange => 'Change';
+
+  @override
+  String get reachAverage => 'Average';
+
+  @override
+  String get reachBusiest => 'Busiest';
+
+  @override
+  String get reachActive => 'Active periods';
+
+  @override
+  String get reachWhere => 'Where the views are';
+
+  @override
+  String get reachShareNumbers => 'Share the numbers';
+
+  @override
+  String get reachExportCsv => 'Export as CSV';
+
+  @override
+  String get reachNothing => 'Nothing counted yet.';
+
+  @override
+  String get reachNeedsAccount => 'Numbers are not ready for this account yet.';
+
+  @override
+  String get reachNoSeries => 'Time data is not available yet.';
+
+  @override
+  String reachActiveCount(int active, int total) {
+    return '$active of $total';
+  }
+
+  @override
+  String get reachExhibitionWorks => 'works in exhibitions';
+
+  @override
+  String get reachNotAvailable => 'Not available';
+
+  @override
+  String reachDateRange(Object start, Object end) {
+    return 'From $start to $end';
+  }
+
+  @override
+  String reachColumnSemantics(Object period, int count) {
+    return '$period: $count';
+  }
+
+  @override
+  String get reachPeriod24h => '24 hours';
+
+  @override
+  String get reachPeriod7d => '7 days';
+
+  @override
+  String get reachPeriod30d => '30 days';
+
+  @override
+  String get reachPeriod90d => '90 days';
+
+  @override
+  String get reachPeriod1y => '1 year';
+
+  @override
+  String get reachEventsLabel => 'Events';
+
+  @override
+  String get reachExhibitionsLabel => 'Exhibitions';
+
+  @override
+  String get reachWorksLabel => 'Works';
+
+  @override
+  String get reachPostsLabel => 'Posts';
+
+  @override
   String get hubCubeNew => 'New';
 
   @override
@@ -23206,4 +23336,28 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hubRequestsWaiting => 'Your requests are waiting for review.';
+
+  @override
+  String eventDetailEntryPrice(String price) {
+    return 'Entry $price';
+  }
+
+  @override
+  String eventDetailCapacity(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '# people',
+      one: '# person',
+    );
+    return 'Up to $_temp0';
+  }
+
+  @override
+  String get eventDetailRegister => 'Sign up';
+
+  @override
+  String eventDetailRegisterOpens(String host) {
+    return 'Opens $host';
+  }
 }

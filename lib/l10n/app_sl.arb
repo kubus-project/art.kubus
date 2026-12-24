@@ -1,4 +1,5 @@
 {
+  "arNearbyArtworksTitle": "Umetnine v bližini",
   "@@locale": "sl",
   "homeBoardPeople": "Ljudje",
   "homeBoardStudio": "Atelje",
@@ -1243,6 +1244,7 @@
   "settingsReduceEffectsTitle": "Manj učinkov",
   "settingsReduceEffectsSubtitle": "Izklopi zameglitev, animacije in druge učinke",
   "settingsReduceEffectsAutoSubtitle": "Samodejno vklopljeno za to napravo",
+  "settingsShowGang": "Pokaži druščino",
   "settingsThemeModeTitle": "Način teme",
   "settingsThemeModeLight": "Svetla",
   "settingsThemeModeDark": "Temna",
@@ -2196,19 +2198,22 @@
     }
   },
   "arPlaceArtworkFailedToast": "Umetnine ni bilo mogoče postaviti. Poskusi znova.",
-  "arActionScan": "Odkrij umetnino",
   "arActionPlace": "Postavi umetnino sem",
-  "arActionView": "Razišči prostorski arhiv",
-  "arActionCreate": "Zajemi sleden pogled",
   "arArtworkPlacedToast": "Umetnina je postavljena!",
-  "arNearbyArtworksTitle": "Umetnine v bližini",
+  "arWorksTitle": "Dela v AR",
+  "arNoWorksInAr": "V AR še ni nobenega dela.",
+  "arPlacedLink": "Postavljeno ({count})",
+  "@arPlacedLink": {
+    "placeholders": {
+      "count": {}
+    }
+  },
   "arSelectedArtworkToast": "Izbrano: {title}",
   "@arSelectedArtworkToast": {
     "placeholders": {
       "title": {}
     }
   },
-  "arSelectArtworkBeforePlacingToast": "Pred postavljanjem izberi ali ustvari umetnino.",
   "arNoPlacedArtworksToast": "Še ni postavljenih umetnin. Najprej postavi kakšno.",
   "arPlacedArtworksTitle": "Postavljene umetnine ({count})",
   "@arPlacedArtworksTitle": {
@@ -2725,9 +2730,18 @@
   "arSaveAddedToast": "Shranjeno v tvojo zbirko!",
   "arSaveRemovedToast": "Odstranjeno iz shranjenih",
   "arNotSupportedTitle": "AR ni podprt",
+  "arPermissionHeading": "AR potrebuje tvojo kamero.",
+  "arPermissionBody": "art.kubus jo uporablja za branje kod in za postavljanje del okoli tebe.",
+  "arPermissionAllow": "Dovoli kamero",
+  "arPermissionOpenSettings": "Odpri nastavitve telefona",
+  "arPermissionRestricted": "Ta naprava aplikacijam ne dovoli uporabe kamere.",
+  "arUnsupportedHeading": "Na tej napravi AR ne deluje.",
+  "arUnsupportedBody": "Dela lahko še vedno najdeš na zemljevidu.",
   "arNotSupportedMessage": "Tvoja naprava ne podpira funkcij razširjene resničnosti (AR).",
-  "arInitializationFailedTitle": "Inicializacija AR ni uspela",
-  "arInitializationFailedMessage": "AR ni bilo mogoče inicializirati. Preveri dovoljenja za kamero in poskusi znova.",
+  "arInitializationFailedTitle": "AR se ni zagnal.",
+  "arInitializationFailedMessage": "Preveri, ali sme art.kubus uporabljati kamero, in poskusi znova.",
+  "arSessionStoppedTitle": "AR se je ustavil.",
+  "arSessionStoppedMessage": "Poskusi znova.",
   "commonRequired": "obvezno",
   "commonFileSizeKb": "{value} KB",
   "@commonFileSizeKb": {
@@ -2792,21 +2806,8 @@
   "arCreateUploadingLabel": "Nalaganje…",
   "arCreateUploadAndCreateButton": "Naloži in ustvari označevalnik",
   "arSettingsTitle": "AR nastavitve",
-  "arScannerSettingsTitle": "Nastavitve skenerja",
   "arFlashControlTitle": "Nadzor bliskavice",
   "arFlashNotAvailableToast": "Bliskavica na tej napravi ni na voljo.",
-  "arScannerOverlayTitle": "Prekrivni prikaz skenerja",
-  "arScannerOverlaySubtitle": "Prikaži/skrij vodič skenerja",
-  "arScannerOverlayResetToast": "Prekrivni prikaz skenerja se po 3 sekundah samodejno ponastavi.",
-  "arDisplayTitle": "AR prikaz",
-  "arShowFeaturePointsTitle": "Pokaži točke sledenja",
-  "arShowFeaturePointsSubtitle": "Prikaži točke sledenja na površinah",
-  "arShowPlanesTitle": "Pokaži ravnine",
-  "arShowPlanesSubtitle": "Prikaži zaznane ravninske površine",
-  "arAutoDetectSurfacesTitle": "Samodejno zaznaj površine",
-  "arAutoDetectSurfacesSubtitle": "Samodejno zaznaj ravne površine",
-  "arDebugInfoTitle": "Podatki za odpravljanje napak",
-  "arDebugInfoSubtitle": "Prikaži tehnične informacije",
   "arModelScaleLabel": "Merilo modela: {percent}%",
   "@arModelScaleLabel": {
     "placeholders": {
@@ -2814,7 +2815,6 @@
     }
   },
   "arClearAllArtworksTitle": "Počisti vse umetnine",
-  "arClearAllArtworksSubtitle": "Odstrani vse postavljene AR objekte",
   "arAllArtworksClearedToast": "Vse umetnine so počiščene",
   "arResetSessionTitle": "Ponastavi AR sejo",
   "arResetSessionSubtitle": "Znova zaženi AR sledenje",
@@ -3478,7 +3478,6 @@
   "artistGalleryGoToCreateButton": "Pojdi na Ustvari",
   "artistGalleryEmptyTitle": "Še ni umetnin",
   "artistGalleryEmptyDescription": "Ustvari svojo prvo umetnino, da začneš.",
-  "artistGalleryCreateArtworkButton": "Ustvari umetnino",
   "artistGalleryEditingToast": "Urejanje: {title}",
   "@artistGalleryEditingToast": {
     "placeholders": {
@@ -3548,9 +3547,16 @@
   "artistCreatorCreateFailedToast": "Ustvarjanje umetnine ni uspelo. Poskusi znova.",
   "artistCreatorHelpTitle": "Ustvarjanje AR označevalca",
   "artistCreatorHelpBody": "Sledi 4-koraknemu postopku za ustvarjanje AR umetnine:\n\n1. Naloži: Izberi sliko umetnine\n2. Podrobnosti: Vnesi naslov, opis in ceno\n3. Nastavitve: Nastavi lokacijo in funkcije\n4. Pregled: Potrdi in objavi umetnino",
-  "artistStudioTitle": "Umetniški studio",
-  "artistStudioHeaderWelcome": "Tu je tvoj studio",
-  "artistStudioHeaderSubtitle": "Ustvari AR označevalce za svojo umetnino in jih deli s svetom",
+  "artistStudioPageTitle": "Studio",
+  "artistStudioArStatLabel": "v AR",
+  "artistStudioWorksCountLabel": "{count, plural, one{{count} delo} two{{count} deli} few{{count} dela} other{{count} del}}",
+  "@artistStudioWorksCountLabel": {
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
   "artistStudioAccountPortfolioInvalid": "Vnesi veljaven spletni naslov, na primer primer.si.",
   "artistPromotionRequiresWalletReason": "Poveži odobreno umetniško denarnico za zahtevo promocije profila.",
   "artistPromotionConflictWithInstitutionReason": "Institucijske denarnice ne morejo same upravljati promocije umetnika. Uporabi ločeno umetniško denarnico.",
@@ -3562,7 +3568,6 @@
   "artistStudioPromoteCollection": "Promoviraj zbirko",
   "artistStudioPromoteComingSoon": "Orodja za promocijo bodo kmalu na voljo.",
   "artistStudioTabGallery": "Galerija",
-  "artistStudioTabCreate": "Ustvari",
   "artistStudioTabAnalytics": "Analitika",
   "artistStudioUnlocksAfterDaoApprovalToast": "Studio za umetnike se odklene, ko je tvoja prijava odobrena.",
   "artistStudioLockedTitle": "Umetniški studio je zaklenjen",
@@ -6298,6 +6303,7 @@
   "savedItemsMarkerLabel": "označevalci",
   "savedItemsLoadMoreButton": "Naloži več",
   "savedItemsSummarySubtitleEmpty": "Shrani umetnine, institucije in druge vsebine, da jih pozneje najdeš na enem mestu.",
+  "savedKiwiLine": "",
   "savedItemsEmptyLibraryTitle": "Tu še ni shranjenih vsebin",
   "savedItemsLibraryNotion": "Tvoja knjižnica",
   "savedItemsSummarySubtitleLastSaved": "Zadnje shranjeno {timestamp}",
@@ -6948,11 +6954,11 @@
   "analyticsBlockedArtistApprovalRequiredTitle": "Potrebna je odobritev umetnika",
   "analyticsBlockedArtistApprovalRequiredDescription": "Za odklep analitike umetnika oddaj vlogo za DAO preverjanje umetnika.",
   "analyticsBlockedInstitutionPendingTitle": "Preverjanje institucije je v teku",
-  "analyticsBlockedInstitutionPendingDescription": "Analitika institucije se odklene po odobritvi DAO.",
+  "analyticsBlockedInstitutionPendingDescription": "Številke se odprejo, ko bo tvoja ustanova odobrena.",
   "analyticsBlockedInstitutionRejectedTitle": "Preverjanje institucije je zavrnjeno",
   "analyticsBlockedInstitutionRejectedDescription": "Za uporabo analitike je potrebna odobrena vloga institucije.",
   "analyticsBlockedInstitutionApprovalRequiredTitle": "Potrebna je odobritev institucije",
-  "analyticsBlockedInstitutionApprovalRequiredDescription": "Za odklep analitike institucije oddaj vlogo za DAO preverjanje institucije.",
+  "analyticsBlockedInstitutionApprovalRequiredDescription": "Za te številke oddaj vlogo za pregled ustanove.",
   "analyticsNoMetricsTitle": "Ni podprtih metrik",
   "analyticsNoMetricsDescription": "Ta analitični pogled nima metrik za trenutni obseg.",
   "analyticsSeriesUnavailableTitle": "Časovna vrsta ni na voljo",
@@ -7145,9 +7151,9 @@
       }
     }
   },
-  "spatialArchiveConsentBody": "Arhivska različica je zajem v polni podrobnosti. Je velika in lahko porabi veliko podatkov, zato se naloži le na vašo zahtevo.",
+  "spatialArchiveConsentBody": "Arhivska različica je zajem v polni podrobnosti. Je velika in lahko porabi veliko podatkov, zato se naloži le, ko to želiš.",
   "spatialArchiveConfirmTitle": "Naložim velik arhiv?",
-  "spatialArchiveConfirmBody": "Prenos je velik približno {size}. Nadaljujte le na povezavi, ki jo želite uporabiti.",
+  "spatialArchiveConfirmBody": "Prenos je velik približno {size}. Nadaljuj le na povezavi, ki jo želiš uporabiti.",
   "@spatialArchiveConfirmBody": {
     "placeholders": {
       "size": {
@@ -7155,7 +7161,7 @@
       }
     }
   },
-  "spatialArchiveConfirmBodyUnknownSize": "Prenos je velik, njegova velikost pa ni znana. Nadaljujte le na povezavi, ki jo želite uporabiti.",
+  "spatialArchiveConfirmBodyUnknownSize": "Prenos je velik, njegova velikost pa ni znana. Nadaljuj le na povezavi, ki jo želiš uporabiti.",
   "spatialLoadFullQuality": "Naloži polno kakovost",
   "spatialLoadFullQualityWithSize": "Naloži polno kakovost ({size})",
   "@spatialLoadFullQualityWithSize": {
@@ -7167,7 +7173,7 @@
   },
   "spatialLoadFullQualitySemantics": "Naloži model v polni kakovosti. Prenos je večji.",
   "spatialFullConfirmTitle": "Naložim model v polni kakovosti?",
-  "spatialFullConsentBody": "Model v polni kakovosti je velik in lahko porabi veliko podatkov, zato se naloži le na vašo zahtevo.",
+  "spatialFullConsentBody": "Model v polni kakovosti je velik in lahko porabi veliko podatkov, zato se naloži le, ko to želiš.",
   "spatialReviewLightweightNotice": "Prikazan je lažji predogled, primeren za to napravo.",
   "spatialReviewPreviewUnavailable": "Predogleda nismo mogli naložiti. Poskusi znova.",
   "spatialQualityMobile": "Optimizirano",
@@ -7208,7 +7214,7 @@
   "arErrorArcoreUnsupportedDevice": "Ta naprava ne podpira AR.",
   "arErrorArcoreInstallDeclined": "AR potrebuje Storitve Google Play za AR. Lahko jih namestiš in poskusiš znova.",
   "arErrorSessionUnavailable": "AR trenutno ni na voljo. Poskusi znova.",
-  "arErrorCameraPermissionRequired": "AR potrebuje dostop do kamere. Dovolite ga za nadaljevanje.",
+  "arErrorCameraPermissionRequired": "AR potrebuje dostop do kamere. Dovoli ga za nadaljevanje.",
   "arTrackingInitializing": "AR še določa svoj položaj. Telefon premikaj počasi.",
   "arTrackingInsufficientLight": "Več svetlobe bo AR pomagalo razumeti prostor.",
   "arTrackingExcessiveMotion": "Telefon premikaj počasneje.",
@@ -7219,7 +7225,7 @@
   "arPlacementTapToPlace": "Dotakni se površine, da postaviš umetnino.",
   "arPlacementAdjustOrConfirm": "Povleci za premik, zavrti za prilagoditev, nato potrdi.",
   "arPlacementRotate": "Zavrti",
-  "spatialCaptureGuideIdle": "Za začetek usmeri telefon v umetnino.",
+  "spatialCaptureGuideIdle": "Za začetek usmeri telefon v umetnino. Na posnetku je lahko viden obraz osebe ali njen dom.",
   "spatialCaptureGuidePaused": "Zajem je začasno ustavljen. Nadaljuj, ko ti ustreza.",
   "spatialCaptureFinishFailed": "Shranjevanje ni uspelo. Tvoj zajem je še tu. Preveri, ali je na telefonu dovolj prostora, in ga znova zaključi.",
   "spatialCaptureGuideTrackingLost": "AR je izgubil sled prostora. Za nadaljevanje počasi premikaj telefon.",
@@ -7320,14 +7326,19 @@
   "spatialLibraryProcessorUnavailable": "Nobena možnost obdelave ni na voljo. Tvoj zasebni zajem ostaja varno shranjen.",
   "spatialLibraryOperationFailed": "Dejanja nismo mogli dokončati. Tvoj zasebni izvorni zajem ostaja nedotaknjen.",
   "arStatusTracking": "Sledenje",
+  "arStatusScanning": "Iskanje kode",
   "arStatusFindingSurface": "Iskanje površine",
   "arStatusCapturing": "Zajemanje",
   "arStatusPaused": "Zaustavljeno",
   "arStatusError": "Napaka",
   "arStatusSwitching": "Preklapljanje",
+  "arBackToMap": "Nazaj na zemljevid",
+  "arCameraViewLabel": "Pogled kamere",
+  "arChooseWorkAction": "Izberi delo",
   "arMoreActions": "Več dejanj",
   "arToggleFlash": "Bliskavica",
   "arOpenArSettings": "Nastavitve AR",
+  "arCreateMarkerHint": "Uporablja kraj, kjer zdaj stojiš.",
   "spatialTargetPickerTitle": "Izberi umetniško delo",
   "spatialTargetPickerSubtitle": "Vsak prostorski zajem je shranjen pod eno umetniško delo.",
   "spatialTargetSearchHint": "Iskanje umetniških del",
@@ -8118,37 +8129,13 @@
       }
     }
   },
-  "artistPortfolioSectionAuthored": "Avtorska dela",
-  "artistPortfolioSectionPublicArt": "Dodana javna umetnost",
+  "artistPortfolioSectionPublicArt": "Tvoji vnosi javne umetnosti",
   "artistPortfolioSectionCollections": "Zbirke in razstave",
-  "artistPortfolioSectionLabelWithCount": "{label} ({count})",
-  "@artistPortfolioSectionLabelWithCount": {
-    "placeholders": {
-      "label": {
-        "type": "String"
-      },
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "artistPortfolioAuthoredUnsupported": "Avtorskih del na tem strežniku zaenkrat ni mogoče prikazati ločeno.",
   "artistPortfolioPublicArtUnsupported": "Na tem strežniku še ne moremo ločeno prikazati dodanih del javne umetnosti. Tvoji prispevki na zemljevidu so še vedno vidni.",
-  "artistPortfolioSectionLoadFailed": "Seznama ni bilo mogoče naložiti.",
   "artistPortfolioLoadMore": "Naloži več",
-  "artistPortfolioPublicArtEmptyTitle": "Še ni dodane javne umetnosti",
-  "artistPortfolioPublicArtEmptyDescription": "Javna umetnost, ki jo dokumentirate na zemljevidu, se prikaže tukaj. Ostane pripisana svojemu avtorju.",
-  "artistPortfolioCollectionsEmptyTitle": "Še ni zbirk ali razstav",
+  "artistPortfolioPublicArtEmptyDescription": "Zabeležena na zemljevidu. Avtorstvo ostane pri umetniku.",
   "artistPortfolioCollectionsEmptyDescription": "Zbirke in razstave, ki jih ustvariš, se prikažejo tukaj.",
-  "artistPortfolioArtistLine": "Avtor: {artist}",
-  "@artistPortfolioArtistLine": {
-    "placeholders": {
-      "artist": {
-        "type": "String"
-      }
-    }
-  },
-  "artistPortfolioAddedByYou": "Tvoj vnos",
   "artistPortfolioCardActionsLabel": "Dejanja za {title}",
   "@artistPortfolioCardActionsLabel": {
     "placeholders": {
@@ -8506,6 +8493,8 @@
   "publicLinksCityArtworks": "Umetnine",
   "publicLinksCityEmpty": "V tem mestu zaenkrat ni ničesar navedenega.",
   "spatialDraftUploadTitle": "Prostorski zapis",
+  "spatialUploadWord": "Model",
+  "spatialPhotosWord": "Fotografije",
   "spatialDraftUploadEditorSummary": "Naloži pripravljen 3D-model kot zasebni osnutek.",
   "spatialDraftUploadPrivateTitle": "Zasebni prostorski osnutek",
   "spatialDraftUploadIntro": "V napravi izberi pripravljen gaussovski model. Naložena datoteka ostane zasebna. Nalaganje lahko začasno ustaviš in nadaljuješ z izbiro iste datoteke.",
@@ -8514,6 +8503,13 @@
   "spatialDraftUploadChecking": "Preverjanje datoteke …",
   "spatialDraftUploadSending": "Nalaganje prostorskega modela …",
   "spatialDraftUploadReady": "Nalaganje je končano. Model je shranjen kot zasebni osnutek.",
+  "spatialReviewNeedMarker": "Izberi oznako.",
+  "spatialReviewNoMarker": "To delo še nima oznake. Najprej jo dodaj na zemljevidu.",
+  "spatialReviewNeedDate": "Nastavi datum zajema.",
+  "spatialReviewDateOutside": "Datum zajema je zunaj obdobja dovoljenja.",
+  "spatialReviewNeedConfirm": "Potrdi izjavo.",
+  "spatialReviewNeedPreview": "Najprej odpri predogled.",
+  "spatialReviewWithdrawn": "Umaknjeno",
   "spatialReviewNewCandidate": "Začni nov osnutek",
   "spatialReviewPlacement": "Matrika postavitve (neobvezno)",
   "spatialReviewPlacementHelp": "Prilepi 16 vrednosti iz zajema Node, po stolpcih.",
@@ -8525,8 +8521,18 @@
   "spatialSourceTooLarge": "Izberi največ 256 datotek v skupni velikosti do 2 GiB.",
   "spatialSourceChoose": "Izberi datoteke ali nadaljuj nalaganje",
   "spatialSourceVerified": "Preverjeno",
+  "spatialSourcePermission": "Strinjam se, da {operator} te fotografije in posnetke obdela na svojem računalniku.",
+  "@spatialSourcePermission": {
+    "placeholders": {
+      "operator": {
+        "type": "String"
+      }
+    }
+  },
+  "spatialSourcePermissionChanged": "Fotografije so se spremenile. Preberi posodobljene pogoje in pred začetkom znova označi polje.",
   "spatialSourceDelete": "Izbriši izvorne datoteke zdaj",
   "spatialSourceDeleteFile": "Izbriši to izvorno datoteko",
+  "spatialSourceDeleteFileQuestion": "Želiš izbrisati to datoteko?",
   "spatialSourceDeleteConfirmation": "Vse fotografije in posnetki iz tega zasebnega delovnega prostora bodo izbrisani.",
   "spatialReconstructionFree": "Med pilotnim preizkusom brezplačno",
   "spatialReconstructionFreeDetail": "Za obdelavo potrebuješ le račun kubus: brez denarnice in brez plačila.",
@@ -8556,6 +8562,8 @@
   "spatialMaskReviewTooLarge": "Fotografij z zakritimi območji je preveč, da bi jih bilo mogoče pregledati naenkrat. Uporabi manj fotografij in poskusi znova.",
   "spatialFaceMaskingFailed": "Zakrivanje obrazov na tem zajemu ni uspelo, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.",
   "spatialMaskReviewTitle": "Preveri zakrita območja",
+  "spatialMaskLeaveTitle": "Želiš zapustiti brez pošiljanja?",
+  "spatialMaskLeaveBody": "Tvoje odločitve se bodo izgubile.",
   "spatialMaskReviewIntro": "Odpri fotografije z zakritimi območji in jih obdrži ali izpusti.",
   "spatialMaskReviewNotice": "Zakrita območja med obdelavo ostanejo zakrita.",
   "spatialMaskReviewNoticeAccept": "Obvestilo razumem in ga pri svojih odločitvah upoštevam.",
@@ -8593,6 +8601,7 @@
   "spatialSourceFaceReviewSemantics": "{name}: morda prikazuje obraz osebe. Odstrani ali zamenjaj to datoteko.",
   "spatialSourceLocked": "Datoteke so med rekonstrukcijo zaklenjene.",
   "spatialSourceRetention": "Po neuspelem ali pretečenem poskusu lahko neprekrite izvorne fotografije ostanejo na vozlišču kubus Node, ki je poskus zahtevalo, do sedem dni. Ko vozlišče miruje, jih lahko izbrišeš prej.",
+  "spatialReviewOpen": "Odpri pregled",
   "spatialReviewTitle": "Predogled in oddaja",
   "spatialReviewPreview": "Odpri zasebni predogled",
   "spatialReviewClosePreview": "Zapri predogled",
@@ -8666,6 +8675,7 @@
   "spatialDraftUploadRemoveTitle": "Odstrani zasebni osnutek",
   "spatialDraftUploadRemoveBody": "Želiš iz zasebnega osnutka odstraniti model in vse že naložene dele?",
   "artistStudioNewWorkLabel": "Novo delo",
+  "artistStudioNewWorkTileDescription": "Dodaj slike, vpiši podatke, objavi",
   "islandGroupPlaces": "Mesta",
   "islandGroupYours": "Tvoje",
   "islandGroupLabs": "Labs, devnet",
@@ -9897,6 +9907,40 @@
   "@hubCubeEvents": {"description": "Institution Hub page."},
   "hubCubeReach": "Doseg",
   "@hubCubeReach": {"description": "Institution Hub page."},
+  "reachWhose": "Dogodki in razstave, ki jih gosti tvoj račun",
+  "reachInAll": "Skupaj",
+  "reachViewsProgramme": "ogledi dogodkov in razstav",
+  "reachViewsAll": "ogledi tvojih javnih vsebin",
+  "reachOverTime": "Skozi čas",
+  "reachThisPeriod": "To obdobje",
+  "reachBefore": "Prej",
+  "reachChange": "Sprememba",
+  "reachAverage": "Povprečje",
+  "reachBusiest": "Največ",
+  "reachActive": "Obdobja z ogledi",
+  "reachWhere": "Kje so ogledi",
+  "reachShareNumbers": "Deli številke",
+  "reachExportCsv": "Izvozi CSV",
+  "reachNothing": "Nič še ni prešteto.",
+  "reachNeedsAccount": "Številke za ta račun še niso na voljo.",
+  "reachNoSeries": "Časovni podatki še niso na voljo.",
+  "reachActiveCount": "{active} od {total}",
+  "@reachActiveCount": {"placeholders": {"active": {"type": "int"}, "total": {"type": "int"}}},
+  "reachExhibitionWorks": "dela na razstavah",
+  "reachNotAvailable": "Ni na voljo",
+  "reachDateRange": "Od {start} do {end}",
+  "@reachDateRange": {"placeholders": {"start": {}, "end": {}}},
+  "reachColumnSemantics": "{period}: {count}",
+  "@reachColumnSemantics": {"placeholders": {"period": {}, "count": {"type": "int"}}},
+  "reachPeriod24h": "24 ur",
+  "reachPeriod7d": "7 dni",
+  "reachPeriod30d": "30 dni",
+  "reachPeriod90d": "90 dni",
+  "reachPeriod1y": "1 leto",
+  "reachEventsLabel": "Dogodki",
+  "reachExhibitionsLabel": "Razstave",
+  "reachWorksLabel": "Dela",
+  "reachPostsLabel": "Objave",
   "hubCubeNew": "Novo",
   "@hubCubeNew": {"description": "Institution Hub page."},
   "hubNewEvent": "Nov dogodek",
@@ -9930,5 +9974,13 @@
   "hubWithdraw": "Umakni zahtevo",
   "@hubWithdraw": {"description": "Institution Hub page."},
   "hubRequestsWaiting": "Tvoje zahteve čakajo na pregled.",
-  "@hubRequestsWaiting": {"description": "Institution Hub page."}
+  "@hubRequestsWaiting": {"description": "Institution Hub page."},
+  "eventDetailEntryPrice": "Vstopnina {price}",
+  "@eventDetailEntryPrice": {"placeholders": {"price": {"type": "String"}}},
+  "eventDetailCapacity": "Največ {count, plural, one{# oseba} two{# osebi} few{# osebe} other{# oseb}}",
+  "@eventDetailCapacity": {"placeholders": {"count": {"type": "num"}}},
+  "eventDetailRegister": "Prijavi se",
+  "@eventDetailRegister": {"description": "Gumb za prijavo na dogodek."},
+  "eventDetailRegisterOpens": "Odpre {host}",
+  "@eventDetailRegisterOpens": {"placeholders": {"host": {"type": "String"}}}
 }

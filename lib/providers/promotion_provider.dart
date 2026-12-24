@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/config.dart';
 import '../models/promotion.dart';
+import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
 
 /// How a KUB8 promotion payment is progressing, for UI feedback.
@@ -62,12 +63,18 @@ class PromotionProvider extends ChangeNotifier {
   final BackendApiService _api;
 
   PromotionProvider({BackendApiService? api})
-      : _api = api ?? BackendApiService();
+      : _api = api ?? BackendApiService() {
+    AccountIdentity.addListener(_handleRequestAccountChanged);
+  }
 
   final Map<PromotionEntityType, List<PromotionRateCard>> _rateCardsByType =
       <PromotionEntityType, List<PromotionRateCard>>{};
 
   final List<PromotionRequest> _myRequests = <PromotionRequest>[];
+  String _requestsAccountKey = AccountIdentity.accountKey;
+  int _requestsGeneration = 0;
+  Future<void>? _requestsLoadFuture;
+  bool _requestsLoaded = false;
   List<HomeRail> _homeRails = <HomeRail>[];
 
   bool _rateCardsLoading = false;
@@ -83,10 +90,16 @@ class PromotionProvider extends ChangeNotifier {
   AlternativeDatesResponse? _currentAlternatives;
   PromotionPolicyConfig _config = PromotionPolicyConfig.defaults;
   bool _configLoaded = false;
+  int _configGeneration = 0;
+  Future<void>? _configLoad;
 
   Kub8PaymentStage _kub8Stage = Kub8PaymentStage.idle;
   String? _pendingKub8Signature;
   String? _pendingKub8RequestId;
+
+  /// The account that pays. Signing and finalising take time; whoever is
+  /// signed in when the answer comes may be someone else.
+  String? _pendingKub8AccountKey;
 
   /// Where an unverified transfer is recorded across a restart.
   static const String _pendingKub8Key = 'promotion_pending_kub8_payment_v1';
@@ -101,6 +114,7 @@ class PromotionProvider extends ChangeNotifier {
 
   bool get rateCardsLoading => _rateCardsLoading;
   bool get requestsLoading => _requestsLoading;
+  bool get requestsLoaded => _requestsLoaded;
   bool get featuredLoading => _featuredLoading;
   bool get submitting => _submitting;
   bool get cancelling => _cancelling;
@@ -116,6 +130,7 @@ class PromotionProvider extends ChangeNotifier {
   AlternativeDatesResponse? get currentAlternatives => _currentAlternatives;
   PromotionPolicyConfig get config => _config;
   bool get configLoaded => _configLoaded;
+  bool get isOpen => _configLoaded && _config.enabled;
 
   Kub8PaymentStage get kub8Stage => _kub8Stage;
 
@@ -162,6 +177,7 @@ class PromotionProvider extends ChangeNotifier {
       if (requestId.isEmpty || signature.isEmpty) return null;
       _pendingKub8RequestId = requestId;
       _pendingKub8Signature = signature;
+      _pendingKub8AccountKey = decoded['account'] as String?;
       _setKub8Stage(Kub8PaymentStage.submitted);
       return requestId;
     } catch (e) {
@@ -183,6 +199,7 @@ class PromotionProvider extends ChangeNotifier {
         jsonEncode(<String, String>{
           'requestId': requestId,
           'signature': signature,
+          if (_pendingKub8AccountKey case final account?) 'account': account,
         }),
       );
     } catch (e) {
@@ -204,18 +221,38 @@ class PromotionProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> loadConfig({bool force = false}) async {
-    if (_configLoaded && !force) return;
+  Future<void> loadConfig({bool force = false}) {
+    if (_configLoaded && !force) return Future<void>.value();
+    final inFlight = _configLoad;
+    if (inFlight != null) return inFlight;
+    final generation = ++_configGeneration;
+    final wasLoaded = _configLoaded;
+    if (wasLoaded) {
+      _configLoaded = false;
+    }
+    final future = _loadConfig(generation);
+    _configLoad = future;
+    if (wasLoaded) notifyListeners();
+    return future.whenComplete(() {
+      if (identical(_configLoad, future)) _configLoad = null;
+    });
+  }
+
+  Future<void> _loadConfig(int generation) async {
     // A transfer left unverified by a previous run is resumed before anything
     // reads the promotion state, so the UI never offers to pay a second time.
     await restorePendingKub8Payment();
     try {
-      _config = await _api.getPromotionConfig();
+      final config = await _api.getPromotionConfig();
+      if (generation != _configGeneration) return;
+      _config = config;
       _configLoaded = true;
       notifyListeners();
     } catch (e) {
       // Config is advisory; the backend still enforces every rule. Keep the defaults.
+      if (generation != _configGeneration) return;
       _configLoaded = false;
+      notifyListeners();
       AppConfig.debugPrint('PromotionProvider.loadConfig failed: $e');
     }
   }
@@ -392,25 +429,86 @@ class PromotionProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> loadMyRequests({bool force = false}) async {
-    if (_requestsLoading) return;
-    if (!force && _myRequests.isNotEmpty) return;
+  Future<void> loadMyRequests({bool force = false}) {
+    final accountKey = AccountIdentity.accountKey;
+    if (_requestsAccountKey != accountKey) {
+      _handleRequestAccountChanged();
+    }
+    if (accountKey.isEmpty) return Future<void>.value();
+    if (_requestsLoading) {
+      return _requestsLoadFuture ?? Future<void>.value();
+    }
+    if (!force && _requestsLoaded) return Future<void>.value();
 
+    final generation = ++_requestsGeneration;
+    _requestsAccountKey = accountKey;
     _requestsLoading = true;
+    _requestsLoaded = false;
+    _myRequests.clear();
     _error = null;
     notifyListeners();
+
+    final future = _readMyRequests(
+      generation: generation,
+      accountKey: accountKey,
+    );
+    _requestsLoadFuture = future;
+    return future;
+  }
+
+  Future<void> _readMyRequests({
+    required int generation,
+    required String accountKey,
+  }) async {
     try {
       final requests = await _api.getMyPromotionRequests();
+      if (!_isCurrentRequestsRead(generation, accountKey)) return;
       _myRequests
         ..clear()
         ..addAll(requests);
+      _requestsLoaded = true;
     } catch (e) {
+      if (!_isCurrentRequestsRead(generation, accountKey)) return;
+      _myRequests.clear();
+      _requestsLoaded = false;
       _error = e.toString();
       rethrow;
     } finally {
-      _requestsLoading = false;
-      notifyListeners();
+      if (_isCurrentRequestsRead(generation, accountKey)) {
+        _requestsLoading = false;
+        _requestsLoadFuture = null;
+        notifyListeners();
+      }
     }
+  }
+
+  bool _isCurrentRequestsRead(
+    int generation,
+    String accountKey,
+  ) =>
+      generation == _requestsGeneration &&
+      accountKey == _requestsAccountKey &&
+      accountKey == AccountIdentity.accountKey;
+
+  void _handleRequestAccountChanged() {
+    final nextAccountKey = AccountIdentity.accountKey;
+    if (nextAccountKey == _requestsAccountKey) return;
+    _requestsAccountKey = nextAccountKey;
+    _requestsGeneration++;
+    _requestsLoadFuture = null;
+    _requestsLoading = false;
+    _requestsLoaded = false;
+    _myRequests.clear();
+    notifyListeners();
+  }
+
+  /// Puts an answered request first, unless another account has signed in since
+  /// it was sent.
+  void _keepRequest(PromotionRequest request, String accountKey) {
+    if (accountKey != AccountIdentity.accountKey) return;
+    _myRequests
+      ..removeWhere((r) => r.id == request.id)
+      ..insert(0, request);
   }
 
   /// Submit the accepted quote.
@@ -424,6 +522,7 @@ class PromotionProvider extends ChangeNotifier {
     String? walletAddress,
   }) async {
     if (_submitting) return null;
+    final accountKey = AccountIdentity.accountKey;
     _submitting = true;
     _error = null;
     notifyListeners();
@@ -434,8 +533,7 @@ class PromotionProvider extends ChangeNotifier {
         idempotencyKey: idempotencyKey,
         walletAddress: walletAddress,
       );
-      _myRequests.removeWhere((r) => r.id == submission.request.id);
-      _myRequests.insert(0, submission.request);
+      _keepRequest(submission.request, accountKey);
       return submission;
     } catch (e) {
       _error = e.toString();
@@ -466,6 +564,7 @@ class PromotionProvider extends ChangeNotifier {
 
     final requestId = submission.request.id;
     _pendingKub8RequestId = requestId;
+    _pendingKub8AccountKey = AccountIdentity.accountKey;
     _setKub8Stage(Kub8PaymentStage.awaitingWalletApproval);
 
     String signature;
@@ -509,8 +608,12 @@ class PromotionProvider extends ChangeNotifier {
     required String signature,
     String? walletAddress,
   }) async {
+    final accountKey = requestId == _pendingKub8RequestId
+        ? _pendingKub8AccountKey ?? AccountIdentity.accountKey
+        : AccountIdentity.accountKey;
     _pendingKub8RequestId = requestId;
     _pendingKub8Signature = signature;
+    _pendingKub8AccountKey = accountKey;
     _setKub8Stage(Kub8PaymentStage.verifying);
     try {
       final request = await _api.attachPromotionKub8Payment(
@@ -518,10 +621,10 @@ class PromotionProvider extends ChangeNotifier {
         signature: signature,
         walletAddress: walletAddress,
       );
-      _myRequests.removeWhere((r) => r.id == request.id);
-      _myRequests.insert(0, request);
+      _keepRequest(request, accountKey);
       _pendingKub8Signature = null;
       _pendingKub8RequestId = null;
+      _pendingKub8AccountKey = null;
       // Confirmed by the backend, so the record has done its job. Anything
       // short of confirmed keeps it, including the pending path below.
       unawaited(_forgetPendingKub8Payment());
@@ -557,6 +660,13 @@ class PromotionProvider extends ChangeNotifier {
   void _setKub8Stage(Kub8PaymentStage stage) {
     _kub8Stage = stage;
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    AccountIdentity.removeListener(_handleRequestAccountChanged);
+    _requestsGeneration++;
+    super.dispose();
   }
 
   Future<void> loadHomeRails({

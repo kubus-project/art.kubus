@@ -45,7 +45,7 @@ void main() {
     // one has to be read before the count moves.
     const stated = <String, (int, String)>{
       'lib/screens/art/ar_screen.dart': (
-        9,
+        7,
         'toast tone: the notice maps this background to its error square; a file error; accent of a pressed like, not a destructive act'
       ),
       'lib/screens/auth/session_reauth_prompt.dart': (
@@ -137,22 +137,6 @@ void main() {
       'lib/screens/spatial/artwork_spatial_mask_review_screen.dart': (
         4,
         'text or mark of a failed or invalid state and of a mask not yet decided'
-      ),
-      'lib/screens/spatial/artwork_spatial_review_screen.dart': (
-        2,
-        'text or mark of a failed or invalid state'
-      ),
-      'lib/screens/spatial/artwork_spatial_upload_screen.dart': (
-        1,
-        'text or mark of a failed or invalid state'
-      ),
-      'lib/screens/web3/artist/artist_portfolio_screen.dart': (
-        1,
-        'text or mark of a failed or invalid state'
-      ),
-      'lib/screens/web3/artist/artist_studio.dart': (
-        1,
-        'badge of waiting invites'
       ),
       'lib/screens/web3/artist/artwork_ar_manager_screen.dart': (
         1,

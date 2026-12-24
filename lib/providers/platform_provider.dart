@@ -57,13 +57,20 @@ class PlatformProvider with ChangeNotifier {
   }
 
   // Platform categories
-  bool get isMobile => currentPlatform == PlatformType.android || currentPlatform == PlatformType.ios;
-  bool get isDesktop => currentPlatform == PlatformType.windows || 
-                       currentPlatform == PlatformType.macos || 
-                       currentPlatform == PlatformType.linux;
+  bool get isMobile =>
+      currentPlatform == PlatformType.android ||
+      currentPlatform == PlatformType.ios;
+  bool get isDesktop =>
+      currentPlatform == PlatformType.windows ||
+      currentPlatform == PlatformType.macos ||
+      currentPlatform == PlatformType.linux;
   bool get isWeb => currentPlatform == PlatformType.web;
-  bool get isApple => currentPlatform == PlatformType.ios || currentPlatform == PlatformType.macos;
-  bool get isGoogle => currentPlatform == PlatformType.android || currentPlatform == PlatformType.fuchsia;
+  bool get isApple =>
+      currentPlatform == PlatformType.ios ||
+      currentPlatform == PlatformType.macos;
+  bool get isGoogle =>
+      currentPlatform == PlatformType.android ||
+      currentPlatform == PlatformType.fuchsia;
 
   // Capability checks
   Map<PlatformCapability, bool> get capabilities {
@@ -140,7 +147,8 @@ class PlatformProvider with ChangeNotifier {
         };
       case PlatformType.web:
         return {
-          PlatformCapability.camera: false, // Could be true with WebRTC but QR scanner package doesn't support it
+          PlatformCapability.camera:
+              false, // Could be true with WebRTC but QR scanner package doesn't support it
           PlatformCapability.nfc: false,
           PlatformCapability.ar: false,
           PlatformCapability.gps: true, // Web geolocation API
@@ -174,20 +182,27 @@ class PlatformProvider with ChangeNotifier {
   bool get hasAR => capabilities[PlatformCapability.ar] ?? false;
   bool get hasNFC => capabilities[PlatformCapability.nfc] ?? false;
   bool get hasGPS => capabilities[PlatformCapability.gps] ?? false;
-  bool get hasBiometrics => capabilities[PlatformCapability.biometrics] ?? false;
-  bool get hasNotifications => capabilities[PlatformCapability.notifications] ?? false;
-  bool get hasFileSystem => capabilities[PlatformCapability.fileSystem] ?? false;
+  bool get hasBiometrics =>
+      capabilities[PlatformCapability.biometrics] ?? false;
+  bool get hasNotifications =>
+      capabilities[PlatformCapability.notifications] ?? false;
+  bool get hasFileSystem =>
+      capabilities[PlatformCapability.fileSystem] ?? false;
   bool get hasBluetooth => capabilities[PlatformCapability.bluetooth] ?? false;
   bool get hasVibration => capabilities[PlatformCapability.vibration] ?? false;
-  bool get hasOrientation => capabilities[PlatformCapability.orientation] ?? false;
-  bool get hasBackground => capabilities[PlatformCapability.background] ?? false;
+  bool get hasOrientation =>
+      capabilities[PlatformCapability.orientation] ?? false;
+  bool get hasBackground =>
+      capabilities[PlatformCapability.background] ?? false;
 
   // Feature-specific helpers
   bool get supportsQRScanning => hasCamera && !isWeb;
   bool get supportsARFeatures => hasAR && isMobile;
-  bool get supportsWalletConnect => !isWeb; // WalletConnect works better on mobile/desktop
+  bool get supportsWalletConnect =>
+      !isWeb; // WalletConnect works better on mobile/desktop
   bool get supportsClipboard => true; // All platforms support clipboard
-  bool get supportsPushNotifications => hasNotifications && (isMobile || isDesktop);
+  bool get supportsPushNotifications =>
+      hasNotifications && (isMobile || isDesktop);
   bool get supportsBackgroundSync => hasBackground && !isWeb;
 
   // Platform-specific UI helpers
@@ -250,12 +265,13 @@ class PlatformProvider with ChangeNotifier {
 
   // Debug info
   Map<String, dynamic> get debugInfo => {
-    'platform': currentPlatform.toString(),
-    'isMobile': isMobile,
-    'isDesktop': isDesktop,
-    'isWeb': isWeb,
-    'capabilities': capabilities.map((key, value) => MapEntry(key.toString(), value)),
-  };
+        'platform': currentPlatform.toString(),
+        'isMobile': isMobile,
+        'isDesktop': isDesktop,
+        'isWeb': isWeb,
+        'capabilities':
+            capabilities.map((key, value) => MapEntry(key.toString(), value)),
+      };
 
   @override
   String toString() => 'PlatformProvider(${currentPlatform.toString()})';

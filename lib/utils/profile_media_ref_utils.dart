@@ -37,7 +37,9 @@ class ProfileMediaRefUtils {
       }
     } catch (_) {}
 
-    return raw.startsWith('/') ? raw : '/uploads/${raw.replaceFirst(RegExp(r'^/+'), '')}';
+    return raw.startsWith('/')
+        ? raw
+        : '/uploads/${raw.replaceFirst(RegExp(r'^/+'), '')}';
   }
 
   static bool isPersistableAvatarRef(String? value) {

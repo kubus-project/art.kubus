@@ -1,9 +1,11 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:intl/intl.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import '../l10n/app_localizations.dart';
 import '../models/event.dart';
 import '../models/exhibition.dart';
+import '../models/programme_flags.dart';
 import 'kubus_date_format.dart';
 
 typedef ProgrammeTimeFormatter = String Function(DateTime value,
@@ -64,6 +66,10 @@ class ProgrammeScheduleEndpoint {
 /// renderers. It keeps endpoint values separate so callers can place time next
 /// to or below a date without parsing formatted text.
 class ProgrammeScheduleProjection {
+  @visibleForTesting
+  static Duration Function(int millisecondsSinceEpoch)?
+      deviceOffsetAtForTesting;
+
   const ProgrammeScheduleProjection._({
     required this.start,
     required this.end,
@@ -88,6 +94,7 @@ class ProgrammeScheduleProjection {
     required ProgrammeTimeFormatter formatTime,
     required ProgrammeRangeWords words,
     ProgrammeZoneFormatter? formatZone,
+    Duration Function(int millisecondsSinceEpoch)? deviceOffsetAt,
   }) =>
       ProgrammeScheduleProjection._create(
         start: event.startSchedule,
@@ -104,6 +111,7 @@ class ProgrammeScheduleProjection {
         formatTime: formatTime,
         words: words,
         formatZone: formatZone ?? (zoneName) => zoneName,
+        deviceOffsetAt: deviceOffsetAt,
       );
 
   factory ProgrammeScheduleProjection.forExhibition(
@@ -114,6 +122,7 @@ class ProgrammeScheduleProjection {
     required ProgrammeTimeFormatter formatTime,
     required ProgrammeRangeWords words,
     ProgrammeZoneFormatter? formatZone,
+    Duration Function(int millisecondsSinceEpoch)? deviceOffsetAt,
   }) =>
       ProgrammeScheduleProjection._create(
         start: exhibition.startSchedule,
@@ -130,6 +139,7 @@ class ProgrammeScheduleProjection {
         formatTime: formatTime,
         words: words,
         formatZone: formatZone ?? (zoneName) => zoneName,
+        deviceOffsetAt: deviceOffsetAt,
       );
 
   final ProgrammeScheduleEndpoint? start;
@@ -153,27 +163,47 @@ class ProgrammeScheduleProjection {
 
   /// The one rule for "ended", shared by the head and everything that offers
   /// something only while the event is still ahead.
-  static bool eventHasEnded(KubusEvent event, {DateTime? now}) =>
-      ProgrammeScheduleProjection._create(
-        start: event.startSchedule,
-        end: event.endSchedule,
-        startWall: event.startWall,
-        endWall: event.endWall,
-        startZone: event.scheduleLocation,
-        endZone: event.scheduleLocation,
-        isExhibition: false,
-        isCancelled: false,
-        locale: 'en',
-        now: now ?? DateTime.now(),
-        use24HourFormat: true,
-        formatTime: (value, {required use24HourFormat}) => '',
-        words: const ProgrammeRangeWords(
-          fromDay: _same,
-          untilDay: _same,
-          untilTime: _same,
-        ),
-        formatZone: _same,
-      ).isEnded;
+  ///
+  /// An event that states no end is over [kProgrammeEventAssumedDuration] after
+  /// its start, or with its day when it states no time.
+  static bool eventHasEnded(KubusEvent event, {DateTime? now}) {
+    final at = now ?? DateTime.now();
+    final start = event.startSchedule;
+    final startWall = event.startWall;
+    final noEnd = event.endSchedule == null;
+    if (noEnd && start != null && start.hasTime && startWall != null) {
+      final instant = event.startInstant;
+      if (instant != null) {
+        return !at
+            .toUtc()
+            .isBefore(instant.toUtc().add(kProgrammeEventAssumedDuration));
+      }
+      // A clock time in no known zone is held against the reader's own clock.
+      final clock = DateTime(startWall.year, startWall.month, startWall.day,
+          startWall.hour, startWall.minute, startWall.second);
+      return !at.toLocal().isBefore(clock.add(kProgrammeEventAssumedDuration));
+    }
+    return ProgrammeScheduleProjection._create(
+      start: start,
+      end: noEnd ? start : event.endSchedule,
+      startWall: startWall,
+      endWall: noEnd ? startWall : event.endWall,
+      startZone: event.scheduleLocation,
+      endZone: event.scheduleLocation,
+      isExhibition: false,
+      isCancelled: false,
+      locale: 'en',
+      now: at,
+      use24HourFormat: true,
+      formatTime: (value, {required use24HourFormat}) => '',
+      words: const ProgrammeRangeWords(
+        fromDay: _same,
+        untilDay: _same,
+        untilTime: _same,
+      ),
+      formatZone: _same,
+    ).isEnded;
+  }
 
   static String _same(String value) => value;
 
@@ -192,6 +222,7 @@ class ProgrammeScheduleProjection {
     required ProgrammeTimeFormatter formatTime,
     required ProgrammeRangeWords words,
     required ProgrammeZoneFormatter formatZone,
+    Duration Function(int millisecondsSinceEpoch)? deviceOffsetAt,
   }) {
     final startValue = startWall ?? start?.forDisplay(startZone);
     final endValue = endWall ?? end?.forDisplay(endZone);
@@ -226,6 +257,7 @@ class ProgrammeScheduleProjection {
             now,
             use24HourFormat,
             formatTime,
+            deviceOffsetAt,
           );
     final endPoint = end == null
         ? null
@@ -238,6 +270,7 @@ class ProgrammeScheduleProjection {
             now,
             use24HourFormat,
             formatTime,
+            deviceOffsetAt,
           );
 
     final ProgrammeScheduleShape shape;
@@ -313,6 +346,7 @@ class ProgrammeScheduleProjection {
     DateTime now,
     bool use24HourFormat,
     ProgrammeTimeFormatter formatTime,
+    Duration Function(int millisecondsSinceEpoch)? deviceOffsetAt,
   ) {
     final yearInZone =
         zone == null ? now.toLocal().year : tz.TZDateTime.from(now, zone).year;
@@ -326,12 +360,27 @@ class ProgrammeScheduleProjection {
     final numericDayLabel = locale.toLowerCase().startsWith('sl')
         ? (numericDay.endsWith('.') ? numericDay : '$numericDay.')
         : numericDay;
+    var zoneName = zone?.name;
+    if (zone != null && schedule.hasTime) {
+      final instant = schedule.resolve(zone);
+      if (instant != null) {
+        final eventOffset = tz.TZDateTime.from(instant, zone).timeZoneOffset;
+        final deviceOffset = deviceOffsetAt?.call(
+              instant.millisecondsSinceEpoch,
+            ) ??
+            deviceOffsetAtForTesting?.call(instant.millisecondsSinceEpoch) ??
+            DateTime.fromMillisecondsSinceEpoch(
+              instant.millisecondsSinceEpoch,
+            ).timeZoneOffset;
+        if (eventOffset == deviceOffset) zoneName = null;
+      }
+    }
 
     return ProgrammeScheduleEndpoint(
       displayValue: displayValue,
       hasTime: schedule.hasTime,
       isInstant: schedule.isInstant,
-      zoneName: zone?.name,
+      zoneName: zoneName,
       weekdayLabel: DateFormat.E(locale).format(displayValue),
       numericDayLabel: numericDayLabel,
       monthLabel: DateFormat.MMMM(locale).format(displayValue),
@@ -384,7 +433,7 @@ class ProgrammeScheduleProjection {
       } else {
         value = date;
       }
-      final zone = start.zoneName;
+      final zone = start.zoneName ?? end.zoneName;
       if ((start.hasTime || end.hasTime) && zone != null) {
         value = '$value ${formatZone(zone)}';
       }

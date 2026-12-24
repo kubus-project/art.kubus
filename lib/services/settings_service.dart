@@ -19,6 +19,8 @@ import 'telemetry/telemetry_service.dart';
 /// Centralized storage and side-effect helpers for settings.
 class SettingsService {
   static const int defaultAutoLockSeconds = 300;
+  static const String showAnimalsPreferenceKey = 'showAnimals';
+  static final ValueNotifier<bool> showAnimals = ValueNotifier<bool>(true);
 
   /// Stored labels and durations shared by Settings UI and legacy migration.
   static const Map<String, int> autoLockSecondsByLabel = <String, int>{
@@ -64,12 +66,42 @@ class SettingsService {
   /// Load settings from SharedPreferences with safe defaults.
   static Future<SettingsState> loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
+    showAnimals.value = prefs.getBool(showAnimalsPreferenceKey) ?? true;
     for (final key in _retiredPreferenceKeys) {
       await prefs.remove(key);
     }
     await prefs.remove(ApiKeys.retiredSolanaNetworkPreferenceKey);
     await prefs.setString('networkSelection', ApiKeys.defaultSolanaNetwork);
     return SettingsState.fromPrefs(prefs);
+  }
+
+  /// Loads the device-wide gang preference without refreshing account settings.
+  static Future<bool> loadShowAnimals() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final value = prefs.getBool(showAnimalsPreferenceKey) ?? true;
+      showAnimals.value = value;
+      return value;
+    } catch (_) {
+      return showAnimals.value;
+    }
+  }
+
+  /// Stores the device-wide gang preference and notifies its current readers.
+  static Future<bool> setShowAnimals(bool enabled) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final stored = await _storeOrTakeBack(
+        prefs,
+        () => prefs.setBool(showAnimalsPreferenceKey, enabled),
+      );
+      if (stored) {
+        showAnimals.value = prefs.getBool(showAnimalsPreferenceKey) ?? enabled;
+      }
+      return stored;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Persist the provided settings snapshot.

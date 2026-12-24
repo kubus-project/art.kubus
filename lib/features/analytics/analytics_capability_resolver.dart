@@ -8,6 +8,7 @@ import 'analytics_presets.dart';
 class AnalyticsViewerContext {
   const AnalyticsViewerContext({
     required this.viewerWallet,
+    this.viewerAccountId = '',
     required this.subjectId,
     required this.persona,
     required this.artistStatus,
@@ -20,6 +21,7 @@ class AnalyticsViewerContext {
   });
 
   final String viewerWallet;
+  final String viewerAccountId;
   final String subjectId;
   final UserPersona? persona;
 
@@ -36,8 +38,15 @@ class AnalyticsViewerContext {
   bool get isOwner {
     final viewer = viewerWallet.trim();
     final subject = subjectId.trim();
-    if (viewer.isEmpty || subject.isEmpty) return false;
-    return WalletUtils.equals(viewer, subject);
+    if (viewer.isNotEmpty &&
+        subject.isNotEmpty &&
+        WalletUtils.equals(viewer, subject)) {
+      return true;
+    }
+    final account = viewerAccountId.trim();
+    return account.isNotEmpty &&
+        subject.isNotEmpty &&
+        account.toLowerCase() == subject.toLowerCase();
   }
 }
 

@@ -14,6 +14,7 @@ import '../../models/exhibition.dart';
 import '../../models/saved_item.dart';
 import '../../services/account_identity.dart';
 import '../../services/public_entity_load_outcome.dart';
+import '../../services/settings_service.dart';
 import '../../providers/artwork_provider.dart';
 import '../../providers/collections_provider.dart';
 import '../../providers/events_provider.dart';
@@ -79,14 +80,33 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
   bool _starting = false;
   bool _startFailed = false;
   int _accountGeneration = 0;
+  bool _showAnimalsReady = false;
+  bool _kiwiBlinked = false;
 
   @override
   void initState() {
     super.initState();
+    SettingsService.showAnimals.addListener(_onShowAnimalsChanged);
+    unawaited(_loadShowAnimals());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       unawaited(_prefetchMissingEntities());
     });
+  }
+
+  Future<void> _loadShowAnimals() async {
+    await SettingsService.loadShowAnimals();
+    if (mounted) setState(() => _showAnimalsReady = true);
+  }
+
+  void _onShowAnimalsChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    SettingsService.showAnimals.removeListener(_onShowAnimalsChanged);
+    super.dispose();
   }
 
   /// A change of account leaves the list unread; nothing else reads it again.
@@ -380,10 +400,24 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
         if (reading)
           const KubusSearchLoading()
         else if (totalCount == 0 && !failed)
-          HomeMessage(l10n.savedItemsSummarySubtitleEmpty,
-              action: HomeLink(l10n.homeIntroExploreMapAction,
-                  () => openMapDiscovery(context),
-                  ink: true))
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_showAnimalsReady && SettingsService.showAnimals.value) ...[
+                _SavedKiwi(
+                  line: l10n.savedKiwiLine,
+                  reducedMotion: MediaQuery.of(context).disableAnimations,
+                  blinks: !_kiwiBlinked,
+                  onBlinked: () => _kiwiBlinked = true,
+                ),
+                const SizedBox(height: KubusSpace.s34),
+              ],
+              HomeMessage(l10n.savedItemsSummarySubtitleEmpty,
+                  action: HomeLink(l10n.homeIntroExploreMapAction,
+                      () => openMapDiscovery(context),
+                      ink: true)),
+            ],
+          )
         else if (totalCount > 0)
           _SavedLibraryHeader(
             count: totalCount,
@@ -1739,4 +1773,90 @@ class _MediaThumbnail extends StatelessWidget {
       ),
     );
   }
+}
+
+class _SavedKiwi extends StatefulWidget {
+  const _SavedKiwi({
+    required this.line,
+    required this.reducedMotion,
+    required this.blinks,
+    required this.onBlinked,
+  });
+
+  final String line;
+  final bool reducedMotion;
+  final bool blinks;
+  final VoidCallback onBlinked;
+
+  @override
+  State<_SavedKiwi> createState() => _SavedKiwiState();
+}
+
+class _SavedKiwiState extends State<_SavedKiwi> {
+  Timer? _timer;
+  bool _eyesClosed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.blinks && !widget.reducedMotion) {
+      widget.onBlinked();
+      _timer = Timer(const Duration(milliseconds: 1100), _blink);
+    }
+  }
+
+  void _blink() {
+    if (!mounted || widget.reducedMotion) return;
+    setState(() => _eyesClosed = true);
+    _timer = Timer(const Duration(milliseconds: 240), () {
+      if (mounted) setState(() => _eyesClosed = false);
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant _SavedKiwi oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.reducedMotion && !oldWidget.reducedMotion) {
+      _timer?.cancel();
+      _timer = null;
+      _eyesClosed = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: AlignmentDirectional.centerEnd,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ExcludeSemantics(
+              child: Image.asset(
+                _eyesClosed
+                    ? 'assets/gang/kiwi-blink.png'
+                    : 'assets/gang/kiwi-sit.png',
+                // 28 x 36 drawn squares, each exactly 5 px.
+                width: 140,
+                height: 180,
+                filterQuality: FilterQuality.none,
+                gaplessPlayback: true,
+              ),
+            ),
+            if (widget.line.isNotEmpty) ...[
+              const SizedBox(height: KubusSpace.s8),
+              Text(
+                widget.line,
+                textAlign: TextAlign.end,
+                style: KubusFamilyType.of(context).small,
+              ),
+            ],
+          ],
+        ),
+      );
 }

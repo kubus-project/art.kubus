@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   AnalyticsViewerContext viewer({
     String viewerWallet = 'wallet_owner',
+    String viewerAccountId = '',
     String subjectId = 'wallet_owner',
     UserPersona? persona,
     ArtistVerificationStatus artistStatus = ArtistVerificationStatus.notApplied,
@@ -20,6 +21,7 @@ void main() {
   }) {
     return AnalyticsViewerContext(
       viewerWallet: viewerWallet,
+      viewerAccountId: viewerAccountId,
       subjectId: subjectId,
       persona: persona,
       artistStatus: artistStatus,
@@ -103,6 +105,23 @@ void main() {
     expect(capabilities.scope, AnalyticsScope.private);
     expect(capabilities.allowedMetrics.map((metric) => metric.id),
         contains('engagement'));
+  });
+
+  test('institution account id owns private analytics without a wallet', () {
+    final capabilities = AnalyticsCapabilityResolver.resolve(
+      preset: AnalyticsPresets.institution,
+      viewer: viewer(
+        viewerWallet: '',
+        viewerAccountId: 'account-7',
+        subjectId: 'ACCOUNT-7',
+        institutionAccess: InstitutionAccessStatus.member,
+      ),
+    );
+
+    expect(capabilities.canView, isTrue);
+    expect(capabilities.canViewPrivate, isTrue);
+    expect(capabilities.canExport, isTrue);
+    expect(capabilities.scope, AnalyticsScope.private);
   });
 
   test('artist analytics require an approved artist role', () {

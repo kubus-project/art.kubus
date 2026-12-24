@@ -8,9 +8,10 @@ import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/models/user_persona.dart';
 import 'package:art_kubus/screens/home_screen.dart';
 import 'package:art_kubus/screens/art/ar_screen.dart';
-import 'package:art_kubus/screens/web3/artist/artist_studio_create_screen.dart';
+import 'package:art_kubus/screens/web3/artist/artist_studio.dart';
 import 'package:art_kubus/widgets/community/contextual_contribution_card.dart';
 import 'package:art_kubus/widgets/support/support_section.dart';
+import 'package:art_kubus/providers/account_verification_provider.dart';
 import 'package:art_kubus/providers/map_deep_link_provider.dart';
 import 'package:art_kubus/providers/marker_management_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
@@ -28,6 +29,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/product_surface_harness.dart';
 import '../support/product_v5_qa_fixtures.dart';
+import '../support/verification_fixtures.dart';
 
 /// Controls a store build (`KUBUS_WEB3_ENABLED=false`) does not offer, and the
 /// web build keeps. Every expectation runs under both defines.
@@ -86,15 +88,23 @@ void main() {
         AppConfig.web3Enabled);
   });
 
-  testWidgets('the studio offers marker management on the web only',
+  testWidgets('the studio offers marker management in store builds',
       (tester) async {
+    final verification =
+        await readyVerificationProvider(verificationState(artist: true));
+    final reporter = FlutterError.onError;
     final errors = await pumpProductSurface(tester,
-        child: Scaffold(body: ArtistStudioCreateScreen()),
+        child: const ArtistStudio(),
         size: const Size(390, 2000),
-        signedInProfile: qaOwner());
+        signedInProfile: qaOwner(),
+        extraProviders: [
+          ChangeNotifierProvider<AccountVerificationProvider>.value(
+              value: verification),
+        ]);
+    // A failing expect must reach the test, not the surface's error list.
+    FlutterError.onError = reporter;
     final title = lookupAppLocalizations(const Locale('en')).manageMarkersTitle;
-    expect(find.text(title, skipOffstage: false),
-        AppConfig.web3Enabled ? findsOneWidget : findsNothing);
+    expect(find.text(title, skipOffstage: false), findsOneWidget);
     expect(errors, isEmpty);
   });
 

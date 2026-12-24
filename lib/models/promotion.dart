@@ -957,6 +957,7 @@ class PromotionQuoteKub8 {
 
 /// Scheduling and payment policy the backend serves, so the app never hardcodes it.
 class PromotionPolicyConfig {
+  final bool enabled;
   final int maxBookingDaysAhead;
   final int cancellationWindowHours;
   final int quoteTtlSeconds;
@@ -968,6 +969,7 @@ class PromotionPolicyConfig {
   final bool fiatEnabled;
 
   const PromotionPolicyConfig({
+    this.enabled = false,
     this.maxBookingDaysAhead = 90,
     this.cancellationWindowHours = 24,
     this.quoteTtlSeconds = 900,
@@ -986,6 +988,7 @@ class PromotionPolicyConfig {
     final fiat = methods is Map ? methods['fiat'] : null;
     final kub8 = methods is Map ? methods['kub8'] : null;
     return PromotionPolicyConfig(
+      enabled: json['enabled'] == true,
       maxBookingDaysAhead: (json['maxBookingDaysAhead'] as num?)?.toInt() ?? 90,
       cancellationWindowHours:
           (json['cancellationWindowHours'] as num?)?.toInt() ?? 24,

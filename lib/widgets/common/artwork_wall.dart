@@ -26,6 +26,7 @@ class ArtworkWallItem {
     this.onOpen,
     this.onRetry,
     this.below,
+    this.contentBuilder,
   });
 
   final String id;
@@ -49,6 +50,39 @@ class ArtworkWallItem {
 
   /// Extra controls or facts under the caption (a menu, likes).
   final Widget? below;
+
+  /// Optional complete tile for callers that need private media or a
+  /// purpose-built action tile. The wall still owns its columns and order.
+  final Widget Function(BuildContext context, double width)? contentBuilder;
+}
+
+/// The wall's record-specific default picture, shared by other Studio rows.
+/// The record id and the active theme choose the same family drawing wherever
+/// that work appears.
+class ArtworkWallDrawing extends StatelessWidget {
+  const ArtworkWallDrawing({
+    super.key,
+    required this.recordId,
+    this.width,
+    this.height,
+  });
+
+  final String recordId;
+  final double? width;
+  final double? height;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).brightness.name;
+    return SvgPicture.asset(
+      'assets/programme_covers/artwork-${familyPictureVariant(recordId)}'
+      '-gallery-$theme.svg',
+      key: ValueKey<String>('artwork-wall-drawing:$recordId:$theme'),
+      width: width,
+      height: height,
+      excludeFromSemantics: true,
+    );
+  }
 }
 
 /// The one staggered gallery of the family (R42): columns of works that step
@@ -68,6 +102,7 @@ class ArtworkWall extends StatefulWidget {
     this.selected,
     this.pageSize = 12,
     this.onShowMore,
+    this.riseToRight = false,
   }) : assert(pageSize > 0);
 
   final List<ArtworkWallItem> items;
@@ -75,6 +110,10 @@ class ArtworkWall extends StatefulWidget {
   /// Non-null turns the wall into a selection control.
   final Set<String>? selected;
   final int pageSize;
+
+  /// Starts the left column lowest and raises each next column by 34 px.
+  /// Other walls keep the shared R42 falling-word geometry by default.
+  final bool riseToRight;
 
   /// Told how many works are shown after "Show more", so a caller that resolves
   /// works one by one can ask for only those.
@@ -127,16 +166,22 @@ class _ArtworkWallState extends State<ArtworkWall>
       final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
       // A single work stands at the top, with no step for a missing neighbour.
       final stepped = shown > 1 ? columns : 1;
+      final risingColumns = math.min(shown, columns).toInt();
       final wall = Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           for (var column = 0; column < columns; column++) ...[
             if (column > 0) SizedBox(width: gap),
             SizedBox(
+              key: ValueKey<String>('artwork-wall-column-$column'),
               width: width,
               child: Padding(
                 padding: EdgeInsets.only(
-                    top: ArtworkWall.offsetFor(column, columns: stepped)),
+                  top: widget.riseToRight
+                      ? math.max(0, risingColumns - column - 1).toDouble() *
+                          KubusSpace.s34
+                      : ArtworkWall.offsetFor(column, columns: stepped),
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -275,12 +320,10 @@ class _WallTileState extends State<_WallTile> {
     );
   }
 
-  Widget _drawing(BuildContext context) => SvgPicture.asset(
-        'assets/programme_covers/artwork-${familyPictureVariant(widget.item.id)}'
-        '-gallery-${Theme.of(context).brightness.name}.svg',
+  Widget _drawing(BuildContext context) => ArtworkWallDrawing(
+        recordId: widget.item.id,
         width: widget.width,
         height: _height,
-        excludeFromSemantics: true,
       );
 
   Widget _picture(BuildContext context) {
@@ -344,6 +387,8 @@ class _WallTileState extends State<_WallTile> {
   @override
   Widget build(BuildContext context) {
     final item = widget.item;
+    final contentBuilder = item.contentBuilder;
+    if (contentBuilder != null) return contentBuilder(context, widget.width);
     if (item.state != ArtworkWallState.ready) return _state(context);
     final type = KubusFamilyType.of(context);
     final colors = KubusFamilyColors.of(context);

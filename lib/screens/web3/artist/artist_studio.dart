@@ -1,53 +1,59 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:art_kubus/l10n/app_localizations.dart';
-import 'package:art_kubus/utils/design_tokens.dart';
-import 'package:art_kubus/widgets/glass_components.dart';
-import 'package:art_kubus/widgets/dashboard/kubus_dashboard_chrome.dart';
-import 'package:art_kubus/widgets/empty_state_card.dart';
-import 'package:art_kubus/widgets/common/kubus_screen_header.dart';
-import 'package:art_kubus/widgets/common/kubus_square_title.dart';
-import 'package:art_kubus/widgets/avatar_widget.dart';
-import '../../onboarding/web3/web3_onboarding.dart';
-import '../../onboarding/web3/onboarding_data.dart';
-import 'artist_portfolio_screen.dart';
-import 'artist_analytics.dart';
-import 'artist_studio_create_screen.dart';
 import 'package:provider/provider.dart';
 
 import '../../../config/config.dart';
-import '../../../providers/collab_provider.dart';
-import '../../../providers/profile_provider.dart';
+import '../../../l10n/app_localizations.dart';
+import '../../../models/account_verification.dart';
+import '../../../models/portfolio_entry.dart';
+import '../../../models/promotion.dart';
+import '../../../models/user_profile.dart';
+import '../../../providers/config_provider.dart';
 import '../../../providers/account_verification_provider.dart';
+import '../../../providers/analytics_filters_provider.dart';
+import '../../../providers/collab_provider.dart';
+import '../../../providers/portfolio_provider.dart';
+import '../../../providers/profile_provider.dart';
+import '../../../providers/promotion_provider.dart';
+import '../../../providers/stats_provider.dart';
 import '../../../providers/wallet_provider.dart';
 import '../../../providers/web3provider.dart';
-import '../../../models/account_verification.dart';
-import '../../../models/promotion.dart';
-import '../../../utils/app_color_utils.dart';
+import '../../../screens/desktop/desktop_settings_screen.dart';
+import '../../../screens/desktop/desktop_shell.dart' show DesktopBreakpoints;
+import '../../../screens/desktop/desktop_shell_scope.dart';
+import '../../../screens/settings_screen.dart';
+import '../../../screens/support_center_screen.dart';
+import '../../../utils/creator_shell_navigation.dart';
+import '../../../utils/design_tokens.dart';
+import '../../../utils/kubus_family_tokens.dart';
 import '../../../utils/wallet_utils.dart';
-import '../../../utils/kubus_color_roles.dart';
+import '../../../widgets/avatar_widget.dart';
+import '../../../widgets/common/kubus_cube.dart';
+import '../../../widgets/common/kubus_icon.dart';
+import '../../../widgets/home/home_parts.dart';
+import '../../../widgets/inline_loading.dart';
+import '../../../widgets/navigation/kubus_page.dart';
+import '../../../widgets/navigation/kubus_place.dart';
+import '../../../widgets/empty_state_card.dart';
+import '../../../widgets/kubus_snackbar.dart';
+import '../../../widgets/promotion/promotion_builder_sheet.dart';
+import '../../../widgets/verification/artist_verification_panel.dart';
+import '../../../widgets/common/kubus_pressable.dart';
 import '../../collab/invites_inbox_screen.dart';
 import '../../events/exhibition_list_screen.dart';
-import 'package:art_kubus/widgets/kubus_snackbar.dart';
-import 'package:art_kubus/widgets/verification/artist_verification_panel.dart';
-import '../../../widgets/promotion/promotion_builder_sheet.dart';
-import '../../../widgets/topbar_icon.dart';
-import '../../../widgets/common/kubus_account_watch.dart';
+import 'artist_analytics.dart';
+import 'artist_portfolio_screen.dart';
 
-@visibleForTesting
-List<int> artistStudioTabPageIndexes({
-  required bool phoneComposition,
-  required bool exhibitionsEnabled,
-}) =>
-    <int>[
-      0,
-      if (exhibitionsEnabled) 2,
-      exhibitionsEnabled ? 3 : 2,
-    ];
+const List<String> _studioMetrics = <String>[
+  'artworks',
+  'viewsReceived',
+  'likesReceived',
+  'arEnabledArtworks',
+];
 
 /// Why profile promotion is unavailable, or null. Promotion is a paid action
-/// keyed to the wallet, so a wallet is required for THAT action only; the
-/// Studio itself never needs one. Eligibility is the server-confirmed artist
-/// standing of the account, never a persona or a wallet-keyed review.
+/// keyed to the wallet; the Studio itself does not need one.
 @visibleForTesting
 String? resolveArtistPromotionUnavailableReason({
   required bool isVerifiedArtist,
@@ -67,7 +73,6 @@ class ArtistStudio extends StatefulWidget {
   final ValueChanged<int>? onTabChanged;
   final bool showVerificationCard;
   final bool embedded;
-  final bool desktopGalleryComposition;
 
   const ArtistStudio({
     super.key,
@@ -77,7 +82,6 @@ class ArtistStudio extends StatefulWidget {
     this.onTabChanged,
     this.showVerificationCard = true,
     this.embedded = false,
-    this.desktopGalleryComposition = false,
   });
 
   @override
@@ -85,60 +89,664 @@ class ArtistStudio extends StatefulWidget {
 }
 
 class _ArtistStudioState extends State<ArtistStudio> {
+  static const int _galleryIndex = 0;
+  static const int _exhibitionsIndex = 1;
+  static const int _analyticsIndex = 2;
+
   int _selectedIndex = 0;
-  final ScrollController _studioScrollController = ScrollController();
+  String _lastStatsAccount = '';
+  String _promotionsLoadedFor = '';
+  String _requestedPortfolioIdentity = '';
+  String _syncedPortfolioIdentity = '';
 
   @override
-  void initState() {
-    super.initState();
-    _checkOnboarding();
-  }
-
-  Future<void> _checkOnboarding() async {
-    if (!AppConfig.web3Enabled) return;
-    if (await isOnboardingNeeded(ArtistStudioOnboardingData.featureKey)) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _showOnboarding();
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    _studioScrollController.dispose();
-    super.dispose();
-  }
-
-  void _showOnboarding() {
-    if (!AppConfig.web3Enabled) return;
-    final l10n = AppLocalizations.of(context)!;
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => Web3OnboardingScreen(
-          featureKey: ArtistStudioOnboardingData.featureKey,
-          featureTitle: ArtistStudioOnboardingData.featureTitle(l10n),
-          pages: ArtistStudioOnboardingData.pages(l10n),
-          onComplete: () {},
-        ),
-      ),
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // With analytics off nothing is asked for; switching it on asks then.
+    final countsAllowed =
+        Provider.of<StatsProvider?>(context)?.analyticsEnabled ?? false;
+    _scheduleStatsRead(
+      countsAllowed
+          ? context.watch<ProfileProvider>().currentUser?.accountId ?? ''
+          : '',
     );
   }
+
+  /// The account, or for a profile that names none its own row: the server
+  /// lists a person's records by either.
+  String? _accountKey(UserProfile? user) => user?.accountId ?? user?.id;
 
   String _resolveWalletAddress({bool listen = false}) {
     final profileProvider = listen
         ? context.watch<ProfileProvider>()
         : context.read<ProfileProvider>();
-    final walletProvider = Provider.of<WalletProvider?>(
-      context,
-      listen: listen,
-    );
+    final walletProvider =
+        Provider.of<WalletProvider?>(context, listen: listen);
     final web3Provider = Provider.of<Web3Provider?>(context, listen: listen);
     return WalletUtils.coalesce(
       walletAddress: profileProvider.currentUser?.walletAddress,
       wallet: walletProvider?.currentWalletAddress ??
           web3Provider?.walletAddress ??
           '',
+    );
+  }
+
+  void _scheduleStatsRead(String accountId) {
+    if (accountId == _lastStatsAccount) return;
+    _lastStatsAccount = accountId;
+    if (accountId.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final provider = Provider.of<StatsProvider?>(context, listen: false);
+      if (provider == null || !provider.analyticsEnabled) return;
+      unawaited(provider.ensureSnapshot(
+        entityType: 'user',
+        entityId: accountId,
+        metrics: _studioMetrics,
+        scope: 'private',
+      ));
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final verification = context.watch<AccountVerificationProvider>();
+    final profile = context.watch<ProfileProvider>();
+    final wallet = _resolveWalletAddress(listen: true);
+    final portfolio = Provider.of<PortfolioProvider?>(context);
+    final exhibitionsEnabled = AppConfig.isFeatureEnabled('exhibitions');
+    final approved = verification.isArtist;
+    final portfolioIdentity =
+        '${_accountKey(profile.currentUser) ?? ''}|${wallet.trim().toLowerCase()}';
+    if (_requestedPortfolioIdentity != portfolioIdentity) {
+      _requestedPortfolioIdentity = portfolioIdentity;
+      _syncedPortfolioIdentity = '';
+    }
+    final identity = _identity(
+      profile.currentUser,
+      portfolio,
+      l10n,
+      isVerifiedArtist: approved,
+      showPortfolioCount: _syncedPortfolioIdentity == portfolioIdentity,
+    );
+
+    _loadPromotions(_accountKey(profile.currentUser) ?? '');
+    final promotions = AppConfig.web3Enabled
+        ? Provider.of<PromotionProvider?>(context, listen: true)
+        : null;
+    final promotionsOpen = promotions?.isOpen ?? false;
+    // While promotion is closed a person still sees what they asked for.
+    final promotionRequestsOnly = promotions != null &&
+        !promotionsOpen &&
+        promotions.requestsLoaded &&
+        promotions.myRequests.isNotEmpty;
+
+    final cubes = <KubusCubeItem>[
+      if (approved)
+        KubusCubeItem.action(
+          id: 'studio-new-work',
+          label: l10n.artistStudioNewWorkLabel,
+          glyph: KubusGlyph.add,
+          onPressed: _openArtworkCreator,
+        ),
+      if (approved && AppConfig.web3Enabled)
+        KubusCubeItem.action(
+          id: 'studio-collection',
+          label: l10n.commonCollection,
+          glyph: KubusGlyph.add,
+          onPressed: _openCollectionCreator,
+        ),
+      if (approved && exhibitionsEnabled)
+        KubusCubeItem.action(
+          id: 'studio-exhibition',
+          label: l10n.commonExhibition,
+          glyph: KubusGlyph.add,
+          onPressed: _openExhibitionCreator,
+        ),
+    ];
+
+    final slivers = <Widget>[
+      if (widget.showVerificationCard && !approved)
+        const SliverToBoxAdapter(child: ArtistVerificationPanel()),
+      SliverToBoxAdapter(
+        child: _sectionTabs(l10n, approved, portfolio),
+      ),
+      if (!approved)
+        SliverToBoxAdapter(
+          child: _buildLockedContent(
+            reviewPending:
+                verification.artistStatus == ArtistVerificationStatus.pending,
+            unavailable: verification.isUnavailable,
+          ),
+        )
+      else if (_selectedIndex == _galleryIndex && portfolio != null) ...[
+        SliverToBoxAdapter(
+          child: ArtistPortfolioScreen(
+            key: ValueKey(
+              'studio-portfolio:${_accountKey(profile.currentUser) ?? ''}:${wallet.toLowerCase()}',
+            ),
+            walletAddress: wallet,
+            accountId: _accountKey(profile.currentUser),
+            onAccountSynchronized: _onPortfolioAccountSynchronized,
+            onCreateRequested: _openArtworkCreator,
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: _statsRow(
+            profile.currentUser?.accountId ?? '',
+          ),
+        ),
+      ] else if (exhibitionsEnabled && _selectedIndex == _exhibitionsIndex)
+        SliverFillRemaining(
+          hasScrollBody: true,
+          child: ExhibitionListScreen(
+            embedded: true,
+            canCreate: true,
+            onCreateExhibition: _openExhibitionCreator,
+          ),
+        )
+      else ...[
+        if (_selectedIndex == _galleryIndex)
+          const SliverToBoxAdapter(
+            child: InlineLoading(height: 4, borderRadius: BorderRadius.zero),
+          )
+        else ...[
+          SliverToBoxAdapter(child: _analyticsTimeframes(l10n)),
+          SliverFillRemaining(
+            hasScrollBody: true,
+            child: const ArtistAnalytics(embedded: true),
+          ),
+        ],
+      ],
+    ];
+
+    return KubusPage(
+      title: l10n.artistStudioPageTitle,
+      place: KubusPlace.studio,
+      embedded: widget.embedded,
+      onRefresh:
+          approved && _selectedIndex == _galleryIndex && portfolio != null
+              ? () {
+                  _promotionsLoadedFor = '';
+                  _loadPromotions(_accountKey(profile.currentUser) ?? '');
+                  return portfolio.refresh(force: true);
+                }
+              : null,
+      stair: cubes,
+      actions: _actions(l10n, verification),
+      side: [
+        if (approved)
+          HomeLink(
+            l10n.manageMarkersTitle,
+            _openManageMarkers,
+            icon: KubusGlyph.map,
+            start: true,
+          ),
+        // A fourth square would not fit over the word on a phone.
+        if (approved && promotionsOpen)
+          HomeLink(
+            l10n.artistStudioPromoteAction,
+            () => unawaited(_openProfilePromotionFlow()),
+            key: const ValueKey<String>('studio-promote'),
+            icon: KubusGlyph.announce,
+            start: true,
+          )
+        else if (promotionRequestsOnly)
+          HomeLink(
+            l10n.verificationInstitutionRequestsTitle,
+            () => unawaited(_openOwnPromotionRequests()),
+            key: const ValueKey<String>('studio-promotion-requests'),
+            icon: KubusGlyph.announce,
+            start: true,
+          ),
+        if (identity != null) identity,
+      ],
+      slivers: slivers,
+    );
+  }
+
+  Widget? _identity(
+    UserProfile? artist,
+    PortfolioProvider? portfolio,
+    AppLocalizations l10n, {
+    required bool isVerifiedArtist,
+    required bool showPortfolioCount,
+  }) {
+    if (artist == null || artist.displayName.trim().isEmpty) return null;
+    final status = portfolio?.statusFor(
+      PortfolioStudioSection.authoredArtworks,
+    );
+    final count = showPortfolioCount &&
+            status?.loaded == true &&
+            status?.honoured == true &&
+            status?.error == null
+        ? status?.total
+        : null;
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: KubusSpace.s21),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          AvatarWidget(
+            wallet: artist.walletAddress,
+            displayName: artist.displayName,
+            avatarUrl: artist.avatar,
+            radius: 27.5,
+            cornerRadiusFactor: 0,
+            fetchMissingAvatar: false,
+            enableProfileNavigation: false,
+            showStatusIndicator: false,
+          ),
+          const SizedBox(width: KubusSpace.s13),
+          Flexible(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(artist.displayName, style: type.rowTitle),
+                if (isVerifiedArtist)
+                  Text(
+                    count == null
+                        ? l10n.desktopArtistStudioVerificationApprovedTitle
+                        : '${l10n.desktopArtistStudioVerificationApprovedTitle} · '
+                            '${l10n.artistStudioWorksCountLabel(count)}',
+                    style: type.small.copyWith(color: colors.secondary),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sectionTabs(
+    AppLocalizations l10n,
+    bool enabled,
+    PortfolioProvider? portfolio,
+  ) {
+    final labels = <String>[
+      l10n.artistStudioTabGallery,
+      if (AppConfig.isFeatureEnabled('exhibitions'))
+        l10n.artistStudioTabExhibitions,
+      l10n.artistStudioTabAnalytics,
+    ];
+    final exhibitionsEnabled = AppConfig.isFeatureEnabled('exhibitions');
+    final selectedChoice = _selectedIndex == _galleryIndex
+        ? 0
+        : exhibitionsEnabled && _selectedIndex == _exhibitionsIndex
+            ? 1
+            : labels.length - 1;
+
+    Widget choices({required bool fillRow}) => HomeChoices(
+          labels,
+          selectedChoice,
+          (choice) {
+            if (!enabled) {
+              ScaffoldMessenger.of(context).showKubusSnackBar(
+                SnackBar(
+                  content: Text(l10n.artistStudioUnlocksAfterDaoApprovalToast),
+                ),
+              );
+              return;
+            }
+            _setSelectedIndex(
+              choice == 0
+                  ? _galleryIndex
+                  : exhibitionsEnabled && choice == 1
+                      ? _exhibitionsIndex
+                      : _analyticsIndex,
+            );
+          },
+          choiceKeyPrefix: 'studio-tab',
+          fillRow: fillRow,
+          gap: KubusSpace.s13,
+        );
+
+    final filters =
+        enabled && portfolio != null && _selectedIndex == _galleryIndex
+            ? _statusFilters(l10n, portfolio)
+            : null;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: KubusSpace.s21),
+      child: filters == null
+          ? choices(fillRow: false)
+          : SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: KubusSpace.s21,
+                runSpacing: KubusSpace.s13,
+                children: [choices(fillRow: false), filters],
+              ),
+            ),
+    );
+  }
+
+  Widget _statusFilters(AppLocalizations l10n, PortfolioProvider portfolio) {
+    final filters = <(String, String, PortfolioPublishState?)>[
+      (l10n.artistGalleryFilterAll, 'all', null),
+      (l10n.artistGalleryFilterDraft, 'draft', PortfolioPublishState.draft),
+      (
+        l10n.artistGalleryFilterActive,
+        'active',
+        PortfolioPublishState.published,
+      ),
+    ];
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
+    return Wrap(
+      spacing: KubusSpace.s13,
+      runSpacing: KubusSpace.s8,
+      children: [
+        for (var index = 0; index < filters.length; index++) ...[
+          Builder(builder: (context) {
+            final (label, key, state) = filters[index];
+            final selected = portfolio.statusFilter == state;
+            return KubusPressable(
+              key: ValueKey('studio-filter-$key'),
+              label: label,
+              selected: selected,
+              onPressed: () => portfolio.setStatusFilter(state),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.ground,
+                  border: selected
+                      ? KubusBorders.outline(colors.ink)
+                      : KubusBorders.outline(
+                          colors.offset,
+                          width: KubusSizes.hairline,
+                        ),
+                ),
+                child: SizedBox(
+                  height: 44,
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: KubusSpace.s13),
+                    child: Center(
+                      widthFactor: 1,
+                      child: Text(label, style: type.control),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }),
+        ],
+      ],
+    );
+  }
+
+  Widget _actions(
+    AppLocalizations l10n,
+    AccountVerificationProvider verification,
+  ) {
+    final invites = Provider.of<CollabProvider?>(context, listen: true);
+    final links = <Widget>[
+      HomeSquare(
+        KubusGlyph.help,
+        l10n.helpTitle,
+        _openHelp,
+        key: const ValueKey<String>('studio-help'),
+      ),
+      if (AppConfig.isFeatureEnabled('collabInvites'))
+        HomeSquare(
+          KubusGlyph.invite,
+          l10n.desktopArtistStudioQuickActionInvitesTitle,
+          _openInvites,
+          key: const ValueKey<String>('studio-invites'),
+          unread: invites?.pendingInviteCount ?? 0,
+        ),
+      HomeSquare(
+        KubusGlyph.settings,
+        l10n.settingsTitle,
+        _openSettings,
+        key: const ValueKey<String>('studio-settings'),
+      ),
+    ];
+    return Row(mainAxisSize: MainAxisSize.min, children: links);
+  }
+
+  Widget _analyticsTimeframes(AppLocalizations l10n) {
+    final filters = Provider.of<AnalyticsFiltersProvider?>(context);
+    // With the numbers switched off there is no period to choose.
+    final shown = context.watch<ConfigProvider?>()?.enableAnalytics ?? true;
+    if (filters == null || !shown) return const SizedBox.shrink();
+    final labels = <String, String>{
+      '24h': l10n.analyticsTimeframeLabel24h,
+      '7d': l10n.analyticsTimeframeLabel7d,
+      '30d': l10n.analyticsTimeframeLabel30d,
+      '90d': l10n.analyticsTimeframeLabel90d,
+      '1y': l10n.analyticsTimeframeLabel1y,
+    };
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: KubusSpace.s21),
+      child: Wrap(
+        spacing: KubusSpace.s21,
+        runSpacing: KubusSpace.s8,
+        children: [
+          for (final timeframe in AnalyticsFiltersProvider.allowedTimeframes)
+            Semantics(
+              button: true,
+              selected: filters.artistTimeframe == timeframe,
+              child: InkWell(
+                key: ValueKey('studio-timeframe-$timeframe'),
+                onTap: () => filters.setArtistTimeframe(timeframe),
+                child: ConstrainedBox(
+                  constraints:
+                      const BoxConstraints(minWidth: 44, minHeight: 44),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    widthFactor: 1,
+                    child: Text(
+                      labels[timeframe] ?? timeframe,
+                      style: type.link.copyWith(
+                        color: colors.active,
+                        fontWeight: filters.artistTimeframe == timeframe
+                            ? FontWeight.w800
+                            : FontWeight.w500,
+                        decoration: TextDecoration.underline,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _statsRow(String accountId) {
+    if (accountId.isEmpty) return const SizedBox.shrink();
+    final stats = Provider.of<StatsProvider?>(context, listen: true);
+    if (stats == null || !stats.analyticsEnabled) {
+      return const SizedBox.shrink();
+    }
+    final snapshot = stats.getSnapshot(
+      entityType: 'user',
+      entityId: accountId,
+      metrics: _studioMetrics,
+      scope: 'private',
+    );
+    final l10n = AppLocalizations.of(context)!;
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
+    // A number nobody counted is left out; it is not a zero.
+    final metrics = <(String, String)>[
+      for (final (label, metric) in <(String, String)>[
+        (l10n.desktopArtistStudioStatArtworks, 'artworks'),
+        (l10n.desktopArtistStudioStatViews, 'viewsReceived'),
+        (l10n.desktopArtistStudioStatLikes, 'likesReceived'),
+      ])
+        if (snapshot?.countFor(metric) case final int value) (label, '$value'),
+      if (snapshot?.countFor('arEnabledArtworks') case final int value)
+        (l10n.artistStudioArStatLabel, '$value'),
+    ];
+    if (metrics.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: KubusSpace.s55),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l10n.artistStudioTabAnalytics, style: type.subheading),
+          const SizedBox(height: KubusSpace.s13),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final columns = constraints.maxWidth >= 800 ? 4 : 2;
+              final gap = KubusSpace.s21;
+              final itemWidth =
+                  (constraints.maxWidth - gap * (columns - 1)) / columns;
+              return Wrap(
+                spacing: gap,
+                runSpacing: gap,
+                children: [
+                  for (final (label, value) in metrics)
+                    SizedBox(
+                      width: itemWidth,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            value,
+                            style: type.numeral.copyWith(color: colors.ink),
+                          ),
+                          Text(
+                            label,
+                            style: type.small.copyWith(color: colors.secondary),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _setSelectedIndex(int index) {
+    if (_selectedIndex == index) return;
+    setState(() => _selectedIndex = index);
+    widget.onTabChanged?.call(index);
+  }
+
+  void _openArtworkCreator() {
+    if (!context.read<AccountVerificationProvider>().isArtist) return;
+    final callback = widget.onOpenArtworkCreator;
+    if (callback != null) {
+      callback();
+      return;
+    }
+    unawaited(CreatorShellNavigation.openArtworkCreatorWorkspace(context));
+  }
+
+  Future<void> _openCollectionCreator() async {
+    if (!context.read<AccountVerificationProvider>().isArtist ||
+        !AppConfig.web3Enabled) {
+      return;
+    }
+    final callback = widget.onOpenCollectionCreator;
+    if (callback != null) {
+      callback();
+      return;
+    }
+    String? createdId;
+    await CreatorShellNavigation.openCollectionCreatorWorkspace(
+      context,
+      onCreated: (id) => createdId = id,
+    );
+    if (!mounted) return;
+    final collectionId = createdId;
+    if (collectionId == null || collectionId.isEmpty) return;
+    await CreatorShellNavigation.openCollectionDetailWorkspace(
+      context,
+      collectionId: collectionId,
+    );
+  }
+
+  void _openExhibitionCreator() {
+    if (!context.read<AccountVerificationProvider>().isArtist ||
+        !AppConfig.isFeatureEnabled('exhibitions')) {
+      return;
+    }
+    final callback = widget.onOpenExhibitionCreator;
+    if (callback != null) {
+      callback();
+      return;
+    }
+    unawaited(CreatorShellNavigation.openExhibitionCreatorWorkspace(context));
+  }
+
+  void _openManageMarkers() {
+    if (!context.read<AccountVerificationProvider>().isArtist) {
+      return;
+    }
+    unawaited(CreatorShellNavigation.openManageMarkersWorkspace(context));
+  }
+
+  void _onPortfolioAccountSynchronized(String identity) {
+    if (!mounted || identity != _requestedPortfolioIdentity) return;
+    if (_syncedPortfolioIdentity == identity) return;
+    setState(() => _syncedPortfolioIdentity = identity);
+  }
+
+  void _openInvites() {
+    final title = AppLocalizations.of(context)!
+        .desktopArtistStudioQuickActionInvitesTitle;
+    final shell = DesktopShellScope.of(context);
+    if (shell != null) {
+      shell.pushSubScreen(
+        title: title,
+        child: const InvitesInboxScreen(),
+      );
+      return;
+    }
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => const InvitesInboxScreen()),
+    );
+  }
+
+  void _openHelp() {
+    final l10n = AppLocalizations.of(context)!;
+    final shell = DesktopShellScope.of(context);
+    if (shell != null) {
+      shell.pushSubScreen(
+        title: l10n.helpTitle,
+        child: const SupportCenterScreen(),
+      );
+      return;
+    }
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => const SupportCenterScreen()),
+    );
+  }
+
+  void _openSettings() {
+    final l10n = AppLocalizations.of(context)!;
+    final shell = DesktopShellScope.of(context);
+    if (shell != null) {
+      shell.pushSubScreen(
+        title: l10n.settingsTitle,
+        child: const DesktopSettingsScreen(embeddedInShell: true),
+      );
+      return;
+    }
+    final desktop = DesktopBreakpoints.isDesktop(context);
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            desktop ? const DesktopSettingsScreen() : const SettingsScreen(),
+      ),
     );
   }
 
@@ -152,441 +760,40 @@ class _ArtistStudioState extends State<ArtistStudio> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    // The server's answer for THIS account decides access: no wallet, persona
-    // or cached flag is consulted, and an institution membership never blocks it.
-    final verification = context.watch<AccountVerificationProvider>();
-    final isApprovedArtist = verification.isArtist;
-    final canSelfServeArtistPromotion =
-        AppConfig.web3Enabled && isApprovedArtist;
-
-    // Build pages list - Exhibitions tab is optional based on feature flag
-    final exhibitionsEnabled = AppConfig.isFeatureEnabled('exhibitions');
-    final walletAddress = _resolveWalletAddress(listen: true);
-    final phoneComposition =
-        (MediaQuery.maybeOf(context)?.size.width ?? double.infinity) < 760;
-    final header = Column(
-      children: [
-        if (!widget.desktopGalleryComposition)
-          _buildStudioHeader(
-            canSelfServeArtistPromotion: canSelfServeArtistPromotion,
-            phoneComposition: phoneComposition,
-          ),
-        if (widget.showVerificationCard && !isApprovedArtist)
-          const ArtistVerificationPanel(),
-        _buildNavigationTabs(isApprovedArtist,
-            phoneComposition: phoneComposition),
-      ],
-    );
-    final pages = <Widget>[
-      ArtistPortfolioScreen(
-        walletAddress: walletAddress,
-        onCreateRequested: _openCreateFromGallery,
-        phoneStudioComposition: phoneComposition,
-        desktopGalleryComposition: widget.desktopGalleryComposition,
-        showNewWorkTile: true,
-        exhibitionsEnabled: exhibitionsEnabled,
-      ),
-      ArtistStudioCreateScreen(
-        exhibitionsEnabled: exhibitionsEnabled,
-        onArtworkCreated: () => _setSelectedIndex(0),
-        onCollectionCreated: () => _setSelectedIndex(0),
-        onOpenArtworkCreator: widget.onOpenArtworkCreator,
-        onOpenCollectionCreator:
-            AppConfig.web3Enabled ? widget.onOpenCollectionCreator : null,
-        onOpenExhibitionCreator: widget.onOpenExhibitionCreator,
-      ),
-      if (exhibitionsEnabled)
-        ExhibitionListScreen(embedded: true, leadingHeader: header),
-      const ArtistAnalytics(),
-    ];
-    final page = isApprovedArtist
-        ? pages[_selectedIndex]
-        : _buildLockedContent(
-            reviewPending:
-                verification.artistStatus == ArtistVerificationStatus.pending,
-            unavailable: verification.isUnavailable,
-          );
-
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      appBar: widget.embedded
-          ? null
-          : AppBar(
-              backgroundColor: Colors.transparent,
-              surfaceTintColor: Colors.transparent,
-              elevation: 0,
-              scrolledUnderElevation: 0,
-              // No title: the dashboard header below is the page title
-              // (and carries any Lab marker). The bar holds actions only.
-              actions: [
-                if (AppConfig.web3Enabled)
-                  TopBarIcon(
-                    tooltip: l10n.artistCreatorHelpTitle,
-                    icon: Icon(
-                      Icons.help_outline,
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-                    onPressed: _showOnboarding,
-                  ),
-                if (AppConfig.isFeatureEnabled('collabInvites'))
-                  Consumer<CollabProvider>(
-                    builder: (context, collabProvider, _) {
-                      final pendingCount = collabProvider.pendingInviteCount;
-                      return TopBarIcon(
-                        tooltip:
-                            l10n.desktopArtistStudioQuickActionInvitesTitle,
-                        badgeCount: pendingCount,
-                        badgeColor: Theme.of(context).colorScheme.error,
-                        icon: Icon(
-                          Icons.inbox_outlined,
-                          color: Theme.of(context).colorScheme.onSurface,
-                        ),
-                        onPressed: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => const InvitesInboxScreen(),
-                            ),
-                          );
-                        },
-                      );
-                    },
-                  ),
-                if (canSelfServeArtistPromotion)
-                  TopBarIcon(
-                    icon: Icon(
-                      Icons.campaign_outlined,
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-                    tooltip: l10n.artistStudioPromoteTooltip,
-                    onPressed: _openProfilePromotionFlow,
-                  ),
-                TopBarIcon(
-                  icon: Icon(
-                    Icons.settings,
-                    color: Theme.of(context).colorScheme.onSurface,
-                  ),
-                  tooltip:
-                      MaterialLocalizations.of(context).openAppDrawerTooltip,
-                  onPressed: _showSettings,
-                ),
-              ],
-            ),
-      body: page is ExhibitionListScreen
-          ? page
-          : NestedScrollView(
-              controller: _studioScrollController,
-              headerSliverBuilder: (_, __) =>
-                  [SliverToBoxAdapter(child: header)],
-              body: page,
-            ),
-    );
-  }
-
-  Widget _buildStudioHeader({
-    required bool canSelfServeArtistPromotion,
-    required bool phoneComposition,
-  }) {
-    final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final artist = context.watch<ProfileProvider>().currentUser;
-    final stop = Theme.of(context).brightness == Brightness.dark
-        ? KubusProductPalette.appMemberDark
-        : KubusProductPalette.appMemberLight;
-    final width = MediaQuery.sizeOf(context).width;
-    final sideInset = phoneComposition ? 21.0 : 34.0;
-
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        sideInset,
-        phoneComposition ? 8 : 3,
-        sideInset,
-        phoneComposition ? 10 : 34,
-      ),
-      child: SizedBox(
-        height: phoneComposition ? 174 : 247,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Align(
-              alignment: Alignment.topLeft,
-              child: KubusSquareTitle(
-                title: 'Studio',
-                stopColor: stop,
-                fontSize: phoneComposition ? 64 : 96,
-                maxWidth: phoneComposition
-                    ? (width < 342 ? width - 42 : 300)
-                    : (width * .38).clamp(300, 520),
-                fallbackStyle: KubusTextStyles.sectionTitle.copyWith(
-                  color: scheme.onSurface,
-                ),
-              ),
-            ),
-            if (artist != null && artist.displayName.trim().isNotEmpty)
-              Positioned(
-                right: 0,
-                top: phoneComposition ? null : 161,
-                bottom: phoneComposition ? 0 : null,
-                width: phoneComposition
-                    ? (width < 246 ? width - 42 : 204)
-                    : (width * .22).clamp(204, 320),
-                height: 55,
-                child: Semantics(
-                  label: artist.displayName,
-                  child: Row(
-                    children: [
-                      AvatarWidget(
-                        wallet: artist.walletAddress,
-                        displayName: artist.displayName,
-                        avatarUrl: artist.avatar,
-                        radius: 27.5,
-                        cornerRadiusFactor: 0,
-                        fetchMissingAvatar: false,
-                        enableProfileNavigation: false,
-                        showStatusIndicator: false,
-                      ),
-                      const SizedBox(width: 13),
-                      Expanded(
-                        child: Text(
-                          artist.displayName,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: KubusTextStyles.detailCardTitle.copyWith(
-                            color: scheme.onSurface,
-                            fontSize: 21,
-                            height: 1.2,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            if (widget.embedded && canSelfServeArtistPromotion)
-              Positioned(
-                top: 0,
-                right: 0,
-                child: TopBarIcon(
-                  icon: Icon(Icons.campaign_outlined, color: scheme.onSurface),
-                  tooltip: l10n.artistStudioPromoteTooltip,
-                  onPressed: _openProfilePromotionFlow,
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildNavigationTabs(
-    bool isApprovedArtist, {
-    required bool phoneComposition,
-  }) {
-    final l10n = AppLocalizations.of(context)!;
-    final exhibitionsEnabled = AppConfig.isFeatureEnabled('exhibitions');
-    final pageIndexes = artistStudioTabPageIndexes(
-      phoneComposition: phoneComposition,
-      exhibitionsEnabled: exhibitionsEnabled,
-    );
-    final tabs = <KubusDashboardTab>[
-      KubusDashboardTab(
-        label: l10n.artistStudioTabGallery,
-        icon: Icons.collections_outlined,
-      ),
-      if (exhibitionsEnabled)
-        KubusDashboardTab(
-          label: l10n.artistStudioTabExhibitions,
-          icon: AppColorUtils.exhibitionIcon,
-        ),
-      KubusDashboardTab(
-        label: l10n.artistStudioTabAnalytics,
-        icon: Icons.analytics_outlined,
-      ),
-    ];
-    final selectedTabIndex = pageIndexes.indexOf(_selectedIndex);
-    if (_selectedIndex == 1) {
-      return Padding(
-        padding: EdgeInsets.symmetric(horizontal: phoneComposition ? 21 : 0),
-        child: SizedBox(
-          width: double.infinity,
-          height: 44,
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              key: const ValueKey('studio-create-return'),
-              onPressed: () => _setSelectedIndex(0),
-              icon: const Icon(Icons.arrow_back),
-              label: Text(l10n.artistStudioTabGallery),
-            ),
-          ),
-        ),
-      );
-    }
-    if (phoneComposition) {
-      final roles = KubusColorRoles.of(context);
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 21),
-        child: SizedBox(
-          width: double.infinity,
-          height: 44,
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (var index = 0; index < tabs.length; index++) ...[
-                  if (index > 0) const SizedBox(width: 21),
-                  Semantics(
-                    button: true,
-                    selected: selectedTabIndex == index,
-                    enabled: isApprovedArtist,
-                    label: tabs[index].label,
-                    child: InkWell(
-                      onTap: isApprovedArtist
-                          ? () => _setSelectedIndex(pageIndexes[index])
-                          : () =>
-                              ScaffoldMessenger.of(context).showKubusSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    l10n.artistStudioUnlocksAfterDaoApprovalToast,
-                                  ),
-                                ),
-                              ),
-                      child: Container(
-                        height: 44,
-                        padding: EdgeInsets.symmetric(
-                          horizontal: selectedTabIndex == index ? 13 : 0,
-                        ),
-                        alignment: Alignment.center,
-                        color: selectedTabIndex == index
-                            ? roles.foreground
-                            : Colors.transparent,
-                        child: Text(
-                          tabs[index].label,
-                          style: TextStyle(
-                            fontFamily: 'Sofia Sans',
-                            fontSize: 17,
-                            fontWeight: selectedTabIndex == index
-                                ? FontWeight.w800
-                                : FontWeight.w600,
-                            color: selectedTabIndex == index
-                                ? roles.ground
-                                : roles.foregroundMuted,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-    return KubusDashboardTabs(
-      selectedIndex: selectedTabIndex,
-      enabled: isApprovedArtist,
-      onSelected: (index) => _setSelectedIndex(pageIndexes[index]),
-      onLockedTap: () => ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(content: Text(l10n.artistStudioUnlocksAfterDaoApprovalToast)),
-      ),
-      tabs: tabs,
-    );
-  }
-
-  void _setSelectedIndex(int index) {
-    if (_selectedIndex == index) return;
-    setState(() => _selectedIndex = index);
-    widget.onTabChanged?.call(index);
-  }
-
-  void _openCreateFromGallery() {
-    if (_studioScrollController.hasClients) {
-      _studioScrollController.jumpTo(0);
-    }
-    _setSelectedIndex(1);
-  }
-
-  Widget _buildLockedContent({
-    required bool reviewPending,
-    required bool unavailable,
-  }) {
-    final l10n = AppLocalizations.of(context)!;
-    return _buildStateSlot(
-      EmptyStateCard(
-        icon: Icons.lock_outline,
-        title: l10n.artistStudioLockedTitle,
-        description: unavailable
-            ? l10n.verificationUnavailable
-            : l10n.artistStudioLockedDescription,
-        // The verification panel above owns the application CTA (and knows
-        // when it is pending or rejected); this surface only explains the
-        // lock. Without that panel (the desktop shell) it carries the action,
-        // except while an application is already pending.
-        showAction: !widget.showVerificationCard && !reviewPending,
-        actionLabel: unavailable
-            ? l10n.verificationCtaRetry
-            : l10n.verificationArtistCtaApply,
-        onAction: unavailable
-            ? () => context.read<AccountVerificationProvider>().refresh()
-            : () => showArtistApplicationSheet(context),
-      ),
-    );
-  }
-
-  /// Centers a flat state card and lets it scroll when the slot is short,
-  /// so long copy or large text never overflows.
-  Widget _buildStateSlot(Widget card) {
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(KubusSpacing.lg),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 520),
-          child: card,
-        ),
-      ),
-    );
-  }
-
-  void _showSettings() {
-    final l10n = AppLocalizations.of(context)!;
-    showAccountModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (context) {
-        final scheme = Theme.of(context).colorScheme;
-        return BackdropGlassSheet(
-          padding: const EdgeInsets.all(KubusSpacing.lg),
-          showHandle: false,
-          backgroundColor:
-              scheme.surfaceContainerHighest.withValues(alpha: 0.18),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              KubusSheetHeader(
-                title: l10n.artistStudioSettingsTitle,
-                showHandle: false,
-              ),
-              // Add settings options here
-            ],
-          ),
-        );
-      },
-    );
-  }
-
   @visibleForTesting
   Future<void> debugOpenProfilePromotionFlow() => _openProfilePromotionFlow();
 
+  /// Whether promotion is open, and this account's own requests: read once per
+  /// account, after the frame that noticed it.
+  void _loadPromotions(String account) {
+    if (!AppConfig.web3Enabled ||
+        account.isEmpty ||
+        _promotionsLoadedFor == account) {
+      return;
+    }
+    _promotionsLoadedFor = account;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final promotions = Provider.of<PromotionProvider?>(
+        context,
+        listen: false,
+      );
+      if (promotions == null) return;
+      unawaited(promotions.loadConfig(force: true).catchError((_) {}));
+      unawaited(promotions.loadMyRequests(force: true).catchError((_) {}));
+    });
+  }
+
   Future<void> _openProfilePromotionFlow() async {
-    if (!AppConfig.web3Enabled) return;
+    if (!AppConfig.web3Enabled ||
+        context.read<PromotionProvider?>()?.isOpen != true) {
+      return;
+    }
     final l10n = AppLocalizations.of(context)!;
-    final unavailableReason = _artistPromotionUnavailableReason();
-    if (unavailableReason != null) {
+    final reason = _artistPromotionUnavailableReason();
+    if (reason != null) {
       ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(content: Text(unavailableReason)),
+        SnackBar(content: Text(reason)),
         tone: KubusSnackBarTone.warning,
       );
       return;
@@ -598,12 +805,52 @@ class _ArtistStudioState extends State<ArtistStudio> {
       wallet: wallet,
     ).trim();
     if (entityId.isEmpty) return;
-
     await showPromotionBuilderSheet(
       context: context,
       entityType: PromotionEntityType.profile,
       entityId: entityId,
       entityLabel: profile?.displayName ?? l10n.desktopArtistStudioMyProfile,
+    );
+  }
+
+  Future<void> _openOwnPromotionRequests() async {
+    final promotions = Provider.of<PromotionProvider?>(context, listen: false);
+    if (promotions == null || promotions.myRequests.isEmpty) return;
+    final l10n = AppLocalizations.of(context)!;
+    final profile = context.read<ProfileProvider>().currentUser;
+    final entityId = _accountKey(profile) ?? '';
+    if (entityId.isEmpty) return;
+    await showPromotionBuilderSheet(
+      context: context,
+      entityType: PromotionEntityType.profile,
+      entityId: entityId,
+      entityLabel: profile?.displayName ?? l10n.desktopArtistStudioMyProfile,
+      requestsOnly: true,
+      loadRequests: false,
+    );
+  }
+
+  Widget _buildLockedContent({
+    required bool reviewPending,
+    required bool unavailable,
+  }) {
+    final l10n = AppLocalizations.of(context)!;
+    return Padding(
+      padding: const EdgeInsets.only(top: KubusSpace.s21),
+      child: EmptyStateCard(
+        icon: Icons.lock_outline,
+        title: l10n.artistStudioLockedTitle,
+        description: unavailable
+            ? l10n.verificationUnavailable
+            : l10n.artistStudioLockedDescription,
+        showAction: !widget.showVerificationCard && !reviewPending,
+        actionLabel: unavailable
+            ? l10n.verificationCtaRetry
+            : l10n.verificationArtistCtaApply,
+        onAction: unavailable
+            ? () => context.read<AccountVerificationProvider>().refresh()
+            : () => showArtistApplicationSheet(context),
+      ),
     );
   }
 }

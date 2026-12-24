@@ -22,6 +22,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../helpers/secure_storage_absent.dart';
 import '../support/account_session_fixture.dart';
+import '../support/spatial_page_test_harness.dart';
 
 /// What deletes, removes or revokes stands in the destructive colour (R55.4),
 /// in light and in dark.
@@ -175,16 +176,35 @@ void main() {
             },
           });
         }
+        // The page asks what may process the pictures before it offers to.
+        if (request.url.path.endsWith('/processing-offer')) {
+          return ok({
+            'version': 'processing/2',
+            'operatorName': 'Mira Processing',
+            'restricted': true,
+            'sourceRevision': 1,
+            'sourceDigest': 'a' * 64,
+            'binding': 'binding-1',
+          });
+        }
         return ok({'remoteProcessingEnabled': true, 'reconstruction': null});
       }));
-      await tester.pumpWidget(_app(
+      await tester.pumpWidget(spatialPageTestHarness(
+        accountId: 'me',
+        child: _app(
           ArtworkSpatialSourceScreen(
-              artworkId: 'artwork-1', accountKey: api.authAccountKey),
-          brightness));
+            artworkId: 'artwork-1',
+            accountKey: api.authAccountKey,
+          ),
+          brightness,
+        ),
+      ));
       await _settle(tester);
-      await tester.tap(find.byTooltip('Delete this source file').first);
+      final remove = find.text(l10n.spatialSourceDeleteFile);
+      await tapSpatialControl(tester, remove);
       await _settle(tester);
-      _expectFilled(tester, l10n.spatialSourceDelete, brightness);
+      // One file is asked about, so the button names the one file.
+      _expectFilled(tester, l10n.spatialSourceDeleteFile, brightness);
       await tester.tap(find.text(l10n.commonCancel));
       await _settle(tester);
       expect(deletions, 0);
@@ -210,12 +230,17 @@ void main() {
         }
         return http.Response('{}', 404);
       }));
-      await tester.pumpWidget(_app(
+      await tester.pumpWidget(spatialPageTestHarness(
+        accountId: 'me',
+        child: _app(
           ArtworkSpatialUploadScreen(
-              artworkId: 'artwork-1',
-              accountKey: api.authAccountKey,
-              pickFile: () async => null),
-          brightness));
+            artworkId: 'artwork-1',
+            accountKey: api.authAccountKey,
+            pickFile: () async => null,
+          ),
+          brightness,
+        ),
+      ));
       await _settle(tester);
       await tester.ensureVisible(find.text(l10n.spatialDraftUploadRemoveTitle));
       await tester.tap(find.text(l10n.spatialDraftUploadRemoveTitle));
