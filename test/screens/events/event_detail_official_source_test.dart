@@ -49,7 +49,7 @@ const _event = {
   'title': _title,
   'status': 'published',
   'scheduleStatus': 'scheduled',
-  'startsAt': '2026-12-17T23:30:00.000Z',
+  'startsAt': '2099-12-17T23:30:00.000Z',
   'endsAt': null,
   'lat': 46.0499424,
   'lng': 14.5198192,
@@ -109,6 +109,8 @@ http.Response _jsonResponse(Map<String, Object?> body, [int status = 200]) =>
 
 List<Uri> _installProgrammeFixture(
   Map<String, Object?> event, {
+  // The venue's list leaves out a record that is over (R70).
+  Map<String, Object?>? listed,
   Future<http.Response>? detailResponse,
   List<Future<http.Response>>? eventDetailResponses,
   Future<http.Response>? otherDetailResponse,
@@ -148,7 +150,7 @@ List<Uri> _installProgrammeFixture(
       '/api/institutions/venue-1/events' => {
           'success': true,
           'institution': _venue,
-          'events': [event],
+          'events': [listed ?? event],
           'pagination': {'hasMore': false},
         },
       '/api/events/event-1' => {
@@ -311,23 +313,23 @@ void main() {
     final event = KubusEvent.fromJson({
       'id': 'date-only',
       'title': 'All day',
-      'startsAt': '2026-12-17',
-      'endsAt': '2026-12-18',
+      'startsAt': '2099-12-17',
+      'endsAt': '2099-12-18',
     });
     expect(event.startsAtHasTime, isFalse);
     expect(event.endsAtHasTime, isFalse);
-    expect(event.toJson()['startsAt'], '2026-12-17');
-    expect(event.toJson()['endsAt'], '2026-12-18');
+    expect(event.toJson()['startsAt'], '2099-12-17');
+    expect(event.toJson()['endsAt'], '2099-12-18');
     expect(KubusEvent.fromJson(event.toJson()).startsAtHasTime, isFalse);
     final midnight = KubusEvent.fromJson({
       'id': 'midnight',
       'title': 'Midnight',
-      'startsAt': '2026-12-17T00:00:00Z',
+      'startsAt': '2099-12-17T00:00:00Z',
     });
     expect(midnight.startsAtHasTime, isTrue);
     final midnightRoundTrip = KubusEvent.fromJson(midnight.toJson());
     expect(midnightRoundTrip.startsAtHasTime, isTrue);
-    expect(midnightRoundTrip.startsAt, DateTime.utc(2026, 12, 17));
+    expect(midnightRoundTrip.startsAt, DateTime.utc(2099, 12, 17));
     expect(KubusEvent.fromJson(event.toJson()).endsAtHasTime, isFalse);
     final renamed = KubusEvent.fromJson({
       'id': event.id,
@@ -337,7 +339,7 @@ void main() {
     expect(renamed.endsAtHasTime, isFalse);
     final newTime = KubusEvent.fromJson({
       'id': event.id,
-      'starts_at': '2026-12-17T00:00:00Z',
+      'starts_at': '2099-12-17T00:00:00Z',
     }).mergePublicSummary(renamed);
     expect(newTime.startsAtHasTime, isTrue);
     expect(newTime.endsAtHasTime, isFalse);
@@ -474,9 +476,9 @@ void main() {
           ),
         ),
       );
-      final date = DateFormat.MMMd('sl').format(DateTime(2026, 12, 18));
+      final date = DateFormat.MMMd('sl').format(DateTime(2099, 12, 18));
       expect(find.text(date), findsOneWidget);
-      expect(find.text('Test Museum'), findsOneWidget);
+      expect(find.textContaining('Test Museum'), findsOneWidget);
       expect(find.text('Prestavljen'), findsOneWidget);
       await tester.tap(find.text(_title));
       await tester.pump();
@@ -540,14 +542,14 @@ void main() {
     expect(find.byKey(const ValueKey<String>('public-event-time-range')),
         findsOneWidget);
     expect(find.byType(ProgrammeCoverFallback), findsOneWidget);
-    final slovenianDay = DateFormat.d('sl').format(DateTime(2026, 12, 18));
+    final slovenianDay = DateFormat.d('sl').format(DateTime(2099, 12, 18));
     expect(
       tester
           .widget<Text>(
             find.byKey(const ValueKey<String>('public-event-weekday')),
           )
           .data,
-      DateFormat.E('sl').format(DateTime(2026, 12, 18)),
+      DateFormat.E('sl').format(DateTime(2099, 12, 18)),
     );
     expect(
       tester
@@ -563,7 +565,7 @@ void main() {
             find.byKey(const ValueKey<String>('public-event-month')),
           )
           .data,
-      DateFormat.MMMM('sl').format(DateTime(2026, 12, 18)),
+      DateFormat.MMMM('sl').format(DateTime(2099, 12, 18)),
     );
     expect(
       tester
@@ -571,7 +573,7 @@ void main() {
             find.byKey(const ValueKey<String>('public-event-time-range')),
           )
           .data,
-      DateFormat.Hm('sl').format(DateTime(2026, 12, 18, 0, 30)),
+      DateFormat.Hm('sl').format(DateTime(2099, 12, 18, 0, 30)),
     );
     expect(find.text(l10n.eventDetailScheduleTimeZone('Europe/Ljubljana')),
         findsOneWidget);
@@ -648,7 +650,7 @@ void main() {
       ..._event,
       'title': title,
       'coverUrl': 'https://museum.example/event-cover.jpg',
-      'endsAt': '2026-12-18T21:00:00.000Z',
+      'endsAt': '2099-12-18T21:00:00.000Z',
     };
     BackendApiService().setHttpClient(MockClient((request) async {
       final path = request.url.path;
@@ -855,8 +857,8 @@ void main() {
 
   for (final (language, label, startsAt, hasTime) in [
     for (final language in ['en', 'sl']) ...[
-      (language, 'date-only', '2026-12-18', false),
-      (language, 'explicit midnight', '2026-12-17T23:00:00Z', true),
+      (language, 'date-only', '2099-12-18', false),
+      (language, 'explicit midnight', '2099-12-17T23:00:00Z', true),
     ],
   ]) {
     testWidgets(
@@ -881,7 +883,7 @@ void main() {
       final zone =
           find.text(l10n.eventDetailScheduleTimeZone('Europe/Ljubljana'));
       expect(tester.widget<Text>(date).data,
-          DateFormat.d(language).format(DateTime(2026, 12, 18)));
+          DateFormat.d(language).format(DateTime(2099, 12, 18)));
       expect(time, hasTime ? findsOneWidget : findsNothing);
       expect(zone, hasTime ? findsOneWidget : findsNothing);
       if (hasTime) expect(tester.widget<Text>(time).data, '00:00');
@@ -908,7 +910,7 @@ void main() {
     addTearDown(tester.platformDispatcher.clearAlwaysUse24HourTestValue);
     _installProgrammeFixture({
       ..._event,
-      'startsAt': '2026-12-17T23:00:00Z',
+      'startsAt': '2099-12-17T23:00:00Z',
     });
     await _mountProgrammeOnPhone(tester);
     await _openProgrammeDetail(tester);
@@ -1111,7 +1113,7 @@ void main() {
           'scheduleStatus': status,
           'startsAt': startsAt,
           'endsAt': endsAt,
-        });
+        }, listed: _event);
         if (width == 390) {
           await _mountProgrammeOnPhone(tester);
         } else {
@@ -1167,7 +1169,7 @@ void main() {
           'endsAt': crossYear
               ? DateTime.utc(year, 12, 31, 23, 30).toIso8601String()
               : null,
-        });
+        }, listed: _event);
         await _mountProgrammeOnPhone(tester,
             size: Size(width, 900), locale: locale);
         await _openProgrammeDetail(tester);
@@ -1464,7 +1466,7 @@ void main() {
         find.descendant(
             of: schedule,
             matching:
-                find.text(DateFormat.E('en').format(DateTime(2026, 12, 18)))),
+                find.text(DateFormat.E('en').format(DateTime(2099, 12, 18)))),
         findsOneWidget);
     expect(
         find.descendant(
@@ -1497,7 +1499,7 @@ void main() {
     (
       'malformed metadata',
       <String, dynamic>{
-        'startsAt': '2026-12-17',
+        'startsAt': '2099-12-17',
         'sourceAttribution': {'label': ' ', 'sourceUrl': 'javascript:alert(1)'},
         'timeZone': 'Europe/Invalid',
         'venue': {'id': 'venue-2', 'name': 123},
@@ -1535,9 +1537,9 @@ void main() {
                     .byKey(const ValueKey<String>('public-event-day-number')))
                 .data,
             '17');
-        expect(find.text('Dec 17, 2026'), findsNothing);
-        expect(find.textContaining('Dec 17, 2026 ·'), findsNothing);
-        expect(find.textContaining('2026-12-17 ·'), findsNothing);
+        expect(find.text('Dec 17, 2099'), findsNothing);
+        expect(find.textContaining('Dec 17, 2099 ·'), findsNothing);
+        expect(find.textContaining('2099-12-17 ·'), findsNothing);
       }
       expect(event.endsAt, isNull);
     });

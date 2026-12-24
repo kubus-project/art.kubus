@@ -19,7 +19,11 @@ class InstitutionLogoMark extends StatelessWidget {
     required this.size,
     required this.semanticLabel,
     this.fallback,
+    this.plain = false,
   });
+
+  /// Square corners, no frame and no inset: the mark starts on the page's line.
+  final bool plain;
 
   final String imageUrl;
   final double size;
@@ -31,6 +35,24 @@ class InstitutionLogoMark extends StatelessWidget {
     final roles = KubusColorRoles.of(context);
     final scheme = Theme.of(context).colorScheme;
     final padding = size * 0.14;
+    final image = KubusCachedImage(
+      imageUrl: imageUrl,
+      fit: BoxFit.contain,
+      alignment: plain ? Alignment.centerLeft : Alignment.center,
+      filterQuality: FilterQuality.medium,
+      skipRecentlyFailed: true,
+      semanticLabel: semanticLabel,
+      placeholderBuilder: (context) => fallback ?? const SizedBox.shrink(),
+      errorBuilder: (context, _, __) => fallback ?? const SizedBox.shrink(),
+    );
+    if (plain) {
+      return SizedBox(
+        key: const ValueKey<String>('institution-logo-mark'),
+        width: size,
+        height: size,
+        child: image,
+      );
+    }
     return SizedBox(
       key: const ValueKey<String>('institution-logo-mark'),
       width: size,
@@ -45,17 +67,7 @@ class InstitutionLogoMark extends StatelessWidget {
         ),
         child: Padding(
           padding: EdgeInsets.all(padding),
-          child: KubusCachedImage(
-            imageUrl: imageUrl,
-            fit: BoxFit.contain,
-            filterQuality: FilterQuality.medium,
-            skipRecentlyFailed: true,
-            semanticLabel: semanticLabel,
-            placeholderBuilder: (context) =>
-                fallback ?? const SizedBox.shrink(),
-            errorBuilder: (context, _, __) =>
-                fallback ?? const SizedBox.shrink(),
-          ),
+          child: image,
         ),
       ),
     );

@@ -4,6 +4,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/screens/web3/institution/institution_detail_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/widgets/profile/profile_gone_body.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -97,8 +98,8 @@ void main() {
         tester.element(find.byType(InstitutionDetailScreen)),
       )!;
       expect(detailRequests, 1);
-      expect(find.text(l10n.institutionDetailLoadErrorTitle), findsOneWidget);
-      expect(find.text(l10n.institutionDetailNotFoundTitle), findsNothing);
+      expect(find.text(l10n.stateReadFailedTitle), findsOneWidget);
+      expect(find.byType(ProfileGoneBody), findsNothing);
       expect(find.text(_institutionName), findsNothing);
 
       await tester.tap(find.text(l10n.commonRetry));
@@ -106,8 +107,8 @@ void main() {
 
       expect(detailRequests, 2);
       expect(find.text(_institutionName), findsOneWidget);
-      expect(find.text(l10n.institutionDetailLoadErrorTitle), findsNothing);
-      expect(find.text(l10n.institutionDetailNotFoundTitle), findsNothing);
+      expect(find.text(l10n.stateReadFailedTitle), findsNothing);
+      expect(find.byType(ProfileGoneBody), findsNothing);
       expect(renderErrors, isEmpty);
     },
   );
@@ -144,8 +145,8 @@ void main() {
       tester.element(find.byType(InstitutionDetailScreen)),
     )!;
     expect(detailRequests, 1);
-    expect(find.text(l10n.institutionDetailNotFoundTitle), findsOneWidget);
-    expect(find.text(l10n.institutionDetailLoadErrorTitle), findsNothing);
+    expect(find.byType(ProfileGoneBody), findsOneWidget);
+    expect(find.text(l10n.stateReadFailedTitle), findsNothing);
     expect(renderErrors, isEmpty);
   });
 }

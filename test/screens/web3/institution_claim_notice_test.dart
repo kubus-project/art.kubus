@@ -20,6 +20,12 @@ const _validAuthToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.'
     'eyJleHAiOjQ3MzM4NTYwMDAsIndhbGxldEFkZHJlc3MiOiJXYWxsZXRUZXN0MTExMTExMTExMTExMTExMTExMTExMTExMTExMSJ9.'
     'signature';
 
+final _otherAuthToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.'
+    '${base64Url.encode(utf8.encode(jsonEncode({
+              'exp': 4733856000,
+              'walletAddress': 'WalletOther22222222222222222222222222222222',
+            }))).replaceAll('=', '')}.signature';
+
 const _institutionId = '75af266c-2605-41e9-a508-49529c419116';
 const _claimButton = ValueKey('institution-claim-button');
 const _noticeTitle = 'Not an official profile';
@@ -71,6 +77,7 @@ class _Backend {
     this.postStatus = 201,
     this.claimsStatus,
     this.holdMine,
+    this.holdPost,
   });
 
   final Map<String, Object?> institution;
@@ -83,6 +90,9 @@ class _Backend {
 
   /// When set, the signed-in claims read waits for this before answering.
   final Completer<void>? holdMine;
+
+  /// When set, a sent claim waits for this before it is answered.
+  final Completer<void>? holdPost;
   final List<http.Request> posts = [];
   final List<http.Request> anonymousProbes = [];
   final List<http.Request> signedInReads = [];
@@ -93,6 +103,7 @@ class _Backend {
         var status = 200;
         if (request.method == 'POST' && path.endsWith('/claims')) {
           posts.add(request);
+          await holdPost?.future;
           status = postStatus;
           data = postStatus == 201
               ? {
@@ -224,28 +235,27 @@ void main() {
               await _pump(tester, _Backend(_payload()),
                   size: size, brightness: brightness, embedded: true),
               isEmpty);
-          final cover = tester.getRect(
-              find.byKey(const ValueKey('profile-identity-hero-cover')));
-          final portrait = tester
-              .getRect(find.byKey(const ValueKey('institution-profile-image')));
+          final cover =
+              tester.getRect(find.byKey(const ValueKey('venue-cover-drawing')));
+          // Packet 3.1: no generated portrait, so no mount beside the name.
+          expect(find.byKey(const ValueKey('institution-profile-image')),
+              findsNothing);
+          expect(find.byKey(const ValueKey('profile-hero-avatar-mount')),
+              findsNothing);
           final name = find.text('Umetnostna galerija Maribor');
           expect(cover.width, closeTo(cover.height * 2, 0.1));
           if (size.width == 320) {
-            expect(portrait.top, greaterThan(cover.bottom));
+            expect(tester.getTopLeft(name).dy, greaterThan(cover.bottom));
           } else {
-            expect(cover.width, greaterThan(550));
-            expect(cover.left, greaterThan(tester.getRect(name).right));
-            expect(cover.top, portrait.top);
-            expect(tester.getRect(find.byKey(_claimButton)).right,
-                lessThan(cover.left));
+            // R50, R51: the drawing has the left column; the head is beside it.
+            expect(cover.left, closeTo(155, 1));
+            expect(cover.right, lessThan(tester.getRect(name).left));
+            expect(tester.getRect(find.byKey(_claimButton)).left,
+                greaterThan(cover.right));
           }
-          expect(tester.getTopLeft(name).dx, greaterThan(portrait.right));
           expect(
               find.ancestor(of: name, matching: find.byType(LiquidGlassPanel)),
               findsNothing);
-          final mount = tester.widget<DecoratedBox>(
-              find.byKey(const ValueKey('profile-hero-avatar-mount')));
-          expect((mount.decoration as BoxDecoration).boxShadow, isNull);
           await tester.pumpWidget(const SizedBox.shrink());
         }
       }
@@ -256,17 +266,74 @@ void main() {
       final errors = await _pump(tester, _Backend(_payload()));
       expect(errors, isEmpty);
       expect(find.text(_noticeTitle), findsOneWidget);
-      expect(
-          tester
-              .getTopLeft(
-                  find.byKey(const ValueKey('institution-profile-image')))
-              .dy,
+      expect(tester.getTopLeft(find.text('Umetnostna galerija Maribor')).dy,
           lessThan(tester.getTopLeft(find.text(_noticeTitle)).dy));
       expect(
           find.textContaining('compiled from public sources'), findsOneWidget);
       expect(find.textContaining('OpenStreetMap, Wikidata'), findsOneWidget);
       expect(find.byKey(_claimButton), findsOneWidget);
       expect(find.text('Claim this profile'), findsOneWidget);
+    });
+
+    testWidgets('a late claims answer of the last venue is not shown here',
+        (tester) async {
+      const other = '85af266c-2605-41e9-a508-49529c419117';
+      final late = Completer<http.Response>();
+      var probes = 0;
+      BackendApiService().setHttpClient(MockClient((request) async {
+        const json = {'content-type': 'application/json'};
+        if (request.url.path == '/api/institutions/claims/mine') {
+          probes += 1;
+          if (probes == 1) return late.future;
+          return http.Response('{"success":false}', 503, headers: json);
+        }
+        if (request.url.path == '/api/institutions') {
+          return http.Response(
+              jsonEncode({
+                'success': true,
+                'institutions': [
+                  _payload(),
+                  {..._payload(), 'id': other, 'name': 'Second venue'},
+                ],
+              }),
+              200,
+              headers: json);
+        }
+        return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {'events': <Object>[]},
+            }),
+            200,
+            headers: json);
+      }));
+      final venue = ValueNotifier(_institutionId);
+      addTearDown(venue.dispose);
+      final prior = FlutterError.onError;
+      await pumpProductSurface(
+        tester,
+        size: const Size(390, 844),
+        child: ValueListenableBuilder<String>(
+          valueListenable: venue,
+          builder: (_, id, __) => InstitutionDetailScreen(institutionId: id),
+        ),
+      );
+      FlutterError.onError = prior;
+      expect(probes, 1);
+      venue.value = other;
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.text('Second venue'), findsOneWidget);
+      expect(probes, 2);
+      expect(find.byKey(_claimButton), findsNothing);
+      late.complete(http.Response('{"success":false}', 401,
+          headers: const {'content-type': 'application/json'}));
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byKey(_claimButton), findsNothing);
+      expect(probes, 2);
     });
 
     testWidgets('claimed profile shows neither', (tester) async {
@@ -319,7 +386,7 @@ void main() {
         final address = find.textContaining('Strossmayerjeva');
         expect(button.hitTestable(), findsOneWidget);
         expect(
-          find.ancestor(of: button, matching: find.byType(ListView)),
+          find.ancestor(of: button, matching: find.byType(CustomScrollView)),
           findsOneWidget,
         );
         expect(tester.getTopLeft(button).dy,
@@ -329,7 +396,7 @@ void main() {
         await tester.ensureVisible(address);
         await tester.pumpAndSettle();
         expect(address.hitTestable(), findsOneWidget);
-        await tester.drag(find.byType(ListView), const Offset(0, 800));
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, 800));
         await tester.pumpAndSettle();
         expect(button.hitTestable(), findsOneWidget);
         await tester.pumpWidget(const SizedBox.shrink());
@@ -573,6 +640,41 @@ void main() {
         'message': 'I work at the gallery.',
       });
     });
+
+    for (final other in [true, false]) {
+      testWidgets(
+          other
+              ? 'a claim answered after an account switch is not the new account\'s'
+              : 'a claim answered after a token renewal is still shown',
+          (tester) async {
+        final hold = Completer<void>();
+        final backend = _Backend(_payload(), holdPost: hold);
+        await _pump(tester, backend);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(_claimButton));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+            find.byKey(const ValueKey('institution-claim-message')),
+            'I work at the gallery.');
+        await tester
+            .tap(find.byKey(const ValueKey('institution-claim-submit')));
+        await tester.pump();
+        expect(backend.posts, hasLength(1));
+
+        BackendApiService().refreshAuthSessionForTesting(
+            other ? _otherAuthToken : _validAuthToken);
+        await tester.pump();
+        hold.complete();
+        await tester.pumpAndSettle();
+
+        final shown = other ? findsNothing : findsOneWidget;
+        expect(find.text('Claim request under review'), shown);
+        expect(
+            find.text('Claim request sent. An administrator will review it.'),
+            shown);
+        expect(find.byKey(_claimButton), other ? findsOneWidget : findsNothing);
+      });
+    }
 
     testWidgets('409 means a request is already open', (tester) async {
       final backend = _Backend(_payload(), postStatus: 409);

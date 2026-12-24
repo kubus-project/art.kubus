@@ -12,6 +12,7 @@ import 'package:art_kubus/screens/web3/institution/institution_detail_screen.dar
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/services/saved_items_repository.dart';
+import 'package:art_kubus/widgets/profile/profile_gone_body.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -305,7 +306,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(InstitutionDetailScreen), findsOneWidget);
-    expect(find.text('Institution not found'), findsOneWidget);
+    expect(find.byType(ProfileGoneBody), findsOneWidget);
     expect(find.byType(ErrorWidget), findsNothing);
   });
 

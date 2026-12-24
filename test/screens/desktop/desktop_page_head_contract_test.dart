@@ -598,13 +598,15 @@ const _pictures = {
 
 const _covers = {'collection'};
 
-/// The pages whose Back stands on the rail: the three pages that open with a
-/// picture (artwork, event, exhibition), the page about AR and Settings.
+/// The pages whose Back stands on the rail: the four pages that open with a
+/// picture (artwork, event, exhibition and, from the 0.8.10 venue page, the
+/// institution; R51.10, R65), the page about AR and Settings.
 bool _railBack(Widget page) =>
     page is ArtDetailScreen ||
     page is DesktopArtworkDetailScreen ||
     page is EventDetailScreen ||
     page is ExhibitionDetailScreen ||
+    page is InstitutionDetailScreen ||
     page is DownloadAppScreen ||
     page is DesktopSettingsScreen;
 
@@ -684,8 +686,7 @@ Future<void> _capture(WidgetTester tester, String name) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  test('the keyed sub-screen uses the rail Back only for artwork and Settings',
-      () {
+  test('the keyed sub-screen uses the rail Back only for picture pages', () {
     for (final sample in _cases()) {
       final hosted = KeyedSubtree(
           key: ObjectKey(sample),

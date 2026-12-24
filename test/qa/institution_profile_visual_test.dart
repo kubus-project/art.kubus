@@ -7,7 +7,7 @@ import 'dart:ui' as ui;
 import 'package:art_kubus/screens/web3/institution/institution_detail_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
-import 'package:art_kubus/widgets/profile/profile_identity_hero.dart';
+import 'package:art_kubus/widgets/institution/venue_opening.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,9 +15,11 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../helpers/secure_storage_absent.dart';
 import '../support/product_surface_harness.dart';
 import '../support/profile_image_http_fixture.dart';
 import '../support/qa_font_loader.dart';
+import '../support/venue_photo.dart';
 
 /// Visual QA for the institution detail screen.
 ///
@@ -30,7 +32,8 @@ import '../support/qa_font_loader.dart';
 ///
 /// Environment:
 /// - KUBUS_INSTITUTION_VISUAL_QA: directory for PNG captures (no capture if unset).
-/// - KUBUS_DBOPS_ROOT: root of the research workspace (default G:/kubus-dbops).
+/// - KUBUS_DBOPS_ROOT: root of the research workspace. Without it the real
+///   profile tests are skipped; there is no default.
 const _testToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.'
     'eyJleHAiOjQ3MzM4NTYwMDAsIndhbGxldEFkZHJlc3MiOiJXYWxsZXRUZXN0MTExMTExMTExMTExMTExMTExMTExMTExMTExMSJ9.'
     'signature';
@@ -72,8 +75,7 @@ final RegExp _notAName = RegExp(
 final RegExp _lifeDates =
     RegExp(r"\s*\(\s*(?:c\.\s*)?\d{3,4}\s*[-–]\s*\d{0,4}\s*\)\s*$");
 
-final String _dbopsRoot =
-    Platform.environment['KUBUS_DBOPS_ROOT'] ?? 'G:/kubus-dbops';
+final String _dbopsRoot = Platform.environment['KUBUS_DBOPS_ROOT'] ?? '';
 
 File _dbopsFile(String relative) => File('$_dbopsRoot/$relative');
 
@@ -105,6 +107,7 @@ class _RealFixture {
 }
 
 _RealFixture? _loadRealFixture() {
+  if (_dbopsRoot.isEmpty) return null;
   final file = _dbopsFile(
     // The assembled research profile (research + media records), not editorially approved.
     'data/institutions/orchestration-20261104/e2e/final/profiles/narodna-galerija.profile.json',
@@ -319,7 +322,8 @@ Future<List<String>> _renderScene(
     final widget = element.widget as Image;
     await tester.runAsync(() => precacheImage(widget.image, element));
   }
-  await tester.pump();
+  // The photograph's credit is there once the photograph is.
+  await showVenuePhoto(tester);
   return errors;
 }
 
@@ -458,13 +462,13 @@ Future<void> _renderLinkScenes(
             reason: label);
         if (handle != null) {
           expect(find.text('@$handle'), findsOneWidget, reason: label);
-          expect(find.text('Follow'), findsOneWidget, reason: label);
+          expect(find.text('Follow account'), findsOneWidget, reason: label);
           expect(find.text('Message'), message ? findsOneWidget : findsNothing,
               reason: label);
           expect(find.byKey(_accountButtonKey), findsOneWidget, reason: label);
         } else {
           expect(find.textContaining('@'), findsNothing, reason: label);
-          expect(find.text('Follow'), findsNothing, reason: label);
+          expect(find.text('Follow account'), findsNothing, reason: label);
           expect(find.byKey(_accountButtonKey), findsNothing, reason: label);
         }
         if (captureDir != null) {
@@ -475,6 +479,334 @@ Future<void> _renderLinkScenes(
   } finally {
     debugNetworkImageHttpClientProvider = previous;
   }
+}
+
+String _uuid(String digit) =>
+    '${digit * 8}-${digit * 4}-4${digit * 3}-8${digit * 3}-${digit * 12}';
+
+Map<String, Object?> _frameVenue(String id,
+        {bool photo = false,
+        bool account = true,
+        bool imported = false,
+        bool visit = true,
+        String name = 'City Museum'}) =>
+    {
+      'id': id,
+      'name': name,
+      'description':
+          'A museum of modern and contemporary art in the old sugar works, with rooms for loans, talks and the city collection.',
+      'type': 'museum',
+      'kind': 'museum',
+      'address': 'Poljanski nasip 40, 1000 Ljubljana',
+      'latitude': 46.0511,
+      'longitude': 14.5051,
+      'contactEmail': '',
+      'website': 'https://www.example.si',
+      'disciplines': [
+        {'code': 'painting', 'labelEn': 'Painting', 'labelSl': 'Slikarstvo'},
+        {
+          'code': 'photography',
+          'labelEn': 'Photography',
+          'labelSl': 'Fotografija'
+        },
+      ],
+      'stats': {
+        'totalVisitors': 340,
+        'activeEvents': 0,
+        'artworkViews': 1204,
+        'revenue': 0,
+        'visitorGrowth': 0,
+        'revenueGrowth': 0,
+      },
+      'isVerified': !imported,
+      'createdAt': '2026-07-01T10:00:00.000Z',
+      if (imported) 'listingOrigin': 'imported',
+      if (imported) 'claimState': 'unclaimed',
+      if (imported) 'logoUrl': 'https://example.test/logo.jpg',
+      if (photo) 'coverImageUrl': 'https://example.test/cover.jpg',
+      if (photo)
+        'coverAttribution': {
+          'credit': 'Synthetic photographer',
+          'sourceUrl': 'https://example.test/cover',
+          'licenseUrl': 'https://creativecommons.org/licenses/by-sa/4.0/',
+        },
+      if (account)
+        'verifiedAccountProfile': {
+          'profileId': 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+          'userId': 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+          'username': 'citymuseum',
+          'displayName': name,
+          'walletAddress': 'G1mUnv6Yv3xq8mzbwb9c8rD2zYw3Lk5nVq4tJ7yHp2Ar',
+          'allowMessages': true,
+        },
+      if (imported)
+        'dataSources': [
+          {
+            'id': 'osm',
+            'attributionLine': 'Data © OpenStreetMap contributors (ODbL)',
+            'licenseUrl': 'https://opendatacommons.org/licenses/odbl/1-0/',
+            'fields': ['name'],
+          }
+        ],
+      if (visit)
+        'visitorAccess': {
+          'status': 'approved',
+          'sourceUrl': 'https://example.test/visit',
+          'verifiedAt': '2026-11-02T12:00:00.000Z',
+          'visitorInfo': {
+            'openingHoursText': 'Tue to Sun 10:00 to 18:00',
+            'admission': 'mixed',
+            'accessibilityNote': 'Step-free entrance and lift.',
+          },
+          'bookingUrl': 'https://example.test/book',
+        },
+    };
+
+http.Response _frameJson(Object body, [int status = 200]) =>
+    http.Response(jsonEncode(body), status, headers: const {
+      'content-type': 'application/json',
+      'cache-control': 'private, no-store',
+    });
+
+const _frameWorks = {
+  '1': 'Harbour at night',
+  '2': 'Study for a long mural on the river wall',
+  '3': 'Salt',
+};
+
+Map<String, Object?> _frameShow(
+        String venue, String d, String title, String from, String to) =>
+    {
+      'id': _uuid(d),
+      'type': 'exhibition',
+      'title': title,
+      'status': 'published',
+      'visibility': 'public',
+      'venueInstitutionId': venue,
+      'scheduleStatus': 'scheduled',
+      'startsOn': from,
+      'endsOn': to,
+      'timeZone': 'Europe/Ljubljana',
+    };
+
+void _installFrame(
+    Map<String, Object?> venue, String mode, Completer<void> hold) {
+  final id = venue['id']! as String;
+  BackendApiService().setHttpClient(MockClient((request) async {
+    final path = request.url.path;
+    if (path.startsWith('/api/institutions')) {
+      if (mode == 'loading') await hold.future;
+      if (mode == 'failed') return _frameJson({'success': false}, 503);
+      if (mode == 'offline') throw const SocketException('Network unreachable');
+      if (mode == 'gone') {
+        return path == '/api/institutions'
+            ? _frameJson({'success': true, 'institutions': <Object>[]})
+            : _frameJson({'success': false}, 404);
+      }
+    }
+    if (path == '/api/institutions') {
+      return _frameJson({
+        'success': true,
+        'institutions': [venue],
+      });
+    }
+    if (path == '/api/institutions/$id/gallery') {
+      return _frameJson({
+        'success': true,
+        'data': {
+          'source': 'postgresql',
+          'automatic': true,
+          'layout': {
+            'schemaVersion': 1,
+            'mode': 'wall',
+            'artworkOrder': <String>[],
+            'artworkSizes': <String, String>{},
+            'sectionOrder': ['visit', 'artworks'],
+            'hiddenSections': <String>[],
+          },
+          'items': [
+            for (final d in _frameWorks.keys)
+              {'type': 'artwork', 'id': _uuid(d)}
+          ],
+        },
+      });
+    }
+    for (final work in _frameWorks.entries) {
+      if (path == '/api/artworks/${_uuid(work.key)}') {
+        if (mode == 'works-failed') {
+          return _frameJson({'success': false}, 503);
+        }
+        return _frameJson({
+          'success': true,
+          'source': 'postgresql',
+          'mode': 'current-media',
+          'current': true,
+          'publicMediaAllowed': true,
+          'data': {
+            'id': _uuid(work.key),
+            'title': work.value,
+            'artist': 'Synthetic artist',
+            'latitude': 46.0,
+            'longitude': 14.0,
+          },
+        });
+      }
+    }
+    if (path.startsWith('/api/community/follow/account/')) {
+      return _frameJson({'success': true, 'isFollowing': false});
+    }
+    if (path == '/api/public-map/venues') {
+      return _frameJson({
+        'success': true,
+        'data': {
+          'venues': [
+            {
+              'markerId': 'a8de5833-288e-4d5a-8d0a-328b54aa218d',
+              'institutionId': id,
+              'name': 'City Museum',
+              'lat': 46.05,
+              'lng': 14.51,
+              'items': [
+                _frameShow(id, 'a', 'Light over the river', '2020-01-01',
+                    '2099-12-31'),
+                _frameShow(id, 'b', 'Prints from the collection', '2098-01-01',
+                    '2099-01-01'),
+              ],
+            }
+          ],
+        },
+      });
+    }
+    return _frameJson({
+      'success': true,
+      'events': [
+        {
+          'id': 'e1',
+          'status': 'published',
+          'title': 'Artist talk in the loading hall',
+          'startsAt': '2099-12-10T12:00:00Z',
+          'locationName': 'Main hall',
+        }
+      ],
+      'data': {'events': <Object>[]},
+      'pagination': {'hasMore': false},
+    });
+  }));
+}
+
+/// Every state and size of the venue page renders without an error; with a
+/// capture folder each is written as `<width>-<state>.png`.
+void _venueFrames(String? captureDir) {
+  installEmptySecureStorage();
+  setUpAll(QaFontLoader.ensureLoaded);
+  setUp(() {
+    BackendApiService().setAuthTokenForTesting(null);
+    if (captureDir != null) {
+      Directory(captureDir).createSync(recursive: true);
+    }
+  });
+  tearDown(() => debugNetworkImageHttpClientProvider = null);
+
+  var next = 0;
+  void frame(String name, Size size,
+      {String mode = 'loaded',
+      bool dark = false,
+      String locale = 'en',
+      double scale = 1,
+      bool photo = false,
+      bool account = true,
+      bool imported = false,
+      bool visit = true,
+      String venueName = 'City Museum'}) {
+    final number = (++next).toString().padLeft(2, '0');
+    testWidgets(name, (tester) async {
+      final id = '75af266c-2605-41e9-a508-49529c4191$number';
+      final hold = Completer<void>();
+      _installFrame(
+          _frameVenue(id,
+              photo: photo,
+              account: account,
+              imported: imported,
+              visit: visit,
+              name: venueName),
+          mode,
+          hold);
+      final pictures = ProfileImageHttpFixture();
+      await tester.runAsync(() async {
+        final bytes = await pictures.imageBytes(width: 960, height: 720);
+        for (final path in ['cover.jpg', 'logo.jpg', 'proxy']) {
+          pictures.registerImage(path, bytes);
+        }
+      });
+      debugNetworkImageHttpClientProvider =
+          () => pictures.createHttpClient(null);
+      final prior = FlutterError.onError;
+      final errors = await pumpProductSurface(
+        tester,
+        size: size,
+        textScale: scale,
+        locale: Locale(locale),
+        brightness: dark ? Brightness.dark : Brightness.light,
+        // Over another page, as a visitor arrives: there is a way back.
+        child: Navigator(
+          onGenerateInitialRoutes: (_, __) => [
+            MaterialPageRoute<void>(builder: (_) => const SizedBox.shrink()),
+            MaterialPageRoute<void>(
+                builder: (_) => InstitutionDetailScreen(institutionId: id)),
+          ],
+        ),
+      );
+      FlutterError.onError = prior;
+      for (var i = 0; i < 6; i++) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 30)));
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+      if (mode == 'loaded') {
+        expect(find.byKey(const ValueKey('venue-name')), findsOneWidget);
+      }
+      if (captureDir != null) {
+        await _capture(tester, '$captureDir/$name.png');
+      }
+      debugNetworkImageHttpClientProvider = null;
+      hold.complete();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 1));
+      expect(errors, isEmpty);
+    });
+  }
+
+  const phone = Size(390, 2500);
+  const desk = Size(1440, 2000);
+  for (final dark in [false, true]) {
+    final mode = dark ? 'dark' : 'light';
+    frame('390-drawing-$mode', phone, dark: dark);
+    frame('390-photo-linked-$mode', phone, dark: dark, photo: true);
+    frame('900-photo-linked-$mode', const Size(900, 2600),
+        dark: dark, photo: true);
+    frame('1440-drawing-$mode', desk, dark: dark);
+    frame('1440-photo-linked-$mode', desk, dark: dark, photo: true);
+    frame('2400-drawing-$mode', const Size(2400, 1800), dark: dark);
+  }
+  frame('2400-photo-linked-light', const Size(2400, 1800), photo: true);
+  frame('390-imported', phone, imported: true, account: false);
+  frame('1440-imported', desk, imported: true, account: false);
+  frame('390-nothing-to-visit', phone, visit: false);
+  frame('390-long-name-sl', phone, locale: 'sl', venueName: _longVenueName);
+  frame('1440-long-name-sl', desk, locale: 'sl', venueName: _longVenueName);
+  frame('320-scale2', const Size(320, 7600), scale: 2, photo: true);
+  for (final state in ['loading', 'failed', 'gone']) {
+    frame('390-$state', const Size(390, 844), mode: state);
+    frame('1440-$state', const Size(1440, 900), mode: state);
+  }
+  frame('390-works-failed', phone, mode: 'works-failed');
+  frame('1440-works-failed', desk, mode: 'works-failed');
+  frame('360-photo-linked-sl', const Size(360, 2600),
+      locale: 'sl', photo: true);
+  frame('390-photo-linked-sl', phone, locale: 'sl', photo: true);
+  frame('430-photo-linked-sl', const Size(430, 2500),
+      locale: 'sl', photo: true);
+  frame('390-offline-sl', const Size(390, 844), mode: 'offline', locale: 'sl');
 }
 
 void main() {
@@ -506,10 +838,10 @@ void main() {
             size: const Size(390, 844), brightness: Brightness.light),
         isEmpty);
     expect(find.text('Synthetic Museum of Cultural Heritage'), findsOneWidget);
-    expect(find.byKey(_avatarKey), findsOneWidget);
-    expect(find.byType(ProfileIdentityHero), findsOneWidget);
-    expect(find.byKey(const ValueKey('profile-identity-hero-cover')),
-        findsOneWidget);
+    // Packet 3.1: no generated portrait; the page opens on its drawing.
+    expect(find.byKey(_avatarKey), findsNothing);
+    expect(find.byType(VenueCover), findsOneWidget);
+    expect(find.byKey(const ValueKey('venue-cover-drawing')), findsOneWidget);
     expect(
         find.byKey(const ValueKey('institution-image-credits')), findsNothing);
   });
@@ -535,7 +867,9 @@ void main() {
           findsOneWidget);
       expect(find.text('CC BY-SA 4.0'), findsOneWidget);
       expect(find.text('CC BY 2.0'), findsOneWidget);
-      expect(find.byKey(_avatarKey), findsOneWidget);
+      // Packet 3.1: without a manager picture the logo is the portrait.
+      expect(
+          find.byKey(const ValueKey('institution-logo-mark')), findsOneWidget);
       expect(find.byKey(_mapKey), findsOneWidget);
       expect(find.byIcon(Icons.image_outlined), findsNothing);
       // The visit section follows the header card in a lazy list: scroll it into view first.
@@ -555,7 +889,7 @@ void main() {
   });
 
   testWidgets(
-      'the cover credit button is a 44 dp target that scrolls to the credits, and is absent without a credit',
+      'the cover credit stands once under the picture, and is absent without a credit',
       (tester) async {
     await tester.runAsync(QaFontLoader.ensureLoaded);
     final fixture = ProfileImageHttpFixture();
@@ -564,26 +898,20 @@ void main() {
     debugNetworkImageHttpClientProvider = () => fixture.createHttpClient(null);
     const button = ValueKey('institution-cover-credit-button');
     const credits = ValueKey('institution-image-credits');
+    final picture = find.byWidgetPredicate((w) =>
+        w.key == const ValueKey<String>('venue-cover-photo') ||
+        w.key == const ValueKey<String>('venue-cover-drawing'));
     try {
       _serveInstitution(_syntheticPayload());
       expect(
           await _renderScene(tester,
               size: const Size(390, 560), brightness: Brightness.light),
           isEmpty);
-      expect(find.byKey(button), findsOneWidget);
-      final target = tester.getSize(find.byKey(button));
-      expect(target.width, greaterThanOrEqualTo(44));
-      expect(target.height, greaterThanOrEqualTo(44));
-      expect(find.byTooltip('Photo credits'), findsWidgets);
-      final viewport = tester.view.physicalSize / tester.view.devicePixelRatio;
-      expect(
-          tester.getRect(find.byKey(credits)).top, greaterThan(viewport.height),
-          reason: 'on a phone the credits start below the first screen');
-      await tester.tap(find.byKey(button));
-      await tester.pumpAndSettle();
-      final after = tester.getRect(find.byKey(credits));
-      expect(after.top, lessThan(viewport.height));
-      expect(after.top, greaterThanOrEqualTo(0));
+      // R48.3: one credit under the picture and no button over it.
+      expect(find.byKey(button), findsNothing);
+      expect(find.byKey(credits), findsOneWidget);
+      expect(tester.getTopLeft(find.byKey(credits)).dy,
+          greaterThanOrEqualTo(tester.getBottomLeft(picture).dy));
 
       final noCredit = _syntheticPayload()..remove('coverAttribution');
       _serveInstitution(noCredit);
@@ -591,7 +919,7 @@ void main() {
           await _renderScene(tester,
               size: const Size(390, 560), brightness: Brightness.light),
           isEmpty);
-      expect(find.byKey(button), findsNothing);
+      expect(find.textContaining('Cover photo'), findsNothing);
     } finally {
       debugNetworkImageHttpClientProvider = previous;
     }
@@ -649,7 +977,9 @@ void main() {
             expect(find.text(media['license']! as String), findsWidgets,
                 reason: label);
           }
-          expect(find.byKey(_avatarKey), findsOneWidget, reason: label);
+          expect(find.byKey(const ValueKey('institution-logo-mark')),
+              findsOneWidget,
+              reason: label);
           expect(find.byKey(_mapKey), findsOneWidget, reason: label);
           expect(find.byIcon(Icons.image_outlined), findsNothing,
               reason: label);
@@ -751,4 +1081,6 @@ void main() {
       captureDir: captureDir,
     );
   });
+
+  group('frames', () => _venueFrames(captureDir));
 }

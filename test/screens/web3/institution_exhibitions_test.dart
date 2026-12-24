@@ -140,7 +140,8 @@ Future<void> _pump(
   await tester.pump();
   await tester.pump();
   if (child == null) {
-    await tester.drag(find.byType(ListView).first, const Offset(0, -600));
+    await tester.drag(
+        find.byType(CustomScrollView).first, const Offset(0, -600));
   }
   await tester.pump(const Duration(milliseconds: 500));
   await tester.pump();
@@ -173,9 +174,10 @@ void main() {
     expect(
         _requests.any((r) => r.url.path == '/api/institutions/$_venue/events'),
         isTrue);
-    expect(find.text('Exhibitions'), findsOneWidget);
+    // Packet 3.1: the programme reads "On now" and "Coming up".
+    expect(find.text('On now'), findsOneWidget);
     expect(find.text('No upcoming events'), findsNothing);
-    expect(find.text('Upcoming events'), findsNothing);
+    expect(find.text('Coming up'), findsNothing);
     expect(find.text('No artworks to display.'), findsNothing);
     expect(find.text('Gallery unavailable.'), findsNothing);
     expect(find.text('Gallery'), findsOneWidget,
@@ -247,7 +249,7 @@ void main() {
               {..._show(_second, 'Event'), 'type': 'event'},
             ]),
         locale: 'sl');
-    expect(find.text('Razstave'), findsOneWidget);
+    expect(find.text('Kmalu'), findsOneWidget);
     expect(find.text('Future room'), findsOneWidget);
     for (final title in [
       'Past',
@@ -275,11 +277,12 @@ void main() {
             .where((r) => r.url.path == '/api/institutions/$_venue/events'),
         hasLength(1));
     expect(find.text('No upcoming events'), findsNothing);
-    expect(find.text('Exhibitions'), findsNothing);
+    expect(find.text('On now'), findsNothing);
+    expect(find.text('Coming up'), findsNothing);
     expect(find.text('Retry'), findsNothing);
   });
 
-  testWidgets('both venue programmes precede the description', (tester) async {
+  testWidgets('both venue programmes follow the description', (tester) async {
     await _pump(
         tester, (id) async => _programme(id, [_show(_first, 'Show title')]),
         venueEvents: _json({
@@ -294,11 +297,12 @@ void main() {
           ],
           'pagination': {'hasMore': false}
         }));
-    final description = tester.getTopLeft(find.text('Venue description')).dy;
-    expect(tester.getBottomLeft(find.text('Show title')).dy,
-        lessThan(description));
-    expect(tester.getBottomLeft(find.text('Artist talk')).dy,
-        lessThan(description));
+    // Packet 3.1: the description is read before the programme.
+    final description = tester.getBottomLeft(find.text('Venue description')).dy;
+    expect(tester.getTopLeft(find.text('Show title')).dy,
+        greaterThan(description));
+    expect(tester.getTopLeft(find.text('Artist talk')).dy,
+        greaterThan(description));
   });
 
   testWidgets('failed programme reads remain visible with retry',
@@ -306,9 +310,12 @@ void main() {
     await _pump(tester, (id) async => _programme(id, []),
         gallery: _json({'success': false}, 503),
         venueEvents: _json({'success': false}, 503));
-    expect(find.text('Upcoming events'), findsOneWidget);
-    expect(find.text('Retry'), findsOneWidget);
-    expect(find.text('Gallery unavailable.'), findsOneWidget);
+    // R61: one failure line and one Retry for what failed together.
+    // R69: the works that did not load say the same, with their own Retry.
+    expect(find.text('This did not load.'), findsNWidgets(2));
+    expect(find.text('Coming up'), findsNothing);
+    expect(find.text('Retry'), findsNWidgets(2));
+    expect(find.text('Gallery unavailable.'), findsNothing);
   });
 
   testWidgets('a failed read retries only shows and rejects a different venue',
@@ -322,8 +329,7 @@ void main() {
               _ => _programme(id, [_show(_second, 'Recovered')]),
             });
     for (var i = 0; i < 2; i++) {
-      expect(
-          find.text('Exhibitions are currently unavailable.'), findsOneWidget);
+      expect(find.text('This did not load.'), findsOneWidget);
       expect(find.text('Wrong venue'), findsNothing);
       await tester.ensureVisible(find.text('Retry'));
       await tester.pump();
