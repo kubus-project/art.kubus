@@ -26,7 +26,13 @@ class ArtworkPrivatePreviewImage extends StatefulWidget {
     this.onImageDimensions,
     this.client,
     this.authorizedBuilder,
+    this.missingFallback,
   });
+
+  /// Shown while the picture is read, and when the list never named one and
+  /// the detail brought none. A named picture that cannot be read keeps its
+  /// own sign.
+  final Widget? missingFallback;
 
   /// Only an authorized image can be enlarged. Loading and denial retain
   /// their own semantics outside the control.
@@ -202,6 +208,10 @@ class _ArtworkPrivatePreviewImageState
         excludeFromSemantics: true,
       );
       return widget.authorizedBuilder?.call(image) ?? image;
+    }
+    final missing = widget.missingFallback;
+    if (missing != null && (_loading || widget.descriptor == null)) {
+      return missing;
     }
     return _privatePlaceholder(l10n, loading: _loading);
   }

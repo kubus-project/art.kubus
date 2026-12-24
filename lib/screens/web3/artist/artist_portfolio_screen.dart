@@ -610,16 +610,18 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
     );
 
     final privateArtwork = artwork != null && !artwork.isPublic;
-    final hasPrivateCover = artwork != null &&
-        !artwork.isPublic &&
-        artwork.mediaPreview?.pathFor('cover') != null;
+    // A list row may leave the descriptor out; the preview then asks the detail.
+    // Only a descriptor that names no cover says there is none.
+    final mayHavePrivateCover = privateArtwork &&
+        (artwork.mediaPreview?.pathFor('cover') != null ||
+            (artwork.mediaPreview == null && !artwork.mediaPreviewProvided));
     final card = KubusEntityCard(
       variant: KubusEntityCardVariant.media,
       galleryMediaAspectRatio: mediaAspectRatio,
       kind: KubusEntityKind.artwork,
       imageUrl: privateArtwork ? null : coverUrl,
       mediaFallback: defaultPicture,
-      mediaChild: hasPrivateCover
+      mediaChild: mayHavePrivateCover
           ? ArtworkPrivatePreviewImage(
               artworkId: artwork.id,
               isPublic: false,
@@ -627,6 +629,7 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
               descriptor: artwork.mediaPreview,
               descriptorProvided: artwork.mediaPreviewProvided,
               publicFallback: defaultPicture,
+              missingFallback: defaultPicture,
             )
           : privateArtwork || coverUrl == null || coverUrl.isEmpty
               ? defaultPicture

@@ -210,6 +210,10 @@ class PortfolioProvider extends ChangeNotifier {
   String? _combinedError;
   Future<void>? _combinedLoadMoreRequest;
 
+  /// Raised when a refresh starts: a page asked for before it is dropped.
+  int _combinedGeneration = 0;
+  bool _combinedLoadMorePending = false;
+
   final _ProfileArtworkScope _authored = _ProfileArtworkScope('authored');
   final _ProfileArtworkScope _documented = _ProfileArtworkScope('documented');
 
@@ -385,6 +389,8 @@ class PortfolioProvider extends ChangeNotifier {
     _combinedLoadingMore = false;
     _combinedError = null;
     _combinedLoadMoreRequest = null;
+    _combinedGeneration += 1;
+    _combinedLoadMorePending = false;
     _authored.reset();
     _documented.reset();
     _publicArtMarkers = const <PortfolioEntry>[];
@@ -426,6 +432,9 @@ class PortfolioProvider extends ChangeNotifier {
     _authored.loading = true;
     _documented.loading = true;
     _markersLoading = true;
+    _combinedGeneration += 1;
+    _combinedLoadMoreRequest = null;
+    _combinedLoadingMore = false;
     notifyListeners();
 
     try {
@@ -522,6 +531,13 @@ class PortfolioProvider extends ChangeNotifier {
 
     if (epoch != _epoch) return;
     final pendingLoads = <Future<void>>[];
+    if (_combinedLoadMorePending) {
+      _combinedLoadMorePending = false;
+      if (_combinedError == null) {
+        pendingLoads
+            .add(loadMore(PortfolioStudioSection.collectionsAndExhibitions));
+      }
+    }
     for (final (section, scope)
         in <(PortfolioStudioSection, _ProfileArtworkScope)>[
       (PortfolioStudioSection.authoredArtworks, _authored),
@@ -539,16 +555,20 @@ class PortfolioProvider extends ChangeNotifier {
   /// the owner's own contributions and come back whole.
   Future<void> loadMore(PortfolioStudioSection section) {
     if (section == PortfolioStudioSection.collectionsAndExhibitions) {
+      if (_loading) {
+        _combinedLoadMorePending = true;
+        return Future<void>.value();
+      }
       final running = _combinedLoadMoreRequest;
       if (running != null) return running;
       if (!_collectionsHasMore && !_exhibitionsHasMore) {
         return Future<void>.value();
       }
-      final epoch = _epoch;
+      final generation = _combinedGeneration;
       _combinedLoadingMore = true;
       notifyListeners();
-      final request = _loadCombinedPage(epoch).whenComplete(() {
-        if (epoch != _epoch) return;
+      final request = _loadCombinedPage(generation).whenComplete(() {
+        if (generation != _combinedGeneration) return;
         _combinedLoadingMore = false;
         _combinedLoadMoreRequest = null;
         notifyListeners();
@@ -593,7 +613,7 @@ class PortfolioProvider extends ChangeNotifier {
     return request;
   }
 
-  Future<void> _loadCombinedPage(int epoch) async {
+  Future<void> _loadCombinedPage(int generation) async {
     const pageSize = 50;
     final wallet = _walletAddress;
     Object? pageError;
@@ -625,7 +645,7 @@ class PortfolioProvider extends ChangeNotifier {
       collectionFuture,
       exhibitionsFuture,
     ]);
-    if (epoch != _epoch) return;
+    if (generation != _combinedGeneration) return;
 
     final collectionMaps = pages[0] as List<Map<String, dynamic>>;
     final exhibitionRows = pages[1] as List<Exhibition>;

@@ -102,8 +102,13 @@ class _ArtistStudioState extends State<ArtistStudio> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    // With analytics off nothing is asked for; switching it on asks then.
+    final countsAllowed =
+        Provider.of<StatsProvider?>(context)?.analyticsEnabled ?? false;
     _scheduleStatsRead(
-      context.watch<ProfileProvider>().currentUser?.accountId ?? '',
+      countsAllowed
+          ? context.watch<ProfileProvider>().currentUser?.accountId ?? ''
+          : '',
     );
   }
 
@@ -133,7 +138,7 @@ class _ArtistStudioState extends State<ArtistStudio> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final provider = Provider.of<StatsProvider?>(context, listen: false);
-      if (provider == null) return;
+      if (provider == null || !provider.analyticsEnabled) return;
       unawaited(provider.ensureSnapshot(
         entityType: 'user',
         entityId: accountId,
@@ -562,7 +567,9 @@ class _ArtistStudioState extends State<ArtistStudio> {
   Widget _statsRow(String accountId) {
     if (accountId.isEmpty) return const SizedBox.shrink();
     final stats = Provider.of<StatsProvider?>(context, listen: true);
-    if (stats == null) return const SizedBox.shrink();
+    if (stats == null || !stats.analyticsEnabled) {
+      return const SizedBox.shrink();
+    }
     final snapshot = stats.getSnapshot(
       entityType: 'user',
       entityId: accountId,

@@ -25,6 +25,7 @@ import '../support/profile_image_http_fixture.dart';
 
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/stats/stats_models.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/account_verification_provider.dart';
 import 'package:art_kubus/providers/collab_provider.dart';
@@ -220,6 +221,49 @@ class _NumbersOn extends ConfigProvider {
   bool get enableAnalytics => true;
 }
 
+/// Usage numbers that can be switched while Studio is open.
+class _SwitchedStats extends StatsProvider {
+  bool on = false;
+  int reads = 0;
+
+  void flip(bool value) {
+    on = value;
+    notifyListeners();
+  }
+
+  @override
+  bool get analyticsEnabled => on;
+
+  @override
+  Future<StatsSnapshot?> ensureSnapshot({
+    required String entityType,
+    required String entityId,
+    List<String> metrics = const [],
+    String scope = 'public',
+    String? groupBy,
+    bool forceRefresh = false,
+  }) async {
+    reads += 1;
+    return null;
+  }
+
+  @override
+  StatsSnapshot? getSnapshot({
+    required String entityType,
+    required String entityId,
+    List<String> metrics = const [],
+    String scope = 'public',
+    String? groupBy,
+  }) =>
+      StatsSnapshot.fromJson(<String, Object?>{
+        'entityType': entityType,
+        'entityId': entityId,
+        'scope': scope,
+        'metrics': metrics,
+        'counters': <String, Object?>{'viewsReceived': 4321},
+      });
+}
+
 Future<void> _pumpArtistStudio(
   WidgetTester tester, {
   required UserProfile user,
@@ -234,6 +278,7 @@ Future<void> _pumpArtistStudio(
   bool desktopEntry = false,
   bool outerShell = false,
   bool? analyticsOn,
+  StatsProvider? stats,
 }) async {
   SharedPreferences.setMockInitialValues(<String, Object>{
     'Artist Studio_onboarding_completed': true,
@@ -273,7 +318,8 @@ Future<void> _pumpArtistStudio(
             create: (_) => ExhibitionsProvider()),
         ChangeNotifierProvider<DesktopDashboardStateProvider>(
             create: (_) => DesktopDashboardStateProvider()),
-        ChangeNotifierProvider<StatsProvider>(create: (_) => StatsProvider()),
+        ChangeNotifierProvider<StatsProvider>(
+            create: (_) => stats ?? StatsProvider()),
         ChangeNotifierProvider<AnalyticsFiltersProvider>(
             create: (_) => AnalyticsFiltersProvider()),
         ChangeNotifierProvider<AppRefreshProvider>(
@@ -653,6 +699,31 @@ void main() {
         lessThan(tester.getTopLeft(message).dy + 56),
         reason: 'and at its top, not in the middle of the page');
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'the Studio wall asks for and shows no numbers while they are off',
+      (tester) async {
+    final stats = _SwitchedStats();
+    await _pumpArtistStudio(
+      tester,
+      user: _buildUser(isArtist: true, persona: 'creator'),
+      verification:
+          await readyVerificationProvider(verificationState(artist: true)),
+      stats: stats,
+    );
+    expect(stats.reads, 0);
+    expect(find.text('4321'), findsNothing);
+
+    stats.flip(true);
+    await tester.pumpAndSettle();
+    expect(stats.reads, 1);
+    expect(find.text('4321'), findsOneWidget);
+
+    stats.flip(false);
+    await tester.pumpAndSettle();
+    expect(stats.reads, 1);
+    expect(find.text('4321'), findsNothing);
   });
 
   testWidgets('Studio keeps pull to refresh on the Gallery section',

@@ -40,6 +40,8 @@ class _PortfolioApi implements BackendApiService {
   final Set<String?> profileKeys = <String?>{};
   final Set<String?> collectionKeys = <String?>{};
   final List<int> collectionPages = <int>[];
+  final Map<int, Completer<List<Map<String, dynamic>>>> heldCollectionPages =
+      <int, Completer<List<Map<String, dynamic>>>>{};
 
   @override
   Future<ProfileArtworksPage> getProfileArtworks(String walletAddress,
@@ -82,6 +84,8 @@ class _PortfolioApi implements BackendApiService {
   }) async {
     collectionPages.add(page);
     collectionKeys.add(walletAddress);
+    final held = heldCollectionPages.remove(page);
+    if (held != null) return held.future;
     if (collectionBatches.isEmpty) return const <Map<String, dynamic>>[];
     return collectionBatches.removeAt(0);
   }
@@ -490,6 +494,62 @@ void main() {
     expect(api.collectionKeys, {account});
     expect(provider.statusFor(PortfolioStudioSection.authoredArtworks).loaded,
         isTrue);
+  });
+
+  test('a refresh drops a collections page asked for before it', () async {
+    const section = PortfolioStudioSection.collectionsAndExhibitions;
+    final api = _PortfolioApi(
+      const <FutureOr<ProfileArtworksPage> Function()>[],
+      collectionBatches: <List<Map<String, dynamic>>>[
+        _artworks('first', 50),
+        _artworks('again', 50),
+        _artworks('second', 50),
+      ],
+    );
+    final provider = PortfolioProvider(api: api)
+      ..setWalletAddress('profile-wallet');
+    addTearDown(provider.dispose);
+    await provider.refresh(force: true);
+
+    final late = Completer<List<Map<String, dynamic>>>();
+    api.heldCollectionPages[2] = late;
+    final stale = provider.loadMore(section);
+    await Future<void>.delayed(Duration.zero);
+    await provider.refresh(force: true);
+    late.complete(_artworks('stale', 50));
+    await stale;
+
+    expect(provider.collections.map((item) => item.id),
+        List<String>.generate(50, (index) => 'again-$index'));
+    expect(provider.statusFor(section).isLoadingMore, isFalse);
+    await provider.loadMore(section);
+    expect(api.collectionPages, <int>[1, 2, 1, 2]);
+    expect(provider.collections.last.id, 'second-49');
+  });
+
+  test('more collections asked for during a refresh come after it', () async {
+    const section = PortfolioStudioSection.collectionsAndExhibitions;
+    final api = _PortfolioApi(
+      const <FutureOr<ProfileArtworksPage> Function()>[],
+      collectionBatches: <List<Map<String, dynamic>>>[
+        _artworks('first', 50),
+        _artworks('second', 3),
+      ],
+    );
+    final provider = PortfolioProvider(api: api)
+      ..setWalletAddress('profile-wallet');
+    addTearDown(provider.dispose);
+    await provider.refresh(force: true);
+
+    final again = Completer<List<Map<String, dynamic>>>();
+    api.heldCollectionPages[1] = again;
+    final refreshing = provider.refresh(force: true);
+    await provider.loadMore(section);
+    expect(api.collectionPages, <int>[1, 1]);
+    again.complete(_artworks('again', 50));
+    await refreshing;
+    expect(api.collectionPages, <int>[1, 1, 2]);
+    expect(provider.collections, hasLength(53));
   });
 
   // The server applies every visibility rule before it cuts the page, so a
