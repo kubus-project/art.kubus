@@ -3,7 +3,6 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/spatial_capture_provider.dart';
 import 'package:art_kubus/providers/spatial_library_provider.dart';
 import 'package:art_kubus/screens/art/ar_screen.dart';
-import 'package:art_kubus/services/ar_manager.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -44,36 +43,19 @@ void main() {
     testWidgets('the AR page says AR is not available here ($language)',
         (tester) async {
       final l10n = lookupAppLocalizations(Locale(language));
-      // No location plugin in a test: say that location is switched off.
-      const location = MethodChannel('flutter.baseflow.com/geolocator');
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          location,
-          (call) async =>
-              call.method == 'isLocationServiceEnabled' ? false : null);
-      addTearDown(() => tester.binding.defaultBinaryMessenger
-          .setMockMethodCallHandler(location, null));
-      final previous = FlutterError.onError;
       await pumpProductSurface(tester,
-          child: const ARScreen(),
+          child: const ARScreen(supportsArOverride: false),
           locale: Locale(language),
           extraProviders: [
             ChangeNotifierProvider.value(value: qaPlatformProvider()),
             ChangeNotifierProvider(create: (_) => SpatialCaptureProvider()),
             ChangeNotifierProvider(create: (_) => SpatialLibraryProvider()),
           ]);
-      // Let the start-up finish: the location read gives up by itself.
-      for (var i = 0; i < 60; i++) {
-        await tester.pump(const Duration(seconds: 1));
-      }
-      // What the native view reports once the session cannot start.
-      ARManager().onSessionError?.call(const ArCoreSessionError(
-          code: 'arcore_unsupported_device', message: 'not compatible'));
-      await tester.pump(const Duration(milliseconds: 300));
-      FlutterError.onError = previous;
 
-      expect(find.text(l10n.arErrorArcoreUnsupportedDevice), findsWidgets);
+      expect(find.text(l10n.arUnsupportedHeading), findsOneWidget);
+      expect(find.text(l10n.arUnsupportedBody), findsOneWidget);
       // Nothing to retry: the phone will not grow ARCore.
-      expect(find.widgetWithText(FilledButton, l10n.commonRetry), findsNothing);
+      expect(find.text(l10n.commonRetry), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 1));

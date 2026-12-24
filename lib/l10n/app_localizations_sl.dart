@@ -17554,7 +17554,8 @@ class AppLocalizationsSl extends AppLocalizations {
   String get arPlacementRotate => 'Zavrti';
 
   @override
-  String get spatialCaptureGuideIdle => 'Za začetek usmeri telefon v umetnino.';
+  String get spatialCaptureGuideIdle =>
+      'Za začetek usmeri telefon v umetnino. Na posnetku je lahko viden obraz osebe ali njen dom.';
 
   @override
   String get spatialCaptureGuidePaused =>

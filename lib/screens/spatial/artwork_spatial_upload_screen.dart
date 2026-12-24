@@ -546,7 +546,11 @@ class _ArtworkSpatialUploadScreenState extends State<ArtworkSpatialUploadScreen>
                   ),
                 ),
                 const SizedBox(width: KubusSpace.s13),
-                Text('${(progress! * 100).round()}%', style: type.small),
+                // The bar already says the figure to a screen reader.
+                ExcludeSemantics(
+                  child:
+                      Text('${(progress! * 100).round()}%', style: type.small),
+                ),
               ],
             ),
           ],

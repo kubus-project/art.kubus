@@ -7225,7 +7225,7 @@
   "arPlacementTapToPlace": "Dotakni se površine, da postaviš umetnino.",
   "arPlacementAdjustOrConfirm": "Povleci za premik, zavrti za prilagoditev, nato potrdi.",
   "arPlacementRotate": "Zavrti",
-  "spatialCaptureGuideIdle": "Za začetek usmeri telefon v umetnino.",
+  "spatialCaptureGuideIdle": "Za začetek usmeri telefon v umetnino. Na posnetku je lahko viden obraz osebe ali njen dom.",
   "spatialCaptureGuidePaused": "Zajem je začasno ustavljen. Nadaljuj, ko ti ustreza.",
   "spatialCaptureFinishFailed": "Shranjevanje ni uspelo. Tvoj zajem je še tu. Preveri, ali je na telefonu dovolj prostora, in ga znova zaključi.",
   "spatialCaptureGuideTrackingLost": "AR je izgubil sled prostora. Za nadaljevanje počasi premikaj telefon.",

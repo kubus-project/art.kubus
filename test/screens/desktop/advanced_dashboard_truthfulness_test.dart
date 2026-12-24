@@ -21,6 +21,13 @@ import '../../support/product_surface_harness.dart';
 import '../../support/profile_fixtures.dart';
 import '../../support/verification_fixtures.dart';
 
+class _StatsOn extends StatsProvider {
+  _StatsOn({super.api});
+
+  @override
+  bool get analyticsBuildAvailable => true;
+}
+
 /// Returns every counter the backend knows, including the achievement
 /// reward sum, whether or not the screen asked for it. The dashboards must
 /// never present `achievementTokensTotal` as revenue or sales.
@@ -209,6 +216,10 @@ void main() {
       owner: _owner(artist: true),
       api: api,
       extraProviders: [
+        // Studio reads nothing where usage numbers are off, as in a test build.
+        ChangeNotifierProvider<StatsProvider>(
+          create: (_) => _StatsOn(api: api),
+        ),
         ChangeNotifierProvider<PortfolioProvider>.value(value: portfolio),
         ChangeNotifierProvider<AccountVerificationProvider>.value(
           value: verification,

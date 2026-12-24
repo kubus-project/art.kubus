@@ -227,6 +227,11 @@ AppLocalizations _l10n(WidgetTester tester) =>
 Finder _actionsFor(AppLocalizations l10n, String title) =>
     find.byTooltip(l10n.artistPortfolioCardActionsLabel(title));
 
+Finder _promotionActionInSheet(AppLocalizations l10n) => find.descendant(
+      of: find.byType(BottomSheet),
+      matching: find.text(l10n.eventDetailPromoteLabel),
+    );
+
 int _workColumns(WidgetTester tester, Iterable<String> ids) => ids
     .map(
       (id) =>
@@ -267,7 +272,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text(l10n.eventDetailPromoteLabel),
+      _promotionActionInSheet(l10n),
       AppConfig.web3Enabled ? findsOneWidget : findsNothing,
     );
   });
@@ -303,7 +308,7 @@ void main() {
     await tester.ensureVisible(draftActions);
     await tester.tap(draftActions);
     await tester.pumpAndSettle();
-    expect(find.text(l10n.eventDetailPromoteLabel), findsNothing);
+    expect(_promotionActionInSheet(l10n), findsNothing);
   });
 
   testWidgets('tapping a work opens its detail and not its actions',
@@ -339,7 +344,7 @@ void main() {
       isA<ArtDetailScreen>(),
     );
     expect(find.text(l10n.commonEdit), findsNothing);
-    expect(find.text(l10n.eventDetailPromoteLabel), findsNothing);
+    expect(find.byType(BottomSheet), findsNothing);
   });
 
   final responsiveWorks = <Artwork>[

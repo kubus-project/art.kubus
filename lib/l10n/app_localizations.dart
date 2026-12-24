@@ -29843,7 +29843,7 @@ abstract class AppLocalizations {
   /// No description provided for @spatialCaptureGuideIdle.
   ///
   /// In en, this message translates to:
-  /// **'Point your phone at the artwork to begin.'**
+  /// **'Point your phone at the artwork to begin. A recording may show a person\'s face or home.'**
   String get spatialCaptureGuideIdle;
 
   /// No description provided for @spatialCaptureGuidePaused.

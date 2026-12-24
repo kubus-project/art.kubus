@@ -7430,7 +7430,7 @@
   "arPlacementTapToPlace": "Tap a surface to place the artwork.",
   "arPlacementAdjustOrConfirm": "Drag to move, rotate to adjust, then confirm.",
   "arPlacementRotate": "Rotate",
-  "spatialCaptureGuideIdle": "Point your phone at the artwork to begin.",
+  "spatialCaptureGuideIdle": "Point your phone at the artwork to begin. A recording may show a person's face or home.",
   "spatialCaptureGuidePaused": "Capture is paused. Resume when you are ready.",
   "spatialCaptureFinishFailed": "Saving did not work. Your recording is still here. Check that the phone has free space, then finish again.",
   "spatialCaptureGuideTrackingLost": "AR lost track of the space. Move your phone slowly to continue.",

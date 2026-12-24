@@ -7,6 +7,7 @@ import 'package:art_kubus/screens/spatial/artwork_spatial_source_screen.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,6 +17,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../helpers/secure_storage_absent.dart';
 import '../../support/account_session_fixture.dart';
+import '../../support/spatial_page_test_harness.dart';
 
 void main() {
   final api = BackendApiService();
@@ -60,6 +62,46 @@ void main() {
         'feedback': feedback ?? const <String, dynamic>{},
       };
 
+  // The page reads a processing offer before it lets an attempt start. It is
+  // answered here, so each test's own backend keeps describing only the sources
+  // and the attempt.
+  void serve(Future<http.Response> Function(http.Request) handler) {
+    api.setHttpClient(MockClient((request) async {
+      if (request.method == 'GET' &&
+          request.url.path == '$base/reconstructions/processing-offer') {
+        expect(request.url.queryParameters['workspaceId'], 'workspace-1');
+        return ok({
+          'version': 'processing/2',
+          'operatorName': 'Mira Processing',
+          'restricted': true,
+          'sourceRevision': 4,
+          'sourceDigest': 'a' * 64,
+          'binding': 'binding-4',
+        });
+      }
+      return handler(request);
+    }));
+  }
+
+  const permission = 'I agree that Mira Processing processes these photos and '
+      'clips on their computer.';
+
+  // The attempt cannot start before the artist ticks the permission.
+  Future<void> allowProcessing(WidgetTester tester) async {
+    await tapSpatialControl(tester, find.textContaining(permission));
+    await tester.pump();
+  }
+
+  const started4 = {
+    'workspaceId': 'workspace-1',
+    'expectedRevision': 4,
+    'processingPermission': {
+      'accepted': true,
+      'version': 'processing/2',
+      'binding': 'binding-4',
+    },
+  };
+
   Future<void> settle(WidgetTester tester) async {
     for (var i = 0; i < 30; i++) {
       await tester.runAsync(
@@ -71,14 +113,18 @@ void main() {
   // Requests complete on real async work, as in the upload screen tests.
   Future<void> mount(WidgetTester tester, {String? posterUrl}) async {
     await tester.runAsync(() async {
-      await tester.pumpWidget(MaterialApp(
-        locale: const Locale('en'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: ArtworkSpatialSourceScreen(
+      await tester.pumpWidget(spatialPageTestHarness(
+        accountId: 'spatial-source-owner',
+        child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: ArtworkSpatialSourceScreen(
             artworkId: 'artwork-1',
             accountKey: api.authAccountKey,
-            posterUrl: posterUrl),
+            posterUrl: posterUrl,
+          ),
+        ),
       ));
       await Future<void>.delayed(const Duration(milliseconds: 50));
     });
@@ -104,7 +150,7 @@ void main() {
       (tester) async {
     Map<String, dynamic>? current;
     Object? started;
-    api.setHttpClient(MockClient((request) async {
+    serve((request) async {
       if (request.url.path == '$base/sources') return sources();
       if (request.url.path == '$base/reconstructions' &&
           request.method == 'POST') {
@@ -114,7 +160,7 @@ void main() {
       }
       expect(request.url.path, '$base/reconstructions');
       return ok({'remoteProcessingEnabled': true, 'reconstruction': current});
-    }));
+    });
     await mount(tester);
     final priceLabel = find.text('Free during the pilot');
     final priceDetail = find.text(
@@ -125,22 +171,27 @@ void main() {
         greaterThan(tester.getBottomLeft(priceLabel).dy));
     expect(
       tester.widget<Text>(priceDetail).textSpan!.style,
-      Theme.of(tester.element(priceDetail)).textTheme.bodySmall,
+      KubusFamilyType.of(tester.element(priceDetail)).body,
     );
+    // More pictures can still be added while an attempt can be started.
+    expect(find.text('Choose files or resume upload'), findsOneWidget);
+    await allowProcessing(tester);
+    await tester.ensureVisible(find.text('Create reconstruction'));
+    await tester.pump();
     await tester.runAsync(() async {
       await tester.tap(find.text('Create reconstruction'));
       await Future<void>.delayed(const Duration(milliseconds: 50));
     });
     await settle(tester);
-    expect(started, {'workspaceId': 'workspace-1', 'expectedRevision': 4});
+    expect(started, started4);
     expect(find.text('Queued for processing.'), findsOneWidget);
     expect(find.text('Cancel reconstruction'), findsOneWidget);
     expect(find.text('Files are locked while a reconstruction runs.'),
         findsOneWidget);
-    final choose = tester.widget<FilledButton>(find.ancestor(
-        of: find.text('Choose files or resume upload'),
-        matching: find.byWidgetPredicate((widget) => widget is FilledButton)));
-    expect(choose.onPressed, isNull);
+    // Locked: no way to add a file or to delete one is offered.
+    expect(find.text('Choose files or resume upload'), findsNothing);
+    expect(find.text('Delete this source file'), findsNothing);
+    expect(find.text('Delete source files now'), findsNothing);
     await unmount(tester);
   });
 
@@ -149,7 +200,7 @@ void main() {
     installEmptySecureStorage();
     api.resetCredentialStoreForTesting(store: AuthCredentialStore(web: true));
     Object? started;
-    api.setHttpClient(MockClient((request) async {
+    serve((request) async {
       if (request.url.path == '$base/sources') return sources();
       if (request.url.path == '$base/reconstructions' &&
           request.method == 'POST') {
@@ -157,7 +208,7 @@ void main() {
         return ok(attempt('queued'));
       }
       return ok({'remoteProcessingEnabled': true, 'reconstruction': null});
-    }));
+    });
     await mount(tester);
     expect(find.textContaining('Free during the pilot'), findsOneWidget);
 
@@ -171,24 +222,26 @@ void main() {
     expect(find.textContaining('Free during the pilot'), findsOneWidget,
         reason: 'the screen is still the same account\'s after the refresh');
 
+    await allowProcessing(tester);
+    await tester.ensureVisible(find.text('Create reconstruction'));
+    await tester.pump();
     await tester.runAsync(() async {
       await tester.tap(find.text('Create reconstruction'));
       await Future<void>.delayed(const Duration(milliseconds: 50));
     });
     await settle(tester);
-    expect(started, {'workspaceId': 'workspace-1', 'expectedRevision': 4});
+    expect(started, started4);
     await unmount(tester);
   });
 
   testWidgets('shows Waiting for a node while no provider has capacity',
       (tester) async {
-    api.setHttpClient(
-        MockClient((request) async => request.url.path.endsWith('/sources')
-            ? sources()
-            : ok({
-                'remoteProcessingEnabled': true,
-                'reconstruction': attempt('waiting_for_node'),
-              })));
+    serve((request) async => request.url.path.endsWith('/sources')
+        ? sources()
+        : ok({
+            'remoteProcessingEnabled': true,
+            'reconstruction': attempt('waiting_for_node'),
+          }));
     await mount(tester);
     expect(find.textContaining('Waiting for a node'), findsOneWidget);
     expect(find.text('Create reconstruction'), findsNothing);
@@ -197,25 +250,24 @@ void main() {
 
   testWidgets('asks for more views and says which files were usable',
       (tester) async {
-    api.setHttpClient(
-        MockClient((request) async => request.url.path.endsWith('/sources')
-            ? sources()
-            : ok({
-                'remoteProcessingEnabled': true,
-                'reconstruction': attempt('needs_more_views', feedback: {
-                  'usableViews': 12,
-                  'requiredViews': 24,
-                  'inputs': [
-                    {'fileId': photo, 'usable': true, 'usableViews': 12},
-                    {
-                      'fileId': clip,
-                      'usable': false,
-                      'usableViews': 0,
-                      'reason': 'frames_too_blurry',
-                    },
-                  ],
-                }),
-              })));
+    serve((request) async => request.url.path.endsWith('/sources')
+        ? sources()
+        : ok({
+            'remoteProcessingEnabled': true,
+            'reconstruction': attempt('needs_more_views', feedback: {
+              'usableViews': 12,
+              'requiredViews': 24,
+              'inputs': [
+                {'fileId': photo, 'usable': true, 'usableViews': 12},
+                {
+                  'fileId': clip,
+                  'usable': false,
+                  'usableViews': 0,
+                  'reason': 'frames_too_blurry',
+                },
+              ],
+            }),
+          }));
     await mount(tester);
     expect(find.textContaining('12 of the 24 needed'), findsOneWidget);
     expect(find.text('Add more views and retry'), findsOneWidget);
@@ -240,14 +292,12 @@ void main() {
     const <String, dynamic>{},
   ]) {
     testWidgets('does not invent view counts when $feedback', (tester) async {
-      api.setHttpClient(
-          MockClient((request) async => request.url.path.endsWith('/sources')
-              ? sources()
-              : ok({
-                  'remoteProcessingEnabled': true,
-                  'reconstruction':
-                      attempt('needs_more_views', feedback: feedback),
-                })));
+      serve((request) async => request.url.path.endsWith('/sources')
+          ? sources()
+          : ok({
+              'remoteProcessingEnabled': true,
+              'reconstruction': attempt('needs_more_views', feedback: feedback),
+            }));
       await mount(tester);
       expect(find.textContaining('Too few views'), findsNothing);
       expect(find.textContaining('0 of the'), findsNothing);
@@ -265,20 +315,22 @@ void main() {
 
   testWidgets('the Slovenian generic copy appears when counts are null',
       (tester) async {
-    api.setHttpClient(
-        MockClient((request) async => request.url.path.endsWith('/sources')
-            ? sources()
-            : ok({
-                'remoteProcessingEnabled': true,
-                'reconstruction': attempt('needs_more_views'),
-              })));
+    serve((request) async => request.url.path.endsWith('/sources')
+        ? sources()
+        : ok({
+            'remoteProcessingEnabled': true,
+            'reconstruction': attempt('needs_more_views'),
+          }));
     await tester.runAsync(() async {
-      await tester.pumpWidget(MaterialApp(
-        locale: const Locale('sl'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: ArtworkSpatialSourceScreen(
-            artworkId: 'artwork-1', accountKey: api.authAccountKey),
+      await tester.pumpWidget(spatialPageTestHarness(
+        accountId: 'spatial-source-owner',
+        child: MaterialApp(
+          locale: const Locale('sl'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: ArtworkSpatialSourceScreen(
+              artworkId: 'artwork-1', accountKey: api.authAccountKey),
+        ),
       ));
       await Future<void>.delayed(const Duration(milliseconds: 50));
     });
@@ -291,13 +343,12 @@ void main() {
 
   testWidgets('renders kubus bold italic in the waiting status',
       (tester) async {
-    api.setHttpClient(
-        MockClient((request) async => request.url.path.endsWith('/sources')
-            ? sources()
-            : ok({
-                'remoteProcessingEnabled': true,
-                'reconstruction': attempt('waiting_for_node'),
-              })));
+    serve((request) async => request.url.path.endsWith('/sources')
+        ? sources()
+        : ok({
+            'remoteProcessingEnabled': true,
+            'reconstruction': attempt('waiting_for_node'),
+          }));
     await mount(tester);
     final text = tester.widget<Text>(find.byWidgetPredicate((widget) =>
         widget is Text &&
@@ -320,25 +371,24 @@ void main() {
   ]) {
     testWidgets('explains $code and marks the flagged file', (tester) async {
       final semantics = tester.ensureSemantics();
-      api.setHttpClient(
-          MockClient((request) async => request.url.path.endsWith('/sources')
-              ? sources()
-              : ok({
-                  'remoteProcessingEnabled': true,
-                  'reconstruction': {
-                    ...attempt('needs_more_views', feedback: {
-                      'inputs': [
-                        {'fileId': photo, 'usable': true, 'usableViews': 3},
-                        {
-                          'fileId': clip,
-                          'usable': false,
-                          'reason': 'face_review',
-                        },
-                      ],
-                    }),
-                    'problemCode': code,
-                  },
-                })));
+      serve((request) async => request.url.path.endsWith('/sources')
+          ? sources()
+          : ok({
+              'remoteProcessingEnabled': true,
+              'reconstruction': {
+                ...attempt('needs_more_views', feedback: {
+                  'inputs': [
+                    {'fileId': photo, 'usable': true, 'usableViews': 3},
+                    {
+                      'fileId': clip,
+                      'usable': false,
+                      'reason': 'face_review',
+                    },
+                  ],
+                }),
+                'problemCode': code,
+              },
+            }));
       await mount(tester);
       expect(find.textContaining("may show a person's face"), findsOneWidget);
       expect(find.textContaining('Too few views'), findsNothing);
@@ -362,24 +412,23 @@ void main() {
 
   testWidgets('failed attempt with provider face review offers a neutral retry',
       (tester) async {
-    api.setHttpClient(
-        MockClient((request) async => request.url.path.endsWith('/sources')
-            ? sources()
-            : ok({
-                'remoteProcessingEnabled': true,
-                'reconstruction': {
-                  ...attempt('failed', feedback: {
-                    'inputs': [
-                      {
-                        'fileId': clip,
-                        'usable': false,
-                        'reason': 'face_review',
-                      },
-                    ],
-                  }),
-                  'problemCode': 'provider_face_review_required',
-                },
-              })));
+    serve((request) async => request.url.path.endsWith('/sources')
+        ? sources()
+        : ok({
+            'remoteProcessingEnabled': true,
+            'reconstruction': {
+              ...attempt('failed', feedback: {
+                'inputs': [
+                  {
+                    'fileId': clip,
+                    'usable': false,
+                    'reason': 'face_review',
+                  },
+                ],
+              }),
+              'problemCode': 'provider_face_review_required',
+            },
+          }));
     await mount(tester);
     expect(find.textContaining("may show a person's face"), findsOneWidget);
     expect(find.textContaining('not sent'), findsNothing);
@@ -390,21 +439,16 @@ void main() {
   });
 
   testWidgets('keeps the generic text for an unknown reason', (tester) async {
-    api.setHttpClient(
-        MockClient((request) async => request.url.path.endsWith('/sources')
-            ? sources()
-            : ok({
-                'remoteProcessingEnabled': true,
-                'reconstruction': attempt('needs_more_views', feedback: {
-                  'inputs': [
-                    {
-                      'fileId': clip,
-                      'usable': false,
-                      'reason': 'something_new'
-                    },
-                  ],
-                }),
-              })));
+    serve((request) async => request.url.path.endsWith('/sources')
+        ? sources()
+        : ok({
+            'remoteProcessingEnabled': true,
+            'reconstruction': attempt('needs_more_views', feedback: {
+              'inputs': [
+                {'fileId': clip, 'usable': false, 'reason': 'something_new'},
+              ],
+            }),
+          }));
     await mount(tester);
     // No counts were sent, so none are invented ("0 of the 24 needed").
     expect(find.textContaining('Too few views'), findsNothing);
@@ -416,10 +460,9 @@ void main() {
 
   testWidgets('keeps uploads available while remote processing is paused',
       (tester) async {
-    api.setHttpClient(MockClient((request) async =>
-        request.url.path.endsWith('/sources')
-            ? sources()
-            : ok({'remoteProcessingEnabled': false, 'reconstruction': null})));
+    serve((request) async => request.url.path.endsWith('/sources')
+        ? sources()
+        : ok({'remoteProcessingEnabled': false, 'reconstruction': null}));
     await mount(tester);
     expect(
         find.textContaining('Remote reconstruction is paused'), findsOneWidget);
@@ -434,16 +477,17 @@ void main() {
         (tester) async {
       installEmptySecureStorage();
       var deletions = 0;
-      api.setHttpClient(MockClient((request) async {
+      serve((request) async {
         if (request.method == 'DELETE') deletions++;
         if (request.url.path == '$base/sources') return sources();
         return ok({'remoteProcessingEnabled': true, 'reconstruction': null});
-      }));
+      });
       await mount(tester);
-      await tester.tap(find.byTooltip('Delete this source file').first);
+      await tapSpatialControl(
+          tester, find.text('Delete this source file').first);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 250));
-      expect(find.widgetWithText(AlertDialog, 'front.jpg'), findsOneWidget);
+      expect(find.widgetWithText(Dialog, 'front.jpg'), findsOneWidget);
 
       if (switchAccount) {
         api.setAuthTokenForTesting(
@@ -454,7 +498,7 @@ void main() {
       }
       await tester.pump();
       expect(find.text('front.jpg'), findsNothing);
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(Dialog), findsNothing);
       expect(
           find.text(
               'Sign in to the account that opened this screen to continue.'),
@@ -468,7 +512,7 @@ void main() {
     testWidgets(
         'opens a ready candidate for preview and submission with remote processing ${processingEnabled ? 'enabled' : 'paused'}',
         (tester) async {
-      api.setHttpClient(MockClient((request) async {
+      serve((request) async {
         if (request.url.path.endsWith('/sources')) return sources();
         if (request.url.path.endsWith('/attempt-1/candidate')) {
           return ok({
@@ -491,12 +535,14 @@ void main() {
           });
         }
         return http.Response('{}', 404);
-      }));
+      });
       await mount(tester, posterUrl: 'https://example.test/cover.jpg');
       expect(find.textContaining('the published model does not change'),
           findsOneWidget);
       expect(find.text('Create reconstruction'),
           processingEnabled ? findsOneWidget : findsNothing);
+      await tester.ensureVisible(find.text('Preview and submit'));
+      await tester.pump();
       await tester.runAsync(() async {
         await tester.tap(find.text('Preview and submit'));
         await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -554,7 +600,7 @@ void main() {
       (tester) async {
     var sourceReads = 0;
     var statusReads = 0;
-    api.setHttpClient(MockClient((request) async {
+    serve((request) async {
       if (request.url.path.endsWith('/sources')) {
         sourceReads++;
         return sources();
@@ -579,7 +625,7 @@ void main() {
               'decidedAt': null,
             }),
       });
-    }));
+    });
     await mount(tester);
     expect(
         find.textContaining(
@@ -590,6 +636,8 @@ void main() {
     expect(find.text('Check covered areas'), findsOneWidget);
     expect(find.text('Cancel reconstruction'), findsOneWidget);
     expect(find.byType(InlineLoading), findsNothing);
+    await tester.ensureVisible(find.text('Check covered areas'));
+    await tester.pump();
     await tester.runAsync(() async {
       await tester.tap(find.text('Check covered areas'));
       await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -605,6 +653,50 @@ void main() {
     await tester.pumpAndSettle();
     await settle(tester);
     expect((sourceReads, statusReads), (2, 2));
+    await unmount(tester);
+  });
+
+  testWidgets('a failed refresh keeps what was read, with Retry above it',
+      (tester) async {
+    var failing = false;
+    serve((request) async {
+      if (failing) return http.Response('{"success":false}', 409);
+      if (request.url.path.endsWith('/sources')) return sources();
+      return ok({
+        'remoteProcessingEnabled': true,
+        'reconstruction': maskAttempt('preparing',
+            stage: 'awaiting_mask_review',
+            maskReview: {
+              'required': true,
+              'state': 'awaiting',
+              'counts': {'images': 3, 'regions': 2, 'flagged': 1},
+              'decidedAt': null,
+            }),
+      });
+    });
+    await mount(tester);
+    expect(find.text('Cancel reconstruction'), findsOneWidget);
+    expect(find.text('This did not load.'), findsNothing);
+
+    // Coming back to the app reads again.
+    failing = true;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await settle(tester);
+    expect(find.text('This did not load.'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(find.text('Cancel reconstruction'), findsOneWidget);
+    expect(find.text('Check covered areas'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('This did not load.')).dy,
+        lessThan(tester.getTopLeft(find.text('Check covered areas')).dy));
+
+    failing = false;
+    await tester.ensureVisible(find.text('Retry'));
+    await tester.pump();
+    await tester.tap(find.text('Retry'));
+    await settle(tester);
+    expect(find.text('This did not load.'), findsNothing);
+    expect(find.text('Cancel reconstruction'), findsOneWidget);
     await unmount(tester);
   });
 
@@ -638,16 +730,15 @@ void main() {
   ]) {
     testWidgets('${attempt.name} has no review action and says it expired',
         (tester) async {
-      api.setHttpClient(
-          MockClient((request) async => request.url.path.endsWith('/sources')
-              ? sources()
-              : ok({
-                  'remoteProcessingEnabled': true,
-                  'reconstruction': {
-                    ...maskAttempt('failed'),
-                    ...attempt.reconstruction,
-                  },
-                })));
+      serve((request) async => request.url.path.endsWith('/sources')
+          ? sources()
+          : ok({
+              'remoteProcessingEnabled': true,
+              'reconstruction': {
+                ...maskAttempt('failed'),
+                ...attempt.reconstruction,
+              },
+            }));
       await mount(tester);
       expect(
           find.textContaining(
@@ -661,16 +752,15 @@ void main() {
 
   testWidgets('a review of a node that is too old says to update the node',
       (tester) async {
-    api.setHttpClient(
-        MockClient((request) async => request.url.path.endsWith('/sources')
-            ? sources()
-            : ok({
-                'remoteProcessingEnabled': true,
-                'reconstruction': {
-                  ...maskAttempt('failed'),
-                  'problemCode': 'mask_review_unsupported',
-                },
-              })));
+    serve((request) async => request.url.path.endsWith('/sources')
+        ? sources()
+        : ok({
+            'remoteProcessingEnabled': true,
+            'reconstruction': {
+              ...maskAttempt('failed'),
+              'problemCode': 'mask_review_unsupported',
+            },
+          }));
     await mount(tester);
     expect(
         find.textContaining(
@@ -682,16 +772,15 @@ void main() {
 
   testWidgets('a review set that is too large says to use fewer photos',
       (tester) async {
-    api.setHttpClient(
-        MockClient((request) async => request.url.path.endsWith('/sources')
-            ? sources()
-            : ok({
-                'remoteProcessingEnabled': true,
-                'reconstruction': {
-                  ...maskAttempt('failed'),
-                  'problemCode': 'mask_review_too_large',
-                },
-              })));
+    serve((request) async => request.url.path.endsWith('/sources')
+        ? sources()
+        : ok({
+            'remoteProcessingEnabled': true,
+            'reconstruction': {
+              ...maskAttempt('failed'),
+              'problemCode': 'mask_review_too_large',
+            },
+          }));
     await mount(tester);
     expect(
         find.textContaining(
@@ -707,21 +796,20 @@ void main() {
   // cancelling, with no review action and no cancel button.
   testWidgets('a cancel pending on an awaiting review offers no review action',
       (tester) async {
-    api.setHttpClient(
-        MockClient((request) async => request.url.path.endsWith('/sources')
-            ? sources()
-            : ok({
-                'remoteProcessingEnabled': true,
-                'reconstruction': maskAttempt('preparing',
-                    stage: 'awaiting_mask_review',
-                    cancelRequested: true,
-                    maskReview: {
-                      'required': true,
-                      'state': 'awaiting',
-                      'counts': null,
-                      'decidedAt': null,
-                    }),
-              })));
+    serve((request) async => request.url.path.endsWith('/sources')
+        ? sources()
+        : ok({
+            'remoteProcessingEnabled': true,
+            'reconstruction': maskAttempt('preparing',
+                stage: 'awaiting_mask_review',
+                cancelRequested: true,
+                maskReview: {
+                  'required': true,
+                  'state': 'awaiting',
+                  'counts': null,
+                  'decidedAt': null,
+                }),
+          }));
     await mount(tester);
     expect(
         find.textContaining('Cancelling. The kubus Node is stopping the job.'),
@@ -740,18 +828,17 @@ void main() {
     for (final review in ['closed', 'awaiting']) {
       testWidgets('a $review review of a $attempt attempt offers no action',
           (tester) async {
-        api.setHttpClient(
-            MockClient((request) async => request.url.path.endsWith('/sources')
-                ? sources()
-                : ok({
-                    'remoteProcessingEnabled': true,
-                    'reconstruction': maskAttempt(attempt, maskReview: {
-                      'required': true,
-                      'state': review,
-                      'counts': null,
-                      'decidedAt': null,
-                    }),
-                  })));
+        serve((request) async => request.url.path.endsWith('/sources')
+            ? sources()
+            : ok({
+                'remoteProcessingEnabled': true,
+                'reconstruction': maskAttempt(attempt, maskReview: {
+                  'required': true,
+                  'state': review,
+                  'counts': null,
+                  'decidedAt': null,
+                }),
+              }));
         await mount(tester);
         expect(find.text('Check covered areas'), findsNothing);
         expect(find.textContaining('Some covered areas need checking'),
@@ -763,20 +850,19 @@ void main() {
 
   testWidgets('a decided review reads as preparing, with no review action',
       (tester) async {
-    api.setHttpClient(
-        MockClient((request) async => request.url.path.endsWith('/sources')
-            ? sources()
-            : ok({
-                'remoteProcessingEnabled': true,
-                'reconstruction': maskAttempt('preparing',
-                    stage: 'applying_mask_review',
-                    maskReview: {
-                      'required': true,
-                      'state': 'decided',
-                      'counts': null,
-                      'decidedAt': '2026-11-28T10:00:00Z',
-                    }),
-              })));
+    serve((request) async => request.url.path.endsWith('/sources')
+        ? sources()
+        : ok({
+            'remoteProcessingEnabled': true,
+            'reconstruction': maskAttempt('preparing',
+                stage: 'applying_mask_review',
+                maskReview: {
+                  'required': true,
+                  'state': 'decided',
+                  'counts': null,
+                  'decidedAt': '2026-11-28T10:00:00Z',
+                }),
+          }));
     await mount(tester);
     expect(
         find.textContaining('Preparing your photos and clips'), findsOneWidget);
@@ -795,16 +881,15 @@ void main() {
       testWidgets(
           'with a review, a $code $state attempt says the faces could not be confirmed as covered',
           (tester) async {
-        api.setHttpClient(
-            MockClient((request) async => request.url.path.endsWith('/sources')
-                ? sources()
-                : ok({
-                    'remoteProcessingEnabled': true,
-                    'reconstruction': {
-                      ...maskAttempt(state,
-                          problemCode: code, maskReview: closedReview),
-                    },
-                  })));
+        serve((request) async => request.url.path.endsWith('/sources')
+            ? sources()
+            : ok({
+                'remoteProcessingEnabled': true,
+                'reconstruction': {
+                  ...maskAttempt(state,
+                      problemCode: code, maskReview: closedReview),
+                },
+              }));
         await mount(tester);
         expect(
             find.textContaining(
@@ -822,15 +907,14 @@ void main() {
       testWidgets(
           'without a review, a $code $state attempt keeps the remove-or-replace advice',
           (tester) async {
-        api.setHttpClient(
-            MockClient((request) async => request.url.path.endsWith('/sources')
-                ? sources()
-                : ok({
-                    'remoteProcessingEnabled': true,
-                    'reconstruction': {
-                      ...maskAttempt(state, problemCode: code),
-                    },
-                  })));
+        serve((request) async => request.url.path.endsWith('/sources')
+            ? sources()
+            : ok({
+                'remoteProcessingEnabled': true,
+                'reconstruction': {
+                  ...maskAttempt(state, problemCode: code),
+                },
+              }));
         await mount(tester);
         expect(find.textContaining("may show a person's face"), findsOneWidget);
         expect(find.textContaining('Remove or replace'), findsOneWidget);
@@ -847,27 +931,26 @@ void main() {
   testWidgets(
       'with a review, a face reason on a file does not say remove or replace',
       (tester) async {
-    api.setHttpClient(
-        MockClient((request) async => request.url.path.endsWith('/sources')
-            ? sources()
-            : ok({
-                'remoteProcessingEnabled': true,
-                'reconstruction': {
-                  ...maskAttempt('needs_more_views',
-                      problemCode: 'face_review_required',
-                      maskReview: closedReview),
-                  'feedback': {
-                    'inputs': [
-                      {'fileId': photo, 'usable': true, 'usableViews': 3},
-                      {
-                        'fileId': clip,
-                        'usable': false,
-                        'reason': 'face_review',
-                      },
-                    ],
+    serve((request) async => request.url.path.endsWith('/sources')
+        ? sources()
+        : ok({
+            'remoteProcessingEnabled': true,
+            'reconstruction': {
+              ...maskAttempt('needs_more_views',
+                  problemCode: 'face_review_required',
+                  maskReview: closedReview),
+              'feedback': {
+                'inputs': [
+                  {'fileId': photo, 'usable': true, 'usableViews': 3},
+                  {
+                    'fileId': clip,
+                    'usable': false,
+                    'reason': 'face_review',
                   },
-                },
-              })));
+                ],
+              },
+            },
+          }));
     await mount(tester);
     expect(find.textContaining('Remove or replace'), findsNothing);
     expect(find.text('May show a face'), findsNothing);
@@ -880,26 +963,25 @@ void main() {
   testWidgets(
       'without a review, a face reason on a file says remove or replace, with the gate on',
       (tester) async {
-    api.setHttpClient(
-        MockClient((request) async => request.url.path.endsWith('/sources')
-            ? sources()
-            : ok({
-                'remoteProcessingEnabled': true,
-                'reconstruction': {
-                  ...maskAttempt('needs_more_views',
-                      problemCode: 'face_review_required'),
-                  'feedback': {
-                    'inputs': [
-                      {'fileId': photo, 'usable': true, 'usableViews': 3},
-                      {
-                        'fileId': clip,
-                        'usable': false,
-                        'reason': 'face_review',
-                      },
-                    ],
+    serve((request) async => request.url.path.endsWith('/sources')
+        ? sources()
+        : ok({
+            'remoteProcessingEnabled': true,
+            'reconstruction': {
+              ...maskAttempt('needs_more_views',
+                  problemCode: 'face_review_required'),
+              'feedback': {
+                'inputs': [
+                  {'fileId': photo, 'usable': true, 'usableViews': 3},
+                  {
+                    'fileId': clip,
+                    'usable': false,
+                    'reason': 'face_review',
                   },
-                },
-              })));
+                ],
+              },
+            },
+          }));
     await mount(tester);
     expect(find.textContaining('Remove or replace'), findsOneWidget);
     expect(find.text('May show a face'), findsOneWidget);
@@ -912,7 +994,7 @@ void main() {
   testWidgets(
       'a review of an attempt being cancelled is not offered for decisions',
       (tester) async {
-    api.setHttpClient(MockClient((request) async {
+    serve((request) async {
       if (request.url.path.endsWith('/sources')) return sources();
       return ok({
         'remoteProcessingEnabled': true,
@@ -928,7 +1010,7 @@ void main() {
           'cancelRequested': true,
         },
       });
-    }));
+    });
     await mount(tester);
     expect(find.textContaining('Cancelling'), findsOneWidget);
     expect(find.text('Check covered areas'), findsNothing);

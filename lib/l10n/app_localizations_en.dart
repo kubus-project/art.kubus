@@ -17349,7 +17349,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get spatialCaptureGuideIdle =>
-      'Point your phone at the artwork to begin.';
+      'Point your phone at the artwork to begin. A recording may show a person\'s face or home.';
 
   @override
   String get spatialCaptureGuidePaused =>

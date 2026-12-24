@@ -795,8 +795,12 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
               ),
             ),
             const SizedBox(width: KubusSpace.s8),
-            Text('${((progress.received / progress.size) * 100).round()}%',
-                style: type.small),
+            // The bar already says the figure to a screen reader.
+            ExcludeSemantics(
+              child: Text(
+                  '${((progress.received / progress.size) * 100).round()}%',
+                  style: type.small),
+            ),
           ])
         else
           _fileFeedbackLine(l10n, file),
@@ -886,6 +890,12 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
       const SizedBox(height: KubusSpace.s13),
       KubusFamilyBrandText(l10n.spatialSourceRetention, style: type.small),
     ];
+    final chooseLabel = files.any((file) => !file.ready)
+        ? l10n.spatialDraftUploadResume
+        : l10n.spatialSourceChoose;
+    // The one filled button is the next step. What else can be done at the same
+    // time stays within reach under it: adding files while an attempt can be
+    // started or its result opened, and cancelling while areas wait.
     final secondary = <Widget>[
       if (_transferring)
         HomeLink(
@@ -893,12 +903,20 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
           () => setState(() => _paused = true),
           start: true,
         ),
+      if (awaitingAreas && !attempt!.cancelRequested && !_busy)
+        HomeLink(
+          l10n.spatialReconstructionCancel,
+          _cancelReconstruction,
+          start: true,
+        ),
+      if ((canStart || candidateReady) && _accepted && !_busy && !_locked)
+        HomeLink(chooseLabel, _choose, start: true),
     ];
 
     Widget content;
     if (!_readable) {
       content = Text(l10n.spatialAccountSignInRequired, style: type.body);
-    } else if (_refreshFailed) {
+    } else if (_refreshFailed && intake == null) {
       content = HomeMessage(l10n.commonDidNotLoad, retry: _refresh);
     } else if (intake == null && !_busy) {
       content = Text(l10n.spatialDraftUploadUnavailable, style: type.body);
@@ -961,9 +979,7 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
                           : !running && !candidateReady
                               ? KubusButton(
                                   form: true,
-                                  label: files.any((file) => !file.ready)
-                                      ? l10n.spatialDraftUploadResume
-                                      : l10n.spatialSourceChoose,
+                                  label: chooseLabel,
                                   onPressed: _accepted && !_busy && !_locked
                                       ? _choose
                                       : null,
@@ -973,6 +989,12 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
       content = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // One missed reading while the work runs hides neither the files nor
+          // the way to stop it.
+          if (_refreshFailed) ...[
+            HomeMessage(l10n.commonDidNotLoad, retry: _refresh),
+            const SizedBox(height: KubusSpace.s34),
+          ],
           if (attempt != null)
             Semantics(
               liveRegion: true,
@@ -995,7 +1017,7 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
           ],
           if (canStart) ...[
             const SizedBox(height: KubusSpace.s34),
-            Text(
+            KubusFamilyBrandText(
               l10n.spatialReconstructionFree,
               style: type.subheading,
             ),
@@ -1071,6 +1093,19 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
             const SizedBox(height: KubusSpace.s21),
             mainAction,
           ],
+          // A ready result does not end the work: a new attempt can still be
+          // started, under the permission ticked above.
+          if (candidateReady && canStart && !_transferring) ...[
+            const SizedBox(height: KubusSpace.s13),
+            KubusButton(
+              form: true,
+              variant: KubusButtonVariant.secondary,
+              label: l10n.spatialReconstructionStart,
+              onPressed: ready && _processingPermissionAccepted && !_busy
+                  ? _startReconstruction
+                  : null,
+            ),
+          ],
           if (secondary.isNotEmpty) ...[
             const SizedBox(height: KubusSpace.s13),
             Wrap(
@@ -1097,7 +1132,9 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
       beside: artwork == null || artwork.title.trim().isEmpty
           ? null
           : Text(artwork.title.trim(), style: type.subheading),
-      side: wide && _readable && !_refreshFailed ? side : const <Widget>[],
+      side: wide && _readable && !(_refreshFailed && intake == null)
+          ? side
+          : const <Widget>[],
       slivers: [
         SliverToBoxAdapter(
           child: Align(
