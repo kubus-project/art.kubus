@@ -15,6 +15,8 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 
 import '../../features/map/telemetry/map_engagement_tracker.dart';
 import '../../features/map/shared/map_screen_shared_helpers.dart';
+import '../../features/map/shared/map_marker_read.dart';
+import '../../features/map/shared/map_target_marker_read_state.dart';
 import '../../providers/themeprovider.dart';
 import '../../providers/artwork_provider.dart';
 import '../../providers/saved_items_provider.dart';
@@ -71,6 +73,7 @@ import '../../utils/user_profile_navigation.dart';
 import '../../widgets/map/map_desktop_chrome.dart';
 import '../../widgets/map/map_holiday_snow.dart';
 import '../../widgets/map/map_world_chrome.dart';
+import '../../features/map/detail/work_category_label.dart';
 import '../../widgets/map_marker_style_config.dart';
 import '../../widgets/artwork_creator_byline.dart';
 import '../../widgets/art_map_view.dart';
@@ -102,6 +105,7 @@ import '../../features/map/navigation/walking_navigation_map_coordinator.dart';
 import '../../features/map/shared/map_artwork_filtering.dart';
 import '../../features/map/shared/map_marker_filtering.dart';
 import '../../features/map/controller/map_overview_controller.dart';
+import '../../features/map/shared/map_spatial_framing.dart';
 import '../../features/map/filters/map_filter_state.dart';
 import '../../models/map_marker_overview.dart';
 import '../../features/map/shared/map_marker_overlay_actions.dart';
@@ -150,6 +154,7 @@ import '../../widgets/common/kubus_map_controls.dart';
 import '../../widgets/common/marker_attribution_section.dart';
 
 import '../../utils/kubus_family_tokens.dart';
+import '../../utils/kubus_date_format.dart';
 import '../../widgets/map/overlays/kubus_marker_overlay_card_wrapper.dart'
     as overlay_wrapper;
 import '../../widgets/detail/artwork_engagement_sections.dart';
@@ -159,6 +164,8 @@ import '../../widgets/common/kubus_pressable.dart';
 import '../../widgets/search/kubus_search_config.dart';
 import '../../widgets/search/kubus_search_controller.dart';
 import '../../widgets/search/kubus_search_result.dart';
+import '../../widgets/common/kubus_icon.dart';
+import '../../widgets/map/map_record_drawing.dart';
 import '../../widgets/map/panels/kubus_detail_panel.dart';
 import '../../features/map/nearby/nearby_art_controller.dart';
 import '../../features/map/nearby/nearby_results.dart';
@@ -166,6 +173,7 @@ import '../../features/map/nearby/public_programme_flag_tracker.dart';
 import '../../features/map/nearby/public_programme_flags.dart';
 import '../../features/map/nearby/public_programme_viewport_loader.dart';
 import '../../widgets/map/nearby/kubus_nearby_art_panel.dart';
+import '../../widgets/map/nearby/kubus_nearby_art_panel_states.dart';
 import '../map_core/map_marker_interaction_controller.dart';
 import '../map_core/marker_visual_sync_coordinator.dart';
 import '../map_core/map_camera_controller.dart';
@@ -347,7 +355,106 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   List<ArtMarker> _artMarkers = [];
   bool _isLoadingMarkers = false; // Tracks the latest marker request
   bool _filterRequestFailed = false;
+
+  /// Where the last read around the person failed, for what is still asked.
+  LatLng? _nearReadFailedAt;
   bool _filterLoading = false;
+  bool _hasReadMarkers = false;
+
+  /// The world view was drawn since the last read of a place: the records held
+  /// describe an earlier view and are not listed.
+  bool _viewListStale = false;
+
+  /// Whether what the list holds was read around the visitor, not for a view.
+  bool _listReadNear = false;
+
+  /// Whether the read in flight is one around the person, not of a view.
+  bool _readingNear = false;
+
+  /// What the Nearby surfaces may say. A notifier, so a read redraws only them.
+  final ValueNotifier<MapMarkerRead> _markerRead =
+      ValueNotifier<MapMarkerRead>(MapMarkerRead.reading);
+  final MapMarkerReadGate _markerReadGate = MapMarkerReadGate();
+
+  /// Why the latest location request brought no position; null while one the
+  /// visitor asked for runs, and after a position.
+  WalkingLocationAccessStatus? _locationFailure;
+
+  /// What Filters may count: nothing while the view's records are not those
+  /// read last (nothing read yet, the world view, no location).
+  int? get _saidResultCount =>
+      !_hasReadMarkers || _viewListStale || _overviewController.isActive
+          ? null
+          : _computeVisibleMarkers().length;
+
+  MapLocationProblem? get _locationProblem {
+    final status = _locationFailure;
+    if (status == null) return null;
+    final said = MapRecenterFeedback.describe(
+      AppLocalizations.of(context)!,
+      status: status,
+      api: _walkingLocationApi,
+      onRetry: () => unawaited(_refreshUserLocation(requestPermission: true)),
+    );
+    return MapLocationProblem(
+      message:
+          MapRecenterFeedback.blockedInBrowser(status) ? said.message : null,
+      actionLabel: said.label,
+      action: said.action,
+      lookAround: () => _handleFilterStateChanged(
+          _filterState.withScope(KubusMapScope.currentViewport)),
+    );
+  }
+
+  bool _checkingServer = false;
+
+  /// Retry in the Near list. An unreachable server is checked first, as often
+  /// as recovery needs; once it is back the mode listener reads the places.
+  Future<void> _retryNearby() async {
+    final fallback = PublicFallbackService();
+    if (!fallback.isIpfsFallbackMode) {
+      return _loadMarkersForCurrentView(force: true);
+    }
+    _checkingServer = true;
+    _publishMarkerRead();
+    await fallback.checkRecovery();
+    _checkingServer = false;
+    _publishMarkerRead();
+  }
+
+  void _publishMarkerRead() {
+    void publish() {
+      if (!mounted) return;
+      final noLocation = _filterState.scope == KubusMapScope.nearMe &&
+          _userLocation == null &&
+          _locationFailure != null;
+      if (_overviewController.isActive || noLocation) _viewListStale = true;
+      final hasRead =
+          _hasReadMarkers && (!_viewListStale || _overviewController.isActive);
+      // No read is made while the server is away: whatever still waits for
+      // one has failed, unless the server is being checked right now.
+      final offline = PublicFallbackService().isIpfsFallbackMode;
+      _markerRead.value = resolveMapMarkerRead(
+        loading: _isLoadingMarkers,
+        pending: _checkingServer || (_markerReadGate.isWaiting && !offline),
+        readingNear: _readingNear,
+        scope: _filterState.scope,
+        failed: _filterRequestFailed ||
+            (offline && (_markerReadGate.isWaiting || !hasRead)),
+        hasRead: hasRead,
+        overview: _overviewController.isActive,
+        noLocation: noLocation,
+      );
+    }
+
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => publish());
+    } else {
+      publish();
+    }
+  }
+
   int _markerRequestId = 0;
   bool _lastObservedIpfsFallbackMode = false;
   MarkerSubjectLoader get _subjectLoader => MarkerSubjectLoader(context);
@@ -454,7 +561,10 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   ArtMarker? _pendingRestoreMarker;
   bool _initialLocaleResolved = false;
   LatLng? _pendingTargetMarkerLoad;
+  int? _pendingTargetMarkerLoadRequest;
   Completer<void>? _pendingTargetMarkerLoadCompleter;
+  final MapTargetMarkerReadState _targetMarkerReadState =
+      MapTargetMarkerReadState();
   double _lastBearing = MapViewModePrefs.initialBearing;
   double _lastPitch = MapViewModePrefs.initialPitch;
   DateTime _lastCameraUpdateTime = DateTime.now();
@@ -969,6 +1079,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       },
       showFallback: _showMapTargetFallback,
       onTerminal: _handleMapTargetTerminal,
+      onTargetSubmitted: _targetMarkerReadState.supersedeOutstandingTargetRead,
     );
 
     final initialTarget = MapTargetIntent(
@@ -1005,6 +1116,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       loadedViewportBounds: () => _loadedViewportBounds,
       loadedViewportZoomBucket: () => _loadedViewportZoomBucket,
       distance: _distance,
+      nearReadInFlight: () => _isLoadingMarkers && _readingNear,
+      nearReadFailedAt: () => _nearReadFailedAt,
       refreshInterval: _markerRefreshInterval,
       refreshDistanceMeters: _markerRefreshDistanceMeters,
       getVisibleBounds: _getVisibleGeoBounds,
@@ -1609,24 +1722,52 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       previous.visibleContentLayers,
       next.visibleContentLayers,
     );
+    if (requiresDataReload) {
+      _markerReadGate.waitFor(next);
+      _publishMarkerRead();
+    }
     if (previous.scope != next.scope) {
       _loadedViewportBounds = null;
       _loadedViewportZoomBucket = null;
     }
     setState(() {
       _filterState = next;
-      if (requiresDataReload) _filterRequestFailed = false;
+      if (requiresDataReload) {
+        _filterRequestFailed = false;
+        _nearReadFailedAt = null;
+      }
     });
+    // "Near me" before a position: the records held are of a view, not near
+    // anybody, and the first fix has to read however recent the last one is.
+    final awaitsFix =
+        next.scope == KubusMapScope.nearMe && _userLocation == null;
+    if (awaitsFix) _viewListStale = true;
+    _publishMarkerRead();
     if (layersChanged) {
       _kubusMapController.setMarkerTypeVisibility(_markerLayerVisibility);
       _renderCoordinator.requestStyleUpdate(force: true);
     }
     _applyVisibleMarkers();
     _requestMarkerVisualSync(force: true);
+    // "Near me" lists records, never the world's counted groups.
+    if (next.scope == KubusMapScope.nearMe) {
+      final drawn =
+          _overviewController.isActive || _overviewController.hasHandoff;
+      // Also drops a world read still in flight, so that it cannot turn the
+      // groups on afterwards.
+      _overviewController.deactivate();
+      if (drawn) {
+        unawaited(
+            _syncMapMarkers(themeProvider: context.read<ThemeProvider>()));
+      }
+    }
     if (next.scope == KubusMapScope.nearMe && _userLocation == null) {
       unawaited(_refreshUserLocation(requestPermission: true));
     }
-    if (requiresDataReload) {
+    if (awaitsFix) {
+      // The fix reads. A delayed read beside it would be a second one.
+      _radiusChangeDebouncer.cancel();
+    } else if (requiresDataReload) {
       _radiusChangeDebouncer(
         const Duration(
           milliseconds: MapMarkerCollisionConfig.nearbyRadiusDebounceMs,
@@ -1653,7 +1794,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     }
 
     unawaited(
-      _applyIsometricCamera(enabled: enabled, adjustZoomForScale: true),
+      _applyIsometricCamera(enabled: enabled),
     );
   }
 
@@ -1924,6 +2065,44 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   @visibleForTesting
   void debugHandleCameraIdleForTest() => _handleCameraIdle();
 
+  /// Opens a one-step tour, as the first visit does. For tests.
+  @visibleForTesting
+  Future<void> debugOpenTutorialForTest() {
+    _mapTutorialCoordinator.configure(bindings: const <MapTutorialStepBinding>[
+      MapTutorialStepBinding(
+          id: 'test', step: TutorialStepDefinition(title: '', body: '')),
+    ]);
+    return _mapTutorialCoordinator.maybeStart();
+  }
+
+  @visibleForTesting
+  bool get debugTutorialShownForTest => _mapTutorialCoordinator.visible;
+
+  /// Selects a marker as a tap would. For tests.
+  @visibleForTesting
+  void debugSelectMarkerForTest(ArtMarker marker) => _handleMarkerTap(marker);
+
+  /// Shows the state a marker read leaves behind. For tests.
+  @visibleForTesting
+  void debugSetMarkerReadForTest({bool loading = false, bool failed = false}) =>
+      setState(() {
+        _isLoadingMarkers = loading;
+        _filterLoading = loading;
+        _filterRequestFailed = failed;
+        _hasReadMarkers = !loading && !failed;
+        _publishMarkerRead();
+      });
+
+  @visibleForTesting
+  bool get debugFilterRequestFailedForTest => _filterRequestFailed;
+
+  @visibleForTesting
+  bool get debugHasReadMarkersForTest => _hasReadMarkers;
+
+  @visibleForTesting
+  List<String> get debugLoadedMarkerIdsForTest =>
+      [for (final marker in _artMarkers) marker.id];
+
   @visibleForTesting
   void debugHandleLifecycleForTest(AppLifecycleState state) =>
       didChangeAppLifecycleState(state);
@@ -2169,13 +2348,33 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     return result == MapTargetResult.overlayOpened;
   }
 
-  void _mergeDirectTargetMarkers(List<ArtMarker> markers) {
+  void _mergeDirectTargetMarkers(
+    List<ArtMarker> markers, {
+    Set<String>? alreadyNearbyArtworkIds,
+  }) {
     if (!mounted || markers.isEmpty) return;
+    final artworkProvider = context.read<ArtworkProvider>();
+    final nearbyArtworkIds = alreadyNearbyArtworkIds ??
+        <String>{
+          for (final artwork in _nearArtworks(_getFilteredArtworks(
+            artworkProvider.artworks,
+            basePositionOverride: _nearbyBasePosition,
+          )))
+            artwork.id,
+        };
+    final provenanceChanged = _targetMarkerReadState.recordTargetMarkers(
+      markers,
+      alreadyNearby: _nearMarkers,
+      alreadyNearbyArtworkIds: nearbyArtworkIds,
+    );
     final merged = ArtMarkerListDiff.upsertById(
       current: _artMarkers,
       updates: markers,
     );
-    if (_markersEquivalent(_artMarkers, merged)) return;
+    if (_markersEquivalent(_artMarkers, merged)) {
+      if (provenanceChanged) setState(() {});
+      return;
+    }
     setState(() => _artMarkers = merged);
     _applyVisibleMarkers();
     _mapTargetCoordinator.notifyMarkersChanged();
@@ -2474,23 +2673,46 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   Future<void> _loadMarkersAroundTarget(LatLng position) async {
     if (PublicFallbackService().isIpfsFallbackMode) return;
     if (!_pollingEnabled) return;
+    final targetReadRequest = _targetMarkerReadState.beginTargetRead();
     if (_isLoadingMarkers) {
       _pendingTargetMarkerLoad = position;
+      _pendingTargetMarkerLoadRequest = targetReadRequest;
       return (_pendingTargetMarkerLoadCompleter ??= Completer<void>()).future;
     }
 
-    await _loadMarkersAroundTargetNow(position);
+    await _loadMarkersAroundTargetNow(position, targetReadRequest);
   }
 
-  Future<void> _loadMarkersAroundTargetNow(LatLng position) async {
+  @visibleForTesting
+  Future<void> debugLoadMarkersAroundTargetForTest(LatLng position) =>
+      _loadMarkersAroundTarget(position);
+
+  Future<void> _loadMarkersAroundTargetNow(
+    LatLng position,
+    int targetReadRequest,
+  ) async {
+    if (!_targetMarkerReadState.isLatestTargetRead(targetReadRequest)) return;
     if (PublicFallbackService().isIpfsFallbackMode) return;
     if (!_pollingEnabled || _isLoadingMarkers) return;
 
     final artworkProvider = context.read<ArtworkProvider>();
     final themeProvider = context.read<ThemeProvider>();
+    final alreadyNearbyArtworkIds = <String>{
+      for (final artwork in _nearArtworks(_getFilteredArtworks(
+        artworkProvider.artworks,
+        basePositionOverride: _nearbyBasePosition,
+      )))
+        artwork.id,
+    };
     final requestId = ++_markerRequestId;
     _isLoadingMarkers = true;
+    _readingNear = false;
+    _publishMarkerRead();
 
+    // Null while the read says nothing: superseded, or the fallback took over.
+    bool? read;
+    var refused = false;
+    final asked = _filterState;
     try {
       _perf.recordFetch('markers:target-radius');
       final result = await MapMarkerHelper.loadAndHydrateMarkers(
@@ -2500,19 +2722,47 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         radiusKm: math.max(_effectiveSearchRadiusKm, 5),
         forceRefresh: true,
         filtersKey: _markerQueryFiltersKey(),
+        onFailure: () => refused = true,
       );
-      if (!mounted || requestId != _markerRequestId) return;
+      if (!mounted) return;
+      if (requestId != _markerRequestId ||
+          !_targetMarkerReadState.isLatestTargetRead(targetReadRequest)) {
+        final provenanceChanged =
+            _targetMarkerReadState.recordSupersededTargetArtworks(
+          result.markers,
+          alreadyNearbyArtworkIds: alreadyNearbyArtworkIds,
+        );
+        if (provenanceChanged) setState(() {});
+        return;
+      }
       if (PublicFallbackService().isIpfsFallbackMode) return;
 
-      _mergeDirectTargetMarkers(result.markers);
+      read = !refused;
+      _mergeDirectTargetMarkers(
+        result.markers,
+        alreadyNearbyArtworkIds: alreadyNearbyArtworkIds,
+      );
       unawaited(_syncMapMarkers(themeProvider: themeProvider));
     } catch (error) {
+      if (!_targetMarkerReadState.isLatestTargetRead(targetReadRequest)) return;
+      read = false;
       AppConfig.debugPrint(
         'DesktopMapScreen: error loading target markers: $error',
       );
     } finally {
       if (requestId == _markerRequestId) {
         _isLoadingMarkers = false;
+        // It speaks for the view only: a target says nothing about what is
+        // near the person, so "Near me" keeps what its own read said.
+        if (mounted &&
+            _targetMarkerReadState.isLatestTargetRead(targetReadRequest) &&
+            read != null &&
+            asked.scope == KubusMapScope.currentViewport &&
+            isMapReadStillAsked(asked, _filterState)) {
+          _filterRequestFailed = !read;
+          _hasReadMarkers = _hasReadMarkers || read;
+        }
+        _publishMarkerRead();
       }
       _flushPendingTargetMarkerLoad();
       if (_pendingMarkerRefresh && mounted) {
@@ -2526,13 +2776,15 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   void _flushPendingTargetMarkerLoad() {
     if (_isLoadingMarkers || !_pollingEnabled) return;
     final position = _pendingTargetMarkerLoad;
+    final request = _pendingTargetMarkerLoadRequest;
     final completer = _pendingTargetMarkerLoadCompleter;
-    if (position == null || completer == null) return;
+    if (position == null || request == null || completer == null) return;
 
     _pendingTargetMarkerLoad = null;
+    _pendingTargetMarkerLoadRequest = null;
     _pendingTargetMarkerLoadCompleter = null;
     unawaited(
-      _loadMarkersAroundTargetNow(position).whenComplete(() {
+      _loadMarkersAroundTargetNow(position, request).whenComplete(() {
         if (!completer.isCompleted) completer.complete();
       }),
     );
@@ -2852,29 +3104,31 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     }
   }
 
+  /// The newest answer was for a view the map has left. The camera may already
+  /// stand still, so nothing else would ask for the view now shown.
+  void _askAgainForMovedView() {
+    debugOnAskedAgainForTest?.call();
+    _queueMarkerRefresh(fromGesture: false);
+  }
+
   void _queueMarkerRefresh({required bool fromGesture}) {
     _mapDataCoordinator.queueMarkerRefresh(fromGesture: fromGesture);
   }
 
   Future<void> _applyIsometricCamera({
     required bool enabled,
-    bool adjustZoomForScale = false,
   }) async {
     final cameraMotion = KubusMapMotion.fromMediaQuery(
       animationTheme: context.animationTheme,
       mediaQuery: MediaQuery.of(context),
     ).clusterExpand;
-    final nextZoom = await _mapCameraController.applyIsometricCamera(
+    await _mapCameraController.applyIsometricCamera(
       enabled: enabled,
       center: _cameraCenter,
       zoom: _cameraZoom,
       bearing: _lastBearing,
-      adjustZoomForScale: adjustZoomForScale,
       duration: cameraMotion.duration,
     );
-    if (adjustZoomForScale) {
-      _cameraZoom = nextZoom;
-    }
     if (!mounted) return;
     unawaited(_renderCoordinator.updateRenderMode());
   }
@@ -2905,6 +3159,16 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     return null;
   }
 
+  /// What of [marker] stands above its point as it is drawn now.
+  MapMarkerExtent _markerExtent(ArtMarker marker) {
+    final flags = marker.programmeFlags;
+    return MapMarkerExtent.forMarker(
+      scale: MapMarkerStyleConfig.symbolScale(_cameraZoom,
+          pitched: _renderCoordinator.cubeLayerVisible),
+      flagged: flags.hasExhibition || flags.hasEvent,
+    );
+  }
+
   double _desiredPitch() {
     if (!_isometricViewEnabled) return 0.0;
     return MapViewModePrefs.initialPitch;
@@ -2926,6 +3190,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     if (_lastMarkerOverlayNudgeSelectionToken == selection.selectionToken) {
       return;
     }
+    if (_clearCoveredMarker(marker, selection, resolvedLayout)) return;
 
     final anchor = resolvedLayout.layout.anchor;
     if (anchor == null) return;
@@ -2981,6 +3246,49 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     );
   }
 
+  /// A card with no room beside or above its marker must not stay on top of it:
+  /// the marker moves below the card. With reduced motion it jumps.
+  bool _clearCoveredMarker(
+    ArtMarker marker,
+    MapMarkerSelectionState selection,
+    overlay_wrapper.KubusMarkerOverlayResolvedLayout resolvedLayout,
+  ) {
+    final anchor = resolvedLayout.layout.anchor;
+    final layout = resolvedLayout.anchorLayout;
+    if (anchor == null || layout == null || _autoFollow) return false;
+    final viewport = _mapViewportSize() ?? resolvedLayout.viewportSize;
+    final nudge = mapMarkerCardClearanceNudge(
+      layout: layout,
+      markerAnchor: anchor,
+      bottomLimit: viewport.height - resolvedLayout.bottomPadding,
+      extent: _markerExtent(marker),
+    );
+    if (nudge < 1) return false;
+    _lastMarkerOverlayNudgeSelectionToken = selection.selectionToken;
+    final motion = KubusMapMotion.fromMediaQuery(
+      animationTheme: context.animationTheme,
+      mediaQuery: resolvedLayout.mediaQuery,
+    ).overlayReposition;
+    unawaited(
+      _mapCameraController
+          .animateTo(
+        marker.position,
+        zoom: _cameraZoom,
+        rotation: _lastBearing,
+        tilt: _desiredPitch(),
+        duration: motion.duration,
+        compositionYOffsetPx: anchor.dy + nudge - viewport.height / 2,
+        queueIfNotReady: false,
+      )
+          .then((_) {
+        if (mounted) {
+          _kubusMapController.queueOverlayAnchorRefresh(force: true);
+        }
+      }),
+    );
+    return true;
+  }
+
   @override
   void deactivate() {
     _deactivateRootTutorialOwner(reason: 'desktop-map-deactivate');
@@ -3013,6 +3321,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
 
   @override
   void dispose() {
+    _markerRead.dispose();
     _programmeViewportLoader.dispose();
     _programmeFlagsTracker.dispose();
     PublicFallbackService().removeListener(_handlePublicFallbackModeChanged);
@@ -3205,15 +3514,6 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                         enabled: true,
                       ),
 
-                    if (isMapWorld(_cameraZoom) &&
-                        !leftBusy &&
-                        !_showFiltersPanel &&
-                        uiState.contextSurface == MapContextSurface.none)
-                      Positioned.fill(
-                          child: MapWorldDesktop(
-                              controller: _kubusMapController,
-                              overview: markerOverview,
-                              map: _mapController)),
                     _buildSearchOverlayScaffold(frame, search),
                     if (search)
                       Positioned(
@@ -3270,13 +3570,16 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                         bottom: _isCreateMarkerPanelOpen ? 0 : 40,
                         width:
                             _isCreateMarkerPanelOpen ? null : contextPanelWidth,
-                        child: Consumer<ArtworkProvider>(
-                          builder: (context, artworkProvider, _) {
-                            return _buildRightSidebarContent(
-                              themeProvider,
-                              artworkProvider,
-                            );
-                          },
+                        child: Align(
+                          alignment: Alignment.topCenter,
+                          child: Consumer<ArtworkProvider>(
+                            builder: (context, artworkProvider, _) {
+                              return _buildRightSidebarContent(
+                                themeProvider,
+                                artworkProvider,
+                              );
+                            },
+                          ),
                         ),
                       ),
 
@@ -3397,7 +3700,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
           initialTilt: _lastPitch,
           initialBearing: _lastBearing,
           minZoom: 3.0,
-          maxZoom: 24.0,
+          maxZoom: MapSpatialFraming.maxZoom,
+          zoomLimits: _kubusMapController.zoomLimits,
           isDarkMode: isDark,
           styleAsset: styleAsset,
           attributionButtonPosition: ml.AttributionButtonPosition.bottomLeft,
@@ -3538,6 +3842,10 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     if (requestPermission && navigation?.isVisible == true) {
       navigation!.beginLocationRequest(lease: _walkingNavigationLease);
     }
+    if (requestPermission && mounted) {
+      _locationFailure = null;
+      _publishMarkerRead();
+    }
     final result = await _walkingLocationApi.acquireLiveFix(
       requestPermission: requestPermission,
     );
@@ -3550,18 +3858,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
           lease: _walkingNavigationLease,
         );
       }
-      if (requestPermission &&
-          _filterState.scope == KubusMapScope.nearMe &&
-          mounted) {
-        setState(() {
-          _filterState = _filterState.withScope(
-            KubusMapScope.currentViewport,
-          );
-          _loadedViewportBounds = null;
-          _loadedViewportZoomBucket = null;
-        });
-        unawaited(_loadMarkersForCurrentView(force: true));
-      }
+      _locationFailure = result.status;
+      _publishMarkerRead();
       return result;
     }
     final current = fix.position;
@@ -3577,6 +3875,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         _cameraCenter = current;
       }
     });
+    _locationFailure = null;
+    _publishMarkerRead();
     unawaited(_syncUserLocation());
     final walkingNavigation = navigation;
     if (walkingNavigation != null && walkingNavigation.isVisible) {
@@ -3589,7 +3889,9 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       _startWalkingPositionStream();
     }
     WalkingNavigationDiagnostics.record('live_fix_acquired');
-    _mapDataCoordinator.refreshNearMeForLocation(current);
+    // Records of another view are replaced now, however near it was read.
+    _mapDataCoordinator.refreshNearMeForLocation(current,
+        force: _viewListStale);
 
     final selectedMarker = _kubusMapController.selectedMarkerData;
     if (selectedMarker != null) {
@@ -3799,9 +4101,18 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     final artworkProvider = context.read<ArtworkProvider>();
     final savedItemsProvider = context.read<SavedItemsProvider>();
     final selectedMarker = _kubusMapController.selectedMarkerData;
-    final scheme = Theme.of(context).colorScheme;
-    final accent = themeProvider.accentColor;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    // The kind in the reader's words; a work of no known kind has no such
+    // fact (R59/10).
+    final workKind = localizedArtworkWorkCategory(
+        l10n: AppLocalizations.of(context)!,
+        artwork: artwork,
+        marker: selectedMarker);
+    final categoryLabel = workKind == null ||
+            workKind.trim().isEmpty ||
+            workKind == 'General' ||
+            workKind == AppLocalizations.of(context)!.commonArtwork
+        ? null
+        : shortMapKind(AppLocalizations.of(context)!, workKind);
     final l10n = AppLocalizations.of(context)!;
     final isSignedIn = context.select<ProfileProvider, bool>(
       (provider) => provider.isSignedIn,
@@ -3811,313 +4122,228 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       metadata: selectedMarker?.metadata ?? artwork.metadata,
     );
     final distanceLabel = _formatDistanceToArtwork(artwork);
-    final categoryLabel = artwork.category.trim();
     final isSaved = savedItemsProvider.isArtworkSaved(artwork.id);
-    final arBadge = artwork.arEnabled
-        ? Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: scheme.surface.withValues(alpha: isDark ? 0.88 : 0.92),
-              borderRadius: BorderRadius.circular(KubusRadius.xl),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.view_in_ar, size: 16, color: accent),
-                const SizedBox(width: 6),
-                Text(
-                  l10n.mapArReadyChipLabel,
-                  style: KubusTextStyles.navMetaLabel.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: accent,
-                  ),
-                ),
-              ],
-            ),
-          )
-        : null;
 
     return KubusDetailPanel(
       kind: DetailPanelKind.artwork,
       presentation: PanelPresentation.sidePanel,
       margin: const EdgeInsets.only(left: 24),
-      blurPolicy: KubusMapBlurPolicy.forceMapChromeWhenCapable,
-      overMapPlatformView: true,
-      enablePlatformBackdropRegion: true,
-      backdropRegionId: 'desktop-map-marker-detail-panel',
       header: DetailHeader(
         imageUrl: coverUrl,
         imageVersion: KubusCachedImage.versionTokenFromDate(
           artwork.mediaVersionDate,
         ),
         height: 248,
-        accentColor: accent,
         closeTooltip: l10n.commonClose,
         onClose: _closeDesktopMarkerDetails,
-        badge: arBadge,
-        closeAccentColor: themeProvider.accentColor,
-        fallbackIcon: Icons.image_not_supported,
+        fallback: MapRecordDrawing(
+          type: ArtMarkerType.artwork,
+          recordId: artwork.id,
+        ),
       ),
       sections: [
-        Padding(
-          padding: const EdgeInsets.all(KubusSpacing.lg),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              DetailIdentityBlock(
-                title: artwork.title,
-                kicker: l10n.commonArtwork,
+        MapDetailContent(
+          kindColor: selectedMarker == null
+              ? KubusFamilyColors.of(context).artMember
+              : _resolveArtMarkerColor(selectedMarker, themeProvider),
+          kind: [
+            l10n.commonArtwork,
+            if (artwork.arEnabled) l10n.mapArReadyChipLabel,
+          ].join(' · '),
+          title: artwork.title,
+          byline: ArtworkCreatorByline(
+            artwork: artwork,
+            style: KubusFamilyType.of(context).body,
+            maxLines: 2,
+          ),
+          facts: [
+            if (distanceLabel != null) (KubusGlyph.locate, distanceLabel),
+            if (categoryLabel != null) (KubusGlyph.tag, categoryLabel),
+            if (artworkCreatedAt != null)
+              (
+                KubusGlyph.time,
+                _formatPanelDates(artworkCreatedAt.toLocal(), null)!
               ),
-              const SizedBox(height: KubusSpacing.xs),
-              ArtworkCreatorByline(
-                artwork: artwork,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontSize: KubusHeaderMetrics.screenSubtitle,
-                      color: scheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w500,
-                    ),
-                maxLines: 1,
+            if (artwork.reportedViewsCount != null)
+              (KubusGlyph.eye, artwork.viewsCount.toString()),
+            if (artwork.reportedDiscoveryCount != null)
+              (
+                KubusGlyph.compass,
+                l10n.desktopMapDiscoveriesCount(artwork.discoveryCount)
               ),
-              const SizedBox(height: KubusSpacing.md),
-              DetailMetadataBlock(
-                compact: true,
-                items: [
-                  if (distanceLabel != null)
-                    DetailMetaItem(icon: Icons.near_me, label: distanceLabel),
-                  if (categoryLabel.isNotEmpty && categoryLabel != 'General')
-                    DetailMetaItem(
-                      icon: Icons.palette_outlined,
-                      label: categoryLabel,
-                    ),
-                  if (artworkCreatedAt != null)
-                    DetailMetaItem(
-                      icon: Icons.calendar_today_outlined,
-                      label: _formatPanelDate(artworkCreatedAt.toLocal()),
-                    ),
-                ],
+          ],
+          primaryLabel: l10n.commonViewDetails,
+          onPrimary: () {
+            unawaited(
+              openArtwork(
+                context,
+                artwork.id,
+                source: 'desktop_map',
+                attendanceMarkerId: artwork.arMarkerId,
               ),
-              const SizedBox(height: KubusSpacing.lg),
-              DetailActionsSection(
-                title: l10n.commonActions,
-                labelPosition: DetailActionLabelPosition.afterPrimary,
-                primaryToLabelSpacing: KubusSpacing.md,
-                // Six secondary actions at most; Directions is pinned so it
-                // leads the grid and is never moved behind More.
-                maxVisibleActions: 6,
-                secondaryLayout: DetailSecondaryActionLayout.grid,
-                primaryAction: SizedBox(
-                  width: double.infinity,
-                  child: DetailPrimaryCtaButton(
-                    onPressed: () {
-                      unawaited(
-                        openArtwork(
-                          context,
-                          artwork.id,
-                          source: 'desktop_map',
-                          attendanceMarkerId: artwork.arMarkerId,
-                        ),
-                      );
-                    },
-                    icon: Icons.info_outline,
-                    iconSize: 18,
-                    label: l10n.commonViewDetails,
-                    backgroundColor: accent,
-                    foregroundColor: AppColorUtils.contrastText(accent),
-                  ),
+            );
+          },
+          actions: [
+            // Directions leads, as before.
+            if (MapDestination.isValidCoordinate(artwork.position))
+              MarkerInfoDetailAction(
+                icon: Icons.directions,
+                glyph: KubusGlyph.directions,
+                label: '',
+                tooltip: l10n.commonGetDirections,
+                onTap: () => unawaited(
+                  MapDestination(
+                    id: artwork.id,
+                    title: artwork.title,
+                    position: artwork.position,
+                  ).showNavigationOptions(context),
                 ),
-                actions: [
-                  if (artwork.arEnabled &&
-                      AppConfig.isFeatureEnabled('ar') &&
-                      !kIsWeb)
-                    DetailSecondaryAction(
-                      icon: Icons.view_in_ar,
-                      label: l10n.commonViewInAr,
-                      onTap: () async {
-                        final messenger = ScaffoldMessenger.of(context);
-                        final modelUrl = artwork.model3DURL ??
-                            (artwork.model3DCID != null
-                                ? 'ipfs://${artwork.model3DCID}'
-                                : null);
-                        if (modelUrl == null) {
-                          messenger.showKubusSnackBar(
-                            SnackBar(
-                              content: Text(l10n.desktopMapNoArAssetToast),
-                            ),
-                            tone: KubusSnackBarTone.warning,
-                          );
-                          return;
-                        }
-                        unawaited(
-                          ARService().launchARViewer(
-                            modelUrl: modelUrl,
-                            title: artwork.title,
-                          ),
-                        );
-                      },
-                      tooltip: l10n.commonViewInAr,
-                    ),
-                  DetailSecondaryAction(
-                    icon: isSaved ? Icons.bookmark : Icons.bookmark_border,
-                    label: isSaved ? l10n.commonSavedToast : l10n.commonSave,
-                    onTap: () async {
-                      final authenticated =
-                          await const ContextualAuthGate().ensureAuthenticated(
-                        context,
-                        actionLabel: l10n.commonSave.toLowerCase(),
-                        returnRoute: '/a/${Uri.encodeComponent(artwork.id)}',
-                        actionType: PendingActionType.save,
-                        targetType: PendingActionTargetType.artwork,
-                        targetId: artwork.id,
-                        targetLabel: artwork.title,
-                        sourceScreen: 'desktop_map_detail',
-                      );
-                      if (!authenticated || !context.mounted) return;
-                      await artworkProvider.toggleArtworkSaved(artwork.id);
-                    },
-                    isActive: isSaved,
-                    activeColor: accent,
-                    tooltip: l10n.commonSave,
-                  ),
-                  DetailSecondaryAction(
-                    icon: artwork.isLikedByCurrentUser
-                        ? Icons.favorite
-                        : Icons.favorite_border,
-                    label: artwork.reportedLikesCount == null
-                        ? ''
-                        : artwork.likesCount.toString(),
-                    semanticsLabel: artwork.reportedLikesCount == null
-                        ? l10n.commonLikes
-                        : '${l10n.commonLikes}, ${artwork.likesCount}',
-                    onTap: () async {
-                      final authenticated =
-                          await const ContextualAuthGate().ensureAuthenticated(
-                        context,
-                        actionLabel: l10n.commonLikes.toLowerCase(),
-                        returnRoute: '/a/${Uri.encodeComponent(artwork.id)}',
-                        actionType: PendingActionType.like,
-                        targetType: PendingActionTargetType.artwork,
-                        targetId: artwork.id,
-                        targetLabel: artwork.title,
-                        sourceScreen: 'desktop_map_detail',
-                      );
-                      if (!authenticated || !context.mounted) return;
-                      await artworkProvider.toggleLike(artwork.id);
-                    },
-                    isActive: artwork.isLikedByCurrentUser,
-                    activeColor: scheme.error,
-                    tooltip: l10n.commonLikes,
-                  ),
-                  DetailSecondaryAction(
-                    icon: Icons.comment_outlined,
-                    label: artwork.reportedCommentsCount == null
-                        ? ''
-                        : artwork.commentsCount.toString(),
-                    semanticsLabel: artwork.reportedCommentsCount == null
-                        ? l10n.commonComments
-                        : '${l10n.commonComments}, ${artwork.commentsCount}',
-                    onTap: () {
-                      _mapCommentsPanelController.openAndScrollToTop();
-                    },
-                    tooltip: l10n.commonComments,
-                  ),
-                  DetailSecondaryAction(
-                    icon: Icons.share,
-                    label: l10n.commonShare,
-                    onTap: () {
-                      ShareService().showShareSheet(
-                        context,
-                        target: ShareTarget.artwork(
-                          artworkId: artwork.id,
-                          title: artwork.title,
-                        ),
-                        sourceScreen: 'desktop_map',
-                      );
-                    },
-                    tooltip: l10n.commonShare,
-                  ),
-                  if (MapDestination.isValidCoordinate(artwork.position))
-                    DetailSecondaryAction(
-                      icon: Icons.directions,
-                      label: l10n.commonGetDirections,
-                      onTap: () => unawaited(
-                        MapDestination(
-                          id: artwork.id,
-                          title: artwork.title,
-                          position: artwork.position,
-                        ).showNavigationOptions(context),
+              ),
+            if (artwork.arEnabled &&
+                AppConfig.isFeatureEnabled('ar') &&
+                !kIsWeb)
+              MarkerInfoDetailAction(
+                icon: Icons.view_in_ar,
+                glyph: KubusGlyph.ar,
+                label: '',
+                tooltip: l10n.commonViewInAr,
+                onTap: () async {
+                  final messenger = ScaffoldMessenger.of(context);
+                  final modelUrl = artwork.model3DURL ??
+                      (artwork.model3DCID != null
+                          ? 'ipfs://${artwork.model3DCID}'
+                          : null);
+                  if (modelUrl == null) {
+                    messenger.showKubusSnackBar(
+                      SnackBar(
+                        content: Text(l10n.desktopMapNoArAssetToast),
                       ),
-                      tooltip: l10n.commonGetDirections,
-                      pinned: true,
+                      tone: KubusSnackBarTone.warning,
+                    );
+                    return;
+                  }
+                  unawaited(
+                    ARService().launchARViewer(
+                      modelUrl: modelUrl,
+                      title: artwork.title,
                     ),
-                ],
-              ),
-              const SizedBox(height: KubusSpacing.lg),
-              if (artwork.description.isNotEmpty) ...[
-                const SizedBox(height: KubusSpacing.md),
-                DetailSectionLabel(label: l10n.commonDescription),
-              ],
-              if (artwork.description.isNotEmpty) ...[
-                Text(
-                  artwork.description,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        fontSize: KubusHeaderMetrics.screenSubtitle,
-                        height: 1.5,
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.onSurface.withValues(alpha: 0.78),
-                      ),
-                  maxLines: 8,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: KubusSpacing.md),
-              ],
-              MarkerAttributionSection.fromMarkerAndArtwork(
-                selectedMarker,
-                artwork,
-              ),
-              DetailSectionLabel(label: l10n.commonDetails),
-              DetailContextCluster(
-                compact: true,
-                items: [
-                  if (artwork.reportedViewsCount != null)
-                    DetailContextItem(
-                      icon: Icons.visibility,
-                      value: artwork.viewsCount.toString(),
-                    ),
-                  if (artwork.reportedDiscoveryCount != null)
-                    DetailContextItem(
-                      icon: Icons.explore,
-                      value: l10n.desktopMapDiscoveriesCount(
-                        artwork.discoveryCount,
-                      ),
-                    ),
-                ],
-              ),
-              _buildArtworkPoapPanel(artwork),
-              const SizedBox(height: KubusSpacing.lg),
-              if (AppConfig.isFeatureEnabled('collabInvites') && isSignedIn)
-                ArtworkCollaboratorsExpandableCard(
-                  artwork: artwork,
-                  initiallyExpanded: false,
-                ),
-              if (AppConfig.isFeatureEnabled('collabInvites') && isSignedIn)
-                const SizedBox(height: KubusSpacing.md),
-              ArtworkCommentsExpandableCard(
-                artwork: artwork,
-                isSignedIn: isSignedIn,
-                controller: _mapCommentsPanelController,
-                layoutMode: ArtworkCommentsLayoutMode.compact,
-                compactListConstraints: const BoxConstraints(
-                  minHeight: 120,
-                  maxHeight: 280,
-                ),
-                signInArguments: {
-                  'redirectRoute': '/artwork',
-                  'redirectArguments': {'artworkId': artwork.id},
+                  );
                 },
               ),
-            ],
-          ),
+            MarkerInfoDetailAction(
+              icon: isSaved ? Icons.bookmark : Icons.bookmark_border,
+              glyph: KubusGlyph.save,
+              label: '',
+              tooltip: isSaved ? l10n.commonSavedToast : l10n.commonSave,
+              isToggle: true,
+              isActive: isSaved,
+              onTap: () async {
+                final authenticated =
+                    await const ContextualAuthGate().ensureAuthenticated(
+                  context,
+                  actionLabel: l10n.commonSave.toLowerCase(),
+                  returnRoute: '/a/${Uri.encodeComponent(artwork.id)}',
+                  actionType: PendingActionType.save,
+                  targetType: PendingActionTargetType.artwork,
+                  targetId: artwork.id,
+                  targetLabel: artwork.title,
+                  sourceScreen: 'desktop_map_detail',
+                );
+                if (!authenticated || !context.mounted) return;
+                await artworkProvider.toggleArtworkSaved(artwork.id);
+              },
+            ),
+            MarkerInfoDetailAction(
+              icon: artwork.isLikedByCurrentUser
+                  ? Icons.favorite
+                  : Icons.favorite_border,
+              glyph: KubusGlyph.like,
+              label: artwork.reportedLikesCount == null
+                  ? ''
+                  : artwork.likesCount.toString(),
+              tooltip: l10n.commonLikes,
+              semanticsLabel: artwork.reportedLikesCount == null
+                  ? l10n.commonLikes
+                  : '${l10n.commonLikes}, ${artwork.likesCount}',
+              isToggle: true,
+              isActive: artwork.isLikedByCurrentUser,
+              onTap: () async {
+                final authenticated =
+                    await const ContextualAuthGate().ensureAuthenticated(
+                  context,
+                  actionLabel: l10n.commonLikes.toLowerCase(),
+                  returnRoute: '/a/${Uri.encodeComponent(artwork.id)}',
+                  actionType: PendingActionType.like,
+                  targetType: PendingActionTargetType.artwork,
+                  targetId: artwork.id,
+                  targetLabel: artwork.title,
+                  sourceScreen: 'desktop_map_detail',
+                );
+                if (!authenticated || !context.mounted) return;
+                await artworkProvider.toggleLike(artwork.id);
+              },
+            ),
+            MarkerInfoDetailAction(
+              icon: Icons.comment_outlined,
+              glyph: KubusGlyph.comment,
+              label: artwork.reportedCommentsCount == null
+                  ? ''
+                  : artwork.commentsCount.toString(),
+              tooltip: l10n.commonComments,
+              semanticsLabel: artwork.reportedCommentsCount == null
+                  ? l10n.commonComments
+                  : '${l10n.commonComments}, ${artwork.commentsCount}',
+              onTap: () {
+                _mapCommentsPanelController.openAndScrollToTop();
+              },
+            ),
+            MarkerInfoDetailAction(
+              icon: Icons.share,
+              glyph: KubusGlyph.share,
+              label: '',
+              tooltip: l10n.commonShare,
+              onTap: () {
+                ShareService().showShareSheet(
+                  context,
+                  target: ShareTarget.artwork(
+                    artworkId: artwork.id,
+                    title: artwork.title,
+                  ),
+                  sourceScreen: 'desktop_map',
+                );
+              },
+            ),
+          ],
+          description: artwork.description,
+          children: [
+            MarkerAttributionSection.fromMarkerAndArtwork(
+              selectedMarker,
+              artwork,
+            ),
+            _buildArtworkPoapPanel(artwork),
+            const SizedBox(height: KubusSpacing.lg),
+            if (AppConfig.isFeatureEnabled('collabInvites') && isSignedIn)
+              ArtworkCollaboratorsExpandableCard(
+                artwork: artwork,
+                initiallyExpanded: false,
+              ),
+            if (AppConfig.isFeatureEnabled('collabInvites') && isSignedIn)
+              const SizedBox(height: KubusSpacing.md),
+            ArtworkCommentsExpandableCard(
+              artwork: artwork,
+              isSignedIn: isSignedIn,
+              controller: _mapCommentsPanelController,
+              layoutMode: ArtworkCommentsLayoutMode.compact,
+              compactListConstraints: const BoxConstraints(
+                minHeight: 120,
+                maxHeight: 280,
+              ),
+              signInArguments: {
+                'redirectRoute': '/artwork',
+                'redirectArguments': {'artworkId': artwork.id},
+              },
+            ),
+          ],
         ),
       ],
     );
@@ -4193,21 +4419,11 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     if (exhibition == null) {
       return const SizedBox.shrink();
     }
-    final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
     final exhibitionAccent = KubusColorRoles.of(context).exhibition;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    // Format date range
-    String? dateRange;
-    if (exhibition.startsAt != null || exhibition.endsAt != null) {
-      final from = exhibition.startWall;
-      final to = exhibition.endWall;
-      final start = from != null ? _formatExhibitionDate(from) : null;
-      final end = to != null ? _formatExhibitionDate(to) : null;
-      dateRange = [start, end].whereType<String>().join(' - ');
-      if (dateRange.trim().isEmpty) dateRange = null;
-    }
+    final dateRange =
+        _formatPanelDates(exhibition.startWall, exhibition.endWall);
 
     final location = (exhibition.locationName ?? '').trim().isNotEmpty
         ? exhibition.locationName!.trim()
@@ -4292,212 +4508,135 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       }
     }
 
-    final badge = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: scheme.surface.withValues(alpha: isDark ? 0.88 : 0.92),
-        borderRadius: BorderRadius.circular(KubusRadius.xl),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(AppColorUtils.exhibitionIcon, size: 16, color: exhibitionAccent),
-          const SizedBox(width: 6),
-          Text(
-            l10n.commonExhibition,
-            style: KubusTextStyles.navMetaLabel.copyWith(
-              fontWeight: FontWeight.w600,
-              color: exhibitionAccent,
-            ),
-          ),
-        ],
-      ),
-    );
-
     return KubusDetailPanel(
       kind: DetailPanelKind.exhibition,
       presentation: PanelPresentation.sidePanel,
       margin: const EdgeInsets.only(left: 24),
-      blurPolicy: KubusMapBlurPolicy.forceMapChromeWhenCapable,
-      overMapPlatformView: true,
-      enablePlatformBackdropRegion: true,
-      backdropRegionId: 'desktop-map-exhibition-detail-panel',
       header: DetailHeader(
         imageUrl: coverUrl,
         imageVersion: KubusCachedImage.versionTokenFromDate(
           exhibition.updatedAt ?? exhibition.createdAt,
         ),
         height: 248,
-        accentColor: exhibitionAccent,
         closeTooltip: l10n.commonClose,
         onClose: _closeDesktopMarkerDetails,
-        badge: badge,
-        closeAccentColor: themeProvider.accentColor,
-        fallbackIcon: AppColorUtils.exhibitionIcon,
+        fallback: MapRecordDrawing(
+          type: ArtMarkerType.event,
+          exhibition: true,
+          recordId: exhibition.id,
+        ),
       ),
       sections: [
-        Padding(
-          padding: const EdgeInsets.all(KubusSpacing.lg),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              DetailIdentityBlock(
-                title: exhibition.title,
-                kicker: l10n.commonExhibition,
-                subtitle: exhibition.host == null
-                    ? null
-                    : l10n.exhibitionDetailHostedBy(
-                        exhibition.host!.displayName ??
-                            exhibition.host!.username ??
-                            l10n.commonUnknown,
-                      ),
-              ),
-              const SizedBox(height: KubusSpacing.md),
-              DetailMetadataBlock(
-                compact: true,
-                items: [
-                  if (dateRange != null)
-                    DetailMetaItem(icon: Icons.schedule, label: dateRange),
-                  if (location != null)
-                    DetailMetaItem(icon: Icons.place_outlined, label: location),
-                  DetailMetaItem(
-                    icon: AppColorUtils.exhibitionIcon,
-                    label: _labelForExhibitionStatus(l10n, exhibition.status),
+        MapDetailContent(
+          kindColor: exhibitionAccent,
+          kind: l10n.commonExhibition,
+          title: exhibition.title,
+          byline: (exhibition.host?.displayName ?? exhibition.host?.username) ==
+                  null
+              ? null
+              : Text(
+                  l10n.exhibitionDetailHostedBy(
+                    (exhibition.host!.displayName ??
+                        exhibition.host!.username)!,
                   ),
-                ],
-              ),
-              if ((exhibition.description ?? '').trim().isNotEmpty) ...[
-                const SizedBox(height: KubusSpacing.md),
-                DetailSectionLabel(label: l10n.commonDescription),
-                Text(
-                  exhibition.description!,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        fontSize: KubusHeaderMetrics.screenSubtitle,
-                        height: 1.5,
-                        color: scheme.onSurface.withValues(alpha: 0.78),
-                      ),
-                  maxLines: 7,
-                  overflow: TextOverflow.ellipsis,
+                  style: KubusFamilyType.of(context).body,
                 ),
-                const SizedBox(height: KubusSpacing.lg),
-              ],
-              DetailSectionLabel(label: l10n.commonDetails),
-              DetailContextCluster(
-                compact: true,
-                items: [
-                  DetailContextItem(
-                    icon: Icons.art_track,
-                    value: '${exhibition.artworkIds.length}',
-                    label: l10n.exhibitionDetailArtworksTitle,
-                  ),
-                ],
+          facts: [
+            if (dateRange != null) (KubusGlyph.time, dateRange),
+            if (location != null) (KubusGlyph.map, location),
+            if ((exhibition.status ?? '').trim().isNotEmpty)
+              (
+                KubusGlyph.exhibition,
+                _labelForExhibitionStatus(l10n, exhibition.status)
               ),
-              if (poap?.poap != null) ...[
-                const SizedBox(height: KubusSpacing.lg),
-                PoapDetailCard(
-                  title: l10n.exhibitionDetailPoapTitle,
-                  description: poap!.poap.description?.trim().isNotEmpty == true
-                      ? poap.poap.description!.trim()
-                      : l10n.exhibitionDetailPoapDescription,
-                  code: poap.poap.code,
-                  iconUrl: poap.poap.iconUrl,
-                  rarityLabel: poap.poap.rarity,
-                  rewardLabel: AppConfig.web3Enabled && poap.poap.rewardKub8 > 0
-                      ? l10n.recentActivityKub8AmountDescription(
-                          poap.poap.rewardKub8)
-                      : null,
-                  stateLabel: poap.claimed
-                      ? l10n.exhibitionDetailPoapClaimedStatus
-                      : l10n.exhibitionDetailPoapNotClaimedStatus,
-                  eligibilityLabel: poapEligibilityLabel(),
-                  eligibilityHint: poapEligibilityHint(),
-                  signedOutHint: null,
-                  contextItems: buildPoapContextItems(),
-                  isClaimed: poap.claimed,
-                  canClaim: PoapEligibility.canClaimReward(
-                    claimed: poap.claimed,
-                    eligible: poap.canClaim,
-                  ),
-                  isClaiming: _isClaimingSelectedExhibitionPoap,
-                  onClaim: () =>
-                      unawaited(_claimSelectedExhibitionPoap(exhibition.id)),
-                  claimActionLabel: l10n.exhibitionDetailPoapClaimAction,
-                  claimingActionLabel: l10n.exhibitionDetailPoapClaimingAction,
-                ),
-              ],
-              const SizedBox(height: KubusSpacing.lg),
-              DetailActionsSection(
-                title: l10n.commonActions,
-                labelPosition: DetailActionLabelPosition.afterPrimary,
-                primaryToLabelSpacing: KubusSpacing.md,
-                maxVisibleActions: 3,
-                primaryAction: Row(
-                  children: [
-                    Expanded(
-                      child: DetailPrimaryCtaButton(
-                        onPressed: () {
-                          final attendanceMarkerId =
-                              _kubusMapController.selectedMarkerData?.id;
-                          _openDesktopSubScreenOrPush(
-                            title: exhibition.title,
-                            screenBuilder: (embedded) => ExhibitionDetailScreen(
-                              exhibitionId: exhibition.id,
-                              attendanceMarkerId: attendanceMarkerId,
-                              embedded: embedded,
-                            ),
-                          );
-                        },
-                        icon: AppColorUtils.exhibitionIcon,
-                        iconSize: 20,
-                        label: l10n.exhibitionDetailOpenPageCta,
-                        backgroundColor: exhibitionAccent,
-                        foregroundColor: ThemeData.estimateBrightnessForColor(
-                                  exhibitionAccent,
-                                ) ==
-                                Brightness.dark
-                            ? KubusColors.textPrimaryDark
-                            : KubusColors.textPrimaryLight,
-                      ),
-                    ),
-                  ],
-                ),
-                actions: [
-                  DetailSecondaryAction(
-                    icon: Icons.share_outlined,
-                    label: l10n.commonShare,
-                    onTap: () {
-                      ShareService().showShareSheet(
-                        context,
-                        target: ShareTarget.exhibition(
-                          exhibitionId: exhibition.id,
-                          title: exhibition.title,
-                        ),
-                        sourceScreen: 'desktop_map',
-                      );
-                    },
-                    tooltip: l10n.commonShare,
-                  ),
-                  if (exhibition.lat != null &&
-                      exhibition.lng != null &&
-                      MapDestination.isValidCoordinate(
-                        LatLng(exhibition.lat!, exhibition.lng!),
-                      ))
-                    DetailSecondaryAction(
-                      icon: Icons.directions,
-                      label: l10n.commonGetDirections,
-                      onTap: () => unawaited(
-                        MapDestination(
-                          id: exhibition.id,
-                          title: exhibition.title,
-                          position: LatLng(exhibition.lat!, exhibition.lng!),
-                        ).showNavigationOptions(context),
-                      ),
-                      tooltip: l10n.commonGetDirections,
-                    ),
-                ],
+            (
+              KubusGlyph.artwork,
+              '${l10n.exhibitionDetailArtworksTitle}: '
+                  '${exhibition.artworkIds.length}'
+            ),
+          ],
+          primaryLabel: l10n.exhibitionDetailOpenPageCta,
+          onPrimary: () {
+            final attendanceMarkerId =
+                _kubusMapController.selectedMarkerData?.id;
+            _openDesktopSubScreenOrPush(
+              title: exhibition.title,
+              screenBuilder: (embedded) => ExhibitionDetailScreen(
+                exhibitionId: exhibition.id,
+                attendanceMarkerId: attendanceMarkerId,
+                embedded: embedded,
               ),
-            ],
-          ),
+            );
+          },
+          actions: [
+            MarkerInfoDetailAction(
+              icon: Icons.share_outlined,
+              glyph: KubusGlyph.share,
+              label: l10n.commonShare,
+              onTap: () {
+                ShareService().showShareSheet(
+                  context,
+                  target: ShareTarget.exhibition(
+                    exhibitionId: exhibition.id,
+                    title: exhibition.title,
+                  ),
+                  sourceScreen: 'desktop_map',
+                );
+              },
+            ),
+            if (exhibition.lat != null &&
+                exhibition.lng != null &&
+                MapDestination.isValidCoordinate(
+                  LatLng(exhibition.lat!, exhibition.lng!),
+                ))
+              MarkerInfoDetailAction(
+                icon: Icons.directions,
+                glyph: KubusGlyph.directions,
+                label: l10n.commonGetDirections,
+                onTap: () => unawaited(
+                  MapDestination(
+                    id: exhibition.id,
+                    title: exhibition.title,
+                    position: LatLng(exhibition.lat!, exhibition.lng!),
+                  ).showNavigationOptions(context),
+                ),
+              ),
+          ],
+          description: exhibition.description,
+          descriptionMaxLines: 7,
+          children: [
+            if (poap?.poap != null)
+              PoapDetailCard(
+                title: l10n.exhibitionDetailPoapTitle,
+                description: poap!.poap.description?.trim().isNotEmpty == true
+                    ? poap.poap.description!.trim()
+                    : l10n.exhibitionDetailPoapDescription,
+                code: poap.poap.code,
+                iconUrl: poap.poap.iconUrl,
+                rarityLabel: poap.poap.rarity,
+                rewardLabel: AppConfig.web3Enabled && poap.poap.rewardKub8 > 0
+                    ? l10n.recentActivityKub8AmountDescription(
+                        poap.poap.rewardKub8)
+                    : null,
+                stateLabel: poap.claimed
+                    ? l10n.exhibitionDetailPoapClaimedStatus
+                    : l10n.exhibitionDetailPoapNotClaimedStatus,
+                eligibilityLabel: poapEligibilityLabel(),
+                eligibilityHint: poapEligibilityHint(),
+                signedOutHint: null,
+                contextItems: buildPoapContextItems(),
+                isClaimed: poap.claimed,
+                canClaim: PoapEligibility.canClaimReward(
+                  claimed: poap.claimed,
+                  eligible: poap.canClaim,
+                ),
+                isClaiming: _isClaimingSelectedExhibitionPoap,
+                onClaim: () =>
+                    unawaited(_claimSelectedExhibitionPoap(exhibition.id)),
+                claimActionLabel: l10n.exhibitionDetailPoapClaimAction,
+                claimingActionLabel: l10n.exhibitionDetailPoapClaimingAction,
+              ),
+          ],
         ),
       ],
     );
@@ -4513,19 +4652,9 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       return const SizedBox.shrink();
     }
 
-    final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
     final eventAccent = AppColorUtils.eventColor;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    String? dateRange;
-    if (event.startsAt != null || event.endsAt != null) {
-      final from = event.startWall;
-      final to = event.endWall;
-      final start = from != null ? _formatPanelDate(from) : null;
-      final end = to != null ? _formatPanelDate(to) : null;
-      dateRange = [start, end].whereType<String>().join(' - ');
-      if (dateRange.trim().isEmpty) dateRange = null;
-    }
+    final dateRange = _formatPanelDates(event.startWall, event.endWall);
 
     final locationBits = <String>[
       if ((event.locationName ?? '').trim().isNotEmpty)
@@ -4538,192 +4667,104 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       event.coverUrl,
       maxWidth: MediaUrlResolver.cardMaxWidth,
     );
-    final badge = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: scheme.surface.withValues(alpha: isDark ? 0.88 : 0.92),
-        borderRadius: BorderRadius.circular(KubusRadius.xl),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.event_outlined, size: 16, color: eventAccent),
-          const SizedBox(width: 6),
-          Text(
-            l10n.mapMarkerSubjectTypeEvent,
-            style: KubusTextStyles.navMetaLabel.copyWith(
-              fontWeight: FontWeight.w600,
-              color: eventAccent,
-            ),
-          ),
-        ],
-      ),
-    );
-
     return KubusDetailPanel(
       kind: DetailPanelKind.event,
       presentation: PanelPresentation.sidePanel,
       margin: const EdgeInsets.only(left: 24),
-      blurPolicy: KubusMapBlurPolicy.forceMapChromeWhenCapable,
-      overMapPlatformView: true,
-      enablePlatformBackdropRegion: true,
-      backdropRegionId: 'desktop-map-event-detail-panel',
       header: DetailHeader(
         imageUrl: coverUrl,
         imageVersion: KubusCachedImage.versionTokenFromDate(
           event.updatedAt ?? event.createdAt,
         ),
         height: 248,
-        accentColor: eventAccent,
         closeTooltip: l10n.commonClose,
         onClose: _closeDesktopMarkerDetails,
-        badge: badge,
-        closeAccentColor: themeProvider.accentColor,
-        fallbackIcon: Icons.event_outlined,
+        fallback: MapRecordDrawing(
+          type: ArtMarkerType.event,
+          recordId: event.id,
+        ),
       ),
       sections: [
-        Padding(
-          padding: const EdgeInsets.all(KubusSpacing.lg),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              DetailIdentityBlock(
-                title: event.title,
-                kicker: l10n.mapMarkerSubjectTypeEvent,
-                subtitle: event.host == null
-                    ? null
-                    : l10n.exhibitionDetailHostedBy(
-                        event.host!.displayName ??
-                            event.host!.username ??
-                            l10n.commonUnknown,
-                      ),
-              ),
-              const SizedBox(height: KubusSpacing.md),
-              DetailMetadataBlock(
-                compact: true,
-                items: [
-                  if (dateRange != null)
-                    DetailMetaItem(icon: Icons.schedule, label: dateRange),
-                  if (location != null)
-                    DetailMetaItem(icon: Icons.place_outlined, label: location),
-                  DetailMetaItem(
-                    icon: AppColorUtils.exhibitionIcon,
-                    label: l10n.eventDetailLinkedExhibitionsSummary(
-                      exhibitionsCount,
-                    ),
+        MapDetailContent(
+          kindColor: eventAccent,
+          kind: l10n.mapMarkerSubjectTypeEvent,
+          title: event.title,
+          byline: (event.host?.displayName ?? event.host?.username) == null
+              ? null
+              : Text(
+                  l10n.exhibitionDetailHostedBy(
+                    (event.host!.displayName ?? event.host!.username)!,
                   ),
-                  if ((event.status ?? '').trim().isNotEmpty)
-                    DetailMetaItem(
-                      icon: Icons.event_available_outlined,
-                      label: _labelForPanelStatus(l10n, event.status),
-                    ),
-                ],
-              ),
-              if ((event.description ?? '').trim().isNotEmpty) ...[
-                const SizedBox(height: KubusSpacing.md),
-                DetailSectionLabel(label: l10n.commonDescription),
-                Text(
-                  event.description!,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        fontSize: KubusHeaderMetrics.screenSubtitle,
-                        height: 1.5,
-                        color: scheme.onSurface.withValues(alpha: 0.78),
-                      ),
-                  maxLines: 7,
-                  overflow: TextOverflow.ellipsis,
+                  style: KubusFamilyType.of(context).body,
                 ),
-                const SizedBox(height: KubusSpacing.lg),
-              ],
-              DetailSectionLabel(label: l10n.commonDetails),
-              DetailContextCluster(
-                compact: true,
-                items: [
-                  DetailContextItem(
-                    icon: AppColorUtils.exhibitionIcon,
-                    value: '$exhibitionsCount',
-                    label: l10n.eventDetailLinkedExhibitionsLabel,
-                  ),
-                ],
+          facts: [
+            if (dateRange != null) (KubusGlyph.time, dateRange),
+            if (location != null) (KubusGlyph.map, location),
+            (
+              KubusGlyph.exhibition,
+              l10n.eventDetailLinkedExhibitionsSummary(exhibitionsCount)
+            ),
+            if ((event.status ?? '').trim().isNotEmpty)
+              (KubusGlyph.check, _labelForPanelStatus(l10n, event.status)),
+          ],
+          primaryLabel: l10n.commonViewDetails,
+          onPrimary: () {
+            _openDesktopSubScreenOrPush(
+              title: event.title,
+              screenBuilder: (_) => EventDetailScreen(
+                eventId: event.id,
+                initialEvent: event,
               ),
-              const SizedBox(height: KubusSpacing.lg),
-              DetailActionsSection(
-                title: l10n.commonActions,
-                labelPosition: DetailActionLabelPosition.afterPrimary,
-                primaryToLabelSpacing: KubusSpacing.md,
-                maxVisibleActions: 3,
-                primaryAction: SizedBox(
-                  width: double.infinity,
-                  child: DetailPrimaryCtaButton(
-                    onPressed: () {
-                      _openDesktopSubScreenOrPush(
-                        title: event.title,
-                        screenBuilder: (_) => EventDetailScreen(
-                          eventId: event.id,
-                          initialEvent: event,
-                        ),
-                      );
-                    },
-                    icon: Icons.event_outlined,
-                    iconSize: 20,
-                    label: l10n.commonViewDetails,
-                    backgroundColor: eventAccent,
-                    foregroundColor:
-                        ThemeData.estimateBrightnessForColor(eventAccent) ==
-                                Brightness.dark
-                            ? KubusColors.textPrimaryDark
-                            : KubusColors.textPrimaryLight,
+            );
+          },
+          actions: [
+            MarkerInfoDetailAction(
+              icon: Icons.share_outlined,
+              glyph: KubusGlyph.share,
+              label: l10n.commonShare,
+              onTap: () {
+                ShareService().showShareSheet(
+                  context,
+                  target: ShareTarget.event(
+                    eventId: event.id,
+                    title: event.title,
                   ),
+                  sourceScreen: 'desktop_map',
+                );
+              },
+            ),
+            if (event.lat != null &&
+                event.lng != null &&
+                MapDestination.isValidCoordinate(
+                  LatLng(event.lat!, event.lng!),
+                ))
+              MarkerInfoDetailAction(
+                icon: Icons.directions,
+                glyph: KubusGlyph.directions,
+                label: l10n.commonGetDirections,
+                onTap: () => unawaited(
+                  MapDestination(
+                    id: event.id,
+                    title: event.title,
+                    position: LatLng(event.lat!, event.lng!),
+                  ).showNavigationOptions(context),
                 ),
-                actions: [
-                  DetailSecondaryAction(
-                    icon: Icons.share_outlined,
-                    label: l10n.commonShare,
-                    onTap: () {
-                      ShareService().showShareSheet(
-                        context,
-                        target: ShareTarget.event(
-                          eventId: event.id,
-                          title: event.title,
-                        ),
-                        sourceScreen: 'desktop_map',
-                      );
-                    },
-                    tooltip: l10n.commonShare,
-                  ),
-                  if (event.lat != null &&
-                      event.lng != null &&
-                      MapDestination.isValidCoordinate(
-                        LatLng(event.lat!, event.lng!),
-                      ))
-                    DetailSecondaryAction(
-                      icon: Icons.directions,
-                      label: l10n.commonGetDirections,
-                      onTap: () => unawaited(
-                        MapDestination(
-                          id: event.id,
-                          title: event.title,
-                          position: LatLng(event.lat!, event.lng!),
-                        ).showNavigationOptions(context),
-                      ),
-                      tooltip: l10n.commonGetDirections,
-                    ),
-                ],
               ),
-            ],
-          ),
+          ],
+          description: event.description,
+          descriptionMaxLines: 7,
         ),
       ],
     );
   }
 
-  /// [d] is already the clock to show.
-  String _formatPanelDate(DateTime d) {
-    final mm = d.month.toString().padLeft(2, '0');
-    final dd = d.day.toString().padLeft(2, '0');
-    return '${d.year}-$mm-$dd';
-  }
-
-  String _formatExhibitionDate(DateTime dt) => _formatPanelDate(dt);
+  /// [start] and [end] are already the clock to show.
+  String? _formatPanelDates(DateTime? start, DateTime? end) =>
+      KubusDateFormat.range(
+        start,
+        end,
+        locale: AppLocalizations.of(context)!.localeName,
+      );
 
   String _labelForPanelStatus(AppLocalizations l10n, String? raw) {
     final v = (raw ?? '').trim().toLowerCase();
@@ -4764,16 +4805,19 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  KubusMapFilterContent(
-                      state: _filterState,
-                      onChanged: _handleFilterStateChanged,
-                      resultCount: _computeVisibleMarkers().length,
-                      loading: _filterLoading,
-                      onRetry: _filterRequestFailed && !_filterLoading
-                          ? () =>
-                              unawaited(_loadMarkersForCurrentView(force: true))
-                          : null,
-                      onShow: _closeDesktopFiltersPanel),
+                  ValueListenableBuilder<MapMarkerRead>(
+                      valueListenable: _markerRead,
+                      builder: (context, _, __) => KubusMapFilterContent(
+                          state: _filterState,
+                          onChanged: _handleFilterStateChanged,
+                          resultCount: _saidResultCount,
+                          loading: _filterLoading,
+                          onRetry: _filterRequestFailed && !_filterLoading
+                              ? () => unawaited(
+                                  _loadMarkersForCurrentView(force: true))
+                              : null,
+                          onShow: _closeDesktopFiltersPanel,
+                          onClose: _closeDesktopFiltersPanel)),
                   Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 21),
                       child: Text(l.desktopMapSortByTitle, style: t.rowTitle)),
@@ -4846,8 +4890,6 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
 
   Widget _buildDiscoveryCard(TaskProvider taskProvider) {
     final activeProgress = taskProvider.getActiveTaskProgress();
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final overall = taskProvider.getOverallProgress();
 
     return KubusMapDiscoveryCardHelpers.build(
@@ -4872,13 +4914,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       },
       buildTaskRow: _buildTaskProgressRow,
       expansionDirection: KubusDiscoveryExpansionDirection.upward,
-      titleStyle: theme.textTheme.bodyMedium?.copyWith(
-        fontWeight: FontWeight.w700,
-        color: scheme.onSurface,
-      ),
-      percentStyle: KubusTypography.textTheme.bodySmall?.copyWith(
-        color: scheme.onSurface.withValues(alpha: 0.75),
-      ),
+      titleStyle: KubusFamilyType.of(context).smallStrong,
+      percentStyle: KubusFamilyType.of(context).small,
       glassPadding: _isDiscoveryExpanded
           ? const EdgeInsets.all(KubusSpacing.md)
           : const EdgeInsets.symmetric(
@@ -4916,7 +4953,6 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       artworkProvider.artworks,
       basePositionOverride: nearbyBasePosition,
     );
-    final isLoadingArtworks = artworkProvider.isLoading('load_artworks');
     final l10n = AppLocalizations.of(context)!;
     return Semantics(
       label: l10n.mapNearbyArtTitle,
@@ -4926,7 +4962,6 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
           themeProvider,
           filteredArtworks,
           basePosition: nearbyBasePosition,
-          isLoading: isLoadingArtworks,
         ),
       ),
     );
@@ -5015,30 +5050,37 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     ThemeProvider themeProvider,
     List<Artwork> artworks, {
     LatLng? basePosition,
-    required bool isLoading,
   }) {
     final base = basePosition ?? _nearbyBasePosition;
 
-    return KubusNearbyArtPanel(
-      key: const ValueKey<String>('kubus_nearby_art_panel_desktop'),
-      controller: _nearbyArtController,
-      layout: KubusNearbyArtPanelLayout.desktopSidePanel,
-      artworks: artworks,
-      markers: _artMarkers,
-      programmeVenues: _programmeVenues,
-      filterState: _filterState,
-      searchQuery: _mapSearchController.state.query,
-      basePosition: base,
-      isLoading: isLoading,
-      viewportScope: _filterState.scope == KubusMapScope.currentViewport,
-      radiusKm: _effectiveSearchRadiusKm,
-      discoveryProgress: artworks.isEmpty
-          ? null
-          : artworks.where((artwork) => artwork.isDiscovered).length /
-              artworks.length,
-      onClose: _closeNearbyArtPanel,
-      onRadiusTap: _openDesktopFiltersPanel,
-    );
+    return ValueListenableBuilder<MapMarkerRead>(
+        valueListenable: _markerRead,
+        builder: (context, markerRead, _) {
+          final listed = _nearArtworks(artworks);
+          return KubusNearbyArtPanel(
+            key: const ValueKey<String>('kubus_nearby_art_panel_desktop'),
+            controller: _nearbyArtController,
+            layout: KubusNearbyArtPanelLayout.desktopSidePanel,
+            artworks: listed,
+            allArtworks: context.read<ArtworkProvider>().artworks,
+            markers: _nearMarkers,
+            programmeVenues: _nearVenues,
+            filterState: _filterState,
+            searchQuery: _mapSearchController.state.query,
+            basePosition: base,
+            markerRead: markerRead,
+            location: _locationProblem,
+            onRetry: () => unawaited(_retryNearby()),
+            viewportScope: _filterState.scope == KubusMapScope.currentViewport,
+            radiusKm: _effectiveSearchRadiusKm,
+            discoveryProgress: listed.isEmpty
+                ? null
+                : listed.where((artwork) => artwork.isDiscovered).length /
+                    listed.length,
+            onClose: _closeNearbyArtPanel,
+            onRadiusTap: _openDesktopFiltersPanel,
+          );
+        });
   }
 
   bool _presentArtworkDetails(Artwork artwork) {
@@ -5485,6 +5527,9 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       _isLoadingMarkers = false;
       _filterLoading = false;
       _filterRequestFailed = false;
+      _nearReadFailedAt = null;
+      _hasReadMarkers = false;
+      _publishMarkerRead();
       _pendingMarkerRefresh = false;
       _pendingMarkerRefreshForce = false;
       _lastMarkerFetchCenter = null;
@@ -5513,9 +5558,39 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     _applyVisibleMarkers();
   }
 
+  /// A read of a view, as the camera asks for it; the test map has no style.
+  @visibleForTesting
+  Future<void> debugReadViewForTest(GeoBounds bounds, LatLng centre) {
+    debugVisibleBoundsForTest = bounds;
+    return _loadMarkers(
+        center: centre, bounds: bounds, force: true, zoomBucket: 13);
+  }
+
+  /// A read around the visitor standing at [here]. For tests.
+  @visibleForTesting
+  Future<void> debugReadNearForTest(LatLng here) {
+    _userLocation = here;
+    return _loadMarkers(center: here, force: true);
+  }
+
+  /// Called when a moved view is asked for again. For tests.
+  @visibleForTesting
+  VoidCallback? debugOnAskedAgainForTest;
+
+  /// A read that has to ask the map for its bounds first. For tests.
+  @visibleForTesting
+  Future<void> debugReadCurrentViewForTest() => _loadMarkers(force: true);
+
+  @visibleForTesting
+  List<String> get debugNearMarkerIdsForTest =>
+      [for (final marker in _nearMarkers) marker.id];
+
   @visibleForTesting
   void debugSetLoadedMarkersForTest(List<ArtMarker> markers) {
+    _viewListStale = false;
     _safeSetState(() => _artMarkers = List<ArtMarker>.of(markers));
+    _hasReadMarkers = true;
+    _publishMarkerRead();
     _applyVisibleMarkers();
   }
 
@@ -5537,6 +5612,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
             outcome == KubusMapOverviewRefresh.unchanged)) {
       _overviewController.deactivate(keepForHandoff: true);
     }
+    _publishMarkerRead();
+    _safeSetState(() {});
   }
 
   @visibleForTesting
@@ -5604,6 +5681,21 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     return filtered;
   }
 
+  /// What Near and the card may list: the records of the view read last.
+  List<ArtMarker> get _nearMarkers => _viewListStale
+      ? const <ArtMarker>[]
+      : _targetMarkerReadState.markersForNearby(_artMarkers);
+
+  List<PublicVenueProjection> get _nearVenues => _viewListStale
+      ? const <PublicVenueProjection>[]
+      : _targetMarkerReadState.venuesForNearby(_programmeVenues);
+
+  /// No marker in the view means no work in it: the shared filter alone would
+  /// keep every loaded work.
+  List<Artwork> _nearArtworks(List<Artwork> filtered) => _nearMarkers.isEmpty
+      ? const <Artwork>[]
+      : _targetMarkerReadState.artworksForNearby(filtered);
+
   bool _markersEquivalent(List<ArtMarker> current, List<ArtMarker> next) {
     return KubusMapMarkerHelpers.markersEquivalent(current, next);
   }
@@ -5658,7 +5750,10 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     bool force = false,
     int? zoomBucket,
   }) async {
-    if (PublicFallbackService().isIpfsFallbackMode) return;
+    if (PublicFallbackService().isIpfsFallbackMode) {
+      _publishMarkerRead();
+      return;
+    }
     if (!_pollingEnabled) {
       _queuePendingMarkerRefresh(force: force);
       return;
@@ -5669,8 +5764,11 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       return;
     }
 
+    final requestedFilters = _filterState;
     final useBoundsQuery = _filterState.scope == KubusMapScope.currentViewport;
-    if (!useBoundsQuery && _userLocation == null) return;
+    // A read that brings bounds is a read of the view, begun before "Near
+    // me" was chosen: it would be asked around the wrong place.
+    if (!useBoundsQuery && (bounds != null || _userLocation == null)) return;
     final queryCenter =
         center ?? (useBoundsQuery ? _effectiveCenter : _userLocation!);
     final artworkProvider = context.read<ArtworkProvider>();
@@ -5686,6 +5784,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     if (useBoundsQuery && queryBounds == null) {
       final visible = await _getVisibleGeoBounds();
       if (visible == null) return;
+      // Something else was asked for while the map was measuring.
+      if (!isMapReadStillAsked(requestedFilters, _filterState)) return;
       visibleBoundsForOverview = visible;
       final effectiveBucket =
           bucket ?? MapViewportUtils.zoomBucket(_cameraZoom);
@@ -5702,6 +5802,12 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       // A target load that asks for a higher one keeps it.
       bucket = math.max(bucket, MapViewportUtils.zoomBucket(_cameraZoom));
     }
+
+    final readTicket = _markerReadGate.begin(
+      requestedFilters,
+      viewportBounds: useBoundsQuery ? queryBounds : null,
+      zoomBucket: useBoundsQuery ? bucket : null,
+    );
 
     // The overview serves the far buckets only (zoom below 8); a load for a
     // closer bucket, such as one around a deep-link target, is a detailed load.
@@ -5725,6 +5831,10 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       );
       if (!mounted) return;
       if (PublicFallbackService().isIpfsFallbackMode) return;
+      final currentBounds = await _getVisibleGeoBounds();
+      final currentBucket = MapViewportUtils.zoomBucket(_cameraZoom);
+      if (!mounted) return;
+      if (PublicFallbackService().isIpfsFallbackMode) return;
       switch (overviewOutcome) {
         case KubusMapOverviewRefresh.applied:
           if (isMapWorld(_cameraZoom)) {
@@ -5733,11 +5843,34 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
           if (_filterRequestFailed) {
             _safeSetState(() => _filterRequestFailed = false);
           }
+          if (_markerReadGate.complete(
+            readTicket,
+            _filterState,
+            currentViewportBounds: currentBounds,
+            currentZoomBucket: currentBucket,
+          )) {
+            _hasReadMarkers = true;
+          } else if (_markerReadGate.isNewest(readTicket)) {
+            _askAgainForMovedView();
+          }
+          _publishMarkerRead();
           unawaited(_syncMapMarkers(themeProvider: themeProvider));
           _loadedViewportBounds = queryBounds;
           _loadedViewportZoomBucket = bucket;
           return;
         case KubusMapOverviewRefresh.unchanged:
+          if (_markerReadGate.complete(
+            readTicket,
+            _filterState,
+            currentViewportBounds: currentBounds,
+            currentZoomBucket: currentBucket,
+          )) {
+            _hasReadMarkers = true;
+          } else if (_markerReadGate.isNewest(readTicket)) {
+            _askAgainForMovedView();
+          }
+          _publishMarkerRead();
+          return;
         case KubusMapOverviewRefresh.superseded:
           return;
         case KubusMapOverviewRefresh.detailed:
@@ -5764,9 +5897,13 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
 
     final requestId = ++_markerRequestId;
     _isLoadingMarkers = true;
-    final requestedFilters = _filterState;
+    _readingNear = !useBoundsQuery;
     var failed = false;
+    GeoBounds? currentViewportBounds;
+    int? currentZoomBucket;
+    var checkedCurrentViewport = !useBoundsQuery;
     _filterLoading = true;
+    _publishMarkerRead();
     if (_mapUiStateCoordinator.value.contextSurface ==
         MapContextSurface.filters) {
       _safeSetState(() {});
@@ -5808,24 +5945,37 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
               filtersKey: _markerQueryFiltersKey(),
               onFailure: () => failed = true,
             );
-      if (!mounted) return;
-      if (requestId != _markerRequestId) return;
+      if (!mounted || requestId != _markerRequestId) return;
+      if (PublicFallbackService().isIpfsFallbackMode) return;
+      if (useBoundsQuery) {
+        currentViewportBounds = await _getVisibleGeoBounds();
+        currentZoomBucket = MapViewportUtils.zoomBucket(_cameraZoom);
+        checkedCurrentViewport = true;
+      }
+      if (!mounted || requestId != _markerRequestId) return;
       if (PublicFallbackService().isIpfsFallbackMode) return;
 
-      final merged = useBoundsQuery
+      // A failed read answers with whatever was read last, perhaps of another
+      // place: it may add to what is on the map, never take from it.
+      final merged = failed
           ? ArtMarkerListDiff.upsertById(
               current: result.markers,
-              updates: markersPreservedAcrossViewportRefresh(
-                _artMarkers,
-                fetched: result.markers,
-                selectedMarkerId: _kubusMapController.selectedMarkerId,
-                directTargetMarkerId: _directTargetMarkerId,
-              ),
+              updates: _artMarkers,
             )
-          : ArtMarkerListDiff.mergeById(
-              current: _artMarkers,
-              next: result.markers,
-            );
+          : useBoundsQuery
+              ? ArtMarkerListDiff.upsertById(
+                  current: result.markers,
+                  updates: markersPreservedAcrossViewportRefresh(
+                    _artMarkers,
+                    fetched: result.markers,
+                    selectedMarkerId: _kubusMapController.selectedMarkerId,
+                    directTargetMarkerId: _directTargetMarkerId,
+                  ),
+                )
+              : ArtMarkerListDiff.mergeById(
+                  current: _artMarkers,
+                  next: result.markers,
+                );
 
       final previousBounds = _loadedViewportBounds;
       final previousBucket = _loadedViewportZoomBucket;
@@ -5834,6 +5984,36 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       final marginChanged = previousBucket != _loadedViewportZoomBucket ||
           previousBounds != _loadedViewportBounds;
       final markersChanged = !_markersEquivalent(_artMarkers, merged);
+      final wasStale = _viewListStale;
+      if (useBoundsQuery &&
+          !_markerReadGate.isNewestFor(
+            readTicket,
+            _filterState,
+            currentViewportBounds: currentViewportBounds,
+            currentZoomBucket: currentZoomBucket,
+          )) {
+        // The view moved on while this read ran: its records may stand on the
+        // map, but they are not what this view lists or counts.
+        _viewListStale = true;
+      } else if (failed &&
+          !(useBoundsQuery
+              ? previousBounds != null &&
+                  MapViewportUtils.containsBounds(
+                      previousBounds, currentViewportBounds ?? queryBounds!)
+              : _listReadNear)) {
+        // Nothing was read for this view: what stands on the map was read for
+        // another one and is not listed as being here.
+        _viewListStale = true;
+      } else if (!failed &&
+          isMapReadStillAsked(requestedFilters, _filterState)) {
+        _viewListStale = false;
+        _listReadNear = !useBoundsQuery;
+      }
+      final targetMarkersPromoted = !failed &&
+              !_viewListStale &&
+              isMapReadStillAsked(requestedFilters, _filterState)
+          ? _targetMarkerReadState.confirmViewRead(result.markers)
+          : false;
       // The overview dots stay on screen until these detailed markers are in.
       // They replace dots that were already visible, so they ease in softly
       // instead of fading up from nothing.
@@ -5859,7 +6039,11 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       // radius. (`_artMarkers` already equals `merged` at this point.)
       _applyVisibleMarkers();
 
-      if (markersChanged || releasedHandoff || marginChanged) {
+      if (markersChanged ||
+          releasedHandoff ||
+          marginChanged ||
+          wasStale != _viewListStale ||
+          targetMarkersPromoted) {
         unawaited(_syncMapMarkers(themeProvider: themeProvider));
       }
       _restorePendingSelection();
@@ -5895,14 +6079,32 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       if (requestId == _markerRequestId) {
         _isLoadingMarkers = false;
         _filterLoading = false;
-        if (mounted &&
-            requestedFilters.scope == _filterState.scope &&
-            (useBoundsQuery ||
-                requestedFilters.nearMeRadiusKm ==
-                    _filterState.nearMeRadiusKm)) {
-          _filterRequestFailed = failed;
+        if (mounted && isMapReadStillAsked(requestedFilters, _filterState)) {
+          if (!checkedCurrentViewport && useBoundsQuery) {
+            currentViewportBounds = await _getVisibleGeoBounds();
+            currentZoomBucket = MapViewportUtils.zoomBucket(_cameraZoom);
+            checkedCurrentViewport = true;
+          }
+          if (mounted &&
+              requestId == _markerRequestId &&
+              _markerReadGate.complete(
+                readTicket,
+                _filterState,
+                currentViewportBounds: currentViewportBounds,
+                currentZoomBucket: currentZoomBucket,
+              )) {
+            _filterRequestFailed = failed;
+            _nearReadFailedAt = failed && !useBoundsQuery ? queryCenter : null;
+            _hasReadMarkers = _hasReadMarkers || !failed;
+          } else if (mounted &&
+              requestId == _markerRequestId &&
+              _markerReadGate.isNewest(readTicket)) {
+            _askAgainForMovedView();
+          }
         }
+        if (requestId == _markerRequestId) _publishMarkerRead();
         if (mounted &&
+            requestId == _markerRequestId &&
             _mapUiStateCoordinator.value.contextSurface ==
                 MapContextSurface.filters) {
           _safeSetState(() {});
@@ -6229,16 +6431,18 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
           _kubusMapController.dismissSelection();
           if (!_isNearbyPanelOpen) _openNearbyArtPanel();
         },
-        nearbyCount: nearbyResults(
-          artworks: _getFilteredArtworks(
+        nearbyCount: nearbyOthersCount(
+          selected: marker,
+          artworks: _nearArtworks(_getFilteredArtworks(
               context.read<ArtworkProvider>().artworks,
-              basePositionOverride: _nearbyBasePosition),
-          markers: _artMarkers,
-          programmeVenues: _programmeVenues,
+              basePositionOverride: _nearbyBasePosition)),
+          allArtworks: context.read<ArtworkProvider>().artworks,
+          markers: _nearMarkers,
+          programmeVenues: _nearVenues,
           filterState: _filterState,
           searchQuery: _mapSearchController.state.query,
           basePosition: _nearbyBasePosition,
-        ).count,
+        ),
         actions: overlayActions,
         stackCount: stackCount,
         stackIndex: stackIndex,
@@ -6303,6 +6507,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
               ? overlay_wrapper.KubusMarkerOverlayPlacementStrategy.centered
               : overlay_wrapper.KubusMarkerOverlayPlacementStrategy.anchored,
           anchorPreference: MapMarkerOverlayAnchorPreference.desktop,
+          markerExtent: marker == null ? null : () => _markerExtent(marker),
           widthResolver: (constraints, mediaQuery) {
             return MapOverlaySizing.resolveMarkerOverlayCardLayout(
               constraints: constraints,

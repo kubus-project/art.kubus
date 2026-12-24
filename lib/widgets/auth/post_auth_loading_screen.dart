@@ -1,3 +1,4 @@
+import 'package:art_kubus/widgets/auth_entry_shell.dart';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/protected_action_requirements.dart';
@@ -6,12 +7,11 @@ import 'package:art_kubus/services/auth_gating_service.dart';
 import 'package:art_kubus/services/auth_redirect_controller.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/post_auth_coordinator.dart';
-import 'package:art_kubus/utils/design_tokens.dart';
-import 'package:art_kubus/utils/kubus_color_roles.dart';
-import 'package:art_kubus/widgets/auth/auth_atmosphere.dart';
-import 'package:art_kubus/widgets/auth/auth_form_panel.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:flutter/material.dart';
-import '../inline_loading.dart';
+import 'package:art_kubus/widgets/auth_entry_controls.dart';
 
 enum PostAuthLoadingPresentation {
   fullScreen,
@@ -37,6 +37,8 @@ class PostAuthLoadingScreen extends StatefulWidget {
     this.presentation = PostAuthLoadingPresentation.fullScreen,
     this.onBeforeSavedItemsSync,
     this.onAuthSuccess,
+    this.onFailed,
+    this.onSuperseded,
   });
 
   final Map<String, dynamic> payload;
@@ -59,13 +61,22 @@ class PostAuthLoadingScreen extends StatefulWidget {
   final Future<void> Function()? onBeforeSavedItemsSync;
   final Future<void> Function(Map<String, dynamic> payload)? onAuthSuccess;
 
+  /// Tells a host with its own title whether the run has failed.
+  final ValueChanged<bool>? onFailed;
+
+  /// Embedded only: another account signed in during the run, so the host
+  /// takes its own form back.
+  final VoidCallback? onSuperseded;
+
   @override
   State<PostAuthLoadingScreen> createState() => _PostAuthLoadingScreenState();
 }
 
 class _PostAuthLoadingScreenState extends State<PostAuthLoadingScreen> {
   PostAuthStage _stage = PostAuthStage.preparingSession;
-  Object? _error;
+
+  /// The step on show; a failure stays on the step it happened in.
+  int _step = 0;
   bool _running = false;
 
   @override
@@ -78,9 +89,10 @@ class _PostAuthLoadingScreenState extends State<PostAuthLoadingScreen> {
     if (_running || !mounted) return;
     setState(() {
       _running = true;
-      _error = null;
       _stage = PostAuthStage.preparingSession;
+      _step = 0;
     });
+    widget.onFailed?.call(false);
 
     final result = await widget.coordinator.complete(
       context: context,
@@ -98,17 +110,23 @@ class _PostAuthLoadingScreenState extends State<PostAuthLoadingScreen> {
       onBeforeSavedItemsSync: widget.onBeforeSavedItemsSync,
       onStageChanged: (stage) {
         if (!mounted) return;
-        setState(() => _stage = stage);
+        setState(() {
+          _stage = stage;
+          _step = _stepOf(stage) ?? _step;
+        });
       },
     );
 
     if (!mounted) return;
+    // Another session took over after the coordinator finished: do not run
+    // callbacks or navigate with the earlier session's route.
+    if (result.superseded ||
+        (result.completed && !_isResultSessionCurrent(result))) {
+      await _leaveSupersededRun(result);
+      return;
+    }
     if (!result.completed) {
-      setState(() {
-        _running = false;
-        _error = result.error ?? 'post-auth-failed';
-        _stage = PostAuthStage.failed;
-      });
+      _showFailure();
       return;
     }
 
@@ -118,6 +136,12 @@ class _PostAuthLoadingScreenState extends State<PostAuthLoadingScreen> {
       } catch (e) {
         AppConfig.debugPrint('PostAuthLoadingScreen: onAuthSuccess failed: $e');
       }
+    }
+
+    if (!mounted) return;
+    if (!_isResultSessionCurrent(result)) {
+      await _leaveSupersededRun(result);
+      return;
     }
 
     if (widget.embedded) {
@@ -160,12 +184,46 @@ class _PostAuthLoadingScreenState extends State<PostAuthLoadingScreen> {
     }
   }
 
-  Future<void> _goBackToSignIn() async {
+  void _showFailure() {
+    setState(() {
+      _running = false;
+      _stage = PostAuthStage.failed;
+    });
+    widget.onFailed?.call(true);
+  }
+
+  bool _isResultSessionCurrent(PostAuthResult result) {
+    return result.isSessionCurrent?.call() ?? false;
+  }
+
+  Future<void> _leaveSupersededRun(PostAuthResult result) async {
+    if (widget.embedded) {
+      final takeBack = widget.onSuperseded;
+      if (takeBack != null) return takeBack();
+      // A host that takes nothing back must not be left with a running step.
+      _showFailure();
+      return;
+    }
+    if (BackendApiService().hasPendingAccountSwitch ||
+        result.isSessionCurrent?.call() != true) {
+      return;
+    }
+    await _goBackToSignIn(isSessionCurrent: result.isSessionCurrent);
+  }
+
+  Future<void> _goBackToSignIn({bool Function()? isSessionCurrent}) async {
     if (!mounted) return;
+    final backendApi = BackendApiService();
+    // The sign-in now in progress owns the route until its credential commit
+    // finishes. A superseded run may resume only its own committed session.
+    if (backendApi.hasPendingAccountSwitch ||
+        (isSessionCurrent != null && !isSessionCurrent())) {
+      return;
+    }
     // A valid backend token means the user IS authenticated — post-auth setup
     // failed, not auth itself. Never bounce an authenticated session back to
     // /sign-in; open the main shell instead and let it recover.
-    final token = (BackendApiService().getAuthToken() ?? '').trim();
+    final token = (backendApi.getAuthToken() ?? '').trim();
     final holdsValidCredential =
         token.isNotEmpty && AuthGatingService.isAccessTokenValid(token);
     await Navigator.of(context).pushNamedAndRemoveUntil(
@@ -180,16 +238,37 @@ class _PostAuthLoadingScreenState extends State<PostAuthLoadingScreen> {
         widget.presentation == PostAuthLoadingPresentation.fullScreen;
     final content = PostAuthLoadingContent(
       stage: _stage,
+      step: _step,
       running: _running,
-      error: _error,
       onRetry: _running ? null : _runFlow,
-      onBackToSignIn: widget.embedded ? null : _goBackToSignIn,
-      compact: !isFullScreen,
-      // Embedded and inline progress sits inside a host that already owns
-      // the task surface (the sign-in shell's form panel, a sheet): it adds
-      // no frame of its own.
-      framed: isFullScreen,
+      onBack: widget.embedded ? null : () => _goBackToSignIn(),
+      // On its own page the progress carries the title; a host has its own.
+      titled: isFullScreen,
     );
+
+    // On a wide window the same page as the others: the word, the status in
+    // the reading column, a drawing.
+    if (isFullScreen &&
+        KubusGrid.forWidth(MediaQuery.sizeOf(context).width).isDesktop) {
+      final l10n = AppLocalizations.of(context)!;
+      return PopScope(
+        canPop: false,
+        child: AuthEntryShell(
+          title: _stage == PostAuthStage.failed
+              ? l10n.postAuthNotYet
+              : l10n.postAuthTitle,
+          onBack: null,
+          controls: false,
+          form: PostAuthLoadingContent(
+            stage: _stage,
+            step: _step,
+            running: _running,
+            onRetry: _running ? null : _runFlow,
+            onBack: widget.embedded ? null : () => _goBackToSignIn(),
+          ),
+        ),
+      );
+    }
 
     if (!isFullScreen) {
       return PopScope(
@@ -198,295 +277,167 @@ class _PostAuthLoadingScreenState extends State<PostAuthLoadingScreen> {
       );
     }
 
-    // One atmosphere, one panel: the same account-entry field as Sign in and
-    // Secure account, with the progress as the single task surface on it.
+    // The same flat ground as Sign in; the progress stands on it.
     return PopScope(
       canPop: false,
       child: Scaffold(
-        backgroundColor: Colors.transparent,
-        body: Stack(
-          fit: StackFit.expand,
-          children: [
-            const AuthAtmosphere(child: SizedBox.expand()),
-            SafeArea(
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(KubusSpacing.lg),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 560),
-                    child: SingleChildScrollView(child: content),
-                  ),
-                ),
+        backgroundColor: KubusFamilyColors.of(context).ground,
+        body: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(
+                KubusSpace.s21, KubusSpace.s89, KubusSpace.s21, KubusSpace.s34),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 400),
+                child: content,
               ),
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 }
+
+/// The steps a visitor can tell apart.
+const int _stepCount = 4;
+
+int? _stepOf(PostAuthStage stage) => switch (stage) {
+      PostAuthStage.preparingSession ||
+      PostAuthStage.securingWallet ||
+      PostAuthStage.securingAccount =>
+        0,
+      PostAuthStage.loadingProfile => 1,
+      PostAuthStage.syncingSavedItems => 2,
+      PostAuthStage.checkingOnboarding || PostAuthStage.openingWorkspace => 3,
+      PostAuthStage.failed => null,
+    };
 
 class PostAuthLoadingContent extends StatelessWidget {
   const PostAuthLoadingContent({
     super.key,
     required this.stage,
+    required this.step,
     required this.running,
-    required this.error,
     required this.onRetry,
-    required this.onBackToSignIn,
-    this.compact = false,
-    this.framed = true,
+    required this.onBack,
+    this.titled = false,
   });
 
   final PostAuthStage stage;
+  final int step;
   final bool running;
-  final Object? error;
   final VoidCallback? onRetry;
-  final VoidCallback? onBackToSignIn;
-  final bool compact;
-
-  /// Whether the progress draws its own panel. False when a host surface
-  /// already frames it, so it is never a panel inside a panel.
-  final bool framed;
-
-  String _stageLabel(AppLocalizations l10n) {
-    switch (_displayStage) {
-      case PostAuthStage.preparingSession:
-        return l10n.postAuthPreparingSession;
-      case PostAuthStage.securingWallet:
-        return l10n.postAuthSecuringWallet;
-      case PostAuthStage.securingAccount:
-        return l10n.postAuthSecuringAccount;
-      case PostAuthStage.loadingProfile:
-        return l10n.postAuthLoadingProfile;
-      case PostAuthStage.syncingSavedItems:
-        return l10n.postAuthSyncingSavedItems;
-      case PostAuthStage.checkingOnboarding:
-        return l10n.postAuthCheckingOnboarding;
-      case PostAuthStage.openingWorkspace:
-        return l10n.postAuthOpeningWorkspace;
-      case PostAuthStage.failed:
-        return l10n.postAuthFailedTitle;
-    }
-  }
-
-  String _stageSubtitle(AppLocalizations l10n) {
-    switch (_displayStage) {
-      case PostAuthStage.preparingSession:
-        return l10n.postAuthPreparingSessionBody;
-      case PostAuthStage.securingWallet:
-        return l10n.postAuthSecuringWalletBody;
-      case PostAuthStage.securingAccount:
-        return l10n.postAuthSecuringAccountBody;
-      case PostAuthStage.loadingProfile:
-        return l10n.postAuthLoadingProfileBody;
-      case PostAuthStage.syncingSavedItems:
-        return l10n.postAuthSyncingSavedItemsBody;
-      case PostAuthStage.checkingOnboarding:
-        return l10n.postAuthCheckingOnboardingBody;
-      case PostAuthStage.openingWorkspace:
-        return l10n.postAuthOpeningWorkspaceBody;
-      case PostAuthStage.failed:
-        return l10n.postAuthFailedBody;
-    }
-  }
-
-  PostAuthStage get _displayStage => stage == PostAuthStage.securingWallet &&
-          !AppConfig.allowsDestination(AppDestination.wallet)
-      ? PostAuthStage.securingAccount
-      : stage;
+  final VoidCallback? onBack;
+  final bool titled;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final roles = KubusColorRoles.of(context);
-    final isFailed = stage == PostAuthStage.failed;
-    final iconSize = compact ? 46.0 : 54.0;
+    final type = KubusFamilyType.of(context);
+    final failed = stage == PostAuthStage.failed;
+    final line = failed
+        ? l10n.postAuthFailedTitle
+        : <String>[
+            l10n.postAuthStepSignIn,
+            l10n.postAuthStepProfile,
+            l10n.postAuthStepSaved,
+            l10n.postAuthStepNearly,
+          ][step];
 
-    final body = Column(
+    return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Container(
-              width: iconSize,
-              height: iconSize,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: isFailed
-                    ? roles.negativeAction.withValues(alpha: 0.14)
-                    : roles.positiveAction.withValues(alpha: 0.14),
-              ),
-              child: Icon(
-                isFailed ? Icons.error_outline : Icons.lock_outline,
-                color: isFailed ? roles.negativeAction : roles.positiveAction,
-                size: compact ? 24 : 28,
-              ),
-            ),
-            const SizedBox(width: KubusSpacing.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    isFailed ? l10n.postAuthFailedTitle : _stageLabel(l10n),
-                    style: (compact
-                            ? KubusTextStyles.sectionTitle
-                            : KubusTextStyles.sectionTitle)
-                        .copyWith(
-                      color: scheme.onSurface,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: KubusSpacing.xs),
-                  Text(
-                    _stageSubtitle(l10n),
-                    style: (compact
-                            ? KubusTextStyles.detailBody
-                            : KubusTextStyles.sectionSubtitle)
-                        .copyWith(
-                      color: scheme.onSurface.withValues(alpha: 0.72),
-                      height: 1.4,
-                    ),
-                  ),
-                ],
+        if (titled)
+          KubusSquareTitle(
+              title: failed ? l10n.postAuthNotYet : l10n.postAuthTitle),
+        // On a wide window the squares take the reading column's first line,
+        // where the title's stop stands.
+        SizedBox(
+          height: KubusGrid.of(context).isDesktop
+              ? MediaQuery.textScalerOf(context).scale(type.lede.fontSize!) *
+                  type.lede.height!
+              : null,
+          child: Row(
+            children: [
+              for (var i = 0; i < _stepCount; i++) ...[
+                if (i > 0) const SizedBox(width: KubusSpace.s8),
+                PostAuthStepSquare(
+                  key: ValueKey('post_auth_step_$i'),
+                  state: i < step
+                      ? PostAuthStep.done
+                      : i == step
+                          ? PostAuthStep.present
+                          : PostAuthStep.coming,
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: KubusSpace.s21),
+        // Said once when it changes.
+        Semantics(
+          liveRegion: true,
+          child: Text(line, style: type.body),
+        ),
+        if (failed) ...[
+          const SizedBox(height: KubusSpace.s34),
+          KubusButton(
+            form: true,
+            onPressed: running ? null : onRetry,
+            label: l10n.postAuthRetry,
+            isFullWidth: true,
+          ),
+          if (onBack != null) ...[
+            const SizedBox(height: KubusSpace.s8),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                style: TextButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size(48, 48),
+                  alignment: AlignmentDirectional.centerStart,
+                ).merge(authTextActionStyle(context, text: type.link)),
+                onPressed: onBack,
+                child: Text(l10n.commonBack),
               ),
             ),
           ],
-        ),
-        SizedBox(height: compact ? KubusSpacing.lg : KubusSpacing.xl),
-        InlineLoading(
-          height: compact ? 5 : 6,
-          borderRadius: BorderRadius.circular(3),
-          color: isFailed ? roles.negativeAction : roles.positiveAction,
-          animate: !isFailed,
-        ),
-        SizedBox(height: compact ? KubusSpacing.md : KubusSpacing.lg),
-        _StageList(
-          activeStage: stage,
-          failed: isFailed,
-          compact: compact,
-        ),
-        if (isFailed) ...[
-          SizedBox(height: compact ? KubusSpacing.md : KubusSpacing.lg),
-          Text(
-            (error ?? l10n.postAuthFailedBody).toString(),
-            style: KubusTextStyles.detailBody.copyWith(
-              color: scheme.onSurface.withValues(alpha: 0.72),
-            ),
-          ),
-          SizedBox(height: compact ? KubusSpacing.md : KubusSpacing.lg),
-          Wrap(
-            spacing: KubusSpacing.sm,
-            runSpacing: KubusSpacing.sm,
-            children: [
-              OutlinedButton(
-                onPressed: running ? null : onRetry,
-                child: Text(l10n.postAuthRetry),
-              ),
-              if (onBackToSignIn != null)
-                ElevatedButton(
-                  onPressed: onBackToSignIn,
-                  child: Text(l10n.postAuthBackToSignIn),
-                ),
-            ],
-          ),
         ],
       ],
-    );
-    if (!framed) return body;
-    return AuthFormPanel(
-      padding: EdgeInsets.all(compact ? KubusSpacing.lg : KubusSpacing.xl),
-      child: body,
     );
   }
 }
 
-class _StageList extends StatelessWidget {
-  const _StageList({
-    required this.activeStage,
-    required this.failed,
-    required this.compact,
-  });
+enum PostAuthStep { done, present, coming }
 
-  final PostAuthStage activeStage;
-  final bool failed;
-  final bool compact;
+/// One step: filled in ink when done, outlined while it runs.
+class PostAuthStepSquare extends StatelessWidget {
+  const PostAuthStepSquare({super.key, required this.state});
+
+  final PostAuthStep state;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final roles = KubusColorRoles.of(context);
-    final items = <({PostAuthStage stage, String label})>[
-      (
-        stage: PostAuthStage.preparingSession,
-        label: l10n.postAuthPreparingSession
+    final colors = KubusFamilyColors.of(context);
+    return AnimatedContainer(
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 240),
+      width: 13,
+      height: 13,
+      decoration: BoxDecoration(
+        color: switch (state) {
+          PostAuthStep.done => colors.ink,
+          PostAuthStep.present => colors.ground,
+          PostAuthStep.coming => colors.photo,
+        },
+        border: Border.all(
+          color: state == PostAuthStep.coming ? colors.photo : colors.ink,
+          width: 2,
+        ),
       ),
-      // The security row names the wallet only while a wallet is actually being secured.
-      (
-        stage: PostAuthStage.securingWallet,
-        label: activeStage == PostAuthStage.securingWallet &&
-                AppConfig.allowsDestination(AppDestination.wallet)
-            ? l10n.postAuthSecuringWallet
-            : l10n.postAuthSecuringAccount
-      ),
-      (stage: PostAuthStage.loadingProfile, label: l10n.postAuthLoadingProfile),
-      (
-        stage: PostAuthStage.syncingSavedItems,
-        label: l10n.postAuthSyncingSavedItems
-      ),
-      (
-        stage: PostAuthStage.checkingOnboarding,
-        label: l10n.postAuthCheckingOnboarding
-      ),
-      (
-        stage: PostAuthStage.openingWorkspace,
-        label: l10n.postAuthOpeningWorkspace
-      ),
-    ];
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (final item in items) ...[
-          Row(
-            children: [
-              Icon(
-                item.stage == activeStage
-                    ? Icons.radio_button_checked
-                    : Icons.radio_button_unchecked,
-                color: failed && item.stage == activeStage
-                    ? roles.negativeAction
-                    : item.stage.index <= activeStage.index
-                        ? roles.positiveAction
-                        : scheme.onSurface.withValues(alpha: 0.28),
-                size: compact ? 16 : 18,
-              ),
-              const SizedBox(width: KubusSpacing.sm),
-              Flexible(
-                child: Text(
-                  item.label,
-                  style: KubusTextStyles.detailBody.copyWith(
-                    color: failed && item.stage == activeStage
-                        ? roles.negativeAction
-                        : item.stage.index <= activeStage.index
-                            ? scheme.onSurface
-                            : scheme.onSurface.withValues(alpha: 0.54),
-                    fontWeight: item.stage == activeStage
-                        ? FontWeight.w700
-                        : FontWeight.w500,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (item != items.last)
-            SizedBox(height: compact ? KubusSpacing.xs : KubusSpacing.sm),
-        ],
-      ],
     );
   }
 }

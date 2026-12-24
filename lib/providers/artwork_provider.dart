@@ -76,6 +76,7 @@ class ArtworkProvider extends ChangeNotifier {
   static const String _viewHistoryPrefsKey = 'artwork_view_history_v1';
   final List<ViewHistoryEntry> _viewHistory = <ViewHistoryEntry>[];
   bool _historyLoaded = false;
+  bool _historyUnreadable = false;
 
   ArtworkProvider({ArtworkBackendApi? backendApi})
       : _backendApi = backendApi ?? BackendApiService(),
@@ -180,6 +181,7 @@ class ArtworkProvider extends ChangeNotifier {
   /// still in flight for the ending session are discarded when they land.
   void clearAccountScopedState() {
     _accountEpoch += 1;
+    _artworksReadFailed = false;
 
     final ownedWallets = <String>{
       ..._walletsWithPrivateArtworks,
@@ -233,6 +235,7 @@ class ArtworkProvider extends ChangeNotifier {
 
     _viewHistory.clear();
     _historyLoaded = false;
+    _historyUnreadable = false;
 
     _comments.clear();
     _commentLoadErrors.clear();
@@ -538,17 +541,26 @@ class ArtworkProvider extends ChangeNotifier {
   /// Returns the ids that are still missing afterwards (not returned by the
   /// backend — e.g. deleted, private, or an older backend without `ids`
   /// support). Callers may fall back to per-id fetches for those.
-  Future<Set<String>> fetchArtworksByIds(Iterable<String> artworkIds) async {
+  ///
+  /// [onReadFailure] is called when some are missing because the read failed,
+  /// not because the server answered without them.
+  Future<Set<String>> fetchArtworksByIds(
+    Iterable<String> artworkIds, {
+    void Function()? onReadFailure,
+  }) async {
     final wanted = artworkIds
         .map((id) => id.trim())
         .where((id) => id.isNotEmpty && getArtworkById(id) == null)
         .toSet();
     if (wanted.isEmpty) return const <String>{};
 
+    var fromSnapshot = false;
+    var failed = false;
     try {
       final epoch = _accountEpoch;
-      final fetched = await _backendApi.getArtworks(
-        ids: wanted.toList(growable: false),
+      final fetched = await BackendApiService.notingSnapshotAnswers(
+        () => _backendApi.getArtworks(ids: wanted.toList(growable: false)),
+        () => fromSnapshot = true,
       );
       if (epoch != _accountEpoch) return wanted;
       var updated = false;
@@ -564,8 +576,11 @@ class ArtworkProvider extends ChangeNotifier {
       if (kDebugMode) {
         debugPrint('ArtworkProvider: fetchArtworksByIds failed: $e');
       }
+      failed = true;
     }
-    return wanted.where((id) => getArtworkById(id) == null).toSet();
+    final missing = wanted.where((id) => getArtworkById(id) == null).toSet();
+    if (missing.isNotEmpty && (failed || fromSnapshot)) onReadFailure?.call();
+    return missing;
   }
 
   /// Force-refresh a single artwork from the backend and update local cache.
@@ -1530,7 +1545,13 @@ class ArtworkProvider extends ChangeNotifier {
     }
   }
 
+  /// The last read of the public list failed. Another action's [error] says
+  /// nothing about it.
+  bool get artworksReadFailed => _artworksReadFailed;
+  bool _artworksReadFailed = false;
+
   Future<void> _loadArtworksInternal({bool refresh = false}) async {
+    _artworksReadFailed = false;
     final loadingGeneration = _beginLoading('load_artworks');
     final epoch = _accountEpoch;
 
@@ -1571,6 +1592,7 @@ class ArtworkProvider extends ChangeNotifier {
 
       notifyListeners();
     } catch (e) {
+      if (epoch == _accountEpoch) _artworksReadFailed = true;
       _setError('Failed to load artworks: $e');
     } finally {
       _endLoading('load_artworks', loadingGeneration);
@@ -1742,6 +1764,7 @@ class ArtworkProvider extends ChangeNotifier {
       // History read for an account that has since changed is not loaded.
       if (epoch != _accountEpoch) return;
       final raw = prefs.getStringList(_viewHistoryPrefsKey) ?? <String>[];
+      _historyUnreadable = false;
       _viewHistory
         ..clear()
         ..addAll(
@@ -1755,15 +1778,25 @@ class ArtworkProvider extends ChangeNotifier {
             return null;
           }).whereType<ViewHistoryEntry>(),
         );
+      if (raw.isNotEmpty && _viewHistory.isEmpty) {
+        throw const FormatException('no readable view history entry');
+      }
       _historyLoaded = true;
       notifyListeners();
     } catch (e) {
       if (kDebugMode) {
         debugPrint('ArtworkProvider: ensureHistoryLoaded error: $e');
       }
-      _historyLoaded = true;
+      // Stays unloaded, so it can be read again and is never written over.
+      _historyUnreadable = true;
+      notifyListeners();
     }
   }
+
+  bool get historyLoaded => _historyLoaded;
+
+  /// The stored list could not be read. It is left as it is on the device.
+  bool get historyUnreadable => _historyUnreadable;
 
   List<ViewHistoryEntry> get viewHistoryEntries =>
       List.unmodifiable(_viewHistory);
@@ -1788,7 +1821,7 @@ class ArtworkProvider extends ChangeNotifier {
   Future<void> _recordViewHistory(Artwork artwork) async {
     final epoch = _accountEpoch;
     await ensureHistoryLoaded();
-    if (epoch != _accountEpoch) return;
+    if (epoch != _accountEpoch || _historyUnreadable) return;
     _viewHistory.removeWhere((entry) => entry.artworkId == artwork.id);
     _viewHistory.insert(
       0,

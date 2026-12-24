@@ -6,6 +6,27 @@ import 'package:latlong2/latlong.dart';
 
 void main() {
   group('MapDataCoordinator viewport policy', () {
+    test('after a failed read around the person only a distance reads again',
+        () {
+      var calls = 0;
+      // No records and no read remembered: every rule would read at once.
+      final coordinator = _coordinator(
+        scope: () => KubusMapScope.nearMe,
+        hasMarkers: () => false,
+        nearReadFailedAt: () => const LatLng(46.0569, 14.5058),
+        onNearMe: (_) => calls += 1,
+      );
+
+      coordinator.refreshNearMeForLocation(const LatLng(46.0570, 14.5058));
+      coordinator.refreshNearMeForLocation(const LatLng(46.0571, 14.5058),
+          force: true);
+      expect(calls, 0);
+
+      coordinator.refreshNearMeForLocation(const LatLng(46.0589, 14.5058));
+      expect(calls, 1);
+      coordinator.dispose();
+    });
+
     test(
       'does not refetch while the visible bounds fit the loaded buffer',
       () async {
@@ -100,6 +121,7 @@ MapDataCoordinator _coordinator({
   void Function()? onViewport,
   void Function(LatLng origin)? onNearMe,
   bool Function()? hasMarkers,
+  LatLng? Function()? nearReadFailedAt,
 }) {
   return MapDataCoordinator(
     pollingEnabled: () => true,
@@ -115,6 +137,7 @@ MapDataCoordinator _coordinator({
     distance: const Distance(),
     refreshInterval: const Duration(minutes: 1),
     refreshDistanceMeters: 100,
+    nearReadFailedAt: nearReadFailedAt,
     getVisibleBounds: () async =>
         const GeoBounds(south: 46, west: 14, north: 47, east: 15),
     refreshNearMe: ({required center}) async => onNearMe?.call(center),

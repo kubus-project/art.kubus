@@ -72,6 +72,7 @@ import 'package:art_kubus/services/content_report_service.dart';
 import '../../../widgets/profile/profile_achievements_preview_section.dart';
 import '../../../widgets/public_entity_takeover_ready.dart';
 import '../../../widgets/navigation/kubus_island.dart';
+import '../../../widgets/common/kubus_account_watch.dart';
 
 const double _kProfileOverlayMaxWidth = 920.0;
 
@@ -1156,10 +1157,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext),
-              child: Text(
-                l10n.commonClose,
-                style: KubusTypography.inter(color: scheme.primary),
-              ),
+              child: Text(l10n.commonClose),
             ),
           ],
         );
@@ -2143,7 +2141,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
   void _showMoreOptions() {
     final l10n = AppLocalizations.of(context)!;
     final shareTarget = _shareTarget;
-    showModalBottomSheet(
+    showAccountModalBottomSheet(
       context: context,
       backgroundColor: Theme.of(context).colorScheme.surface,
       shape: const RoundedRectangleBorder(
@@ -2242,22 +2240,25 @@ class _UserProfileScreenState extends State<UserProfileScreen>
           ElevatedButton(
             onPressed: () async {
               final messenger = ScaffoldMessenger.of(context);
+              final stillSame = kubusSameAccount(context);
               try {
                 await BlockListService().blockWallet(targetId);
               } catch (e) {
                 debugPrint(
                   'DesktopUserProfileScreen: failed to block user: $e',
                 );
-                if (!mounted) return;
-                Navigator.pop(context);
+                // The answer is said even when the dialog is already gone.
+                if (!mounted || !stillSame()) return;
+                if (dialogContext.mounted) closeKubusRoute(dialogContext);
                 messenger.showKubusSnackBar(
                   SnackBar(content: Text(l10n.userProfileBlockFailedToast)),
                 );
                 return;
               }
 
-              if (!mounted) return;
-              Navigator.pop(context);
+              // The answer is said even when the dialog is already gone.
+              if (!mounted || !stillSame()) return;
+              if (dialogContext.mounted) closeKubusRoute(dialogContext);
               messenger.showKubusSnackBar(
                 SnackBar(
                   content: Text(

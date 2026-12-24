@@ -232,9 +232,7 @@ class HomeProgrammeChapter extends StatelessWidget {
               l.homeRailEventsTitle,
               !snapshot.hasData
                   ? HomeMessage(
-                      snapshot.hasError
-                          ? l.commonSomethingWentWrong
-                          : l.commonLoading,
+                      snapshot.hasError ? l.commonDidNotLoad : l.commonLoading,
                       retry: snapshot.hasError ? retry : null)
                   : Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -261,8 +259,11 @@ void _open(BuildContext context, CommunityPost post) =>
         context, ShareDeepLinkTarget(type: ShareEntityType.post, id: post.id));
 
 class HomeFollow extends StatelessWidget {
-  const HomeFollow(this.data, this.more, this.retryPeople, {super.key});
+  const HomeFollow(this.data, this.more, this.retryPeople,
+      {super.key, this.quiet = false});
 
+  /// Home has already said that nothing loaded.
+  final bool quiet;
   final HomeStories data;
   final VoidCallback more;
   final VoidCallback retryPeople;
@@ -272,7 +273,10 @@ class HomeFollow extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final following = context.watch<HomeFollowingProvider?>();
     final followedPosts = following?.posts;
-    final showPanels = following?.isFollowingEnabled == true;
+    final showPanels = following?.isFollowingEnabled == true &&
+        !(quiet &&
+            following!.posts.items.isEmpty &&
+            following.events.items.isEmpty);
     final drawsPanels = following != null &&
         HomeFollowingSection.drawsAnything(
           enabled: following.isFollowingEnabled,
@@ -286,9 +290,13 @@ class HomeFollow extends StatelessWidget {
         (following.posts.items.isNotEmpty || following.events.items.isNotEmpty);
     final explore = HomeLink(l10n.homeExploreCommunity, more, ink: true);
     if (!data.signedIn) {
+      // A guest meets the community once, at the end of the feed.
       return HomeChapter(
         l10n.homeBoardFollow,
-        HomeMessage(l10n.homeFollowGuest, action: explore),
+        HomeMessage(l10n.homeFollowGuest,
+            action: HomeLink(l10n.commonSignIn,
+                () => Navigator.of(context).pushNamed('/sign-in'),
+                ink: true)),
       );
     }
     return FutureBuilder<HomePage<Map<String, dynamic>>>(
@@ -317,10 +325,21 @@ class HomeFollow extends StatelessWidget {
           if (people.length == 3) break;
         }
         final peopleReadEmpty = snapshot.hasData && rows.isEmpty;
+        // What the followed posts and events answered; nothing is read where
+        // following is off.
+        final followed = following?.isFollowingEnabled == true
+            ? [following!.posts.status, following.events.status]
+            : const <HomeFollowingStatus>[];
+        // R69: never while a followed read is loading or has failed. Without a
+        // wallet the fixed empty people list is not a read, so these decide.
+        final answeredEmpty = followed.every((status) =>
+            status == HomeFollowingStatus.empty ||
+            status == HomeFollowingStatus.hidden);
         // A person who follows only venues (or a feed that disagrees with the
         // people read) has entries below: the invitation sentence would stand
         // above the very posts and events it says will come.
         final invite = peopleReadEmpty &&
+            answeredEmpty &&
             !panelsHaveItems &&
             snapshot.data?.hasMore != true;
         // A failed people read is answered by Retry, even if feed rows could
@@ -335,10 +354,37 @@ class HomeFollow extends StatelessWidget {
                         ? HomeLink(l10n.homeBoardFind, more,
                             icon: KubusGlyph.add)
                         : null;
+        // Two or more failed reads share one sentence and one Retry (R61.3).
+        final failures = <VoidCallback>[
+          if (snapshot.hasError) retryPeople,
+          if (showPanels &&
+              following!.posts.status == HomeFollowingStatus.failure)
+            following.loadMorePosts,
+          if (showPanels &&
+              following!.events.status == HomeFollowingStatus.failure)
+            following.loadMoreEvents,
+        ];
+        final together = !quiet && failures.length >= 2;
+        // Said here once for all panels, or by Home for the whole page.
+        final said = quiet || together;
         final notices = [
-          if (data.wallet.isEmpty) HomeMessage(l10n.homeFollowsPartialNotice),
-          if (snapshot.hasError)
-            HomeMessage(l10n.commonSomethingWentWrong, retry: retryPeople)
+          // Beside "This did not load." stands Retry only (R69).
+          if (data.wallet.isEmpty &&
+              !quiet &&
+              !snapshot.hasError &&
+              !followed.contains(HomeFollowingStatus.failure) &&
+              !followed.contains(HomeFollowingStatus.loading))
+            HomeMessage(l10n.homeFollowsPartialNotice),
+          if (together)
+            HomeMessage(l10n.commonDidNotLoad, retry: () {
+              for (final retry in failures) {
+                retry();
+              }
+            }),
+          if (snapshot.hasError) ...[
+            if (!quiet && !together)
+              HomeMessage(l10n.commonDidNotLoad, retry: retryPeople)
+          ]
           // Each panel says "Loading" under its own heading.
           else if (!snapshot.hasData && !panelsShowLoading)
             HomeMessage(l10n.commonLoading)
@@ -367,17 +413,28 @@ class HomeFollow extends StatelessWidget {
             addSpaced(notice);
           }
         }
+        // Under the one shared line, a failed panel with nothing in it draws
+        // nothing.
+        final panelsDrawn = drawsPanels &&
+            (!said ||
+                HomeFollowingSection.drawsAnything(
+                  enabled: true,
+                  posts: following.posts,
+                  events: following.events,
+                  failureSaid: true,
+                ));
         if (showPanels) {
-          if (drawsPanels && hasDrawnContent) {
+          if (panelsDrawn && hasDrawnContent) {
             content.add(const SizedBox(height: KubusSpace.s21));
           }
           content.add(
             HomeFollowingSection(
               onOpenCommunity: more,
               panelInvites: panelsInvite,
+              failureSaid: said,
             ),
           );
-          if (drawsPanels) hasDrawnContent = true;
+          if (panelsDrawn) hasDrawnContent = true;
         }
         if (!beside && people.isNotEmpty) {
           for (final notice in notices) {
@@ -410,8 +467,11 @@ class HomeFollow extends StatelessWidget {
 }
 
 class HomeFeed extends StatelessWidget {
-  const HomeFeed(this.data, this.more, this.retryPosts, {super.key});
+  const HomeFeed(this.data, this.more, this.retryPosts,
+      {super.key, this.quiet = false});
 
+  /// Home has already said that nothing loaded.
+  final bool quiet;
   final HomeStories data;
   final VoidCallback more;
   final VoidCallback retryPosts;
@@ -436,8 +496,8 @@ class HomeFeed extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: KubusSpace.s34,
           children: [
-            if (snapshot.hasError)
-              HomeMessage(l10n.commonSomethingWentWrong, retry: retryPosts),
+            if (snapshot.hasError && !quiet)
+              HomeMessage(l10n.commonDidNotLoad, retry: retryPosts),
             if (!snapshot.hasData && !snapshot.hasError)
               HomeMessage(l10n.commonLoading),
             if (snapshot.hasData && posts.isEmpty && !snapshot.hasError)
@@ -461,10 +521,11 @@ class HomeFeed extends StatelessWidget {
                   ],
                 ),
               ),
-            if (posts.isNotEmpty)
+            // The feed's one way into the community, once it has answered.
+            if (snapshot.hasData && !snapshot.hasError)
               Align(
-                alignment: Alignment.centerRight,
-                child: HomeLink(l10n.homeExploreCommunity, more),
+                alignment: Alignment.centerLeft,
+                child: HomeLink(l10n.homeExploreCommunity, more, start: true),
               ),
           ],
         );

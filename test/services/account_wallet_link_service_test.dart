@@ -5,6 +5,7 @@ import 'package:art_kubus/providers/chat_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/services/account_wallet_link_service.dart';
+import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/solana_wallet_service.dart';
@@ -89,6 +90,9 @@ class _RecordingWalletProvider extends WalletProvider {
     bool loadData = true,
     bool syncBackend = false,
     int? expectedAuthEpoch,
+    AccountCacheScope? accountScope,
+    bool Function()? sessionStillValid,
+    String? expectedAccountKey,
   }) async {
     // The account-link transaction must never use this path: loadData/sync
     // can bootstrap a second wallet-root account.

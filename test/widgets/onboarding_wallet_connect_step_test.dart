@@ -7,6 +7,7 @@ import 'package:art_kubus/providers/chat_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/services/account_wallet_link_service.dart';
+import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/onboarding_state_service.dart';
 import 'package:art_kubus/services/solana_wallet_service.dart';
@@ -74,6 +75,9 @@ class _FakeWalletProvider extends WalletProvider {
     bool loadData = true,
     bool syncBackend = false,
     int? expectedAuthEpoch,
+    AccountCacheScope? accountScope,
+    bool Function()? sessionStillValid,
+    String? expectedAccountKey,
   }) async {}
 }
 

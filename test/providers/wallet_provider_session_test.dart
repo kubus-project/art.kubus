@@ -1,13 +1,19 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/providers/web3provider.dart';
+import 'package:art_kubus/models/wallet.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/encrypted_wallet_backup_service.dart';
 import 'package:art_kubus/services/external_wallet_signer_service.dart';
 import 'package:art_kubus/services/solana_wallet_service.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+const MethodChannel _secureStorageChannel =
+    MethodChannel('plugins.it_nomads.com/flutter_secure_storage');
 
 String _buildWalletToken(String walletAddress) {
   return _buildAuthToken(<String, Object?>{'walletAddress': walletAddress});
@@ -90,6 +96,129 @@ Future<
   );
 }
 
+class _PendingEncryptedBackupProvider extends WalletProvider {
+  _PendingEncryptedBackupProvider({
+    required SolanaWalletService solanaWalletService,
+    required this.mnemonicAnswer,
+    required this.verificationStarted,
+  }) : super(solanaWalletService: solanaWalletService, deferInit: true);
+
+  final Completer<String?> mnemonicAnswer;
+  final Completer<void> verificationStarted;
+
+  @override
+  Future<String?> verifyEncryptedWalletBackup({
+    required String recoveryPassword,
+    String? walletAddress,
+    bool emitSecurityEvent = true,
+  }) {
+    verificationStarted.complete();
+    return mnemonicAnswer.future;
+  }
+}
+
+class _HeldMnemonicWriteStorage {
+  final Map<String, String> values = <String, String>{};
+  final Completer<void> writeStarted = Completer<void>();
+  final Completer<void> releaseWrite = Completer<void>();
+  final Completer<void> heldWriteCompleted = Completer<void>();
+  final Completer<void> cachedMnemonicReadStarted = Completer<void>();
+  bool _heldCachedMnemonicWrite = false;
+
+  _HeldMnemonicWriteStorage({this.holdMnemonicWrite = true});
+
+  final bool holdMnemonicWrite;
+
+  void install() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_secureStorageChannel, (call) async {
+      final args = (call.arguments as Map?) ?? const <Object?, Object?>{};
+      final key = args['key'] as String?;
+      switch (call.method) {
+        case 'read':
+          if (key == 'cached_mnemonic' &&
+              !cachedMnemonicReadStarted.isCompleted) {
+            cachedMnemonicReadStarted.complete();
+          }
+          return values[key];
+        case 'write':
+          var held = false;
+          if (holdMnemonicWrite &&
+              key == 'cached_mnemonic' &&
+              !_heldCachedMnemonicWrite) {
+            _heldCachedMnemonicWrite = true;
+            held = true;
+            if (!writeStarted.isCompleted) writeStarted.complete();
+            await releaseWrite.future;
+          }
+          values[key!] = args['value'] as String;
+          if (held) heldWriteCompleted.complete();
+          return null;
+        case 'delete':
+          values.remove(key);
+          return null;
+      }
+      return null;
+    });
+  }
+
+  void uninstall() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_secureStorageChannel, null);
+  }
+}
+
+Future<void> _expectStaleMnemonicWriteIsCleared({
+  required Future<void> Function(BackendApiService api) endSession,
+}) async {
+  final api = BackendApiService();
+  api.refreshAuthSessionForTesting('account-a');
+  final walletService = SolanaWalletService();
+  final mnemonic = walletService.generateMnemonic();
+  final derived = await walletService.derivePreferredKeyPair(mnemonic);
+
+  final storage = _HeldMnemonicWriteStorage()..install();
+  addTearDown(storage.uninstall);
+  final provider = WalletProvider(
+    solanaWalletService: walletService,
+    deferInit: true,
+  )..setCurrentWalletAddressForTesting('next-account-wallet');
+  addTearDown(provider.dispose);
+  await provider.setMnemonicBackupRequired(
+    required: true,
+    walletAddress: derived.address,
+  );
+
+  final import = provider.importWalletFromMnemonic(
+    mnemonic,
+    preDerived: derived,
+    markBackedUp: true,
+    syncBackend: false,
+    expectedAuthEpoch: api.authSessionEpoch,
+  );
+  await storage.writeStarted.future;
+  final ending = endSession(api);
+  storage.releaseWrite.complete();
+
+  await expectLater(import, throwsA(isA<StateError>()));
+  await ending;
+
+  expect(storage.values, isEmpty);
+  expect(
+    await provider.isMnemonicBackupRequired(walletAddress: derived.address),
+    isTrue,
+  );
+
+  final startupProvider = WalletProvider(
+    solanaWalletService: SolanaWalletService(),
+    deferInit: true,
+  );
+  addTearDown(startupProvider.dispose);
+  await startupProvider.loadCachedWalletForTesting();
+  expect(startupProvider.hasSigner, isFalse);
+  expect(await startupProvider.readCachedMnemonic(), isNull);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -97,6 +226,7 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     BackendApiService().setAuthTokenForTesting(null);
     BackendApiService().setPreferredWalletAddress(null);
+    WalletProvider.resetMnemonicCacheIntentForTesting();
   });
 
   test('canonical authority state starts with no wallet', () {
@@ -105,6 +235,62 @@ void main() {
     expect(walletProvider.authority.state, WalletAuthorityState.noWallet);
     expect(walletProvider.authority.canReadWallet, isFalse);
     expect(walletProvider.authority.canTransact, isFalse);
+  });
+
+  test('password recovery cannot import after its auth session ends', () async {
+    final api = BackendApiService();
+    final walletService = SolanaWalletService();
+    final mnemonic = walletService.generateMnemonic();
+    final targetWallet =
+        (await walletService.derivePreferredKeyPair(mnemonic)).address;
+    const nextWallet = 'next-account-wallet';
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('wallet_address', nextWallet);
+    await prefs.setString('walletAddress', nextWallet);
+    await prefs.setString('wallet', nextWallet);
+    await prefs.setBool('has_wallet', true);
+
+    api.refreshAuthSessionForTesting('session-account-a');
+    final expectedAuthEpoch = api.authSessionEpoch;
+    final mnemonicAnswer = Completer<String?>();
+    final verificationStarted = Completer<void>();
+    final provider = _PendingEncryptedBackupProvider(
+      solanaWalletService: walletService,
+      mnemonicAnswer: mnemonicAnswer,
+      verificationStarted: verificationStarted,
+    )..setCurrentWalletAddressForTesting(nextWallet);
+    addTearDown(provider.dispose);
+
+    final restore = provider.restoreSignerFromEncryptedWalletBackup(
+      recoveryPassword: 'fake recovery password',
+      walletAddress: targetWallet,
+      expectedAuthEpoch: expectedAuthEpoch,
+    );
+    await verificationStarted.future;
+    api.refreshAuthSessionForTesting('session-account-b');
+    mnemonicAnswer.complete(mnemonic);
+
+    await expectLater(restore, throwsA(isA<StateError>()));
+    expect(provider.currentWalletAddress, nextWallet);
+    expect(provider.hasSigner, isFalse);
+    expect(prefs.getString('wallet_address'), nextWallet);
+    expect(prefs.getString('walletAddress'), nextWallet);
+    expect(prefs.getString('wallet'), nextWallet);
+  });
+
+  test('stale mnemonic cache write is cleared after an account switch',
+      () async {
+    await _expectStaleMnemonicWriteIsCleared(
+      endSession: (api) async {
+        api.refreshAuthSessionForTesting('account-b');
+      },
+    );
+  });
+
+  test('stale mnemonic cache write is cleared after sign out', () async {
+    await _expectStaleMnemonicWriteIsCleared(
+      endSession: (api) => api.clearAuth(),
+    );
   });
 
   test('a session with no wallet leaves the wallet authority at no wallet', () {
@@ -443,4 +629,413 @@ void main() {
     expect(walletProvider.canTransact, isFalse);
     expect(walletProvider.isReadOnlySession, isTrue);
   });
+
+  _registerReview9Tests();
+}
+
+void _registerReview9Tests() {
+  test('cancelled phrase import restores signer, address, balance and cache',
+      () async {
+    final walletService = SolanaWalletService();
+    final originalMnemonic = walletService.generateMnemonic();
+    final original =
+        await walletService.derivePreferredKeyPair(originalMnemonic);
+    final importedMnemonic = walletService.generateMnemonic();
+    final imported =
+        await walletService.derivePreferredKeyPair(importedMnemonic);
+    walletService.setActiveKeyPair(original.hdKeyPair);
+    BackendApiService().setPreferredWalletAddress(
+      original.address,
+      persist: false,
+    );
+
+    final storage = _HeldMnemonicWriteStorage()..install();
+    addTearDown(storage.uninstall);
+    final provider = WalletProvider(
+      solanaWalletService: walletService,
+      deferInit: true,
+    )
+      ..setCurrentWalletAddressForTesting(original.address)
+      ..setWalletForTesting(
+        Wallet(
+          id: 'original-wallet',
+          address: original.address,
+          name: 'Original wallet',
+          network: 'devnet',
+          totalValue: 23.5,
+          lastUpdated: DateTime.utc(2026, 12, 24),
+        ),
+      );
+    addTearDown(provider.dispose);
+
+    var accountHeld = true;
+    final import = provider.importWalletFromMnemonic(
+      importedMnemonic,
+      preDerived: imported,
+      markBackedUp: false,
+      syncBackend: false,
+      sessionStillValid: () => accountHeld,
+    );
+    await storage.writeStarted.future;
+    accountHeld = false;
+    storage.releaseWrite.complete();
+
+    await expectLater(import, throwsA(isA<StateError>()));
+    expect(provider.currentWalletAddress, original.address);
+    expect(BackendApiService().preferredWalletForTesting, original.address);
+    expect(walletService.activePublicKey, original.address);
+    expect(provider.hasSigner, isTrue);
+    expect(provider.totalBalance, 23.5);
+    expect(storage.values, isEmpty);
+  });
+
+  test('cancelled phrase import restores a previously empty API preference',
+      () async {
+    final walletService = SolanaWalletService();
+    final importedMnemonic = walletService.generateMnemonic();
+    final imported =
+        await walletService.derivePreferredKeyPair(importedMnemonic);
+    final storage = _HeldMnemonicWriteStorage()..install();
+    addTearDown(storage.uninstall);
+    final provider = WalletProvider(
+      solanaWalletService: walletService,
+      deferInit: true,
+    );
+    addTearDown(provider.dispose);
+
+    BackendApiService().setPreferredWalletAddress(null, persist: false);
+    var accountHeld = true;
+    final import = provider.importWalletFromMnemonic(
+      importedMnemonic,
+      preDerived: imported,
+      markBackedUp: false,
+      syncBackend: false,
+      sessionStillValid: () => accountHeld,
+    );
+    await storage.writeStarted.future;
+    accountHeld = false;
+    storage.releaseWrite.complete();
+
+    await expectLater(import, throwsA(isA<StateError>()));
+
+    expect(provider.currentWalletAddress, isNull);
+    expect(BackendApiService().preferredWalletForTesting, isNull);
+  });
+
+  test('cancelled import leaves a newer wallet untouched', () async {
+    final walletService = SolanaWalletService();
+    final importedMnemonic = walletService.generateMnemonic();
+    final imported =
+        await walletService.derivePreferredKeyPair(importedMnemonic);
+    final newerMnemonic = walletService.generateMnemonic();
+    final newer = await walletService.derivePreferredKeyPair(newerMnemonic);
+
+    final storage = _HeldMnemonicWriteStorage()..install();
+    addTearDown(storage.uninstall);
+    final provider = WalletProvider(
+      solanaWalletService: walletService,
+      deferInit: true,
+    );
+    addTearDown(provider.dispose);
+
+    var accountHeld = true;
+    final import = provider.importWalletFromMnemonic(
+      importedMnemonic,
+      preDerived: imported,
+      markBackedUp: false,
+      syncBackend: false,
+      sessionStillValid: () => accountHeld,
+    );
+    await storage.writeStarted.future;
+    walletService.setActiveKeyPair(newer.hdKeyPair);
+    provider.setCurrentWalletAddressForTesting(newer.address);
+    accountHeld = false;
+    storage.releaseWrite.complete();
+
+    await expectLater(import, throwsA(isA<StateError>()));
+    expect(provider.currentWalletAddress, newer.address);
+    expect(walletService.activePublicKey, newer.address);
+    expect(provider.hasSigner, isTrue);
+  });
+
+  test('cancelled import preserves mixed wallet keys from an account switch',
+      () async {
+    final walletService = SolanaWalletService();
+    final originalMnemonic = walletService.generateMnemonic();
+    final original =
+        await walletService.derivePreferredKeyPair(originalMnemonic);
+    final importedMnemonic = walletService.generateMnemonic();
+    final imported =
+        await walletService.derivePreferredKeyPair(importedMnemonic);
+    final newerMnemonic = walletService.generateMnemonic();
+    final newer = await walletService.derivePreferredKeyPair(newerMnemonic);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('wallet_address', original.address);
+    await prefs.setString('walletAddress', original.address);
+    await prefs.setString('wallet', original.address);
+    await prefs.setBool('has_wallet', false);
+
+    final storage = _HeldMnemonicWriteStorage(holdMnemonicWrite: false)
+      ..install();
+    addTearDown(storage.uninstall);
+    final provider = WalletProvider(
+      solanaWalletService: walletService,
+      deferInit: true,
+    )..setCurrentWalletAddressForTesting(original.address);
+    addTearDown(provider.dispose);
+
+    var accountHeld = true;
+    final newerAccountWrites = <Future<bool>>[];
+    bool sessionStillValid() {
+      if (accountHeld &&
+          prefs.getString('wallet_address') == imported.address) {
+        accountHeld = false;
+        newerAccountWrites.add(
+          prefs.setString('walletAddress', newer.address),
+        );
+        newerAccountWrites.add(prefs.setBool('has_wallet', true));
+      }
+      return accountHeld;
+    }
+
+    final import = provider.importWalletFromMnemonic(
+      importedMnemonic,
+      preDerived: imported,
+      markBackedUp: false,
+      syncBackend: false,
+      sessionStillValid: sessionStillValid,
+    );
+    await expectLater(import, throwsA(isA<StateError>()));
+    await Future.wait(newerAccountWrites);
+
+    expect(prefs.getString('wallet_address'), original.address);
+    expect(prefs.getString('walletAddress'), newer.address);
+    expect(prefs.getString('wallet'), original.address);
+    expect(prefs.getBool('has_wallet'), isTrue);
+  });
+
+  test(
+      'an older held write cannot restore a cancelled import over the earlier phrase',
+      () async {
+    await _expectCancelledImportAfterLateWrite(hasEarlierPhrase: true);
+  });
+
+  test(
+      'an older held write cannot restore a cancelled import without an earlier phrase',
+      () async {
+    await _expectCancelledImportAfterLateWrite(hasEarlierPhrase: false);
+  });
+
+  test('startup reads the cache after a queued write', () async {
+    final walletService = SolanaWalletService();
+    final oldMnemonic = walletService.generateMnemonic();
+    final oldWallet = await walletService.derivePreferredKeyPair(oldMnemonic);
+    final newMnemonic = walletService.generateMnemonic();
+    final newWallet = await walletService.derivePreferredKeyPair(newMnemonic);
+
+    final storage = _HeldMnemonicWriteStorage()..install();
+    addTearDown(storage.uninstall);
+    storage.values['cached_mnemonic'] = oldMnemonic;
+    storage.values['cached_mnemonic_ts'] =
+        DateTime.now().millisecondsSinceEpoch.toString();
+    final provider = WalletProvider(
+      solanaWalletService: walletService,
+      deferInit: true,
+    );
+    addTearDown(provider.dispose);
+
+    final queueEntered = Completer<void>();
+    final releaseQueue = Completer<void>();
+    final blocker =
+        WalletProvider.runMnemonicStorageMutationForTesting(() async {
+      queueEntered.complete();
+      await releaseQueue.future;
+    });
+    await queueEntered.future;
+    final write = provider.cacheMnemonicForTesting(newMnemonic);
+    final startup = provider.loadCachedWalletForTesting();
+    await Future<void>.delayed(Duration.zero);
+    final readStartedBeforeWrite =
+        storage.cachedMnemonicReadStarted.isCompleted;
+
+    releaseQueue.complete();
+    await storage.writeStarted.future;
+    storage.releaseWrite.complete();
+    await Future.wait<void>(<Future<void>>[blocker, write, startup]);
+
+    expect(readStartedBeforeWrite, isFalse);
+    expect(provider.currentWalletAddress, newWallet.address);
+    expect(provider.currentWalletAddress, isNot(oldWallet.address));
+  });
+
+  test('startup cached-wallet load completes with an empty storage queue',
+      () async {
+    final walletService = SolanaWalletService();
+    final mnemonic = walletService.generateMnemonic();
+    final expectedWallet = await walletService.derivePreferredKeyPair(mnemonic);
+    final storage = _HeldMnemonicWriteStorage(holdMnemonicWrite: false)
+      ..install();
+    addTearDown(storage.uninstall);
+    storage.values['cached_mnemonic'] = mnemonic;
+    storage.values['cached_mnemonic_ts'] =
+        DateTime.now().millisecondsSinceEpoch.toString();
+    final provider = WalletProvider(
+      solanaWalletService: walletService,
+      deferInit: true,
+    );
+    addTearDown(provider.dispose);
+
+    await provider.loadCachedWalletForTesting().timeout(
+          const Duration(seconds: 2),
+        );
+
+    expect(provider.currentWalletAddress, expectedWallet.address);
+    expect(storage.cachedMnemonicReadStarted.isCompleted, isTrue);
+  });
+
+  test('a new phrase import clears an older purge mark and restores on restart',
+      () async {
+    final walletService = SolanaWalletService();
+    final oldMnemonic = walletService.generateMnemonic();
+    final oldWallet = await walletService.derivePreferredKeyPair(oldMnemonic);
+    final newMnemonic = walletService.generateMnemonic();
+    final newWallet = await walletService.derivePreferredKeyPair(newMnemonic);
+    final storage = _HeldMnemonicWriteStorage()..install();
+    addTearDown(storage.uninstall);
+    final prefs = await SharedPreferences.getInstance();
+
+    final provider = WalletProvider(
+      solanaWalletService: walletService,
+      deferInit: true,
+    )..setCurrentWalletAddressForTesting(oldWallet.address);
+    addTearDown(provider.dispose);
+    final staleWrite = provider.cacheMnemonicForTesting(oldMnemonic);
+    await storage.writeStarted.future;
+    await staleWrite.timeout(const Duration(seconds: 2));
+    await provider.disconnectWallet(preserveAuthenticatedWallet: false).timeout(
+          const Duration(seconds: 5),
+        );
+    expect(prefs.getBool('pending_mnemonic_purge'), isTrue);
+
+    final importedAddress = await provider.importWalletFromMnemonic(
+      newMnemonic,
+      preDerived: newWallet,
+      markBackedUp: false,
+      syncBackend: false,
+    );
+
+    expect(importedAddress, newWallet.address);
+    expect(prefs.getBool('pending_mnemonic_purge'), isNull);
+    expect(await provider.readCachedMnemonic(), newMnemonic);
+
+    final restarted = WalletProvider(
+      solanaWalletService: SolanaWalletService(),
+      deferInit: true,
+    );
+    addTearDown(restarted.dispose);
+    await restarted.loadCachedWalletForTesting();
+
+    expect(restarted.currentWalletAddress, newWallet.address);
+    expect(await restarted.readCachedMnemonic(), newMnemonic);
+
+    storage.releaseWrite.complete();
+    await storage.heldWriteCompleted.future;
+    final lateWriteDeadline = DateTime.now().add(const Duration(seconds: 2));
+    while (WalletProvider.lateMnemonicWritesForTesting > 0 &&
+        DateTime.now().isBefore(lateWriteDeadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+    }
+    expect(WalletProvider.lateMnemonicWritesForTesting, 0);
+    await restarted.loadCachedWalletForTesting();
+    expect(restarted.currentWalletAddress, newWallet.address);
+    expect(await restarted.readCachedMnemonic(), newMnemonic);
+  });
+}
+
+Future<void> _expectCancelledImportAfterLateWrite({
+  required bool hasEarlierPhrase,
+}) async {
+  final walletService = SolanaWalletService();
+  final earlierMnemonic =
+      hasEarlierPhrase ? walletService.generateMnemonic() : null;
+  final importedMnemonic = walletService.generateMnemonic();
+  final imported = await walletService.derivePreferredKeyPair(importedMnemonic);
+  final storage = _HeldMnemonicWriteStorage()..install();
+  addTearDown(storage.uninstall);
+  addTearDown(() {
+    if (!storage.releaseWrite.isCompleted) storage.releaseWrite.complete();
+  });
+  if (earlierMnemonic != null) {
+    storage.values['cached_mnemonic'] = earlierMnemonic;
+    storage.values['cached_mnemonic_ts'] =
+        DateTime.now().millisecondsSinceEpoch.toString();
+  }
+  final prefs = await SharedPreferences.getInstance();
+
+  final provider = WalletProvider(
+    solanaWalletService: walletService,
+    deferInit: true,
+  );
+  addTearDown(provider.dispose);
+  final olderWrite = provider.cacheMnemonicForTesting('older late phrase');
+  await storage.writeStarted.future;
+  await olderWrite.timeout(const Duration(seconds: 2));
+  // What the app means to hold before the import: the earlier phrase, or none.
+  // The older write above is still open and must win over neither.
+  if (earlierMnemonic != null) {
+    await provider.cacheMnemonicForTesting(earlierMnemonic);
+  } else {
+    await provider.clearCachedMnemonic();
+  }
+
+  var accountHeld = true;
+  var importedCacheCheckSeen = false;
+  bool sessionStillValid() {
+    final importedCacheCommitted =
+        storage.values['cached_mnemonic'] == importedMnemonic &&
+            prefs.getBool('pending_mnemonic_purge') != true;
+    if (accountHeld && importedCacheCommitted) {
+      if (importedCacheCheckSeen) {
+        accountHeld = false;
+      } else {
+        importedCacheCheckSeen = true;
+      }
+    }
+    return accountHeld;
+  }
+
+  final import = provider.importWalletFromMnemonic(
+    importedMnemonic,
+    preDerived: imported,
+    markBackedUp: false,
+    syncBackend: false,
+    sessionStillValid: sessionStillValid,
+  );
+  await expectLater(import, throwsA(isA<StateError>()));
+  expect(accountHeld, isFalse);
+  expect(storage.values['cached_mnemonic'], earlierMnemonic);
+  // Marked for erasing only when no phrase is meant to stay.
+  expect(
+    prefs.getBool('pending_mnemonic_purge'),
+    hasEarlierPhrase ? isNull : isTrue,
+  );
+
+  storage.releaseWrite.complete();
+  await storage.heldWriteCompleted.future;
+  final deadline = DateTime.now().add(const Duration(seconds: 2));
+  while (WalletProvider.lateMnemonicWritesForTesting > 0 &&
+      DateTime.now().isBefore(deadline)) {
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+  }
+  expect(WalletProvider.lateMnemonicWritesForTesting, 0);
+
+  final restarted = WalletProvider(
+    solanaWalletService: SolanaWalletService(),
+    deferInit: true,
+  );
+  addTearDown(restarted.dispose);
+  await restarted.loadCachedWalletForTesting();
+  final restored = await restarted.readCachedMnemonic();
+  expect(restored, earlierMnemonic);
+  expect(restored, isNot(importedMnemonic));
 }

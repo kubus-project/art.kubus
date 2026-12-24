@@ -31,6 +31,7 @@ import 'spatial_account_rebuild.dart';
 import 'spatial_lazy_reveal.dart';
 import 'spatial_viewer.dart';
 import 'walk/walk_around_mount.dart';
+import '../../widgets/common/kubus_account_watch.dart';
 
 /// The upload check the archive section should be running now: the artwork and
 /// the account that asked, or null when no check may run.
@@ -410,7 +411,7 @@ class _ArtworkSpatialArchiveSectionState
   ) async {
     setState(() => _dialogOpen = true);
     try {
-      await showDialog<void>(
+      await showAccountDialog<void>(
         context: context,
         builder: (dialogContext) {
           widget.onOwnedRouteOpened?.call(ModalRoute.of(dialogContext));

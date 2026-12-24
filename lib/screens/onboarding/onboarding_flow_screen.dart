@@ -242,6 +242,13 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   bool _webLocationGrantedOverride = false;
 
   bool _isSkippingFlow = false;
+
+  /// The embedded sign-in or registration has a request out: no way out of
+  /// the step until it ends.
+  bool _authBusy = false;
+
+  /// The server said the registration mail did not leave.
+  bool _verificationMailNotSent = false;
   bool _pendingEmailVerification = false;
   String? _pendingVerificationEmail;
   String _pendingVerificationSignupMethod = _emailSignupMethod;
@@ -992,6 +999,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   Future<void> _handleEmbeddedEmailRegistrationCaptured(
     AuthEmailRegistrationCapture capture,
   ) async {
+    final data = capture.response?['data'] ?? capture.response;
+    _verificationMailNotSent =
+        data is Map && data['emailVerificationSent'] == false;
     final email = capture.email.trim();
     if (email.isNotEmpty) {
       _setPendingEmailVerification(email);
@@ -1521,8 +1531,14 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     return index == -1 ? _steps.length - 1 : index;
   }
 
+  void _setAuthBusy(bool busy) {
+    if (mounted && busy != _authBusy) setState(() => _authBusy = busy);
+  }
+
   Future<void> _goBackStep() async {
-    if (!mounted || _primaryActionInFlight || _currentIndex <= 0) return;
+    if (!mounted || _authBusy || _primaryActionInFlight || _currentIndex <= 0) {
+      return;
+    }
     setState(() {
       _currentIndex = (_currentIndex - 1).clamp(0, _steps.length - 1);
     });
@@ -2686,6 +2702,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     }
 
     final completed = await showKubusDialog<bool>(
+      closesWithAccount: true,
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) {
@@ -2906,7 +2923,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   }
 
   Future<void> _skipForNow() async {
-    if (_isSkippingFlow) return;
+    if (_isSkippingFlow || _authBusy) return;
     _refreshAuthDerivedSteps();
     setState(() => _isSkippingFlow = true);
 
@@ -3032,7 +3049,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     final showProgressLabel = stages.length > 1;
 
     final skipButton = TextButton(
-      onPressed: _isSkippingFlow ? null : _skipForNow,
+      onPressed: _isSkippingFlow || _authBusy ? null : _skipForNow,
       style: TextButton.styleFrom(
         foregroundColor: scheme.onSurface.withValues(alpha: 0.75),
         padding: const EdgeInsets.symmetric(
@@ -3048,6 +3065,10 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
               color: scheme.onSurface.withValues(alpha: 0.78),
               fontWeight: FontWeight.w600,
+              // R64. Ink, not blue: it stands on the step's gradient.
+              decoration: _isSkippingFlow || _authBusy
+                  ? TextDecoration.none
+                  : TextDecoration.underline,
             ),
       ),
     );
@@ -3179,6 +3200,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
           onVerificationRequired: _handleEmbeddedVerificationRequired,
           onSignInSuccess: _handleEmbeddedSignInSuccess,
           onSignInNeedsVerification: _handleEmbeddedSignInNeedsVerification,
+          onBusyChanged: _setAuthBusy,
           preferredAuthMethod: _pendingPreferredAuthMethod,
           onPreferredAuthMethodConsumed: () {
             if (_pendingPreferredAuthMethod == null) return;
@@ -3189,7 +3211,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       case _OnboardingStep.verifyEmail:
         content = _VerifyEmailStep(
           title: l10n.onboardingFlowVerifyLastTitle,
-          body: l10n.onboardingFlowVerifyLastBody,
+          body: _verificationMailNotSent
+              ? l10n.authVerifyEmailNotSent
+              : l10n.onboardingFlowVerifyLastBody,
           email: _pendingVerificationEmail,
           isVerified: _emailVerifiedConfirmed,
           isSignedIn: Provider.of<ProfileProvider>(context).isSignedIn,
@@ -3202,6 +3226,8 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
           onRefreshVerification: _handleManualVerificationRefresh,
           onAuthSuccess: _handleEmbeddedSignInSuccess,
           onVerificationRequired: _handleEmbeddedSignInNeedsVerification,
+          onBusyChanged: _setAuthBusy,
+          onResent: () => setState(() => _verificationMailNotSent = false),
         );
         break;
       case _OnboardingStep.role:
@@ -3401,7 +3427,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       return Align(
         alignment: Alignment.center,
         child: TextButton(
-          onPressed: _goBackStep,
+          onPressed: _authBusy ? null : _goBackStep,
           style: TextButton.styleFrom(
             foregroundColor: backForeground,
             padding: const EdgeInsets.symmetric(
@@ -3431,7 +3457,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       return Align(
         alignment: Alignment.center,
         child: TextButton(
-          onPressed: _goBackStep,
+          onPressed: _authBusy ? null : _goBackStep,
           style: TextButton.styleFrom(
             foregroundColor: backForeground,
             padding: const EdgeInsets.symmetric(
@@ -3455,7 +3481,8 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       mainAxisSize: MainAxisSize.min,
       children: [
         KubusButton(
-          onPressed: _isPrimaryActionEnabled ? _onPrimaryAction : null,
+          onPressed:
+              _isPrimaryActionEnabled && !_authBusy ? _onPrimaryAction : null,
           label: _primaryLabelForStep(l10n),
           isFullWidth: true,
         ),
@@ -3463,7 +3490,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
           Padding(
             padding: EdgeInsets.only(top: compact ? 6 : 8),
             child: TextButton(
-              onPressed: _goBackStep,
+              onPressed: _authBusy ? null : _goBackStep,
               style: TextButton.styleFrom(
                 foregroundColor: backForeground,
                 padding: const EdgeInsets.symmetric(
@@ -3788,7 +3815,12 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope(
+        canPop: !_authBusy,
+        child: _buildFlow(context),
+      );
+
+  Widget _buildFlow(BuildContext context) {
     final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context)!;
     final scheme = theme.colorScheme;
@@ -3796,13 +3828,14 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     final accent = themeProvider.accentColor;
     final stepPalette = _paletteForStep(_currentStep);
     final onboardingTheme = theme.copyWith(
+      // R64: the flow sets its own button theme, so it says the look itself.
       textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(
-          foregroundColor: scheme.onSurface,
-          textStyle: theme.textTheme.labelLarge?.copyWith(
+        style: authTextActionStyle(
+          context,
+          text: theme.textTheme.labelLarge?.copyWith(
             fontWeight: FontWeight.w700,
           ),
-        ),
+        ).merge(theme.textButtonTheme.style),
       ),
     );
 
@@ -3976,6 +4009,7 @@ class _AccountStep extends StatefulWidget {
     required this.onVerificationRequired,
     required this.onSignInSuccess,
     required this.onSignInNeedsVerification,
+    required this.onBusyChanged,
     this.preferredAuthMethod,
     this.onPreferredAuthMethodConsumed,
   });
@@ -3993,6 +4027,7 @@ class _AccountStep extends StatefulWidget {
   final Future<void> Function(String email) onVerificationRequired;
   final Future<void> Function(Map<String, dynamic>) onSignInSuccess;
   final Future<void> Function(String email) onSignInNeedsVerification;
+  final ValueChanged<bool> onBusyChanged;
   final PreferredAuthMethod? preferredAuthMethod;
   final VoidCallback? onPreferredAuthMethodConsumed;
 
@@ -4002,6 +4037,16 @@ class _AccountStep extends StatefulWidget {
 
 class _AccountStepState extends State<_AccountStep> {
   bool _showSignIn = false;
+  bool _busy = false;
+
+  void _setBusy(bool busy) {
+    widget.onBusyChanged(busy);
+    if (mounted && busy != _busy) setState(() => _busy = busy);
+  }
+
+  void _show({required bool signIn}) {
+    if (!_busy) setState(() => _showSignIn = signIn);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -4038,12 +4083,8 @@ class _AccountStepState extends State<_AccountStep> {
               child: _OnboardingAuthModeSwitch(
                 showSignIn: _showSignIn,
                 compact: compact,
-                onShowCreateAccount: () {
-                  setState(() => _showSignIn = false);
-                },
-                onShowSignIn: () {
-                  setState(() => _showSignIn = true);
-                },
+                onShowCreateAccount: () => _show(signIn: false),
+                onShowSignIn: () => _show(signIn: true),
               ),
             ),
             SizedBox(height: compact ? KubusSpacing.xs : KubusSpacing.sm),
@@ -4056,9 +4097,8 @@ class _AccountStepState extends State<_AccountStep> {
                       onVerificationRequired: (email) => unawaited(
                         widget.onSignInNeedsVerification(email),
                       ),
-                      onSwitchToRegister: () {
-                        setState(() => _showSignIn = false);
-                      },
+                      onSwitchToRegister: () => _show(signIn: false),
+                      onBusyChanged: _setBusy,
                     )
                   : AuthMethodsPanel(
                       embedded: true,
@@ -4079,9 +4119,8 @@ class _AccountStepState extends State<_AccountStep> {
                       onEmailCredentialsCaptured:
                           widget.onEmailCredentialsCaptured,
                       onVerificationRequired: widget.onVerificationRequired,
-                      onSwitchToSignIn: () {
-                        setState(() => _showSignIn = true);
-                      },
+                      onSwitchToSignIn: () => _show(signIn: true),
+                      onBusyChanged: _setBusy,
                     ),
             ),
           ],
@@ -4323,9 +4362,6 @@ class _WelcomeDecisionPanel extends StatelessWidget {
             Center(
               child: TextButton(
                 onPressed: onSignIn,
-                style: TextButton.styleFrom(
-                  foregroundColor: scheme.onSurface,
-                ),
                 child: Text(AppLocalizations.of(context)!.commonSignIn),
               ),
             ),
@@ -4444,6 +4480,8 @@ class _VerifyEmailStep extends StatelessWidget {
     required this.onRefreshVerification,
     required this.onAuthSuccess,
     required this.onVerificationRequired,
+    required this.onBusyChanged,
+    required this.onResent,
   });
 
   final String title;
@@ -4456,6 +4494,8 @@ class _VerifyEmailStep extends StatelessWidget {
   final Future<void> Function() onRefreshVerification;
   final Future<void> Function(Map<String, dynamic>) onAuthSuccess;
   final Future<void> Function(String email) onVerificationRequired;
+  final ValueChanged<bool> onBusyChanged;
+  final VoidCallback onResent;
 
   @override
   Widget build(BuildContext context) {
@@ -4507,6 +4547,8 @@ class _VerifyEmailStep extends StatelessWidget {
               onRefreshVerification: onRefreshVerification,
               onAuthSuccess: onAuthSuccess,
               onVerificationRequired: onVerificationRequired,
+              onBusyChanged: onBusyChanged,
+              onResent: onResent,
             ),
           ),
         );
@@ -4527,6 +4569,8 @@ class _InlineVerificationPanel extends StatefulWidget {
     required this.onRefreshVerification,
     required this.onAuthSuccess,
     required this.onVerificationRequired,
+    required this.onBusyChanged,
+    required this.onResent,
   });
 
   final String title;
@@ -4539,6 +4583,8 @@ class _InlineVerificationPanel extends StatefulWidget {
   final Future<void> Function() onRefreshVerification;
   final Future<void> Function(Map<String, dynamic>) onAuthSuccess;
   final Future<void> Function(String email) onVerificationRequired;
+  final ValueChanged<bool> onBusyChanged;
+  final VoidCallback onResent;
 
   @override
   State<_InlineVerificationPanel> createState() =>
@@ -4556,20 +4602,32 @@ class _InlineVerificationPanelState extends State<_InlineVerificationPanel> {
       _sending = true;
       _inlineMessage = null;
     });
+    final busyChanged = widget.onBusyChanged..call(true);
     try {
-      await BackendApiService().resendEmailVerification(email: email);
+      final response =
+          await BackendApiService().resendEmailVerification(email: email);
       if (!mounted) return;
+      final payload = response['data'] is Map ? response['data'] : response;
+      final failed = (payload as Map)['emailVerificationSent'] == false;
+      if (!failed) widget.onResent();
       setState(() {
-        _inlineMessage =
-            AppLocalizations.of(context)!.authVerifyEmailResendToast;
+        final l10n = AppLocalizations.of(context)!;
+        _inlineMessage = failed
+            ? l10n.authVerifyEmailResendFailedInline
+            : l10n.authVerifyEmailResendToast;
       });
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
+      final minutes =
+          e is BackendApiRequestException ? e.retryAfterMinutes : null;
       setState(() {
-        _inlineMessage =
-            AppLocalizations.of(context)!.authVerifyEmailResendFailedInline;
+        final l10n = AppLocalizations.of(context)!;
+        _inlineMessage = minutes == null
+            ? l10n.authVerifyEmailResendFailedInline
+            : l10n.authSendAgainInMinutes(minutes);
       });
     } finally {
+      busyChanged(false);
       if (mounted) {
         setState(() => _sending = false);
       }
@@ -4695,6 +4753,7 @@ class _InlineVerificationPanelState extends State<_InlineVerificationPanel> {
             email: widget.email,
             onAuthSuccess: widget.onAuthSuccess,
             onVerificationRequired: widget.onVerificationRequired,
+            onBusyChanged: widget.onBusyChanged,
           ),
         ],
         if ((_inlineMessage ?? '').trim().isNotEmpty) ...[
@@ -4717,8 +4776,10 @@ class _FinishVerificationSignInPanel extends StatefulWidget {
     required this.email,
     required this.onAuthSuccess,
     required this.onVerificationRequired,
+    required this.onBusyChanged,
   });
 
+  final ValueChanged<bool> onBusyChanged;
   final String email;
   final Future<void> Function(Map<String, dynamic>) onAuthSuccess;
   final Future<void> Function(String email) onVerificationRequired;
@@ -4780,6 +4841,8 @@ class _FinishVerificationSignInPanelState
       _submitting = true;
       _inlineError = null;
     });
+    widget.onBusyChanged(true);
+    final busyChanged = widget.onBusyChanged;
     try {
       final result = await BackendApiService().loginWithEmail(
         email: widget.email,
@@ -4793,11 +4856,18 @@ class _FinishVerificationSignInPanelState
       await widget.onAuthSuccess(result);
     } on BackendApiRequestException catch (error) {
       if (!mounted) return;
-      if (_isEmailPasswordNotConfigured(error)) {
+      final minutes = error.retryAfterMinutes;
+      if (minutes != null) {
         setState(() {
-          _inlineError = AppConfig.allowsDestination(AppDestination.wallet)
-              ? l10n.authWalletOnlyAccountSignInHint
-              : l10n.authEmailSignInFailed;
+          _inlineError = l10n.authSendAgainInMinutes(minutes);
+        });
+        return;
+      }
+      // As on sign-in: never which of the two, nor whether there is a password.
+      if (error.statusCode == 401 || _isEmailPasswordNotConfigured(error)) {
+        setState(() {
+          _inlineError = AuthEmailSignInAlternatives.fromConfig()
+              .refusedEmailSignInMessage(l10n);
         });
         return;
       }
@@ -4829,6 +4899,7 @@ class _FinishVerificationSignInPanelState
         _inlineError = l10n.authEmailSignInFailed;
       });
     } finally {
+      busyChanged(false);
       if (mounted) {
         setState(() {
           _submitting = false;
@@ -4886,6 +4957,15 @@ class _FinishVerificationSignInPanelState
             isLoading: _submitting,
             label: l10n.commonSignIn,
             isFullWidth: true,
+          ),
+          TextButton(
+            onPressed: _submitting
+                ? null
+                : () => Navigator.of(context).pushNamed(
+                      '/forgot-password',
+                      arguments: {'email': widget.email},
+                    ),
+            child: Text(l10n.authForgotPasswordLink),
           ),
         ],
       ),

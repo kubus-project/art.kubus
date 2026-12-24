@@ -1,19 +1,23 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
-import '../inline_loading.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../utils/artwork_media_resolver.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/media_url_resolver.dart';
-import '../map/kubus_map_glass_surface.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_cached_image.dart';
 import '../common/kubus_offset_block.dart';
+import '../common/artwork_cover_fallback.dart';
+import '../common/programme_cover_fallback.dart';
 import '../map_overlay_blocker.dart';
 import 'kubus_search_bar.dart';
 import 'kubus_search_controller.dart';
 import 'kubus_search_result.dart';
 import 'kubus_search_result_portrait.dart';
+import 'kubus_search_result_list.dart';
 
 class KubusGeneralSearch extends StatefulWidget {
   const KubusGeneralSearch({
@@ -24,15 +28,12 @@ class KubusGeneralSearch extends StatefulWidget {
     this.focusNode,
     this.autofocus = false,
     this.enabled = true,
-    this.enableBlur = true,
-    this.useMapGlassSurface = false,
     this.mouseCursor,
     this.onSubmitted,
     this.onChanged,
     this.trailingBuilder,
     this.style,
     this.height,
-    this.borderRadius,
   });
 
   final KubusSearchController controller;
@@ -41,23 +42,12 @@ class KubusGeneralSearch extends StatefulWidget {
   final FocusNode? focusNode;
   final bool autofocus;
   final bool enabled;
-  final bool enableBlur;
 
   /// Overrides the field height. Defaults to [KubusHeaderMetrics.searchBarHeight]
   /// when null. The map uses a slightly taller field on small screens so the
   /// search bar is more usable / easier to tap.
   final double? height;
 
-  /// Optional radius override for context-specific search surfaces. Map search
-  /// uses the shared header radius ([KubusRadius.sm], the documented "Buttons,
-  /// Inputs" token) so the field reads as a rectangular input rather than a
-  /// pill; other search fields retain their existing default.
-  final double? borderRadius;
-
-  /// Routes the underlying [KubusSearchBar] through the map-aware glass language
-  /// so its tinted fallback (over the MapLibre platform view) gets the shared
-  /// material sheen. Defaults to `false` for non-map usages.
-  final bool useMapGlassSurface;
   final MouseCursor? mouseCursor;
   final ValueChanged<String>? onSubmitted;
   final ValueChanged<String>? onChanged;
@@ -112,81 +102,22 @@ class _KubusGeneralSearchState extends State<KubusGeneralSearch> {
     super.dispose();
   }
 
-  KubusSearchBarStyle _resolveStyle(BuildContext context) {
-    if (widget.style != null) return widget.style!;
-    final roles = KubusColorRoles.of(context);
-    if (widget.useMapGlassSurface) {
-      // Map chrome is one flat, near-opaque surface with a single hairline
-      // rule and a focus-role ring. No blur, sheen or shadow.
-      return KubusSearchBarStyle(
-        borderRadius: BorderRadius.circular(
-          widget.borderRadius ?? KubusRadius.lg,
-        ),
-        backgroundColor: roles.surfaceOverlay,
-        borderColor: roles.rule,
-        focusedBorderColor: roles.focus,
-        borderWidth: 1,
-        focusedBorderWidth: 2,
-        blurSigma: null,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: KubusSpacing.md,
-          vertical: KubusSpacing.md - KubusSpacing.xxs,
-        ),
-        boxShadow: null,
-        focusedBoxShadow: null,
-        prefixIconConstraints: _iconConstraints,
-        suffixIconConstraints: _iconConstraints,
-        textStyle: KubusTypography.textTheme.bodyMedium?.copyWith(
-          color: roles.foreground,
-        ),
-        hintStyle: KubusTypography.textTheme.bodyMedium?.copyWith(
-          color: roles.foregroundMuted,
-        ),
-      );
-    }
-    // Ordinary PRODUCT field: flat raised surface, hairline rule and a
-    // focus ring in the family focus role. No shadow, no user accent.
-    return KubusSearchBarStyle(
-      borderRadius: BorderRadius.circular(
-        widget.borderRadius ?? KubusRadius.control + 2,
-      ),
-      backgroundColor: roles.surfaceRaised,
-      borderColor: roles.rule,
-      focusedBorderColor: roles.focus,
-      borderWidth: 1,
-      focusedBorderWidth: 2,
-      blurSigma: null,
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: KubusSpacing.md,
-        vertical: KubusSpacing.md - KubusSpacing.xxs,
-      ),
-      boxShadow: null,
-      focusedBoxShadow: null,
-      prefixIconConstraints: _iconConstraints,
-      suffixIconConstraints: _iconConstraints,
-      textStyle: KubusTypography.textTheme.bodyMedium?.copyWith(
-        color: roles.foreground,
-      ),
-      hintStyle: KubusTypography.textTheme.bodyMedium?.copyWith(
-        color: roles.foregroundMuted,
-      ),
-    );
-  }
-
-  static const BoxConstraints _iconConstraints = BoxConstraints(
-    minWidth: KubusHeaderMetrics.actionHitArea,
-    minHeight: KubusHeaderMetrics.actionHitArea,
-  );
-
   @override
   Widget build(BuildContext context) {
-    return CompositedTransformTarget(
-      link: _fieldLink,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          widget.controller.reportFieldWidth(_fieldLink, constraints.maxWidth);
-          return _buildField(context);
-        },
+    // The target is the field itself, also under a parent that stretches it:
+    // the results hang from its lower edge.
+    return Align(
+      alignment: Alignment.topLeft,
+      heightFactor: 1,
+      child: CompositedTransformTarget(
+        link: _fieldLink,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            widget.controller
+                .reportFieldWidth(_fieldLink, constraints.maxWidth);
+            return _buildField(context);
+          },
+        ),
       ),
     );
   }
@@ -206,9 +137,6 @@ class _KubusGeneralSearchState extends State<KubusGeneralSearch> {
               focusNode: _focusNode,
               autofocus: widget.autofocus,
               enabled: widget.enabled,
-              // Blur only belongs to the map overlay variant.
-              enableBlur: widget.useMapGlassSurface && widget.enableBlur,
-              useMapGlassSurface: widget.useMapGlassSurface,
               mouseCursor: widget.mouseCursor,
               onChanged: (value) {
                 widget.controller.onQueryChanged(context, value);
@@ -221,7 +149,7 @@ class _KubusGeneralSearchState extends State<KubusGeneralSearch> {
               trailingBuilder: widget.trailingBuilder == null
                   ? null
                   : (context, _) => widget.trailingBuilder!(context, query),
-              style: _resolveStyle(context),
+              style: widget.style,
             ),
           );
         },
@@ -235,61 +163,28 @@ class KubusSearchResultsOverlay extends StatelessWidget {
     super.key,
     required this.controller,
     required this.minCharsHint,
-    required this.noResultsText,
     required this.onResultTap,
-    this.accentColor,
     this.onDismiss,
-    this.offset = const Offset(0, 52),
+    this.offset = const Offset(0, KubusSpace.s13),
     this.maxWidth = 520,
     this.maxHeight = 440,
     this.width,
     this.enabled = true,
-    this.useMapGlassSurface = false,
-    this.enableBlur,
-    this.panelRadius,
-    this.flat = false,
   });
 
   final KubusSearchController controller;
   final String minCharsHint;
-  final String noResultsText;
   final ValueChanged<KubusSearchResult> onResultTap;
-  final Color? accentColor;
   final VoidCallback? onDismiss;
+
+  /// From the lower left corner of the field.
   final Offset offset;
   final double maxWidth;
   final double maxHeight;
 
-  /// When set, the dropdown is locked to exactly this width (matching the
-  /// measured search field) instead of being free to grow up to [maxWidth].
-  /// This keeps the dropdown aligned to the field and prevents it from
-  /// appearing to "grow to the right" independently.
+  /// When set, the panel is exactly this wide instead of as wide as the field.
   final double? width;
   final bool enabled;
-
-  /// When `true`, the floating results panel resolves blur through the
-  /// map-aware policy and applies the shared material sheen on its fallback, so
-  /// the dropdown matches the rest of the map chrome over the MapLibre platform
-  /// view. Defaults to `false` for non-map search dropdowns.
-  final bool useMapGlassSurface;
-
-  /// Explicit blur decision for the map-glass dropdown surface. When null
-  /// (default), the dropdown resolves blur itself via [kubusMapBlurEnabled].
-  /// Pass the same value the adjacent search field uses so the dropdown and
-  /// field stay consistent (and so callers/tests can force the safe-tint
-  /// fallback where real blur must never sit in front of the results text).
-  final bool? enableBlur;
-
-  /// Optional radius override for the floating results panel. Pass the same
-  /// value the adjacent field uses so the dropdown does not read as a rounder,
-  /// unrelated surface hanging off a rectangular input. Defaults to the panel
-  /// token ([KubusRadius.lg]).
-  final double? panelRadius;
-
-  /// The family's flat panel (the phone Feed): square, no hairline, the raised
-  /// surface standing on the 6/6 offset block of a floating object. Desktop and
-  /// the map keep the default panel.
-  final bool flat;
 
   /// The secondary line of a result row. An artwork names its recorded artist
   /// or says the author is unknown, never the uploader. A collection names its
@@ -329,218 +224,40 @@ class KubusSearchResultsOverlay extends StatelessWidget {
         if (!enabled || link == null || !state.isOverlayVisible) {
           return const SizedBox.shrink();
         }
-
-        final trimmed = state.query.trim();
-        final theme = Theme.of(context);
-        final scheme = theme.colorScheme;
-        final l10n = AppLocalizations.of(context)!;
-        final resolvedPanelRadius = BorderRadius.circular(
-          panelRadius ?? KubusRadius.lg,
-        );
-
+        final media = MediaQuery.of(context);
+        // As wide as its field; [maxWidth] only while the field is unmeasured.
+        final wide = width ?? controller.activeFieldWidth ?? maxWidth;
         return Positioned.fill(
           child: Stack(
             children: [
               CompositedTransformFollower(
                 link: link,
                 showWhenUnlinked: false,
+                targetAnchor: Alignment.bottomLeft,
                 offset: offset,
                 child: MapOverlayBlocker(
                   cursor: SystemMouseCursors.basic,
                   child: ConstrainedBox(
                     constraints: BoxConstraints(
-                      // Lock to the measured field width when provided so the
-                      // dropdown stays aligned with the search field; otherwise
-                      // fall back to the historical free maxWidth behaviour.
-                      minWidth: width ?? controller.activeFieldWidth ?? 0.0,
-                      maxWidth:
-                          width ?? controller.activeFieldWidth ?? maxWidth,
-                      maxHeight: maxHeight,
+                      minWidth: wide,
+                      maxWidth: wide,
+                      maxHeight: math.min(
+                          maxHeight,
+                          math.max(
+                              0,
+                              media.size.height -
+                                  media.viewInsets.bottom -
+                                  KubusSpace.s89)),
                     ),
-                    child: _KubusDropdownSurface(
-                      panelRadius: resolvedPanelRadius,
-                      flat: flat,
-                      child: Builder(
-                        builder: (context) {
-                          // The flat panel's text is content type at 15 px or
-                          // more in the colour roles (contract 4.2).
-                          final roles = KubusColorRoles.of(context);
-                          final quietStyle = flat
-                              ? KubusTypography.content(
-                                  fontSize: 15,
-                                  height: 1.45,
-                                  color: roles.foregroundMuted,
-                                )
-                              : theme.textTheme.bodyMedium?.copyWith(
-                                  color: scheme.onSurface.withValues(
-                                    alpha: 0.6,
-                                  ),
-                                );
-                          if (trimmed.length < controller.config.minChars) {
-                            return Padding(
-                              padding: const EdgeInsets.all(KubusSpacing.md),
-                              // Its own node: loose, it names the whole
-                              // screen behind the panel.
-                              child: Semantics(
-                                container: true,
-                                child: Text(minCharsHint, style: quietStyle),
-                              ),
-                            );
-                          }
-
-                          if (state.isFetching) {
-                            return Semantics(
-                              container: true,
-                              explicitChildNodes: true,
-                              liveRegion: true,
-                              label: l10n.commonLoading,
-                              child: Padding(
-                                padding: const EdgeInsets.all(KubusSpacing.md),
-                                // A quiet bar, not a block that fills the list;
-                                // square tiles in the flat panel.
-                                child: Center(
-                                  heightFactor: 1,
-                                  child: flat
-                                      ? InlineLoading.square(
-                                          color: roles.active,
-                                        )
-                                      : const InlineLoading(
-                                          width: 96,
-                                          height: KubusSpacing.sm,
-                                          tileSize: 4,
-                                        ),
-                                ),
-                              ),
-                            );
-                          }
-
-                          if (state.results.isEmpty) {
-                            return Semantics(
-                              container: true,
-                              explicitChildNodes: true,
-                              liveRegion: true,
-                              label: noResultsText,
-                              child: ExcludeSemantics(
-                                child: Padding(
-                                  padding: const EdgeInsets.all(
-                                    KubusSpacing.md,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Icon(
-                                        Icons.search_off,
-                                        color: flat
-                                            ? roles.foregroundMuted
-                                            : scheme.onSurface.withValues(
-                                                alpha: 0.4,
-                                              ),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Flexible(
-                                        child: Text(
-                                          noResultsText,
-                                          style: quietStyle,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            );
-                          }
-
-                          final groups = groupSearchResults(state.results);
-                          final rows = <Widget>[];
-                          for (final group in groups) {
-                            rows.add(
-                              _SearchGroupHeading(
-                                label: searchGroupLabel(l10n, group.kind),
-                                count: group.results.length,
-                                isFirst: rows.isEmpty,
-                                flat: flat,
-                              ),
-                            );
-                            for (final result in group.results) {
-                              final detail = resultDetailText(l10n, result);
-                              rows.add(
-                                MouseRegion(
-                                  cursor: SystemMouseCursors.click,
-                                  child: ListTile(
-                                    minLeadingWidth: 44,
-                                    minTileHeight: 56,
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: KubusSpacing.md,
-                                      vertical: KubusSpacing.xxs,
-                                    ),
-                                    leading: KubusSearchResultLeading(
-                                      result: result,
-                                      flat: flat,
-                                    ),
-                                    title: Text(
-                                      result.label,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: flat
-                                          ? KubusTypography.content(
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.w600,
-                                              height: 1.3,
-                                              color: roles.foreground,
-                                            )
-                                          : theme.textTheme.bodyMedium
-                                              ?.copyWith(
-                                              fontWeight: FontWeight.w600,
-                                              color: roles.foreground,
-                                            ),
-                                    ),
-                                    subtitle: detail.isEmpty
-                                        ? null
-                                        : Text(
-                                            detail,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: flat
-                                                ? KubusTypography.content(
-                                                    fontSize: 15,
-                                                    height: 1.3,
-                                                    color:
-                                                        roles.foregroundMuted,
-                                                  )
-                                                : theme.textTheme.bodySmall
-                                                    ?.copyWith(
-                                                    color:
-                                                        roles.foregroundMuted,
-                                                  ),
-                                          ),
-                                    onTap: () {
-                                      (onDismiss ??
-                                          controller.dismissOverlay)();
-                                      FocusManager.instance.primaryFocus
-                                          ?.unfocus();
-                                      onResultTap(result);
-                                    },
-                                  ),
-                                ),
-                              );
-                            }
-                          }
-                          return Semantics(
-                            container: true,
-                            label: l10n.searchResultsSemanticLabel,
-                            // Announced when it arrives, as the searching and
-                            // the no-match states above are.
-                            liveRegion: flat ? true : null,
-                            explicitChildNodes: true,
-                            child: Material(
-                              type: MaterialType.transparency,
-                              child: ListView(
-                                shrinkWrap: true,
-                                padding: EdgeInsets.zero,
-                                children: rows,
-                              ),
-                            ),
-                          );
-                        },
+                    child: KubusOffsetBlock(
+                      key:
+                          const ValueKey<String>('search_results_offset_block'),
+                      child: Material(
+                        key: const ValueKey<String>('search_results_panel'),
+                        color: KubusFamilyColors.of(context).ground,
+                        shape: const RoundedRectangleBorder(),
+                        clipBehavior: Clip.hardEdge,
+                        child: _content(context, state),
                       ),
                     ),
                   ),
@@ -552,58 +269,46 @@ class KubusSearchResultsOverlay extends StatelessWidget {
       },
     );
   }
-}
 
-/// Surface wrapper for the search results dropdown.
-///
-/// A results list is something to read, so it is a solid raised surface with a
-/// single hairline rule everywhere, including over the live map: map chips,
-/// labels and markers must never show through result text. It carries no
-/// shadow, in line with the flat map chrome (one surface level, one rule).
-///
-/// The [flat] panel is the family's floating sheet on a phone: square, no
-/// hairline, standing on the solid offset block instead.
-class _KubusDropdownSurface extends StatelessWidget {
-  const _KubusDropdownSurface({
-    required this.panelRadius,
-    required this.child,
-    this.flat = false,
-  });
+  Widget _content(BuildContext context, KubusSearchState state) {
+    final l10n = AppLocalizations.of(context)!;
+    Widget padded(Widget child) =>
+        Padding(padding: const EdgeInsets.all(KubusSpace.s21), child: child);
 
-  final BorderRadius panelRadius;
-  final bool flat;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final roles = KubusColorRoles.of(context);
-    if (flat) {
-      return KubusOffsetBlock(
-        key: const ValueKey<String>('search_results_offset_block'),
-        child: Material(
-          key: const ValueKey<String>('search_results_panel'),
-          color: roles.surfaceRaised,
-          elevation: 0,
-          shape: const RoundedRectangleBorder(),
-          clipBehavior: Clip.hardEdge,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: KubusSpacing.xs),
-            child: child,
-          ),
-        ),
-      );
+    final query = state.query.trim();
+    if (query.length < controller.config.minChars) {
+      return padded(KubusSearchSentence(minCharsHint));
     }
-    return Material(
-      color: roles.surfaceRaised,
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: panelRadius,
-        side: BorderSide(color: roles.rule, width: KubusSizes.hairline),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: KubusSpacing.xs),
-        child: child,
+    if (state.isFetching) return padded(const KubusSearchLoading());
+    if (state.results.isEmpty && !state.failed) {
+      return padded(KubusSearchSentence(l10n.searchNothingFor(query)));
+    }
+
+    final groups = kubusSearchGroups(
+      context,
+      state.results,
+      pictureSize: kubusSearchDropdownPicture,
+      onTap: (result) {
+        (onDismiss ?? controller.dismissOverlay)();
+        FocusManager.instance.primaryFocus?.unfocus();
+        onResultTap(result);
+      },
+    );
+    return Semantics(
+      container: true,
+      label: l10n.searchResultsSemanticLabel,
+      liveRegion: true,
+      explicitChildNodes: true,
+      child: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.all(KubusSpace.s21),
+        children: [
+          if (state.failed) ...[
+            KubusSearchFailure(retry: () => controller.retry(context)),
+            if (groups.isNotEmpty) const SizedBox(height: KubusSpace.s21),
+          ],
+          ...groups,
+        ],
       ),
     );
   }
@@ -625,9 +330,9 @@ const List<KubusSearchResultKind> kubusSearchGroupOrder =
   KubusSearchResultKind.collection,
   KubusSearchResultKind.profile,
   KubusSearchResultKind.institution,
+  KubusSearchResultKind.marker,
   KubusSearchResultKind.event,
   KubusSearchResultKind.exhibition,
-  KubusSearchResultKind.marker,
   KubusSearchResultKind.post,
   KubusSearchResultKind.screen,
 ];
@@ -653,8 +358,8 @@ String searchGroupLabel(AppLocalizations l10n, KubusSearchResultKind kind) {
   return switch (kind) {
     KubusSearchResultKind.artwork => l10n.communitySearchTypeArtworks,
     KubusSearchResultKind.collection => l10n.communitySearchTypeCollections,
-    KubusSearchResultKind.profile => l10n.communitySearchTypeProfiles,
-    KubusSearchResultKind.institution => l10n.communitySearchTypeInstitutions,
+    KubusSearchResultKind.profile => l10n.homeBoardPeople,
+    KubusSearchResultKind.institution => l10n.communitySearchTypePlaces,
     KubusSearchResultKind.event => l10n.communitySearchTypeEvents,
     KubusSearchResultKind.exhibition => l10n.communitySearchTypeExhibitions,
     KubusSearchResultKind.marker => l10n.communitySearchTypePlaces,
@@ -663,110 +368,6 @@ String searchGroupLabel(AppLocalizations l10n, KubusSearchResultKind kind) {
   };
 }
 
-/// Structural group heading (Space Mono register) with its result count.
-///
-/// In the [flat] panel (the phone Feed) it is a content heading instead:
-/// Sofia Sans 15/600 in sentence case, the count in the muted role, and space
-/// between groups instead of a rule (contract 4.2: Space Mono for machine
-/// values only; no hairlines inside content).
-class _SearchGroupHeading extends StatelessWidget {
-  const _SearchGroupHeading({
-    required this.label,
-    required this.count,
-    required this.isFirst,
-    this.flat = false,
-  });
-
-  final String label;
-  final int count;
-  final bool isFirst;
-  final bool flat;
-
-  @override
-  Widget build(BuildContext context) {
-    final roles = KubusColorRoles.of(context);
-    if (flat) {
-      return Semantics(
-        header: true,
-        child: Padding(
-          key: const ValueKey<String>('search_group_heading_flat'),
-          padding: EdgeInsets.fromLTRB(
-            KubusSpacing.md,
-            isFirst ? KubusSpacing.sm : KubusSpacing.lg,
-            KubusSpacing.md,
-            KubusSpacing.xs,
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  label,
-                  style: KubusTypography.content(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    height: 1.3,
-                    color: roles.foreground,
-                  ),
-                ),
-              ),
-              Text(
-                '$count',
-                style: KubusTypography.content(
-                  fontSize: 15,
-                  height: 1.3,
-                  color: roles.foregroundMuted,
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-    return Semantics(
-      header: true,
-      child: Container(
-        padding: EdgeInsets.fromLTRB(
-          KubusSpacing.md,
-          isFirst ? KubusSpacing.sm : KubusSpacing.md,
-          KubusSpacing.md,
-          KubusSpacing.xs,
-        ),
-        decoration: isFirst
-            ? null
-            : BoxDecoration(
-                border: Border(
-                  top: BorderSide(
-                    color: roles.rule,
-                    width: KubusSizes.hairline,
-                  ),
-                ),
-              ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                label.toUpperCase(),
-                style: KubusTextStyles.structuralLabel.copyWith(
-                  color: roles.foregroundMuted,
-                  letterSpacing: 0.8,
-                ),
-              ),
-            ),
-            Text(
-              '$count',
-              style: KubusTextStyles.machineValue.copyWith(
-                color: roles.foregroundSubtle,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Leading slot of a search result row.
-///
 /// A profile (and a post with an avatar) shows the avatar, with initials from
 /// the display name. Every other kind shows its image when one resolves, or
 /// its kind glyph on the same surface. A loading or failed image shows that
@@ -780,10 +381,12 @@ class KubusSearchResultLeading extends StatelessWidget {
     super.key,
     required this.result,
     this.flat = false,
+    this.size = 44,
   });
 
   final KubusSearchResult result;
   final bool flat;
+  final double size;
 
   /// The image reference for a non-profile row, resolved for display.
   static String? previewUrlFor(KubusSearchResult result) {
@@ -814,6 +417,36 @@ class KubusSearchResultLeading extends StatelessWidget {
     );
   }
 
+  /// What stands in for a record without a picture: the drawing its own page
+  /// shows, or the kind glyph where no drawing exists.
+  Widget _blank(BuildContext context) {
+    switch (result.kind) {
+      case KubusSearchResultKind.artwork:
+        return ArtworkCoverFallback(recordId: result.id, small: true);
+      case KubusSearchResultKind.event:
+      case KubusSearchResultKind.exhibition:
+        // The full drawing, scaled: the small cut is a bare black shape.
+        return FittedBox(
+          child: SizedBox.square(
+            dimension: 96,
+            child: ProgrammeCoverFallback(
+              kind: result.kind == KubusSearchResultKind.event
+                  ? ProgrammeCoverKind.event
+                  : ProgrammeCoverKind.exhibition,
+              recordId: result.id,
+            ),
+          ),
+        );
+      case KubusSearchResultKind.collection:
+      case KubusSearchResultKind.profile:
+      case KubusSearchResultKind.institution:
+      case KubusSearchResultKind.marker:
+      case KubusSearchResultKind.post:
+      case KubusSearchResultKind.screen:
+        return _glyph(context);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (result.kind == KubusSearchResultKind.institution ||
@@ -821,10 +454,10 @@ class KubusSearchResultLeading extends StatelessWidget {
         (result.kind == KubusSearchResultKind.post &&
             (result.avatarUrl?.trim().isNotEmpty ?? false))) {
       return SizedBox.square(
-          dimension: 44,
+          dimension: size,
           child: KubusSearchResultPortrait(
             result: result,
-            size: 44,
+            size: size,
             flat: flat,
           ));
     }
@@ -832,8 +465,8 @@ class KubusSearchResultLeading extends StatelessWidget {
     final roles = KubusColorRoles.of(context);
     final previewUrl = previewUrlFor(result);
     return Container(
-      width: 44,
-      height: 44,
+      width: size,
+      height: size,
       decoration: flat
           ? BoxDecoration(color: roles.surface)
           : BoxDecoration(
@@ -843,13 +476,13 @@ class KubusSearchResultLeading extends StatelessWidget {
             ),
       clipBehavior: flat ? Clip.hardEdge : Clip.antiAlias,
       child: previewUrl == null || previewUrl.isEmpty
-          ? _glyph(context)
+          ? _blank(context)
           : KubusCachedImage(
               imageUrl: previewUrl,
               fit: BoxFit.cover,
               decodeToDisplaySize: true,
-              placeholderBuilder: _glyph,
-              errorBuilder: (context, error, stackTrace) => _glyph(context),
+              placeholderBuilder: _blank,
+              errorBuilder: (context, error, stackTrace) => _blank(context),
             ),
     );
   }

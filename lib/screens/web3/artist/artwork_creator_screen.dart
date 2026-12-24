@@ -620,9 +620,8 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
     final double mintPrice = draft.nftMintPrice < 0 ? 0.0 : draft.nftMintPrice;
     final royalty = draft.nftRoyaltyPercent.clamp(0, 100).toDouble();
 
-    showKubusDialog<void>(
+    final closeProgress = showKubusProgressDialog(
       context: context,
-      barrierDismissible: false,
       builder: (context) => KubusAlertDialog(
         size: KubusDialogSize.compact,
         backgroundColor: scheme.surface,
@@ -663,8 +662,8 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
         requiresARInteraction: artwork.arEnabled,
       );
 
+      closeProgress();
       if (!mounted) return;
-      Navigator.of(context).pop();
 
       if (result.success) {
         messenger.showKubusSnackBar(
@@ -678,8 +677,8 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
         );
       }
     } catch (_) {
+      closeProgress();
       if (!mounted) return;
-      Navigator.of(context).pop();
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.archiveObjectCreateFailed)),
       );

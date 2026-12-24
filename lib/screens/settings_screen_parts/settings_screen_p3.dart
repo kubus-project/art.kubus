@@ -240,12 +240,7 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: Text(
-              l10n.commonClose,
-              style: KubusTypography.inter(
-                color: Theme.of(context).colorScheme.outline,
-              ),
-            ),
+            child: Text(l10n.commonClose),
           ),
         ],
       ),
@@ -406,12 +401,7 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: Text(
-              l10n.commonClose,
-              style: KubusTypography.inter(
-                color: Theme.of(context).colorScheme.outline,
-              ),
-            ),
+            child: Text(l10n.commonClose),
           ),
         ],
       ),
@@ -446,12 +436,7 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
           const LegalDocumentLinkAction(document: LegalDocument.termsOfUse),
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: Text(
-              l10n.commonClose,
-              style: KubusTypography.inter(
-                color: Theme.of(context).colorScheme.outline,
-              ),
-            ),
+            child: Text(l10n.commonClose),
           ),
         ],
       ),
@@ -486,12 +471,7 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
           const LegalDocumentLinkAction(document: LegalDocument.privacyPolicy),
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: Text(
-              l10n.commonClose,
-              style: KubusTypography.inter(
-                color: Theme.of(context).colorScheme.outline,
-              ),
-            ),
+            child: Text(l10n.commonClose),
           ),
         ],
       ),

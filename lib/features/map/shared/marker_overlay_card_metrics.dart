@@ -160,7 +160,7 @@ class MarkerOverlayCardMetrics {
   static const double coverHeight = 134;
   static const double coverLift = 34;
   static const double titleStart = 133;
-  static const double titleHeight = 29;
+  static const double titleHeight = 25;
   static const double kindHeight = 21;
   static const double kindGap = 8;
   static const double pagerStart = 5;
@@ -276,18 +276,18 @@ class MarkerOverlayCardMetrics {
   static const double approxCharsPerLineRegular = 46.0;
 
   // --- Attribution ---
-  /// Divider + surrounding gaps above the first credit row.
-  static const double attributionChromeHeight = 20.0;
+  /// The gap above the first credit row.
+  static const double attributionChromeHeight = 8.0;
 
-  /// One rendered credit line (12px text at 1.3 line height, plus row padding).
-  static const double attributionLineHeight = 16.0;
+  /// One rendered credit line (15 px text on a 21 px line).
+  static const double attributionLineHeight = 21.0;
 
   /// Extra per-row padding applied by the section's row `Padding`.
   static const double attributionRowPadding = 4.0;
 
   /// Characters that fit on one credit line, including the label prefix.
-  static const double attributionCharsPerLineCompact = 34.0;
-  static const double attributionCharsPerLineRegular = 42.0;
+  static const double attributionCharsPerLineCompact = 30.0;
+  static const double attributionCharsPerLineRegular = 36.0;
 
   /// Allowance for the localized `Artist:` / `Photo:` / `Source:` prefix.
   static const int attributionLabelAllowance = 8;
@@ -311,7 +311,8 @@ class MarkerOverlayCardMetrics {
   static int titleLinesFor(String title, {required bool isCompactWidth}) {
     final trimmed = title.trim();
     if (trimmed.isEmpty) return 1;
-    final charsPerLine = isCompactWidth ? 18.0 : 20.0;
+    // Sofia Sans 800 at 21 px in the board's title column.
+    final charsPerLine = isCompactWidth ? 16.0 : 17.0;
     final approx = (trimmed.length / charsPerLine).ceil();
     return approx.clamp(1, headerTitleLines).toInt();
   }
@@ -537,6 +538,7 @@ class MarkerOverlayCardMetrics {
                 body +
                 (descriptionLines * lineHeight) +
                 (descriptionLines > 0 && body > 0 ? innerGap : 0) +
+                (descriptionLines > 0 || body > 0 ? boardInset : 0) +
                 footer +
                 boardInset,
           );
@@ -708,7 +710,8 @@ class MarkerOverlayCardMetrics {
       badgeCount: markerOverlayBadgeCount(
         marker: marker,
         artwork: artwork,
-        distanceText: distanceText,
+        // The card's kind line carries the distance.
+        distanceText: null,
         canPresentExhibition: canPresentExhibition,
       ),
       attributionRows: attributionValues.length,
@@ -725,7 +728,9 @@ class MarkerOverlayCardMetrics {
       hasLinkedTitle: linkedTitle.isNotEmpty && linkedTitle != displayTitle,
       hasLinkedSubtitle:
           (resolved.linkedSubject.subtitle ?? '').trim().isNotEmpty,
-      hasByline: artwork != null,
+      hasByline: artwork != null ||
+          !const ['', 'unknown']
+              .contains((marker.artistName ?? '').trim().toLowerCase()),
       hasPlace: (resolved.placeText ?? '').trim().isNotEmpty,
       // `_buildFooter` always collapses the secondary actions onto one row:
       // one or two keep their labels, three or more become icon-only.

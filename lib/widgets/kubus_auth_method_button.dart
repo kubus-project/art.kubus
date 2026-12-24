@@ -1,17 +1,17 @@
 import 'package:flutter/material.dart';
 
-import '../providers/glass_capabilities_provider.dart';
 import '../utils/app_color_utils.dart';
 import '../utils/design_tokens.dart';
-import 'glass_components.dart';
+import '../utils/kubus_family_tokens.dart';
 import 'inline_loading.dart';
 import 'common/kubus_focus_ring.dart';
 import 'kubus_button.dart';
+import '../utils/kubus_color_roles.dart';
 
 class KubusAuthMethodMetrics {
   const KubusAuthMethodMetrics._();
 
-  static const double height = 56;
+  static const double height = 55;
   static const double iconSlot = 24;
   static const double iconSize = 20;
 }
@@ -54,85 +54,54 @@ class KubusAuthMethodButton extends StatelessWidget {
       backgroundColor: backgroundColor,
       foregroundColor: foregroundColor,
       borderColor: borderColor,
-      enabled: !isLoading && onPressed != null,
+      enabled: isLoading || onPressed != null,
     );
     final labelText = isLoading ? (loadingLabel ?? label) : label;
 
-    final content = isLoading
-        ? Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              SizedBox.square(
-                dimension: KubusAuthMethodMetrics.iconSlot,
-                child: Center(
-                  child: SizedBox.square(
-                    dimension: KubusAuthMethodMetrics.iconSize,
-                    child: InlineLoading(
-                      tileSize: 4,
-                      color: style.foregroundColor,
-                    ),
-                  ),
+    final labelStyle = KubusTypography.textTheme.labelLarge?.copyWith(
+      fontSize: 17,
+      color: style.foregroundColor,
+      fontWeight: FontWeight.bold,
+    );
+    final Widget? mark = isLoading
+        ? InlineLoading(tileSize: 4, color: style.foregroundColor)
+        : leading != null
+            ? IconTheme(
+                data: IconThemeData(
+                  color: style.foregroundColor,
+                  size: KubusAuthMethodMetrics.iconSize,
                 ),
+                child: leading!,
+              )
+            : (icon == null
+                ? null
+                : Icon(icon, size: KubusAuthMethodMetrics.iconSize));
+    final hasLabel = !isLoading || loadingLabel != null;
+
+    final content = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (mark != null) ...[
+          Semantics(
+            // Alone, the loading tiles would leave the button unnamed.
+            label: hasLabel ? null : label,
+            child: SizedBox.square(
+              dimension: KubusAuthMethodMetrics.iconSlot,
+              child: Center(
+                child: isLoading
+                    ? SizedBox.square(
+                        dimension: KubusAuthMethodMetrics.iconSize,
+                        child: mark,
+                      )
+                    : mark,
               ),
-              if (loadingLabel != null) ...[
-                const SizedBox(width: KubusSpacing.sm),
-                Flexible(
-                  child: Text(
-                    labelText,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: KubusTypography.textTheme.labelLarge?.copyWith(
-                      color: style.foregroundColor,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          )
-        : FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (leading != null) ...[
-                  SizedBox.square(
-                    dimension: KubusAuthMethodMetrics.iconSlot,
-                    child: Center(
-                      child: IconTheme(
-                        data: IconThemeData(
-                          color: style.foregroundColor,
-                          size: KubusAuthMethodMetrics.iconSize,
-                        ),
-                        child: leading!,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: KubusSpacing.sm),
-                ] else if (icon != null) ...[
-                  SizedBox.square(
-                    dimension: KubusAuthMethodMetrics.iconSlot,
-                    child: Center(
-                      child: Icon(
-                        icon,
-                        size: KubusAuthMethodMetrics.iconSize,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: KubusSpacing.sm),
-                ],
-                Text(
-                  labelText,
-                  style: KubusTypography.textTheme.labelLarge?.copyWith(
-                    color: style.foregroundColor,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ],
             ),
-          );
+          ),
+          if (hasLabel) const SizedBox(width: KubusSpacing.sm),
+        ],
+        if (hasLabel) Flexible(child: Text(labelText, style: labelStyle)),
+      ],
+    );
 
     final buttonChild = ElevatedButton(
       onPressed: isLoading ? null : onPressed,
@@ -145,11 +114,10 @@ class KubusAuthMethodButton extends StatelessWidget {
         shadowColor: Colors.transparent,
         side: BorderSide.none,
         disabledBackgroundColor: Colors.transparent,
-        disabledForegroundColor: style.foregroundColor.withValues(alpha: 0.55),
-        padding: const EdgeInsets.symmetric(
-          horizontal: KubusSpacing.lg,
-          vertical: KubusSpacing.md,
-        ),
+        disabledForegroundColor: style.foregroundColor,
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+        minimumSize: Size(64, height),
+        alignment: AlignmentDirectional.centerStart,
         shape: RoundedRectangleBorder(borderRadius: style.radius),
         elevation: 0,
       ),
@@ -165,7 +133,7 @@ class KubusAuthMethodButton extends StatelessWidget {
         backgroundColor: backgroundColor,
         foregroundColor: foregroundColor,
         borderColor: borderColor,
-        enabled: !isLoading && onPressed != null,
+        enabled: isLoading || onPressed != null,
         height: height,
         child: buttonChild,
       ),
@@ -204,53 +172,43 @@ class KubusAuthMethodButtonShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isInteractive = enabled && !isLoading;
     final style = KubusAuthMethodButtonStyle.resolve(
       context,
       variant: variant,
       backgroundColor: backgroundColor,
       foregroundColor: foregroundColor,
       borderColor: borderColor,
-      enabled: isInteractive,
+      enabled: enabled,
     );
-    final allowBlur = GlassCapabilitiesProvider.watchAllowBlurEnabled(context);
-
-    final clippedChild = ClipRRect(
-      borderRadius: style.radius,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          child,
-          if (isLoading)
-            _KubusAuthLoadingOverlay(style: style, label: loadingLabel),
-        ],
+    final surface = DecoratedBox(
+      decoration: BoxDecoration(
+        color: style.fallbackColor,
+        borderRadius: style.radius,
+      ),
+      child: ClipRRect(
+        borderRadius: style.radius,
+        child: Stack(
+          fit: StackFit.passthrough,
+          children: [
+            child,
+            if (isLoading)
+              Positioned.fill(
+                child:
+                    _KubusAuthLoadingOverlay(style: style, label: loadingLabel),
+              ),
+          ],
+        ),
       ),
     );
 
-    final surface = allowBlur
-        ? LiquidGlassPanel(
-            padding: EdgeInsets.zero,
-            margin: EdgeInsets.zero,
-            borderRadius: style.radius,
-            showBorder: false,
-            backgroundColor: style.glassTint,
-            child: clippedChild,
-          )
-        : DecoratedBox(
-            decoration: BoxDecoration(
-              color: style.fallbackColor,
-              borderRadius: style.radius,
-            ),
-            child: clippedChild,
-          );
-
-    return SizedBox(
-      height: height,
-      width: double.infinity,
+    return ConstrainedBox(
+      constraints: BoxConstraints(minWidth: double.infinity, minHeight: height),
       child: DecoratedBox(
+        // Over the fill, which would otherwise cover the outline.
+        position: DecorationPosition.foreground,
         decoration: BoxDecoration(
           borderRadius: style.radius,
-          border: Border.all(color: style.borderColor),
+          border: Border.all(color: style.borderColor, width: 2),
         ),
         child: surface,
       ),
@@ -277,6 +235,7 @@ class KubusAuthMethodButtonSkeleton extends StatelessWidget {
       enabled: false,
       height: height,
       child: Center(
+        heightFactor: 1,
         child: label == null
             ? SizedBox(
                 width: KubusAuthMethodMetrics.iconSlot,
@@ -296,10 +255,8 @@ class KubusAuthMethodButtonSkeleton extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: KubusTypography.textTheme.labelLarge?.copyWith(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .onSurface
-                      .withValues(alpha: 0.66),
+                  fontSize: 17,
+                  color: KubusButton.disabledLabel(context),
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -349,7 +306,7 @@ class KubusAuthMethodButtonStyle {
       KubusButtonVariant.quiet => Colors.transparent,
       KubusButtonVariant.contextual => backgroundColor ?? scheme.primary,
       KubusButtonVariant.accent => scheme.primary,
-      KubusButtonVariant.destructive => scheme.error,
+      KubusButtonVariant.destructive => KubusColorRoles.of(context).destructive,
     };
     final effectiveBackground = backgroundColor ?? defaultBackground;
     final defaultForeground = switch (variant) {
@@ -367,32 +324,33 @@ class KubusAuthMethodButtonStyle {
     final effectiveForeground = foregroundColor ?? defaultForeground;
     final isFilled = variant != KubusButtonVariant.secondary &&
         variant != KubusButtonVariant.quiet;
-    final glassTint = isFilled
-        ? effectiveBackground.withValues(
-            alpha: enabled ? (isDark ? 0.96 : 0.92) : (isDark ? 0.76 : 0.74),
-          )
-        : effectiveBackground.withValues(
-            alpha: enabled ? (isDark ? 0.92 : 0.98) : (isDark ? 0.74 : 0.82),
-          );
-    final resolvedBorderColor = borderColor ??
-        (isFilled
-            ? effectiveBackground.withValues(
-                alpha:
-                    enabled ? (isDark ? 0.72 : 0.30) : (isDark ? 0.34 : 0.18),
-              )
-            : scheme.outlineVariant.withValues(
-                alpha:
-                    isDark ? (enabled ? 0.24 : 0.14) : (enabled ? 0.16 : 0.10),
-              ));
+    // The one disabled look of the family (R63.1), as KubusButton draws it.
+    if (!enabled) {
+      final family = KubusFamilyColors.of(context);
+      final ground = isFilled ? family.offset : effectiveBackground;
+      final fill = ground.a == 0 ? ground : ground.withValues(alpha: 1);
+      return KubusAuthMethodButtonStyle(
+        foregroundColor: KubusButton.disabledLabel(context, filled: isFilled),
+        glassTint: fill,
+        fallbackColor: fill,
+        borderColor: isFilled ? family.offset : family.secondary,
+        radius: BorderRadius.zero,
+        isDark: isDark,
+      );
+    }
+    final glassTint = effectiveBackground.withValues(
+      alpha: isFilled ? (isDark ? 0.96 : 0.92) : (isDark ? 0.92 : 0.98),
+    );
+    final resolvedBorderColor =
+        borderColor ?? (isFilled ? effectiveBackground : scheme.onSurface);
 
     return KubusAuthMethodButtonStyle(
       foregroundColor: effectiveForeground,
       glassTint: glassTint,
-      fallbackColor: isFilled
-          ? effectiveBackground.withValues(alpha: enabled ? 1.0 : 0.82)
-          : glassTint,
+      fallbackColor:
+          isFilled ? effectiveBackground.withValues(alpha: 1) : glassTint,
       borderColor: resolvedBorderColor,
-      radius: KubusRadius.circular(KubusRadius.sm),
+      radius: BorderRadius.zero,
       isDark: isDark,
     );
   }
@@ -435,6 +393,7 @@ class _KubusAuthLoadingOverlay extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: KubusTypography.textTheme.labelLarge?.copyWith(
+                    fontSize: 17,
                     color: style.foregroundColor,
                     fontWeight: FontWeight.bold,
                   ),

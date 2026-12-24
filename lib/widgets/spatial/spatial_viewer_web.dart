@@ -15,6 +15,8 @@ import '../../services/spatial_device_class.dart';
 import '../../services/spatial_web_load_session.dart';
 import '../../utils/node_state_presentation.dart';
 import '../inline_loading.dart';
+import '../../widgets/common/kubus_account_watch.dart';
+import '../../widgets/common/kubus_whole_words.dart';
 
 /// Flutter web splat viewer.
 ///
@@ -448,14 +450,15 @@ class _WebSpatialViewerState extends State<WebSpatialViewer> {
     final l10n = AppLocalizations.of(context)!;
     final archive = variant.role == 'spatial_archive';
     _confirming = true;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showAccountDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(
+        title: KubusWholeWords(
+            child: Text(
           archive
               ? l10n.spatialArchiveConfirmTitle
               : l10n.spatialFullConfirmTitle,
-        ),
+        )),
         content: Text(
           variant.sizeBytes > 0
               ? l10n.spatialArchiveConfirmBody(

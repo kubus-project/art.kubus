@@ -76,6 +76,7 @@ import '../activity/advanced_analytics_screen.dart';
 import '../../widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
+import '../../widgets/common/kubus_account_watch.dart';
 
 class ProfileScreen extends StatefulWidget with DesktopPageHead {
   const ProfileScreen({super.key});
@@ -1938,7 +1939,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   }
 
   void _showMoreOptions() {
-    showModalBottomSheet(
+    showAccountModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (context) => BackdropGlassSheet(

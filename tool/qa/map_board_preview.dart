@@ -1,10 +1,5 @@
 import 'dart:convert';
-import 'dart:math' as math;
 import 'package:art_kubus/models/map_marker_subject.dart';
-import 'package:art_kubus/utils/app_color_utils.dart';
-import 'package:art_kubus/widgets/map_marker_style_config.dart';
-import 'package:art_kubus/widgets/map/map_cluster_stack.dart';
-import 'package:art_kubus/widgets/map/map_world_chrome.dart';
 import 'package:art_kubus/widgets/map/panels/marker_composer.dart';
 // Standalone visual fixture. No renderer, API initialization or network data.
 import 'package:art_kubus/widgets/map/map_desktop_chrome.dart';
@@ -72,8 +67,6 @@ Widget mapBoardApp() => MaterialApp(
               Positioned.fill(
                   bottom: KubusIslandMetrics.contentClearance(context),
                   child: const SampleMarker())
-            else if (board == 10)
-              Positioned.fill(child: sampleWorld(context))
             else if (board == 5)
               Positioned(
                   top: 24, left: 21, right: 21, child: routeHeader(context))
@@ -194,8 +187,6 @@ Widget previewDesktop(BuildContext context) {
   return Scaffold(
       backgroundColor: KubusFamilyColors.of(context).ground,
       body: Stack(children: [
-        if (board == 82)
-          Positioned.fill(child: sampleWorld(context, desktop: true)),
         if (board == 113)
           const Positioned(
               left: 134, right: 0, top: 0, bottom: 0, child: SampleMarker()),
@@ -546,7 +537,6 @@ Widget sampleCard(BuildContext context, {bool desktop = false}) {
       onPrimaryAction: noop,
       onNearby: noop,
       nearbyCount: 12,
-      primaryActionIcon: art ? Icons.view_in_ar : Icons.info_outline,
       primaryActionLabel: art
           ? AppLocalizations.of(context)!.commonViewInAr
           : place

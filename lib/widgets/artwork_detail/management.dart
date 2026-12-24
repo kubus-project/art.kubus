@@ -213,7 +213,8 @@ extension _Management on _ArtworkDetailState {
               ),
               ElevatedButton(
                 onPressed: () => Navigator.of(dialogContext).pop(true),
-                style: ElevatedButton.styleFrom(backgroundColor: scheme.error),
+                style: ElevatedButton.styleFrom(
+                    backgroundColor: KubusColorRoles.of(context).destructive),
                 child: Text(l10n.commonDelete),
               ),
             ],
@@ -496,19 +497,9 @@ extension _Management on _ArtworkDetailState {
                 if (invalid) Text(l10n.workEditionNumber),
                 TextButton(
                   onPressed: () => Navigator.pop(context),
-                  child: Text(
-                    l10n.commonCancel,
-                    style: KubusTypography.inter(
-                      color: Theme.of(context).colorScheme.outline,
-                    ),
-                  ),
+                  child: Text(l10n.commonCancel),
                 ),
                 ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor:
-                        KubusColorRoles.of(context).achievementGold,
-                    foregroundColor: Colors.black,
-                  ),
                   onPressed: () async {
                     if (submitStarted) return;
                     final supply = int.tryParse(supplyController.text);
@@ -621,13 +612,10 @@ extension _Management on _ArtworkDetailState {
     if (!mounted) return;
     final l10n = AppLocalizations.of(context)!;
 
-    Route<dynamic>? progressRoute;
-    showKubusDialog(
+    final closeProgressDialog = showKubusProgressDialog(
       context: context,
-      barrierDismissible: false,
       builder: (context) {
-        progressRoute = ModalRoute.of(context);
-        _ownedSurfaces.trackRoute(progressRoute);
+        _ownedSurfaces.trackRoute(ModalRoute.of(context));
         return KubusAlertDialog(
           backgroundColor: Theme.of(context).colorScheme.surface,
           content: Column(
@@ -667,13 +655,6 @@ extension _Management on _ArtworkDetailState {
       },
     );
 
-    void closeProgressDialog() {
-      final route = progressRoute;
-      if (route != null && route.isActive) {
-        route.navigator?.removeRoute(route);
-      }
-    }
-
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted || !_pageSessionStillHolds(session)) {
       closeProgressDialog();
@@ -704,7 +685,7 @@ extension _Management on _ArtworkDetailState {
             SnackBar(
               content: Row(
                 children: [
-                  const Icon(Icons.check_circle, color: Colors.white),
+                  const Icon(Icons.check_circle),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(

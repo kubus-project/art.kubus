@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:art_kubus/models/saved_item.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/screens/activity/saved_items_screen.dart';
-import 'package:art_kubus/widgets/empty_state_card.dart';
+import 'package:art_kubus/widgets/common/kubus_pressable.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,10 +30,15 @@ void main() {
       );
 
       expect(errors, isEmpty);
-      expect(find.byType(EmptyStateCard), findsOneWidget);
-      expect(find.text('Nothing saved yet'), findsOneWidget);
-      // The app bar names the page once; the header does not repeat it.
-      expect(find.text('Saved items'), findsOneWidget);
+      // D: the word, one sentence on the reading column and one action.
+      expect(find.byType(HomeMessage), findsOneWidget);
+      expect(
+          find.text(
+              'Save artworks, institutions and other items to find them here later.'),
+          findsOneWidget);
+      expect(
+          tester.widget<KubusSquareTitle>(find.byType(KubusSquareTitle)).title,
+          'Saved');
       // No per-type sections are rendered while nothing is saved.
       expect(find.textContaining('Saved artworks'), findsNothing);
       expect(find.textContaining('Saved events'), findsNothing);
@@ -53,12 +60,13 @@ void main() {
     );
 
     expect(errors, isEmpty);
-    expect(find.textContaining('Saved artworks'), findsOneWidget);
+    // Closing D: a heading is only the kind.
+    expect(find.text('Artworks'), findsOneWidget);
     for (final other in const <String>[
-      'Saved events',
-      'Saved collections',
-      'Saved exhibitions',
-      'Saved posts',
+      'Events',
+      'Collections',
+      'Exhibitions',
+      'Posts',
     ]) {
       expect(find.textContaining(other), findsNothing, reason: other);
     }
@@ -87,8 +95,11 @@ void main() {
     expect(provider.refreshing, isTrue);
 
     final buttonFinder = find.text('Load more');
-    final button = tester.widget<KubusButton>(
-      find.ancestor(of: buttonFinder, matching: find.byType(KubusButton)),
+    // Closing D: a text action with the chevron, no rounded button.
+    expect(find.ancestor(of: buttonFinder, matching: find.byType(KubusButton)),
+        findsNothing);
+    final button = tester.widget<KubusPressable>(
+      find.ancestor(of: buttonFinder, matching: find.byType(KubusPressable)),
     );
     expect(button.onPressed, isNull);
     await tester.ensureVisible(buttonFinder);

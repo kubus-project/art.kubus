@@ -10,6 +10,7 @@ import '../../../features/map/detail/work_category_label.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../inline_loading.dart';
 
+import '../../../models/art_marker.dart';
 import '../../../models/artwork.dart';
 import '../../../utils/artwork_media_resolver.dart';
 import '../../../utils/design_tokens.dart';
@@ -17,6 +18,7 @@ import '../../../utils/media_url_resolver.dart';
 import '../../artwork_creator_byline.dart';
 import '../../common/kubus_cached_image.dart';
 import '../../common/kubus_pressable.dart';
+import '../map_record_drawing.dart';
 import '../../../utils/keyboard_activation_tracker.dart';
 
 String _categoryLabel(BuildContext context, Artwork artwork) {
@@ -149,6 +151,8 @@ Widget _nearbyListRow(
         ],
       ),
       cover: ArtworkMediaResolver.resolveCover(artwork: artwork),
+      placeholder:
+          MapRecordDrawing(type: ArtMarkerType.artwork, recordId: artwork.id),
       distance: distanceText.isEmpty ? null : distanceText,
       color: accentColor,
       onTap: onTap,
@@ -260,6 +264,7 @@ Widget _nearbyGridRow(
         Stack(
           children: [
             _ArtworkThumbnail(
+              recordId: artwork.id,
               url: ArtworkMediaResolver.resolveCover(artwork: artwork),
               cacheVersion: KubusCachedImage.versionTokenFromDate(
                 artwork.mediaVersionDate,
@@ -319,6 +324,7 @@ Widget _nearbyGridRow(
 
 class _ArtworkThumbnail extends StatelessWidget {
   const _ArtworkThumbnail({
+    required this.recordId,
     required this.url,
     this.cacheVersion,
     required this.width,
@@ -327,6 +333,7 @@ class _ArtworkThumbnail extends StatelessWidget {
     required this.iconSize,
   });
 
+  final String recordId;
   final String? url;
   final String? cacheVersion;
   final double width;
@@ -347,9 +354,12 @@ class _ArtworkThumbnail extends StatelessWidget {
     final resolved =
         MediaUrlResolver.resolveDisplayUrl(url, maxWidth: cacheWidth);
 
+    // No picture: the work's default drawing, as in the card (R59/5).
+    final drawing =
+        MapRecordDrawing(type: ArtMarkerType.artwork, recordId: recordId);
     Widget child;
     if (resolved == null || resolved.isEmpty) {
-      child = ColoredBox(color: KubusFamilyColors.of(context).photo);
+      child = drawing;
     } else {
       child = KubusCachedImage(
         imageUrl: resolved,
@@ -371,8 +381,7 @@ class _ArtworkThumbnail extends StatelessWidget {
             ),
           ),
         ),
-        errorBuilder: (_, __, ___) =>
-            ColoredBox(color: KubusFamilyColors.of(context).photo),
+        errorBuilder: (_, __, ___) => drawing,
       );
     }
 

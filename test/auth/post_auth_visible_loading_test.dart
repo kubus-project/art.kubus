@@ -1,3 +1,4 @@
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/models/protected_action_requirements.dart';
 import 'package:art_kubus/providers/cache_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
@@ -176,7 +177,10 @@ void main() {
     await tester.pump();
 
     expect(find.byType(PostAuthLoadingScreen), findsOneWidget);
-    expect(find.byIcon(Icons.account_balance_wallet_outlined), findsNothing);
+    expect(
+        find.byWidgetPredicate(
+            (w) => w is KubusIcon && w.glyph == KubusGlyph.wallet),
+        findsNothing);
   });
 
   testWidgets('Post-auth loading screen is visible without settle', (

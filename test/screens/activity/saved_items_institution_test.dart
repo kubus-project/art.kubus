@@ -33,6 +33,10 @@ class _InstitutionRecordsProvider extends SavedItemsProvider {
   int? reportedInstitutionCount;
   bool failRemove = false;
 
+  /// A library that has been read: only then is "nothing saved" said (R61.1).
+  @override
+  bool get isInitialized => true;
+
   @override
   List<SavedItemRecord> get savedInstitutionItems =>
       records.toList(growable: false);
@@ -205,8 +209,11 @@ void main() {
     final errors = await _pumpSavedItems(tester, provider: provider);
 
     expect(errors, isEmpty);
-    expect(find.text('Nothing saved yet'), findsOneWidget);
-    expect(find.text('Saved institutions'), findsNothing);
+    expect(
+        find.text(
+            'Save artworks, institutions and other items to find them here later.'),
+        findsOneWidget);
+    expect(find.text('Institutions'), findsNothing);
   });
 
   testWidgets('institution section has its own empty state in Slovene', (
@@ -243,14 +250,12 @@ void main() {
     );
 
     expect(errors, isEmpty);
-    expect(find.text('Tu še ni shranjenih vsebin'), findsOneWidget);
     expect(
       find.text(
         'Shrani umetnine, institucije in druge vsebine, da jih pozneje najdeš na enem mestu.',
       ),
       findsOneWidget,
     );
-    expect(find.text('TVOJA KNJIŽNICA'), findsOneWidget);
   });
 
   testWidgets('institution section heading is grammatical in Slovene', (
@@ -268,7 +273,7 @@ void main() {
     );
 
     expect(errors, isEmpty);
-    expect(find.text('Shranjene institucije'), findsOneWidget);
+    expect(find.text('Institucije'), findsOneWidget);
   });
 
   testWidgets('saved institution row shows its snapshot and opens detail', (
@@ -294,7 +299,7 @@ void main() {
 
     final errors = await _pumpSavedItems(tester, provider: provider);
     expect(errors, isEmpty);
-    expect(find.text('Saved institutions'), findsOneWidget);
+    expect(find.text('Institutions'), findsOneWidget);
     expect(find.text('Synthetic Museum'), findsOneWidget);
     expect(find.text('Synthetic Street 1'), findsOneWidget);
     final portrait =
@@ -420,8 +425,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(provider.records, isEmpty);
-    expect(find.text('Saved institutions'), findsNothing);
-    expect(find.text('Nothing saved yet'), findsOneWidget);
+    expect(find.text('Institutions'), findsNothing);
+    expect(
+        find.text(
+            'Save artworks, institutions and other items to find them here later.'),
+        findsOneWidget);
   });
 
   testWidgets('failed institution removal shows error and keeps the row', (
@@ -459,6 +467,8 @@ void main() {
     final provider = SavedItemsProvider(repository: repository);
     addTearDown(provider.dispose);
     final record = _institutionRecord(id: id, title: 'Synthetic Atrium');
+    // The app reads the library at startup, before anything can be saved.
+    await provider.initialize(syncBackend: false);
 
     final firstSave =
         provider.setInstitutionSaved(id, true, title: record.title);
@@ -492,6 +502,7 @@ void main() {
     final provider = SavedItemsProvider(repository: repository);
     addTearDown(provider.dispose);
     final record = _institutionRecord(id: id, title: 'Synthetic Museum');
+    await provider.initialize(syncBackend: false);
 
     final firstSave =
         provider.setInstitutionSaved(id, true, title: record.title);
@@ -545,7 +556,8 @@ void main() {
     final errors = await _pumpSavedItems(tester, provider: provider);
     expect(errors, isEmpty);
 
-    await tester.drag(find.byType(ListView).first, const Offset(0, 360));
+    await tester.drag(
+        find.byType(CustomScrollView).first, const Offset(0, 360));
     await tester.pumpAndSettle();
 
     expect(provider.reloadCalls, 1);
@@ -573,6 +585,8 @@ void main() {
     expect(find.text('Synthetic Institution 50'), findsNothing);
     expect(find.text('Load more'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Load more'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Load more'));
     await tester.pumpAndSettle();
 

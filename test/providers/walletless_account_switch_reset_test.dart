@@ -1118,6 +1118,7 @@ void main() {
     late Completer<void> writeHeld;
 
     setUp(() async {
+      WalletProvider.resetMnemonicCacheIntentForTesting();
       heldWriteValue = null;
       writeHold = null;
       writeHeld = Completer<void>();
@@ -1322,6 +1323,33 @@ void main() {
             reason: "A's wallet is not B's in-memory preferred wallet");
         expect(loginRequests, 0, reason: "A's wallet never signs in");
       }
+
+      test('an identity A had stored before is not put back over B', () async {
+        SharedPreferences.setMockInitialValues(<String, Object>{
+          PreferenceKeys.authLastSignInMethodV1: 'email',
+          'wallet_address': walletOfA,
+          'walletAddress': walletOfA,
+          'wallet': walletOfA,
+          'has_wallet': true,
+        });
+        await api.setAuthToken(_token(_accountA));
+        solana.holdCall = 1;
+        final wallet = await signerWallet();
+
+        final recovery = wallet.recoverManagedWalletSession(
+          walletAddress: walletOfA,
+          expectedAuthEpoch: api.authSessionEpoch,
+        );
+        await solana.heldReached.future;
+        await api.setAuthToken(_token(_accountB));
+        await clearWhatBStarts();
+        solana.release.complete();
+
+        expect(await recovery, ManagedWalletReconnectOutcome.failed);
+        await expectNothingOfAWritten();
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.containsKey('has_wallet'), isFalse);
+      });
 
       for (final refresh in [true, false]) {
         final shape = refresh ? 'a session-expiry renewal' : 'an auto-lock';

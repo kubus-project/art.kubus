@@ -395,7 +395,6 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
     }
 
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
     final provider = context.read<ExhibitionsProvider>();
 
     _deleteDialogOpenExhibitionIds.add(exhibition.id);
@@ -418,7 +417,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
             ),
             FilledButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              style: FilledButton.styleFrom(backgroundColor: scheme.error),
+              style: kubusDestructiveStyle(dialogContext),
               child: Text(l10n.commonDelete),
             ),
           ],

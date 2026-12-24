@@ -987,13 +987,16 @@ void main() {
             uri.queryParameters['mine'] == 'true'),
         isTrue);
     expect(tester.widget<KubusAlertDialog>(dialog).opaque, isTrue);
-    final panel = tester.widget<LiquidGlassPanel>(find.descendant(
-      of: dialog,
-      matching: find.byType(LiquidGlassPanel),
-    ));
-    expect(panel.enableBlur, isFalse);
-    expect(panel.fallbackMinOpacity, 1.0);
-    expect(panel.minimumStopOpacity, 1.0);
+    // R55.2: every dialog is one solid panel.
+    final panel = tester.widget<Material>(find
+        .descendant(
+          of: find.descendant(
+              of: dialog,
+              matching: find.byKey(const ValueKey('kubus_dialog_panel'))),
+          matching: find.byType(Material),
+        )
+        .first);
+    expect(panel.color!.a, 1.0);
     expect(find.ancestor(of: dialog, matching: find.byType(BackdropFilter)),
         findsNothing);
     expect(
@@ -1264,10 +1267,16 @@ void main() {
 
     final retry = Completer<http.Response>();
     laterResponses.add(retry.future);
-    await tester.tap(
-        find.text(AppLocalizations.of(tester.element(_detail))!.commonRetry));
+    // A gone record offers no Retry (lead ruling, 23 December): the page is
+    // the map's way on. A later read still has to keep the confirmed absence.
+    expect(find.text(AppLocalizations.of(tester.element(_detail))!.commonRetry),
+        findsNothing);
+    unawaited(events
+        .fetchEvent('event-1', force: true)
+        .then<void>((_) {}, onError: (Object _) {}));
     await tester.pump();
-    expect(title, findsNothing, reason: 'Retry must not revive the preview');
+    expect(title, findsNothing,
+        reason: 'A new read must not revive the preview');
     retry.complete(
         _jsonResponse({'success': false, 'error': 'Service unavailable'}, 503));
     await _pumpUntil(tester, () => unavailable.evaluate().length == 1,
@@ -1282,8 +1291,9 @@ void main() {
         'event': {..._event, 'title': 'Recreated event'}
       },
     })));
-    await tester.tap(
-        find.text(AppLocalizations.of(tester.element(_detail))!.commonRetry));
+    unawaited(events
+        .fetchEvent('event-1', force: true)
+        .then<void>((_) {}, onError: (Object _) {}));
     await _pumpUntil(
         tester,
         () => find.text('Recreated event').evaluate().isNotEmpty,

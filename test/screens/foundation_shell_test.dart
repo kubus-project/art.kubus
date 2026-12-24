@@ -51,6 +51,7 @@ import 'package:art_kubus/utils/home/home_quick_action_suggestions.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_panel.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -131,9 +132,18 @@ class _Result implements PostAuthCoordinator {
   dynamic noSuchMethod(Invocation invocation) {
     final destination = invocation.namedArguments[#redirectRoute] as String?;
     return Future.value(
-        PostAuthResult(completed: true, routeName: destination));
+      PostAuthResult(
+        completed: true,
+        routeName: destination,
+        isSessionCurrent: () => true,
+      ),
+    );
   }
 }
+
+// The rising title of a hosted page is drawn in squares, not as text.
+Finder _squares(String title) =>
+    find.byWidgetPredicate((w) => w is KubusSquareTitle && w.title == title);
 
 void main() {
   setUpAll(QaFontLoader.ensureLoaded);
@@ -283,8 +293,7 @@ void main() {
                             controller: controller,
                             focusNode: focus,
                             hintText: 'Map',
-                            semanticsLabel: 'Map',
-                            useMapGlassSurface: true))))),
+                            semanticsLabel: 'Map'))))),
         width: 320);
     expect(
         t.widget<ColoredBox>(key('family_ground')).color, Colors.transparent);
@@ -462,7 +471,8 @@ void main() {
     final edge = t.getRect(key('island_profile')).right + 12;
     for (final finder in [
       find.text('Place unavailable'),
-      find.byIcon(Icons.info_outline)
+      // R55.3: the tone is a square, not an icon.
+      key('kubus_notice_tone')
     ]) {
       expect(t.getRect(finder).left, greaterThan(edge));
     }
@@ -491,7 +501,7 @@ void main() {
     expect(find.byTooltip('Clear saved items'), findsOneWidget);
     locale.value = const Locale('sl');
     await advance(t);
-    expect(find.text('Shranjene vsebine'), findsWidgets);
+    expect(_squares('Shranjeno'), findsOneWidget);
     expect(find.byTooltip('Počisti shranjene vsebine'), findsOneWidget);
     saved.clearLast();
     await advance(t);
@@ -590,14 +600,14 @@ void main() {
     await advance(t);
     final title = AppLocalizations.of(t.element(key('island_home')))!
         .profileInvitesTooltip;
-    expect(find.text(title), findsWidgets);
+    expect(_squares(title), findsOneWidget);
     locale.value = const Locale('sl');
     await advance(t);
-    expect(find.text(title), findsNothing);
+    expect(_squares(title), findsNothing);
     expect(
-        find.text(AppLocalizations.of(t.element(key('island_home')))!
+        _squares(AppLocalizations.of(t.element(key('island_home')))!
             .profileInvitesTooltip),
-        findsWidgets);
+        findsOneWidget);
     await finish(t, errors);
   });
 
@@ -605,13 +615,14 @@ void main() {
     testWidgets('sign in and backup capability $lang', (t) async {
       final errors = await showSurface(t, const SignInScreen(), lang: lang);
       final l = AppLocalizations.of(t.element(find.byType(SignInScreen)))!;
+      // Lead's note of 22 December: one lead line in every build, no wallets.
+      expect(find.text(l.authSignInLead), findsOneWidget);
+      // R47: one heading and one lead line; the highlight bullets are gone.
       for (final copy in [
-        l.authSignInSubtitle,
         l.authHighlightSignInMethods,
         l.authHighlightControl
       ]) {
-        expect(find.text(copy),
-            AppConfig.enableWeb3 ? findsWidgets : findsNothing);
+        expect(find.text(copy), findsNothing);
       }
       expect(AppConfig.isFeatureEnabled('walletBackupOnboarding'),
           AppConfig.enableWeb3);

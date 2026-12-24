@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:art_kubus/services/spatial_library_store.dart';
 import 'package:art_kubus/features/spatial/spatial_marker_directory.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/collab_provider.dart';
@@ -23,6 +26,21 @@ class _PairedNodeService extends KubusNodeService {
 
   @override
   bool get isPaired => true;
+}
+
+class _NoRecords extends SpatialLibraryStore {
+  @override
+  Future<List<SpatialLibraryRecord>> migrateLegacy(
+          Directory captureRoot) async =>
+      const <SpatialLibraryRecord>[];
+
+  @override
+  Future<List<SpatialLibraryRecord>> recoverInterruptedProcessing() async =>
+      const <SpatialLibraryRecord>[];
+
+  @override
+  Future<List<SpatialLibraryRecord>> list() async =>
+      const <SpatialLibraryRecord>[];
 }
 
 class _RecordingObserver extends NavigatorObserver {
@@ -55,7 +73,13 @@ Widget _app({
         ChangeNotifierProvider(create: (_) => ProfileProvider()),
         ChangeNotifierProvider(create: (_) => NotificationProvider()),
         ChangeNotifierProvider(create: (_) => CollabProvider()),
-        ChangeNotifierProvider(create: (_) => SpatialLibraryProvider()),
+        // The screen starts a read; no file is read on the test's clock.
+        ChangeNotifierProvider(
+          create: (_) => SpatialLibraryProvider(
+            store: _NoRecords(),
+            legacyCaptureRoot: Directory('unused'),
+          ),
+        ),
         ChangeNotifierProvider(create: (_) => node ?? KubusNodeProvider()),
         ChangeNotifierProvider(create: (_) => AvailabilityOperatorProvider()),
       ],

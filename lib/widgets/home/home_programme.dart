@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../features/map/nearby/public_programme_flags.dart'
+    show kProgrammeEventAssumedDuration;
 import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_family_tokens.dart';
 
@@ -56,12 +58,42 @@ Set<HomeGroup> homeEventGroups(KubusEvent event, DateTime instant) {
   final zone = event.scheduleLocation;
   final start = event.startSchedule;
   if (!homeScheduled(event) || start == null) return {};
+  // R70: an event without an end is over three hours after its start. The
+  // assumed end only decides the group; it is never shown.
+  final withoutEnd = event.endSchedule == null && event.startsAtHasTime;
+  final startInstant = withoutEnd ? event.startInstant : null;
+  // A stated clock time in a zone nobody can resolve: the wall clock decides.
+  final floatingWallStart = withoutEnd && startInstant == null && zone == null
+      ? homeScheduleDate(event, start)
+      : null;
+  final startAt = startInstant ?? floatingWallStart;
+  final localNow = instant.toLocal();
+  final comparisonNow = floatingWallStart == null
+      ? instant.toUtc()
+      : DateTime.utc(
+          localNow.year,
+          localNow.month,
+          localNow.day,
+          localNow.hour,
+          localNow.minute,
+          localNow.second,
+          localNow.millisecond,
+          localNow.microsecond,
+        );
+  final over = startAt != null &&
+      !comparisonNow.isBefore(startAt.add(kProgrammeEventAssumedDuration));
   // Without a resolved event zone, compare the stated wall date with the
   // viewer's local calendar date.
   if (zone == null) {
     final today = _readerDay(instant);
     final statedStart = _day(homeScheduleDate(event, start));
     final statedEnd = _homeScheduleEndDate(event, start, event.endSchedule);
+    if (over) {
+      return {if (statedStart == today) HomeGroup.week, HomeGroup.past};
+    }
+    if (startInstant != null && !comparisonNow.isBefore(startInstant)) {
+      return {HomeGroup.week, HomeGroup.now};
+    }
     if (statedEnd.isBefore(today)) {
       if (statedEnd == today.subtract(const Duration(days: 1))) return {};
       return {HomeGroup.past};
@@ -83,6 +115,12 @@ Set<HomeGroup> homeEventGroups(KubusEvent event, DateTime instant) {
   final sunday = monday.add(const Duration(days: 6));
   final s = _day(homeScheduleDate(event, start));
   final e = _homeScheduleEndDate(event, start, event.endSchedule);
+  // As on the server, one that ran today stays in this week beside Past.
+  if (over) return {if (s == today) HomeGroup.week, HomeGroup.past};
+  // Still running, also over midnight.
+  if (startAt != null && !comparisonNow.isBefore(startAt)) {
+    return {HomeGroup.week, HomeGroup.now};
+  }
   if (e.isBefore(today)) return {HomeGroup.past};
   if (s.isAfter(sunday)) return {};
   final onNow = _eventIncludesInstant(event, instant, zone);
@@ -356,9 +394,10 @@ class _HomeProgrammeState extends State<HomeProgramme> {
                     : l.mapFilterAll,
             matches.length > 6
                 ? () => setState(() => all = !all)
-                : widget.more!),
+                : widget.more!,
+            start: true),
       if (widget.hasMore && widget.more != null)
-        HomeLink(l.mapFilterAll, widget.more!)
+        HomeLink(l.mapFilterAll, widget.more!, start: true)
     ]);
   }
 }

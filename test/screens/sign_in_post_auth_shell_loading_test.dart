@@ -1,3 +1,4 @@
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/models/protected_action_requirements.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/cache_provider.dart';
@@ -99,6 +100,8 @@ void main() {
     expect(find.byType(AuthEntryShell), findsOneWidget);
     expect(find.byType(PostAuthLoadingScreen), findsOneWidget);
     expect(find.byType(PostAuthLoadingContent), findsOneWidget);
+    // No Back that does nothing while the account is being prepared.
+    expect(find.byKey(const Key('page_back')), findsNothing);
     final loading = tester.widget<PostAuthLoadingScreen>(
       find.byType(PostAuthLoadingScreen),
     );
@@ -115,7 +118,10 @@ void main() {
 
     await _triggerAuthSuccess(tester);
 
-    expect(find.byIcon(Icons.account_balance_wallet_outlined), findsNothing);
+    expect(
+        find.byWidgetPredicate(
+            (w) => w is KubusIcon && w.glyph == KubusGlyph.wallet),
+        findsNothing);
     expect(
         find.text(
             AppLocalizations.of(tester.element(find.byType(SignInScreen)))!

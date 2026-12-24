@@ -35,7 +35,10 @@ class _FakeWalletProvider extends WalletProvider {
   Future<String?> readCachedMnemonic() async => mnemonic;
 
   @override
-  Future<void> markMnemonicBackedUp({String? walletAddress}) async {
+  Future<void> markMnemonicBackedUp({
+    String? walletAddress,
+    bool Function()? sessionStillValid,
+  }) async {
     markedBackedUp = true;
   }
 }

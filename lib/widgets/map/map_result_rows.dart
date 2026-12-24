@@ -6,12 +6,12 @@ import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_distance_format.dart';
 import '../../utils/media_url_resolver.dart';
 import '../common/kubus_cached_image.dart';
-import '../common/kubus_pressable.dart';
 import '../common/kubus_offset_block.dart';
 import '../common/kubus_square_title.dart';
 import '../map_overlay_blocker.dart';
 import '../search/kubus_search_result.dart';
 import '../search/kubus_search_result_portrait.dart';
+import '../search/kubus_search_result_row.dart';
 import 'map_request_failure.dart';
 
 class MapResultRow extends StatelessWidget {
@@ -28,7 +28,8 @@ class MapResultRow extends StatelessWidget {
       this.extra,
       this.person = false,
       this.identityResult,
-      this.compact = false});
+      this.compact = false,
+      this.placeholder});
   final String title, detail;
   final String? cover, distance;
   final Widget? extra, byline;
@@ -37,63 +38,43 @@ class MapResultRow extends StatelessWidget {
   final Color? color;
   final bool person, compact;
   final KubusSearchResult? identityResult;
+
+  /// What stands where there is no picture; the picture ground if null.
+  final Widget? placeholder;
   @override
   Widget build(BuildContext context) {
-    final type = KubusFamilyType.of(context);
     final colors = KubusFamilyColors.of(context);
     final url = MediaUrlResolver.resolveDisplayUrl(cover, maxWidth: 256);
-    final thumb = ColoredBox(color: person ? colors.photoAlt : colors.photo);
+    final thumb = placeholder ??
+        ColoredBox(color: person ? colors.photoAlt : colors.photo);
     final size = person || compact ? 55.0 : 77.0;
-    final facts = Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
-      if (color != null)
-        ColoredBox(color: color!, child: const SizedBox.square(dimension: 13)),
-      Flexible(child: byline ?? Text(detail, style: type.small))
-    ]);
-    final name = Text(title, style: type.rowTitle);
-    final large = MediaQuery.textScalerOf(context).scale(15) > 19;
+    final identity = identityResult;
     return MapOverlayBlocker(
-        child: KubusPressable(
-            label: [title, detail, if (distance != null) distance!].join(', '),
-            onPressed: onTap,
-            focusNode: focus,
-            child: Row(spacing: 13, children: [
-              SizedBox.square(
-                  dimension: size,
-                  child: Stack(fit: StackFit.expand, children: [
-                    if (identityResult != null &&
-                        (identityResult!.kind ==
-                                KubusSearchResultKind.profile ||
-                            identityResult!.kind ==
-                                KubusSearchResultKind.institution))
-                      KubusSearchResultPortrait(
-                          result: identityResult!, size: size, flat: true)
-                    else if (url == null)
-                      thumb
-                    else
-                      KubusCachedImage(
-                          imageUrl: url,
-                          width: size,
-                          height: size,
-                          fit: BoxFit.cover,
-                          placeholderBuilder: (_) => thumb,
-                          errorBuilder: (_, __, ___) => thumb),
-                    if (extra != null)
-                      Align(alignment: Alignment.bottomRight, child: extra),
-                  ])),
-              Expanded(
-                  child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                    if (person) name,
-                    if (detail.isNotEmpty || byline != null) facts,
-                    if (!person) name,
-                    if (distance != null && large)
-                      Text(distance!, style: type.small),
-                  ])),
-              if (distance != null && !large)
-                Text(distance!, style: type.small),
-            ])));
+        child: KubusSearchResultRow(
+            title: title,
+            detail: detail,
+            onTap: onTap,
+            byline: byline,
+            focus: focus,
+            color: color,
+            distance: distance,
+            extra: extra,
+            person: person,
+            size: size,
+            leading: identity != null &&
+                    (identity.kind == KubusSearchResultKind.profile ||
+                        identity.kind == KubusSearchResultKind.institution)
+                ? KubusSearchResultPortrait(
+                    result: identity, size: size, flat: true)
+                : url == null
+                    ? thumb
+                    : KubusCachedImage(
+                        imageUrl: url,
+                        width: size,
+                        height: size,
+                        fit: BoxFit.cover,
+                        placeholderBuilder: (_) => thumb,
+                        errorBuilder: (_, __, ___) => thumb)));
   }
 }
 

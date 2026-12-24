@@ -51,6 +51,8 @@ class KubusPage extends StatefulWidget {
     this.appBar,
     this.holdSide = false,
     this.island = true,
+    this.showBack = true,
+    this.backHeld = false,
     this.titleMaxWidth,
     this.evenStair = false,
     this.splitFrom,
@@ -102,8 +104,15 @@ class KubusPage extends StatefulWidget {
   /// scrolls: for a page that shows the chosen item beside its list.
   final bool holdSide;
 
-  /// Off where the page is shown without the providers the island reads.
+  /// Off for a focused task (account entry), where a phone then has Back
+  /// alone, and where the providers the island reads are missing.
   final bool island;
+
+  /// False while leaving is not possible, so that no dead Back stands.
+  final bool showBack;
+
+  /// Back stands but does nothing: a request is out.
+  final bool backHeld;
 
   /// The plain word. The square title adds the stop.
   final String title;
@@ -175,7 +184,8 @@ class KubusPage extends StatefulWidget {
     void back() =>
         (onBack ?? () => unawaited(Navigator.of(context).maybePop()))();
     // The shell draws Back for a page inside it.
-    final ownBack = !isTab &&
+    final ownBack = showBack &&
+        !isTab &&
         !shellMenu &&
         !KubusIslandScope.railHasBackOf(context) &&
         appBar == null &&
@@ -215,10 +225,12 @@ class KubusPage extends StatefulWidget {
               : IconButton(
                   key: const Key('page_back'),
                   tooltip: AppLocalizations.of(context)!.commonBack,
-                  onPressed: back,
+                  onPressed: backHeld ? null : back,
                   icon: KubusIcon(
                     KubusGlyph.back,
-                    color: KubusFamilyColors.of(context).ink,
+                    color: backHeld
+                        ? KubusFamilyColors.of(context).secondary
+                        : KubusFamilyColors.of(context).ink,
                   ),
                 ),
     );
@@ -236,7 +248,7 @@ class KubusPage extends StatefulWidget {
           Positioned(
             left: grid.gutter,
             top: media.padding.top + KubusFamilySquare.top,
-            child: KubusBackSquare(onPressed: back),
+            child: KubusBackSquare(onPressed: backHeld ? () {} : back),
           ),
       ],
     );

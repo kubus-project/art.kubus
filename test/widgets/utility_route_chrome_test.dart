@@ -1,17 +1,16 @@
-import 'package:art_kubus/l10n/app_localizations.dart';
-import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/collab_provider.dart';
-import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/activity/view_history_screen.dart';
 import 'package:art_kubus/screens/collab/invites_inbox_screen.dart';
 import 'package:art_kubus/services/collab_api.dart';
-import 'package:art_kubus/utils/design_tokens.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/models/collab_invite.dart';
 import 'package:art_kubus/models/collab_member.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/product_surface_harness.dart';
 
 class _FakeCollabApi implements CollabApi {
   @override
@@ -59,17 +58,23 @@ class _FakeCollabApi implements CollabApi {
   ) async {}
 }
 
-Widget _wrapWithApp(Widget child) {
-  return ChangeNotifierProvider(
-    create: (_) => ThemeProvider(),
-    child: MaterialApp(
-      locale: const Locale('en'),
-      supportedLocales: AppLocalizations.supportedLocales,
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      home: child,
-    ),
+/// A page inside the app's own providers: its island reads them.
+Future<void> _show(WidgetTester tester, Widget child) async {
+  final previous = FlutterError.onError;
+  final errors = await pumpProductSurface(
+    tester,
+    child: child,
+    extraProviders: [
+      ChangeNotifierProvider<CollabProvider>(
+          create: (_) => CollabProvider(api: _FakeCollabApi())),
+    ],
   );
+  FlutterError.onError = previous;
+  expect(errors, isEmpty);
 }
+
+String _word(WidgetTester tester) =>
+    tester.widget<KubusSquareTitle>(find.byType(KubusSquareTitle)).title;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -78,70 +83,34 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 
-  testWidgets(
-      'ViewHistoryScreen uses shared title sizing and hides chrome when embedded',
-      (tester) async {
-    final provider = ArtworkProvider();
+  // D: these pages open with the family's word instead of an app bar, and
+  // leave word and Back to the shell when embedded.
+  for (final (name, word, standalone, embedded) in [
+    (
+      'ViewHistoryScreen',
+      'History',
+      const ViewHistoryScreen(),
+      const ViewHistoryScreen(embedded: true)
+    ),
+    (
+      'InvitesInboxScreen',
+      'Invites',
+      const InvitesInboxScreen(),
+      const InvitesInboxScreen(embedded: true)
+    ),
+  ]) {
+    testWidgets('$name opens with its word and no app bar', (tester) async {
+      await _show(tester, standalone);
+      expect(_word(tester), word);
+      expect(find.byType(AppBar), findsNothing);
+    });
 
-    await tester.pumpWidget(
-      ChangeNotifierProvider<ArtworkProvider>.value(
-        value: provider,
-        child: _wrapWithApp(const ViewHistoryScreen()),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    final title = tester.widget<Text>(
-      find.descendant(
-        of: find.byType(AppBar),
-        matching: find.text('View history'),
-      ),
-    );
-    expect(title.style?.fontSize, KubusHeaderMetrics.screenTitle);
-    expect(find.byType(AppBar), findsOneWidget);
-
-    await tester.pumpWidget(
-      ChangeNotifierProvider<ArtworkProvider>.value(
-        value: provider,
-        child: _wrapWithApp(const ViewHistoryScreen(embedded: true)),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.byType(AppBar), findsNothing);
-  });
-
-  testWidgets(
-      'InvitesInboxScreen uses shared title sizing and suppresses standalone chrome when embedded',
-      (tester) async {
-    final provider = CollabProvider(api: _FakeCollabApi());
-
-    await tester.pumpWidget(
-      ChangeNotifierProvider<CollabProvider>.value(
-        value: provider,
-        child: _wrapWithApp(const InvitesInboxScreen()),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    final title = tester.widget<Text>(
-      find.descendant(
-        of: find.byType(AppBar),
-        matching: find.text('Invites'),
-      ),
-    );
-    expect(title.style?.fontSize, KubusHeaderMetrics.screenTitle);
-    expect(find.byType(AppBar), findsOneWidget);
-
-    await tester.pumpWidget(
-      ChangeNotifierProvider<CollabProvider>.value(
-        value: provider,
-        child: _wrapWithApp(const InvitesInboxScreen(embedded: true)),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.byType(AppBar), findsNothing);
-    expect(find.text('Collaboration invites'), findsNothing);
-  });
+    testWidgets('$name leaves its word to the shell when embedded',
+        (tester) async {
+      await _show(tester, Scaffold(body: embedded));
+      expect(find.byType(KubusSquareTitle), findsNothing);
+      expect(find.byType(AppBar), findsNothing);
+      expect(find.text('Collaboration invites'), findsNothing);
+    });
+  }
 }

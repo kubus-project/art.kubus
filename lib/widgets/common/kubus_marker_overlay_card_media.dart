@@ -62,20 +62,24 @@ extension _KubusMarkerOverlayCardMediaParts on KubusMarkerOverlayCard {
     Color placeholder,
     double height,
   ) {
-    final institutionId = marker.subjectId?.trim();
+    final picture = AvatarMedia.managerPicture(marker.metadata ?? const {});
+    // Without a picture of its own: the family drawing of its kind.
     if (marker.type != ArtMarkerType.institution ||
-        institutionId == null ||
-        institutionId.isEmpty) {
-      return ColoredBox(color: placeholder);
+        (picture ?? '').trim().isEmpty) {
+      return MapRecordDrawing(
+        type: marker.type,
+        exhibition: canPresentExhibition,
+        recordId: marker.subjectId ?? marker.id,
+      );
     }
     return ColoredBox(
       color: placeholder,
       child: Center(
         child: AvatarWidget(
           wallet: '',
-          subjectId: institutionId,
+          subjectId: marker.subjectId ?? marker.id,
           isInstitution: true,
-          avatarUrl: AvatarMedia.managerPicture(marker.metadata ?? const {}),
+          avatarUrl: picture,
           displayName: displayTitle,
           radius: (height * 0.32).clamp(28.0, 64.0),
           allowFabricatedFallback: true,

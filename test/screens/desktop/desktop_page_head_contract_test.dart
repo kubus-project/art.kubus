@@ -12,6 +12,7 @@ import 'dart:ui' as ui;
 import 'package:art_kubus/widgets/community/community_composer_media_tray.dart';
 import 'package:art_kubus/services/share/share_types.dart';
 import 'package:art_kubus/services/share/share_deep_link_parser.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/utils/share_deep_link_navigation.dart';
 
 import 'package:art_kubus/widgets/community/community_composer_controls.dart';
@@ -100,7 +101,6 @@ import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/services/kubus_node_service.dart';
 import 'package:art_kubus/services/socket_service.dart';
 import 'package:art_kubus/utils/activity_navigation.dart';
-import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/widgets/home/home_activity.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/common/kubus_pressable.dart';
@@ -382,7 +382,7 @@ List<_Case> _cases() => [
           label: 'Exhibition'),
       const _Case('invites', 'Invites', InvitesInboxScreen(embedded: true),
           strip: true),
-      const _Case('saved', 'Saved items', SavedItemsScreen(embedded: true),
+      const _Case('saved', 'Saved', SavedItemsScreen(embedded: true),
           strip: true),
       const _Case('owner', _artist, ProfileScreen(), label: 'Profile'),
       _Case(
@@ -453,7 +453,7 @@ List<_Case> _cases() => [
           label: 'Analytics'),
       const _Case(
           'settings', 'Settings', DesktopSettingsScreen(embeddedInShell: true)),
-      const _Case('history', 'View history', ViewHistoryScreen(embedded: true),
+      const _Case('history', 'History', ViewHistoryScreen(embedded: true),
           strip: true),
       const _Case('achievements', 'Badges', AchievementsPage()),
       const _Case(
@@ -461,8 +461,8 @@ List<_Case> _cases() => [
           label: 'Details'),
       const _Case('wallet', 'Connect wallet', ConnectWallet(),
           label: 'Details'),
-      const _Case('community', 'Details', DesktopCommunityScreen(),
-          strip: true),
+      const _Case('community', 'Feed', DesktopCommunityScreen(),
+          label: 'Details'),
       const _Case('messages', 'Messages', MessagesScreen(), label: 'Details'),
       const _Case(
           'compact-art', 'Riverside mural', ArtDetailScreen(artworkId: 'art-a'),
@@ -686,8 +686,8 @@ void _oneTitle(WidgetTester tester, String title) {
       reason: 'One visual heading for $title');
 }
 
-/// The hosted page has one title, one owner of its head, and the shell's strip
-/// only where the shell owns it.
+/// The hosted page has one title and one owner of its head. Where the shell
+/// owns it, the family's rising word stands there and never the old strip.
 void _expectOneHead(WidgetTester tester, _Case sample) {
   final host = find.byType(DesktopSubScreen);
   expect(host, findsOneWidget);
@@ -698,7 +698,11 @@ void _expectOneHead(WidgetTester tester, _Case sample) {
           .owner,
       sample.strip ? DesktopHeadOwner.shell : DesktopHeadOwner.page);
   expect(find.descendant(of: host, matching: find.byType(KubusScreenHeaderBar)),
-      sample.strip ? findsOneWidget : findsNothing);
+      findsNothing);
+  if (sample.strip) {
+    expect(find.descendant(of: host, matching: find.byType(KubusSquareTitle)),
+        findsOneWidget);
+  }
   _oneTitle(tester, sample.title);
 }
 
@@ -772,22 +776,11 @@ List<_Case> _bare() => [
               collectionName: _collection,
               collectionId: 'work',
               embedded: true)),
-      const _Case(
-          'exhibition-creator',
-          'Exhibition',
-          DesktopSubScreen(
-              title: 'Exhibition',
-              child: ExhibitionCreatorScreen(embedded: true))),
-      const _Case(
-          'collection-creator',
-          'Collection',
-          DesktopSubScreen(
-              title: 'Collection', child: CollectionCreator(embedded: true))),
-      const _Case(
-          'event-creator',
-          'Event',
-          DesktopSubScreen(
-              title: 'Event', child: EventCreator(embedded: true))),
+      const _Case('exhibition-creator', 'Exhibition',
+          ExhibitionCreatorScreen(embedded: true)),
+      const _Case('collection-creator', 'Collection',
+          CollectionCreator(embedded: true)),
+      const _Case('event-creator', 'Event', EventCreator(embedded: true)),
       const _Case('governance', 'Governance',
           DesktopSubScreen(title: 'Details', child: GovernanceHub())),
       const _Case('marketplace', 'Marketplace',
@@ -981,31 +974,20 @@ void main() {
     }
   }
 
-  for (final name in ['invites', 'community', 'web3']) {
-    testWidgets('the strip title starts on the page edge: $name',
-        (tester) async {
+  for (final name in ['invites', 'web3']) {
+    testWidgets('the page title stands beside the rail: $name', (tester) async {
       final sample = _case(name);
       await _openInRealShell(tester, _pushedAs(sample));
       try {
         final host = find.byType(DesktopSubScreen);
-        final strip = find.descendant(
-            of: host, matching: find.byType(KubusScreenHeaderBar));
-        final title = find.descendant(
-            of: strip, matching: find.text(sample.label ?? sample.title));
-        final inset =
-            KubusIslandScope.maybeOf(tester.element(host))!.uprightInset;
-        expect(
-            tester.getTopLeft(title).dx,
-            tester.getTopLeft(host).dx +
-                inset +
-                2 * KubusHeaderMetrics.appBarHorizontalPadding);
-        expect(tester.getTopLeft(title).dx,
-            greaterThan(tester.getRect(find.byTooltip('Back')).right));
-        // One line: the title reads beside the arrow, not above it.
-        expect(
-            tester.getCenter(title).dy,
-            moreOrLessEquals(tester.getCenter(find.byTooltip('Back')).dy,
-                epsilon: 1));
+        final title = find.byWidgetPredicate((w) =>
+            w is KubusSquareTitle && w.title == (sample.label ?? sample.title));
+        final rect = tester.getRect(title);
+        final frame = tester.getRect(host);
+        expect(rect.left, frame.left + KubusGrid.forWidth(frame.width).titleX);
+        final back = tester.getRect(find.byTooltip('Back'));
+        expect(rect.left, greaterThan(back.right));
+        expect(rect.top, back.top);
       } finally {
         await _dispose(tester);
       }
@@ -1036,8 +1018,14 @@ void main() {
           ));
       try {
         expect(find.byTooltip('Back'), findsNothing);
-        expect(find.byType(KubusScreenHeaderBar),
-            width < 900 ? findsOneWidget : findsNothing);
+        expect(find.byType(KubusScreenHeaderBar), findsNothing);
+        _oneTitle(tester, 'Post');
+        expect(
+            tester
+                .widget<DesktopPagePresentation>(
+                    find.byType(DesktopPagePresentation))
+                .owner,
+            width < 900 ? DesktopHeadOwner.shell : DesktopHeadOwner.page);
       } finally {
         await _dispose(tester);
       }
@@ -2599,7 +2587,10 @@ void main() {
       expect(find.text('Viewport fixture institution'), findsOneWidget);
       final savedState = tester.state(savedPage);
 
-      await tester.tap(find.text('Saved institutions'));
+      // A heading is only the kind (lead's closing point 2).
+      Finder heading(String text) =>
+          find.descendant(of: savedPage, matching: find.text(text));
+      await tester.tap(heading('Institutions'));
       await tester.pumpAndSettle();
       expect(find.text('Viewport fixture institution'), findsNothing);
 
@@ -2627,7 +2618,7 @@ void main() {
 
       locale.value = const Locale('sl');
       await tester.pumpAndSettle();
-      expect(find.text('Shranjene institucije'), findsOneWidget);
+      expect(heading('Institucije'), findsOneWidget);
       expect(tester.state(savedPage), same(savedState));
 
       savedItems.clear();
@@ -2732,7 +2723,7 @@ void main() {
   });
 
   for (final width in [1024.0, 1440.0]) {
-    for (final pageName in ['artwork', 'collection']) {
+    for (final pageName in ['artwork']) {
       testWidgets(
           'review 7: scrolled $pageName title clears rail Back at $width',
           (tester) async {
@@ -2745,8 +2736,7 @@ void main() {
             of: find.byWidget(sample.page),
             matching: find.byType(CustomScrollView),
           );
-          await tester.drag(
-              view, Offset(0, pageName == 'artwork' ? -80 : -300));
+          await tester.drag(view, const Offset(0, -80));
           await tester.pump(const Duration(seconds: 1));
           final backFinder = find.byTooltip('Back');
           expect(backFinder, findsOneWidget);
@@ -2763,6 +2753,22 @@ void main() {
       });
     }
   }
+
+  testWidgets('the one Back stays while a collection scrolls', (tester) async {
+    final sample = _case('collection');
+    await _openInRealShell(tester, _pushedAs(sample));
+    try {
+      final view = find.descendant(
+          of: find.byWidget(sample.page), matching: find.byType(ListView));
+      final back = tester.getRect(find.byTooltip('Back'));
+      await tester.drag(view.first, const Offset(0, -300));
+      await tester.pump(const Duration(seconds: 1));
+      _oneRailBack(tester);
+      expect(tester.getRect(find.byTooltip('Back')), back);
+    } finally {
+      await _dispose(tester);
+    }
+  });
 
   testWidgets('exhibition @ 1440 dark', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;

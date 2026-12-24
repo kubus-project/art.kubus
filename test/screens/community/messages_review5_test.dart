@@ -206,9 +206,12 @@ void main() {
       expect(find.text('Vera Example'), findsOneWidget);
       expect(find.text('@vera · ${l10n.commonOwner}'), findsOneWidget);
       expect(find.text('@luka'), findsOneWidget);
-      final maja =
-          tester.widget<ListTile>(find.widgetWithText(ListTile, 'Maja Sample'));
-      expect(maja.subtitle, isNull);
+      // Nothing under the name of an ordinary member without a handle.
+      final words = find
+          .ancestor(of: find.text('Maja Sample'), matching: find.byType(Column))
+          .first;
+      expect(find.descendant(of: words, matching: find.byType(Text)),
+          findsOneWidget);
       await _close(tester);
     });
   }

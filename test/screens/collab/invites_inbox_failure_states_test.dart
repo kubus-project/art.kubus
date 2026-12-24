@@ -140,22 +140,22 @@ void main() {
       expect(pushed, contains('/sign-in'));
     });
 
-    _inboxTest('403 renders permission with no retry loop', (tester) async {
+    // Review 1, finding 13: every failure but a refused session is the
+    // family's one line with Retry (R61.1).
+    _inboxTest('403 is the one line with Retry', (tester) async {
       await _pumpInbox(tester, failure: _status(403));
       final l10n = _l10n(tester);
-      expect(find.text(l10n.statePermissionTitle), findsOneWidget);
-      expect(find.text(l10n.stateNetworkTitle), findsNothing);
-      expect(find.text(l10n.commonRetry), findsNothing);
+      expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+      expect(find.text(l10n.commonRetry), findsOneWidget);
       expect(find.text(l10n.commonSignIn), findsNothing);
       _expectNoRawFailureText();
     });
 
-    _inboxTest('503 renders server with Retry that reloads', (tester) async {
+    _inboxTest('503 is the one line with Retry that reloads', (tester) async {
       final (provider, api, _) =
           await _pumpInbox(tester, failure: _status(503));
       final l10n = _l10n(tester);
-      expect(find.text(l10n.stateServerTitle), findsOneWidget);
-      expect(find.text(l10n.stateNetworkTitle), findsNothing);
+      expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
       _expectNoRawFailureText();
 
       final before = api.listCalls;
@@ -166,32 +166,22 @@ void main() {
       }
       expect(api.listCalls, before + 1);
       expect(provider.invitesError, isNull);
-      expect(find.text(l10n.stateServerTitle), findsNothing);
+      expect(find.text(l10n.commonDidNotLoad), findsNothing);
       expect(find.text(l10n.collabEmptyTitle), findsOneWidget);
     });
 
-    _inboxTest('socket failure renders network with Retry', (tester) async {
-      await _pumpInbox(
-        tester,
-        failure: const SocketException('Connection refused'),
-      );
-      final l10n = _l10n(tester);
-      expect(find.text(l10n.stateNetworkTitle), findsOneWidget);
-      expect(find.text(l10n.commonRetry), findsOneWidget);
-      _expectNoRawFailureText();
-    });
-
-    _inboxTest('host lookup failure renders offline with Retry',
-        (tester) async {
-      await _pumpInbox(
-        tester,
-        failure: const SocketException('Failed host lookup: api.kubus.site'),
-      );
-      final l10n = _l10n(tester);
-      expect(find.text(l10n.stateOfflineTitle), findsOneWidget);
-      expect(find.text(l10n.commonRetry), findsOneWidget);
-      _expectNoRawFailureText();
-    });
+    for (final (name, failure) in const [
+      ('socket', 'Connection refused'),
+      ('host lookup', 'Failed host lookup: api.kubus.site'),
+    ]) {
+      _inboxTest('a $name failure is the one line with Retry', (tester) async {
+        await _pumpInbox(tester, failure: SocketException(failure));
+        final l10n = _l10n(tester);
+        expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+        expect(find.text(l10n.commonRetry), findsOneWidget);
+        _expectNoRawFailureText();
+      });
+    }
 
     _inboxTest('empty inbox stays the empty state, not an error',
         (tester) async {
@@ -202,7 +192,7 @@ void main() {
       expect(find.text(l10n.stateNetworkTitle), findsNothing);
     });
 
-    _inboxTest('loaded invites stay visible; a later 403 is a compact state',
+    _inboxTest('loaded invites stay visible; a later 403 is the one line',
         (tester) async {
       final (provider, api, _) =
           await _pumpInbox(tester, inbox: const <CollabInvite>[_invite]);
@@ -213,7 +203,7 @@ void main() {
       await provider.refreshInvites();
       await tester.pump();
       expect(find.byType(InviteRow), findsOneWidget);
-      expect(find.text(l10n.statePermissionTitle), findsOneWidget);
+      expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
       expect(find.text(l10n.stateNetworkTitle), findsNothing);
       _expectNoRawFailureText();
     });

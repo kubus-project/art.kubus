@@ -529,6 +529,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
                 onPressed: () => Navigator.of(ctx).pop(false),
                 child: Text(l10n.commonCancel)),
             ElevatedButton(
+                style: kubusDestructiveStyle(ctx),
                 onPressed: () => Navigator.of(ctx).pop(true),
                 child: Text(l10n.commonRemove)),
           ],

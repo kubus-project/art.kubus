@@ -51,6 +51,7 @@ class ArtMapView extends StatefulWidget {
     this.initialBearing,
     required this.minZoom,
     required this.maxZoom,
+    this.zoomLimits,
     required this.isDarkMode,
     required this.styleAsset,
     required this.onMapCreated,
@@ -79,6 +80,9 @@ class ArtMapView extends StatefulWidget {
   final double? initialBearing;
   final double minZoom;
   final double maxZoom;
+
+  /// Where the view says which zoom limits it enforces.
+  final ValueNotifier<({double min, double max})>? zoomLimits;
   final bool isDarkMode;
   final String styleAsset;
 
@@ -177,8 +181,8 @@ class ArtMapView extends StatefulWidget {
     return !LargeCanvasHold.isMobileWeb(isWeb: isWeb, platform: platform);
   }
 
-  @visibleForTesting
-  static Color mapLoadingBackdropColorForTest({required bool isDarkMode}) {
+  /// The flat ground the map stands on until its style arrives.
+  static Color loadingGround({required bool isDarkMode}) {
     if (isDarkMode) {
       return Color.lerp(
             KubusColors.backgroundDark,
@@ -195,6 +199,10 @@ class ArtMapView extends StatefulWidget {
         ) ??
         KubusColors.backgroundLight;
   }
+
+  @visibleForTesting
+  static Color mapLoadingBackdropColorForTest({required bool isDarkMode}) =>
+      loadingGround(isDarkMode: isDarkMode);
 
   /// Backdrop color used for transient WebGL recovery UI.
   ///
@@ -668,8 +676,32 @@ class _ArtMapViewState extends State<ArtMapView> {
     });
   }
 
+  /// A globe must keep filling the view: below this zoom it would shrink into
+  /// a small ball in an empty field. The flat map keeps its own minimum.
+  /// Quantised so a resize does not rewrite the option per pixel.
+  double _minZoomFor(Size size) => KubusMapCapabilities.current.supportsGlobe
+      ? (MapSpatialFraming.globeMinZoomFor(size) * 20).roundToDouble() / 20
+      : widget.minZoom;
+
+  void _publishZoomLimits(Size size) {
+    final target = widget.zoomLimits;
+    if (target == null) return;
+    final next = (min: _minZoomFor(size), max: widget.maxZoom);
+    if (target.value == next) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) target.value = next;
+    });
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, box) {
+          _publishZoomLimits(box.biggest);
+          return _buildView(context);
+        },
+      );
+
+  Widget _buildView(BuildContext context) {
     final bindingName = WidgetsBinding.instance.runtimeType.toString();
     final isWidgetTest = bindingName.contains('TestWidgetsFlutterBinding') ||
         bindingName.contains('AutomatedTestWidgetsFlutterBinding');
@@ -735,18 +767,8 @@ class _ArtMapViewState extends State<ArtMapView> {
         // stale and ignored rather than overwriting state that now belongs
         // to the newer view.
         final viewEpoch = _mapViewEpoch;
-        // A globe must keep filling the view: below this zoom it would shrink
-        // into a small ball in an empty field. The flat map keeps its own
-        // minimum. Quantised so a resize does not rewrite the option per pixel.
-        final capabilities = KubusMapCapabilities.current;
-        final effectiveMinZoom = capabilities.supportsGlobe
-            ? (MapSpatialFraming.globeMinZoomFor(
-                          Size(constraints.maxWidth, constraints.maxHeight),
-                        ) *
-                        20)
-                    .roundToDouble() /
-                20
-            : widget.minZoom;
+        final effectiveMinZoom =
+            _minZoomFor(Size(constraints.maxWidth, constraints.maxHeight));
         return SizedBox.expand(
           child: Stack(
             children: [

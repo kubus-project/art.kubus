@@ -87,9 +87,9 @@ Future<Map<String, dynamic>> _backendApiRegisterWithEmail(
     const path = '/api/auth/register/email';
     final uri = service._buildApiUri(service.baseUrl, path);
     final key = service._rateLimitKey('POST', uri);
-    if (service._isRateLimited(key)) {
-      throw Exception(service._rateLimitMessage(key));
-    }
+    // The page says how long to wait, so the wait travels with the refusal.
+    BackendApiRequestException limited() => _limitedRequest(service, key, path);
+    if (service._isRateLimited(key)) throw limited();
     const profileDisplayNameMaxLength = 100;
     final normalizedDisplayName =
         displayName?.replaceAll(RegExp(r'\s+'), ' ').trim();
@@ -114,6 +114,11 @@ Future<Map<String, dynamic>> _backendApiRegisterWithEmail(
       headers: service._getHeaders(includeAuth: includeAuth),
       body: jsonEncode(body),
     );
+    // The limiter answers in plain text: read the status before the body.
+    if (response.statusCode == 429) {
+      service._markRateLimited(key, response, defaultWindowMs: 900000);
+      throw limited();
+    }
     final data = jsonDecode(response.body) as Map<String, dynamic>;
     if (response.statusCode == 200 || response.statusCode == 201) {
       if (!includeAuth) await _browserSessionEndForSignIn(service, data);
@@ -127,10 +132,6 @@ Future<Map<String, dynamic>> _backendApiRegisterWithEmail(
       await service.setLastSignInMethod(AuthSignInMethod.email,
           sessionEpoch: sessionEpoch);
       return data;
-    }
-    if (response.statusCode == 429) {
-      service._markRateLimited(key, response, defaultWindowMs: 900000);
-      throw Exception(service._rateLimitMessage(key));
     }
     if (response.statusCode == 404) {
       throw Exception(
@@ -148,6 +149,17 @@ Future<Map<String, dynamic>> _backendApiRegisterWithEmail(
   }
 }
 
+BackendApiRequestException _limitedRequest(
+  BackendApiService service,
+  String key,
+  String path,
+) =>
+    BackendApiRequestException(
+      statusCode: 429,
+      path: path,
+      retryAfter: service._rateLimitResets[key]?.difference(DateTime.now()),
+    );
+
 Future<Map<String, dynamic>> _backendApiLoginWithEmail(
   BackendApiService service, {
   required String email,
@@ -158,9 +170,9 @@ Future<Map<String, dynamic>> _backendApiLoginWithEmail(
     const path = '/api/auth/login/email';
     final uri = service._buildApiUri(service.baseUrl, path);
     final key = service._rateLimitKey('POST', uri);
-    if (service._isRateLimited(key)) {
-      throw Exception(service._rateLimitMessage(key));
-    }
+    // The page says how long to wait, so the wait travels with the refusal.
+    BackendApiRequestException limited() => _limitedRequest(service, key, path);
+    if (service._isRateLimited(key)) throw limited();
     final response = await service._sendAuthRequest(
       'POST',
       path,
@@ -168,6 +180,11 @@ Future<Map<String, dynamic>> _backendApiLoginWithEmail(
       headers: service._getHeaders(includeAuth: false),
       body: jsonEncode({'email': email, 'password': password}),
     );
+    // The limiter answers in plain text: read the status before the body.
+    if (response.statusCode == 429) {
+      service._markRateLimited(key, response, defaultWindowMs: 900000);
+      throw limited();
+    }
     final data = jsonDecode(response.body) as Map<String, dynamic>;
     if (response.statusCode == 200) {
       // Web: the login token is exchanged for a session-bound bearer first
@@ -187,10 +204,6 @@ Future<Map<String, dynamic>> _backendApiLoginWithEmail(
       await service.setLastSignInMethod(AuthSignInMethod.email,
           sessionEpoch: sessionEpoch);
       return committed;
-    }
-    if (response.statusCode == 429) {
-      service._markRateLimited(key, response, defaultWindowMs: 900000);
-      throw Exception(service._rateLimitMessage(key));
     }
     throw BackendApiRequestException(
       statusCode: response.statusCode,
@@ -218,6 +231,13 @@ Future<Map<String, dynamic>> _backendApiGetPasskeyLoginOptions(
         if ((email ?? '').trim().isNotEmpty) 'email': email!.trim(),
       }),
     );
+    if (response.statusCode == 429) {
+      throw BackendApiRequestException(
+        statusCode: 429,
+        path: path,
+        retryAfter: parseHttpRetryAfter(response.headers['retry-after']),
+      );
+    }
     final data = jsonDecode(response.body) as Map<String, dynamic>;
     if (response.statusCode == 200 || response.statusCode == 201) {
       return data['data'] is Map<String, dynamic>
@@ -253,6 +273,13 @@ Future<Map<String, dynamic>> _backendApiVerifyPasskeyLogin(
         'response': responsePayload,
       }),
     );
+    if (response.statusCode == 429) {
+      throw BackendApiRequestException(
+        statusCode: 429,
+        path: path,
+        retryAfter: parseHttpRetryAfter(response.headers['retry-after']),
+      );
+    }
     final data = jsonDecode(response.body) as Map<String, dynamic>;
     if (response.statusCode == 200 || response.statusCode == 201) {
       await _browserSessionEndForSignIn(service, data);
@@ -422,7 +449,7 @@ Future<Map<String, dynamic>> _backendApiResendEmailVerificationRequest(
     final uri = service._buildApiUri(service.baseUrl, path);
     final key = service._rateLimitKey('POST', uri);
     if (service._isRateLimited(key)) {
-      throw Exception(service._rateLimitMessage(key));
+      throw _limitedRequest(service, key, path);
     }
     if (includeAuth) {
       await service.loadAuthToken();
@@ -451,7 +478,7 @@ Future<Map<String, dynamic>> _backendApiResendEmailVerificationRequest(
     }
     if (response.statusCode == 429) {
       service._markRateLimited(key, response, defaultWindowMs: 900000);
-      throw Exception(service._rateLimitMessage(key));
+      throw _limitedRequest(service, key, path);
     }
     throw BackendApiRequestException(
       statusCode: response.statusCode,
@@ -569,6 +596,13 @@ Future<Map<String, dynamic>> _backendApiAddPasswordToCurrentAccount(
       headers: service._getHeaders(),
       body: jsonEncode(<String, dynamic>{'password': password}),
     );
+    if (response.statusCode == 429) {
+      throw BackendApiRequestException(
+        statusCode: 429,
+        path: path,
+        retryAfter: parseHttpRetryAfter(response.headers['retry-after']),
+      );
+    }
     final data = jsonDecode(response.body) as Map<String, dynamic>;
     if (response.statusCode == 200) {
       await service.syncSecureAccountStatusFromResponse(data,
@@ -609,8 +643,11 @@ Future<Map<String, dynamic>> _backendApiVerifyEmail(
     );
     if (response.statusCode == 200) {
       final data = jsonDecode(response.body) as Map<String, dynamic>;
-      await service.syncSecureAccountStatusFromResponse(data,
-          sessionEpoch: sessionEpoch);
+      // Another account's status is not written over the signed-in one's.
+      if (!service.isResponseForAnotherAccount(data)) {
+        await service.syncSecureAccountStatusFromResponse(data,
+            sessionEpoch: sessionEpoch);
+      }
       return data;
     }
     if (response.statusCode == 429) {
@@ -636,9 +673,9 @@ Future<Map<String, dynamic>> _backendApiForgotPassword(
     const path = '/api/auth/forgot-password';
     final uri = service._buildApiUri(service.baseUrl, path);
     final key = service._rateLimitKey('POST', uri);
-    if (service._isRateLimited(key)) {
-      throw Exception(service._rateLimitMessage(key));
-    }
+    // The page says how long to wait, so the wait travels with the refusal.
+    BackendApiRequestException limited() => _limitedRequest(service, key, path);
+    if (service._isRateLimited(key)) throw limited();
     final response = await service._sendAuthRequest(
       'POST',
       path,
@@ -651,7 +688,7 @@ Future<Map<String, dynamic>> _backendApiForgotPassword(
     }
     if (response.statusCode == 429) {
       service._markRateLimited(key, response, defaultWindowMs: 900000);
-      throw Exception(service._rateLimitMessage(key));
+      throw limited();
     }
     throw BackendApiRequestException(
       statusCode: response.statusCode,
@@ -673,9 +710,9 @@ Future<Map<String, dynamic>> _backendApiResetPassword(
     const path = '/api/auth/reset-password';
     final uri = service._buildApiUri(service.baseUrl, path);
     final key = service._rateLimitKey('POST', uri);
-    if (service._isRateLimited(key)) {
-      throw Exception(service._rateLimitMessage(key));
-    }
+    // The page says how long to wait, so the wait travels with the refusal.
+    BackendApiRequestException limited() => _limitedRequest(service, key, path);
+    if (service._isRateLimited(key)) throw limited();
     final response = await service._sendAuthRequest(
       'POST',
       path,
@@ -688,7 +725,7 @@ Future<Map<String, dynamic>> _backendApiResetPassword(
     }
     if (response.statusCode == 429) {
       service._markRateLimited(key, response, defaultWindowMs: 900000);
-      throw Exception(service._rateLimitMessage(key));
+      throw limited();
     }
     throw BackendApiRequestException(
       statusCode: response.statusCode,
@@ -755,20 +792,7 @@ Future<Map<String, dynamic>> _backendApiLoginWithGoogle(
       headers: service._getHeaders(includeAuth: false),
       body: jsonEncode(body),
     );
-    final data = jsonDecode(response.body) as Map<String, dynamic>;
-    if (response.statusCode == 200 || response.statusCode == 201) {
-      await _browserSessionEndForSignIn(service, data);
-      sessionEpoch = await service._persistTokenFromResponse(data,
-          expectedEpoch: sessionEpoch);
-      await service.syncSecureAccountStatusFromResponse(
-        data,
-        sessionEpoch: sessionEpoch,
-        fetchIfMissing: false,
-      );
-      await service.setLastSignInMethod(AuthSignInMethod.google,
-          sessionEpoch: sessionEpoch);
-      return data;
-    }
+    // The limiter answers in plain text: read the status before the body.
     if (response.statusCode == 429) {
       service._markRateLimited(key, response, defaultWindowMs: 900000);
       try {
@@ -782,6 +806,20 @@ Future<Map<String, dynamic>> _backendApiLoginWithGoogle(
         }
       } catch (_) {}
       throw Exception(service._rateLimitMessage(key));
+    }
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode == 200 || response.statusCode == 201) {
+      await _browserSessionEndForSignIn(service, data);
+      sessionEpoch = await service._persistTokenFromResponse(data,
+          expectedEpoch: sessionEpoch);
+      await service.syncSecureAccountStatusFromResponse(
+        data,
+        sessionEpoch: sessionEpoch,
+        fetchIfMissing: false,
+      );
+      await service.setLastSignInMethod(AuthSignInMethod.google,
+          sessionEpoch: sessionEpoch);
+      return data;
     }
     if (response.statusCode == 404) {
       throw BackendApiRequestException(

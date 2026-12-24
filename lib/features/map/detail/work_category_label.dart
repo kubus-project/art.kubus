@@ -3,6 +3,15 @@ import '../../../models/art_marker.dart';
 import '../../../models/artwork.dart';
 import '../../../services/map_marker_service.dart';
 
+/// The short word for a kind where a line is narrow: the marker card's kind
+/// line and the facts of a detail panel.
+String shortMapKind(AppLocalizations l10n, String label) {
+  if (label == l10n.markerWorkMural) return l10n.mapCardKindMural;
+  if (label == l10n.gallerySectionPublicArt) return l10n.mapCardKindPublicArt;
+  if (label == l10n.mapMarkerTypeStreetArt) return l10n.mapCardKindStreetArt;
+  return label;
+}
+
 typedef WorkCategory = ({String? label, bool verifiedImport, String? medium});
 
 /// Localize known category keys only. Unrecognized labels are authored text.

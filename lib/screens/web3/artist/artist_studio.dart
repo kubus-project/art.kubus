@@ -31,6 +31,7 @@ import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/widgets/verification/artist_verification_panel.dart';
 import '../../../widgets/promotion/promotion_builder_sheet.dart';
 import '../../../widgets/topbar_icon.dart';
+import '../../../widgets/common/kubus_account_watch.dart';
 
 @visibleForTesting
 List<int> artistStudioTabPageIndexes({
@@ -551,7 +552,7 @@ class _ArtistStudioState extends State<ArtistStudio> {
 
   void _showSettings() {
     final l10n = AppLocalizations.of(context)!;
-    showModalBottomSheet(
+    showAccountModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (context) {

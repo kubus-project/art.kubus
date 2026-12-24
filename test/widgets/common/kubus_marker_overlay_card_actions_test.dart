@@ -1,3 +1,4 @@
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/features/map/shared/map_overlay_sizing.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
@@ -83,7 +84,6 @@ Widget _card({
             placeText: placeText,
             onClose: onClose ?? () {},
             onPrimaryAction: () {},
-            primaryActionIcon: Icons.arrow_forward,
             primaryActionLabel: 'View details',
             actions: actions,
             maxWidth: width,
@@ -149,6 +149,12 @@ void main() {
         expect(tester.getRect(more).center.dy, cells.first.center.dy);
         expect(
             tester.getRect(more).left, greaterThanOrEqualTo(cells.last.right));
+        final semantics = tester.ensureSemantics();
+        expect(
+            tester.getSemantics(
+                find.descendant(of: more, matching: find.byType(KubusIcon))),
+            isSemantics(isButton: true, hasTapAction: true));
+        semantics.dispose();
         await tester.tap(more);
         await tester.pumpAndSettle();
         expect(find.text(end), findsOneWidget,

@@ -231,6 +231,10 @@ void main() {
           tester.widget<TabBarView>(find.byType(TabBarView)).controller!.index;
       expect(selected(), 0);
       for (final position in <int>[1, 2, 3, 0]) {
+        // A notice about a feed that failed floats over the page for a few
+        // seconds; in the square test font at 1.8x it reaches the tabs.
+        ScaffoldMessenger.of(tester.element(screen)).removeCurrentSnackBar();
+        await tester.pump();
         await tester.tap(tabs[position]);
         await tester.pump(const Duration(milliseconds: 400));
         expect(selected(), position, reason: 'section ${names[position]}');
@@ -1703,10 +1707,8 @@ void main() {
       expect(searchBar.semanticsLabel, l10n.commonSearch,
           reason: 'a screen reader says Search, not an id');
       final style = searchBar.style!;
-      expect(style.flat, isTrue);
       expect(style.borderRadius, BorderRadius.zero);
       expect(style.borderWidth, 2);
-      expect(style.blurSigma, isNull);
       final roles = KubusColorRoles.of(tester.element(bar));
       expect(style.borderColor, roles.foreground);
       expect(find.descendant(of: head, matching: find.byType(BackdropFilter)),
@@ -1772,15 +1774,15 @@ void main() {
       );
       expect(clear, findsOneWidget);
       _expectSquareInk(tester, clear);
-      expect((tester.widget<IconButton>(clear).icon as Icon).color,
+      expect((tester.widget<IconButton>(clear).icon as KubusIcon).color,
           roles.foregroundMuted);
 
       // Without focus, the search icon is the muted role, the same colour
       // the group field gives its icon.
       FocusManager.instance.primaryFocus?.unfocus();
       await tester.pump(const Duration(milliseconds: 300));
-      final searchIcon = tester.widget<Icon>(
-          find.descendant(of: bar, matching: find.byIcon(Icons.search)));
+      final searchIcon = tester.widget<KubusIcon>(
+          find.descendant(of: bar, matching: find.byType(KubusIcon)).first);
       expect(searchIcon.color, roles.foregroundMuted);
 
       await tester.tap(find.byTooltip(l10n.commonClose));
@@ -1912,7 +1914,7 @@ void main() {
       final roles = KubusColorRoles.of(tester.element(panel));
       for (final label in <String>[
         l10n.communitySearchTypeArtworks,
-        l10n.communitySearchTypeProfiles,
+        l10n.homeBoardPeople,
       ]) {
         final heading = find.descendant(of: panel, matching: find.text(label));
         expect(heading, findsOneWidget, reason: label);
@@ -1924,8 +1926,7 @@ void main() {
       expect(
           find.descendant(
               of: panel,
-              matching:
-                  find.text(l10n.communitySearchTypeProfiles.toUpperCase())),
+              matching: find.text(l10n.homeBoardPeople.toUpperCase())),
           findsNothing);
       for (final container in tester.widgetList<Container>(
           find.descendant(of: panel, matching: find.byType(Container)))) {

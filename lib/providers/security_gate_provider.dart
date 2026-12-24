@@ -790,6 +790,8 @@ class SecurityGateProvider extends ChangeNotifier
       unawaited(showKubusDialog<void>(
         context: context,
         builder: (dialogContext) => KubusAlertDialog(
+// Part of signing out: it stays while the account leaves.
+          closesWithAccount: false,
           title: Text(l10n.authAccountSuspendedTitle),
           content: Text(l10n.authAccountSuspendedMessage),
           actions: [

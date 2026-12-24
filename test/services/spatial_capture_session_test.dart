@@ -249,6 +249,53 @@ void main() {
     });
   });
 
+  group('paused for lost tracking', () {
+    Future<SpatialCaptureSession> lost() async {
+      await provider.begin(
+          target: const SpatialCaptureTarget(artworkId: 'art-1'));
+      final session = build()..start();
+      session.pause(SpatialCapturePauseReason.trackingLost);
+      return session;
+    }
+
+    test('a later pause takes over the reason and says so', () async {
+      for (final reason in <SpatialCapturePauseReason>[
+        SpatialCapturePauseReason.modeChanged,
+        SpatialCapturePauseReason.appBackgrounded,
+        SpatialCapturePauseReason.user,
+      ]) {
+        final session = await lost();
+        var told = 0;
+        void listener() => told++;
+        provider.addListener(listener);
+
+        session.pause(reason);
+
+        expect(provider.pauseReason, reason);
+        expect(told, 1);
+        provider.removeListener(listener);
+      }
+    });
+
+    test('lost tracking never replaces a pause the person made', () async {
+      final session = await lost();
+      session.pause(SpatialCapturePauseReason.user);
+
+      session.pause(SpatialCapturePauseReason.trackingLost);
+
+      expect(provider.pauseReason, SpatialCapturePauseReason.user);
+    });
+
+    test('a disposed session takes over the reason too', () async {
+      final session = await lost();
+
+      session.dispose();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(provider.pauseReason, SpatialCapturePauseReason.modeChanged);
+    });
+  });
+
   group('lifecycle', () {
     test('start is idempotent', () async {
       await provider.begin(

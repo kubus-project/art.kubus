@@ -36,6 +36,7 @@ import '../../art/collection_detail_screen.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../../widgets/common/subject_options_sheet.dart';
 import '../../../widgets/promotion/promotion_builder_sheet.dart';
+import '../../../widgets/common/kubus_account_watch.dart';
 
 bool _artworkCanBePromoted(Artwork artwork) =>
     artwork.isPublic && artwork.isActive;
@@ -384,7 +385,7 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
   ) {
     return IconButton(
       tooltip: l10n.mapShowFiltersTooltip,
-      onPressed: () => showModalBottomSheet<void>(
+      onPressed: () => showAccountModalBottomSheet<void>(
         context: context,
         useSafeArea: true,
         isScrollControlled: true,
@@ -1190,6 +1191,7 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
               child: Text(l10n.commonCancel),
             ),
             ElevatedButton(
+              style: kubusDestructiveStyle(context),
               onPressed: () => Navigator.of(dialogContext).pop(true),
               child: Text(l10n.commonDelete),
             ),

@@ -46,7 +46,7 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
     final repostContentController = TextEditingController();
     final l10n = AppLocalizations.of(context)!;
 
-    showModalBottomSheet(
+    showAccountModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -277,7 +277,7 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
     final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context)!;
 
-    showModalBottomSheet(
+    showAccountModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -415,7 +415,7 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
     final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context)!;
 
-    final shouldUnrepost = await showModalBottomSheet<bool>(
+    final shouldUnrepost = await showAccountModalBottomSheet<bool>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (sheetContext) => Container(
@@ -436,10 +436,11 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
                     color: theme.colorScheme.outline,
                     borderRadius: BorderRadius.circular(2))),
             ListTile(
-              leading:
-                  Icon(Icons.delete_outline, color: theme.colorScheme.error),
+              leading: Icon(Icons.delete_outline,
+                  color: KubusColorRoles.of(context).destructive),
               title: Text(l10n.communityUnrepostAction,
-                  style: KubusTypography.inter(color: theme.colorScheme.error)),
+                  style: KubusTypography.inter(
+                      color: KubusColorRoles.of(context).destructive)),
               onTap: () => Navigator.pop(sheetContext, true),
             ),
             ListTile(
@@ -487,7 +488,7 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, true),
             style: TextButton.styleFrom(
-                foregroundColor: Theme.of(dialogContext).colorScheme.error),
+                foregroundColor: KubusColorRoles.of(dialogContext).destructive),
             child: Text(l10n.communityUnrepostAction,
                 style: KubusTypography.inter()),
           ),

@@ -20,12 +20,15 @@ import 'package:provider/provider.dart';
 import '../../services/share/share_service.dart';
 import '../../services/share/share_types.dart';
 import '../../services/share/share_deep_link_parser.dart';
+import '../../services/account_identity.dart';
+import '../../services/backend_api_service.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../models/map_marker_subject.dart';
 import '../../models/kubus_node_models.dart';
 import '../../models/spatial_capture_target.dart';
 import '../../features/spatial/spatial_capture_target_picker.dart';
+import '../../core/app_route_observer.dart';
 import '../../features/spatial/spatial_status_presentation.dart';
 import '../spatial/spatial_capture_launch.dart';
 import 'ar_status_presentation.dart';
@@ -73,6 +76,7 @@ import 'package:art_kubus/widgets/common/kubus_family_brand.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import '../../widgets/spatial/spatial_viewer.dart';
 import '../../utils/share_deep_link_navigation.dart';
+import '../../widgets/common/kubus_account_watch.dart';
 
 /// AR Screen with seamless Android and iOS support
 /// On web, redirects to download app screen
@@ -81,6 +85,107 @@ class ARScreen extends StatefulWidget {
 
   @override
   State<ARScreen> createState() => _ARScreenState();
+}
+
+/// Keeps the recovery offer open when adopting its files fails, with a retry
+/// that uses the same capture candidate.
+Future<bool?> showSpatialCaptureRecoveryDialog({
+  required BuildContext context,
+  required SpatialCaptureProvider capture,
+  required InterruptedSpatialCapture candidate,
+}) async {
+  final l10n = AppLocalizations.of(context)!;
+  final recoveryAccount = AccountIdentity.accountKey;
+  ModalRoute<dynamic>? recoveryRoute;
+  var recoveryAccountChanged = false;
+  void closeForAccountChange() {
+    if (AccountIdentity.accountKey == recoveryAccount) return;
+    recoveryAccountChanged = true;
+    final route = recoveryRoute;
+    if (!context.mounted || route?.isActive != true) return;
+    Navigator.of(context, rootNavigator: true).removeRoute(route!);
+  }
+
+  var failed = false;
+  var resuming = false;
+  bool? result;
+  AccountIdentity.addListener(closeForAccountChange);
+  try {
+    result = await showKubusDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        recoveryRoute ??= ModalRoute.of(dialogContext);
+        return StatefulBuilder(
+          builder: (dialogContext, setDialogState) {
+            Future<void> tryResume() async {
+              if (resuming) return;
+              setDialogState(() => resuming = true);
+              var adopted = false;
+              try {
+                adopted = await capture.resumeInterrupted(candidate);
+              } catch (error) {
+                if (kDebugMode) {
+                  debugPrint('ARScreen: capture recovery failed: $error');
+                }
+              }
+              if (!dialogContext.mounted || recoveryRoute?.isActive != true) {
+                return;
+              }
+              if (adopted) {
+                Navigator.of(dialogContext).pop(true);
+                return;
+              }
+              setDialogState(() {
+                failed = true;
+                resuming = false;
+              });
+            }
+
+            return KubusAlertDialog(
+              title: Text(l10n.spatialRecoveryTitle),
+              content: Text(
+                failed
+                    ? l10n.commonDidNotLoad
+                    : l10n.spatialRecoveryBody(candidate.sampleCount),
+              ),
+              actions: failed
+                  ? <Widget>[
+                      FilledButton(
+                        onPressed:
+                            resuming ? null : () => unawaited(tryResume()),
+                        child: Text(l10n.commonRetry),
+                      ),
+                    ]
+                  : <Widget>[
+                      TextButton(
+                        onPressed: resuming
+                            ? null
+                            : () => Navigator.of(dialogContext).pop(null),
+                        child: Text(l10n.spatialRecoveryKeep),
+                      ),
+                      TextButton(
+                        style: kubusDestructiveStyle(context, filled: false),
+                        onPressed: resuming
+                            ? null
+                            : () => Navigator.of(dialogContext).pop(false),
+                        child: Text(l10n.spatialRecoveryDiscard),
+                      ),
+                      FilledButton(
+                        onPressed:
+                            resuming ? null : () => unawaited(tryResume()),
+                        child: Text(l10n.spatialRecoveryResume),
+                      ),
+                    ],
+            );
+          },
+        );
+      },
+    );
+  } finally {
+    AccountIdentity.removeListener(closeForAccountChange);
+  }
+  return recoveryAccountChanged ? null : result;
 }
 
 class _SpatialProcessingSelection {
@@ -269,7 +374,7 @@ class _ProcessingDestination extends StatelessWidget {
 }
 
 class _ARScreenState extends State<ARScreen>
-    with TickerProviderStateMixin, WidgetsBindingObserver {
+    with TickerProviderStateMixin, WidgetsBindingObserver, RouteAware {
   late AnimationController _animationController;
 
   final SpatialTrackingAdapter _spatialTracking =
@@ -324,6 +429,9 @@ class _ARScreenState extends State<ARScreen>
   bool _isARReady = false;
   String? _arSessionErrorCode;
   SpatialCaptureSession? _captureSession;
+  PageRoute<dynamic>? _subscribedRoute;
+  SpatialLostRecord? _pendingLostRecord;
+  bool _resumeCheckInFlight = false;
   bool _isLoading = true;
   final bool _showControls = true;
 
@@ -343,8 +451,26 @@ class _ARScreenState extends State<ARScreen>
   double _gestureBaseScale = 1;
   double _gestureBaseRotation = 0;
 
-  /// Set while a recovery prompt is on screen, so it is offered once.
-  bool _recoveryChecked = false;
+  /// Moves while another page covers this one.
+  Animation<double>? _covering;
+
+  /// The account whose recovery scan completed while its session was stable.
+  String? _recoveryCheckedAccount;
+  bool _recoveryCheckInFlight = false;
+
+  /// The look was put off because something stood over this page.
+  bool _recoveryCheckDue = false;
+
+  /// Looks again after a failed look while the page stays in view.
+  Timer? _recoveryRetry;
+  int _recoveryRetries = 0;
+
+  /// Whether this page is the one shown: its tab chosen, no page, sheet or
+  /// dialog above it. Remembered to notice when it is uncovered.
+  bool _wasShown = true;
+  bool _tabShown = true;
+
+  bool get _shown => _tabShown && (ModalRoute.of(context)?.isCurrent ?? true);
 
   LatLng? _currentLocation;
 
@@ -508,6 +634,8 @@ class _ARScreenState extends State<ARScreen>
       onError: _onPreviewError,
     );
     WidgetsBinding.instance.addObserver(this);
+    AccountIdentity.addListener(_onRecoveryAccountChanged);
+    AccountIdentity.addSessionStartListener(_onRecoveryAccountChanged);
     // The screen dimming/locking mid-scan, mid-placement, or mid-capture is
     // actively destructive here (a lost AR session, an interrupted spatial
     // capture) rather than merely inconvenient, so keep the display on for
@@ -533,6 +661,8 @@ class _ARScreenState extends State<ARScreen>
 
   void _onArSessionError(SpatialTrackingSessionError error) {
     if (!mounted || ArErrorMessages.isSessionTeardown(error.code)) return;
+    // The session is dead: nothing can be recorded until the person resumes.
+    _pauseSpatialCapture(SpatialCapturePauseReason.modeChanged);
     setState(() {
       // The native platform view can no longer be reused after a failed
       // initialization/resume. Dropping it makes Retry create a real session
@@ -545,6 +675,7 @@ class _ARScreenState extends State<ARScreen>
 
   Future<void> _retryArSession() async {
     if (!mounted) return;
+    _pauseSpatialCapture(SpatialCapturePauseReason.modeChanged);
     setState(() {
       _arSessionErrorCode = null;
       _isLoading = true;
@@ -581,7 +712,11 @@ class _ARScreenState extends State<ARScreen>
         unawaited(
           _cameraPermission
               .refresh()
-              .then((_) => _cameraOrchestrator.reacquire()),
+              .then((_) => _cameraOrchestrator.reacquire())
+              .then((_) async {
+            await _checkHeldRecord();
+            await _offerInterruptedCaptureRecovery();
+          }),
         );
     }
   }
@@ -662,6 +797,29 @@ class _ARScreenState extends State<ARScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route != _subscribedRoute) {
+      if (_subscribedRoute != null) appRouteObserver.unsubscribe(this);
+      _subscribedRoute = route is PageRoute<dynamic> ? route : null;
+      if (_subscribedRoute != null) {
+        appRouteObserver.subscribe(this, _subscribedRoute!);
+      }
+    }
+    final covering = ModalRoute.of(context)?.secondaryAnimation;
+    if (covering != _covering) {
+      _covering?.removeStatusListener(_onCovered);
+      _covering = covering?..addStatusListener(_onCovered);
+    }
+    // A sheet or dialog closing moves no animation of this page; the route
+    // only says that it is the current one again.
+    _tabShown = TickerMode.valuesOf(context).enabled;
+    final uncovered = _shown && !_wasShown;
+    _wasShown = _shown;
+    if (uncovered && _recoveryCheckDue) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_offerInterruptedCaptureRecovery());
+      });
+    }
     final animationTheme = context.animationTheme;
     if (_animationController.duration != animationTheme.long) {
       _animationController.duration = animationTheme.long;
@@ -693,6 +851,20 @@ class _ARScreenState extends State<ARScreen>
     }
   }
 
+  /// Shows the chrome on a host that has no AR to become ready.
+  @visibleForTesting
+  void debugShowChrome() => setState(() {
+        _isARReady = true;
+        _isLoading = false;
+      });
+
+  @visibleForTesting
+  bool get isSampling => _captureSession?.isSampling ?? false;
+
+  @visibleForTesting
+  Future<void> applyLaunchRequest(SpatialCaptureLaunchRequest request) =>
+      _applyLaunchRequest(request);
+
   /// Applies a spatial launch request once the screen is on stage.
   ///
   /// A continuation reopens the record's own source; a fresh request only
@@ -700,11 +872,18 @@ class _ARScreenState extends State<ARScreen>
   Future<void> _applyLaunchRequest(SpatialCaptureLaunchRequest request) async {
     final capture = context.read<SpatialCaptureProvider>();
 
+    // A held recording whose record is gone is dealt with first.
+    if (await _checkHeldRecord() || !mounted) {
+      if (mounted) _changeMode('create');
+      return;
+    }
+
     // An unfinished capture already owns the session, and it belongs to
     // whichever artwork it was started for. Quietly resuming it under a new
     // target would misattribute it; quietly discarding it would throw away
     // work. So the request yields and says why.
-    final open = capture.isCapturing || capture.isPaused;
+    final open =
+        capture.isCapturing || capture.isPaused || capture.finishFailed;
     if (open && capture.artworkId != request.target?.artworkId) {
       _changeMode('create');
       if (!mounted) return;
@@ -726,19 +905,28 @@ class _ARScreenState extends State<ARScreen>
       return;
     }
     final library = context.read<SpatialLibraryProvider>();
-    final record = library.recordFor(request.localSpatialId!) ??
-        await library.store.get(request.localSpatialId!);
+    final lookedUpAs = library.ownership;
+    final record = await library.ownedRecord(
+      request.localSpatialId!,
+      ownership: lookedUpAs,
+    );
     if (!mounted) return;
+    final continuingAs = library.ownership;
     final l10n = AppLocalizations.of(context)!;
-    if (record == null || !record.rawPresent) {
+    if (record == null ||
+        !record.rawPresent ||
+        continuingAs.account != lookedUpAs.account ||
+        !continuingAs.owns(record)) {
       ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(content: Text(l10n.spatialCaptureSourceUnavailable)),
         tone: KubusSnackBarTone.warning,
       );
       return;
     }
-    final adopted =
-        await context.read<SpatialCaptureProvider>().continueCapture(record);
+    final adopted = await capture.continueCapture(
+      record,
+      ownership: continuingAs,
+    );
     if (!mounted) return;
     if (!adopted) {
       ScaffoldMessenger.of(context).showKubusSnackBar(
@@ -942,8 +1130,11 @@ class _ARScreenState extends State<ARScreen>
 
   @override
   void dispose() {
+    _recoveryRetry?.cancel();
     unawaited(WakelockPlus.disable());
+    if (_subscribedRoute != null) appRouteObserver.unsubscribe(this);
     _captureSession?.dispose();
+    _covering?.removeStatusListener(_onCovered);
     _animationController.dispose();
     // Detach before tearing the session down so a late native callback cannot
     // reach a disposed State.
@@ -957,6 +1148,8 @@ class _ARScreenState extends State<ARScreen>
     _placement.dispose();
     _placementPreview?.dispose();
     _cameraOrchestrator.removeListener(_onCameraChanged);
+    AccountIdentity.removeListener(_onRecoveryAccountChanged);
+    AccountIdentity.removeSessionStartListener(_onRecoveryAccountChanged);
     _cameraOrchestrator.dispose();
     _camera.dispose();
     for (final proxy in _arAssetProxies) {
@@ -1058,14 +1251,15 @@ class _ARScreenState extends State<ARScreen>
       sessionErrorCode: _arSessionErrorCode,
       isSwitchingCamera: _cameraOrchestrator.isTransitioning,
       isCapturing: capture.state == SpatialCaptureState.capturing,
-      isCapturePaused: capture.state == SpatialCaptureState.paused,
+      isCapturePaused:
+          capture.state == SpatialCaptureState.paused || capture.finishFailed,
       isTracking: _spatialTracking.isTracking.value,
     );
   }
 
   /// Secondary AR controls, kept off the header row.
   Future<void> _showArOverflow(AppLocalizations l10n) async {
-    final action = await showModalBottomSheet<String>(
+    final action = await showAccountModalBottomSheet<String>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (sheetContext) => BackdropGlassSheet(
@@ -1423,8 +1617,19 @@ class _ARScreenState extends State<ARScreen>
   List<ArSecondaryAction> _secondaryActions(AppLocalizations l10n) {
     if (_currentMode == 'create') {
       // Finish capture is the single primary action in Spatial mode. A second
-      // secondary Finish made the destructive transition look duplicated.
-      return const [];
+      // secondary Finish made the destructive transition look duplicated. After
+      // a failed Finish, going on with the recording stands beside it.
+      final capture = context.watch<SpatialCaptureProvider>();
+      return [
+        if (capture.finishFailed && capture.canRecordMore)
+          ArSecondaryAction(
+            label: l10n.spatialCaptureResume,
+            icon: _resumeCheckInFlight ? Icons.hourglass_top : Icons.play_arrow,
+            onPressed: _cameraUnavailable || _resumeCheckInFlight
+                ? null
+                : _handleAction,
+          ),
+      ];
     }
     if (_currentMode == 'place' && _placement.hasPlacement) {
       final canAdjust = _placement.canAdjust;
@@ -1454,15 +1659,69 @@ class _ARScreenState extends State<ARScreen>
     return const [];
   }
 
-  /// Whether a capture is stuck: it hit a ceiling but never covered enough of
-  /// the subject to be worth reconstructing.
-  ///
-  /// Resuming would stop again on the next tick and finishing is refused, so
-  /// this state needs its own way out rather than two disabled buttons.
-  bool _isUnusableAtLimit(SpatialCaptureProvider capture) =>
-      capture.state == SpatialCaptureState.paused &&
-      capture.pauseReason == SpatialCapturePauseReason.limitReached &&
-      !capture.canFinish;
+  /// Looks whether the record being continued is still there, and says so
+  /// when it is not. Only the page on top asks, so the notice is seen.
+  Future<bool> _checkHeldRecord() async {
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return false;
+    final capture = context.read<SpatialCaptureProvider>();
+    if (!capture.isContinuingExistingCapture) return false;
+    final target = capture.target;
+    final lost = await capture.checkContinuedRecord();
+    if (lost == SpatialLostRecord.none) return false;
+    if (!mounted) return true;
+    _stopSpatialSampling();
+    _spatialTarget = target ?? _spatialTarget;
+    if (ModalRoute.of(context)?.isCurrent ?? true) {
+      unawaited(_sayRecordGone(lost == SpatialLostRecord.picturesKept));
+    } else {
+      _pendingLostRecord = lost;
+    }
+    return true;
+  }
+
+  @override
+  void didPopNext() {
+    // The page above is still being taken away: no page can be opened before
+    // that is done, and the notice is one.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+      unawaited(_offerInterruptedCaptureRecovery());
+      final lost = _pendingLostRecord;
+      if (lost == null) return;
+      _pendingLostRecord = null;
+      unawaited(_sayRecordGone(lost == SpatialLostRecord.picturesKept));
+    });
+  }
+
+  Future<void> _sayRecordGone(bool picturesKept) async {
+    final l10n = AppLocalizations.of(context)!;
+    final act = await showKubusDialog<bool>(
+      context: context,
+      builder: (dialogContext) => KubusAlertDialog(
+        size: KubusDialogSize.compact,
+        title: Text(l10n.spatialCaptureRecordGoneTitle),
+        content: Text(
+          picturesKept
+              ? l10n.spatialCaptureRecordGoneSave
+              : l10n.spatialCaptureRecordGoneRestart,
+        ),
+        actions: <Widget>[
+          KubusOutlineButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            label: l10n.commonNotNow,
+          ),
+          KubusButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            label: picturesKept
+                ? l10n.spatialCaptureSaveAsNew
+                : l10n.spatialCaptureStart,
+          ),
+        ],
+      ),
+    );
+    if (!mounted || act != true) return;
+    await (picturesKept ? _finishSpatialCapture() : _captureSpatialFrame());
+  }
 
   /// Throws away a capture that reached its ceiling without usable coverage and
   /// starts a fresh one.
@@ -1470,6 +1729,15 @@ class _ARScreenState extends State<ARScreen>
     final capture = context.read<SpatialCaptureProvider>();
     _stopSpatialSampling();
     await capture.discard();
+    if (!mounted) return;
+    await _captureSpatialFrame();
+  }
+
+  /// Saves the full capture where it is and starts a new one.
+  Future<void> _keepAndStartNewCapture() async {
+    final capture = context.read<SpatialCaptureProvider>();
+    _stopSpatialSampling();
+    await capture.reset();
     if (!mounted) return;
     await _captureSpatialFrame();
   }
@@ -1493,7 +1761,8 @@ class _ARScreenState extends State<ARScreen>
 
     if (_currentMode == 'create') {
       if (capture.state == SpatialCaptureState.capturing ||
-          capture.state == SpatialCaptureState.paused) {
+          capture.state == SpatialCaptureState.paused ||
+          capture.finishFailed) {
         readout = ArCaptureReadout(
           // Viewpoint diversity, not a frame-count ratio. Frame count stays
           // visible as context, but it is not what completeness means.
@@ -1630,6 +1899,8 @@ class _ARScreenState extends State<ARScreen>
         return l10n.spatialCaptureGuideDetails;
       case SpatialCaptureGuidance.coverageReady:
         return l10n.spatialCaptureGuideReady;
+      case SpatialCaptureGuidance.finishFailed:
+        return l10n.spatialCaptureFinishFailed;
     }
   }
 
@@ -1658,7 +1929,9 @@ class _ARScreenState extends State<ARScreen>
         return null;
       case 'create':
         final busy = capture.state == SpatialCaptureState.transferring;
-        if (capture.state == SpatialCaptureState.capturing) {
+        final noCamera = _cameraUnavailable;
+        if (capture.state == SpatialCaptureState.capturing ||
+            capture.finishFailed) {
           return ArPrimaryAction(
             label: l10n.spatialCaptureFinish,
             icon: Icons.check_circle_outline,
@@ -1666,27 +1939,39 @@ class _ARScreenState extends State<ARScreen>
           );
         }
         if (capture.state == SpatialCaptureState.paused) {
-          // A capture stopped at a ceiling without usable coverage cannot be
-          // resumed — sampling would stop again immediately — and cannot be
-          // finished. Offering Resume there is a dead end, so the way out is
-          // the primary action instead.
-          if (_isUnusableAtLimit(capture)) {
-            return ArPrimaryAction(
-              label: l10n.spatialCaptureDiscardAndRestart,
-              icon: Icons.restart_alt,
-              onPressed: busy ? null : _discardAndRestartCapture,
-            );
-          }
-          return ArPrimaryAction(
-            label: l10n.spatialCaptureResume,
-            icon: Icons.play_arrow,
-            onPressed: busy ? null : _handleAction,
-          );
+          // A ceiling can leave nothing to resume, so the provider says which
+          // way on there is.
+          return switch (capture.pausedAction) {
+            SpatialPausedAction.resume => ArPrimaryAction(
+                label: l10n.spatialCaptureResume,
+                icon: _resumeCheckInFlight
+                    ? Icons.hourglass_top
+                    : Icons.play_arrow,
+                onPressed: busy || noCamera || _resumeCheckInFlight
+                    ? null
+                    : _resumeSpatialCapture,
+              ),
+            SpatialPausedAction.finish => ArPrimaryAction(
+                label: l10n.spatialCaptureFinish,
+                icon: Icons.check_circle_outline,
+                onPressed: _finishSpatialCapture,
+              ),
+            SpatialPausedAction.startNew => ArPrimaryAction(
+                label: l10n.spatialCaptureStart,
+                icon: Icons.restart_alt,
+                onPressed: noCamera ? null : _keepAndStartNewCapture,
+              ),
+            SpatialPausedAction.discardAndRestart => ArPrimaryAction(
+                label: l10n.spatialCaptureDiscardAndRestart,
+                icon: Icons.restart_alt,
+                onPressed: noCamera ? null : _discardAndRestartCapture,
+              ),
+          };
         }
         return ArPrimaryAction(
           label: l10n.spatialCaptureStart,
           icon: Icons.center_focus_strong,
-          onPressed: busy || _cameraOrchestrator.isTransitioning
+          onPressed: busy || noCamera || _cameraOrchestrator.isTransitioning
               ? null
               : _handleAction,
         );
@@ -1727,6 +2012,7 @@ class _ARScreenState extends State<ARScreen>
       _pauseSpatialCapture(SpatialCapturePauseReason.modeChanged);
     }
     unawaited(_acquireCameraFor(modeId));
+    if (modeId == 'create') unawaited(_checkHeldRecord());
   }
 
   /// Acquires the camera for [modeId], but never before permission is granted.
@@ -1773,12 +2059,14 @@ class _ARScreenState extends State<ARScreen>
       return;
     }
 
+    // Not while the screen is on its way elsewhere or has no camera.
+    if (_recordingBlocked != null) return;
+
     // A paused capture is resumed rather than restarted, so returning to this
     // mode never discards work already on disk — and never re-asks which
     // artwork it belongs to, because that was settled when it began.
-    if (capture.state == SpatialCaptureState.paused) {
-      capture.resume();
-      _startSpatialSampling();
+    if (capture.state == SpatialCaptureState.paused || capture.finishFailed) {
+      await _resumeSpatialCapture();
       return;
     }
 
@@ -1808,7 +2096,34 @@ class _ARScreenState extends State<ARScreen>
       target: target,
       capturedBy: wallet.isEmpty ? profile.id : wallet,
     );
+    // Left while the capture was being opened: it waits for Resume.
+    final blocked =
+        mounted ? _recordingBlocked : SpatialCapturePauseReason.modeChanged;
+    if (blocked != null) {
+      capture.pause(blocked);
+      return;
+    }
     _startSpatialSampling();
+  }
+
+  Future<void> _resumeSpatialCapture() async {
+    if (_resumeCheckInFlight || _recordingBlocked != null) return;
+    final capture = context.read<SpatialCaptureProvider>();
+    setState(() => _resumeCheckInFlight = true);
+    try {
+      if (await _checkHeldRecord()) return;
+      if (!mounted ||
+          _recordingBlocked != null ||
+          !(ModalRoute.of(context)?.isCurrent ?? true) ||
+          (capture.state != SpatialCaptureState.paused &&
+              !capture.finishFailed)) {
+        return;
+      }
+      capture.resume();
+      _startSpatialSampling();
+    } finally {
+      if (mounted) setState(() => _resumeCheckInFlight = false);
+    }
   }
 
   /// Asks the user which artwork this capture is of.
@@ -1848,9 +2163,37 @@ class _ARScreenState extends State<ARScreen>
       session.pause(reason);
       return;
     }
-    final capture = context.read<SpatialCaptureProvider>();
-    if (capture.state == SpatialCaptureState.capturing) {
-      capture.pause(reason);
+    context.read<SpatialCaptureProvider>().pause(reason);
+  }
+
+  /// Why a recording may not run now, or null when it may.
+  SpatialCapturePauseReason? get _recordingBlocked {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) {
+      return SpatialCapturePauseReason.appBackgrounded;
+    }
+    final covered =
+        _covering != null && _covering!.status != AnimationStatus.dismissed;
+    if (covered ||
+        _cameraUnavailable ||
+        _cameraOrchestrator.requestedMode != 'create') {
+      return SpatialCapturePauseReason.modeChanged;
+    }
+    return null;
+  }
+
+  bool get _cameraUnavailable =>
+      _arSessionErrorCode != null || _cameraOrchestrator.permissionDenied;
+
+  /// A page pushed over this one hides the camera, so the recording waits.
+  /// Sheets and dialogs do not move this animation.
+  void _onCovered(AnimationStatus status) {
+    if (!mounted) return;
+    if (status == AnimationStatus.forward) {
+      _pauseSpatialCapture(SpatialCapturePauseReason.modeChanged);
+    } else if (status == AnimationStatus.dismissed) {
+      unawaited(_checkHeldRecord());
+      unawaited(_offerInterruptedCaptureRecovery());
     }
   }
 
@@ -1912,65 +2255,129 @@ class _ARScreenState extends State<ARScreen>
     await _continueAfterTransfer(capture, node);
   }
 
+  @visibleForTesting
+  Future<void> checkInterruptedCaptureRecoveryForTesting() =>
+      _offerInterruptedCaptureRecovery();
+
+  void _onRecoveryAccountChanged() {
+    if (mounted) unawaited(_offerInterruptedCaptureRecovery());
+  }
+
+  String? get _stableRecoveryAccount {
+    final api = BackendApiService();
+    if (api.hasPendingAccountSwitch) return null;
+    final account = api.authAccountKey.trim();
+    if (account.isEmpty || account != AccountIdentity.accountKey) return null;
+    return account;
+  }
+
   /// Offers back a capture an earlier session left behind.
   ///
-  /// Only captures belonging to the signed-in account are offered, so one
-  /// user's work is never handed to whoever opens AR next on a shared device.
+  /// Account-owned captures stay with their account; wallet-named captures
+  /// stay with that wallet or its account. Unowned captures remain available
+  /// to any signed-in account.
   Future<void> _offerInterruptedCaptureRecovery() async {
-    if (_recoveryChecked) return;
-    _recoveryChecked = true;
-
+    if (!mounted || _recoveryCheckInFlight) return;
+    if (!_shown) {
+      _recoveryCheckDue = true;
+      return;
+    }
+    _recoveryCheckDue = false;
+    _recoveryRetry?.cancel();
+    final checkedAccount = _stableRecoveryAccount;
+    if (checkedAccount == null || _recoveryCheckedAccount == checkedAccount) {
+      return;
+    }
     final capture = context.read<SpatialCaptureProvider>();
-    final wallet = _resolveCurrentWalletAddress();
     final profile = context.read<ProfileProvider>().currentUser;
-    final owner = wallet.isNotEmpty ? wallet : (profile?.id ?? '');
-    if (owner.isEmpty) return;
+    // The same names the library accepts: never a merely remembered wallet.
+    final aliases = context.read<SpatialLibraryProvider?>()?.ownerAliases ??
+        const <String>{};
+    _recoveryCheckInFlight = true;
+    var unreadablePictures = false;
 
-    final List<InterruptedSpatialCapture> recoverable;
     try {
-      recoverable = await capture.findRecoverable(capturedBy: owner);
-    } catch (error) {
-      if (kDebugMode) {
-        debugPrint('ARScreen: recovery scan failed: $error');
+      List<InterruptedSpatialCapture> recoverable;
+      try {
+        recoverable = await capture.findRecoverable(
+          capturedBy: profile?.id ?? '',
+          alsoCapturedBy: aliases,
+        );
+      } catch (error) {
+        if (kDebugMode) {
+          debugPrint('ARScreen: recovery scan failed: $error');
+        }
+        // Looked at again soon, a few times, and whenever the screen comes
+        // back into view.
+        _recoveryCheckDue = true;
+        if (mounted && _recoveryRetries < 3) {
+          _recoveryRetries++;
+          _recoveryRetry = Timer(const Duration(seconds: 5), () {
+            // Never over a recording that has begun meanwhile.
+            if (mounted && !capture.isCapturing) {
+              unawaited(_offerInterruptedCaptureRecovery());
+            }
+          });
+        }
+        return;
       }
-      return;
-    }
-    if (!mounted || recoverable.isEmpty) return;
+      unreadablePictures =
+          recoverable.any((capture) => !capture.picturesReadable);
+      if (!mounted || _stableRecoveryAccount != checkedAccount) return;
+      if (!_shown) {
+        // Covered while the files were read: asked once it is seen.
+        _recoveryCheckDue = true;
+        return;
+      }
+      if (unreadablePictures) {
+        _recoveryCheckDue = true;
+      } else {
+        _recoveryCheckedAccount = checkedAccount;
+      }
+      final candidates = recoverable
+          .where(
+            (capture) => capture.picturesReadable && capture.hasRecoverableWork,
+          )
+          .toList(growable: false);
+      if (candidates.isEmpty) return;
 
-    final candidate = recoverable.first;
-    final l10n = AppLocalizations.of(context)!;
-    final resume = await showKubusDialog<bool>(
-      context: context,
-      builder: (dialogContext) => KubusAlertDialog(
-        title: Text(l10n.spatialRecoveryTitle),
-        content: Text(l10n.spatialRecoveryBody(candidate.sampleCount)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(null),
-            child: Text(l10n.spatialRecoveryKeep),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(l10n.spatialRecoveryDiscard),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(l10n.spatialRecoveryResume),
-          ),
-        ],
-      ),
-    );
-    if (!mounted || resume == null) return;
+      final candidate = candidates.first;
+      final resume = await showSpatialCaptureRecoveryDialog(
+        context: context,
+        capture: capture,
+        candidate: candidate,
+      );
+      if (!mounted || _stableRecoveryAccount != checkedAccount) return;
+      if (resume == null) return;
 
-    if (!resume) {
-      await capture.discardInterrupted(candidate);
-      return;
+      if (!resume) {
+        await capture.discardInterrupted(candidate);
+        return;
+      }
+      if (!mounted) return;
+      // The capture comes back paused, as a continued one does: the primary
+      // control reads Resume, pressed once the phone points at the work.
+      _changeMode('create');
+    } finally {
+      _recoveryCheckInFlight = false;
+      final currentAccount = mounted ? _stableRecoveryAccount : null;
+      if (unreadablePictures &&
+          currentAccount == checkedAccount &&
+          _recoveryCheckedAccount != currentAccount &&
+          _recoveryRetries < 3) {
+        _recoveryRetries++;
+        _recoveryRetry = Timer(const Duration(seconds: 5), () {
+          if (mounted && !capture.isCapturing) {
+            unawaited(_offerInterruptedCaptureRecovery());
+          }
+        });
+      }
+      if (currentAccount != null &&
+          currentAccount != checkedAccount &&
+          _recoveryCheckedAccount != currentAccount) {
+        unawaited(_offerInterruptedCaptureRecovery());
+      }
     }
-    final adopted = await capture.resumeInterrupted(candidate);
-    if (!mounted || !adopted) return;
-    // The capture comes back paused; entering capture mode resumes sampling
-    // once AR is tracking again.
-    _changeMode('create');
   }
 
   /// Finishes the capture into the phone's private Spatial Library.
@@ -2003,13 +2410,15 @@ class _ARScreenState extends State<ARScreen>
     } catch (error) {
       if (!mounted) return;
       AppConfig.debugPrint('ARScreen: capture library save failed: $error');
+      if (await _checkHeldRecord() || !mounted) return;
       ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(content: Text(l10n.spatialLibraryOperationFailed)),
         tone: KubusSnackBarTone.error,
       );
       return;
     }
-    if (!mounted) return;
+    // Saved for an account that has meanwhile left: nothing to show here.
+    if (!mounted || capture.state != SpatialCaptureState.complete) return;
     // A finished capture is safe on the device. Processing is a separate,
     // resumable decision — never something the save flow forces on the user
     // while they are still standing in front of the artwork.
@@ -2021,7 +2430,7 @@ class _ARScreenState extends State<ARScreen>
     AppLocalizations l10n,
     SpatialLibraryRecord record,
   ) async {
-    final open = await showModalBottomSheet<bool>(
+    final open = await showAccountModalBottomSheet<bool>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (sheetContext) => BackdropGlassSheet(
@@ -2126,33 +2535,31 @@ class _ARScreenState extends State<ARScreen>
     Future<void> operation, {
     required bool remote,
   }) async {
-    var open = true;
+    BuildContext? dialog;
     final dialogShown = Completer<void>();
     unawaited(
       operation.then<void>(
         (_) async {
           await dialogShown.future;
-          if (mounted && open) {
-            await Navigator.of(context, rootNavigator: true).maybePop();
-          }
+          final open = dialog;
+          if (open != null && open.mounted) closeKubusRoute(open);
         },
         onError: (_, __) async {
           await dialogShown.future;
-          if (mounted && open) {
-            await Navigator.of(context, rootNavigator: true).maybePop();
-          }
+          final open = dialog;
+          if (open != null && open.mounted) closeKubusRoute(open);
         },
       ),
     );
     await showKubusDialog<void>(
       context: context,
       barrierDismissible: true,
-      builder: (_) {
+      builder: (dialogContext) {
+        dialog = dialogContext;
         if (!dialogShown.isCompleted) dialogShown.complete();
         return _SpatialProcessingProgressDialog(remote: remote);
       },
     );
-    open = false;
   }
 
   Future<_SpatialFailureAction?> _showSpatialProcessingFailure(
@@ -2219,7 +2626,7 @@ class _ARScreenState extends State<ARScreen>
       node.snapshot?.worker ?? const {},
     );
 
-    return showModalBottomSheet<_SpatialProcessingSelection>(
+    return showAccountModalBottomSheet<_SpatialProcessingSelection>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -2423,6 +2830,7 @@ class _ARScreenState extends State<ARScreen>
           actions: [
             if (remote)
               TextButton(
+                style: kubusDestructiveStyle(context, filled: false),
                 onPressed: () => Navigator.of(
                   dialogContext,
                 ).pop(_SpatialResultAction.reject),
@@ -2461,7 +2869,7 @@ class _ARScreenState extends State<ARScreen>
   void _startScanning() {
     final l10n = AppLocalizations.of(context)!;
     // Show available artworks in scan mode (data from backend)
-    showModalBottomSheet(
+    showAccountModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -2663,7 +3071,7 @@ class _ARScreenState extends State<ARScreen>
     }
 
     // Show list of placed objects
-    showModalBottomSheet(
+    showAccountModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (context) {
@@ -2707,7 +3115,7 @@ class _ARScreenState extends State<ARScreen>
                           trailing: IconButton(
                             icon: Icon(
                               Icons.delete,
-                              color: Theme.of(context).colorScheme.error,
+                              color: KubusColorRoles.of(context).destructive,
                             ),
                             onPressed: () {
                               setState(() {
@@ -2736,6 +3144,14 @@ class _ARScreenState extends State<ARScreen>
         );
       },
     );
+  }
+
+  /// The advanced create-marker form, without the camera and the location fix
+  /// that only a phone gives.
+  @visibleForTesting
+  void createMarkerForTesting(LatLng location) {
+    _currentLocation = location;
+    _createArtwork();
   }
 
   void _createArtwork() {
@@ -2857,7 +3273,12 @@ class _ARScreenState extends State<ARScreen>
       }
     }
 
-    Future<void> submit(StateSetter refresh) async {
+    Future<void> submit(BuildContext sheet, StateSetter update) async {
+      final stillSame = kubusSameAccount(context);
+      void refresh(VoidCallback change) {
+        if (sheet.mounted) update(change);
+      }
+
       if (!formKey.currentState!.validate()) {
         return;
       }
@@ -2928,6 +3349,8 @@ class _ARScreenState extends State<ARScreen>
           rotation: const {'x': 0, 'y': 0, 'z': 0},
         );
 
+        if (!mounted || !stillSame()) return;
+
         if (marker == null) {
           refresh(() => isSubmitting = false);
           messenger.showKubusSnackBar(
@@ -2939,11 +3362,7 @@ class _ARScreenState extends State<ARScreen>
           return;
         }
 
-        if (!mounted) {
-          return;
-        }
-
-        Navigator.of(context).pop();
+        if (sheet.mounted) closeKubusRoute(sheet);
 
         final resolvedUrl = marker.getContentURL() ?? marker.modelURL;
 
@@ -2976,6 +3395,7 @@ class _ARScreenState extends State<ARScreen>
         if (kDebugMode) {
           debugPrint('ARScreen: Failed to create AR marker: $e');
         }
+        if (!mounted || !stillSame()) return;
         refresh(() => isSubmitting = false);
         messenger.showKubusSnackBar(
           SnackBar(
@@ -2986,7 +3406,7 @@ class _ARScreenState extends State<ARScreen>
       }
     }
 
-    showModalBottomSheet(
+    showAccountModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -3366,7 +3786,7 @@ class _ARScreenState extends State<ARScreen>
                           child: ElevatedButton.icon(
                             onPressed: isSubmitting
                                 ? null
-                                : () => submit(setModalState),
+                                : () => submit(sheetContext, setModalState),
                             style: ElevatedButton.styleFrom(
                               padding: const EdgeInsets.symmetric(vertical: 16),
                               backgroundColor: Theme.of(
@@ -3445,7 +3865,7 @@ class _ARScreenState extends State<ARScreen>
     }
     if (!mounted) return;
 
-    showModalBottomSheet(
+    showAccountModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (context) => StatefulBuilder(
@@ -3771,7 +4191,6 @@ class _ARScreenState extends State<ARScreen>
           children: [
             Icon(
               isLiked ? Icons.favorite : Icons.favorite_border,
-              color: isLiked ? scheme.onPrimary : scheme.onSurface,
             ),
             const SizedBox(width: 8),
             Text(isLiked ? l10n.arLikeAddedToast : l10n.arLikeRemovedToast),
@@ -3841,7 +4260,6 @@ class _ARScreenState extends State<ARScreen>
           children: [
             Icon(
               isSaved ? Icons.bookmark : Icons.bookmark_border,
-              color: isSaved ? scheme.onPrimary : scheme.onSurface,
             ),
             const SizedBox(width: 8),
             Text(isSaved ? l10n.arSaveAddedToast : l10n.arSaveRemovedToast),
@@ -3874,7 +4292,7 @@ class _ARScreenState extends State<ARScreen>
   }
 
   void _showARSettings() {
-    showModalBottomSheet(
+    showAccountModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -4176,10 +4594,7 @@ class _ARScreenState extends State<ARScreen>
               onPressed: () {
                 Navigator.pop(context);
               },
-              child: Text(
-                l10n.commonOk,
-                style: TextStyle(color: Theme.of(context).colorScheme.primary),
-              ),
+              child: Text(l10n.commonOk),
             ),
           ],
         );
@@ -4212,20 +4627,14 @@ class _ARScreenState extends State<ARScreen>
                 Navigator.pop(context);
                 Navigator.pop(context);
               },
-              child: Text(
-                l10n.commonCancel,
-                style: TextStyle(color: Theme.of(context).colorScheme.outline),
-              ),
+              child: Text(l10n.commonCancel),
             ),
             TextButton(
               onPressed: () {
                 Navigator.pop(context);
                 _initializeAR();
               },
-              child: Text(
-                l10n.commonRetry,
-                style: TextStyle(color: Theme.of(context).colorScheme.primary),
-              ),
+              child: Text(l10n.commonRetry),
             ),
           ],
         );

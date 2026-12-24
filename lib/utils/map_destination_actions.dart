@@ -17,6 +17,7 @@ import '../widgets/navigation/kubus_navigation_option_row.dart';
 import 'design_tokens.dart';
 import 'map_coordinate_rules.dart';
 import 'map_navigation.dart';
+import '../widgets/common/kubus_account_watch.dart';
 
 typedef ArtworkMapOpenCallback = void Function(
   BuildContext context, {
@@ -276,7 +277,7 @@ class MapDestination {
     ];
 
     final invoker = FocusManager.instance.primaryFocus;
-    await showModalBottomSheet<void>(
+    await showAccountModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,

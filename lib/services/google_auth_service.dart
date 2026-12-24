@@ -22,6 +22,24 @@ class GoogleAuthResult {
   final String? displayName;
 }
 
+enum GoogleSignInAttemptStatus { completed, cancelled, timedOut }
+
+class GoogleSignInAttempt {
+  const GoogleSignInAttempt._(this.status, this.result);
+
+  const GoogleSignInAttempt.completed(GoogleAuthResult result)
+      : this._(GoogleSignInAttemptStatus.completed, result);
+  const GoogleSignInAttempt.cancelled()
+      : this._(GoogleSignInAttemptStatus.cancelled, null);
+  const GoogleSignInAttempt.timedOut()
+      : this._(GoogleSignInAttemptStatus.timedOut, null);
+
+  final GoogleSignInAttemptStatus status;
+  final GoogleAuthResult? result;
+
+  bool get timedOut => status == GoogleSignInAttemptStatus.timedOut;
+}
+
 class _GoogleAuthConfigurationException implements Exception {
   const _GoogleAuthConfigurationException(this.message);
 
@@ -37,6 +55,11 @@ class GoogleAuthService {
   factory GoogleAuthService() => _instance;
 
   bool _initialized = false;
+
+  /// How long a sheet or window of Google's may stay unanswered before the
+  /// page stops waiting for it. A later answer is dropped.
+  static const Duration interactiveLimit = Duration(minutes: 3);
+
   Future<GoogleAuthResult?> Function()? _signInOverrideForTesting;
 
   @visibleForTesting
@@ -251,3 +274,25 @@ class GoogleAuthService {
     }
   }
 }
+
+/// Keeps an unanswered Google prompt distinct from a prompt the person closed.
+Future<GoogleSignInAttempt> runGoogleSignInAttempt({
+  required Future<GoogleAuthResult?> Function() signIn,
+  Duration timeout = GoogleAuthService.interactiveLimit,
+}) async {
+  try {
+    final result = await signIn().timeout(timeout);
+    return result == null
+        ? const GoogleSignInAttempt.cancelled()
+        : GoogleSignInAttempt.completed(result);
+  } on TimeoutException {
+    return const GoogleSignInAttempt.timedOut();
+  }
+}
+
+/// A timeout has a retry message; a deliberate close stays quiet.
+String? googleSignInAttemptProblem(
+  GoogleSignInAttempt attempt, {
+  required String timeoutMessage,
+}) =>
+    attempt.timedOut ? timeoutMessage : null;

@@ -2,9 +2,14 @@ import 'package:flutter/material.dart';
 import 'dart:ui';
 import '../providers/glass_capabilities_provider.dart';
 import '../utils/design_tokens.dart';
+import 'common/kubus_account_watch.dart';
+import 'common/kubus_offset_block.dart';
+import '../utils/kubus_family_tokens.dart';
+import '../utils/kubus_color_roles.dart';
 import 'common/keyboard_inset_padding.dart';
 import 'general_background.dart';
 import 'glass/glass_surface.dart';
+import 'common/kubus_whole_words.dart';
 
 export 'general_background.dart';
 export 'glass/glass_surface.dart';
@@ -106,54 +111,44 @@ Future<T?> showKubusDialog<T>({
   String? barrierLabel,
   bool useRootNavigator = true,
   RouteSettings? routeSettings,
-  Duration transitionDuration = const Duration(milliseconds: 220),
+  Duration transitionDuration = const Duration(milliseconds: 180),
   bool useSafeArea = true,
   Offset? anchorPoint,
+  // The family dialog has no backdrop blur; kept so callers still compile.
   bool useBackdropFilterOverride = true,
+  // For content that is not a [KubusAlertDialog] (which does this itself) and
+  // shows private things or acts for an account.
+  bool closesWithAccount = false,
 }) {
-  final scheme = Theme.of(context).colorScheme;
-  final resolvedBarrierColor = barrierColor ??
-      scheme.scrim.withValues(alpha: KubusGlassEffects.backdropDimming);
-  final resolvedBarrierLabel = barrierLabel ??
-      MaterialLocalizations.of(context).modalBarrierDismissLabel;
-
-  // Determine blur state from the canonical policy (falls back to true if unavailable).
-  final useBackdropFilter = useBackdropFilterOverride &&
-      GlassCapabilitiesProvider.allowBlurEnabled(context);
+  final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+  final ink = KubusFamilyColors.light.ink;
+  final dark = Theme.of(context).brightness == Brightness.dark;
 
   return showGeneralDialog<T>(
     context: context,
     barrierDismissible: barrierDismissible,
-    barrierLabel: resolvedBarrierLabel,
-    barrierColor: resolvedBarrierColor,
+    barrierLabel: barrierLabel ??
+        MaterialLocalizations.of(context).modalBarrierDismissLabel,
+    barrierColor: barrierColor ??
+        (dark
+            ? Color.lerp(Colors.black, ink, .5)!.withValues(alpha: .72)
+            : ink.withValues(alpha: .45)),
     useRootNavigator: useRootNavigator,
     routeSettings: routeSettings,
-    transitionDuration: transitionDuration,
+    transitionDuration: still ? Duration.zero : transitionDuration,
     anchorPoint: anchorPoint,
     pageBuilder: (dialogContext, __, ___) {
-      Widget content;
-      if (useBackdropFilter) {
-        content = BackdropFilter(
-          filter: ImageFilter.blur(
-            sigmaX: KubusGlassEffects.blurSigmaLight,
-            sigmaY: KubusGlassEffects.blurSigmaLight,
-          ),
-          child: ColoredBox(
-            color: Colors.transparent,
-            child: Center(
-              child: Builder(builder: (ctx) => builder(ctx)),
-            ),
-          ),
-        );
-      } else {
-        content = ColoredBox(
-          color: Colors.transparent,
-          child: Center(
-            child: Builder(builder: (ctx) => builder(ctx)),
-          ),
-        );
-      }
-
+      final inner = Builder(builder: (ctx) => builder(ctx));
+      // Swallows a tap beside the panel: it must not reach the barrier and
+      // throw away what was typed. Back and Escape still close.
+      final content = ColoredBox(
+        color: Colors.transparent,
+        child: Center(
+          child: closesWithAccount
+              ? KubusAccountBound(enabled: true, child: inner)
+              : inner,
+        ),
+      );
       if (!useSafeArea) return content;
       return SafeArea(child: content);
     },
@@ -165,8 +160,10 @@ Future<T?> showKubusDialog<T>({
       );
       return FadeTransition(
         opacity: curved,
-        child: ScaleTransition(
-          scale: Tween<double>(begin: 0.98, end: 1.0).animate(curved),
+        child: AnimatedBuilder(
+          animation: curved,
+          builder: (_, child) => Transform.translate(
+              offset: Offset(0, 8 * (1 - curved.value)), child: child),
           child: child,
         ),
       );
@@ -416,6 +413,13 @@ class FrostedContainer extends StatelessWidget {
 ///
 /// Use inside `showModalBottomSheet` builders so the sheet inherits the app's
 /// glass rules (blur, border, opacity) without re-implementing them.
+/// The family bottom sheet: flat ground, square top, a 42 x 5 handle and a
+/// 21 px gutter, above the keyboard. Use inside `showModalBottomSheet` with a
+/// transparent background, or through `showKubusSheet`.
+///
+/// [borderRadius], [blurSigma], [showBorder], [fallbackMinOpacity],
+/// [enableBlur] and [backgroundColor] belonged to the glass panel. They are
+/// accepted and no longer change anything.
 class BackdropGlassSheet extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry? padding;
@@ -426,6 +430,9 @@ class BackdropGlassSheet extends StatelessWidget {
   final bool showHandle;
   final double fallbackMinOpacity;
   final bool enableBlur;
+
+  /// False only for a sheet that belongs to sign-in or sign-out itself.
+  final bool closesWithAccount;
 
   const BackdropGlassSheet({
     super.key,
@@ -438,46 +445,49 @@ class BackdropGlassSheet extends StatelessWidget {
     this.showHandle = true,
     this.fallbackMinOpacity = KubusGlassEffects.fallbackOpaqueOpacity,
     this.enableBlur = true,
+    this.closesWithAccount = true,
   });
 
   @override
-  Widget build(BuildContext context) {
-    final effectiveRadius = borderRadius ??
-        const BorderRadius.vertical(
-          top: Radius.circular(KubusRadius.xl),
-        );
+  Widget build(BuildContext context) => KubusAccountBound(
+        enabled: closesWithAccount,
+        child: _sheet(context),
+      );
 
-    return SafeArea(
-      top: false,
-      child: KeyboardInsetPadding(
-        child: LiquidGlassPanel(
-          padding: padding ?? const EdgeInsets.all(KubusSpacing.lg),
-          margin: EdgeInsets.zero,
-          borderRadius: effectiveRadius,
-          blurSigma: blurSigma,
-          showBorder: showBorder,
-          backgroundColor: backgroundColor,
-          fallbackMinOpacity: fallbackMinOpacity,
-          enableBlur: enableBlur,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (showHandle) ...[
-                Container(
-                  height: KubusSpacing.xs,
-                  width: KubusSpacing.xl,
-                  decoration: BoxDecoration(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .onSurface
-                        .withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(KubusRadius.xl),
-                  ),
-                ),
-                const SizedBox(height: KubusSpacing.md),
-              ],
-              child,
-            ],
+  Widget _sheet(BuildContext context) {
+    final colors = KubusFamilyColors.of(context);
+    return KeyboardInsetPadding(
+      child: Material(
+        key: const ValueKey('kubus_sheet'),
+        color: colors.ground,
+        child: SafeArea(
+          top: false,
+          child: Container(
+            width: double.infinity,
+            padding: padding ??
+                const EdgeInsets.fromLTRB(KubusSpace.s21, KubusSpace.s13,
+                    KubusSpace.s21, KubusSpace.s21),
+            child: ListTileTheme.merge(
+              minTileHeight: 56,
+              iconColor: colors.ink,
+              textColor: colors.ink,
+              shape: const RoundedRectangleBorder(),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (showHandle) ...[
+                    SizedBox(
+                      key: const ValueKey('kubus_sheet_handle'),
+                      width: 42,
+                      height: 5,
+                      child: ColoredBox(color: colors.ink),
+                    ),
+                    const SizedBox(height: KubusSpace.s13),
+                  ],
+                  child,
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -485,7 +495,6 @@ class BackdropGlassSheet extends StatelessWidget {
   }
 }
 
-/// A frosted glass modal wrapper for dialogs and overlays
 class FrostedModal extends StatelessWidget {
   final Widget child;
 
@@ -633,14 +642,14 @@ class _GlassShimmerState extends State<GlassShimmer>
   }
 }
 
-/// Width class for [KubusAlertDialog]. Resolves to the shared
-/// `KubusSizes.dialogWidth*` tokens so no dialog stretches with the viewport.
+/// Width class for [KubusAlertDialog], so no dialog stretches with the
+/// viewport. A phone always uses the width between the 21 px gutters.
 enum KubusDialogSize {
   /// Short confirmations and single-question prompts.
   compact(KubusSizes.dialogWidthMd),
 
   /// Typical forms, settings and report dialogs.
-  standard(KubusSizes.dialogWidthLg),
+  standard(532),
 
   /// Two-column or tabular content that genuinely needs room.
   wide(KubusSizes.dialogWidthXl);
@@ -650,19 +659,16 @@ enum KubusDialogSize {
   final double maxWidth;
 }
 
-/// A glass-first dialog surface matching kubus liquid glass rules.
+/// The family dialog (the look of `SettingsConfirmation`, ruling R55): flat
+/// ground, square corners and an offset block; at the foot of a phone, centred
+/// on a wider window. One ink action, "Cancel" as plain text.
 ///
-/// Prefer using this with [showKubusDialog] so dialogs also blur the background.
+/// It closes, with no result, when the account it was opened for leaves
+/// (ruling R55.4). One opened by a guest stays through signing in.
+///
+/// [backgroundColor], [shape], [blurSigma], [showBorder] and [opaque] belonged
+/// to the glass panel. They are accepted and no longer change anything.
 class KubusAlertDialog extends StatelessWidget {
-  /// Lowest stop opacity for light-mode dialog panels.
-  ///
-  /// The panel tint is 0.98 alpha, but the gradient's second stop is dimmed to
-  /// 85% (blur) or 94% (fallback). Over a black backdrop that drops the stop
-  /// to about 0.83, where the deepened action primary (0,94,85) measures about
-  /// 4.4:1 against the composite. A 0.92 floor keeps both stops at or above
-  /// about 5.4:1 over black and well above 4.5:1 over white.
-  static const double lightStopOpacityFloor = 0.92;
-
   final Widget? icon;
   final EdgeInsetsGeometry? iconPadding;
   final Widget? title;
@@ -683,15 +689,10 @@ class KubusAlertDialog extends StatelessWidget {
   final double? elevation;
   final TextStyle? titleTextStyle;
   final TextStyle? contentTextStyle;
-
-  /// Renders a solid panel: the theme surface at full alpha, no backdrop blur
-  /// and no translucent gradient stop, so page content never shows through.
-  ///
-  /// Use it for dialogs that hold dense, interactive content (a curation
-  /// editor with reorder rows and action buttons) where text from the page
-  /// behind the panel would collide with the controls. The default stays the
-  /// frosted glass panel.
   final bool opaque;
+
+  /// False only for a dialog that belongs to sign-in or sign-out itself.
+  final bool closesWithAccount;
 
   /// Maximum width class. On narrow viewports the dialog still uses the
   /// available width minus [insetPadding].
@@ -721,87 +722,57 @@ class KubusAlertDialog extends StatelessWidget {
     this.contentTextStyle,
     this.size = KubusDialogSize.standard,
     this.opaque = false,
+    this.closesWithAccount = true,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
+    final media = MediaQuery.of(context);
+    final phone = media.size.width < KubusGrid.tabletFrom;
+    final pad = phone ? KubusSpace.s21 : KubusSpace.s34;
+    final hasActions = actions != null && actions!.isNotEmpty;
+    // With large text the title and stacked actions can be taller than the
+    // screen on their own, so everything scrolls together.
+    final scrollAll = scrollable || media.textScaler.scale(10) > 13;
 
-    final surface = backgroundColor ?? scheme.surface;
-    final tint =
-        (Color.lerp(surface, scheme.primary, 0.06) ?? surface).withValues(
-            alpha: opaque
-                ? 1.0
-                : isDark
-                    ? 0.22
-                    : KubusGlassEffects.dialogTintAlphaLight);
-
-    final resolvedShape = shape ??
-        RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(KubusRadius.xl),
-        );
-
-    BorderRadius resolvedRadius = BorderRadius.circular(KubusRadius.xl);
-    if (resolvedShape is RoundedRectangleBorder) {
-      final borderRadius = resolvedShape.borderRadius;
-      if (borderRadius is BorderRadius) {
-        resolvedRadius = borderRadius;
-      } else {
-        resolvedRadius = BorderRadius.circular(KubusRadius.xl);
-      }
-    }
-
-    final effectiveTitlePadding = titlePadding ??
-        const EdgeInsets.fromLTRB(
-          KubusSpacing.lg,
-          KubusSpacing.lg,
-          KubusSpacing.lg,
-          KubusSpacing.sm,
-        );
-
-    final effectiveContentPadding = contentPadding ??
-        const EdgeInsets.fromLTRB(
-          KubusSpacing.lg,
-          KubusSpacing.none,
-          KubusSpacing.lg,
-          KubusSpacing.lg,
-        );
-
-    final effectiveActionsPadding = actionsPadding ??
-        const EdgeInsets.fromLTRB(
-          KubusSpacing.lg,
-          KubusSpacing.none,
-          KubusSpacing.lg,
-          KubusSpacing.lg,
-        );
-
-    final iconWidget = icon == null
+    // The title names the dialog's route, so a screen reader says it when the
+    // dialog opens, as Material's AlertDialog does. On iOS the focus lands on
+    // the title anyway.
+    final named = semanticLabel == null || semanticLabel!.trim().isEmpty;
+    final titleWidget = title == null && icon == null
         ? null
         : Padding(
-            padding: iconPadding ??
-                const EdgeInsets.fromLTRB(
-                  KubusSpacing.lg,
-                  KubusSpacing.lg,
-                  KubusSpacing.lg,
-                  KubusSpacing.none,
-                ),
-            child: IconTheme(
-              data: IconThemeData(color: scheme.onSurface),
-              child: icon!,
-            ),
-          );
-
-    final titleWidget = title == null
-        ? null
-        : Padding(
-            padding: effectiveTitlePadding,
-            child: DefaultTextStyle.merge(
-              style: (titleTextStyle ?? KubusTextStyles.screenTitle).copyWith(
-                color: scheme.onSurface,
-              ),
-              child: title!,
+            padding: titlePadding ??
+                EdgeInsets.fromLTRB(pad, pad, pad, KubusSpace.s13),
+            child: Row(
+              children: [
+                if (icon != null) ...[
+                  Padding(
+                    padding: iconPadding ?? EdgeInsets.zero,
+                    child: IconTheme(
+                      data: IconThemeData(color: colors.ink, size: 24),
+                      child: icon!,
+                    ),
+                  ),
+                  if (title != null) const SizedBox(width: KubusSpace.s13),
+                ],
+                if (title != null)
+                  Expanded(
+                    child: DefaultTextStyle.merge(
+                      style: titleTextStyle ??
+                          type.body.copyWith(fontWeight: FontWeight.w800),
+                      child: Semantics(
+                        namesRoute:
+                            named && theme.platform != TargetPlatform.iOS,
+                        container: true,
+                        child: KubusWholeWords(child: title!),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           );
 
@@ -810,31 +781,37 @@ class KubusAlertDialog extends StatelessWidget {
         : Flexible(
             fit: FlexFit.loose,
             child: SingleChildScrollView(
-              padding: effectiveContentPadding,
+              padding: contentPadding ??
+                  EdgeInsets.fromLTRB(pad, titleWidget == null ? pad : 0, pad,
+                      hasActions ? 0 : pad),
               child: DefaultTextStyle.merge(
-                style: (contentTextStyle ??
-                        (KubusTypography.textTheme.bodyMedium ??
-                            const TextStyle()))
-                    .copyWith(
-                  color: scheme.onSurface.withValues(alpha: 0.9),
-                ),
+                style: contentTextStyle ?? type.body,
                 child: content!,
               ),
             ),
           );
 
-    final actionsWidget = (actions == null || actions!.isEmpty)
+    final actionsWidget = !hasActions
         ? null
         : Padding(
-            padding: effectiveActionsPadding,
-            // OverflowBar keeps actions on one row while they fit and stacks
-            // them (full width) when they do not, so a long localized label
-            // on a phone is never clipped by the dialog edge.
-            child: OverflowBar(
-              alignment: actionsAlignment,
-              overflowAlignment: OverflowBarAlignment.end,
-              overflowSpacing: KubusSpacing.sm,
-              children: actions!,
+            padding: actionsPadding ??
+                EdgeInsets.fromLTRB(
+                    pad,
+                    content == null ? KubusSpace.s21 : KubusSpace.s34,
+                    pad,
+                    pad),
+            child: Theme(
+              data: _actionTheme(context),
+              // OverflowBar keeps actions on one row while they fit and stacks
+              // them when they do not, so a long localized label on a phone is
+              // never clipped by the dialog edge.
+              child: OverflowBar(
+                alignment: actionsAlignment,
+                overflowAlignment: OverflowBarAlignment.end,
+                spacing: KubusSpace.s13,
+                overflowSpacing: KubusSpace.s8,
+                children: actions!,
+              ),
             ),
           );
 
@@ -842,56 +819,55 @@ class KubusAlertDialog extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (iconWidget != null) iconWidget,
         if (titleWidget != null) titleWidget,
         if (contentWidget != null) contentWidget,
         if (actionsWidget != null) actionsWidget,
       ],
     );
 
-    if (scrollable) {
+    if (scrollAll) {
       body = SingleChildScrollView(child: body);
     }
 
-    if (!isDark) {
-      // Light dialogs deepen primary so action labels meet WCAG AA on the
-      // frosted panel; see KubusGlassEffects.dialogActionDarkenLight.
-      final actionPrimary = Color.lerp(
-            scheme.primary,
-            Colors.black,
-            KubusGlassEffects.dialogActionDarkenLight,
-          ) ??
-          scheme.primary;
-      body = Theme(
-        data: theme.copyWith(
-          colorScheme: scheme.copyWith(primary: actionPrimary),
-        ),
-        child: body,
-      );
-    }
+    // Links and controls inside the dialog keep the family link colour; a
+    // button drawn in the content is the same ink button as in the actions.
+    final buttons = _actionTheme(context);
+    body = Theme(
+      data: theme.copyWith(
+        colorScheme: theme.colorScheme
+            .copyWith(primary: colors.active, onPrimary: colors.ground),
+        elevatedButtonTheme: buttons.elevatedButtonTheme,
+        filledButtonTheme: buttons.filledButtonTheme,
+        outlinedButtonTheme: buttons.outlinedButtonTheme,
+      ),
+      child: body,
+    );
 
+    final keyboard = media.viewInsets.bottom > 0;
+    final depth = KubusOffsetBlock.depthOf(context);
     Widget dialog = Dialog(
       backgroundColor: Colors.transparent,
-      elevation: elevation ?? 0,
-      insetPadding: insetPadding ?? const EdgeInsets.all(KubusSpacing.lg),
-      clipBehavior: clipBehavior,
-      shape: resolvedShape,
-      constraints: BoxConstraints(minWidth: 280, maxWidth: size.maxWidth),
-      child: LiquidGlassPanel(
-        padding: EdgeInsets.zero,
-        margin: EdgeInsets.zero,
-        borderRadius: resolvedRadius,
-        blurSigma: blurSigma,
-        showBorder: showBorder,
-        backgroundColor: tint,
-        // A solid panel skips the backdrop blur (nothing shows through to
-        // blur) and holds both gradient stops at full alpha.
-        enableBlur: !opaque,
-        fallbackMinOpacity:
-            opaque ? 1.0 : KubusGlassEffects.fallbackOpaqueOpacity,
-        minimumStopOpacity:
-            opaque ? 1.0 : (isDark ? null : lightStopOpacityFloor),
-        child: body,
+      elevation: 0,
+      insetPadding: insetPadding ??
+          EdgeInsets.fromLTRB(KubusSpace.s21, KubusSpace.s21, KubusSpace.s21,
+              phone && !keyboard ? KubusSpace.s55 : KubusSpace.s21),
+      alignment: phone ? Alignment.bottomCenter : Alignment.center,
+      clipBehavior: Clip.none,
+      shape: const RoundedRectangleBorder(),
+      constraints: BoxConstraints(minWidth: 0, maxWidth: size.maxWidth),
+      child: SizedBox(
+        width: size.maxWidth,
+        child: DecoratedBox(
+          key: const ValueKey('kubus_dialog_panel'),
+          decoration: BoxDecoration(boxShadow: [
+            BoxShadow(offset: Offset(depth, depth), color: colors.offset),
+          ]),
+          child: Material(
+            color: colors.ground,
+            clipBehavior: clipBehavior,
+            child: body,
+          ),
+        ),
       ),
     );
 
@@ -905,6 +881,124 @@ class KubusAlertDialog extends StatelessWidget {
       );
     }
 
-    return dialog;
+    return KubusAccountBound(enabled: closesWithAccount, child: dialog);
   }
+
+  /// One ink action, plain text for the rest. A caller's own destructive
+  /// colour stays, because a button style wins over the theme.
+  ThemeData _actionTheme(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = KubusFamilyColors.of(context);
+    final roles = KubusColorRoles.of(context);
+    final label = KubusTypography.content(
+        fontSize: 17, height: 21 / 17, fontWeight: FontWeight.w800);
+    WidgetStateProperty<BorderSide?> ring(Color color, [BorderSide? rest]) =>
+        WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.focused)
+                ? BorderSide(color: color, width: 2)
+                : rest);
+    // A disabled button (R63.1): filled on the offset block, outlined with a
+    // secondary side and label.
+    final offLabel = kubusDisabledOnFill(context);
+    ButtonStyle style(Color foreground, Color? fill, BorderSide focused,
+            {BorderSide? rest, bool link = false}) =>
+        ButtonStyle(
+          foregroundColor: WidgetStateProperty.resolveWith((states) =>
+              states.contains(WidgetState.disabled)
+                  ? (fill == null ? colors.secondary : offLabel)
+                  : foreground),
+          backgroundColor:
+              WidgetStateProperty.resolveWith((states) => fill == null
+                  ? Colors.transparent
+                  : states.contains(WidgetState.disabled)
+                      ? colors.offset
+                      : fill),
+          // A text action is underlined while it can be used (R64).
+          textStyle: WidgetStateProperty.resolveWith((states) => !link
+              ? label
+              : label.copyWith(
+                  decoration: states.contains(WidgetState.disabled)
+                      ? TextDecoration.none
+                      : TextDecoration.underline)),
+          minimumSize: const WidgetStatePropertyAll(Size(64, 48)),
+          // A label that wraps keeps off the edges.
+          padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(
+              horizontal: KubusSpace.s21, vertical: KubusSpace.s8)),
+          shape: const WidgetStatePropertyAll(RoundedRectangleBorder()),
+          elevation: const WidgetStatePropertyAll(0),
+          side: WidgetStateProperty.resolveWith((states) =>
+              rest != null && states.contains(WidgetState.disabled)
+                  ? rest.copyWith(color: colors.secondary)
+                  : ring(focused.color, rest).resolve(states)),
+        );
+    final ink =
+        style(colors.ground, colors.ink, BorderSide(color: roles.focus));
+    return theme.copyWith(
+      colorScheme: theme.colorScheme
+          .copyWith(primary: colors.ink, onPrimary: colors.ground),
+      extensions: {
+        ...theme.extensions,
+        KubusColorRoles:
+            roles.copyWith(active: colors.ink, onActive: colors.ground),
+      }.values,
+      textButtonTheme: TextButtonThemeData(
+          style: style(colors.ink, null, BorderSide(color: roles.focus),
+              link: true)),
+      elevatedButtonTheme: ElevatedButtonThemeData(style: ink),
+      filledButtonTheme: FilledButtonThemeData(style: ink),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: style(colors.ink, null, BorderSide(color: roles.focus),
+            rest: BorderSide(color: colors.ink, width: 2)),
+      ),
+    );
+  }
+}
+
+/// The label of a disabled filled button, on the offset block (R63.1). Ink in
+/// the dark theme, where secondary on offset reads below 4.5:1.
+Color kubusDisabledOnFill(BuildContext context) {
+  final colors = KubusFamilyColors.of(context);
+  return Theme.of(context).brightness == Brightness.dark
+      ? colors.ink
+      : colors.secondary;
+}
+
+/// The look of the button that deletes, removes or revokes (R55.4): filled for
+/// an action drawn as a button, coloured text for a plain one.
+ButtonStyle kubusDestructiveStyle(BuildContext context, {bool filled = true}) {
+  final roles = KubusColorRoles.of(context);
+  return filled
+      ? FilledButton.styleFrom(
+          backgroundColor: roles.destructive,
+          foregroundColor: roles.onDestructive)
+      : TextButton.styleFrom(foregroundColor: roles.destructive);
+}
+
+/// A progress dialog its caller closes. The returned function removes that
+/// dialog only, and only while it is still there, so it never takes the page
+/// with it after the dialog has left by itself (its account went).
+VoidCallback showKubusProgressDialog(
+    {required BuildContext context, required WidgetBuilder builder}) {
+  Route<dynamic>? route;
+  var closed = false;
+  void remove() {
+    final open = route;
+    if (open != null && open.isActive) open.navigator?.removeRoute(open);
+  }
+
+  showKubusDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (dialogContext) {
+      route = ModalRoute.of(dialogContext);
+      // Closed before it was ever built.
+      if (closed) WidgetsBinding.instance.addPostFrameCallback((_) => remove());
+      // Back does not close it while the work goes on.
+      return PopScope(canPop: false, child: builder(dialogContext));
+    },
+  );
+  return () {
+    closed = true;
+    remove();
+  };
 }

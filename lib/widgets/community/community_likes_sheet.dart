@@ -13,6 +13,7 @@ import '../common/kubus_screen_header.dart';
 import '../empty_state_card.dart';
 import '../glass_components.dart';
 import '../inline_loading.dart';
+import '../../widgets/common/kubus_account_watch.dart';
 
 Future<void> showCommunityLikesSheet({
   required BuildContext context,
@@ -31,7 +32,7 @@ Future<void> showCommunityLikesSheet({
   // Start only once the sheet can subscribe to an immediate failure.
   late final future = loader();
 
-  return showModalBottomSheet<void>(
+  return showAccountModalBottomSheet<void>(
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: isScrollControlled,

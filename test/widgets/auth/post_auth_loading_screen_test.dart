@@ -1,16 +1,19 @@
 import 'dart:async';
 
-import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/models/protected_action_requirements.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/services/auth_redirect_controller.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/post_auth_coordinator.dart';
-import 'package:art_kubus/widgets/auth/auth_atmosphere.dart';
-import 'package:art_kubus/widgets/auth/auth_form_panel.dart';
 import 'package:art_kubus/widgets/auth/post_auth_loading_screen.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../support/account_session_fixture.dart';
+import '../../support/held_session_credential_store.dart';
 
 class _FailingPostAuthCoordinator extends PostAuthCoordinator {
   const _FailingPostAuthCoordinator();
@@ -74,6 +77,20 @@ class _BlockingPostAuthCoordinator extends PostAuthCoordinator {
   }
 }
 
+class _FailingHeldSessionCredentialStore extends HeldSessionCredentialStore {
+  _FailingHeldSessionCredentialStore(super.heldAccess);
+
+  @override
+  Future<bool> saveSession(String access, String? refresh) async {
+    if (access == heldAccess && !entered.isCompleted) {
+      entered.complete();
+      await release.future;
+      return false;
+    }
+    return super.saveSession(access, refresh);
+  }
+}
+
 class _StagedBlockingPostAuthCoordinator extends PostAuthCoordinator {
   const _StagedBlockingPostAuthCoordinator(this.completer, this.stage);
 
@@ -128,8 +145,13 @@ class _RecordingNavigatorObserver extends NavigatorObserver {
   }
 }
 
-Widget _buildApp(Widget child, {List<NavigatorObserver>? observers}) {
+Widget _buildApp(
+  Widget child, {
+  List<NavigatorObserver>? observers,
+  GlobalKey<NavigatorState>? navigatorKey,
+}) {
   return MaterialApp(
+    navigatorKey: navigatorKey,
     locale: const Locale('en'),
     supportedLocales: AppLocalizations.supportedLocales,
     localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -149,7 +171,11 @@ Widget _buildApp(Widget child, {List<NavigatorObserver>? observers}) {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('full-screen progress: one atmosphere, one panel', (
+  // Ending a session clears stored preferences: without a store that waits for
+  // ever.
+  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+
+  testWidgets('full-screen progress stands on the flat ground, no panel', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -164,9 +190,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.byType(AuthAtmosphere), findsOneWidget);
-    expect(find.byKey(AuthFormPanel.surfaceKey), findsOneWidget);
-    // No second, visually equivalent frame around or inside the panel.
+    // R47 and the family look: flat ground, no atmosphere and no panel.
     expect(find.byType(GlassSurface), findsNothing);
     expect(find.byType(LiquidGlassCard), findsNothing);
     expect(find.byType(Card), findsNothing);
@@ -190,10 +214,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.byKey(AuthFormPanel.surfaceKey), findsNothing);
     expect(find.byType(LiquidGlassCard), findsNothing);
-    expect(find.byType(AuthAtmosphere), findsNothing);
-    expect(find.text("We couldn't finish signing you in"), findsOneWidget);
+    expect(find.text("We couldn't finish signing you in."), findsOneWidget);
   });
 
   testWidgets('shows post-auth failure actions when the flow fails', (
@@ -213,9 +235,10 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.text("We couldn't finish signing you in"), findsOneWidget);
+    expect(find.text("We couldn't finish signing you in."), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
-    expect(find.text('Back to sign-in'), findsOneWidget);
+    // Step 2, item 6: the page's Back.
+    expect(find.text('Back'), findsOneWidget);
   });
 
   testWidgets('embedded post-auth failure shows retry without sign-in action', (
@@ -236,9 +259,9 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.text("We couldn't finish signing you in"), findsOneWidget);
+    expect(find.text("We couldn't finish signing you in."), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
-    expect(find.text('Back to sign-in'), findsNothing);
+    expect(find.text('Back'), findsNothing);
   });
 
   testWidgets('fires onAuthSuccess only after the coordinator completes', (
@@ -264,10 +287,11 @@ void main() {
     expect(successCalls, equals(0));
 
     completer.complete(
-      const PostAuthResult(
+      PostAuthResult(
         completed: true,
         routeName: '/main',
         replaceStack: true,
+        isSessionCurrent: () => true,
       ),
     );
 
@@ -302,10 +326,11 @@ void main() {
     observer.pushCount = 0;
 
     completer.complete(
-      const PostAuthResult(
+      PostAuthResult(
         completed: true,
         routeName: '/main',
         replaceStack: true,
+        isSessionCurrent: () => true,
       ),
     );
 
@@ -339,10 +364,11 @@ void main() {
     await tester.pump();
 
     completer.complete(
-      const PostAuthResult(
+      PostAuthResult(
         completed: true,
         routeName: '/main',
         replaceStack: true,
+        isSessionCurrent: () => true,
       ),
     );
 
@@ -351,6 +377,140 @@ void main() {
 
     expect(successCalls, 1);
     expect(find.text('route:/main'), findsOneWidget);
+  });
+
+  testWidgets('post-auth does not navigate for an account that took over',
+      (tester) async {
+    final backend = BackendApiService();
+    AccountSessionFixture.start(accountId: 'account-a');
+    addTearDown(AccountSessionFixture.end);
+    late Completer<PostAuthResult> completer;
+    late Completer<void> successStarted;
+    late Completer<void> releaseSuccess;
+    await tester.runAsync(() async {
+      completer = Completer<PostAuthResult>();
+      successStarted = Completer<void>();
+      releaseSuccess = Completer<void>();
+    });
+    final navigatorKey = GlobalKey<NavigatorState>();
+
+    await tester.pumpWidget(
+      _buildApp(
+        PostAuthLoadingScreen(
+          payload: const <String, dynamic>{},
+          origin: AuthOrigin.emailPassword,
+          coordinator: _BlockingPostAuthCoordinator(completer),
+          onAuthSuccess: (_) async {
+            successStarted.complete();
+            await releaseSuccess.future;
+          },
+        ),
+        navigatorKey: navigatorKey,
+      ),
+    );
+
+    await tester.pump();
+    await tester.runAsync(() async {
+      completer.complete(
+        PostAuthResult(
+          completed: true,
+          routeName: '/owner-a',
+          isSessionCurrent: () => backend.isSessionOfAccount('account-a'),
+        ),
+      );
+    });
+    await tester.pump();
+    await tester.runAsync(() async {
+      await successStarted.future;
+    });
+    AccountSessionFixture.start(accountId: 'account-b');
+    navigatorKey.currentState!.pushNamed('/sign-in');
+    await tester.pump();
+    await tester.pump();
+    await tester.runAsync(() async {
+      releaseSuccess.complete();
+    });
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('route:/owner-a'), findsNothing);
+    expect(find.text('route:/sign-in'), findsOneWidget);
+    expect(find.text('route:/main'), findsNothing);
+  });
+
+  testWidgets(
+      'failed pending credential storage leaves the new sign-in route '
+      'in charge', (tester) async {
+    final backend = BackendApiService();
+    AccountSessionFixture.start(accountId: 'account-a');
+    addTearDown(AccountSessionFixture.end);
+    addTearDown(backend.resetCredentialStoreForTesting);
+
+    late Completer<PostAuthResult> completer;
+    late _FailingHeldSessionCredentialStore credentialStore;
+    late Future<void> settled;
+    await tester.runAsync(() async {
+      completer = Completer<PostAuthResult>();
+      FlutterSecureStorage.setMockInitialValues({});
+      credentialStore =
+          _FailingHeldSessionCredentialStore(AccountSessionFixture.jwt(
+        accountId: 'account-b',
+      ));
+      backend.resetCredentialStoreForTesting(store: credentialStore);
+      // Its failure is expected, and listened for from the start.
+      settled = backend
+          .setAuthToken(credentialStore.heldAccess)
+          .then<void>((_) {}, onError: (Object _) {});
+      await credentialStore.entered.future;
+    });
+    addTearDown(() async {
+      if (!credentialStore.release.isCompleted) {
+        credentialStore.release.complete();
+      }
+      await settled;
+    });
+
+    final navigatorKey = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      _buildApp(
+        PostAuthLoadingScreen(
+          payload: const <String, dynamic>{},
+          origin: AuthOrigin.emailPassword,
+          coordinator: _BlockingPostAuthCoordinator(completer),
+        ),
+        navigatorKey: navigatorKey,
+      ),
+    );
+    await tester.pump();
+    expect(backend.hasPendingAccountSwitch, isTrue);
+
+    navigatorKey.currentState!.pushNamed('/sign-in');
+    await tester.pump();
+    await tester.pump();
+    await tester.runAsync(() async {
+      completer.complete(
+        PostAuthResult(
+          completed: true,
+          routeName: '/main',
+          isSessionCurrent: () => backend.isSessionOfAccount('account-a'),
+        ),
+      );
+    });
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('route:/sign-in'), findsOneWidget);
+    expect(find.text('route:/main'), findsNothing);
+
+    await tester.runAsync(() async {
+      credentialStore.release.complete();
+      await settled;
+    });
+    await tester.pump();
+    expect(backend.hasPendingAccountSwitch, isFalse);
+    expect(backend.getAuthToken(), isNull);
+    expect(find.text('route:/sign-in'), findsOneWidget);
+    expect(find.text('route:/main'), findsNothing);
   });
 
   testWidgets(
@@ -373,10 +533,11 @@ void main() {
     await tester.pump();
 
     completer.complete(
-      const PostAuthResult(
+      PostAuthResult(
         completed: true,
         routeName: '/main',
         replaceStack: true,
+        isSessionCurrent: () => true,
       ),
     );
 
@@ -407,10 +568,11 @@ void main() {
     await tester.pump();
 
     completer.complete(
-      const PostAuthResult(
+      PostAuthResult(
         completed: true,
         routeName: '/main',
         replaceStack: true,
+        isSessionCurrent: () => true,
       ),
     );
 
@@ -439,10 +601,11 @@ void main() {
     await tester.pump();
 
     completer.complete(
-      const PostAuthResult(
+      PostAuthResult(
         completed: true,
         routeName: '/main',
         replaceStack: true,
+        isSessionCurrent: () => true,
       ),
     );
 
@@ -472,14 +635,14 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.text('Securing account'), findsWidgets);
-    expect(find.text('Securing wallet'), findsNothing);
+    // Step 2, item 6: the steps are named in plain words.
+    expect(find.text('Signing you in.'), findsOneWidget);
     expect(find.textContaining('wallet'), findsNothing);
     completer.complete(const PostAuthResult(completed: false));
     await tester.pump();
   });
 
-  testWidgets('wallet progress uses the build-specific security label', (
+  testWidgets('securing a wallet reads as signing in', (
     tester,
   ) async {
     final completer = Completer<PostAuthResult>();
@@ -498,11 +661,9 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.text('Securing wallet'),
-        AppConfig.enableWeb3 ? findsWidgets : findsNothing);
-    if (!AppConfig.enableWeb3) {
-      expect(find.text('Securing account'), findsWidgets);
-    }
+    // Step 2, item 6: a visitor cannot tell securing a wallet from signing in.
+    expect(find.text('Signing you in.'), findsOneWidget);
+    expect(find.textContaining('wallet'), findsNothing);
     completer.complete(const PostAuthResult(completed: false));
     await tester.pump();
   });

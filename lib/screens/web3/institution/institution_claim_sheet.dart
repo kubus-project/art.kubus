@@ -7,6 +7,7 @@ import '../../../services/backend_api_service.dart';
 import '../../../utils/design_tokens.dart';
 import '../../../widgets/common/keyboard_inset_padding.dart';
 import '../../../widgets/inline_loading.dart';
+import '../../../widgets/common/kubus_account_watch.dart';
 
 /// How the claim sheet ended when it was closed by a decision.
 enum InstitutionClaimSheetResult {
@@ -35,7 +36,7 @@ Future<InstitutionClaimSheetResult?> showInstitutionClaimSheet(
   required Institution institution,
   InstitutionClaimSubmit? submit,
 }) {
-  return showModalBottomSheet<InstitutionClaimSheetResult>(
+  return showAccountModalBottomSheet<InstitutionClaimSheetResult>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -108,11 +109,11 @@ class _InstitutionClaimSheetState extends State<InstitutionClaimSheet> {
         evidenceUrl: _evidenceController.text,
       );
       if (!mounted) return;
-      Navigator.of(context).pop(InstitutionClaimSheetResult.submitted);
+      closeKubusRoute(context, InstitutionClaimSheetResult.submitted);
     } on BackendApiRequestException catch (error) {
       if (!mounted) return;
       if (error.statusCode == 409) {
-        Navigator.of(context).pop(InstitutionClaimSheetResult.alreadyOpen);
+        closeKubusRoute(context, InstitutionClaimSheetResult.alreadyOpen);
         return;
       }
       setState(() {

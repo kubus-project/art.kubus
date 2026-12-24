@@ -15,6 +15,7 @@ import '../../widgets/share/share_sheet.dart';
 import 'share_link_builder.dart';
 import 'share_types.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
+import '../../widgets/common/kubus_account_watch.dart';
 
 typedef ShareMessageSheetFactory = Widget Function(
   ShareTarget target,
@@ -111,7 +112,7 @@ class ShareService {
       ),
     );
 
-    await showModalBottomSheet<void>(
+    await showAccountModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -164,7 +165,7 @@ class ShareService {
                   return;
                 }
                 if (!context.mounted || canContinue?.call() == false) return;
-                sheetNavigator.pop();
+                if (sheetContext.mounted) closeKubusRoute(sheetContext);
                 messenger.showKubusSnackBar(
                   SnackBar(content: Text(l10n.shareLinkCopiedToast)),
                 );
@@ -201,7 +202,7 @@ class ShareService {
                 final outerMessenger = messenger;
                 final outerNavigator = Navigator.of(context);
                 final outerL10n = l10n;
-                await showModalBottomSheet<void>(
+                await showAccountModalBottomSheet<void>(
                   context: context,
                   backgroundColor: Colors.transparent,
                   isScrollControlled: true,

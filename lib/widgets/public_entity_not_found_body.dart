@@ -1,15 +1,37 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../core/place_navigation.dart';
 import '../l10n/app_localizations.dart';
-import '../utils/design_tokens.dart';
-import 'detail/detail_shell_tokens.dart';
+import '../screens/desktop/desktop_shell_scope.dart';
+import '../utils/kubus_family_tokens.dart';
+import 'common/kubus_account_watch.dart';
+import 'common/kubus_square_title.dart';
+import 'navigation/kubus_island.dart';
+import 'navigation/kubus_place.dart';
+import 'states/kubus_product_states.dart';
 
-/// The body a public collection or post shows once the server has answered
-/// that it is gone (contract 5.1, ruling 27). The owner's sentence replaces the
-/// failed-to-load text, and there is no retry: a removed page does not load on
+/// The page of something that is gone (contract 5.1, ruling 27), composed as
+/// the approved page of art.kubus.site: the word "Oops." in squares, the
+/// owner's sentence and the way on. No retry: a removed page does not load on
 /// a second try. "kubus" and "kubusu" are bold italic (contract 1.10).
+///
+/// On a wide page the words stand on the content line, beside the title word.
 class PublicEntityNotFoundBody extends StatelessWidget {
-  const PublicEntityNotFoundBody({super.key});
+  const PublicEntityNotFoundBody(
+      {super.key, this.sentence, this.onOpenMap, this.onAccountChanged});
+
+  /// Reads the record again, once for each change of account: it may be the
+  /// new account's to see.
+  final VoidCallback? onAccountChanged;
+
+  /// Replaces the sentence under the heading, for a record that is gone or
+  /// private.
+  final String? sentence;
+
+  /// Defaults to the map tab.
+  final VoidCallback? onOpenMap;
 
   static final RegExp _brandWord = RegExp(
     r'\bkubus(?:u)?\b',
@@ -41,32 +63,137 @@ class PublicEntityNotFoundBody extends StatelessWidget {
     return TextSpan(style: style, children: spans);
   }
 
+  /// Inside the desktop shell there are no tabs to go back to: the shell
+  /// opens the map itself.
+  static void _openMap(BuildContext context) {
+    final shell = DesktopShellScope.of(context)?.openPlace;
+    if (shell != null) {
+      shell(KubusPlace.map);
+    } else {
+      unawaited(openPlaceOnPhone(context, KubusPlace.map));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final style = KubusTypography.inter(
-      fontSize: 16,
-      fontWeight: FontWeight.w600,
-      color: scheme.onSurface.withValues(alpha: 0.75),
+    final type = KubusFamilyType.of(context);
+    // The approved message is a heading and the sentence after it.
+    final message = l10n.publicEntityNotFoundMessage;
+    final cut = message.indexOf('. ') + 1;
+    // The rail's Back already leaves the page (R65).
+    final canGoBack = !KubusIslandScope.railHasBackOf(context) &&
+        (Navigator.maybeOf(context)?.canPop() ?? false);
+
+    final words = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          header: true,
+          headingLevel: 2,
+          child: Text.rich(
+            messageSpan(message.substring(0, cut), type.heading),
+          ),
+        ),
+        const SizedBox(height: KubusSpace.s8),
+        Text.rich(
+          messageSpan(sentence ?? message.substring(cut + 1), type.lede),
+        ),
+        const SizedBox(height: KubusSpace.s34),
+        Wrap(
+          spacing: KubusSpace.s13,
+          runSpacing: KubusSpace.s8,
+          children: [
+            KubusStateAction(
+              label: l10n.commonOpenMap,
+              onPressed: onOpenMap ?? () => _openMap(context),
+            ),
+            if (canGoBack)
+              KubusStateAction(
+                label: l10n.commonBack,
+                primary: false,
+                onPressed: () => unawaited(Navigator.of(context).maybePop()),
+              ),
+          ],
+        ),
+      ],
     );
-    return Padding(
-      padding: const EdgeInsets.all(DetailSpacing.xl),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.search_off_outlined,
-            size: 56,
-            color: scheme.onSurface.withValues(alpha: 0.3),
-          ),
-          const SizedBox(height: DetailSpacing.lg),
-          Text.rich(
-            messageSpan(l10n.publicEntityNotFoundMessage, style),
-            textAlign: TextAlign.center,
-          ),
-        ],
+
+    final page = Semantics(
+      container: true,
+      liveRegion: true,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final window = MediaQuery.sizeOf(context).width;
+          final grid = KubusGrid.forWidth(window);
+          final width =
+              constraints.maxWidth.isFinite ? constraints.maxWidth : window;
+          // What the rail takes already counts towards the grid's lines.
+          final offset = window - width;
+          final beside = grid.isDesktop && width >= 900;
+
+          Widget page;
+          if (beside) {
+            final titleStart =
+                (grid.titleX - offset).clamp(KubusSpace.s21, window);
+            final textStart = (grid.readingX - offset)
+                .clamp(titleStart + KubusSpace.s21, window);
+            page = Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(width: titleStart),
+                SizedBox(
+                  width: textStart - titleStart,
+                  child: KubusSquareTitle(title: l10n.goneTitle),
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: KubusSpace.s34),
+                    child: Align(
+                      alignment: Alignment.topLeft,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 560),
+                        child: words,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          } else {
+            page = Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                KubusSquareTitle(
+                  title: l10n.goneTitle,
+                  gutter: KubusSpace.s21,
+                ),
+                Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
+                  child: words,
+                ),
+              ],
+            );
+          }
+
+          return Align(
+            alignment: Alignment.topCenter,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.only(
+                  top: KubusSpace.s89, bottom: KubusSpace.s34),
+              child: SizedBox(width: width, child: page),
+            ),
+          );
+        },
       ),
+    );
+    final reread = onAccountChanged;
+    return KubusAccountWatch(
+      onChanged: reread == null ? null : (_, __) => reread(),
+      child: page,
     );
   }
 }

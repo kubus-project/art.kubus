@@ -7,43 +7,103 @@ import '../common/kubus_icon.dart';
 import '../common/kubus_pressable.dart';
 import 'home_parts.dart';
 
-class HomePanels extends StatelessWidget {
+class HomePanels extends StatefulWidget {
   const HomePanels(
       {super.key,
-      required this.art,
-      required this.artists,
-      required this.platform,
-      required this.activity});
-  final Widget art, artists, platform, activity;
+      this.art,
+      this.artists,
+      this.platform,
+      this.activity,
+      this.initialReadsComplete = true,
+      this.failed});
+
+  /// A panel with nothing to show is left out.
+  final Widget? art, artists, platform;
+  final Widget? activity;
+
+  /// Desktop Home holds the first panel paint until its reads settle, so an
+  /// empty result is omitted before any panel position is shown.
+  final bool initialReadsComplete;
+
+  /// The one line for several panels that did not load.
+  final Widget? failed;
+
   @override
-  Widget build(BuildContext context) => Column(
+  State<HomePanels> createState() => _HomePanelsState();
+}
+
+class _HomePanelsState extends State<HomePanels> {
+  late bool _hasPresentedInitialLayout = widget.initialReadsComplete;
+
+  @override
+  void didUpdateWidget(covariant HomePanels oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialReadsComplete) _hasPresentedInitialLayout = true;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_hasPresentedInitialLayout) {
+      return Padding(
+        padding: EdgeInsets.only(
+            top: KubusGrid.of(context).isDesktop
+                ? KubusSpace.s89
+                : KubusSpace.s55),
+        child: HomeMessage(AppLocalizations.of(context)!.commonLoading),
+      );
+    }
+    final panels = [
+      widget.art,
+      widget.artists,
+      widget.platform,
+      widget.activity
+    ].nonNulls.toList();
+    if (panels.isEmpty && widget.failed == null) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: EdgeInsets.only(
+          top: KubusGrid.of(context).isDesktop
+              ? KubusSpace.s89
+              : KubusSpace.s55),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: KubusSpace.s55,
         children: [
-          HomePanelPair(art, artists),
-          HomePanelPair(platform, activity),
+          if (widget.failed != null) widget.failed!,
+          for (var i = 0; i < panels.length; i += 2)
+            HomePanelPair(
+                panels[i], i + 1 < panels.length ? panels[i + 1] : null),
         ],
-      );
+      ),
+    );
+  }
 }
 
 /// One pair on Home's reading grid. Enlarged text gets the stacked layout too.
 class HomePanelPair extends StatelessWidget {
   const HomePanelPair(this.first, this.second, {super.key});
 
-  final Widget first, second;
+  final Widget first;
+
+  /// Absent, the first keeps its half of a wide row.
+  final Widget? second;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-        builder: (_, box) => box.maxWidth <
-                MediaQuery.textScalerOf(context).scale(610)
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: KubusSpace.s55,
-                children: [first, second])
-            : Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: KubusSpace.s21,
-                children: [Expanded(child: first), Expanded(child: second)]),
+        builder: (_, box) =>
+            box.maxWidth < MediaQuery.textScalerOf(context).scale(610)
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: KubusSpace.s55,
+                    children: [first, if (second != null) second!])
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: KubusSpace.s21,
+                    children: [
+                        Expanded(child: first),
+                        Expanded(child: second ?? const SizedBox.shrink())
+                      ]),
       );
 }
 
@@ -90,12 +150,14 @@ class HomeInfrastructure extends StatelessWidget {
                     HomeRow(
                         HomeEntry(l.homeWeb3MarketplaceTitle, editions!,
                             detail: l.homeBoardLabsShort),
-                        height: 44),
+                        height: 44,
+                        inset: true),
                   if (governance != null)
                     HomeRow(
                         HomeEntry(l.homeWeb3DaoTitle, governance!,
                             detail: l.homeBoardLabsShort),
-                        height: 44),
+                        height: 44,
+                        inset: true),
                 ])))
     ];
     return HomeGrid(

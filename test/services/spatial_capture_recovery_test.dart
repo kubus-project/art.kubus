@@ -67,6 +67,80 @@ void main() {
       expect(found.single.wasCapturing, isTrue);
     });
 
+    test('explicit recovery merges later pictures missing from the index',
+        () async {
+      final store = await openCapture();
+      await store.writeSample(rgb: bytes());
+      await File(p.join(store.directory.path, 'rgb', '00001.jpg'))
+          .writeAsBytes(bytes());
+      await File(p.join(store.directory.path, 'rgb', '00002.jpg'))
+          .writeAsBytes(Uint8List(0));
+
+      final found = await SpatialCaptureStore.findInterrupted(root: root);
+      expect(found.single.sampleCount, 2);
+
+      final reopened = await SpatialCaptureStore.open(found.single.directory);
+      expect(reopened, isNotNull);
+      expect(
+        reopened!.sampleCount,
+        1,
+        reason: 'an ordinary open reads the index without scanning the folder',
+      );
+
+      await reopened.recoverPictures();
+
+      expect(reopened.sampleCount, 2);
+      expect(
+        reopened.samples.map((sample) => sample.rgbPath),
+        <String>['rgb/00000.jpg', 'rgb/00001.jpg'],
+      );
+      expect(
+        const LineSplitter().convert(
+          await File(
+            p.join(store.directory.path, 'frames.jsonl'),
+          ).readAsString(),
+        ),
+        hasLength(2),
+      );
+    });
+
+    test('a picture read failure stays unknown and is found on the next look',
+        () async {
+      final store = await openCapture();
+      await store.writeSample(rgb: bytes());
+      final other = await openCapture(captureId: 'readable-capture');
+      await other.writeSample(rgb: bytes());
+      final picture = File(p.join(store.directory.path, 'rgb', '00000.jpg'));
+      final contents = await picture.readAsBytes();
+      await picture.delete();
+      await Directory(picture.path).create();
+
+      final unreadable = await SpatialCaptureStore.findInterrupted(root: root);
+
+      expect(unreadable, hasLength(2));
+      final unknown = unreadable.singleWhere(
+        (capture) => capture.captureId == store.captureId,
+      );
+      expect(unknown.picturesReadable, isFalse);
+      expect(unknown.hasRecoverableWork, isFalse);
+      final available = unreadable.singleWhere(
+        (capture) => capture.captureId == other.captureId,
+      );
+      expect(available.picturesReadable, isTrue);
+      expect(available.hasRecoverableWork, isTrue);
+
+      await Directory(picture.path).delete();
+      await picture.writeAsBytes(contents);
+      final readable = await SpatialCaptureStore.findInterrupted(root: root);
+
+      final repaired = readable.singleWhere(
+        (capture) => capture.captureId == store.captureId,
+      );
+      expect(repaired.picturesReadable, isTrue);
+      expect(repaired.sampleCount, 1);
+      expect(repaired.hasRecoverableWork, isTrue);
+    });
+
     test('a reopened capture keeps its samples and can be extended', () async {
       final store = await openCapture();
       for (var i = 0; i < 4; i++) {
@@ -167,6 +241,80 @@ void main() {
       expect(reopened!.draftId, 'draft-42');
     });
 
+    test('a broken older manifest still offers pictures from its folder',
+        () async {
+      final store = await openCapture();
+      await store.writeSample(rgb: bytes());
+      await File(p.join(store.directory.path, 'metadata.json')).writeAsString(
+        '{"captureId":"capture-1","artworkId":"art-1",'
+        '"capturedAt":"2026-12-23T10:00:00.000Z",'
+        '"metadata":{"capturedBy":"wallet-1"',
+      );
+
+      final found = await SpatialCaptureStore.findInterrupted(root: root);
+
+      expect(found, hasLength(1));
+      expect(found.single.captureId, 'capture-1');
+      expect(found.single.artworkId, 'art-1');
+      expect(found.single.capturedBy, 'wallet-1');
+      expect(found.single.sampleCount, 1);
+      final reopened = await SpatialCaptureStore.open(store.directory);
+      expect(reopened, isNotNull);
+      expect(reopened!.sampleCount, 1);
+    });
+
+    test('a stopped move keeps the prior manifest and clears its half file',
+        () async {
+      final store = await openCapture();
+      await store.writeSample(rgb: bytes());
+      store.beforeAtomicRenameForTesting = (relativePath) async {
+        if (relativePath == 'metadata.json') {
+          throw StateError('simulated stop before rename');
+        }
+      };
+      final movedRoot = Directory(p.join(root.path, 'moved'));
+
+      await expectLater(
+        store.moveTo(movedRoot, 'capture-moved'),
+        throwsStateError,
+      );
+
+      final moved = Directory(p.join(movedRoot.path, 'capture-moved'));
+      final prior = jsonDecode(
+        await File(p.join(moved.path, 'metadata.json')).readAsString(),
+      ) as Map<String, dynamic>;
+      expect(prior['captureId'], 'capture-1');
+      expect(
+        await File(p.join(moved.path, 'metadata.json.tmp')).exists(),
+        isTrue,
+      );
+
+      final found = await SpatialCaptureStore.findInterrupted(root: movedRoot);
+      expect(found, hasLength(1));
+      expect(found.single.captureId, 'capture-1');
+      expect(found.single.sampleCount, 1);
+      expect(
+        await File(p.join(moved.path, 'metadata.json.tmp')).exists(),
+        isFalse,
+      );
+    });
+
+    test('a leftover half manifest is removed on the next recovery scan',
+        () async {
+      final store = await openCapture();
+      await store.writeSample(rgb: bytes());
+      final partial = File(
+        p.join(store.directory.path, 'metadata.json.tmp'),
+      );
+      await partial.writeAsString('{"captureId":', flush: true);
+
+      final found = await SpatialCaptureStore.findInterrupted(root: root);
+
+      expect(found, hasLength(1));
+      expect(found.single.sampleCount, 1);
+      expect(await partial.exists(), isFalse);
+    });
+
     test('marking transferred keeps the rest of the manifest intact', () async {
       final store = await openCapture();
       await store.writeSample(rgb: bytes());
@@ -264,6 +412,27 @@ void main() {
       );
       expect(removed, 1);
       expect(await store.directory.exists(), isFalse);
+    });
+
+    test('a recording whose pictures cannot be read is never swept', () async {
+      final store = await openCapture(startedAt: DateTime.utc(2020, 1, 1));
+      await store.writeSample(rgb: bytes());
+      await store.writeSample(rgb: bytes());
+      final picture = File(p.join(store.directory.path, 'rgb', '00000.jpg'));
+      await picture.delete();
+      await Directory(picture.path).create();
+
+      final removed = await SpatialCaptureStore.cleanUp(
+        root: root,
+        now: DateTime.utc(2026, 1, 1),
+      );
+
+      expect(removed, 0);
+      expect(
+        await File(p.join(store.directory.path, 'rgb', '00001.jpg')).exists(),
+        isTrue,
+        reason: 'the picture that is still whole stays on the phone',
+      );
     });
 
     test('cleanup leaves a live capture with work alone', () async {

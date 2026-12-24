@@ -11,7 +11,11 @@ class RegisterScreen extends StatelessWidget {
     this.onSwitchToSignIn,
     this.redirectRoute,
     this.redirectArguments,
+    this.signInBelow = false,
   });
+
+  /// Opened from sign-in, which still stands below.
+  final bool signInBelow;
 
   final bool embedded;
   final Future<void> Function()? onAuthCompleted;
@@ -32,6 +36,7 @@ class RegisterScreen extends StatelessWidget {
       googleAuthOrigin: embedded ? 'onboarding' : 'register',
       redirectRoute: redirectRoute,
       redirectArguments: redirectArguments,
+      signInBelow: signInBelow,
       onAuthSuccess: onAuthCompleted == null
           ? null
           : (_) async {

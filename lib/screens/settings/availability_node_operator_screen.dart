@@ -17,6 +17,7 @@ import '../../utils/app_color_utils.dart';
 import '../../utils/design_tokens.dart';
 import '../../widgets/glass_components.dart';
 import '../../widgets/common/kubus_family_brand.dart';
+import '../../widgets/kubus_snackbar.dart';
 
 class AvailabilityNodeOperatorScreen extends StatelessWidget {
   const AvailabilityNodeOperatorScreen({super.key});
@@ -91,13 +92,14 @@ class _AvailabilityNodeOperatorBodyState
   Future<void> _copyText(String value, String toast) async {
     await Clipboard.setData(ClipboardData(text: value));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(toast)));
+    ScaffoldMessenger.of(context)
+        .showKubusSnackBar(SnackBar(content: Text(toast)));
   }
 
   Future<void> _createToken() async {
     final wallet = _resolveWallet();
     if (wallet.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showKubusSnackBar(
           SnackBar(content: Text(l10n.availabilityNodeConnectWalletToast)));
       return;
     }
@@ -108,7 +110,7 @@ class _AvailabilityNodeOperatorBodyState
     );
     if (!mounted) return;
     if (!signed) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(content: Text(l10n.availabilityNodeSigningRequiredToast)),
       );
       return;
@@ -129,60 +131,72 @@ class _AvailabilityNodeOperatorBodyState
           final snippet = context
               .read<AvailabilityOperatorProvider>()
               .buildEnvSnippet(token: created.token, walletAddress: wallet);
-          return KubusAlertDialog(
-            title: Text(l10n.availabilityNodeCreatedTitle),
-            content: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 640),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(l10n.availabilityNodeCreatedBody),
-                    const SizedBox(height: KubusSpacing.md),
-                    _CodeBlock(text: created.token),
-                    const SizedBox(height: KubusSpacing.md),
-                    Text(
-                      l10n.availabilityNodeEnvSnippetLabel,
-                      style: Theme.of(dialogContext).textTheme.titleSmall,
+          var copied = false;
+          return StatefulBuilder(
+              builder: (dialogContext, setDialogState) => KubusAlertDialog(
+                    title: Text(l10n.availabilityNodeCreatedTitle),
+                    content: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 640),
+                      child: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(l10n.availabilityNodeCreatedBody),
+                            const SizedBox(height: KubusSpacing.md),
+                            _CodeBlock(text: created.token),
+                            const SizedBox(height: KubusSpacing.md),
+                            Text(
+                              l10n.availabilityNodeEnvSnippetLabel,
+                              style:
+                                  Theme.of(dialogContext).textTheme.titleSmall,
+                            ),
+                            const SizedBox(height: KubusSpacing.md),
+                            _CodeBlock(text: snippet),
+                            if (copied) ...[
+                              const SizedBox(height: KubusSpacing.sm),
+                              // Said here: a notice would be behind the dialog.
+                              Semantics(
+                                liveRegion: true,
+                                child:
+                                    Text(l10n.availabilityNodeTokenCopiedToast),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
                     ),
-                    const SizedBox(height: KubusSpacing.md),
-                    _CodeBlock(text: snippet),
-                  ],
-                ),
-              ),
-            ),
-            actions: [
-              TextButton.icon(
-                onPressed: () => unawaited(
-                  _copyText(
-                    created.token,
-                    l10n.availabilityNodeTokenCopiedToast,
-                  ),
-                ),
-                icon: const Icon(Icons.copy),
-                label: Text(l10n.availabilityNodeCopyTokenButton),
-              ),
-              FilledButton.icon(
-                onPressed: () {
-                  unawaited(_copyText(
-                    snippet,
-                    l10n.availabilityNodeSnippetCopiedToast,
+                    actions: [
+                      TextButton.icon(
+                        onPressed: () async {
+                          await Clipboard.setData(
+                              ClipboardData(text: created.token));
+                          if (!dialogContext.mounted) return;
+                          setDialogState(() => copied = true);
+                        },
+                        icon: const Icon(Icons.copy),
+                        label: Text(l10n.availabilityNodeCopyTokenButton),
+                      ),
+                      FilledButton.icon(
+                        onPressed: () {
+                          unawaited(_copyText(
+                            snippet,
+                            l10n.availabilityNodeSnippetCopiedToast,
+                          ));
+                          Navigator.of(dialogContext).pop();
+                        },
+                        icon: const Icon(Icons.content_paste),
+                        label: Text(l10n.availabilityNodeCopySnippetButton),
+                      ),
+                    ],
                   ));
-                  Navigator.of(dialogContext).pop();
-                },
-                icon: const Icon(Icons.content_paste),
-                label: Text(l10n.availabilityNodeCopySnippetButton),
-              ),
-            ],
-          );
         },
       );
       if (!mounted) return;
       context.read<AvailabilityOperatorProvider>().clearCreatedToken();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(
             content: Text('${l10n.availabilityNodeCreateFailedToast}: $e')),
       );
@@ -203,6 +217,7 @@ class _AvailabilityNodeOperatorBodyState
             child: Text(l10n.commonCancel),
           ),
           FilledButton(
+            style: kubusDestructiveStyle(context),
             onPressed: () => Navigator.of(context).pop(true),
             child: Text(l10n.commonDelete),
           ),
@@ -227,12 +242,12 @@ class _AvailabilityNodeOperatorBodyState
           );
       if (!mounted) return;
       _pairingController.clear();
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(content: Text(l10n.kubusNodePairedToast)),
       );
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(content: Text('${l10n.kubusNodePairFailed}: $error')),
       );
     }
@@ -654,7 +669,7 @@ class _ComputePanel extends StatelessWidget {
       await provider.updateComputeSettings(settings);
     } catch (error) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(content: Text(error.toString())),
       );
     }
@@ -771,6 +786,7 @@ class _PairingPanel extends StatelessWidget {
           ),
           if (provider.isPaired)
             TextButton(
+              style: kubusDestructiveStyle(context, filled: false),
               onPressed: provider.unpair,
               child: Text(l10n.kubusNodeUnpairAction),
             ),

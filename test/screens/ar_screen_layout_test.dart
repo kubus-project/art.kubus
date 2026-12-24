@@ -1,9 +1,11 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/l10n/app_localizations_sl.dart';
 import 'package:art_kubus/providers/spatial_capture_provider.dart';
 import 'package:art_kubus/screens/art/ar_chrome.dart';
 import 'package:art_kubus/services/ar_placement_controller.dart';
 import 'package:art_kubus/services/spatial_capture_policy.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vector_math/vector_math_64.dart' as vector;
 
@@ -156,6 +158,17 @@ void main() {
         });
       }
     }
+
+    testWidgets('the guidance sentence is never cut, at 320 with doubled text',
+        (tester) async {
+      final sentence = AppLocalizationsSl().spatialCaptureGuideFullUnusable;
+      await _pumpChrome(tester, const Size(320, 640), 2, guidance: sentence);
+
+      final paragraph =
+          tester.renderObject<RenderParagraph>(find.text(sentence));
+      expect(paragraph.didExceedMaxLines, isFalse);
+      expect(tester.takeException(), isNull);
+    });
 
     testWidgets('guidance never overlaps the primary action', (tester) async {
       await _pumpChrome(

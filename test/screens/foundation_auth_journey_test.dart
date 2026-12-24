@@ -16,6 +16,7 @@ import '../support/signed_in_profile.dart';
 import '../support/account_session_fixture.dart';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/widgets/auth_entry_controls.dart';
 import 'package:art_kubus/screens/auth/register_screen.dart';
 import 'package:art_kubus/providers/locale_provider.dart';
 import 'package:provider/provider.dart';
@@ -36,8 +37,11 @@ Finder k(String name) => find.byKey(Key(name));
 
 class _Success implements PostAuthCoordinator {
   @override
-  dynamic noSuchMethod(Invocation i) =>
-      Future.value(const PostAuthResult(completed: true, routeName: '/main'));
+  dynamic noSuchMethod(Invocation i) => Future.value(PostAuthResult(
+        completed: true,
+        routeName: '/main',
+        isSessionCurrent: () => true,
+      ));
 }
 
 void savedTests() {
@@ -103,11 +107,12 @@ void savedTests() {
         await shell.advance(t);
         await shell.advance(t);
         if (result == 'password') {
-          expect(find.text(l.authWalletOnlyAccountSignInHint),
-              AppConfig.enableWeb3 ? findsWidgets : findsNothing);
-          if (!AppConfig.enableWeb3) {
-            expect(find.text(l.authEmailSignInFailed), findsWidgets);
-          }
+          // Lead's ruling of 23 December: the same sentence as a wrong
+          // password.
+          expect(
+              find.text(AuthEmailSignInAlternatives.fromConfig()
+                  .refusedEmailSignInMessage(l)),
+              findsWidgets);
           await shell.finish(t, errors);
           return;
         }
@@ -161,7 +166,8 @@ void main() {
               ? failure.message
               : '${l.authPasskeySignInFailed}. ${l.authStoreMethods}');
       final cancelled = passkeyCancelledException();
-      expect(signInPasskeyError(l, cancelled), cancelled.message);
+      // A prompt the person closed says nothing (ruling after signin-8).
+      expect(signInPasskeyError(l, cancelled), isNull);
     });
     testWidgets('registration wording $lang', (t) async {
       await pumpWithIsland(
@@ -178,15 +184,9 @@ void main() {
           .toList();
       expect(text, isNot(contains(l.authStoreMethods)));
       expect(text, isNot(contains(l.authHighlightNoFees)));
-      if (!AppConfig.enableWeb3) {
-        expect(
-            text.where((v) =>
-                v ==
-                (lang == 'en'
-                    ? 'Create an account with email or Google'
-                    : 'Ustvari račun z e-pošto ali Googlom')),
-            hasLength(2));
-      }
+      // One heading, one lead line (R47): the sentence stands once, and it
+      // is the same one in every build.
+      expect(text.where((v) => v == l.authRegisterLead), hasLength(1));
     });
     testWidgets('linked account progress $lang', (t) async {
       await pumpWithIsland(
@@ -194,21 +194,17 @@ void main() {
           const Scaffold(
               body: PostAuthLoadingContent(
                   stage: PostAuthStage.securingWallet,
+                  step: 0,
                   running: true,
-                  error: null,
                   onRetry: null,
-                  onBackToSignIn: null)),
+                  onBack: null)),
           size: const Size(1440, 900),
           locale: Locale(lang));
       final l =
           AppLocalizations.of(t.element(find.byType(PostAuthLoadingContent)))!;
-      expect(find.text(l.postAuthSecuringWallet),
-          AppConfig.enableWeb3 ? findsWidgets : findsNothing);
-      expect(
-          find.text(AppConfig.enableWeb3
-              ? l.postAuthSecuringWalletBody
-              : l.postAuthSecuringAccountBody),
-          findsWidgets);
+      // Securing a wallet or an account is one step to a visitor: signing in.
+      expect(find.text(l.postAuthStepSignIn), findsOneWidget);
+      expect(find.text(l.postAuthSecuringWallet), findsNothing);
     });
   }
 }

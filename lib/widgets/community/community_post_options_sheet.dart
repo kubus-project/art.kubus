@@ -10,6 +10,8 @@ import '../common/kubus_glass_icon_button.dart';
 import '../common/kubus_screen_header.dart';
 import '../glass_components.dart';
 import 'community_block_dialog.dart';
+import '../../utils/kubus_color_roles.dart';
+import '../../widgets/common/kubus_account_watch.dart';
 
 /// Shared post "more" options sheet.
 ///
@@ -62,7 +64,7 @@ Future<CommunityPostOptionsAction?> showCommunityPostOptionsSheet({
     );
   }
 
-  final action = await showModalBottomSheet<CommunityPostOptionsAction>(
+  final action = await showAccountModalBottomSheet<CommunityPostOptionsAction>(
     context: context,
     backgroundColor: Colors.transparent,
     builder: (sheetContext) => BackdropGlassSheet(
@@ -114,8 +116,8 @@ Future<CommunityPostOptionsAction?> showCommunityPostOptionsSheet({
                   optionTile(
                     sheetContext: sheetContext,
                     icon: Icons.delete_outline,
-                    iconColor: theme.colorScheme.error,
-                    textColor: theme.colorScheme.error,
+                    iconColor: KubusColorRoles.of(context).destructive,
+                    textColor: KubusColorRoles.of(context).destructive,
                     label: l10n?.commonDelete ?? 'Delete',
                     action: CommunityPostOptionsAction.delete,
                   ),

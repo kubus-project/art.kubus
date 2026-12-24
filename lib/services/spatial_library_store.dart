@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../config/config.dart';
+import '../utils/wallet_utils.dart';
 import 'spatial_capture_store.dart';
 
 const Object _notSet = Object();
@@ -256,6 +257,7 @@ class SpatialLibraryRecord {
     required this.rawPresent,
     required this.processingState,
     this.ownerId,
+    this.ownerAccountId,
     this.markerId,
     this.displayName,
     this.note,
@@ -301,7 +303,13 @@ class SpatialLibraryRecord {
   final int schemaVersion;
   final String localSpatialId;
   final String artworkId;
+
+  /// Who the capture screen recorded as capturing: a wallet or a profile id.
   final String? ownerId;
+
+  /// The signed-in account the recording belongs to. Null for records written
+  /// by earlier builds, which are recognised by [ownerId].
+  final String? ownerAccountId;
   final String? markerId;
 
   /// Optional user-chosen local name. Identity never depends on it and it is
@@ -412,6 +420,7 @@ class SpatialLibraryRecord {
     String? localSpatialId,
     String? artworkId,
     Object? ownerId = _notSet,
+    Object? ownerAccountId = _notSet,
     Object? markerId = _notSet,
     Object? displayName = _notSet,
     Object? note = _notSet,
@@ -466,6 +475,9 @@ class SpatialLibraryRecord {
         localSpatialId: localSpatialId ?? this.localSpatialId,
         ownerId:
             identical(ownerId, _notSet) ? this.ownerId : ownerId as String?,
+        ownerAccountId: identical(ownerAccountId, _notSet)
+            ? this.ownerAccountId
+            : ownerAccountId as String?,
         artworkId: artworkId ?? this.artworkId,
         markerId:
             identical(markerId, _notSet) ? this.markerId : markerId as String?,
@@ -565,6 +577,7 @@ class SpatialLibraryRecord {
         'schemaVersion': schemaVersion,
         'localSpatialId': localSpatialId,
         'ownerId': ownerId,
+        if (ownerAccountId != null) 'ownerAccountId': ownerAccountId,
         'artworkId': artworkId,
         'markerId': markerId,
         'capturedAt': capturedAt.toIso8601String(),
@@ -658,6 +671,7 @@ class SpatialLibraryRecord {
       schemaVersion: (json['schemaVersion'] as num?)?.toInt() ?? 1,
       localSpatialId: _requiredString(json['localSpatialId']),
       ownerId: _optionalString(json['ownerId']),
+      ownerAccountId: _optionalString(json['ownerAccountId']),
       artworkId: _requiredString(json['artworkId']),
       markerId: _optionalString(json['markerId']),
       displayName: _optionalString(local['displayName']),
@@ -774,6 +788,39 @@ class SpatialLibraryRecord {
       fallback;
 }
 
+/// A snapshot of the account names allowed to access a local recording.
+///
+/// The library lookup and capture continuation use the same rule. A record
+/// with neither an account nor a wallet owner remains available to any signed
+/// in account; a named wallet must match one of that account's identifiers.
+@immutable
+class SpatialLibraryOwnership {
+  const SpatialLibraryOwnership({
+    required this.account,
+    this.aliases = const <String>{},
+    this.signer,
+  });
+
+  final String account;
+  final Set<String> aliases;
+  final String? signer;
+
+  bool owns(SpatialLibraryRecord record) => ownsCapture(
+        ownerAccountId: record.ownerAccountId,
+        ownerId: record.ownerId,
+      );
+
+  bool ownsCapture({String? ownerAccountId, String? ownerId}) {
+    if (account.isEmpty) return false;
+    if (ownerAccountId != null) return ownerAccountId == account;
+
+    final owner = ownerId?.trim() ?? '';
+    if (owner.isEmpty) return true;
+    return aliases.any((alias) => WalletUtils.equals(alias, owner)) ||
+        (signer != null && WalletUtils.equals(signer, owner));
+  }
+}
+
 /// The phone's durable private spatial source library.
 ///
 /// Processing and publication only add metadata or derived results. The
@@ -783,7 +830,10 @@ class SpatialLibraryStore {
     Directory? root,
     @visibleForTesting
     Future<void> Function(SpatialLibraryRecord record)? beforeRecordCommit,
+    @visibleForTesting
+    Future<void> Function(Directory folder)? removeCaptureFolder,
   })  : _root = root,
+        _removeCaptureFolder = removeCaptureFolder ?? _deleteFolder,
         _beforeRecordCommit = beforeRecordCommit;
 
   /// 3 adds the local display name/note, the association snapshots, the
@@ -796,6 +846,9 @@ class SpatialLibraryStore {
 
   final Directory? _root;
   final Future<void> Function(SpatialLibraryRecord record)? _beforeRecordCommit;
+  final Future<void> Function(Directory folder) _removeCaptureFolder;
+  static Future<void> _deleteFolder(Directory folder) async =>
+      folder.delete(recursive: true);
   final Map<String, Future<void>> _recordLocks = <String, Future<void>>{};
 
   Future<Directory> root() async {
@@ -814,6 +867,136 @@ class SpatialLibraryStore {
         p.join((await root()).path, _safeId(localSpatialId)),
       );
 
+  /// A promotion that failed leaves its copy behind, and the capture can have
+  /// gained samples since. The copy is made again from the capture, which is
+  /// removed only once its record is written.
+  Future<void> _dropOutdatedCopy(Directory capture, Directory copy) async {
+    if (p.equals(capture.path, copy.path) || !await copy.exists()) return;
+    final original = await SpatialCaptureStore.open(capture);
+    if (original == null || original.sampleCount == 0) return;
+    final earlier = await SpatialCaptureStore.open(copy);
+    if ((earlier?.sampleCount ?? 0) > original.sampleCount) return;
+    await copy.delete(recursive: true);
+  }
+
+  /// Removes a capture folder whose record is written. The record stands, so a
+  /// failure here is only logged: the folder is marked as delivered, which
+  /// stops it being offered, and a later start removes it.
+  Future<void> _retireCapture(
+    SpatialCaptureStore capture, {
+    required String protectedSourcePath,
+  }) async {
+    if (protectedSourcePath.isNotEmpty &&
+        p.equals(capture.directory.path, protectedSourcePath)) {
+      return;
+    }
+    try {
+      if (!await capture.directory.exists()) return;
+      await capture.markTransferred();
+    } catch (error) {
+      _logLeftover(error);
+    }
+    try {
+      await _removeCaptureFolder(capture.directory);
+    } catch (error) {
+      _logLeftover(error);
+    }
+  }
+
+  static void _logLeftover(Object error) {
+    if (kDebugMode) {
+      AppConfig.debugPrint(
+        'SpatialLibraryStore: capture folder left behind: $error',
+      );
+    }
+  }
+
+  static bool _isSourceFolder(Directory folder) {
+    final name = p.basename(folder.path);
+    return name == 'source' ||
+        name == 'source.tmp' ||
+        name.startsWith('source-reconciled-');
+  }
+
+  Future<List<Directory>> _recordSourceFolders(
+    SpatialLibraryRecord record,
+  ) async {
+    final folder = await recordDirectory(record.localSpatialId);
+    final sources = <Directory>[];
+    final paths = <String>{};
+    if (await folder.exists()) {
+      await for (final entity in folder.list(followLinks: false)) {
+        if (entity is! Directory || !_isSourceFolder(entity)) continue;
+        final path = p.normalize(entity.path);
+        if (paths.add(path)) sources.add(entity);
+      }
+    }
+    if (record.sourcePath.isNotEmpty) {
+      final current = Directory(record.sourcePath);
+      if (paths.add(p.normalize(current.path))) {
+        sources.add(current);
+      }
+    }
+    return sources;
+  }
+
+  /// Removes the source folders [record] no longer names. Called with the
+  /// record's lock held, so a folder still being written is never taken.
+  ///
+  /// The stored path is absolute, and iOS moves the app's folder with every
+  /// update: unless the current source is found in the record's own folder,
+  /// the pictures may be in any of them and nothing is removed.
+  Future<void> _cleanupSupersededSources(SpatialLibraryRecord record) async {
+    try {
+      final cleared = !record.rawPresent && record.sourcePath.isEmpty;
+      if (!cleared) {
+        final folder = await recordDirectory(record.localSpatialId);
+        final current = Directory(record.sourcePath);
+        if (record.sourcePath.isEmpty ||
+            !p.equals(p.dirname(current.path), folder.path) ||
+            !await current.exists()) {
+          return;
+        }
+      }
+      for (final source in await _recordSourceFolders(record)) {
+        if (record.sourcePath.isNotEmpty &&
+            p.equals(source.path, record.sourcePath)) {
+          continue;
+        }
+        try {
+          await _removeCaptureFolder(source);
+        } catch (error) {
+          _logLeftover(error);
+        }
+      }
+    } catch (error) {
+      _logLeftover(error);
+    }
+  }
+
+  Future<void> _retrySupersededSourceCleanup() async {
+    try {
+      final libraryRoot = await root();
+      await for (final entity in libraryRoot.list(followLinks: false)) {
+        if (entity is! Directory ||
+            heldCaptureIds.contains(p.basename(entity.path))) {
+          continue;
+        }
+        try {
+          final id = p.basename(entity.path);
+          await _withRecordLock(id, () async {
+            final record = await _getUnlocked(id);
+            if (record != null) await _cleanupSupersededSources(record);
+          });
+        } catch (error) {
+          _logLeftover(error);
+        }
+      }
+    } catch (error) {
+      _logLeftover(error);
+    }
+  }
+
   Future<SpatialLibraryRecord> promoteCapture(
     SpatialCaptureStore capture, {
     Map<String, dynamic> coverageMetadata = const <String, dynamic>{},
@@ -826,11 +1009,31 @@ class SpatialLibraryStore {
     int? parentPublicVersion,
   }) =>
       _withRecordLock(capture.captureId, () async {
+        await capture.retainExistingSamples();
         final existing = await _getUnlocked(capture.captureId);
-        if (existing != null) return existing;
+        if (existing != null) {
+          if (holdsAll(existing, capture.startedAt, capture.sampleCount) &&
+              await holdsPicturesOf(existing, capture.directory)) {
+            await _retireCapture(
+              capture,
+              protectedSourcePath: existing.sourcePath,
+            );
+            return existing;
+          }
+          if (!existing.capturedAt.isAtSameMomentAs(capture.startedAt)) {
+            throw StateError('Capture id belongs to a different recording.');
+          }
+          return _reconcileExistingCaptureUnlocked(
+            existing,
+            capture,
+            coverageMetadata: coverageMetadata,
+            qualityMetadata: qualityMetadata,
+          );
+        }
         final folder = await recordDirectory(capture.captureId);
         await folder.create(recursive: true);
         final source = Directory(p.join(folder.path, 'source'));
+        await _dropOutdatedCopy(capture.directory, source);
         if (!await source.exists()) {
           if (!await capture.directory.exists()) {
             throw StateError('Capture source disappeared before promotion.');
@@ -853,6 +1056,7 @@ class SpatialLibraryStore {
         final record = SpatialLibraryRecord(
           localSpatialId: reopened.captureId,
           ownerId: reopened.capturedBy,
+          ownerAccountId: reopened.ownerAccountId,
           artworkId: reopened.artworkId,
           markerId: reopened.markerId,
           capturedAt: reopened.startedAt,
@@ -876,12 +1080,111 @@ class SpatialLibraryStore {
         );
         await _beforeRecordCommit?.call(record);
         await _saveUnlocked(record);
-        if (p.normalize(capture.directory.path) != p.normalize(source.path) &&
-            await capture.directory.exists()) {
-          await capture.directory.delete(recursive: true);
-        }
+        await _retireCapture(capture, protectedSourcePath: record.sourcePath);
         return record;
       });
+
+  /// Adds a larger same-record capture with copy-on-write source replacement.
+  /// The old source and the recoverable capture both stay intact until the new
+  /// source and its record manifest have been committed.
+  Future<SpatialLibraryRecord> _reconcileExistingCaptureUnlocked(
+    SpatialLibraryRecord existing,
+    SpatialCaptureStore capture, {
+    required Map<String, dynamic> coverageMetadata,
+    required Map<String, dynamic> qualityMetadata,
+  }) async {
+    final oldSourcePath = existing.sourcePath;
+    final oldSource = oldSourcePath.isEmpty
+        ? null
+        : await SpatialCaptureStore.open(Directory(oldSourcePath));
+    final existingIndexes = <int>{};
+    if (oldSource != null) {
+      for (final sample in oldSource.samples) {
+        final picture = File(p.join(oldSource.directory.path, sample.rgbPath));
+        try {
+          if (await picture.exists() && await picture.length() > 0) {
+            existingIndexes.add(sample.index);
+          }
+        } on FileSystemException {
+          // It cannot be looked at, so the capture has to have it.
+          existingIndexes.add(sample.index);
+        }
+      }
+    }
+    final captureIndexes =
+        capture.samples.map((sample) => sample.index).toSet();
+    if (!captureIndexes.containsAll(existingIndexes)) {
+      throw StateError('Capture source does not contain every recorded view.');
+    }
+
+    final folder = await recordDirectory(existing.localSpatialId);
+    await folder.create(recursive: true);
+    final stamp = DateTime.now().toUtc().microsecondsSinceEpoch;
+    var sequence = 0;
+    late Directory source;
+    late Directory staging;
+    do {
+      source = Directory(
+        p.join(folder.path, 'source-reconciled-$stamp-$sequence'),
+      );
+      staging = Directory('${source.path}.tmp');
+      sequence++;
+    } while (await source.exists() || await staging.exists());
+    if (p.equals(oldSourcePath, source.path)) {
+      throw StateError('Reconciled source is already the active source.');
+    }
+    await _copyDirectory(capture.directory, staging);
+    final stagedCapture = await SpatialCaptureStore.open(staging);
+    if (stagedCapture == null) {
+      throw StateError('Copied capture source is not readable.');
+    }
+    await stagedCapture.retainExistingSamples();
+    if (stagedCapture.sampleCount != capture.sampleCount) {
+      throw StateError('Copied capture source lost a view.');
+    }
+    if (await source.exists()) await source.delete(recursive: true);
+    await staging.rename(source.path);
+
+    final reopened = await SpatialCaptureStore.open(source);
+    if (reopened == null || reopened.sampleCount != capture.sampleCount) {
+      throw StateError('Reconciled capture source is not readable.');
+    }
+    final quality = qualityMetadata.isEmpty
+        ? <String, dynamic>{
+            'acceptedSamples': reopened.sampleCount,
+            'depthAvailable': reopened.depthObserved,
+          }
+        : qualityMetadata;
+    final updated = existing.copyWith(
+      updatedAt: DateTime.now().toUtc(),
+      sourcePath: source.path,
+      sampleCount: reopened.sampleCount,
+      sourceBytes: reopened.bytesWritten,
+      hasDepth: reopened.depthObserved,
+      rawPresent: true,
+      coverageMetadata: coverageMetadata.isEmpty
+          ? existing.coverageMetadata
+          : coverageMetadata,
+      qualityMetadata: quality,
+      resultStale: existing.hasLocalResult ? true : existing.resultStale,
+      processingState: existing.hasLocalResult
+          ? (existing.isPublished
+              ? SpatialLibraryProcessingState.published
+              : SpatialLibraryProcessingState.capturedPrivate)
+          : existing.processingState,
+      nodeCaptureId: null,
+      draftId: null,
+      uploadedFiles: 0,
+      uploadedBytes: 0,
+      lastErrorCode: null,
+      lastErrorAt: null,
+    );
+    await _beforeRecordCommit?.call(updated);
+    await _saveUnlocked(updated);
+    await _cleanupSupersededSources(updated);
+    await _retireCapture(capture, protectedSourcePath: updated.sourcePath);
+    return updated;
+  }
 
   Future<List<SpatialLibraryRecord>> recoverInterruptedProcessing() async {
     final recovered = <SpatialLibraryRecord>[];
@@ -925,20 +1228,103 @@ class SpatialLibraryStore {
     return recovered;
   }
 
+  /// Captures a recording session holds in memory. They are still being worked
+  /// on, so the pass over earlier captures leaves them where they are.
+  final Set<String> heldCaptureIds = <String>{};
+
+  /// Whether [record] already has every view of the capture begun at
+  /// [startedAt] with [sampleCount] views: the same recording, and no more of
+  /// it than the record counts.
+  static bool holdsAll(
+    SpatialLibraryRecord record,
+    DateTime startedAt,
+    int sampleCount,
+  ) =>
+      record.capturedAt.isAtSameMomentAs(startedAt) &&
+      sampleCount <= record.sampleCount;
+
+  /// Whether every picture in the capture folder [leftover] is readable in
+  /// [record] too. The numbers alone do not say so: a picture of the record can
+  /// be gone or damaged while the folder has the only good copy.
+  Future<bool> holdsPicturesOf(
+    SpatialLibraryRecord record,
+    Directory leftover,
+  ) async {
+    try {
+      final capture = await SpatialCaptureStore.open(leftover);
+      if (capture == null) return true;
+      // One written just before a kill is not in the index yet. A folder a
+      // session holds is still being written: its index is that session's.
+      if (!heldCaptureIds.contains(capture.captureId)) {
+        await capture.recoverPictures();
+      }
+      return await _sourceContainsPictures(record, capture);
+    } on FileSystemException {
+      return false;
+    }
+  }
+
+  Future<bool> _sourceContainsPictures(
+    SpatialLibraryRecord record,
+    SpatialCaptureStore capture,
+  ) async {
+    if (!record.rawPresent || record.sourcePath.isEmpty) return false;
+    for (final sample in capture.samples) {
+      final leftover = File(p.join(capture.directory.path, sample.rgbPath));
+      final sourcePath = p.join(record.sourcePath, sample.rgbPath);
+      final type = await FileSystemEntity.type(sourcePath);
+      if (type == FileSystemEntityType.notFound) return false;
+      if (type != FileSystemEntityType.file) {
+        throw FileSystemException(
+          'Record picture path is not a file',
+          sourcePath,
+        );
+      }
+      if (await File(sourcePath).length() != await leftover.length()) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   Future<List<SpatialLibraryRecord>> migrateLegacy(
     Directory captureRoot,
   ) async {
+    await _retrySupersededSourceCleanup();
     if (!await captureRoot.exists()) return const <SpatialLibraryRecord>[];
     final migrated = <SpatialLibraryRecord>[];
     await for (final entity in captureRoot.list(followLinks: false)) {
       if (entity is! Directory) continue;
-      final capture = await SpatialCaptureStore.open(entity);
-      if (capture == null || capture.sampleCount == 0) continue;
-      if (await get(capture.captureId) != null) continue;
+      if (heldCaptureIds.contains(p.basename(entity.path))) continue;
       try {
-        migrated.add(await promoteCapture(capture));
+        await SpatialCaptureStore.cleanStaleManifestTemp(entity);
+        final capture = await SpatialCaptureStore.open(entity);
+        if (capture == null) continue;
+        if (heldCaptureIds.contains(capture.captureId)) continue;
+        await capture.recoverPictures(rewrite: true);
+        final existing = await get(capture.captureId);
+        if (existing != null) {
+          // Left over from a Finish. Anything else stays where it is.
+          if (holdsAll(existing, capture.startedAt, capture.sampleCount) &&
+              await _sourceContainsPictures(existing, capture)) {
+            await _retireCapture(
+              capture,
+              protectedSourcePath: existing.sourcePath,
+            );
+          }
+          continue;
+        }
+        if (capture.sampleCount == 0) continue;
+        migrated.add(await promoteCapture(
+          capture,
+          qualityMetadata: <String, dynamic>{
+            'acceptedSamples': capture.sampleCount,
+            'depthAvailable': capture.depthObserved,
+          },
+        ));
       } on FileSystemException {
-        // The original remains untouched after a collision/interruption.
+        // The original remains untouched after a collision, an interruption
+        // or a picture that cannot be looked at now.
       }
     }
     return migrated;
@@ -1020,6 +1406,58 @@ class SpatialLibraryStore {
         ),
       );
 
+  /// Reconciles a continued record with the pictures that remain in its source.
+  /// A manifest count cannot make a missing picture available again.
+  Future<SpatialLibraryRecord> reconcileCaptureSource(
+    String localSpatialId, {
+    required int sampleCount,
+    required int sourceBytes,
+    required bool hasDepth,
+    required Map<String, dynamic> coverageMetadata,
+    required Map<String, dynamic> qualityMetadata,
+  }) =>
+      _mutate(
+        localSpatialId,
+        (record) {
+          final hasSamples = sampleCount > 0;
+          final sourceChanged = sampleCount != record.sampleCount ||
+              sourceBytes != record.sourceBytes ||
+              hasDepth != record.hasDepth ||
+              hasSamples != record.rawPresent;
+          if (!sourceChanged &&
+              jsonEncode(coverageMetadata) ==
+                  jsonEncode(record.coverageMetadata) &&
+              jsonEncode(qualityMetadata) ==
+                  jsonEncode(record.qualityMetadata)) {
+            return record;
+          }
+          return record.copyWith(
+            updatedAt: DateTime.now().toUtc(),
+            sourcePath: hasSamples ? record.sourcePath : '',
+            sampleCount: sampleCount,
+            sourceBytes: sourceBytes,
+            hasDepth: hasSamples && hasDepth,
+            rawPresent: hasSamples,
+            coverageMetadata: coverageMetadata,
+            qualityMetadata: qualityMetadata,
+            resultStale: record.hasLocalResult
+                ? record.resultStale || sourceChanged
+                : record.resultStale,
+            processingState: sourceChanged && record.hasLocalResult
+                ? (record.isPublished
+                    ? SpatialLibraryProcessingState.published
+                    : SpatialLibraryProcessingState.capturedPrivate)
+                : record.processingState,
+            nodeCaptureId: sourceChanged ? null : _notSet,
+            draftId: sourceChanged ? null : _notSet,
+            uploadedFiles: sourceChanged ? 0 : null,
+            uploadedBytes: sourceChanged ? 0 : null,
+            lastErrorCode: sourceChanged ? null : _notSet,
+            lastErrorAt: sourceChanged ? null : _notSet,
+          );
+        },
+      );
+
   /// Folds additional capture data back into an existing record.
   ///
   /// A processed result that predates the new samples is kept — it may still
@@ -1036,11 +1474,13 @@ class SpatialLibraryStore {
       _mutate(
         localSpatialId,
         (record) {
-          final gainedSamples = sampleCount > record.sampleCount;
+          final sourceChanged = sampleCount != record.sampleCount ||
+              sourceBytes != record.sourceBytes ||
+              hasDepth != record.hasDepth;
           return record.copyWith(
             sampleCount: sampleCount,
             sourceBytes: sourceBytes,
-            hasDepth: hasDepth || record.hasDepth,
+            hasDepth: hasDepth,
             rawPresent: true,
             coverageMetadata: coverageMetadata.isEmpty
                 ? record.coverageMetadata
@@ -1049,18 +1489,18 @@ class SpatialLibraryStore {
                 ? record.qualityMetadata
                 : qualityMetadata,
             resultStale: record.hasLocalResult
-                ? record.resultStale || gainedSamples
+                ? record.resultStale || sourceChanged
                 : false,
-            processingState: record.hasLocalResult && gainedSamples
+            processingState: record.hasLocalResult && sourceChanged
                 ? (record.isPublished
                     ? SpatialLibraryProcessingState.published
                     : SpatialLibraryProcessingState.capturedPrivate)
                 : record.processingState,
             // New source means the node-side copy no longer matches.
-            nodeCaptureId: gainedSamples ? null : _notSet,
-            draftId: gainedSamples ? null : _notSet,
-            uploadedFiles: gainedSamples ? 0 : null,
-            uploadedBytes: gainedSamples ? 0 : null,
+            nodeCaptureId: sourceChanged ? null : _notSet,
+            draftId: sourceChanged ? null : _notSet,
+            uploadedFiles: sourceChanged ? 0 : null,
+            uploadedBytes: sourceChanged ? 0 : null,
             lastErrorCode: null,
             lastErrorAt: null,
           );
@@ -1075,6 +1515,7 @@ class SpatialLibraryStore {
   Future<SpatialLibraryRecord> createRevision(
     String parentLocalSpatialId, {
     required String newLocalSpatialId,
+    String? ownerAccountId,
   }) async {
     final parent = await get(parentLocalSpatialId);
     if (parent == null) throw StateError('record_missing');
@@ -1106,6 +1547,7 @@ class SpatialLibraryStore {
       final record = SpatialLibraryRecord(
         localSpatialId: newLocalSpatialId,
         ownerId: parent.ownerId,
+        ownerAccountId: parent.ownerAccountId ?? ownerAccountId,
         artworkId: parent.artworkId,
         markerId: parent.markerId,
         displayName: parent.displayName,
@@ -1313,10 +1755,6 @@ class SpatialLibraryStore {
   Future<SpatialLibraryRecord> deleteRaw(String localSpatialId) =>
       _withRecordLock(localSpatialId, () async {
         final record = await _requireUnlocked(localSpatialId);
-        if (record.rawPresent && record.sourcePath.isNotEmpty) {
-          final source = Directory(record.sourcePath);
-          if (await source.exists()) await source.delete(recursive: true);
-        }
         final next = record.copyWith(
           sourcePath: '',
           sourceBytes: 0,
@@ -1324,6 +1762,17 @@ class SpatialLibraryStore {
           updatedAt: DateTime.now().toUtc(),
         );
         await _saveUnlocked(next);
+        try {
+          for (final source in await _recordSourceFolders(record)) {
+            try {
+              await _removeCaptureFolder(source);
+            } catch (error) {
+              _logLeftover(error);
+            }
+          }
+        } catch (error) {
+          _logLeftover(error);
+        }
         return next;
       });
 
@@ -1364,8 +1813,11 @@ class SpatialLibraryStore {
   ) =>
       _withRecordLock(localSpatialId, () async {
         final current = await _requireUnlocked(localSpatialId);
-        final next =
-            change(current).copyWith(updatedAt: DateTime.now().toUtc());
+        final changed = change(current);
+        // Nothing to say about the record: nothing is written, and it does not
+        // move up in a list sorted by its last change.
+        if (identical(changed, current)) return current;
+        final next = changed.copyWith(updatedAt: DateTime.now().toUtc());
         await _saveUnlocked(next);
         return next;
       });

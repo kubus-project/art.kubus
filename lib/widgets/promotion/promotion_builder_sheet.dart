@@ -24,6 +24,8 @@ import '../../utils/token_amount_display.dart';
 import '../kubus_button.dart';
 import '../dashboard/kubus_dashboard_chrome.dart';
 import '../states/kubus_product_states.dart';
+import '../../widgets/kubus_snackbar.dart';
+import '../../widgets/common/kubus_account_watch.dart';
 
 /// Shows the dynamic promotion builder sheet
 Future<void> showPromotionBuilderSheet({
@@ -38,7 +40,7 @@ Future<void> showPromotionBuilderSheet({
   await provider.loadMyRequests(force: true);
   if (!context.mounted) return;
 
-  await showModalBottomSheet<void>(
+  await showAccountModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     showDragHandle: false,
@@ -280,7 +282,6 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
     });
 
     final messenger = ScaffoldMessenger.of(context);
-    final navigator = Navigator.of(context);
     final walletAddress = walletProvider.currentWalletAddress;
 
     try {
@@ -312,14 +313,14 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
           _pendingFiatSubmission = null;
           _submitIdempotencyKey = null;
         });
-        messenger.showSnackBar(
+        messenger.showKubusSnackBar(
           SnackBar(content: Text(l10n.promotionBuilderOpeningCheckout)),
         );
-        navigator.pop();
+        if (mounted) closeKubusRoute(context);
       } else {
         // Keep the idempotency key so retrying reuses the same request and checkout session.
         setState(() => _pendingFiatSubmission = submission);
-        messenger.showSnackBar(
+        messenger.showKubusSnackBar(
           SnackBar(
             content: Text(
               l10n.promotionBuilderCheckoutOpenFailed,
@@ -344,7 +345,6 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
     final provider = context.read<PromotionProvider>();
     final walletProvider = context.read<WalletProvider>();
     final messenger = ScaffoldMessenger.of(context);
-    final navigator = Navigator.of(context);
     final walletAddress = walletProvider.currentWalletAddress;
     final payment = submission.kub8Payment;
     if (!walletProvider.walletOperationsAvailable) {
@@ -397,10 +397,10 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
         _pendingKub8Signature = null;
         _submitIdempotencyKey = null;
       });
-      messenger.showSnackBar(
+      messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.promotionBuilderSubmitSuccess)),
       );
-      navigator.pop();
+      if (mounted) closeKubusRoute(context);
       return;
     }
 
@@ -431,7 +431,6 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
     final l10n = AppLocalizations.of(context)!;
     final walletProvider = context.read<WalletProvider>();
     final messenger = ScaffoldMessenger.of(context);
-    final navigator = Navigator.of(context);
 
     setState(() {
       _submitting = true;
@@ -451,10 +450,10 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
           _pendingKub8Signature = null;
           _submitIdempotencyKey = null;
         });
-        messenger.showSnackBar(
+        messenger.showKubusSnackBar(
           SnackBar(content: Text(l10n.promotionBuilderSubmitSuccess)),
         );
-        navigator.pop();
+        if (mounted) closeKubusRoute(context);
         return;
       }
       setState(() {
@@ -489,7 +488,6 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
 
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
-    final navigator = Navigator.of(context);
 
     setState(() => _submitting = true);
     try {
@@ -498,14 +496,14 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
 
       if (launched) {
         setState(() => _pendingFiatSubmission = null);
-        messenger.showSnackBar(
+        messenger.showKubusSnackBar(
           SnackBar(content: Text(l10n.promotionBuilderOpeningCheckout)),
         );
-        navigator.pop();
+        if (mounted) closeKubusRoute(context);
         return;
       }
 
-      messenger.showSnackBar(
+      messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.promotionBuilderCheckoutOpenFailed)),
       );
     } finally {
@@ -922,6 +920,7 @@ class _ScheduledPromotionTileState extends State<_ScheduledPromotionTile> {
               child: Text(l10n.promotionBuilderCancelKeepAction),
             ),
             TextButton(
+              style: kubusDestructiveStyle(ctx, filled: false),
               onPressed: () => Navigator.of(ctx).pop(true),
               child: Text(l10n.promotionBuilderCancelConfirmAction),
             ),
@@ -939,13 +938,13 @@ class _ScheduledPromotionTileState extends State<_ScheduledPromotionTile> {
       setState(() => _cancelling = false);
 
       if (result.cancelled) {
-        scaffold.showSnackBar(SnackBar(
+        scaffold.showKubusSnackBar(SnackBar(
           content: Text(result.refundProcessed
               ? l10n.promotionBuilderCancelRefundProcessed
               : l10n.promotionBuilderCancelSuccess),
         ));
       } else {
-        scaffold.showSnackBar(SnackBar(
+        scaffold.showKubusSnackBar(SnackBar(
           content: Text(result.message.isNotEmpty
               ? result.message
               : l10n.promotionBuilderCancelFailed),
@@ -954,7 +953,7 @@ class _ScheduledPromotionTileState extends State<_ScheduledPromotionTile> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _cancelling = false);
-      scaffold.showSnackBar(SnackBar(
+      scaffold.showKubusSnackBar(SnackBar(
         content: Text(l10n.promotionBuilderCancelFailed),
       ));
     }

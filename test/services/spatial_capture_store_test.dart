@@ -185,6 +185,28 @@ void main() {
   });
 
   group('restart recovery', () {
+    test('an unreadable index is not treated as an empty index', () async {
+      final store = await openStore();
+      await store.writeSample(rgb: bytes(8));
+      final index = File(
+        '${store.directory.path}${Platform.pathSeparator}frames.jsonl',
+      );
+      final contents = await index.readAsString();
+      await index.delete();
+      final obstruction = Directory(index.path);
+      await obstruction.create();
+
+      await expectLater(
+        SpatialCaptureStore.open(store.directory),
+        throwsA(isA<FileSystemException>()),
+      );
+
+      await obstruction.delete();
+      await File(index.path).writeAsString(contents);
+      final recovered = await SpatialCaptureStore.open(store.directory);
+      expect(recovered!.sampleCount, 1);
+    });
+
     test('an interrupted capture is discoverable after restart', () async {
       final store =
           await openStore('cap-interrupted', DateTime.utc(2026, 5, 1));

@@ -53,6 +53,10 @@ class HomeNearbyLocation {
 }
 
 typedef NearbyPublicMarkers = Future<List<ArtMarker>> Function(LatLng center);
+typedef NearbyArtworkHydrator = Future<Set<String>> Function(
+  Iterable<String> ids, {
+  void Function()? onReadFailure,
+});
 
 /// The catalogue's first page is global. Fill a sparse Home section from
 /// nearby public marker IDs without replacing the active map's viewport.
@@ -65,6 +69,8 @@ class HomeNearbyDemand {
   static const _distance = Distance();
   final NearbyPublicMarkers _read;
   final _placements = <String, LatLng>{};
+  final _retryPositions = <String, LatLng>{};
+  final _retryIds = <String>[];
 
   /// An exhibition may display a work far from its catalogue coordinates.
   /// Keep one entry per accessible work, using the nearest public placement.
@@ -97,18 +103,20 @@ class HomeNearbyDemand {
   bool loading = false;
   bool failed = false;
 
+  /// What the last read threw, to tell no connection from a failed answer.
+  Object? error;
+
   static Future<List<ArtMarker>> _publicMarkers(LatLng center) =>
       BackendApiService().getNearbyArtMarkers(
         latitude: center.latitude,
         longitude: center.longitude,
         radiusKm: radiusMeters / 1000,
         limit: 80,
+        allowSnapshot: false,
       );
 
   void ensure(
-      LatLng center,
-      Future<Set<String>> Function(Iterable<String>) hydrate,
-      void Function() settled) {
+      LatLng center, NearbyArtworkHydrator hydrate, void Function() settled) {
     final last = _requested;
     if (last != null &&
         _center != null &&
@@ -120,12 +128,16 @@ class HomeNearbyDemand {
     // Re-rank known placements against the new center while refreshing.
     // Replace them atomically only after the new public batch is hydrated.
     _timer?.cancel();
+    _retryIds.clear();
+    _retryPositions.clear();
     failed = false;
+    error = null;
     final epoch = ++_epoch;
     _center = center;
     _requested = DateTime.now();
     loading = true;
     _timer = Timer(const Duration(milliseconds: 180), () async {
+      var hydrationFailed = false;
       try {
         final markers = await _read(center);
         if (epoch != _epoch) return;
@@ -150,22 +162,87 @@ class HomeNearbyDemand {
         final ids = nearest.keys.toList()
           ..sort((a, b) => nearest[a]!.compareTo(nearest[b]!));
         final requested = ids.take(8).toList();
+        _retryIds.addAll(requested);
+        _retryPositions.addEntries(
+            positions.entries.where((entry) => requested.contains(entry.key)));
         if (requested.isNotEmpty) {
-          final missing = await hydrate(requested);
+          final missing = await hydrate(
+            requested,
+            onReadFailure: () => hydrationFailed = true,
+          );
           if (epoch != _epoch) return;
-          failed = missing.length == requested.length;
+          failed = hydrationFailed;
           for (final id in missing) {
             positions.remove(id);
           }
+        }
+        if (!hydrationFailed) {
+          _retryIds.clear();
+          _retryPositions.clear();
         }
         _placements
           ..clear()
           ..addEntries(
               positions.entries.where((e) => requested.contains(e.key)));
-      } catch (_) {
+      } catch (thrown) {
         if (epoch == _epoch) {
           _placements.clear();
           failed = true;
+          error = thrown;
+        }
+      } finally {
+        if (epoch == _epoch) {
+          loading = false;
+          settled();
+        }
+      }
+    });
+  }
+
+  /// Retries the failed artwork batch without re-reading its public markers.
+  /// If the marker request itself failed, there is no saved batch to retry.
+  void retry(
+    LatLng center,
+    NearbyArtworkHydrator hydrate,
+    void Function() settled,
+  ) {
+    if (loading) return;
+    if (!failed || _retryIds.isEmpty) {
+      clear();
+      ensure(center, hydrate, settled);
+      return;
+    }
+
+    _timer?.cancel();
+    failed = false;
+    error = null;
+    final epoch = ++_epoch;
+    _center = center;
+    _requested = DateTime.now();
+    loading = true;
+    final ids = List<String>.of(_retryIds);
+    final positions = Map<String, LatLng>.of(_retryPositions);
+    _timer = Timer(const Duration(milliseconds: 180), () async {
+      var hydrationFailed = false;
+      try {
+        final missing = await hydrate(
+          ids,
+          onReadFailure: () => hydrationFailed = true,
+        );
+        if (epoch != _epoch) return;
+        failed = hydrationFailed;
+        _placements
+          ..clear()
+          ..addEntries(positions.entries.where((entry) =>
+              ids.contains(entry.key) && !missing.contains(entry.key)));
+        if (!hydrationFailed) {
+          _retryIds.clear();
+          _retryPositions.clear();
+        }
+      } catch (thrown) {
+        if (epoch == _epoch) {
+          failed = true;
+          error = thrown;
         }
       } finally {
         if (epoch == _epoch) {
@@ -178,12 +255,15 @@ class HomeNearbyDemand {
 
   void clear() {
     _placements.clear();
+    _retryPositions.clear();
+    _retryIds.clear();
     _epoch++;
     _timer?.cancel();
     _center = null;
     _requested = null;
     loading = false;
     failed = false;
+    error = null;
   }
 
   void dispose() => clear();

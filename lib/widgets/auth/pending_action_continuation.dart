@@ -11,7 +11,10 @@ import '../../providers/saved_items_provider.dart';
 import '../../services/pending_action_executor.dart';
 import '../../utils/activation_copy.dart';
 import '../../utils/design_tokens.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../auth_entry_controls.dart';
 import '../kubus_snackbar.dart';
+import '../../widgets/common/kubus_account_watch.dart';
 
 /// Watches for a restored [PendingActionIntent] and offers it back to the
 /// visitor as an explicit confirmation.
@@ -85,7 +88,7 @@ class _PendingActionContinuationHostState
     }
 
     final intent = provider.pending;
-    if (intent == null) {
+    if (intent == null || !provider.isForSignedInAccount) {
       _presenting = false;
       return;
     }
@@ -194,7 +197,7 @@ Future<_ConfirmationDecision> _showConfirmation(
   // the screen underneath, which is what tells the two kinds of `null` result
   // apart. Post-authentication navigation replaces routes; it never pops them.
   var closedByVisitor = false;
-  final result = await showModalBottomSheet<bool>(
+  final result = await showAccountModalBottomSheet<bool>(
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
@@ -298,9 +301,11 @@ class _PendingActionConfirmationSheet extends StatelessWidget {
           const SizedBox(height: KubusSpacing.sm),
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            style: TextButton.styleFrom(
-              minimumSize: const Size.fromHeight(48),
-              foregroundColor: scheme.onSurfaceVariant,
+            style: authTextActionStyle(
+              context,
+              text: KubusFamilyType.of(context).link,
+            ).copyWith(
+              minimumSize: const WidgetStatePropertyAll(Size.fromHeight(48)),
             ),
             child: Text(l10n.activationGateNotNow),
           ),

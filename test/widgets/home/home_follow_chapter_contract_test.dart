@@ -42,8 +42,21 @@ class _Following extends HomeFollowingProvider {
   HomeFollowingState<FollowedInstitutionEventDto> get events => _events;
 }
 
+class _CountingFollowing extends _Following {
+  _CountingFollowing(super.posts, super.events);
+  int postReads = 0, eventReads = 0;
+  @override
+  Future<void> loadMorePosts() async => postReads++;
+  @override
+  Future<void> loadMoreEvents() async => eventReads++;
+}
+
 class _People extends HomeStories {
-  _People(this._make, {super.wallet = 'fixture-wallet', super.signedIn = true});
+  _People(this._make,
+      {super.wallet = 'fixture-wallet', super.signedIn = true, this.feed});
+  final Future<List<CommunityPost>> Function()? feed;
+  late final Future<List<CommunityPost>> _feed =
+      feed?.call() ?? Future.value(const []);
   final Future<HomePage<Map<String, dynamic>>> Function() _make;
   // Made on first read, so a failure is never reported before the chapter
   // listens to it.
@@ -51,6 +64,8 @@ class _People extends HomeStories {
 
   @override
   Future<HomePage<Map<String, dynamic>>> get people => _people;
+  @override
+  Future<List<CommunityPost>> get posts => _feed;
   @override
   void retryEvents() {}
   @override
@@ -233,7 +248,16 @@ _ExpectedCommunityControl _expectedCommunityControl({
   if (posts.hasItems || events.hasItems) {
     return _ExpectedCommunityControl.findMore;
   }
-  return _ExpectedCommunityControl.filledInvitation;
+  // R69, review 3: no invitation while a followed read is loading or failed.
+  final followed = followingEnabled
+      ? [posts.status, events.status]
+      : const <HomeFollowingStatus>[];
+  final answeredEmpty = followed.every((status) =>
+      status == HomeFollowingStatus.empty ||
+      status == HomeFollowingStatus.hidden);
+  return answeredEmpty
+      ? _ExpectedCommunityControl.filledInvitation
+      : _ExpectedCommunityControl.none;
 }
 
 bool _expectedSectionDraws({
@@ -454,12 +478,16 @@ void main() {
         }
         if (people == _PeopleRead.failed) {
           final error = find.ancestor(
-            of: find.text(l10n.commonSomethingWentWrong, findRichText: true),
+            of: find.text(l10n.commonDidNotLoad, findRichText: true),
             matching: find.byType(HomeMessage),
           );
+          // R61.3, review 2 finding 5: two or more failed reads share one line
+          // and one Retry.
           expect(error, findsOneWidget, reason: description);
-          expect(tester.widget<HomeMessage>(error).retry, isNotNull,
-              reason: '$description: Retry answers the failed read');
+          for (final message in tester.widgetList<HomeMessage>(error)) {
+            expect(message.retry, isNotNull,
+                reason: '$description: Retry answers the failed read');
+          }
         }
 
         final expectedPanelDraws = _expectedSectionDraws(
@@ -517,12 +545,13 @@ void main() {
           provider));
       await tester.pumpAndSettle();
       final l10n = _l10n(tester, HomeFollow);
-      expect(_communityOpeners(tester, HomeFollow), 1);
+      // Lead, review 1: the guest's one way to the community ends the feed.
+      expect(_communityOpeners(tester, HomeFollow), 0);
       expect(find.byType(HomeFollowingSection), findsNothing);
       expect(
           find.text(l10n.homeFollowGuest, findRichText: true), findsOneWidget);
       final invitation = tester.widget<HomeLink>(find.byType(HomeLink));
-      expect(invitation.label, l10n.homeExploreCommunity);
+      expect(invitation.label, l10n.commonSignIn);
       expect(invitation.ink, isTrue);
     });
 
@@ -605,11 +634,188 @@ void main() {
       expect(find.text(l10n.homeExploreCommunity, findRichText: true),
           findsNothing);
       final retry = find.ancestor(
-        of: find.text(l10n.commonSomethingWentWrong, findRichText: true),
+        of: find.text(l10n.commonDidNotLoad, findRichText: true),
         matching: find.byType(HomeMessage),
       );
       expect(tester.widget<HomeMessage>(retry).retry, isNotNull);
     });
+
+    for (final failedSource in ['posts', 'events']) {
+      testWidgets(
+          'the full list keeps results and retries only failed $failedSource',
+          (tester) async {
+        final retainedPost = _post('retained-$failedSource', 'Retained post');
+        final provider = _CountingFollowing(
+          HomeFollowingState(
+            failedSource == 'posts'
+                ? HomeFollowingStatus.failure
+                : HomeFollowingStatus.ready,
+            items: [retainedPost],
+          ),
+          HomeFollowingState(
+            failedSource == 'events'
+                ? HomeFollowingStatus.failure
+                : HomeFollowingStatus.ready,
+            items: [_event],
+          ),
+        );
+        addTearDown(provider.dispose);
+        await tester.pumpWidget(MultiProvider(
+            providers: [
+              ChangeNotifierProvider<HomeFollowingProvider>.value(
+                  value: provider),
+              ChangeNotifierProvider(create: (_) => ThemeProvider()),
+              ChangeNotifierProvider(create: (_) => CommunitySubjectProvider()),
+            ],
+            child: MaterialApp(
+                localizationsDelegates: AppLocalizations.localizationsDelegates,
+                supportedLocales: AppLocalizations.supportedLocales,
+                home: HomeFollowingListScreen(onOpenCommunity: () {}))));
+        await tester.pumpAndSettle();
+        final l10n = _l10n(tester, HomeFollowingListScreen);
+
+        expect(find.text('Retained post'), findsOneWidget);
+        expect(find.text(_event.event.title), findsOneWidget);
+        expect(find.text(l10n.commonDidNotLoad, findRichText: true),
+            findsOneWidget);
+        expect(find.text(l10n.commonRetry), findsOneWidget);
+
+        await tester.tap(find.text(l10n.commonRetry));
+        expect(provider.postReads, failedSource == 'posts' ? 1 : 0);
+        expect(provider.eventReads, failedSource == 'events' ? 1 : 0);
+      });
+    }
+
+    testWidgets('the full list, both reads failed: one sentence, one Retry',
+        (tester) async {
+      final provider = _CountingFollowing(
+        const HomeFollowingState(HomeFollowingStatus.failure),
+        const HomeFollowingState(HomeFollowingStatus.failure),
+      );
+      addTearDown(provider.dispose);
+      await tester.pumpWidget(MultiProvider(
+          providers: [
+            ChangeNotifierProvider<HomeFollowingProvider>.value(
+                value: provider),
+            ChangeNotifierProvider(create: (_) => ThemeProvider()),
+          ],
+          child: MaterialApp(
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: HomeFollowingListScreen(onOpenCommunity: () {}))));
+      await tester.pumpAndSettle();
+      final l10n = _l10n(tester, HomeFollowingListScreen);
+      expect(
+          find.text(l10n.commonDidNotLoad, findRichText: true), findsOneWidget);
+      expect(find.text(l10n.commonRetry), findsOneWidget);
+      await tester.tap(find.text(l10n.commonRetry));
+      expect(provider.postReads, 1);
+      expect(provider.eventReads, 1);
+    });
+
+    testWidgets(
+        'the full list keeps failed rows and shares one sentence and Retry',
+        (tester) async {
+      final retainedPost = _post('retained-after-failure', 'Retained post row');
+      final provider = _CountingFollowing(
+        HomeFollowingState(HomeFollowingStatus.failure, items: [retainedPost]),
+        HomeFollowingState(HomeFollowingStatus.failure, items: [_event]),
+      );
+      addTearDown(provider.dispose);
+      await tester.pumpWidget(MultiProvider(
+          providers: [
+            ChangeNotifierProvider<HomeFollowingProvider>.value(
+                value: provider),
+            ChangeNotifierProvider(create: (_) => ThemeProvider()),
+            ChangeNotifierProvider(create: (_) => CommunitySubjectProvider()),
+          ],
+          child: MaterialApp(
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: HomeFollowingListScreen(onOpenCommunity: () {}))));
+      await tester.pumpAndSettle();
+      final l10n = _l10n(tester, HomeFollowingListScreen);
+      expect(find.text('Retained post row'), findsOneWidget);
+      expect(find.text(_event.event.title), findsOneWidget);
+      expect(
+          find.text(l10n.commonDidNotLoad, findRichText: true), findsOneWidget);
+      expect(find.text(l10n.commonRetry), findsOneWidget);
+
+      await tester.tap(find.text(l10n.commonRetry));
+      expect(provider.postReads, 1);
+      expect(provider.eventReads, 1);
+    });
+
+    testWidgets('the full list keeps one failure line beside a good read',
+        (tester) async {
+      final retainedPost = _post('retained-after-failure', 'Retained post row');
+      final provider = _CountingFollowing(
+        HomeFollowingState(HomeFollowingStatus.failure, items: [retainedPost]),
+        HomeFollowingState(HomeFollowingStatus.ready, items: [_event]),
+      );
+      addTearDown(provider.dispose);
+      await tester.pumpWidget(MultiProvider(
+          providers: [
+            ChangeNotifierProvider<HomeFollowingProvider>.value(
+                value: provider),
+            ChangeNotifierProvider(create: (_) => ThemeProvider()),
+            ChangeNotifierProvider(create: (_) => CommunitySubjectProvider()),
+          ],
+          child: MaterialApp(
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: HomeFollowingListScreen(onOpenCommunity: () {}))));
+      await tester.pumpAndSettle();
+      final l10n = _l10n(tester, HomeFollowingListScreen);
+      expect(find.text('Retained post row'), findsOneWidget);
+      expect(find.text(_event.event.title), findsOneWidget);
+      expect(
+          find.text(l10n.commonDidNotLoad, findRichText: true), findsOneWidget);
+      expect(find.text(l10n.commonRetry), findsOneWidget);
+
+      await tester.tap(find.text(l10n.commonRetry));
+      expect(provider.postReads, 1);
+      expect(provider.eventReads, 0);
+    });
+
+    for (final (name, people, posts, events) in const [
+      ('all three', true, true, true),
+      ('people and posts', true, true, false),
+      ('posts and events', false, true, true),
+      ('people and events', true, false, true),
+    ]) {
+      testWidgets('$name failed: one sentence, one Retry', (tester) async {
+        const failed = HomeFollowingStatus.failure;
+        const empty = HomeFollowingStatus.empty;
+        final provider = _CountingFollowing(
+          HomeFollowingState(posts ? failed : empty),
+          HomeFollowingState(events ? failed : empty),
+        );
+        addTearDown(provider.dispose);
+        var peopleReads = 0;
+        await tester.pumpWidget(_app(
+          HomeFollow(
+            _People(() => people
+                ? Future.error(StateError('people unavailable'))
+                : Future.value(_rows(1))),
+            () {},
+            () => peopleReads++,
+          ),
+          provider,
+        ));
+        await tester.pumpAndSettle();
+        final l10n = _l10n(tester, HomeFollow);
+        expect(find.text(l10n.commonDidNotLoad, findRichText: true),
+            findsOneWidget);
+        expect(find.text(l10n.commonRetry), findsOneWidget);
+        await tester.ensureVisible(find.text(l10n.commonRetry));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(l10n.commonRetry));
+        expect(peopleReads, people ? 1 : 0);
+        expect(provider.postReads, posts ? 1 : 0);
+        expect(provider.eventReads, events ? 1 : 0);
+      });
+    }
 
     testWidgets('people still loading: no link yet and one Loading per panel',
         (tester) async {
@@ -654,6 +860,78 @@ void main() {
       expect(find.text(l.homeExploreCommunity, findRichText: true),
           findsOneWidget);
     });
+
+    // Review 3, finding 1, and R69: only an answered, empty read invites.
+    for (final (name, wallet, enabled, posts, events, invited) in const [
+      ('walletless, both reads loading', '', true, 'loading', 'loading', false),
+      ('walletless, both reads failed', '', true, 'failure', 'failure', false),
+      ('walletless, one read failed', '', true, 'empty', 'failure', false),
+      ('walletless, one read loading', '', true, 'loading', 'empty', false),
+      ('walletless, both reads empty', '', true, 'empty', 'empty', true),
+      ('walletless, empty and hidden', '', true, 'empty', 'hidden', true),
+      ('walletless, following off', '', false, 'failure', 'failure', true),
+      ('wallet, both reads loading', 'w', true, 'loading', 'loading', false),
+      ('wallet, both reads failed', 'w', true, 'failure', 'failure', false),
+      ('wallet, one read failed', 'w', true, 'failure', 'empty', false),
+      ('wallet, both reads empty', 'w', true, 'empty', 'empty', true),
+      ('wallet, following off', 'w', false, 'failure', 'failure', true),
+    ]) {
+      testWidgets('invitation: $name', (tester) async {
+        HomeFollowingStatus status(String kind) =>
+            HomeFollowingStatus.values.byName(kind);
+        final provider = _Following(HomeFollowingState(status(posts)),
+            HomeFollowingState(status(events)),
+            enabled: enabled);
+        addTearDown(provider.dispose);
+        await tester.pumpWidget(_app(
+            HomeFollow(_People(() => Future.value(_rows(0)), wallet: wallet),
+                () {}, () {}),
+            provider));
+        await tester.pump();
+        await tester.pump();
+        final l = _l10n(tester, HomeFollow);
+        expect(find.text(l.homeFollowGuest, findRichText: true),
+            invited ? findsOneWidget : findsNothing);
+        // Under "This did not load." stands Retry and nothing else.
+        if (posts == 'failure' && events == 'failure' && enabled) {
+          expect(find.text(l.commonDidNotLoad, findRichText: true),
+              findsOneWidget);
+          expect(find.text(l.commonRetry), findsOneWidget);
+          expect(find.text(l.homeExploreCommunity, findRichText: true),
+              findsNothing);
+          expect(find.text(l.homeFollowsPartialNotice, findRichText: true),
+              findsNothing);
+        }
+      });
+    }
+
+    // Review 7, finding 2: beside Loading or Retry stands nothing else.
+    for (final (name, invited) in const [
+      ('loading', false),
+      ('failed', false),
+      ('empty', true),
+    ]) {
+      testWidgets('the feed, $name: the way into the community',
+          (tester) async {
+        final provider = _Following(_postsOf('empty'), _eventsOf('empty'));
+        addTearDown(provider.dispose);
+        final answer = Completer<List<CommunityPost>>();
+        await tester.pumpWidget(_app(
+            HomeFeed(
+                _People(() => Future.value(_rows(0)),
+                    feed: () => answer.future),
+                () {},
+                () {}),
+            provider));
+        if (name == 'failed') answer.completeError(StateError('offline'));
+        if (name == 'empty') answer.complete(const []);
+        await tester.pump();
+        await tester.pump();
+        final l = _l10n(tester, HomeFeed);
+        expect(find.text(l.homeExploreCommunity, findRichText: true),
+            invited ? findsOneWidget : findsNothing);
+      });
+    }
 
     testWidgets('the chapter Loading line is omitted only while panels load',
         (tester) async {

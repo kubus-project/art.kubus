@@ -46,6 +46,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                   type: 'profiles',
                   limit: 12,
                 );
+                if (!context.mounted) return;
                 final parsed = _parseProfileSearchResults(response);
                 setDialogState(() {
                   results = parsed;
@@ -57,6 +58,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                 });
               } catch (e) {
                 debugPrint('Mention picker search failed: $e');
+                if (!context.mounted) return;
                 setDialogState(() {
                   isLoading = false;
                   results = <Map<String, dynamic>>[];
@@ -228,9 +230,6 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
               actions: [
                 TextButton(
                   onPressed: () => Navigator.of(dialogContext).pop(),
-                  style: TextButton.styleFrom(
-                    foregroundColor: Theme.of(context).colorScheme.onSurface,
-                  ),
                   child: Text(AppLocalizations.of(context)!.commonCancel),
                 ),
                 TextButton(
@@ -238,9 +237,6 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                       ? null
                       : () => Navigator.of(dialogContext)
                           .pop(_sanitizeHandle(controller.text)),
-                  style: TextButton.styleFrom(
-                    foregroundColor: Theme.of(context).colorScheme.onSurface,
-                  ),
                   child: Text(AppLocalizations.of(context)!
                       .desktopCommunityAddHandleButtonLabel),
                 ),

@@ -121,7 +121,7 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
 
     var postPublished = false;
     final composerFence = CommunitySessionFence(hub);
-    final sheetFuture = showModalBottomSheet(
+    final sheetFuture = showAccountModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -877,7 +877,7 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
     // rows, so the empty state must not say "no results".
     bool searchUnavailable = false;
 
-    showModalBottomSheet(
+    showAccountModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,

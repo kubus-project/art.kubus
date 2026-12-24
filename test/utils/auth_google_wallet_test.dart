@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'package:art_kubus/models/protected_action_requirements.dart';
+import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/chat_provider.dart';
@@ -27,8 +28,12 @@ class _RecordingProfileProvider extends ProfileProvider {
   Object? authenticatedError;
   final List<String> authenticatedWallets;
 
+  /// Who is signed in: the account the sign-in answer names.
+  final String account;
+
   _RecordingProfileProvider({
     this.authenticatedWallets = const <String>[''],
+    this.account = 'profile-user',
   });
 
   @override
@@ -39,8 +44,8 @@ class _RecordingProfileProvider extends ProfileProvider {
             .clamp(0, authenticatedWallets.length - 1)
             .toInt();
     return UserProfile(
-      id: 'profile-user',
-      userId: 'profile-user',
+      id: account,
+      userId: account,
       walletAddress: authenticatedWallets[index],
       username: 'profile-user',
       displayName: 'Profile User',
@@ -126,6 +131,9 @@ class _RecordingWalletProvider extends WalletProvider {
     bool loadData = true,
     bool syncBackend = false,
     int? expectedAuthEpoch,
+    AccountCacheScope? accountScope,
+    bool Function()? sessionStillValid,
+    String? expectedAccountKey,
   }) async {
     readOnlyIdentityCalls += 1;
     _currentWallet = address;
@@ -402,6 +410,7 @@ void main() {
 
     final walletProvider = _RecordingWalletProvider();
     final profileProvider = _RecordingProfileProvider(
+      account: 'google-user-setup',
       authenticatedWallets: const <String>['', 'wallet-created-123'],
     );
     final context = await _pumpPostAuthContext(
@@ -448,7 +457,8 @@ void main() {
       'wallet-scoped Google onboarding with wallet setup pending returns the onboarding retry route',
       (tester) async {
     final walletProvider = _RecordingWalletProvider(failCreate: true);
-    final profileProvider = _RecordingProfileProvider();
+    final profileProvider =
+        _RecordingProfileProvider(account: 'google-user-setup');
     final context = await _pumpPostAuthContext(
       tester,
       profileProvider,
@@ -486,7 +496,8 @@ void main() {
       'an account-only Google onboarding never asks for a wallet, even when the backend offers one',
       (tester) async {
     final walletProvider = _RecordingWalletProvider();
-    final profileProvider = _RecordingProfileProvider();
+    final profileProvider =
+        _RecordingProfileProvider(account: 'google-user-setup');
     final context = await _pumpPostAuthContext(
       tester,
       profileProvider,
@@ -522,6 +533,7 @@ void main() {
       (tester) async {
     final walletProvider = _RecordingWalletProvider();
     final profileProvider = _RecordingProfileProvider(
+      account: 'google-user-existing',
       authenticatedWallets: const <String>['wallet-existing-123'],
     );
     final context = await _pumpPostAuthContext(

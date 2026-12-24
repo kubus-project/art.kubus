@@ -1,5 +1,5 @@
-import 'dart:math' as math;
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -12,6 +12,7 @@ import '../../common/kubus_offset_block.dart';
 import '../map_family_chrome.dart';
 
 import 'map_view_mode_controls.dart';
+import '../map_compass_needle.dart';
 
 /// Layout variants for [KubusMapPrimaryControls].
 ///
@@ -60,8 +61,6 @@ class KubusMapPrimaryControls extends StatelessWidget {
     this.onOpenSecondaryTools,
     this.secondaryToolsKey,
     this.secondaryToolsTooltip,
-    this.zoomMin = 3.0,
-    this.zoomMax = 18.0,
     this.zoomStep = 1.0,
     this.zoomInTooltip,
     this.zoomOutTooltip,
@@ -141,8 +140,6 @@ class KubusMapPrimaryControls extends StatelessWidget {
 
   // --- Zoom ---
 
-  final double zoomMin;
-  final double zoomMax;
   final double zoomStep;
   final String? zoomInTooltip;
   final String? zoomOutTooltip;
@@ -230,9 +227,7 @@ class KubusMapPrimaryControls extends StatelessWidget {
                     resetBearingTooltip ?? l10n.mapResetBearingTooltip,
                     null,
                     () => unawaited(controller.resetBearing()),
-                    child: Transform.rotate(
-                        angle: -bearing * math.pi / 180,
-                        child: const KubusIcon(KubusGlyph.compass, size: 20)))),
+                    child: MapCompassNeedle(bearing: bearing))),
             MapSquare(centerOnMeTooltip ?? l10n.mapCenterOnMeTooltip,
                 KubusGlyph.locate, onCenterOnMe,
                 key: centerOnMeKey,
@@ -242,12 +237,31 @@ class KubusMapPrimaryControls extends StatelessWidget {
           if (showCreate && !desktop) create,
           if (showZoomControls)
             KubusOffsetBlock(
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-              MapSquare(zoomInTooltip ?? l10n.mapZoomInTooltip, KubusGlyph.add,
-                  () => unawaited(_zoomBy(delta: zoomStep))),
-              MapSquare(zoomOutTooltip ?? l10n.mapEmptyZoomOutAction,
-                  KubusGlyph.minus, () => unawaited(_zoomBy(delta: -zoomStep))),
-            ])),
+                child: ListenableBuilder(
+                    listenable: Listenable.merge(
+                        [controller.zoomLevel, controller.zoomLimits]),
+                    builder: (context, _) {
+                      final zoom = controller.zoomLevel.value;
+                      final limits = controller.zoomLimits.value;
+                      final canIn = zoom < limits.max - 0.01;
+                      final canOut = zoom > limits.min + 0.01;
+                      return Column(mainAxisSize: MainAxisSize.min, children: [
+                        MapSquare(
+                            zoomInTooltip ?? l10n.mapZoomInTooltip,
+                            KubusGlyph.add,
+                            canIn
+                                ? () => unawaited(_zoomBy(delta: zoomStep))
+                                : null,
+                            color: canIn ? null : colors.secondary),
+                        MapSquare(
+                            zoomOutTooltip ?? l10n.mapEmptyZoomOutAction,
+                            KubusGlyph.minus,
+                            canOut
+                                ? () => unawaited(_zoomBy(delta: -zoomStep))
+                                : null,
+                            color: canOut ? null : colors.secondary),
+                      ]);
+                    })),
           if (showCreate && desktop) create,
           if (showNearbyToggle && onToggleNearby != null)
             KubusOffsetBlock(
@@ -271,7 +285,14 @@ class KubusMapPrimaryControls extends StatelessWidget {
 
   Future<void> _zoomBy({required double delta}) async {
     final camera = controller.camera;
-    final nextZoom = (camera.zoom + delta).clamp(zoomMin, zoomMax).toDouble();
+    final limits = controller.zoomLimits.value;
+    final zoom = camera.zoom;
+    // The limits are the map's own, and a press never goes the other way, also
+    // from a camera that stands outside them.
+    final nextZoom = delta > 0
+        ? math.max(zoom, math.min(zoom + delta, limits.max))
+        : math.min(zoom, math.max(zoom + delta, limits.min));
+    if (nextZoom == zoom) return;
     await controller.animateTo(camera.center, zoom: nextZoom);
   }
 

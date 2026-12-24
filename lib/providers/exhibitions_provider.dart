@@ -43,6 +43,7 @@ class ExhibitionsProvider extends ChangeNotifier {
     _selected = null;
     _initialized = false;
     _error = null;
+    _myExhibitionsError = null;
     _isListLoading = false;
     _isDetailLoading = false;
     _isMyExhibitionsLoading = false;
@@ -87,6 +88,7 @@ class ExhibitionsProvider extends ChangeNotifier {
   bool _isMyExhibitionsLoading = false;
 
   String? _error;
+  String? _myExhibitionsError;
   bool _initialized = false;
   Exhibition? _selected;
 
@@ -147,6 +149,10 @@ class ExhibitionsProvider extends ChangeNotifier {
   bool get isLoading => _isListLoading || _isDetailLoading;
 
   String? get error => _error;
+
+  /// Why the account's own list is missing. [error] is whatever failed last,
+  /// a detail or a save among them, and says nothing about this list.
+  String? get myExhibitionsError => _myExhibitionsError;
   bool get initialized => _initialized;
 
   ExhibitionPoapStatus? poapStatusFor(String exhibitionId) =>
@@ -205,6 +211,7 @@ class ExhibitionsProvider extends ChangeNotifier {
     final epoch = _accountEpoch;
     _setFlag(mine ? _Flag.myList : _Flag.list, true);
     _error = null;
+    if (mine) _myExhibitionsError = null;
     try {
       final next = await _api.listExhibitions(
         eventId: eventId,
@@ -252,6 +259,7 @@ class ExhibitionsProvider extends ChangeNotifier {
     } catch (e) {
       if (epoch == _accountEpoch) {
         _error = e.toString();
+        if (mine) _myExhibitionsError = _error;
         notifyListeners();
       }
     } finally {

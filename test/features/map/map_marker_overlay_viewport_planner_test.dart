@@ -32,7 +32,8 @@ void main() {
       );
       expect(result.side, MapMarkerOverlayAnchorSide.below);
       expect(result.card, const Rect.fromLTWH(21, 445, 348, 288));
-      expect(result.connectorStart, const Offset(239, 332));
+      // R59/4: with the card below, the line starts at the marker's foot.
+      expect(result.connectorStart, const Offset(239, 320));
       expect(result.connectorEnd, const Offset(239, 445));
     });
 
@@ -46,7 +47,7 @@ void main() {
       );
       expect(result.side, MapMarkerOverlayAnchorSide.below);
       expect(result.card.bottom, 832);
-      expect(result.connectorStart, const Offset(195, 404));
+      expect(result.connectorStart, const Offset(195, 392));
       expect(result.connectorEnd, const Offset(195, 492));
     });
 
@@ -58,8 +59,11 @@ void main() {
       );
       expect(result.side, MapMarkerOverlayAnchorSide.right);
       expect(result.card, const Rect.fromLTWH(930, 311, 348, 288));
-      expect(result.connectorStart, const Offset(832, 367));
-      expect(result.connectorEnd, const Offset(909, 367));
+      // The line starts at the badge's edge (44 wide), never across its face
+      // (coordinator item 7, 22 December).
+      expect(result.connectorStart, const Offset(842, 367));
+      // R59/4: it ends at the card, not short of it.
+      expect(result.connectorEnd, const Offset(930, 367));
     });
 
     test('viewport edges keep the card visible and separate from the marker',
@@ -71,7 +75,11 @@ void main() {
       );
       expect(phone.side, MapMarkerOverlayAnchorSide.above);
       expect(phone.card.bottom, lessThan(760));
-      expect(phone.connectorEnd, isNull);
+      // Rule 6: the selected marker joins its card with the thin ink line,
+      // above it too, from the top of the badge.
+      expect(phone.card.bottom, 695);
+      expect(phone.connectorStart, const Offset(35, 716));
+      expect(phone.connectorEnd, const Offset(35, 695));
 
       final desktop = resolve(
         preference: MapMarkerOverlayAnchorPreference.desktop,
@@ -80,7 +88,18 @@ void main() {
       );
       expect(desktop.side, MapMarkerOverlayAnchorSide.left);
       expect(desktop.card.right, lessThan(1290));
-      expect(desktop.connectorEnd!.dx, greaterThan(desktop.card.right));
+      expect(desktop.connectorEnd!.dx, desktop.card.right);
+    });
+
+    test('a card with no room above its marker draws no line through it', () {
+      final layout = resolve(
+        preference: MapMarkerOverlayAnchorPreference.above,
+        viewport: const Size(390, 844),
+        anchor: const Offset(195, 320),
+        cardHeight: 600,
+      );
+      expect(layout.side, MapMarkerOverlayAnchorSide.above);
+      expect(layout.connectorEnd, isNull);
     });
 
     test('mobile correction aims above the card while the layout fits', () {
@@ -97,6 +116,132 @@ void main() {
       expect(plan.targetAnchorY, closeTo(320, 0.1));
       expect(plan.compositionYOffsetPx, closeTo(-245, 0.1));
       expect(plan.canApplyCorrection, isTrue);
+    });
+  });
+
+  group('the line never crosses the selected marker', () {
+    // The pennants stand above the badge: foot of the drawing to flag top.
+    for (final scale in [0.72, 1.0, 2.0]) {
+      test('flags at scale $scale: the line stops above them', () {
+        final extent = MapMarkerExtent.forMarker(scale: scale, flagged: true);
+        expect(extent.top, greaterThanOrEqualTo(64 * scale));
+        final result = resolveMapMarkerOverlayAnchorLayout(
+          preference: MapMarkerOverlayAnchorPreference.above,
+          viewportSize: const Size(390, 844),
+          cardSize: const Size(348, 288),
+          markerAnchor: const Offset(195, 700),
+          safeInsets: EdgeInsets.zero,
+          horizontalPadding: 21,
+          topPadding: 12,
+          bottomPadding: 12,
+          markerOffset: 24,
+          markerExtent: extent,
+        );
+        expect(result.connectorStart, Offset(195, 700 - extent.top));
+        expect(result.card.bottom, lessThanOrEqualTo(700 - extent.top - 8));
+      });
+
+      test('at scale $scale a side line starts at the badge edge', () {
+        final extent = MapMarkerExtent.forMarker(scale: scale, flagged: true);
+        final result = resolveMapMarkerOverlayAnchorLayout(
+          preference: MapMarkerOverlayAnchorPreference.desktop,
+          viewportSize: const Size(1440, 900),
+          cardSize: const Size(348, 288),
+          markerAnchor: const Offset(500, 450),
+          safeInsets: EdgeInsets.zero,
+          horizontalPadding: 16,
+          topPadding: 12,
+          bottomPadding: 12,
+          markerOffset: 32,
+          markerExtent: extent,
+        );
+        expect(result.side, MapMarkerOverlayAnchorSide.right);
+        expect(
+            result.connectorStart, Offset(500 + 22 * scale, 450 - 22 * scale));
+      });
+    }
+
+    test('an unflagged marker is as tall as its badge', () {
+      expect(MapMarkerExtent.forMarker(scale: 1, flagged: false).top, 44);
+    });
+  });
+
+  group('no room: the camera makes it', () {
+    test('a card over its marker asks for the marker to move below it', () {
+      MapMarkerOverlayAnchorLayout at(Offset anchor) =>
+          resolveMapMarkerOverlayAnchorLayout(
+            preference: MapMarkerOverlayAnchorPreference.above,
+            viewportSize: const Size(900, 700),
+            cardSize: const Size(348, 420),
+            markerAnchor: anchor,
+            safeInsets: EdgeInsets.zero,
+            horizontalPadding: 16,
+            topPadding: 12,
+            bottomPadding: 12,
+            markerOffset: 32,
+          );
+      const anchor = Offset(450, 300);
+      final covered = at(anchor);
+      expect(covered.card.contains(anchor.translate(0, -22)), isTrue);
+
+      final nudge = mapMarkerCardClearanceNudge(
+        layout: covered,
+        markerAnchor: anchor,
+        bottomLimit: 688,
+      );
+      final moved = at(anchor.translate(0, nudge));
+      expect(moved.card.bottom, lessThanOrEqualTo(anchor.dy + nudge - 44 - 8));
+      expect(moved.connectorStart, isNotNull);
+    });
+
+    test('a card that stands clear asks for nothing', () {
+      final layout = resolveMapMarkerOverlayAnchorLayout(
+        preference: MapMarkerOverlayAnchorPreference.above,
+        viewportSize: const Size(900, 700),
+        cardSize: const Size(348, 200),
+        markerAnchor: const Offset(450, 500),
+        safeInsets: EdgeInsets.zero,
+        horizontalPadding: 16,
+        topPadding: 12,
+        bottomPadding: 12,
+        markerOffset: 32,
+      );
+      expect(
+          mapMarkerCardClearanceNudge(
+              layout: layout,
+              markerAnchor: const Offset(450, 500),
+              bottomLimit: 688),
+          0);
+    });
+
+    test('the phone plan clears a covered marker', () {
+      const viewport = Size(390, 844);
+      const card = Size(348, 420);
+      const anchor = Offset(195, 300);
+      final plan = planSelectedMarkerOverlayViewport(
+        viewportSize: viewport,
+        markerAnchor: anchor,
+        cardSize: card,
+        safeInsets: EdgeInsets.zero,
+        markerOffset: 24,
+        maxNudgePx: viewport.height * 0.75,
+        anchorPreference: MapMarkerOverlayAnchorPreference.above,
+        verticalComposition: MapMarkerOverlayVerticalComposition.lowerThird,
+      );
+      expect(plan.canApplyCorrection, isTrue);
+      final moved = resolveMapMarkerOverlayAnchorLayout(
+        preference: MapMarkerOverlayAnchorPreference.above,
+        viewportSize: viewport,
+        cardSize: card,
+        markerAnchor: anchor.translate(0, plan.compositionYOffsetPx),
+        safeInsets: EdgeInsets.zero,
+        horizontalPadding: 21,
+        topPadding: 12,
+        bottomPadding: 12,
+        markerOffset: 24,
+      );
+      expect(moved.card.bottom,
+          lessThanOrEqualTo(anchor.dy + plan.compositionYOffsetPx - 44 - 8));
     });
   });
 

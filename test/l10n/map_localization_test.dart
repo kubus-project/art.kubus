@@ -8,16 +8,7 @@ void main() {
   test('map plurals follow English and Slovene cardinal rules', () {
     final en = AppLocalizationsEn();
     final sl = AppLocalizationsSl();
-    expect(en.mapGlobeRecords(1), '1 record');
-    expect(en.mapGlobeRecords(340), '340 records');
     for (final n in [0, 1, 2, 3, 4, 5, 11, 12, 21, 101, 102, 103, 104, 111]) {
-      final records = switch (n % 100) {
-        1 => 'zapis',
-        2 => 'zapisa',
-        3 || 4 => 'zapisi',
-        _ => 'zapisov'
-      };
-      expect(sl.mapGlobeRecords(n), '$n $records');
       final (place, kind, result) = switch (n % 100) {
         1 => ('kraj', 'skrita vrsta', 'rezultat'),
         2 => ('kraja', 'skriti vrsti', 'rezultata'),
@@ -95,5 +86,11 @@ void main() {
       }
     }
     expect(violations, isEmpty);
+  });
+
+  test('the task names are in sentence case', () {
+    final en = AppLocalizationsEn();
+    expect(en.mapTaskNameBecomeArtMaster, 'Become an art master');
+    expect(en.mapTaskNameWeb3Patron, 'Web3 art patron');
   });
 }

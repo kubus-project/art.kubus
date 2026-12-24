@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -5,8 +6,9 @@ import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/auth/secure_account_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
-import 'package:art_kubus/widgets/auth/auth_atmosphere.dart';
-import 'package:art_kubus/widgets/auth/auth_form_panel.dart';
+import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -33,6 +35,9 @@ Widget _buildHarness({
   );
 }
 
+Finder _heading(String title) =>
+    find.byWidgetPredicate((w) => w is KubusSquareTitle && w.title == title);
+
 void main() {
   installEmptySecureStorage();
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -42,7 +47,7 @@ void main() {
     BackendApiService().setAuthTokenForTesting(null);
   });
 
-  testWidgets('secure account: one atmosphere and one form panel',
+  testWidgets('secure account: the family page, no atmosphere and no panel',
       (tester) async {
     final walletProvider = WalletProvider(deferInit: true)
       ..setCurrentWalletAddressForTesting('wallet1');
@@ -76,14 +81,14 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    expect(find.byType(AuthAtmosphere), findsOneWidget);
-    expect(find.byKey(AuthFormPanel.surfaceKey), findsOneWidget);
-    expect(find.byType(Card), findsNothing,
-        reason: 'no visually equivalent card nested in or around the panel');
+    // R47 and the family look: one heading and one Back on flat ground.
+    expect(find.byType(KubusSquareTitle), findsOneWidget);
+    expect(find.byKey(const Key('page_back')), findsOneWidget);
+    expect(find.byType(Card), findsNothing);
   });
 
   testWidgets(
-      'secure account resend shows backend info message in success state',
+      'secure account resend for a verified address shows it as verified',
       (tester) async {
     final walletProvider = WalletProvider(deferInit: true)
       ..setCurrentWalletAddressForTesting('wallet1');
@@ -172,13 +177,18 @@ void main() {
       'Password123',
     );
 
+    await tester.ensureVisible(find.text('Secure account'));
+    await tester.pump();
     await tester.tap(find.text('Secure account'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(registerRequests, 1);
-    expect(find.text('Verification email sent'), findsOneWidget);
+    // R47: the page's one heading is the family title, drawn in squares.
+    expect(_heading('Almost there'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Resend verification email'));
+    await tester.pump();
     await tester.tap(find.text('Resend verification email'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 2));
@@ -188,7 +198,59 @@ void main() {
       find.text('Could not resend verification email. Please try again.'),
       findsNothing,
     );
+    // Second review, 7: never the server's sentence; the page says it itself.
+    expect(find.text('Email is already verified.'), findsNothing);
+    expect(_heading('Done'), findsOneWidget);
+    expect(find.text('Your email and password are ready for recovery sign-in.'),
+        findsOneWidget);
+    expect(find.text('Resend verification email'), findsNothing);
   });
+
+  // Second review, 7: a delivery failure and a refusal look like failures.
+  for (final status in [200, 400]) {
+    testWidgets(
+        'a resend answered $status with server words shows none of them',
+        (tester) async {
+      final api = BackendApiService()..setAuthTokenForTesting('cached-token');
+      api.setHttpClient(MockClient((request) async {
+        final resend = request.url.path == '/api/auth/resend-verification';
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'success': !resend || status == 200,
+            if (resend) 'message': 'Server words in English.',
+            if (resend && status != 200) 'error': 'Server words in English.',
+            'data': <String, dynamic>{
+              'hasEmail': true,
+              'hasPassword': true,
+              'email': 'person@example.invalid',
+              'emailVerified': false,
+              'emailAuthEnabled': true,
+              'emailVerificationSent': false,
+              'requiresEmailVerification': true,
+            },
+          }),
+          resend ? status : 200,
+          headers: const {'content-type': 'application/json'},
+        );
+      }));
+      await tester.pumpWidget(_buildHarness(
+        walletProvider: WalletProvider(deferInit: true),
+        profileProvider: ProfileProvider(),
+      ));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.ensureVisible(find.text('Resend verification email'));
+      await tester.pump();
+      await tester.tap(find.text('Resend verification email'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(find.text('Server words in English.'), findsNothing);
+      expect(
+          find.text('Could not resend verification email. Please try again.'),
+          findsOneWidget);
+    });
+  }
 
   testWidgets(
       'secure account uses password-only mode when email already exists',
@@ -255,7 +317,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.text('Add a password'), findsOneWidget);
+    // R47: the page's one heading is the family title, drawn in squares.
+    expect(_heading('Password'), findsOneWidget);
     expect(find.text('google@example.com'), findsOneWidget);
     expect(find.widgetWithText(TextField, 'Email'), findsNothing);
 
@@ -268,11 +331,246 @@ void main() {
       'Password123',
     );
 
+    await tester.ensureVisible(find.text('Add password'));
+    await tester.pump();
     await tester.tap(find.text('Add password'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(addPasswordRequests, 1);
-    expect(find.text('Account secured'), findsOneWidget);
+    expect(_heading('Done'), findsOneWidget);
+  });
+
+  // Review of 23 December, 8.
+  for (final sent in [true, false]) {
+    testWidgets(
+        'a resend that fails is shown in the ${sent ? 'sent' : 'secured'} state',
+        (tester) async {
+      final api = BackendApiService()..setAuthTokenForTesting('cached-token');
+      api.setHttpClient(MockClient((request) async {
+        Object body = {
+          'success': true,
+          'data': <String, dynamic>{
+            'hasEmail': !sent,
+            'hasPassword': !sent,
+            if (!sent) 'email': 'person@example.invalid',
+            'emailVerified': false,
+            'emailAuthEnabled': true,
+            'emailVerificationSent': true,
+          },
+        };
+        final failing = request.url.path == '/api/auth/resend-verification';
+        return http.Response(failing ? '{"success":false}' : jsonEncode(body),
+            failing ? 500 : 200,
+            headers: const {'content-type': 'application/json'});
+      }));
+      await tester.pumpWidget(_buildHarness(
+        walletProvider: WalletProvider(deferInit: true),
+        profileProvider: ProfileProvider(),
+      ));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      if (sent) {
+        await tester.enterText(
+            find.widgetWithText(TextField, 'Email'), 'person@example.invalid');
+        await tester.enterText(
+            find.widgetWithText(TextField, 'Password'), 'Password123');
+        await tester.enterText(
+            find.widgetWithText(TextField, 'Confirm password'), 'Password123');
+        await tester.ensureVisible(find.text('Secure account'));
+        await tester.pump();
+        await tester.tap(find.text('Secure account'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+
+      await tester.ensureVisible(find.text('Resend verification email'));
+      await tester.pump();
+      await tester.tap(find.text('Resend verification email'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(
+          find.text('Could not resend verification email. Please try again.'),
+          findsOneWidget);
+      // Review 5, 5: above the main button, never below (R68).
+      expect(
+          tester.getRect(find.byType(KubusProblemLine)).bottom,
+          lessThanOrEqualTo(tester
+              .getRect(
+                  find.widgetWithText(KubusButton, sent ? 'Done' : 'Continue'))
+              .top));
+    });
+  }
+
+  // Third review, 2: the server's sentence is never shown, and nothing says
+  // that an address is taken.
+  for (final (name, mode, status, line) in const [
+    (
+      'a taken address',
+      'add',
+      409,
+      'We could not add that email and password. Check the email, or try a '
+          'different one.'
+    ),
+    (
+      'a refused request',
+      'add',
+      400,
+      'We could not add that email and password. Check the email, or try a '
+          'different one.'
+    ),
+    ('a server fault', 'add', 500, 'Something went wrong. Try again.'),
+    ('undelivered mail', 'add', 200, 'The mail was not sent. Try again.'),
+    ('a server fault', 'password', 500, 'Something went wrong. Try again.'),
+    (
+      'a password already set',
+      'password',
+      409,
+      'Something went wrong. Try again.'
+    ),
+    (
+      'a limit',
+      'password',
+      429,
+      'Too many requests. Try again in about 2 min.'
+    ),
+  ]) {
+    testWidgets('secure account $mode: $name is told in our words',
+        (tester) async {
+      final api = BackendApiService()..setAuthTokenForTesting('cached-token');
+      api.setHttpClient(MockClient((request) async {
+        final statusAsked =
+            request.url.path == '/api/auth/account-security-status';
+        final body = statusAsked
+            ? {
+                'success': true,
+                'data': <String, dynamic>{
+                  'hasEmail': mode == 'password',
+                  'hasPassword': false,
+                  if (mode == 'password') 'email': 'person@example.invalid',
+                  'emailVerified': false,
+                  'emailAuthEnabled': true,
+                },
+              }
+            : {
+                'success': status == 200,
+                'message': 'Server words in English.',
+                if (status != 200)
+                  'error': 'User already exists. Server words in English.',
+                if (status == 200)
+                  'data': <String, dynamic>{
+                    'emailVerificationSent': false,
+                    'emailDeliveryMessage': 'Server words in English.',
+                  },
+              };
+        return http.Response(jsonEncode(body), statusAsked ? 200 : status,
+            headers: const {
+              'content-type': 'application/json',
+              'retry-after': '120',
+            });
+      }));
+      await tester.pumpWidget(_buildHarness(
+        walletProvider: WalletProvider(deferInit: true),
+        profileProvider: ProfileProvider(),
+      ));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      if (mode == 'add') {
+        await tester.enterText(
+            find.widgetWithText(TextField, 'Email'), 'person@example.invalid');
+      }
+      await tester.enterText(
+          find.widgetWithText(TextField, 'Password'), 'Password123');
+      await tester.enterText(
+          find.widgetWithText(TextField, 'Confirm password'), 'Password123');
+      final button =
+          find.text(mode == 'add' ? 'Secure account' : 'Add password');
+      await tester.ensureVisible(button.last);
+      await tester.pump();
+      await tester.tap(button.last);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(find.textContaining('Server words'), findsNothing);
+      expect(find.textContaining('already exists'), findsNothing);
+      expect(find.text(line), findsOneWidget);
+    });
+  }
+
+  testWidgets('a status that cannot be read says nothing about a reset link',
+      (tester) async {
+    // No session: neither the request nor the cache can answer.
+    BackendApiService()
+        .setHttpClient(MockClient((_) async => http.Response('not json', 500)));
+    await tester.pumpWidget(_buildHarness(
+      walletProvider: WalletProvider(deferInit: true),
+      profileProvider: ProfileProvider(),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('reset your password'), findsNothing);
+  });
+
+  // Fourth sign-in review, 2: a request is out.
+  testWidgets('secure account cannot be left while its request is out',
+      (tester) async {
+    final held = Completer<void>();
+    final l = await AppLocalizations.delegate.load(const Locale('en'));
+    final api = BackendApiService()..setAuthTokenForTesting('cached-token');
+    api.setHttpClient(MockClient((request) async {
+      final register = request.url.path.endsWith('/register/email');
+      if (register) await held.future;
+      return http.Response(
+        jsonEncode(<String, dynamic>{
+          'success': !register,
+          'data': <String, dynamic>{'hasEmail': false, 'hasPassword': false},
+        }),
+        register ? 500 : 200,
+        headers: <String, String>{'content-type': 'application/json'},
+      );
+    }));
+    Future<void> settle() async {
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+    }
+
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => WalletProvider(deferInit: true)),
+        ChangeNotifierProvider(create: (_) => ProfileProvider()),
+      ],
+      child: const MaterialApp(
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: Scaffold(body: Text('below')),
+      ),
+    ));
+    unawaited(Navigator.of(tester.element(find.byType(Scaffold))).push(
+        MaterialPageRoute<void>(builder: (_) => const SecureAccountScreen())));
+    await settle();
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), 'person@example.invalid');
+    await tester.enterText(fields.at(1), 'Password123');
+    await tester.enterText(fields.at(2), 'Password123');
+    await tester.ensureVisible(find.text(l.authSecureAccountButton));
+    await tester.pump();
+    await tester.tap(find.text(l.authSecureAccountButton));
+    await settle();
+
+    await tester.ensureVisible(find.byKey(const Key('page_back')));
+    await tester.tap(find.byKey(const Key('page_back')));
+    await tester.binding.handlePopRoute();
+    await settle();
+    expect(find.byType(SecureAccountScreen), findsOneWidget);
+
+    held.complete();
+    await settle();
+    await tester.ensureVisible(find.byKey(const Key('page_back')));
+    await tester.tap(find.byKey(const Key('page_back')));
+    await settle();
+    expect(find.byType(SecureAccountScreen), findsNothing);
+    await tester.pump(const Duration(seconds: 20));
   });
 }

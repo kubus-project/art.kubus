@@ -76,7 +76,8 @@ void main() {
         find.text(l10n.connectWalletOptionWalletConnectTitle), findsOneWidget);
     expect(find.text(l10n.connectWalletCreateTitle), findsOneWidget);
     expect(find.text(l10n.connectWalletLinkExistingTitle), findsOneWidget);
-    expect(find.text(l10n.connectWalletAdvancedBadge), findsNWidgets(2));
+    // The wallet step carries no pills (ruling after signin-8).
+    expect(find.text(l10n.connectWalletAdvancedBadge), findsNothing);
   });
 
   testWidgets(
@@ -97,6 +98,7 @@ void main() {
         find.text(l10n.connectWalletOptionWalletConnectTitle), findsOneWidget);
     expect(find.text(l10n.connectWalletCreateTitle), findsOneWidget);
     expect(find.text(l10n.connectWalletLinkExistingTitle), findsOneWidget);
-    expect(find.text(l10n.connectWalletAdvancedBadge), findsNWidgets(2));
+    // The wallet step carries no pills (ruling after signin-8).
+    expect(find.text(l10n.connectWalletAdvancedBadge), findsNothing);
   });
 }

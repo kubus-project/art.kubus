@@ -127,8 +127,17 @@ class SpatialCaptureSession {
     return _transientCodes.any(text.contains);
   }
 
+  /// The screen that drove the sampling is gone, so a running capture is
+  /// paused, and one waiting for tracking no longer waits. In a microtask: a widget tree that is being torn down cannot be
+  /// told of a change.
   void dispose() {
     _disposed = true;
     stop();
+    if (_provider.isCapturing ||
+        _provider.pauseReason == SpatialCapturePauseReason.trackingLost) {
+      scheduleMicrotask(
+        () => _provider.pause(SpatialCapturePauseReason.modeChanged),
+      );
+    }
   }
 }

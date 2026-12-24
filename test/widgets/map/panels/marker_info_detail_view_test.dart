@@ -241,6 +241,9 @@ void main() {
       expect(find.textContaining('Klara Perusek'), findsWidgets);
       expect(find.byType(DetailIdentityBlock), findsOneWidget);
 
+      // Credits are 15 px now, so the action can start below the fold.
+      await tester.ensureVisible(find.text('Share'));
+      await tester.pump();
       await tester.tap(find.text('Share'));
       await tester.pump();
       expect(shareTaps, 1);

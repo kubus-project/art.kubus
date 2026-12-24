@@ -16,6 +16,8 @@ import '../../utils/search_suggestions.dart';
 import '../../utils/media_url_resolver.dart';
 import '../common/keyboard_inset_padding.dart';
 import '../inline_loading.dart';
+import '../../widgets/common/kubus_account_watch.dart';
+import '../glass_components.dart';
 
 class CommunitySubjectSelection {
   final CommunitySubjectPreview? preview;
@@ -34,7 +36,7 @@ class CommunitySubjectPicker {
     final isDesktop = MediaQuery.of(context).size.width >= 900;
     final content = _CommunitySubjectPickerContent(initialType: initialType);
 
-    return showModalBottomSheet<CommunitySubjectSelection>(
+    return showAccountModalBottomSheet<CommunitySubjectSelection>(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -240,10 +242,7 @@ class _CommunitySubjectPickerContentState
                 Navigator.of(context)
                     .pop(const CommunitySubjectSelection(cleared: true));
               },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.primary,
-                foregroundColor: Theme.of(context).colorScheme.onPrimary,
-              ),
+              style: kubusDestructiveStyle(context),
               child: Text(l10n.commonRemove),
             ),
           ],

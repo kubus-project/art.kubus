@@ -22,6 +22,7 @@ import '../../models/spatial_capture_target.dart';
 import '../../providers/artwork_provider.dart';
 import '../../providers/kubus_node_provider.dart';
 import '../../providers/marker_management_provider.dart';
+import '../../providers/spatial_capture_provider.dart';
 import '../../providers/spatial_library_provider.dart';
 import '../../services/kubus_node_service.dart';
 import '../../services/share/share_service.dart';
@@ -35,6 +36,7 @@ import '../../widgets/spatial/spatial_upload_progress.dart';
 import '../../widgets/spatial/spatial_viewer.dart';
 import '../node/my_nodes_screen.dart';
 import 'spatial_capture_launch.dart';
+import '../../widgets/common/kubus_account_watch.dart';
 
 /// The management surface for one capture.
 ///
@@ -83,11 +85,21 @@ class _SpatialLibraryDetailScreenState
     if (record == null) {
       return Scaffold(
         appBar: AppBar(title: Text(l10n.spatialLibraryTitle)),
-        body: Center(
-          child: EmptyStateCard(
-            icon: Icons.view_in_ar_outlined,
-            title: l10n.spatialLibraryTitle,
-            description: l10n.spatialLibraryEmpty,
+        body: Padding(
+          padding: const EdgeInsets.all(KubusSpacing.md),
+          // A record can be hidden and still be on the phone.
+          child: Center(
+            child: provider.sessionChanging
+                ? const InlineLoading(width: 72, height: 72)
+                : EmptyStateCard(
+                    icon: Icons.view_in_ar_outlined,
+                    title: l10n.spatialLibraryTitle,
+                    description: provider.signInToSee
+                        ? l10n.spatialLibrarySignIn
+                        : provider.hidesOthers
+                            ? l10n.spatialLibraryOtherAccount
+                            : l10n.spatialLibraryEmpty,
+                  ),
           ),
         ),
       );
@@ -333,7 +345,7 @@ class _SpatialLibraryDetailScreenState
   ) async {
     final l10n = AppLocalizations.of(context)!;
     final roles = KubusColorRoles.of(context);
-    final choice = await showModalBottomSheet<SpatialLibraryAction>(
+    final choice = await showAccountModalBottomSheet<SpatialLibraryAction>(
       context: context,
       useSafeArea: true,
       builder: (sheetContext) => SafeArea(
@@ -403,7 +415,7 @@ class _SpatialLibraryDetailScreenState
           sourceScreen: 'spatial_library',
         );
       case SpatialLibraryAction.deleteRaw:
-        await _run(() => provider.deleteRaw(record.localSpatialId));
+        await _deleteRaw(provider, record, l10n);
       case SpatialLibraryAction.deleteProcessed:
         await _run(() => provider.deleteProcessed(record.localSpatialId));
       case SpatialLibraryAction.deleteLocalRecord:
@@ -471,7 +483,6 @@ class _SpatialLibraryDetailScreenState
                 KubusButton(
                   onPressed: () => Navigator.of(dialogContext).pop(true),
                   label: l10n.spatialEditAssociationConfirm,
-                  variant: KubusButtonVariant.accent,
                 ),
               ],
             ),
@@ -574,7 +585,6 @@ class _SpatialLibraryDetailScreenState
                   KubusButton(
                     onPressed: () => Navigator.of(dialogContext).pop(true),
                     label: l10n.spatialRemotePrivacyConfirm,
-                    variant: KubusButtonVariant.accent,
                   ),
                 ],
               ),
@@ -592,12 +602,53 @@ class _SpatialLibraryDetailScreenState
     SpatialLibraryRecord record,
     AppLocalizations l10n,
   ) async {
-    final confirmed = await showKubusDialog<bool>(
+    final capture = context.read<SpatialCaptureProvider?>();
+    final held = capture?.holdsRecord(record.localSpatialId) ?? false;
+    final confirmed = await _askDelete(
+      l10n.spatialLibraryDeleteRecord,
+      <String>[
+        l10n.spatialLibraryDeleteRecordWarning,
+        if (held) l10n.spatialLibraryDeleteHeldWarning,
+      ].join('\n\n'),
+    );
+    if (!mounted || !confirmed) return;
+    final deleted = await _delete(
+      capture,
+      record.localSpatialId,
+      () => provider.deleteRecord(record.localSpatialId),
+    );
+    if (mounted && deleted) Navigator.of(context).pop();
+  }
+
+  /// Raw pictures go without a question, unless a recording of them is open.
+  Future<void> _deleteRaw(
+    SpatialLibraryProvider provider,
+    SpatialLibraryRecord record,
+    AppLocalizations l10n,
+  ) async {
+    final capture = context.read<SpatialCaptureProvider?>();
+    if (capture?.holdsRecord(record.localSpatialId) ?? false) {
+      final confirmed = await _askDelete(
+        l10n.spatialLibraryDeleteRaw,
+        l10n.spatialLibraryDeleteHeldWarning,
+      );
+      if (!mounted || !confirmed) return;
+    }
+    await _delete(
+      capture,
+      record.localSpatialId,
+      () => provider.deleteRaw(record.localSpatialId),
+    );
+  }
+
+  Future<bool> _askDelete(String action, String warning) async {
+    final l10n = AppLocalizations.of(context)!;
+    return await showKubusDialog<bool>(
           context: context,
           builder: (dialogContext) => KubusAlertDialog(
             size: KubusDialogSize.compact,
-            title: Text(l10n.spatialLibraryDeleteRecord),
-            content: Text(l10n.spatialLibraryDeleteRecordWarning),
+            title: Text(action),
+            content: Text(warning),
             actions: <Widget>[
               KubusOutlineButton(
                 onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -605,23 +656,40 @@ class _SpatialLibraryDetailScreenState
               ),
               KubusButton(
                 onPressed: () => Navigator.of(dialogContext).pop(true),
-                label: l10n.spatialLibraryDeleteRecord,
+                label: action,
                 variant: KubusButtonVariant.destructive,
               ),
             ],
           ),
         ) ??
         false;
-    if (!mounted || !confirmed) return;
-    await _run(() => provider.deleteRecord(record.localSpatialId));
-    if (mounted) Navigator.of(context).pop();
   }
+
+  /// Ends a held recording of the record before [delete]. If it cannot be
+  /// ended, nothing is deleted.
+  Future<bool> _delete(
+    SpatialCaptureProvider? capture,
+    String localSpatialId,
+    Future<Object?> Function() delete,
+  ) async =>
+      await _run(() async {
+        await capture?.endContinuation(localSpatialId);
+        await delete();
+        return true;
+      }) ==
+      true;
 
   Future<Object?> _run(Future<Object?> Function() action) async {
     if (_busy) return null;
     setState(() => _busy = true);
     try {
       return await action();
+    } on SpatialCaptureStillSavingException {
+      if (mounted) {
+        _showError(
+            AppLocalizations.of(context)!.spatialLibraryDeleteWhileSaving);
+      }
+      return null;
     } catch (_) {
       if (mounted) {
         _showError(AppLocalizations.of(context)!.spatialLibraryOperationFailed);

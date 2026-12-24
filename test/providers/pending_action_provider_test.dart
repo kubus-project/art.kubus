@@ -5,6 +5,7 @@ import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/pending_action_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/pending_action_executor.dart';
 import 'package:art_kubus/services/pending_action_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -49,6 +50,42 @@ class _GatedExecutor implements PendingActionExecutor {
     started.complete();
     return result.future;
   }
+}
+
+class _GatedCompletionService extends PendingActionService {
+  Completer<void>? completionCheckStarted;
+  Completer<bool>? completionResult;
+
+  @override
+  Future<bool> isCompleted(
+    PendingActionIntent intent, {
+    SharedPreferences? prefs,
+  }) {
+    final result = completionResult;
+    if (result == null) return super.isCompleted(intent, prefs: prefs);
+    completionResult = null;
+    completionCheckStarted?.complete();
+    return result.future;
+  }
+}
+
+class _FailedClaimSaveService extends PendingActionService {
+  @override
+  Future<bool> save(
+    PendingActionIntent intent, {
+    SharedPreferences? prefs,
+  }) {
+    if ((intent.capturedByUserId ?? '').trim().isNotEmpty) {
+      return Future<bool>.value(false);
+    }
+    return super.save(intent, prefs: prefs);
+  }
+
+  @override
+  Future<void> clearIfMatches(
+    PendingActionIntent intent, {
+    SharedPreferences? prefs,
+  }) async {}
 }
 
 PendingActionIntent _saveArtwork({String targetId = 'artwork-1'}) =>
@@ -290,8 +327,20 @@ void main() {
       expect(restored, isNull, reason: 'must not cross an identity boundary');
       expect(other.isAwaitingConfirmation, isFalse);
       expect(executor.calls, 0);
-      // The orphaned intent is dropped, not left to be re-offered.
-      expect(await const PendingActionService().read(), isNull);
+      // Step 2, item 1: it waits for its owner instead of being dropped.
+      expect(await const PendingActionService().read(), isNotNull);
+      final back = boundTo(signedInProfile(accountId: 'user-a'));
+      expect(await back.restore(), isNotNull);
+    });
+
+    test('a guest intent offered to an account is that account\'s', () async {
+      await provider.capture(_saveArtwork());
+      await boundTo(signedInProfile(accountId: 'user-a')).restore();
+
+      final other = boundTo(signedInProfile(accountId: 'user-b'));
+      expect(await other.restore(), isNull);
+      expect((await const PendingActionService().read())!.capturedByUserId,
+          'user-a');
     });
 
     test('the same account still gets its own intent back', () async {
@@ -299,6 +348,16 @@ void main() {
       await boundTo(owner).capture(_saveArtwork());
 
       expect(await boundTo(owner).restore(), isNotNull);
+    });
+
+    test('a guest intent is not offered while nobody is signed in', () async {
+      await provider.capture(_saveArtwork());
+
+      final again = boundTo(signedInProfile(accountId: 'user-a'));
+      AccountSessionFixture.end();
+
+      expect(await again.restore(), isNull);
+      expect(await const PendingActionService().read(), isNotNull);
     });
 
     test('nobody signed in claims nothing and drops nothing', () async {
@@ -320,5 +379,113 @@ void main() {
 
     expect(provider.pending, isNull);
     expect(await const PendingActionService().read(), isNull);
+  });
+
+  test('confirm rechecks the intent owner after the completion check',
+      () async {
+    addTearDown(AccountSessionFixture.end);
+    final service = _GatedCompletionService();
+    final subject = PendingActionProvider(service: service, executor: executor);
+    final ownerA = signedInProfile(accountId: 'owner-a');
+    subject.bindIdentityOwner(ownerA);
+    await subject.capture(_saveArtwork());
+    await subject.restore();
+
+    final checkStarted = Completer<void>();
+    final completionResult = Completer<bool>();
+    service
+      ..completionCheckStarted = checkStarted
+      ..completionResult = completionResult;
+    final confirmation = subject.confirm(
+      artworkProvider: artworkProvider,
+      savedItemsProvider: savedItemsProvider,
+    );
+    await checkStarted.future;
+
+    subject.bindIdentityOwner(signedInProfile(accountId: 'owner-b'));
+    completionResult.complete(false);
+    final result = await confirmation;
+
+    expect(result.outcome, PendingActionOutcome.cancelled);
+    expect(executor.calls, 0);
+  });
+
+  test('confirm stops when a credential without an account id is replaced',
+      () async {
+    addTearDown(AccountSessionFixture.end);
+    final service = _GatedCompletionService();
+    final subject = PendingActionProvider(service: service, executor: executor);
+    subject.bindIdentityOwner(signedInProfile(accountId: 'owner-a'));
+    BackendApiService().setAuthTokenForTesting('opaque-one');
+    await subject.capture(_saveArtwork());
+    await subject.restore();
+
+    final checkStarted = Completer<void>();
+    final completionResult = Completer<bool>();
+    service
+      ..completionCheckStarted = checkStarted
+      ..completionResult = completionResult;
+    final confirmation = subject.confirm(
+      artworkProvider: artworkProvider,
+      savedItemsProvider: savedItemsProvider,
+    );
+    await checkStarted.future;
+
+    BackendApiService().refreshAuthSessionForTesting('opaque-two');
+    completionResult.complete(false);
+    final result = await confirmation;
+
+    expect(result.outcome, PendingActionOutcome.cancelled);
+    expect(executor.calls, 0);
+  });
+
+  test('failed claim persistence stays with its current session only',
+      () async {
+    addTearDown(AccountSessionFixture.end);
+    final service = _FailedClaimSaveService();
+    final subject = PendingActionProvider(service: service, executor: executor);
+    await subject.capture(_saveArtwork());
+    subject.bindIdentityOwner(signedInProfile(accountId: 'owner-a'));
+
+    final restored = await subject.restore();
+    final other = PendingActionProvider(service: service, executor: executor)
+      ..bindIdentityOwner(signedInProfile(accountId: 'owner-b'));
+    final offeredToOther = await other.restore();
+    AccountSessionFixture.start(accountId: 'owner-a');
+    final result = await subject.confirm(
+      artworkProvider: artworkProvider,
+      savedItemsProvider: savedItemsProvider,
+    );
+
+    expect(restored, isNotNull,
+        reason: 'the visitor who requested it may still finish this session');
+    expect(offeredToOther, isNull);
+    expect(result.didSucceed, isTrue);
+    expect(executor.calls, 1);
+  });
+
+  test('an action reserved without storage waits for its owner', () async {
+    addTearDown(AccountSessionFixture.end);
+    final subject = PendingActionProvider(
+      service: _FailedClaimSaveService(),
+      executor: executor,
+    )..bindIdentityOwner(signedInProfile(accountId: 'owner-b'));
+    await subject.capture(_saveArtwork().copyWith(capturedByUserId: ''));
+    await const PendingActionService().save(_saveArtwork());
+    await subject.reserveFor('owner-a');
+    await const PendingActionService().clear();
+
+    expect(await subject.restore(), isNull, reason: 'owner-b is signed in');
+    expect(subject.isAwaitingConfirmation, isFalse);
+
+    subject.bindIdentityOwner(signedInProfile(accountId: 'owner-a'));
+    expect(await subject.restore(), isNotNull);
+    AccountSessionFixture.start(accountId: 'owner-a');
+    final result = await subject.confirm(
+      artworkProvider: artworkProvider,
+      savedItemsProvider: savedItemsProvider,
+    );
+    expect(result.didSucceed, isTrue);
+    expect(executor.calls, 1);
   });
 }

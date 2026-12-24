@@ -23,7 +23,6 @@ import '../../../utils/kubus_color_roles.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../widgets/common/kubus_flat_panel.dart';
 import '../../../widgets/common/kubus_icon.dart';
-import '../../../widgets/common/kubus_offset_block.dart';
 import '../../../widgets/common/subject_options_sheet.dart';
 import '../../../widgets/home/home_parts.dart';
 import '../../../widgets/home/home_programme.dart';
@@ -32,6 +31,8 @@ import '../../../widgets/navigation/kubus_island.dart';
 import '../../../widgets/navigation/kubus_page.dart';
 import '../../../widgets/navigation/kubus_place.dart';
 import '../../../widgets/states/kubus_product_states.dart';
+import '../../../widgets/kubus_snackbar.dart';
+import '../../../widgets/common/kubus_account_watch.dart';
 
 class EventManager extends StatefulWidget
     with DesktopPageHead
@@ -394,7 +395,7 @@ class _EventManagerState extends State<EventManager> {
   }
 
   Future<T?> _showFlatManagerDialog<T>(WidgetBuilder builder) {
-    return showGeneralDialog<T>(
+    return showAccountGeneralDialog<T>(
       context: context,
       barrierDismissible: true,
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
@@ -418,7 +419,6 @@ class _EventManagerState extends State<EventManager> {
 
     final l10n = AppLocalizations.of(context)!;
     final roles = KubusColorRoles.of(context);
-    final scheme = Theme.of(context).colorScheme;
     final accountEpoch = _accountEpoch;
     _deleteDialogOpenEventIds.add(event.id);
     bool? confirmed;
@@ -429,7 +429,7 @@ class _EventManagerState extends State<EventManager> {
           event: event,
           l10n: l10n,
           roles: roles,
-          foregroundColor: scheme.onError,
+          foregroundColor: roles.onDestructive,
         ),
       );
     } finally {
@@ -543,55 +543,9 @@ class _EventManagerState extends State<EventManager> {
     String message, {
     required bool failed,
   }) {
-    final l10n = AppLocalizations.of(context)!;
-    final roles = KubusColorRoles.of(context);
-    final type = KubusFamilyType.of(context);
-    final tone = failed ? roles.destructive : roles.success;
-    final spoken = failed && message != l10n.commonActionFailedToast
-        ? '${l10n.commonActionFailedToast} $message'
-        : message;
-    final depth = KubusOffsetBlock.depthOf(context);
-
-    messenger.showSnackBar(
-      SnackBar(
-        content: Semantics(
-          liveRegion: true,
-          label: spoken,
-          child: ExcludeSemantics(
-            child: Padding(
-              padding: EdgeInsets.only(right: depth, bottom: depth),
-              child: KubusOffsetBlock(
-                child: Container(
-                  color: roles.ground,
-                  padding: const EdgeInsets.all(KubusSpace.s13),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: KubusSpace.s13,
-                        height: KubusSpace.s13,
-                        color: tone,
-                      ),
-                      const SizedBox(width: KubusSpace.s13),
-                      Expanded(
-                        child: Text(
-                          message,
-                          style: type.body.copyWith(color: roles.foreground),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-        behavior: SnackBarBehavior.floating,
-        margin: const EdgeInsets.all(KubusSpace.s21),
-        padding: EdgeInsets.zero,
-        backgroundColor: roles.ground,
-        elevation: 0,
-        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-      ),
+    messenger.showKubusSnackBar(
+      SnackBar(content: Text(message)),
+      tone: failed ? KubusSnackBarTone.error : KubusSnackBarTone.success,
     );
   }
 

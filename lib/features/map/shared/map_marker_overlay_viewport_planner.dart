@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import '../../../widgets/art_marker_cube.dart';
+import 'marker_overlay_card_metrics.dart';
 
 enum MapMarkerOverlayVerticalComposition {
   /// Retains the current anchor unless the marker/card pair crosses a safe edge.
@@ -39,10 +40,56 @@ const _phoneCardGap = 125.0;
 const _phoneAnchorFraction = 320 / 844;
 const _desktopCardGap = 110.0;
 const _desktopAnchorInset = 78.0;
-const _desktopConnectorEndGap = 21.0;
 const _markerFaceInset = 12.0;
+const _lineAbove = 21.0;
+const _minLine = 8.0;
 const _selectedFaceCenterOffset = ArtMarkerCubeIconRenderer.badgePngHeight -
     ArtMarkerCubeIconRenderer.badgeBodyCenterY;
+
+/// The part of the selected marker that shows above its map point, in logical
+/// pixels: the badge, or its programme flags where it carries them.
+@immutable
+class MapMarkerExtent {
+  const MapMarkerExtent({
+    this.top = 2 * _selectedFaceCenterOffset,
+    this.faceCenter = _selectedFaceCenterOffset,
+    this.halfWidth = _selectedFaceCenterOffset,
+  });
+
+  factory MapMarkerExtent.forMarker({
+    required double scale,
+    required bool flagged,
+  }) =>
+      MapMarkerExtent(
+        top: (flagged
+                ? ArtMarkerCubeIconRenderer.flagReachAboveBase
+                : 2 * _selectedFaceCenterOffset) *
+            scale,
+        faceCenter: _selectedFaceCenterOffset * scale,
+        halfWidth: _selectedFaceCenterOffset * scale,
+      );
+
+  final double top;
+  final double faceCenter;
+  final double halfWidth;
+}
+
+/// How far down the screen the marker must go so that a card which could not
+/// stand clear of it does, with its line. Zero when the card is already clear.
+double mapMarkerCardClearanceNudge({
+  required MapMarkerOverlayAnchorLayout layout,
+  required Offset markerAnchor,
+  required double bottomLimit,
+  MapMarkerExtent extent = const MapMarkerExtent(),
+}) {
+  if (layout.side != MapMarkerOverlayAnchorSide.above ||
+      layout.connectorStart != null) {
+    return 0;
+  }
+  final needed = layout.card.bottom + _minLine + extent.top - markerAnchor.dy;
+  if (needed <= 0) return 0;
+  return math.max(0, math.min(needed, bottomLimit - markerAnchor.dy));
+}
 
 /// Positions a measured card from the selected marker's actual map projection.
 MapMarkerOverlayAnchorLayout resolveMapMarkerOverlayAnchorLayout({
@@ -56,6 +103,9 @@ MapMarkerOverlayAnchorLayout resolveMapMarkerOverlayAnchorLayout({
   required double bottomPadding,
   required double markerOffset,
   double coverLift = 0,
+  // Whether the card is drawn with its picture standing over its top edge.
+  bool hasCover = true,
+  MapMarkerExtent markerExtent = const MapMarkerExtent(),
 }) {
   final family = preference != MapMarkerOverlayAnchorPreference.above;
   final left = math.max(horizontalPadding, safeInsets.left);
@@ -85,15 +135,27 @@ MapMarkerOverlayAnchorLayout resolveMapMarkerOverlayAnchorLayout({
         card: Rect.fromLTWH(
             centeredLeft, belowTop, cardSize.width, cardSize.height),
         side: MapMarkerOverlayAnchorSide.below,
-        connectorStart: markerAnchor.translate(0, _markerFaceInset),
-        connectorEnd: Offset(markerAnchor.dx, belowTop),
+        // From the marker's foot to the picture where the line meets it,
+        // else to the card's own edge (R59/4).
+        connectorStart: markerAnchor,
+        connectorEnd: Offset(
+            markerAnchor.dx,
+            hasCover &&
+                    markerAnchor.dx >=
+                        centeredLeft + MarkerOverlayCardMetrics.boardInset &&
+                    markerAnchor.dx <=
+                        centeredLeft +
+                            MarkerOverlayCardMetrics.boardInset +
+                            MarkerOverlayCardMetrics.coverWidth
+                ? belowTop - coverLift
+                : belowTop),
       );
     }
   }
   if (preference == MapMarkerOverlayAnchorPreference.desktop &&
       fitsWidth &&
       cardSize.height <= bottom - top) {
-    final faceCenter = markerAnchor.translate(0, -_selectedFaceCenterOffset);
+    final faceCenter = markerAnchor.translate(0, -markerExtent.faceCenter);
     final cardTop =
         (faceCenter.dy - (_desktopAnchorInset - _selectedFaceCenterOffset))
             .clamp(top, lastTop)
@@ -107,9 +169,8 @@ MapMarkerOverlayAnchorLayout resolveMapMarkerOverlayAnchorLayout({
           card: Rect.fromLTWH(
               rightLeft, cardTop, cardSize.width, cardSize.height),
           side: MapMarkerOverlayAnchorSide.right,
-          connectorStart: faceCenter.translate(_markerFaceInset, 0),
-          connectorEnd:
-              Offset(rightLeft - _desktopConnectorEndGap, faceCenter.dy),
+          connectorStart: faceCenter.translate(markerExtent.halfWidth, 0),
+          connectorEnd: Offset(rightLeft, faceCenter.dy),
         );
       }
       if (leftLeft >= left && leftLeft <= lastLeft) {
@@ -117,20 +178,31 @@ MapMarkerOverlayAnchorLayout resolveMapMarkerOverlayAnchorLayout({
           card:
               Rect.fromLTWH(leftLeft, cardTop, cardSize.width, cardSize.height),
           side: MapMarkerOverlayAnchorSide.left,
-          connectorStart: faceCenter.translate(-_markerFaceInset, 0),
-          connectorEnd: Offset(
-              leftLeft + cardSize.width + _desktopConnectorEndGap,
-              faceCenter.dy),
+          connectorStart: faceCenter.translate(-markerExtent.halfWidth, 0),
+          connectorEnd: Offset(leftLeft + cardSize.width, faceCenter.dy),
         );
       }
     }
   }
 
   final aboveTop = markerAnchor.dy - cardSize.height - markerOffset;
-  final cardTop = aboveTop.clamp(top, lastTop).toDouble();
+  // The badge stands on its coordinate; the card stays clear of it far enough
+  // for the line to show, where the viewport has the room.
+  final markerTop = markerAnchor.dy - markerExtent.top;
+  // A marker drawn smaller than its badge keeps the badge's room.
+  final clearTop =
+      math.min(markerTop, markerAnchor.dy - 2 * _selectedFaceCenterOffset);
+  final joinedTop = math.min(aboveTop, clearTop - cardSize.height - _lineAbove);
+  final cardTop = joinedTop.clamp(top, lastTop).toDouble();
+  final cardBottom = cardTop + cardSize.height;
+  final joined = markerTop - cardBottom >= _minLine &&
+      markerAnchor.dx >= centeredLeft &&
+      markerAnchor.dx <= centeredLeft + cardSize.width;
   return MapMarkerOverlayAnchorLayout(
     card: Rect.fromLTWH(centeredLeft, cardTop, cardSize.width, cardSize.height),
     side: MapMarkerOverlayAnchorSide.above,
+    connectorStart: joined ? Offset(markerAnchor.dx, markerTop) : null,
+    connectorEnd: joined ? Offset(markerAnchor.dx, cardBottom) : null,
     separatedFromMarker: cardTop <= aboveTop + 1,
   );
 }

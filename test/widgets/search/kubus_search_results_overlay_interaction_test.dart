@@ -1,3 +1,4 @@
+import 'package:art_kubus/widgets/search/kubus_search_result_row.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/widgets/search/kubus_general_search.dart';
@@ -67,7 +68,6 @@ void main() {
                 KubusSearchResultsOverlay(
                   controller: controller,
                   minCharsHint: 'min chars',
-                  noResultsText: 'no results',
                   onResultTap: (result) {
                     tapped = result;
                     controller.dismissOverlay();
@@ -96,10 +96,10 @@ void main() {
     await tester.pump();
     await tester.pumpAndSettle();
 
-    expect(find.byType(ListTile), findsAtLeastNWidgets(1));
+    expect(find.byType(KubusSearchResultRow), findsAtLeastNWidgets(1));
 
     // Tap a result and ensure callback fires.
-    final firstTile = find.byType(ListTile).first;
+    final firstTile = find.byType(KubusSearchResultRow).first;
     await tester.ensureVisible(firstTile);
     await tester.tap(firstTile);
     await tester.pumpAndSettle();
@@ -112,7 +112,7 @@ void main() {
     await tester.enterText(field, 'ab');
     await tester.pump();
     await tester.pumpAndSettle();
-    expect(find.byType(ListTile), findsAtLeastNWidgets(1));
+    expect(find.byType(KubusSearchResultRow), findsAtLeastNWidgets(1));
 
     await tester
         .tap(find.byKey(const ValueKey<String>('outside_search_button')));

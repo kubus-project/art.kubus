@@ -35,6 +35,10 @@ class KubusTitleRamp {
   static const double _lineHeight = 104;
   static const double _inkTop = 22;
   static const double _inkBottom = 97;
+
+  /// Where the squares font really puts its baseline in that line. The boards'
+  /// ink bottom sits lower and is kept for the room a word reserves.
+  static const double _baseline = 92.32;
   static const double _descender = 21;
 
   /// One row of squares: 0.12 em.
@@ -95,6 +99,10 @@ class KubusTitleRamp {
     final along = slope * math.min(math.max(x, 0), end);
     return slant == KubusSlant.falling ? along : drop - along;
   }
+
+  /// How far under the line's top the middle of a rising word's stop is. The
+  /// stop is the word's high end.
+  double get stopMiddle => (_baseline - _row / 2 + slope * _row / 2) * _scale;
 
   /// The upper edge of the ink at [x].
   double topAt(double x) => _inkTop * _scale - _accent + _fall(x);

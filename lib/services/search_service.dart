@@ -41,7 +41,8 @@ class SearchContextSnapshot {
   final List<SearchScreenRecord> screenRecords;
 }
 
-/// Map search can show matching local records while the request is retried.
+/// The request failed. Matching local records can still be shown while it is
+/// retried.
 class MapSearchFailure implements Exception {
   const MapSearchFailure(this.localResults);
   final List<KubusSearchResult> localResults;
@@ -71,13 +72,16 @@ class SearchService {
 
     final merged = <KubusSearchResult>[];
     var failed = false;
-    try {
-      for (final part in await Future.wait(remoteTasks)) {
-        merged.addAll(part);
+    // Each remote read fails alone: what the others found is still shown.
+    for (final part in await Future.wait(remoteTasks.map((task) async {
+      try {
+        return await task;
+      } catch (_) {
+        failed = true;
+        return const <KubusSearchResult>[];
       }
-    } catch (_) {
-      if (config.scope != KubusSearchScope.map) rethrow;
-      failed = true;
+    }))) {
+      merged.addAll(part);
     }
     merged.addAll(_localFallback(trimmed, snapshot, config));
     final results = _dedupeAndRank(merged, query: trimmed, config: config)
@@ -91,45 +95,36 @@ class SearchService {
     String query,
     KubusSearchConfig config,
   ) async {
-    try {
-      final raw = await _backendApi.getSearchSuggestions(
-        query: query,
-        limit: config.limit,
-        throwOnFailure: config.scope == KubusSearchScope.map,
-        includeCollections:
-            config.effectiveKinds.contains(KubusSearchResultKind.collection),
-      );
-      final normalized = _backendApi.normalizeSearchSuggestions(raw);
-      return normalized
-          .map(KubusSearchResult.tryFromMap)
-          .whereType<KubusSearchResult>()
-          .where((result) => _includeResult(result, config))
-          .toList(growable: false);
-    } catch (_) {
-      if (config.scope == KubusSearchScope.map) rethrow;
-      return const <KubusSearchResult>[];
-    }
+    final raw = await _backendApi.getSearchSuggestions(
+      query: query,
+      limit: config.limit,
+      throwOnFailure: true,
+      includeCollections:
+          config.effectiveKinds.contains(KubusSearchResultKind.collection),
+    );
+    final normalized = _backendApi.normalizeSearchSuggestions(raw);
+    return normalized
+        .map(KubusSearchResult.tryFromMap)
+        .whereType<KubusSearchResult>()
+        .where((result) => _includeResult(result, config))
+        .toList(growable: false);
   }
 
   Future<List<KubusSearchResult>> _fetchCommunityPostResults(
     String query,
     int limit,
   ) async {
-    try {
-      final response = await _backendApi.search(
-        query: query,
-        type: 'posts',
-        limit: limit,
-        page: 1,
-      );
-      final rows = _extractSearchResults(response, 'posts');
-      return rows
-          .map(_communityPostResultFromMap)
-          .whereType<KubusSearchResult>()
-          .toList(growable: false);
-    } catch (_) {
-      return const <KubusSearchResult>[];
-    }
+    final response = await _backendApi.search(
+      query: query,
+      type: 'posts',
+      limit: limit,
+      page: 1,
+    );
+    final rows = _extractSearchResults(response, 'posts');
+    return rows
+        .map(_communityPostResultFromMap)
+        .whereType<KubusSearchResult>()
+        .toList(growable: false);
   }
 
   List<KubusSearchResult> _localFallback(

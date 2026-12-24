@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
+import '../shared/map_spatial_framing.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
 import '../../../config/config.dart';
@@ -406,6 +407,16 @@ class KubusMapController {
       ValueNotifier<double>(MapViewModePrefs.initialBearing);
 
   /// Screen-space anchor for the selected marker. Used by both mobile and desktop overlays.
+  /// The camera's zoom, for the zoom buttons.
+  final ValueNotifier<double> zoomLevel = ValueNotifier<double>(16.0);
+
+  /// The zoom limits the map view itself enforces; [ArtMapView] writes them, the
+  /// zoom buttons of phone and desktop read them.
+  final ValueNotifier<({double min, double max})> zoomLimits = ValueNotifier((
+    min: MapSpatialFraming.flatMinZoom,
+    max: MapSpatialFraming.maxZoom,
+  ));
+
   final ValueNotifier<Offset?> selectedMarkerAnchor =
       ValueNotifier<Offset?>(null);
 
@@ -837,6 +848,7 @@ class KubusMapController {
         bearing: initial.bearing,
         pitch: initial.tilt,
       );
+      zoomLevel.value = initial.zoom;
     }
 
     _layersManager = MapLayersManager(
@@ -929,6 +941,8 @@ class KubusMapController {
     _overlayAnchorDebouncer.dispose();
     _viewportVisibilityDebouncer.dispose();
     bearingDegrees.dispose();
+    zoomLevel.dispose();
+    zoomLimits.dispose();
     selectedMarkerAnchor.dispose();
   }
 
@@ -963,7 +977,6 @@ class KubusMapController {
   Future<void> handleStyleLoaded({
     required MapLayersThemeSpec themeSpec,
     bool applyIsometric = false,
-    bool adjustZoomForIsometricScale = false,
   }) async {
     final controller = _mapController;
     final layersManager = _layersManager;
@@ -993,10 +1006,7 @@ class KubusMapController {
 
       // Optional camera adjustment.
       if (applyIsometric) {
-        await applyIsometricCamera(
-          enabled: true,
-          adjustZoomForScale: adjustZoomForIsometricScale,
-        );
+        await applyIsometricCamera(enabled: true);
       }
 
       // Refresh overlay anchor (if any selection exists).
@@ -1061,6 +1071,7 @@ class KubusMapController {
     final bearingChanged = (nextBearing - previousCamera.bearing).abs() > 0.1;
 
     _camera = nextCamera;
+    zoomLevel.value = nextCamera.zoom;
 
     if (bearingChanged) {
       bearingDegrees.value = nextBearing;
@@ -2575,7 +2586,8 @@ class KubusMapController {
           zoom: nextZoom,
           bearing: nextBearing,
           tilt: nextTilt));
-      if (_reduceMotion && nextZoom != _camera.zoom) {
+      if (duration == Duration.zero ||
+          (_reduceMotion && nextZoom != _camera.zoom)) {
         await controller.moveCamera(update);
       } else {
         await controller.animateCamera(update, duration: duration);
@@ -2589,7 +2601,6 @@ class KubusMapController {
 
   Future<void> applyIsometricCamera({
     required bool enabled,
-    bool adjustZoomForScale = false,
   }) async {
     final controller = _mapController;
     if (controller == null) return;
@@ -2603,18 +2614,9 @@ class KubusMapController {
             : _camera.bearing)
         : 0.0;
 
-    double targetZoom = _camera.zoom;
-    if (adjustZoomForScale) {
-      const scale = 1.2;
-      final delta = math.log(scale) / math.ln2;
-      targetZoom =
-          shouldEnable ? (_camera.zoom + delta) : (_camera.zoom - delta);
-      targetZoom = targetZoom.clamp(3.0, 24.0).toDouble();
-    }
-
     await animateTo(
       _camera.center,
-      zoom: targetZoom,
+      zoom: _camera.zoom,
       rotation: targetBearing,
       tilt: targetPitch,
     );

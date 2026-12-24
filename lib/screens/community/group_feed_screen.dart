@@ -57,6 +57,8 @@ import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../widgets/navigation/kubus_island_mount.dart';
 import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/navigation/kubus_place.dart';
+import '../../utils/kubus_color_roles.dart';
+import '../../widgets/common/kubus_account_watch.dart';
 
 class GroupFeedScreen extends StatefulWidget with DesktopPageHead {
   const GroupFeedScreen({
@@ -447,7 +449,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
     final l10n = AppLocalizations.of(context)!;
     final hub = context.read<CommunityHubProvider>();
     final session = CommunitySessionFence(hub);
-    await showModalBottomSheet<void>(
+    await showAccountModalBottomSheet<void>(
       context: context,
       backgroundColor: KubusFamilyColors.of(context).ground,
       builder: (sheetContext) => SafeArea(
@@ -1447,7 +1449,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
     final theme = Theme.of(context);
     late final future = loader();
 
-    showModalBottomSheet(
+    showAccountModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (sheetContext) {
@@ -1600,7 +1602,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
     final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context)!;
 
-    showModalBottomSheet(
+    showAccountModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -1754,7 +1756,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
     final repostContentController = TextEditingController();
     final l10n = AppLocalizations.of(context)!;
 
-    showModalBottomSheet(
+    showAccountModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -1905,7 +1907,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
     final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context)!;
 
-    final shouldUnrepost = await showModalBottomSheet<bool>(
+    final shouldUnrepost = await showAccountModalBottomSheet<bool>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (sheetContext) => Container(
@@ -1929,11 +1931,12 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
               ),
             ),
             ListTile(
-              leading:
-                  Icon(Icons.delete_outline, color: theme.colorScheme.error),
+              leading: Icon(Icons.delete_outline,
+                  color: KubusColorRoles.of(context).destructive),
               title: Text(
                 l10n.communityUnrepostAction,
-                style: KubusTypography.inter(color: theme.colorScheme.error),
+                style: KubusTypography.inter(
+                    color: KubusColorRoles.of(context).destructive),
               ),
               onTap: () => Navigator.pop(sheetContext, true),
             ),

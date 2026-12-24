@@ -155,7 +155,8 @@ class _ExhibitionListScreenState extends State<ExhibitionListScreen> {
           ),
           ElevatedButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: ElevatedButton.styleFrom(backgroundColor: scheme.error),
+            style: ElevatedButton.styleFrom(
+                backgroundColor: KubusColorRoles.of(context).destructive),
             child: Text(l10n.commonDelete),
           ),
         ],

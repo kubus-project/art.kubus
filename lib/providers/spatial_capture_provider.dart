@@ -2,14 +2,18 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
 
 import '../models/kubus_node_models.dart';
 import '../models/spatial_capture_target.dart';
+import '../services/account_identity.dart';
+import '../services/backend_api_service.dart';
 import '../services/kubus_node_service.dart';
 import '../services/spatial_capture_policy.dart';
 import '../services/spatial_capture_store.dart';
 import '../services/spatial_library_store.dart';
 import '../services/spatial_node_upload.dart';
+import '../utils/wallet_utils.dart';
 import 'kubus_node_provider.dart';
 import '../config/config.dart';
 
@@ -45,6 +49,31 @@ enum SpatialCapturePauseReason {
   limitReached,
 }
 
+/// The one way on that a paused capture offers.
+enum SpatialPausedAction { resume, finish, startNew, discardAndRestart }
+
+/// What became of the record a held continuation adds to.
+enum SpatialLostRecord {
+  /// It is there, or nothing is being continued.
+  none,
+
+  /// The record is gone, its pictures are not: they can be saved as new.
+  picturesKept,
+
+  /// The pictures are gone too.
+  picturesGone,
+}
+
+/// The held recording cannot be ended now, because it is being saved.
+class SpatialCaptureStillSavingException implements Exception {
+  const SpatialCaptureStillSavingException();
+}
+
+/// The record that was being continued is no longer there.
+class SpatialRecordGoneException implements Exception {
+  const SpatialRecordGoneException();
+}
+
 /// What the capture surface should be telling the user, as structured state.
 ///
 /// The provider deliberately returns a case rather than a sentence: user-facing
@@ -70,6 +99,9 @@ enum SpatialCaptureGuidance {
 
   /// Enough coverage and diversity to finish.
   coverageReady,
+
+  /// Finish could not save. The recording is still held.
+  finishFailed,
 }
 
 /// A capture cannot be finished because it does not yet cover enough of the
@@ -87,7 +119,9 @@ class SpatialCaptureProvider extends ChangeNotifier {
     Directory? storageRoot,
     SpatialLibraryStore? libraryStore,
     Future<void> Function()? onLibraryChanged,
+    @visibleForTesting DateTime Function()? clock,
   })  : _policy = policy,
+        _clock = clock ?? DateTime.now,
         _storageRoot = storageRoot,
         _libraryStore = libraryStore ??
             SpatialLibraryStore(
@@ -98,9 +132,12 @@ class SpatialCaptureProvider extends ChangeNotifier {
         _onLibraryChanged = onLibraryChanged,
         _gate = SpatialSamplingGate(policy: policy) {
     _coverage = SpatialCoverageAccumulator(policy: policy);
+    AccountIdentity.addListener(_accountChanged);
+    AccountIdentity.addSessionStartListener(_accountChanged);
   }
 
   final SpatialCapturePolicy _policy;
+  final DateTime Function() _clock;
   final Directory? _storageRoot;
   SpatialLibraryStore _libraryStore;
   Future<void> Function()? _onLibraryChanged;
@@ -124,7 +161,6 @@ class SpatialCaptureProvider extends ChangeNotifier {
   String? _continuingLocalSpatialId;
 
   String? _capturedBy;
-  DateTime? _startedAt;
   String? _captureId;
   String? _jobId;
   String? _error;
@@ -134,8 +170,257 @@ class SpatialCaptureProvider extends ChangeNotifier {
   String? _localJobState;
   double? _localJobProgress = 0;
   int _operationGeneration = 0;
+  bool _beginning = false;
+
+  /// The time limit counts the recording of the current sitting only: the time
+  /// already recorded in it, and since when it is recording again. Resuming or
+  /// continuing a capture starts a new sitting; a pause inside one costs
+  /// nothing. The view and byte limits bound the whole capture.
+  Duration _recorded = Duration.zero;
+  DateTime? _recordingSince;
+
+  /// Whether the session in memory was taken up from disk.
+  bool _resumed = false;
+
+  Duration get _sittingTime {
+    final since = _recordingSince;
+    return since == null
+        ? _recorded
+        : _recorded + _clock().toUtc().difference(since);
+  }
+
+  void _newSitting() {
+    _recorded = Duration.zero;
+    _recordingSince = null;
+  }
 
   SpatialCaptureState get state => _state;
+
+  /// The account the session in memory belongs to: empty when nobody was signed
+  /// in, null when there is no session.
+  String? _heldAccount;
+
+  /// The session being finished, which [finish] saves itself.
+  SpatialCaptureStore? _finishingStore;
+
+  /// The library record a Finish is extending, even after an account switch
+  /// clears the live continuation from the session.
+  String? _finishingLocalSpatialId;
+
+  /// Pictures of a lost record on their way to their own folder.
+  Future<void>? _detaching;
+
+  Future<Object?> _sampleWrite = Future<Object?>.value();
+
+  /// Completes when every capture let go of has been saved for its owner.
+  Future<void> _saved = Future<void>.value();
+
+  @visibleForTesting
+  Future<void> get saved => _saved;
+
+  /// Where each offered capture was offered, for captures that name no account.
+  final Map<String, String> _offeredTo = <String, String>{};
+
+  /// The signed-in account, empty for a guest, and null while another account
+  /// is signing in.
+  static String? _viewer() {
+    final api = BackendApiService();
+    return api.hasPendingAccountSwitch ? null : api.authAccountKey;
+  }
+
+  SpatialLibraryOwnership _currentOwnership() {
+    final account = _viewer() ?? '';
+    if (account.isEmpty) {
+      return const SpatialLibraryOwnership(account: '');
+    }
+    final wallet = BackendApiService().authWalletAddress.trim();
+    return SpatialLibraryOwnership(
+      account: account,
+      aliases: <String>{account, if (wallet.isNotEmpty) wallet},
+    );
+  }
+
+  void _accountChanged() {
+    final account = _viewer();
+    // A session begun before anyone signed in is the first account's to come.
+    if (_heldAccount == '' && (account ?? '').isNotEmpty) {
+      _heldAccount = account;
+    }
+    _releaseIfForeign();
+  }
+
+  /// Lets go of a session that is not the current account's, deleting nothing.
+  /// What was recorded is saved first, and its owner is offered it again.
+  void _releaseIfForeign() {
+    final held = _heldAccount;
+    if (held == null || held.isEmpty || held == _viewer()) return;
+    final store = _store;
+    if (store != null && !identical(store, _finishingStore)) {
+      _saveLater(store, held);
+    }
+    _store = null;
+    _operationGeneration++;
+    _heldAccount = null;
+    _continuingLocalSpatialId = null;
+    _target = null;
+    _capturedBy = null;
+    _captureId = null;
+    _jobId = null;
+    _spatialId = null;
+    _remoteResult = null;
+    _remoteJobState = null;
+    _localJobState = null;
+    _localJobProgress = 0;
+    _lastOutcome = null;
+    _skippedSamples = 0;
+    _resetSampling();
+    notifyListeners();
+  }
+
+  /// Queues the save of a session that is being let go of. Everything the save
+  /// needs is read now, before the session is emptied.
+  void _saveLater(SpatialCaptureStore store, String? account) {
+    _saved = _save(
+      _saved,
+      store,
+      _sampleWrite,
+      _coverageDocument(),
+      _continuingLocalSpatialId,
+      account,
+    );
+  }
+
+  Future<void> _save(
+    Future<void> previous,
+    SpatialCaptureStore store,
+    Future<Object?> sampleWrite,
+    Map<String, dynamic> coverage,
+    String? continuing,
+    String? account,
+  ) async {
+    await previous;
+    try {
+      await sampleWrite;
+      if (await store.directory.exists()) {
+        await store.writeManifest(extra: coverage);
+        if (continuing != null) {
+          await _addToRecord(continuing, store, account);
+        }
+      }
+    } catch (error) {
+      // The sample index is already on disk and is what recovery reads.
+      if (kDebugMode) {
+        AppConfig.debugPrint('SpatialCaptureProvider: save failed: $error');
+      }
+    } finally {
+      _libraryStore.heldCaptureIds.remove(store.captureId);
+    }
+  }
+
+  /// Views added by a continuation that was not finished belong to its record
+  /// too, and to nobody else's.
+  Future<void> _addToRecord(
+    String localSpatialId,
+    SpatialCaptureStore store,
+    String? account,
+  ) async {
+    final record = await _libraryStore.get(localSpatialId);
+    if (record == null) return;
+    final owner = record.ownerAccountId;
+    if (owner != null && owner != account) return;
+    await _reconcileRecordSource(localSpatialId, store);
+  }
+
+  static Map<String, dynamic> _qualityDocument(SpatialCaptureStore store) =>
+      <String, dynamic>{
+        'acceptedSamples': store.sampleCount,
+        'depthAvailable': store.depthObserved,
+      };
+
+  Map<String, dynamic> _coverageDocument([
+    SpatialCoverageAccumulator? source,
+  ]) {
+    final coverage = source ?? _coverage;
+    return <String, dynamic>{
+      'viewpointCount': coverage.viewpointCount,
+      'baselineMeters': coverage.baselineMeters,
+      'progress': coverage.progress,
+      'grade': coverage.grade.name,
+    };
+  }
+
+  Future<SpatialLibraryRecord?> _reconcileRecordSource(
+    String localSpatialId,
+    SpatialCaptureStore store,
+  ) async {
+    // A picture written just before a kill is not in the index yet: the next
+    // view would take its number and overwrite it.
+    await store.recoverPictures();
+    final coverage = SpatialCoverageAccumulator(policy: _policy);
+    for (final sample in store.samples) {
+      final pose = SpatialPose.tryFromFramePayload(sample.metadata);
+      if (pose != null) coverage.addAccepted(pose);
+    }
+    final record = await _libraryStore.reconcileCaptureSource(
+      localSpatialId,
+      sampleCount: store.sampleCount,
+      sourceBytes: store.bytesWritten,
+      hasDepth: store.depthObserved,
+      coverageMetadata: _coverageDocument(coverage),
+      qualityMetadata: _qualityDocument(store),
+    );
+    await _onLibraryChanged?.call();
+    return record;
+  }
+
+  void _resetSampling() {
+    _coverage.reset();
+    _newSitting();
+    _resumed = false;
+    _lastAcceptedPose = null;
+    _lastAcceptedAt = null;
+    _requestInFlight = false;
+    _pauseReason = null;
+    _error = null;
+    _transfer = const SpatialTransferProgress();
+    _state = SpatialCaptureState.idle;
+  }
+
+  bool _holds(String directory) {
+    final held = _store;
+    return held != null && p.equals(held.directory.path, directory);
+  }
+
+  /// The session still held is gone on with, in a new sitting. It comes back
+  /// paused: whoever asked has no sampler running for it yet, and gets Resume.
+  void _goOn() {
+    final timedOut = _state == SpatialCaptureState.paused &&
+        _pauseReason == SpatialCapturePauseReason.limitReached &&
+        _sittingTime >= _policy.maxCaptureDuration;
+    pause(SpatialCapturePauseReason.user);
+    _newSitting();
+    if (_state != SpatialCaptureState.error && !timedOut) return;
+    _state = SpatialCaptureState.paused;
+    _pauseReason = SpatialCapturePauseReason.user;
+    _error = null;
+    _transfer = const SpatialTransferProgress();
+    notifyListeners();
+  }
+
+  void _hold(SpatialCaptureStore store, String account) {
+    _store = store;
+    _heldAccount = account;
+    _libraryStore.heldCaptureIds.add(store.captureId);
+  }
+
+  @override
+  void dispose() {
+    AccountIdentity.removeListener(_accountChanged);
+    AccountIdentity.removeSessionStartListener(_accountChanged);
+    final store = _store;
+    if (store != null) _libraryStore.heldCaptureIds.remove(store.captureId);
+    super.dispose();
+  }
 
   void bindLibraryStore(
     SpatialLibraryStore store, {
@@ -147,6 +432,36 @@ class SpatialCaptureProvider extends ChangeNotifier {
 
   SpatialCapturePolicy get policy => _policy;
   SpatialCapturePauseReason? get pauseReason => _pauseReason;
+
+  /// True for a capture that was recorded earlier and taken up again.
+  bool get isResumed => _resumed;
+
+  /// Whether the capture can take no more views at all. The time limit is not
+  /// one of these: going on starts a new sitting.
+  bool get _outOfRoom =>
+      frameCount >= _policy.maxAcceptedSamples ||
+      estimatedInputBytes >= _policy.maxCaptureBytes;
+
+  /// Never a way on that only throws away an earlier recording: a resumed
+  /// capture that is full and too thin stays, and a new one starts.
+  SpatialPausedAction get pausedAction {
+    if (_pauseReason != SpatialCapturePauseReason.limitReached) {
+      return SpatialPausedAction.resume;
+    }
+    if (canFinish) return SpatialPausedAction.finish;
+    if (!_outOfRoom) return SpatialPausedAction.resume;
+    return _resumed
+        ? SpatialPausedAction.startNew
+        : SpatialPausedAction.discardAndRestart;
+  }
+
+  /// Whether a Finish failed to save and the recording is still held. It can be
+  /// finished again, or resumed.
+  bool get finishFailed =>
+      _state == SpatialCaptureState.error && _store != null;
+
+  /// Whether a held capture can still take views.
+  bool get canRecordMore => !_outOfRoom;
 
   /// Samples durably written to disk.
   int get frameCount => _store?.sampleCount ?? 0;
@@ -180,7 +495,8 @@ class SpatialCaptureProvider extends ChangeNotifier {
   /// usable reconstruction.
   bool get canFinish =>
       (_state == SpatialCaptureState.capturing ||
-          _state == SpatialCaptureState.paused) &&
+          _state == SpatialCaptureState.paused ||
+          finishFailed) &&
       _coverage.isReadyToFinish;
 
   String? get captureId => _captureId;
@@ -214,12 +530,15 @@ class SpatialCaptureProvider extends ChangeNotifier {
   /// Returns a case, not a sentence. The AR screen maps it through
   /// [AppLocalizations], so every guidance path exists in EN and SL.
   SpatialCaptureGuidance get guidance {
+    if (finishFailed) return SpatialCaptureGuidance.finishFailed;
     if (_state == SpatialCaptureState.paused) {
       switch (_pauseReason) {
         case SpatialCapturePauseReason.trackingLost:
           return SpatialCaptureGuidance.trackingLost;
         case SpatialCapturePauseReason.limitReached:
-          return SpatialCaptureGuidance.limitReached;
+          return canFinish || _outOfRoom
+              ? SpatialCaptureGuidance.limitReached
+              : SpatialCaptureGuidance.paused;
         case SpatialCapturePauseReason.modeChanged:
         case SpatialCapturePauseReason.appBackgrounded:
         case SpatialCapturePauseReason.user:
@@ -252,61 +571,136 @@ class SpatialCaptureProvider extends ChangeNotifier {
     required SpatialCaptureTarget target,
     String? capturedBy,
   }) async {
-    _operationGeneration++;
-    await _releaseStore();
-    _continuingLocalSpatialId = null;
-    _target = null;
-    _coverage.reset();
-    final startedAt = DateTime.now().toUtc();
-    final captureId = 'capture-${startedAt.microsecondsSinceEpoch}';
-    // The store records the capture on disk immediately, so a process killed
-    // during capture still leaves a directory recovery can find and offer back.
-    _store = await SpatialCaptureStore.create(
-      captureId: captureId,
-      artworkId: target.artworkId,
-      markerId: target.markerId,
-      capturedBy: capturedBy,
-      startedAt: startedAt,
-      root: _storageRoot,
-    );
-    _startedAt = startedAt;
-    _target = target;
-    _continuingLocalSpatialId = null;
-    _capturedBy = capturedBy;
-    _lastAcceptedPose = null;
-    _lastAcceptedAt = null;
-    _requestInFlight = false;
-    _lastOutcome = null;
-    _pauseReason = null;
-    _skippedSamples = 0;
-    _captureId = null;
-    _jobId = null;
-    _error = null;
-    _spatialId = null;
-    _remoteResult = null;
-    _remoteJobState = null;
-    _localJobState = null;
-    _localJobProgress = 0;
-    _state = SpatialCaptureState.capturing;
-    notifyListeners();
+    if (_beginning) return;
+    _beginning = true;
+    String? pendingCaptureId;
+    try {
+      _releaseIfForeign();
+      final account = _viewer();
+      if (account == null) return;
+      _operationGeneration++;
+      await _releaseStore();
+      if (_viewer() != account) return;
+      _heldAccount = null;
+      _continuingLocalSpatialId = null;
+      _target = null;
+      _coverage.reset();
+      final startedAt = _clock().toUtc();
+      final captureId = 'capture-${startedAt.microsecondsSinceEpoch}';
+      // Recovery must not inspect or clean this directory while create writes
+      // its first manifest. A second Start while it is under way does nothing.
+      _libraryStore.heldCaptureIds.add(captureId);
+      pendingCaptureId = captureId;
+      final store = await SpatialCaptureStore.create(
+        captureId: captureId,
+        artworkId: target.artworkId,
+        markerId: target.markerId,
+        capturedBy: capturedBy,
+        startedAt: startedAt,
+        root: _storageRoot,
+      );
+      if (_viewer() != account) return;
+      _hold(store, account);
+      pendingCaptureId = null;
+      _newSitting();
+      _recordingSince = startedAt;
+      _resumed = false;
+      _target = target;
+      _continuingLocalSpatialId = null;
+      _capturedBy = capturedBy;
+      _lastAcceptedPose = null;
+      _lastAcceptedAt = null;
+      _requestInFlight = false;
+      _lastOutcome = null;
+      _pauseReason = null;
+      _skippedSamples = 0;
+      _captureId = null;
+      _jobId = null;
+      _error = null;
+      _spatialId = null;
+      _remoteResult = null;
+      _remoteJobState = null;
+      _localJobState = null;
+      _localJobProgress = 0;
+      _state = SpatialCaptureState.capturing;
+      notifyListeners();
+    } finally {
+      if (pendingCaptureId != null) {
+        _libraryStore.heldCaptureIds.remove(pendingCaptureId);
+      }
+      _beginning = false;
+    }
   }
 
   /// Capture directories left behind by an interrupted session.
   ///
-  /// Only captures belonging to [capturedBy] are offered, so one account's
-  /// work is never handed to whoever signs in next on a shared device.
+  /// Captures with an account owner are offered only to that account. A named
+  /// wallet is offered only to that wallet or its account, while a capture
+  /// that names neither can be recovered by any signed-in account.
+  ///
+  /// A capture that names the signed-in account is that account's, whichever
+  /// wallet it was filed under. [capturedBy] and [alsoCapturedBy] are the
+  /// signed-in account's known ownership identifiers.
   Future<List<InterruptedSpatialCapture>> findRecoverable({
     required String capturedBy,
+    Set<String> alsoCapturedBy = const <String>{},
   }) async {
-    if (capturedBy.trim().isEmpty) {
-      return const <InterruptedSpatialCapture>[];
-    }
-    final captures =
-        await SpatialCaptureStore.findInterrupted(root: _storageRoot);
-    return captures
-        .where((capture) =>
-            capture.hasRecoverableWork && capture.capturedBy == capturedBy)
+    final ids = <String>[capturedBy, ...alsoCapturedBy]
+        .map((id) => id.trim())
+        .where((id) => id.isNotEmpty)
         .toList(growable: false);
+    final account = _viewer();
+    if (account == null) return const <InterruptedSpatialCapture>[];
+    await _saved;
+    final captures = await SpatialCaptureStore.findInterrupted(
+      root: _storageRoot,
+      heldCaptureIds: _libraryStore.heldCaptureIds,
+    );
+    if (_viewer() != account) return const <InterruptedSpatialCapture>[];
+    // A folder whose views are all in a record is left over from a Finish.
+    final saved = <String>{};
+    for (final capture in captures) {
+      if (!capture.picturesReadable) continue;
+      final record = await _libraryStore.get(capture.captureId);
+      if (record != null &&
+          SpatialLibraryStore.holdsAll(
+            record,
+            capture.startedAt,
+            capture.sampleCount,
+          ) &&
+          await _libraryStore.holdsPicturesOf(record, capture.directory)) {
+        saved.add(capture.captureId);
+      }
+    }
+    if (_viewer() != account) return const <InterruptedSpatialCapture>[];
+    final found = captures.where((capture) {
+      if (capture.transferred ||
+          saved.contains(capture.captureId) ||
+          (capture.picturesReadable && !capture.hasRecoverableWork)) {
+        return false;
+      }
+      final owner = capture.ownerAccountId;
+      if (owner != null) return owner == account;
+
+      final wallet = capture.capturedBy?.trim();
+      // Nobody's: any signed-in account may go on with it, a guest may not.
+      if (wallet == null || wallet.isEmpty) return account.isNotEmpty;
+      return ids.any((id) => WalletUtils.equals(id, wallet));
+    }).toList(growable: false);
+    for (final capture in found) {
+      _offeredTo[capture.directory.path] = account;
+    }
+    return found;
+  }
+
+  /// Whether an offered capture is still the current account's to act on. The
+  /// account can change while the offer is on screen.
+  bool _mayTouch(InterruptedSpatialCapture capture) {
+    final account = _viewer();
+    if (account == null) return false;
+    final owner =
+        capture.ownerAccountId ?? _offeredTo[capture.directory.path] ?? account;
+    return owner == account;
   }
 
   /// Adopts an interrupted capture so the user can keep working on it.
@@ -314,13 +708,32 @@ class SpatialCaptureProvider extends ChangeNotifier {
   /// The capture returns as `paused`, never as `capturing`: sampling only
   /// restarts once the screen has AR tracking again.
   Future<bool> resumeInterrupted(InterruptedSpatialCapture capture) async {
-    final store = await SpatialCaptureStore.open(capture.directory);
+    _releaseIfForeign();
+    if (!_mayTouch(capture)) return false;
+    final account = _viewer()!;
+    // The one still held is simply gone on with: releasing it to open its own
+    // folder again would only reread what is here.
+    if (_holds(capture.directory.path)) {
+      _goOn();
+      return true;
+    }
+    await _saved;
+    final SpatialCaptureStore? store;
+    try {
+      store = await SpatialCaptureStore.open(capture.directory);
+      await store?.recoverPictures();
+    } on FileSystemException {
+      // Pictures that cannot be looked at now stay for another try.
+      return false;
+    }
     if (store == null || store.sampleCount == 0) return false;
+    if (_viewer() != account) return false;
 
     _operationGeneration++;
     await _releaseStore();
+    if (_viewer() != account) return false;
     _continuingLocalSpatialId = null;
-    _store = store;
+    _hold(store, account);
     _coverage.reset();
     // Rebuild coverage from the poses already on disk, so a resumed capture
     // reports the diversity it actually has rather than starting from zero.
@@ -336,7 +749,8 @@ class SpatialCaptureProvider extends ChangeNotifier {
     );
     _continuingLocalSpatialId = null;
     _capturedBy = store.capturedBy;
-    _startedAt = store.startedAt;
+    _newSitting();
+    _resumed = true;
     _lastAcceptedPose = null;
     _lastAcceptedAt = null;
     _requestInFlight = false;
@@ -368,14 +782,51 @@ class SpatialCaptureProvider extends ChangeNotifier {
   ///
   /// Returns false when the raw source is gone or unreadable, so the caller can
   /// say so instead of silently starting from scratch.
-  Future<bool> continueCapture(SpatialLibraryRecord record) async {
+  Future<bool> continueCapture(
+    SpatialLibraryRecord record, {
+    SpatialLibraryOwnership? ownership,
+  }) async {
     if (!record.rawPresent || record.sourcePath.isEmpty) return false;
-    final store = await SpatialCaptureStore.open(Directory(record.sourcePath));
-    if (store == null) return false;
+    _releaseIfForeign();
+    final account = _viewer();
+    final owner = ownership ?? _currentOwnership();
+    if (account == null || account != owner.account || !owner.owns(record)) {
+      return false;
+    }
+    if (_holds(record.sourcePath)) {
+      _goOn();
+      return true;
+    }
+    await _saved;
+    final SpatialCaptureStore? store;
+    try {
+      store = await SpatialCaptureStore.open(Directory(record.sourcePath));
+    } on FileSystemException {
+      return false;
+    }
+    if (store == null ||
+        !owner.ownsCapture(
+          ownerAccountId: store.ownerAccountId,
+          ownerId: store.capturedBy,
+        )) {
+      return false;
+    }
+    if (_viewer() != account) return false;
+    final SpatialLibraryRecord? reconciled;
+    try {
+      reconciled = await _reconcileRecordSource(record.localSpatialId, store);
+    } on FileSystemException {
+      // Pictures that cannot be looked at now stay for another try.
+      return false;
+    }
+    if (_viewer() != account || reconciled == null || store.sampleCount == 0) {
+      return false;
+    }
 
     _operationGeneration++;
     await _releaseStore();
-    _store = store;
+    if (_viewer() != account) return false;
+    _hold(store, account);
     _coverage.reset();
     for (final sample in store.samples) {
       final pose = SpatialPose.tryFromFramePayload(sample.metadata);
@@ -392,7 +843,8 @@ class SpatialCaptureProvider extends ChangeNotifier {
     );
     _continuingLocalSpatialId = record.localSpatialId;
     _capturedBy = record.ownerId ?? store.capturedBy;
-    _startedAt = record.capturedAt;
+    _newSitting();
+    _resumed = true;
     _lastAcceptedPose = null;
     _lastAcceptedAt = null;
     _requestInFlight = false;
@@ -414,8 +866,146 @@ class SpatialCaptureProvider extends ChangeNotifier {
     return true;
   }
 
+  /// Whether a continuation of [localSpatialId] is held.
+  bool holdsRecord(String localSpatialId) =>
+      (_store != null && _continuingLocalSpatialId == localSpatialId) ||
+      _finishingLocalSpatialId == localSpatialId;
+
+  /// Ends the continuation of [localSpatialId] so that the record or its raw
+  /// pictures can be deleted: once this returns, nothing more is written to
+  /// them. Throws [SpatialCaptureStillSavingException] while Finish is saving
+  /// that recording.
+  Future<void> endContinuation(String localSpatialId) async {
+    _releaseIfForeign();
+    if (_finishingLocalSpatialId == localSpatialId) {
+      throw const SpatialCaptureStillSavingException();
+    }
+    if (holdsRecord(localSpatialId)) {
+      final write = _sampleWrite;
+      // A continuation deletes nothing when it is discarded.
+      await discard();
+      await write;
+    }
+    // A recording just let go of may still be writing.
+    await _saved;
+  }
+
+  /// Looks whether the record being continued is still there. When it is not,
+  /// the held session stops being a continuation, so no Finish is left that
+  /// cannot succeed. Each loss is reported once.
+  Future<SpatialLostRecord> checkContinuedRecord() async {
+    _releaseIfForeign();
+    final store = _store;
+    final id = _continuingLocalSpatialId;
+    if (store == null || id == null || identical(store, _finishingStore)) {
+      return SpatialLostRecord.none;
+    }
+    final generation = _operationGeneration;
+    bool moved() =>
+        generation != _operationGeneration ||
+        _continuingLocalSpatialId != id ||
+        identical(store, _finishingStore);
+    await _sampleWrite;
+    final SpatialLostRecord lost;
+    try {
+      lost = await _lostRecord(id, store);
+    } on FileSystemException {
+      // Not known now: looked at again at the next check.
+      return SpatialLostRecord.none;
+    }
+    if (moved() || lost == SpatialLostRecord.none) {
+      return SpatialLostRecord.none;
+    }
+    if (lost == SpatialLostRecord.picturesGone) {
+      _operationGeneration++;
+      _libraryStore.heldCaptureIds.remove(store.captureId);
+      _store = null;
+      _heldAccount = null;
+      _continuingLocalSpatialId = null;
+      _skippedSamples = 0;
+      _resetSampling();
+      notifyListeners();
+      return lost;
+    }
+    // The pictures become an ordinary unfinished capture, under a name of its
+    // own: the one they carry can be another record's.
+    pause(SpatialCapturePauseReason.user);
+    _continuingLocalSpatialId = null;
+    final moving = _detach(store);
+    _detaching = moving;
+    await moving;
+    _detaching = null;
+    if (generation != _operationGeneration) return SpatialLostRecord.none;
+    _state = SpatialCaptureState.paused;
+    _pauseReason = SpatialCapturePauseReason.user;
+    _error = null;
+    notifyListeners();
+    return lost;
+  }
+
+  Future<SpatialLostRecord> _lostRecord(
+    String localSpatialId,
+    SpatialCaptureStore store,
+  ) async {
+    await _sampleWrite;
+    final record = await _libraryStore.get(localSpatialId);
+    if (record == null || !record.rawPresent) {
+      await store.retainExistingSamples();
+      _coverage.reset();
+      for (final sample in store.samples) {
+        final pose = SpatialPose.tryFromFramePayload(sample.metadata);
+        if (pose != null) _coverage.addAccepted(pose);
+      }
+      _lastAcceptedPose = null;
+      _lastAcceptedAt = null;
+      return store.sampleCount == 0
+          ? SpatialLostRecord.picturesGone
+          : SpatialLostRecord.picturesKept;
+    }
+    await _reconcileRecordSource(localSpatialId, store);
+    _coverage.reset();
+    for (final sample in store.samples) {
+      final pose = SpatialPose.tryFromFramePayload(sample.metadata);
+      if (pose != null) _coverage.addAccepted(pose);
+    }
+    _lastAcceptedPose = null;
+    _lastAcceptedAt = null;
+    return store.sampleCount == 0
+        ? SpatialLostRecord.picturesGone
+        : SpatialLostRecord.none;
+  }
+
+  Future<void> _detach(SpatialCaptureStore store) async {
+    final oldCaptureId = store.captureId;
+    try {
+      final moved = await store.moveTo(
+        _storageRoot ?? await SpatialCaptureStore.defaultRoot(),
+        'capture-${_clock().toUtc().microsecondsSinceEpoch}',
+      );
+      if (!identical(_store, store)) return;
+      _libraryStore.heldCaptureIds.remove(oldCaptureId);
+      if (moved != null) {
+        _store = moved;
+        _libraryStore.heldCaptureIds.add(moved.captureId);
+      } else {
+        _libraryStore.heldCaptureIds.add(store.captureId);
+      }
+    } catch (error) {
+      if (identical(_store, store) && store.captureId != oldCaptureId) {
+        _libraryStore.heldCaptureIds.remove(oldCaptureId);
+        _libraryStore.heldCaptureIds.add(store.captureId);
+      }
+      // If the rename already landed, the store keeps that new path for Finish.
+      if (kDebugMode) {
+        AppConfig.debugPrint('SpatialCaptureProvider: move failed: $error');
+      }
+    }
+  }
+
   /// Deletes an interrupted capture the user chose not to keep.
   Future<void> discardInterrupted(InterruptedSpatialCapture capture) async {
+    _releaseIfForeign();
+    if (!_mayTouch(capture)) return;
     if (_store?.directory.path == capture.directory.path) {
       await discard();
       return;
@@ -447,13 +1037,12 @@ class SpatialCaptureProvider extends ChangeNotifier {
   }
 
   SpatialCaptureProgress _progressSnapshot() {
-    final startedAt = _startedAt;
     final lastAt = _lastAcceptedAt;
-    final now = DateTime.now().toUtc();
+    final now = _clock().toUtc();
     return SpatialCaptureProgress(
       acceptedSamples: frameCount,
       captureBytes: estimatedInputBytes,
-      elapsed: startedAt == null ? Duration.zero : now.difference(startedAt),
+      elapsed: _sittingTime,
       pendingWrites: _store?.pendingWrites ?? 0,
       sinceLastAccepted: lastAt == null ? null : now.difference(lastAt),
       lastAcceptedPose: _lastAcceptedPose,
@@ -510,18 +1099,23 @@ class SpatialCaptureProvider extends ChangeNotifier {
       ..remove('depth')
       ..remove('depthConfidence');
 
-    await store.writeSample(
+    final generation = _operationGeneration;
+    final write = store.writeSample(
       rgb: rgb,
       depth: frame['depth'] as Uint8List?,
       confidence: frame['depthConfidence'] as Uint8List?,
       metadata: metadata,
     );
+    _sampleWrite = write.then<Object?>((value) => value, onError: (_) => null);
+    await write;
+    // The session was closed while the sample was being written.
+    if (generation != _operationGeneration) return outcome;
 
     if (pose != null) {
       _coverage.addAccepted(pose);
       _lastAcceptedPose = pose;
     }
-    _lastAcceptedAt = DateTime.now().toUtc();
+    _lastAcceptedAt = _clock().toUtc();
     notifyListeners();
     return outcome;
   }
@@ -530,8 +1124,20 @@ class SpatialCaptureProvider extends ChangeNotifier {
   ///
   /// Leaving the capture mode, losing tracking, or backgrounding the app must
   /// never strand the provider in `capturing` with no sampler running.
+  ///
+  /// A pause for lost tracking ends by itself when tracking returns, so leaving,
+  /// another mode or the background turns it into an ordinary pause.
   void pause(SpatialCapturePauseReason reason) {
+    if (_state == SpatialCaptureState.paused &&
+        _pauseReason == SpatialCapturePauseReason.trackingLost &&
+        reason != SpatialCapturePauseReason.trackingLost) {
+      _pauseReason = reason;
+      notifyListeners();
+      return;
+    }
     if (_state != SpatialCaptureState.capturing) return;
+    _recorded = _sittingTime;
+    _recordingSince = null;
     _state = SpatialCaptureState.paused;
     _pauseReason = reason;
     _requestInFlight = false;
@@ -540,7 +1146,12 @@ class SpatialCaptureProvider extends ChangeNotifier {
 
   /// Resumes a paused capture. Everything recorded so far is retained.
   void resume() {
+    _releaseIfForeign();
+    if (finishFailed) _goOn();
     if (_state != SpatialCaptureState.paused) return;
+    // A sitting whose time ran out is over: going on starts the next one.
+    if (_recorded >= _policy.maxCaptureDuration) _newSitting();
+    _recordingSince = _clock().toUtc();
     _state = SpatialCaptureState.capturing;
     _pauseReason = null;
     _requestInFlight = false;
@@ -549,34 +1160,38 @@ class SpatialCaptureProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Releases the open capture store.
-  ///
-  /// Files are deleted only for a scratch capture this provider created. A
-  /// session that was continuing an existing library record must never delete
-  /// its source directory — that directory *is* the record's raw capture, and
-  /// discarding it would destroy work the user already saved.
+  /// Lets go of the open capture store, saving it first. It deletes nothing:
+  /// only [discard], the person's own choice, does that. An unfinished capture
+  /// stays on disk and is offered again.
   Future<void> _releaseStore() async {
+    _releaseIfForeign();
     final store = _store;
+    if (store == null || identical(store, _finishingStore)) {
+      _store = null;
+      return;
+    }
+    _saveLater(store, _heldAccount);
     _store = null;
-    if (store == null) return;
-    if (_continuingLocalSpatialId != null) return;
-    await store.discard();
+    await _saved;
   }
 
   /// Abandons the capture and deletes its files. Explicit user intent only.
+  ///
+  /// A session that was continuing an existing library record never deletes
+  /// its source directory: that directory *is* the record's raw capture.
   Future<void> discard() async {
     _operationGeneration++;
-    await _releaseStore();
+    _releaseIfForeign();
+    final store = _store;
+    _store = null;
+    if (store != null) {
+      _libraryStore.heldCaptureIds.remove(store.captureId);
+      if (_continuingLocalSpatialId == null) await store.discard();
+    }
+    _heldAccount = null;
     _continuingLocalSpatialId = null;
-    _coverage.reset();
-    _lastAcceptedPose = null;
-    _lastAcceptedAt = null;
-    _requestInFlight = false;
-    _pauseReason = null;
     _skippedSamples = 0;
-    _state = SpatialCaptureState.idle;
-    _error = null;
-    _transfer = const SpatialTransferProgress();
+    _resetSampling();
     notifyListeners();
   }
 
@@ -586,37 +1201,53 @@ class SpatialCaptureProvider extends ChangeNotifier {
   /// intentionally absent from this contract, so processor availability can
   /// never turn a successful capture into a failed capture.
   Future<SpatialLibraryRecord> finish() async {
+    if (_detaching != null) await _detaching;
+    _releaseIfForeign();
     final store = _store;
     if (store == null || !_coverage.isReadyToFinish) {
       throw const SpatialCaptureNotReadyException();
     }
+    final generation = _operationGeneration;
+    final continuing = _continuingLocalSpatialId;
+    final account = _heldAccount;
+    final target = _target;
+    final sampleWrite = _sampleWrite;
+    _finishingStore = store;
+    _finishingLocalSpatialId = continuing;
     _state = SpatialCaptureState.transferring;
     _error = null;
     _transfer = const SpatialTransferProgress(
       phase: SpatialTransferPhase.preparing,
     );
     notifyListeners();
+    // Everything the save needs is read now: an account change empties the
+    // session while the files are being written.
+    late final Map<String, dynamic> coverage;
     try {
-      final coverage = <String, dynamic>{
-        'viewpointCount': _coverage.viewpointCount,
-        'baselineMeters': _coverage.baselineMeters,
-        'progress': _coverage.progress,
-        'grade': _coverage.grade.name,
-      };
-      final quality = <String, dynamic>{
-        'acceptedSamples': store.sampleCount,
-        'depthAvailable': store.depthObserved,
-      };
+      // Sampling is closed above. Wait for its last write, including a failed
+      // write, before reading the durable frame list or deriving coverage.
+      await sampleWrite;
+      final coverageAccumulator = SpatialCoverageAccumulator(policy: _policy);
+      for (final sample in store.samples) {
+        final pose = SpatialPose.tryFromFramePayload(sample.metadata);
+        if (pose != null) coverageAccumulator.addAccepted(pose);
+      }
+      coverage = _coverageDocument(coverageAccumulator);
+      // Writing first would bring back folders that are gone.
+      if (continuing != null &&
+          await _lostRecord(continuing, store) != SpatialLostRecord.none) {
+        throw const SpatialRecordGoneException();
+      }
+      final quality = _qualityDocument(store);
       await store.writeManifest(extra: coverage);
-      final continuing = _continuingLocalSpatialId;
       final record = continuing == null
           ? await _libraryStore.promoteCapture(
               store,
               coverageMetadata: coverage,
               qualityMetadata: quality,
-              artworkTitleSnapshot: _target?.artworkTitleSnapshot,
-              artistNameSnapshot: _target?.artistNameSnapshot,
-              markerLabelSnapshot: _target?.markerLabelSnapshot,
+              artworkTitleSnapshot: target?.artworkTitleSnapshot,
+              artistNameSnapshot: target?.artistNameSnapshot,
+              markerLabelSnapshot: target?.markerLabelSnapshot,
             )
           // Extending an existing record updates it in place. Promoting again
           // would either return the untouched original or fork a second,
@@ -629,7 +1260,9 @@ class SpatialCaptureProvider extends ChangeNotifier {
               coverageMetadata: coverage,
               qualityMetadata: quality,
             );
+      _libraryStore.heldCaptureIds.remove(store.captureId);
       await _onLibraryChanged?.call();
+      if (generation != _operationGeneration) return record;
       _store = null;
       _continuingLocalSpatialId = null;
       _captureId = record.localSpatialId;
@@ -639,16 +1272,32 @@ class SpatialCaptureProvider extends ChangeNotifier {
       return record;
     } catch (error) {
       // Promotion never deletes the original on failure.
+      if (generation != _operationGeneration) {
+        // The session was let go of while finishing, so it is saved as one.
+        _saved = _save(
+          _saved,
+          store,
+          sampleWrite,
+          coverage,
+          continuing,
+          account,
+        );
+        rethrow;
+      }
       _state = SpatialCaptureState.error;
       _error = _describe(error);
       _transfer = const SpatialTransferProgress();
       notifyListeners();
       rethrow;
+    } finally {
+      _finishingStore = null;
+      _finishingLocalSpatialId = null;
     }
   }
 
   /// Resumes a transfer that failed, without recapturing anything.
   Future<void> retryTransfer(KubusNodeProvider node) async {
+    _releaseIfForeign();
     if (_state != SpatialCaptureState.error) return;
     final store = _store;
     if (store == null) return;
@@ -658,11 +1307,14 @@ class SpatialCaptureProvider extends ChangeNotifier {
       phase: SpatialTransferPhase.preparing,
     );
     notifyListeners();
+    final generation = _operationGeneration;
     try {
       await _streamToNode(node, store);
+      if (generation != _operationGeneration) return;
       _state = SpatialCaptureState.awaitingProcessingChoice;
       notifyListeners();
     } catch (error) {
+      if (generation != _operationGeneration) rethrow;
       _state = SpatialCaptureState.error;
       _error = _describe(error);
       _transfer = const SpatialTransferProgress();
@@ -684,6 +1336,7 @@ class SpatialCaptureProvider extends ChangeNotifier {
       },
     );
 
+    final generation = _operationGeneration;
     final record = await SpatialNodeUpload(
       service: node.service,
       source: store,
@@ -711,11 +1364,14 @@ class SpatialCaptureProvider extends ChangeNotifier {
           'localCaptureId': store.captureId,
         },
       },
+      stillWanted: () => generation == _operationGeneration,
       onProgress: (progress) {
+        if (generation != _operationGeneration) return;
         _transfer = progress;
         notifyListeners();
       },
     );
+    if (generation != _operationGeneration) return;
     final captureId = record['id']?.toString();
     if (captureId == null || captureId.isEmpty) {
       throw const KubusNodeRequestException(
@@ -940,21 +1596,10 @@ class SpatialCaptureProvider extends ChangeNotifier {
     throw TimeoutException('Spatial processing did not finish in 45 minutes.');
   }
 
-  /// Returns to idle, releasing the capture directory.
-  ///
-  /// Files are only deleted for a capture that never reached the node, so a
-  /// delivered capture stays recoverable until cleanup reclaims it.
+  /// Clears the session. An unfinished capture is saved and stays on disk.
   Future<void> reset() async {
     _operationGeneration++;
-    final store = _store;
-    _store = null;
-    // Never delete a continued record's source, and never delete a capture
-    // already delivered to a node.
-    if (store != null &&
-        (_captureId ?? '').isEmpty &&
-        _continuingLocalSpatialId == null) {
-      await store.discard();
-    }
+    await _releaseStore();
     _continuingLocalSpatialId = null;
     _target = null;
     _coverage.reset();

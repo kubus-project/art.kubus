@@ -203,7 +203,11 @@ class KubusIdentityAvatar extends StatefulWidget {
     this.borderColor,
     this.cornerRadiusFactor = AvatarWidget.defaultCornerRadiusFactor,
     this.speakInitials = true,
+    this.showRoleBadge = true,
   });
+
+  /// Off where the picture is a drawing in a list and a sticker only hides it.
+  final bool showRoleBadge;
 
   /// A venue owns its portrait even when its row links to a manager profile.
   /// Keep the venue ID out of the account cache, avatar fetches and presence.
@@ -212,8 +216,10 @@ class KubusIdentityAvatar extends StatefulWidget {
     required String institutionId,
     required double radius,
     double cornerRadiusFactor = AvatarWidget.defaultCornerRadiusFactor,
+    bool showRoleBadge = true,
   }) =>
       KubusIdentityAvatar(
+        showRoleBadge: showRoleBadge,
         subjectId: institutionId,
         wallet: '',
         displayName: identity.label,
@@ -426,7 +432,7 @@ class _KubusIdentityAvatarState extends State<KubusIdentityAvatar> {
       isInstitution: roles.isInstitution,
       isVerified: roles.isVerified,
     );
-    if (!badge.isVisible) return avatar;
+    if (!widget.showRoleBadge || !badge.isVisible) return avatar;
     return Stack(
       clipBehavior: Clip.none,
       children: [

@@ -31,6 +31,8 @@ import 'security_danger_zone.dart';
 import 'security_method_row.dart';
 import 'security_state_pill.dart';
 import 'security_summary_card.dart';
+import '../../utils/kubus_color_roles.dart';
+import '../../widgets/common/kubus_account_watch.dart';
 
 enum SecurityHubMode {
   requiredSetup,
@@ -270,7 +272,7 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     final l10n = AppLocalizations.of(context)!;
     final pinController = TextEditingController();
     final confirmController = TextEditingController();
-    await showModalBottomSheet<void>(
+    await showAccountModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       builder: (sheetContext) {
@@ -736,7 +738,8 @@ class _SecurityHubViewState extends State<SecurityHubView> {
             onPressed: _busy || passkeyId.isEmpty
                 ? null
                 : () => _removeWalletRecoveryPasskey(passkeyId),
-            icon: Icon(Icons.delete_outline, color: scheme.error),
+            icon: Icon(Icons.delete_outline,
+                color: KubusColorRoles.of(context).destructive),
           ),
         ],
       ),
@@ -959,8 +962,8 @@ class _SecurityHubViewState extends State<SecurityHubView> {
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
             style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(dialogContext).colorScheme.error,
-              foregroundColor: Theme.of(dialogContext).colorScheme.onError,
+              backgroundColor: KubusColorRoles.of(dialogContext).destructive,
+              foregroundColor: KubusColorRoles.of(dialogContext).onDestructive,
             ),
             child: Text(action),
           ),

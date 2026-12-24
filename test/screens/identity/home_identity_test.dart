@@ -3,6 +3,7 @@ import 'package:art_kubus/models/promotion.dart';
 import 'package:art_kubus/widgets/common/programme_cover_fallback.dart';
 import 'package:art_kubus/providers/promotion_provider.dart';
 import 'package:art_kubus/l10n/app_localizations_en.dart';
+import 'package:art_kubus/l10n/app_localizations_sl.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/stats_provider.dart';
 import 'package:art_kubus/providers/home_following_provider.dart';
@@ -65,6 +66,13 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final l10n = AppLocalizationsEn();
 
+  test('guest search copy says no account and no count in both locales', () {
+    expect(AppLocalizationsEn().homeGuestNotCounted,
+        'Without an account there is nothing to count here yet.');
+    expect(AppLocalizationsSl().homeGuestNotCounted,
+        'Brez računa tu še ni česa šteti.');
+  });
+
   // The chip prints a shortened copy of the address, so the copy button is the
   // stable marker for "the wallet address is shown as identity".
   final copyChip = find.byType(HomeWallet);
@@ -74,6 +82,7 @@ void main() {
     required bool desktop,
     required bool signedIn,
     bool institution = false,
+    bool walletless = false,
     RecordingStatsProvider? stats,
     HomeFollowingProvider? followingProvider,
   }) async {
@@ -86,14 +95,19 @@ void main() {
     final child =
         desktop ? qaShellHost(const DesktopHomeScreen()) : const HomeScreen();
     if (signedIn) {
+      final owner = qaOwner(isArtist: !institution, isInstitution: institution);
+      // The fixture's account id is its wallet; without one it needs its own.
+      const accountId = '11111111-1111-4111-8111-111111111111';
+      final profile = walletless
+          ? owner.copyWith(id: accountId, userId: accountId, walletAddress: '')
+          : owner;
       await pumpProductSurface(
         tester,
         child: child,
         size: size,
-        signedInProfile:
-            qaOwner(isArtist: !institution, isInstitution: institution),
+        signedInProfile: profile,
         extraProviders: [
-          ...heldWalletProviders(qaOwner().walletAddress),
+          ...heldWalletProviders(profile.walletAddress),
           if (stats != null)
             ChangeNotifierProvider<StatsProvider>.value(value: stats),
           if (followingProvider != null)
@@ -144,13 +158,14 @@ void main() {
     p.error = 'test unavailable';
     p.update();
     await tester.pump();
-    expect(status().text, l10n.homeRailsUnavailableDescription);
+    // R61.7: the common failure line.
+    expect(status().text, l10n.commonDidNotLoad);
     status().retry!();
     expect(p.loads, 1);
     p.error = null;
     p.update();
     await tester.pump();
-    expect(status().text, l10n.homeRailsWarmingDescription);
+    expect(find.byKey(const ValueKey('status')), findsNothing);
     p.homeRails = [
       for (final kind in PromotionEntityType.values)
         HomeRail(entityType: kind, rail: kind.name, label: kind.name, items: [
@@ -314,10 +329,58 @@ void main() {
         final stats = RecordingStatsProvider();
         await pumpHome(tester, desktop: desktop, signedIn: false, stats: stats);
         expect(stats.requestedEntityIds, isNot(contains(forcedSignOutWallet)));
-        if (!desktop) {
-          expect(
-              find.text(l10n.homeNoStatsAvailableDescription), findsOneWidget);
-        }
+        // A guest has no account-specific statistics to display.
+        expect(find.text(l10n.homeNothingCounted), findsNothing);
+      });
+
+      testWidgets('a guest\'s You claims no count and has no tabs',
+          (tester) async {
+        await pumpHome(tester, desktop: desktop, signedIn: false);
+        expect(
+            find.text('Without an account there is nothing to count here yet.'),
+            findsOneWidget);
+        expect(find.byType(HomeTabs), findsNothing);
+        expect(find.byType(HomeFeed, skipOffstage: false), findsOneWidget);
+        expect(find.text(l10n.homeNothingCounted), findsNothing);
+        // Follow above has the one Sign in button of the page.
+        expect(find.text(l10n.commonSignIn), findsOneWidget);
+      });
+
+      testWidgets('a signed-in walletless account gets account-specific copy',
+          (tester) async {
+        await pumpHome(
+          tester,
+          desktop: desktop,
+          signedIn: true,
+          walletless: true,
+        );
+        expect(find.text(l10n.homeGuestNotCounted), findsNothing);
+        expect(find.text(l10n.homeNumbersNotCounted), findsOneWidget);
+      });
+
+      testWidgets('with Search open, Home under it is out of reach',
+          (tester) async {
+        final semantics = tester.ensureSemantics();
+        await pumpHome(tester, desktop: desktop, signedIn: false);
+        List<FocusNode> reachable() => [
+              for (final node in FocusManager.instance.rootScope.descendants)
+                if (node.canRequestFocus &&
+                    !node.skipTraversal &&
+                    node.context?.findAncestorWidgetOfExactType<HomeFlow>() !=
+                        null)
+                  node,
+            ];
+        SemanticsFinder spoken() => find.semantics
+            .byLabel(RegExp(RegExp.escape(l10n.homeBoardArrange)));
+        expect(reachable(), isNotEmpty);
+        expect(spoken(), findsOne);
+        tester.widget<HomeHeader>(find.byType(HomeHeader)).search();
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.byType(HomeSearch), findsOneWidget);
+        expect(reachable(), isEmpty);
+        expect(spoken(), findsNothing);
+        semantics.dispose();
       });
 
       testWidgets('after a forced sign-out keeps the guest layout order',
@@ -326,7 +389,7 @@ void main() {
         final sections =
             tester.widget<HomeFlow>(find.byType(HomeFlow)).sections;
         expect(sections.map((e) => e.id).take(4),
-            containsAllInOrder(['programme', 'near', 'follow']));
+            containsAllInOrder(['near', 'programme', 'follow']));
       });
     });
   }

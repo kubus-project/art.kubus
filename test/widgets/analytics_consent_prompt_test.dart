@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:art_kubus/core/dialog_cover_observer.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/services/telemetry/optional_analytics_consent.dart';
 import 'package:art_kubus/widgets/analytics_consent_prompt.dart';
+import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -67,7 +69,9 @@ void main() {
         consent: consent,
         collectionPossible: () => possible,
         child: Scaffold(
-          body: Center(
+          // At the top: the question stands over the foot of the page.
+          body: Align(
+            alignment: Alignment.topCenter,
             child: TextButton(
               onPressed: () => mapTaps += 1,
               child: const Text('map'),
@@ -114,7 +118,7 @@ void main() {
 
   testWidgets('Slovenian', (tester) async {
     await pumpHost(tester, locale: const Locale('sl'));
-    expect(find.text('Dovolite izbirno analitiko?'), findsOneWidget);
+    expect(find.text('Dovoliš izbirno analitiko?'), findsOneWidget);
     expect(find.text('Sprejmi'), findsOneWidget);
     expect(find.text('Zavrni'), findsOneWidget);
   });
@@ -239,5 +243,115 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pumpAndSettle();
     expect(consent.granted, isTrue);
+  });
+
+  // Review 4: the card gives way to a dialog or a sheet, as in the app, where
+  // the host stands above the navigator.
+  Future<BuildContext> pumpApp(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final cover = DialogCoverObserver();
+    late BuildContext page;
+    await tester.pumpWidget(MaterialApp(
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      navigatorObservers: [cover],
+      builder: (context, child) => AnalyticsConsentHost(
+        consent: consent,
+        collectionPossible: () => true,
+        cover: cover.covered,
+        child: child!,
+      ),
+      home: Builder(builder: (context) {
+        page = context;
+        return const Scaffold(body: TextField(autofocus: true));
+      }),
+    ));
+    await tester.runAsync(() => consent.refresh());
+    await tester.pumpAndSettle();
+    expect(find.byKey(_prompt), findsOneWidget);
+    return page;
+  }
+
+  void expectUnanswered() {
+    expect(consent.granted, isFalse);
+    expect(storedReceipt(), isNull);
+  }
+
+  testWidgets('the card leaves while a dialog is open and comes back',
+      (tester) async {
+    final page = await pumpApp(tester);
+    var deleted = 0;
+    unawaited(showKubusDialog<void>(
+      context: page,
+      builder: (context) => KubusAlertDialog(
+        title: const Text('Delete?'),
+        actions: [
+          TextButton(
+              onPressed: () {
+                deleted++;
+                Navigator.pop(context);
+              },
+              child: const Text('Delete'))
+        ],
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byKey(_prompt), findsNothing);
+    expectUnanswered();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(deleted, 1);
+    expect(find.byKey(_prompt), findsOneWidget);
+    expectUnanswered();
+    // It does not take the focus back from the page.
+    final focused = FocusManager.instance.primaryFocus!.context!;
+    expect(focused.findAncestorWidgetOfExactType<TextField>(), isNotNull);
+  });
+
+  testWidgets('the card leaves while a bottom sheet is open', (tester) async {
+    final page = await pumpApp(tester);
+    unawaited(showModalBottomSheet<void>(
+        context: page, builder: (_) => const Text('sheet')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(_prompt), findsNothing);
+    Navigator.of(page).pop();
+    await tester.pumpAndSettle();
+    expect(find.byKey(_prompt), findsOneWidget);
+    expectUnanswered();
+  });
+
+  testWidgets('two dialogs: the card waits for both, a page keeps it',
+      (tester) async {
+    final page = await pumpApp(tester);
+    final navigator = Navigator.of(page);
+    for (final name in ['first', 'second']) {
+      unawaited(showDialog<void>(context: page, builder: (_) => Text(name)));
+      await tester.pumpAndSettle();
+    }
+    navigator.pop();
+    await tester.pumpAndSettle();
+    expect(find.byKey(_prompt), findsNothing);
+    // A full page over the dialog asks again: nothing covers it.
+    unawaited(navigator.push(MaterialPageRoute<void>(
+        builder: (_) => const Scaffold(body: Text('next page')))));
+    await tester.pumpAndSettle();
+    expect(find.byKey(_prompt), findsOneWidget);
+    // A menu over a dialog does not bring the card back onto it.
+    navigator.pop();
+    await tester.pumpAndSettle();
+    expect(find.byKey(_prompt), findsNothing);
+    unawaited(showMenu<void>(
+        context: page,
+        position: RelativeRect.fill,
+        items: const [PopupMenuItem(child: Text('item'))]));
+    await tester.pumpAndSettle();
+    expect(find.byKey(_prompt), findsNothing);
+    navigator.pop();
+    navigator.pop();
+    await tester.pumpAndSettle();
+    expect(find.byKey(_prompt), findsOneWidget);
+    expectUnanswered();
   });
 }

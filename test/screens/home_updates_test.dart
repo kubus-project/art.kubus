@@ -49,6 +49,12 @@ class _Recent extends RecentActivityProvider {
     calls++;
   }
 
+  // Lately repeats only the reads that failed.
+  @override
+  Future<void> retryFailedReads() async {
+    calls++;
+  }
+
   int markCalls = 0;
   @override
   Future<void> markAllNotificationsReadLocally() async {
@@ -102,11 +108,8 @@ void main() {
       p.error = 'test unavailable';
       p.update();
       await tester.pump();
-      expect(
-          status(),
-          updates
-              ? l.homeUnableToLoadNotificationsTitle
-              : l.homeUnableToLoadActivityTitle);
+      expect(status(),
+          updates ? l.homeUnableToLoadNotificationsTitle : l.commonDidNotLoad);
       final count = p.calls;
       await tester.tap(find.text(l.commonRetry));
       expect(p.calls, count + 1);

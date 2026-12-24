@@ -1,0 +1,84 @@
+import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
+
+/// For a dialog title: no word is cut in two. Where the longest word is wider
+/// than the line (a narrow phone with large text), the whole title is drawn
+/// smaller until it fits, so the last sign stays with its word.
+class KubusWholeWords extends SingleChildRenderObjectWidget {
+  const KubusWholeWords({super.key, required Widget super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderWholeWords();
+}
+
+class _RenderWholeWords extends RenderProxyBox {
+  double _scale = 1;
+
+  /// What the child is laid out in: wider than the room when a word needs it.
+  BoxConstraints _room(BoxConstraints constraints) {
+    final word = child!.getMinIntrinsicWidth(double.infinity);
+    if (!constraints.hasBoundedWidth || word <= constraints.maxWidth) {
+      return constraints;
+    }
+    return BoxConstraints(minWidth: word, maxWidth: word);
+  }
+
+  Size _sized(BoxConstraints constraints, BoxConstraints room, Size content) =>
+      room == constraints
+          ? content
+          : constraints
+              .constrain(content * (constraints.maxWidth / room.maxWidth));
+
+  @override
+  void performLayout() {
+    final room = _room(constraints);
+    child!.layout(room, parentUsesSize: true);
+    _scale = room == constraints ? 1 : constraints.maxWidth / room.maxWidth;
+    size = _sized(constraints, room, child!.size);
+  }
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    final room = _room(constraints);
+    return _sized(constraints, room, child!.getDryLayout(room));
+  }
+
+  /// It fits any width.
+  @override
+  double computeMinIntrinsicWidth(double height) => 0;
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      computeDryLayout(BoxConstraints(maxWidth: width)).height;
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      computeMinIntrinsicHeight(width);
+
+  Matrix4 get _transform => Matrix4.diagonal3Values(_scale, _scale, 1);
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (_scale == 1) {
+      layer = null;
+      super.paint(context, offset);
+      return;
+    }
+    layer = context.pushTransform(
+        needsCompositing, offset, _transform, super.paint,
+        oldLayer: layer as TransformLayer?);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      result.addWithPaintTransform(
+        transform: _transform,
+        position: position,
+        hitTest: (result, position) =>
+            super.hitTestChildren(result, position: position),
+      );
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) =>
+      transform.multiply(_transform);
+}

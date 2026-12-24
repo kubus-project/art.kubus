@@ -8,6 +8,7 @@ import '../../services/account_identity.dart';
 import '../../services/backend_api_service.dart';
 import '../../utils/design_tokens.dart';
 import '../inline_loading.dart';
+import '../../widgets/kubus_snackbar.dart';
 
 /// Both phone and desktop conversations use this authenticated delivery path.
 /// Bytes are not put in a URL, a public proxy, or a persistent application cache.
@@ -108,7 +109,7 @@ class _PrivateMessageAttachmentState extends State<PrivateMessageAttachment> {
                   ));
                 } catch (_) {
                   if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                    ScaffoldMessenger.of(context).showKubusSnackBar(SnackBar(
                         content: Text(l10n.messagesAttachmentUnavailable)));
                   }
                 }

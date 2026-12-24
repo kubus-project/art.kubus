@@ -8,6 +8,7 @@ import 'package:art_kubus/services/contextual_auth_gate.dart';
 import 'package:art_kubus/features/web3/web3_entry_gate.dart';
 import 'package:art_kubus/utils/wallet_presentation_state.dart';
 import 'package:art_kubus/utils/wallet_reconnect_action.dart';
+import '../widgets/kubus_snackbar.dart';
 
 enum WalletSignerActionBlock {
   signInRequired,
@@ -183,7 +184,7 @@ class WalletActionGuard {
       // one, so report the unsettled state and stop here.
       final l10n = AppLocalizations.of(context);
       if (l10n != null) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        ScaffoldMessenger.maybeOf(context)?.showKubusSnackBar(
           SnackBar(content: Text(access.blockMessage(l10n, block))),
         );
       }

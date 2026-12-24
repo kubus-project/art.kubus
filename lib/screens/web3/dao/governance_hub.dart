@@ -32,6 +32,7 @@ import '../../../widgets/kubus_button.dart';
 import '../../../widgets/dao/dao_metric_strip.dart';
 import '../../../widgets/dao/dao_proposal_status.dart';
 import '../../../widgets/navigation/kubus_island.dart';
+import '../../../widgets/common/kubus_account_watch.dart';
 
 class GovernanceHub extends StatelessWidget {
   final ValueNotifier<int>? selectedIndexNotifier;
@@ -1877,7 +1878,7 @@ class _GovernanceWorkspaceState extends State<GovernanceWorkspace>
   }
 
   void _showDelegateSelection() {
-    showModalBottomSheet(
+    showAccountModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -2097,17 +2098,14 @@ class _GovernanceWorkspaceState extends State<GovernanceWorkspace>
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: Text(l10n.commonCancel,
-                style:
-                    TextStyle(color: scheme.onSurface.withValues(alpha: 0.7))),
+            child: Text(l10n.commonCancel),
           ),
           TextButton(
             onPressed: () {
               Navigator.of(context).pop();
               _completeDelegation(delegate);
             },
-            child: Text(l10n.daoConfirmDelegationButton,
-                style: TextStyle(color: scheme.primary)),
+            child: Text(l10n.daoConfirmDelegationButton),
           ),
         ],
       ),
@@ -2240,7 +2238,7 @@ class _GovernanceWorkspaceState extends State<GovernanceWorkspace>
   }
 
   void _showGovernanceInfo() {
-    showModalBottomSheet(
+    showAccountModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (context) {

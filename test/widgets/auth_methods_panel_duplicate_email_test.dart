@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/locale_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
@@ -133,6 +134,13 @@ void main() {
       find.widgetWithText(TextField, 'Confirm password'),
       'Pass1234A',
     );
+    final password = find.widgetWithText(TextField, 'Password');
+    final showPassword = find.byWidgetPredicate(
+      (widget) => widget is KubusIcon && widget.glyph == KubusGlyph.eye,
+    );
+    await tester.tap(showPassword.first);
+    await tester.pump();
+    expect(tester.widget<TextField>(password).obscureText, isFalse);
 
     final submitLabel = find.text('Continue with email');
     expect(submitLabel, findsWidgets);
@@ -144,6 +152,9 @@ void main() {
       find.text('An account with this email already exists. Sign in instead.'),
       findsOneWidget,
     );
+    final returnedPassword = tester.widget<TextField>(password);
+    expect(returnedPassword.controller!.text, 'Pass1234A');
+    expect(returnedPassword.obscureText, isTrue);
     expect(verificationTriggered, isFalse);
     expect(find.textContaining('Working'), findsNothing);
   });
@@ -399,7 +410,106 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
     }
 
-    expect(find.byIcon(Icons.visibility_outlined), findsAtLeast(2));
+    expect(
+        find.byWidgetPredicate(
+            (w) => w is KubusIcon && w.glyph == KubusGlyph.eye),
+        findsAtLeast(2));
+  });
+
+  testWidgets(
+      'embedded verification step hides shown registration passwords and keeps their text',
+      (tester) async {
+    _installBackendMock((request) async {
+      if (request.url.path == '/api/auth/register/email') {
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'success': true,
+            'data': <String, dynamic>{
+              'user': <String, dynamic>{'id': 'account-verification'},
+              'emailVerificationSent': true,
+              'requiresEmailVerification': true,
+            },
+          }),
+          200,
+          headers: <String, String>{'content-type': 'application/json'},
+        );
+      }
+      return http.Response(
+        jsonEncode(<String, dynamic>{'success': true}),
+        200,
+        headers: <String, String>{'content-type': 'application/json'},
+      );
+    });
+
+    var verificationTriggered = false;
+    final walletProvider = await _createSignerBackedWalletProvider();
+    await tester.pumpWidget(
+      _buildTestApp(
+        AuthMethodsPanel(
+          embedded: true,
+          onVerificationRequired: (_) => verificationTriggered = true,
+        ),
+        walletProvider: walletProvider,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final expandEmail = find.text('Continue with email');
+    if (expandEmail.evaluate().isNotEmpty) {
+      await tester.tap(expandEmail.first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Email'),
+      'verification@example.com',
+    );
+    final password = find.widgetWithText(TextField, 'Password');
+    final confirmation = find.widgetWithText(TextField, 'Confirm password');
+    await tester.enterText(password, 'Pass1234A');
+    await tester.enterText(confirmation, 'Pass1234A');
+    await tester.tap(find
+        .byWidgetPredicate(
+          (widget) => widget is KubusIcon && widget.glyph == KubusGlyph.eye,
+        )
+        .first);
+    await tester.pump();
+    expect(
+        tester
+            .widget<EditableText>(find.descendant(
+              of: password,
+              matching: find.byType(EditableText),
+            ))
+            .obscureText,
+        isFalse);
+
+    await tester.ensureVisible(find.text('Continue with email').last);
+    await tester.tap(find.text('Continue with email').last);
+    await tester.pump();
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+
+    expect(verificationTriggered, isTrue);
+    expect(tester.widget<TextField>(password).controller?.text, 'Pass1234A');
+    expect(
+        tester.widget<TextField>(confirmation).controller?.text, 'Pass1234A');
+    expect(
+      tester
+          .widget<EditableText>(find.descendant(
+            of: password,
+            matching: find.byType(EditableText),
+          ))
+          .obscureText,
+      isTrue,
+    );
+    expect(
+      tester
+          .widget<EditableText>(find.descendant(
+            of: confirmation,
+            matching: find.byType(EditableText),
+          ))
+          .obscureText,
+      isTrue,
+    );
   });
 
   testWidgets('standalone register surfaces duplicate username message',
@@ -437,6 +547,8 @@ void main() {
 
     final expandEmail = find.text('Continue with email');
     if (expandEmail.evaluate().isNotEmpty) {
+      await tester.ensureVisible(expandEmail.first);
+      await tester.pump();
       await tester.tap(expandEmail.first);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
@@ -459,6 +571,8 @@ void main() {
       'taken_name',
     );
 
+    await tester.ensureVisible(find.text('Continue with email').last);
+    await tester.pump();
     await tester.tap(find.text('Continue with email').last);
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));

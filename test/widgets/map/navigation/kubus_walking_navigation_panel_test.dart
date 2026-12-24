@@ -1,7 +1,9 @@
 import 'package:art_kubus/features/map/navigation/walking_navigation_models.dart';
+import 'package:art_kubus/features/map/shared/map_recenter_feedback.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/walking_navigation_provider.dart';
 import 'package:art_kubus/services/walking_directions_service.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/map/navigation/kubus_walking_navigation_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +16,159 @@ const _intent = WalkingNavigationIntent(
 );
 
 void main() {
+  // r5.2: a browser has no app settings to open.
+  for (final desktop in [false, true]) {
+    for (final web in [true, false]) {
+      testWidgets(
+          'r5.2: location blocked ${web ? 'in a browser' : 'in the app'} '
+          '(${desktop ? 'desktop' : 'phone'})', (tester) async {
+        MapRecenterFeedback.debugIsWeb = web;
+        addTearDown(() => MapRecenterFeedback.debugIsWeb = null);
+        for (final locale in const ['en', 'sl']) {
+          final provider = _providerWithLocationFailure(
+              WalkingLocationAccessStatus.permissionDeniedPermanently);
+          addTearDown(provider.dispose);
+          var allow = 0;
+          var settings = 0;
+          await _pumpPanel(tester, provider,
+              locale: Locale(locale),
+              desktop: desktop,
+              onAllowLocation: () => allow++,
+              onOpenAppSettings: () => settings++);
+          await tester.pumpAndSettle();
+          final l10n = await AppLocalizations.delegate.load(Locale(locale));
+          if (web) {
+            expect(find.text(l10n.mapCenterOnMePermissionBlockedBrowser),
+                findsOneWidget);
+            expect(find.text(l10n.walkingNavigationPermissionDeniedPermanently),
+                findsNothing);
+            expect(
+                find.text(l10n.walkingNavigationOpenAppSettings), findsNothing);
+            await tester.tap(find.text(l10n.walkingNavigationRetry));
+            expect((allow, settings), (1, 0));
+          } else {
+            expect(find.text(l10n.walkingNavigationPermissionDeniedPermanently),
+                findsOneWidget);
+            await tester.tap(find.text(l10n.walkingNavigationOpenAppSettings));
+            expect((allow, settings), (0, 1));
+          }
+        }
+      });
+    }
+  }
+
+  // R64: text actions are plain links on the panel's own left edge.
+  for (final desktop in [false, true]) {
+    testWidgets(
+        'r6.4: the text actions start on the text\'s left edge '
+        '(${desktop ? 'desktop' : 'phone'})', (tester) async {
+      MapRecenterFeedback.debugIsWeb = true;
+      addTearDown(() => MapRecenterFeedback.debugIsWeb = null);
+      final provider = _providerWithLocationFailure(
+          WalkingLocationAccessStatus.permissionDeniedPermanently);
+      addTearDown(provider.dispose);
+      await _pumpPanel(tester, provider, desktop: desktop);
+      await tester.pumpAndSettle();
+      final l10n = await AppLocalizations.delegate.load(const Locale('en'));
+      final edge = tester
+          .getTopLeft(find.text(l10n.mapCenterOnMePermissionBlockedBrowser))
+          .dx;
+      for (final label in [
+        l10n.walkingNavigationRetry,
+        l10n.walkingNavigationOpenInMapsApp,
+        l10n.walkingNavigationEnd,
+      ]) {
+        expect(tester.getTopLeft(find.text(label)).dx, closeTo(edge, 0.5),
+            reason: label);
+        final button = tester.widget<TextButton>(find.ancestor(
+            of: find.text(label), matching: find.byType(TextButton)));
+        // Colour and underline are the theme's to decide.
+        expect(button.style?.foregroundColor, isNull);
+        expect(button.style?.textStyle, isNull);
+        expect(tester.getSize(find.byWidget(button)).height,
+            greaterThanOrEqualTo(44));
+      }
+      expect(find.byType(Icon), findsNothing);
+    });
+  }
+
+  // The panel is read in groups: what is wrong or what to do, the beta note,
+  // the route data's source, the actions.
+  for (final state in ['blocked', 'on the way', 'arrived']) {
+    for (final desktop in [false, true]) {
+      testWidgets(
+          'r8: 13 px between the groups and 21 px to the actions '
+          '($state, ${desktop ? 'desktop' : 'phone'})', (tester) async {
+        MapRecenterFeedback.debugIsWeb = true;
+        addTearDown(() => MapRecenterFeedback.debugIsWeb = null);
+        final WalkingNavigationProvider provider;
+        if (state == 'blocked') {
+          provider = _providerWithLocationFailure(
+              WalkingLocationAccessStatus.permissionDeniedPermanently);
+        } else {
+          provider = WalkingNavigationProvider(directionsApi: _RouteApi());
+          provider.start(_intent);
+          await provider.updatePosition(const LatLng(46.04, 14.49));
+          // Arrival takes two positions at the destination.
+          for (var i = 0; state == 'arrived' && i < 2; i++) {
+            await provider.updatePosition(_intent.destination);
+          }
+        }
+        addTearDown(provider.dispose);
+        expect(
+            provider.status,
+            switch (state) {
+              'blocked' => WalkingNavigationStatus.error,
+              'arrived' => WalkingNavigationStatus.arrived,
+              _ => WalkingNavigationStatus.active,
+            });
+        await _pumpPanel(tester, provider, desktop: desktop);
+        await tester.pumpAndSettle();
+        final l10n = await AppLocalizations.delegate.load(const Locale('en'));
+        Rect text(String words) => tester.getRect(find.text(words));
+        final above = text(switch (state) {
+          'blocked' => l10n.mapCenterOnMePermissionBlockedBrowser,
+          'arrived' => l10n.walkingNavigationArrived,
+          // The desktop lists the steps; the phone says the next one.
+          _ => '${l10n.walkingNavigationDepart} · Wall Street',
+        });
+        final beta = text(l10n.walkingNavigationBeta);
+        final notice = text(l10n.walkingNavigationPreviewNotice(
+            WalkingNavigationLimits.maxRouteKilometers));
+        final credit = text(l10n.walkingNavigationRouteAttribution);
+        final action = text(switch (state) {
+          'blocked' => l10n.walkingNavigationRetry,
+          'arrived' => l10n.walkingNavigationViewDestination,
+          _ => l10n.walkingNavigationEnd,
+        });
+        expect(beta.top - above.bottom, closeTo(13, 0.5), reason: 'to beta');
+        expect(notice.top - beta.bottom, closeTo(0, 0.5), reason: 'one group');
+        expect(credit.top - notice.bottom, closeTo(13, 0.5),
+            reason: 'to the credit');
+        expect(action.top - credit.bottom, closeTo(21, 0.5),
+            reason: 'to the actions');
+
+        // A source line: normal weight, and a link like the others.
+        final style = tester
+            .widget<Text>(find.text(l10n.walkingNavigationRouteAttribution))
+            .style!;
+        final link = KubusFamilyType.of(
+                tester.element(find.byType(KubusWalkingNavigationPanel)))
+            .link;
+        expect(style.fontWeight, FontWeight.w400);
+        expect(style.color, link.color);
+        expect(style.decoration, TextDecoration.underline);
+        expect(
+            tester
+                .getSize(find.ancestor(
+                    of: find.text(l10n.walkingNavigationRouteAttribution),
+                    matching: find.byType(InkWell)))
+                .height,
+            greaterThanOrEqualTo(44));
+      });
+    }
+  }
+
   testWidgets('permanently denied permission offers app settings',
       (tester) async {
     final provider = _providerWithLocationFailure(
@@ -96,6 +251,9 @@ Future<void> _pumpPanel(
   WidgetTester tester,
   WalkingNavigationProvider provider, {
   Locale locale = const Locale('en'),
+  bool desktop = false,
+  VoidCallback? onAllowLocation,
+  VoidCallback? onOpenAppSettings,
 }) =>
     tester.pumpWidget(
       MaterialApp(
@@ -104,12 +262,13 @@ Future<void> _pumpPanel(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         home: Scaffold(
           body: KubusWalkingNavigationPanel(
+            desktop: desktop,
             navigation: provider,
             onEnd: () {},
             onResume: () {},
             onRetry: () {},
-            onAllowLocation: () {},
-            onOpenAppSettings: () {},
+            onAllowLocation: onAllowLocation ?? () {},
+            onOpenAppSettings: onOpenAppSettings ?? () {},
             onOpenLocationSettings: () {},
             onUseExternalMaps: () {},
             onViewDestination: () {},
@@ -142,6 +301,32 @@ class _ThrowingApi implements WalkingDirectionsApi {
   }) =>
       Future<WalkingRoute>.error(
         WalkingDirectionsException('internal routing detail', type: type),
+      );
+
+  @override
+  void dispose() {}
+}
+
+class _RouteApi implements WalkingDirectionsApi {
+  @override
+  Future<WalkingRoute> route({
+    required LatLng origin,
+    required LatLng destination,
+  }) async =>
+      WalkingRoute(
+        points: [origin, destination],
+        steps: [
+          WalkingRouteStep(
+              type: 'depart',
+              modifier: '',
+              roadName: 'Wall Street',
+              location: origin,
+              distanceMeters: 120,
+              durationSeconds: 90,
+              geometryIndex: 0),
+        ],
+        distanceMeters: 1300,
+        durationSeconds: 900,
       );
 
   @override

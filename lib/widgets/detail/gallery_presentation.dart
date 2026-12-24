@@ -22,6 +22,8 @@ import '../common/kubus_square_title.dart';
 import '../common/programme_load_failure.dart';
 import '../glass_components.dart';
 import '../inline_loading.dart';
+import '../../widgets/common/kubus_account_watch.dart';
+import '../creator/flat/creator_fields.dart';
 
 class _GalleryMedia {
   _GalleryMedia() : epoch = BackendApiService().authSessionEpoch;
@@ -394,7 +396,7 @@ class GalleryCurateButton extends StatelessWidget {
     return TextButton.icon(
       onPressed: controller.draft == null || controller.busy
           ? null
-          : () => showDialog<void>(
+          : () => showAccountDialog<void>(
                 context: context,
                 barrierDismissible: false,
                 builder: (_) => _GalleryEditor(
@@ -822,19 +824,6 @@ class _GalleryEditor extends StatelessWidget {
                         ? l10n.galleryUnpublished
                         : l10n.galleryPublished),
               ),
-            if (controller.refreshFailed) ...[
-              Semantics(
-                liveRegion: true,
-                child: Text(l10n.galleryRefreshFailed),
-              ),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton(
-                  onPressed: working ? null : controller.retryRefresh,
-                  child: Text(l10n.galleryReload),
-                ),
-              ),
-            ],
             if (!draft.canPublish)
               Padding(
                 padding: const EdgeInsets.only(top: KubusSpacing.xs),
@@ -941,18 +930,6 @@ class _GalleryEditor extends StatelessWidget {
                         ),
             ),
             if (working) const InlineLoading(width: 96, height: 4),
-            if (error != null)
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                    error is GalleryRequestException && error.isRevisionConflict
-                        ? l10n.galleryConflict
-                        : l10n.galleryUnavailable),
-              ),
-            if (error != null)
-              TextButton(
-                  onPressed: working ? null : () => _reload(context),
-                  child: Text(l10n.galleryReload)),
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: TextButton(
@@ -962,6 +939,28 @@ class _GalleryEditor extends StatelessWidget {
                 child: Text(l10n.galleryResetToAutomatic),
               ),
             ),
+            if (controller.refreshFailed) ...[
+              CreatorProblem(l10n.galleryRefreshFailed),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton(
+                  onPressed: working ? null : controller.retryRefresh,
+                  child: Text(l10n.galleryReload),
+                ),
+              ),
+            ],
+            if (error != null) ...[
+              CreatorProblem(
+                  error is GalleryRequestException && error.isRevisionConflict
+                      ? l10n.galleryConflict
+                      : l10n.galleryUnavailable),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton(
+                    onPressed: working ? null : () => _reload(context),
+                    child: Text(l10n.galleryReload)),
+              ),
+            ],
           ],
         ),
         actions: [
@@ -992,7 +991,7 @@ class _GalleryEditor extends StatelessWidget {
   Future<bool> _discard(BuildContext context) async {
     if (!controller.dirty) return true;
     final l10n = AppLocalizations.of(context)!;
-    return await showDialog<bool>(
+    return await showAccountDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
             content: Text(l10n.galleryDiscardPrompt),
@@ -1003,6 +1002,7 @@ class _GalleryEditor extends StatelessWidget {
                     Text(MaterialLocalizations.of(context).cancelButtonLabel),
               ),
               TextButton(
+                style: kubusDestructiveStyle(context, filled: false),
                 onPressed: () => Navigator.pop(context, true),
                 child: Text(l10n.galleryDiscard),
               ),

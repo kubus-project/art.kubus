@@ -26,6 +26,7 @@ import '../../utils/media_url_resolver.dart';
 import '../../providers/profile_provider.dart';
 import '../../utils/wallet_utils.dart';
 import '../desktop/desktop_shell.dart';
+import '../../utils/kubus_color_roles.dart';
 
 class CollectionSettingsScreen extends StatefulWidget {
   final int collectionIndex;
@@ -225,7 +226,8 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
           ),
           ElevatedButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: ElevatedButton.styleFrom(backgroundColor: scheme.error),
+            style: ElevatedButton.styleFrom(
+                backgroundColor: KubusColorRoles.of(context).destructive),
             child: Text(l10n.commonDelete),
           ),
         ],

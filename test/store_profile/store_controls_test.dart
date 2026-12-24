@@ -2,8 +2,6 @@ import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/features/analytics/analytics_entity_registry.dart';
 import 'package:art_kubus/features/analytics/analytics_metric_registry.dart';
 import 'package:art_kubus/features/map/shared/map_screen_shared_helpers.dart';
-import 'package:art_kubus/features/map/controller/kubus_map_controller.dart';
-import 'package:art_kubus/features/map/map_layers_manager.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/account_verification.dart';
 import 'package:art_kubus/models/art_marker.dart';
@@ -12,11 +10,21 @@ import 'package:art_kubus/screens/home_screen.dart';
 import 'package:art_kubus/screens/art/ar_screen.dart';
 import 'package:art_kubus/screens/web3/artist/artist_studio_create_screen.dart';
 import 'package:art_kubus/widgets/community/contextual_contribution_card.dart';
-import 'package:art_kubus/widgets/map/map_world_chrome.dart';
 import 'package:art_kubus/widgets/support/support_section.dart';
+import 'package:art_kubus/providers/map_deep_link_provider.dart';
+import 'package:art_kubus/providers/marker_management_provider.dart';
+import 'package:art_kubus/providers/themeprovider.dart';
+import 'package:art_kubus/providers/tile_providers.dart';
+import 'package:art_kubus/providers/walking_navigation_provider.dart';
+import 'package:art_kubus/screens/desktop/desktop_map_screen.dart';
+import 'package:art_kubus/screens/map_screen.dart';
+import 'package:art_kubus/widgets/map/controls/kubus_map_primary_controls.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/product_surface_harness.dart';
 import '../support/product_v5_qa_fixtures.dart';
@@ -90,56 +98,37 @@ void main() {
     expect(errors, isEmpty);
   });
 
-  testWidgets('the map world marker square exists only when writes are enabled',
-      (tester) async {
-    var createCalls = 0;
-    final controller = KubusMapController(
-      ids: const KubusMapControllerIds(
-        layers: MapLayersIds(
-          markerSourceId: 'kubus_markers',
-          markerLayerId: 'kubus_marker_layer',
-          markerHitboxLayerId: 'kubus_marker_hitbox_layer',
-          markerHitboxImageId: 'kubus_hitbox_square_transparent',
-          markerDotLayerId: 'kubus_marker_dot_layer',
-          markerPulseLayerId: 'kubus_marker_pulse_layer',
-          cubeLayerId: 'kubus_marker_cubes_layer',
-          cubeIconLayerId: 'kubus_marker_cubes_icon_layer',
-          locationSourceId: 'kubus_user_location',
-          locationLayerId: 'kubus_user_location_layer',
-        ),
-      ),
-      debugTracing: false,
-      tapConfig: const KubusMapTapConfig(),
-      distance: const Distance(),
-    );
-    await tester.pumpWidget(MaterialApp(
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      home: Scaffold(
-        body: MapWorldTools(
-          controller: controller,
-          locate: () {},
-          create: () => createCalls++,
-          filters: () {},
-          more: () {},
-        ),
-      ),
-    ));
-
-    final addMarker = find.byTooltip(
-      lookupAppLocalizations(const Locale('en')).mapAddMapMarkerTooltip,
-    );
-    expect(
-      addMarker,
-      AppConfig.markerWritesEnabled ? findsOneWidget : findsNothing,
-    );
-    if (AppConfig.markerWritesEnabled) {
-      await tester.tap(addMarker);
-      expect(createCalls, 1);
-    } else {
-      expect(createCalls, 0);
-    }
-  });
+  for (final phone in [true, false]) {
+    testWidgets(
+        'the ${phone ? 'phone' : 'desktop'} map offers to add a marker only '
+        'where it can be saved', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final reporter = FlutterError.onError;
+      await pumpProductSurface(tester,
+          child: phone ? const MapScreen() : const DesktopMapScreen(),
+          size: phone ? const Size(390, 844) : const Size(1440, 900),
+          extraProviders: [
+            ChangeNotifierProvider(create: (_) => MapDeepLinkProvider()),
+            ChangeNotifierProvider(create: (_) => WalkingNavigationProvider()),
+            ChangeNotifierProvider(create: (_) => MarkerManagementProvider()),
+            Provider<TileProviders>(
+              create: (context) => TileProviders(context.read<ThemeProvider>()),
+              dispose: (_, value) => value.dispose(),
+            ),
+          ]);
+      // A failing expect must reach the test, not the surface's error list.
+      FlutterError.onError = reporter;
+      expect(find.byType(KubusMapPrimaryControls), findsWidgets);
+      final l10n = lookupAppLocalizations(const Locale('en'));
+      expect(
+          find.byTooltip(phone
+              ? l10n.mapAddMapMarkerTooltip
+              : l10n.mapCreateMarkerHereTooltip),
+          AppConfig.markerWritesEnabled ? findsOneWidget : findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(minutes: 6));
+    });
+  }
 
   testWidgets('the AR settings marker action is absent when writes are off',
       (tester) async {

@@ -51,7 +51,7 @@ extension _Conversation on _ArtworkDetailState {
       return;
     }
     final provider = context.read<ArtworkProvider>();
-    await showModalBottomSheet<void>(
+    await showAccountModalBottomSheet<void>(
         context: context,
         useSafeArea: true,
         isScrollControlled: true,
@@ -435,7 +435,6 @@ extension _Conversation on _ArtworkDetailState {
   }) async {
     final session = _capturePageSession();
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
     final messenger = ScaffoldMessenger.of(context);
     final controller = TextEditingController(text: comment.content);
     ModalRoute<dynamic>? editor;
@@ -447,17 +446,28 @@ extension _Conversation on _ArtworkDetailState {
       builder: (dialogContext) {
         editor = ModalRoute.of(dialogContext);
         _ownedSurfaces.trackRoute(editor);
+        var failed = false;
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return KubusAlertDialog(
               title: Text(l10n.commentEditTitle),
-              content: TextField(
-                controller: controller,
-                maxLines: null,
-                autofocus: true,
-                decoration: InputDecoration(
-                  hintText: l10n.postDetailWriteCommentHint,
-                ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: controller,
+                    maxLines: null,
+                    autofocus: true,
+                    decoration: InputDecoration(
+                      hintText: l10n.postDetailWriteCommentHint,
+                    ),
+                  ),
+                  // Said here: a notice would be behind the dialog.
+                  if (failed) ...[
+                    const SizedBox(height: KubusSpace.s13),
+                    CreatorProblem(l10n.commentEditFailedToast),
+                  ],
+                ],
               ),
               actions: [
                 TextButton(
@@ -477,19 +487,22 @@ extension _Conversation on _ArtworkDetailState {
                                   .isCurrentAccount(comment.userId)) {
                             return;
                           }
-                          setDialogState(() => saving = true);
+                          setDialogState(() {
+                            saving = true;
+                            failed = false;
+                          });
                           try {
                             await provider.editArtworkComment(
                               artworkId: widget.artworkId,
                               commentId: comment.id,
                               content: next,
                             );
-                            if (!mounted ||
-                                !_pageSessionStillHolds(session) ||
-                                !dialogContext.mounted) {
+                            if (!mounted || !_pageSessionStillHolds(session)) {
                               return;
                             }
-                            Navigator.of(dialogContext).pop();
+                            if (dialogContext.mounted) {
+                              closeKubusRoute(dialogContext);
+                            }
                             messenger.showKubusSnackBar(
                               SnackBar(content: Text(l10n.commentUpdatedToast)),
                             );
@@ -497,12 +510,16 @@ extension _Conversation on _ArtworkDetailState {
                             if (!mounted || !_pageSessionStillHolds(session)) {
                               return;
                             }
-                            messenger.showKubusSnackBar(
-                              SnackBar(
-                                content: Text(l10n.commentEditFailedToast),
-                                backgroundColor: scheme.errorContainer,
-                              ),
-                            );
+                            if (editor?.isActive ?? false) {
+                              setDialogState(() => failed = true);
+                            } else {
+                              // The dialog was closed while it saved.
+                              messenger.showKubusSnackBar(
+                                SnackBar(
+                                    content: Text(l10n.commentEditFailedToast)),
+                                tone: KubusSnackBarTone.error,
+                              );
+                            }
                           } finally {
                             if (dialogContext.mounted) {
                               setDialogState(() => saving = false);
@@ -553,8 +570,8 @@ extension _Conversation on _ArtworkDetailState {
             FilledButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
               style: FilledButton.styleFrom(
-                backgroundColor: scheme.error,
-                foregroundColor: scheme.onError,
+                backgroundColor: KubusColorRoles.of(context).destructive,
+                foregroundColor: KubusColorRoles.of(context).onDestructive,
               ),
               child: Text(l10n.commonDelete),
             ),

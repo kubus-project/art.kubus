@@ -10,6 +10,7 @@ import '../../providers/marker_management_provider.dart';
 import '../../widgets/kubus_kit.dart';
 import 'spatial_artwork_thumbnail.dart';
 import 'spatial_marker_directory.dart';
+import '../../widgets/common/kubus_account_watch.dart';
 
 /// Asks the user which artwork a spatial capture belongs to.
 ///
@@ -43,7 +44,7 @@ class SpatialCaptureTargetPicker extends StatefulWidget {
     SpatialMarkerDirectory? markerDirectory,
     String? initialArtworkId,
   }) =>
-      showModalBottomSheet<SpatialCaptureTarget>(
+      showAccountModalBottomSheet<SpatialCaptureTarget>(
         context: context,
         isScrollControlled: true,
         useSafeArea: true,

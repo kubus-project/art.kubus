@@ -33,6 +33,7 @@ import '../../../widgets/states/kubus_product_states.dart';
 import '../../../widgets/common/kubus_cached_image.dart';
 import '../../../widgets/kubus_button.dart';
 import '../../../widgets/navigation/kubus_island.dart';
+import '../../../widgets/common/kubus_account_watch.dart';
 
 class Marketplace extends StatefulWidget {
   const Marketplace({super.key});
@@ -790,6 +791,9 @@ class _MarketplaceState extends State<Marketplace>
                         variant: capabilities.canUnlistEdition
                             ? KubusButtonVariant.quiet
                             : KubusButtonVariant.secondary,
+                        foregroundColor: capabilities.canUnlistEdition
+                            ? KubusColorRoles.of(context).destructive
+                            : null,
                       ),
                     ],
                   ],
@@ -812,7 +816,7 @@ class _MarketplaceState extends State<Marketplace>
     final collectibleValue =
         collectiblesProvider.getDisplayValueForCollectible(collectible) ??
             entry.displayValue;
-    showModalBottomSheet(
+    showAccountModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -1195,12 +1199,7 @@ class _MarketplaceState extends State<Marketplace>
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(context).pop(),
-                child: Text(
-                  l10n.commonCancel,
-                  style: KubusTypography.content(
-                    color: scheme.onSurface.withValues(alpha: 0.6),
-                  ),
-                ),
+                child: Text(l10n.commonCancel),
               ),
               ElevatedButton(
                 onPressed: canSubmit
@@ -1212,10 +1211,6 @@ class _MarketplaceState extends State<Marketplace>
                         );
                       }
                     : null,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: themeProvider.accentColor,
-                  foregroundColor: scheme.onPrimary,
-                ),
                 child: Text(
                   l10n.marketplaceListForSaleButton,
                   style: KubusTypography.content(
@@ -1323,12 +1318,7 @@ class _MarketplaceState extends State<Marketplace>
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: Text(
-              l10n.commonCancel,
-              style: KubusTypography.content(
-                color: scheme.onSurface.withValues(alpha: 0.6),
-              ),
-            ),
+            child: Text(l10n.commonCancel),
           ),
           ElevatedButton(
             onPressed: () async {
@@ -1358,8 +1348,8 @@ class _MarketplaceState extends State<Marketplace>
               }
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: scheme.error,
-              foregroundColor: scheme.onError,
+              backgroundColor: KubusColorRoles.of(context).destructive,
+              foregroundColor: KubusColorRoles.of(context).onDestructive,
             ),
             child: Text(
               l10n.commonRemove,
@@ -1385,7 +1375,7 @@ class _MarketplaceState extends State<Marketplace>
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
 
-    showModalBottomSheet(
+    showAccountModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,

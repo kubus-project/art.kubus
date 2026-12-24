@@ -222,6 +222,17 @@ class PublicFallbackService extends ChangeNotifier {
     return completer.future;
   }
 
+  /// Leaving fallback mode takes several good checks in a row: makes them now,
+  /// for a person who asked, and stops at the first failed one.
+  Future<void> checkRecovery() async {
+    for (var i = 0;
+        i < AppConfig.backendRecoverySuccessThreshold && isIpfsFallbackMode;
+        i++) {
+      await refreshBackendMode();
+      if (_consecutiveRecoverySuccesses == 0) return;
+    }
+  }
+
   void recordBackendSuccess() {
     _consecutiveBackendFailures = 0;
     if (_mode == AppRuntimeMode.ipfsFallback) {

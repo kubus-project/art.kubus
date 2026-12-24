@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
 import '../utils/design_tokens.dart';
 import '../utils/kubus_color_roles.dart';
+import '../utils/kubus_family_tokens.dart';
 import 'common/kubus_flat_link.dart';
-import 'kubus_button.dart';
+import 'states/kubus_product_states.dart';
 
-/// Flat PRODUCT v5 empty/error state: a surface with a hairline rule, a
-/// subtle icon, a title, one sentence of guidance and — only when the viewer
-/// can actually perform it — one secondary next-step action. Never glass.
-/// Or, with [flat], the same content on the ground with no fill, border or
-/// radius, and the action as a square text link.
+/// The shared empty state: heading, one sentence and, only when the viewer
+/// can perform it, one action, on the ground (plan S4). With [flat], the phone
+/// Feed's centred state with its icon.
 
 class EmptyStateCard extends StatelessWidget {
   final IconData icon;
@@ -24,7 +23,6 @@ class EmptyStateCard extends StatelessWidget {
   /// and the description at 15 px (contract 4.2), the action a square text
   /// link of at least 48 px (contract 4.3 and 12). It has no vertical padding
   /// of its own, since no box surrounds it: the caller sets the space above.
-  /// Other screens keep the surface with its hairline.
   final bool flat;
 
   const EmptyStateCard({
@@ -42,11 +40,12 @@ class EmptyStateCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final roles = KubusColorRoles.of(context);
-    final radius = BorderRadius.circular(KubusRadius.surface);
     // A search with no match has one thing to say; the flat state says it once.
     final showDescription = !flat || description.trim() != title.trim();
     final resolvedSemanticsLabel =
         semanticsLabel ?? (showDescription ? '$title. $description' : title);
+
+    if (!flat) return _family(context, resolvedSemanticsLabel);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -75,51 +74,34 @@ class EmptyStateCard extends StatelessWidget {
                 Text(
                   title,
                   // The flat state's own node already speaks both lines.
-                  semanticsLabel: flat ? '' : null,
+                  semanticsLabel: '',
                   textAlign: TextAlign.center,
-                  style: flat
-                      ? KubusTextStyles.flatListHead.copyWith(
-                          color: roles.foreground,
-                        )
-                      : KubusTextStyles.sectionTitle.copyWith(
-                          color: roles.foreground,
-                          fontWeight: FontWeight.w700,
-                        ),
+                  style: KubusTextStyles.flatListHead.copyWith(
+                    color: roles.foreground,
+                  ),
                 ),
                 if (showDescription) ...[
                   const SizedBox(height: KubusSpacing.xs + KubusSpacing.xxs),
                   Text(
                     description,
-                    semanticsLabel: flat ? '' : null,
+                    semanticsLabel: '',
                     textAlign: TextAlign.center,
-                    style: flat
-                        ? KubusTypography.content(
-                            fontSize: 15,
-                            height: 1.45,
-                            color: roles.foregroundMuted,
-                          )
-                        : KubusTypography.textTheme.bodyMedium?.copyWith(
-                            color: roles.foregroundMuted,
-                            height: 1.4,
-                          ),
+                    style: KubusTypography.content(
+                      fontSize: 15,
+                      height: 1.45,
+                      color: roles.foregroundMuted,
+                    ),
                   ),
                 ],
                 if (showAction && onAction != null && actionLabel != null) ...[
-                  SizedBox(height: flat ? KubusSpacing.sm : KubusSpacing.md),
-                  if (flat)
-                    KubusFlatLink(
-                      onPressed: onAction,
-                      label: actionLabel!,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: KubusSpacing.md,
-                      ),
-                    )
-                  else
-                    KubusButton(
-                      onPressed: onAction,
-                      label: actionLabel!,
-                      variant: KubusButtonVariant.secondary,
+                  const SizedBox(height: KubusSpacing.sm),
+                  KubusFlatLink(
+                    onPressed: onAction,
+                    label: actionLabel!,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: KubusSpacing.md,
                     ),
+                  ),
                 ],
               ],
             ),
@@ -127,22 +109,13 @@ class EmptyStateCard extends StatelessWidget {
         );
 
         if (hasBoundedWidth || hasBoundedHeight) {
-          // The surface below adds padding and a hairline (the flat state only
-          // its side padding); size the content to what remains so a
-          // fixed-height slot never overflows.
-          final horizontalInset =
-              KubusSpacing.md * 2 + (flat ? 0.0 : KubusSizes.hairline * 2);
-          final verticalInset =
-              flat ? 0.0 : KubusSpacing.lg * 2 + KubusSizes.hairline * 2;
+          const horizontalInset = KubusSpacing.md * 2;
           content = SizedBox(
             width: hasBoundedWidth
                 ? (constraints.maxWidth - horizontalInset)
                     .clamp(0.0, double.infinity)
                 : null,
-            height: hasBoundedHeight
-                ? (constraints.maxHeight - verticalInset)
-                    .clamp(0.0, double.infinity)
-                : null,
+            height: hasBoundedHeight ? constraints.maxHeight : null,
             child: content,
           );
         }
@@ -154,20 +127,50 @@ class EmptyStateCard extends StatelessWidget {
           label: resolvedSemanticsLabel,
           child: Container(
             width: double.infinity,
-            padding: EdgeInsets.symmetric(
-              vertical: flat ? 0 : KubusSpacing.lg,
-              horizontal: KubusSpacing.md,
-            ),
-            decoration: flat
-                ? null
-                : BoxDecoration(
-                    color: roles.surface,
-                    borderRadius: radius,
-                    border: Border.all(
-                      color: roles.rule,
-                      width: KubusSizes.hairline,
-                    ),
-                  ),
+            padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.md),
+            child: content,
+          ),
+        );
+      },
+    );
+  }
+
+  /// The look of [KubusStateView]: heading, sentence and one action on the
+  /// ground, on the start edge. [icon] is not drawn.
+  Widget _family(BuildContext context, String label) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Placed edge to edge the state brings the gutter itself; inside a
+        // padded column it stands on that column's edge.
+        final edgeToEdge =
+            constraints.maxWidth >= MediaQuery.sizeOf(context).width;
+        final padding = EdgeInsets.symmetric(
+          vertical: KubusSpace.s13,
+          horizontal: edgeToEdge ? KubusSpace.s21 : 0,
+        );
+        Widget content = KubusStateBody(
+          compact: true,
+          title: title,
+          description: description,
+          actions: [
+            if (showAction && onAction != null && actionLabel != null)
+              KubusStateAction(label: actionLabel!, onPressed: onAction!),
+          ],
+        );
+        // A fixed-height slot is filled, and scrolls when the words are
+        // taller than it.
+        final fill = constraints.hasTightHeight;
+        if (fill) content = SingleChildScrollView(child: content);
+        return Semantics(
+          container: true,
+          explicitChildNodes: true,
+          liveRegion: true,
+          label: label,
+          child: Container(
+            width: constraints.maxWidth.isFinite ? double.infinity : null,
+            height: fill ? constraints.maxHeight : null,
+            padding: padding,
+            alignment: fill ? Alignment.centerLeft : null,
             child: content,
           ),
         );

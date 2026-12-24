@@ -12,39 +12,53 @@ import '../../models/collection_record.dart';
 import '../../models/event.dart';
 import '../../models/exhibition.dart';
 import '../../models/saved_item.dart';
+import '../../services/account_identity.dart';
+import '../../services/public_entity_load_outcome.dart';
 import '../../providers/artwork_provider.dart';
 import '../../providers/collections_provider.dart';
 import '../../providers/events_provider.dart';
 import '../../providers/exhibitions_provider.dart';
 import '../../providers/institution_provider.dart';
 import '../../providers/saved_items_provider.dart';
-import '../../utils/app_color_utils.dart';
 import '../../utils/artwork_media_resolver.dart';
 import '../../utils/artwork_navigation.dart';
 import '../../utils/creator_shell_navigation.dart';
-import '../../utils/institution_navigation.dart';
-import '../../providers/main_tab_provider.dart';
 import '../../utils/design_tokens.dart';
+import '../../utils/institution_navigation.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../../widgets/common/artwork_cover_fallback.dart';
+import '../../widgets/common/kubus_icon.dart';
+import '../../widgets/common/kubus_personal_page.dart';
+import '../../widgets/common/kubus_pressable.dart';
+import '../../widgets/common/programme_cover_fallback.dart';
+import '../../widgets/home/home_parts.dart';
+import '../../widgets/navigation/kubus_place.dart';
+import '../../widgets/search/kubus_search_result_list.dart';
+import '../../widgets/search/kubus_search_result_row.dart';
 import '../../utils/media_url_resolver.dart';
-import '../../widgets/empty_state_card.dart';
 import '../../widgets/institution/institution_logo_mark.dart';
 import '../../widgets/avatar_widget.dart';
-import '../../widgets/kubus_button.dart';
 import '../../widgets/glass_components.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../art/collection_detail_screen.dart';
 import '../community/post_detail_screen.dart';
 import '../desktop/desktop_shell_scope.dart';
 
-const double _kSavedTileCompactWidth = 460;
-const double _kSavedTileCompactThumbnailSize = 56;
-const double _kSavedTileRegularThumbnailSize = 68;
+/// The day a thing was saved: a date, never a clock time.
+String _formatDay(AppLocalizations l10n, DateTime time) =>
+    DateFormat.yMMMd(l10n.localeName).format(time.toLocal());
 
-class SavedItemsScreen extends StatefulWidget {
+enum _Lookup { loading, gone, failed, done }
+
+class SavedItemsScreen extends StatefulWidget implements DesktopStripTitle {
   const SavedItemsScreen({super.key, this.embedded = false});
 
   final bool embedded;
+
+  @override
+  String desktopStripTitle(BuildContext context) =>
+      AppLocalizations.of(context)!.islandSaved;
 
   @override
   State<SavedItemsScreen> createState() => _SavedItemsScreenState();
@@ -58,6 +72,13 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
     for (final type in SavedItemType.values) type: 50,
   };
   bool _prefetching = false;
+  final Map<String, _Lookup> _lookups = <String, _Lookup>{};
+
+  /// The account the answers in [_lookups] belong to.
+  String _account = AccountIdentity.accountKey;
+  bool _starting = false;
+  bool _startFailed = false;
+  int _accountGeneration = 0;
 
   @override
   void initState() {
@@ -68,10 +89,107 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
     });
   }
 
+  /// A change of account leaves the list unread; nothing else reads it again.
+  Future<void> _start() async {
+    if (_starting || !mounted) return;
+    final account = AccountIdentity.accountKey;
+    final generation = _accountGeneration;
+    final saved = context.read<SavedItemsProvider>();
+    if (saved.isInitialized) return;
+    _starting = true;
+    try {
+      await saved.initialize();
+    } catch (_) {
+      if (mounted &&
+          generation == _accountGeneration &&
+          account == AccountIdentity.accountKey) {
+        setState(() => _startFailed = true);
+      }
+    } finally {
+      if (generation == _accountGeneration) _starting = false;
+      // A read overtaken by an account change notifies nobody: build again so
+      // that the new account's list is asked for.
+      if (mounted &&
+          generation == _accountGeneration &&
+          account == AccountIdentity.accountKey) {
+        setState(() {});
+      }
+    }
+  }
+
+  void _retry() {
+    final saved = context.read<SavedItemsProvider>();
+    setState(() {
+      _startFailed = false;
+      _lookups.removeWhere((_, state) => _unread(state));
+    });
+    if (saved.syncFailed) unawaited(saved.refreshFromBackend());
+    unawaited(_prefetchMissingEntities());
+  }
+
   Future<void> _refresh() async {
     final savedProvider = context.read<SavedItemsProvider>();
     await savedProvider.reloadFromDisk();
+    if (!mounted) return;
+    // A pull asks again for what did not arrive.
+    _lookups.removeWhere((_, state) => state != _Lookup.loading);
     await _prefetchMissingEntities();
+  }
+
+  /// The record itself, once it is here.
+  Object? _record(SavedItemType type, String id) => switch (type) {
+        SavedItemType.artwork =>
+          context.read<ArtworkProvider>().getArtworkById(id),
+        SavedItemType.event => context.read<EventsProvider>().eventById(id),
+        SavedItemType.collection =>
+          context.read<CollectionsProvider>().getCollectionById(id),
+        SavedItemType.exhibition =>
+          context.read<ExhibitionsProvider>().exhibitionById(id),
+        SavedItemType.institution =>
+          context.read<InstitutionProvider>().getInstitutionById(id),
+        _ => null,
+      };
+
+  Future<Object?> _fetch(SavedItemType type, String id) => switch (type) {
+        SavedItemType.artwork =>
+          context.read<ArtworkProvider>().fetchArtworkIfNeeded(id),
+        SavedItemType.event => context.read<EventsProvider>().fetchEvent(id),
+        SavedItemType.collection =>
+          context.read<CollectionsProvider>().fetchCollection(id),
+        SavedItemType.exhibition =>
+          context.read<ExhibitionsProvider>().fetchExhibition(id),
+        _ => context.read<InstitutionProvider>().fetchInstitution(id),
+      };
+
+  /// Asks for one missing record once, and keeps what became of the question.
+  Future<void> _lookUp(SavedItemType type, String id) async {
+    final key = '${type.name}:$id';
+    if (_lookups.containsKey(key) || _record(type, id) != null) return;
+    if (type == SavedItemType.institution &&
+        !InstitutionNavigation.looksLikeInstitutionRecordId(id)) {
+      return;
+    }
+    _lookups[key] = _Lookup.loading;
+    final account = AccountIdentity.accountKey;
+    var outcome = _Lookup.done;
+    try {
+      // "Gone" is the server's 404 or 410, and a collection's 403 (made
+      // private). No record and no error may be an outage whose public snapshot
+      // does not hold the id. The institution read is the one that answers its
+      // 404 with null.
+      if (await _fetch(type, id) == null) {
+        outcome =
+            type == SavedItemType.institution ? _Lookup.gone : _Lookup.failed;
+      }
+    } catch (error) {
+      final gone = isEntityNotFoundError(error) ||
+          (type == SavedItemType.collection && isEntityForbiddenError(error));
+      outcome = gone ? _Lookup.gone : _Lookup.failed;
+    }
+    // An answer asked for by another account says nothing to this one.
+    if (mounted && account == AccountIdentity.accountKey) {
+      setState(() => _lookups[key] = outcome);
+    }
   }
 
   Future<void> _prefetchMissingEntities() async {
@@ -79,71 +197,57 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
     _prefetching = true;
 
     try {
-      final savedProvider = context.read<SavedItemsProvider>();
-      final artworkProvider = context.read<ArtworkProvider>();
-      final eventsProvider = context.read<EventsProvider>();
-      final collectionsProvider = context.read<CollectionsProvider>();
-      final exhibitionsProvider = context.read<ExhibitionsProvider>();
-      final institutionProvider = context.read<InstitutionProvider>();
-
-      final tasks = <Future<void>>[];
-
-      for (final record in savedProvider.savedArtworkItems) {
-        if (artworkProvider.getArtworkById(record.id) != null) continue;
-        tasks.add(
-          artworkProvider
-              .fetchArtworkIfNeeded(record.id)
-              .then((_) {}, onError: (_) {}),
-        );
-      }
-
-      for (final record in savedProvider.savedEventItems) {
-        if (eventsProvider.events.any((event) => event.id == record.id)) {
-          continue;
-        }
-        tasks.add(
-          eventsProvider.fetchEvent(record.id).then((_) {}, onError: (_) {}),
-        );
-      }
-
-      for (final record in savedProvider.savedCollectionItems) {
-        if (collectionsProvider.getCollectionById(record.id) != null) continue;
-        tasks.add(
-          collectionsProvider
-              .fetchCollection(record.id)
-              .then((_) {}, onError: (_) {}),
-        );
-      }
-
-      for (final record in savedProvider.savedExhibitionItems) {
-        if (exhibitionsProvider.exhibitions.any(
-          (exhibition) => exhibition.id == record.id,
-        )) {
-          continue;
-        }
-        tasks.add(
-          exhibitionsProvider
-              .fetchExhibition(record.id)
-              .then((_) {}, onError: (_) {}),
-        );
-      }
-
-      for (final record in savedProvider.savedInstitutionItems) {
-        if (!InstitutionNavigation.looksLikeInstitutionRecordId(record.id) ||
-            institutionProvider.getInstitutionById(record.id) != null) {
-          continue;
-        }
-        tasks.add(
-          institutionProvider
-              .fetchInstitution(record.id)
-              .then((_) {}, onError: (_) {}),
-        );
-      }
-
-      await Future.wait(tasks);
+      final saved = context.read<SavedItemsProvider>();
+      await Future.wait([
+        for (final record in [
+          ...saved.savedArtworkItems,
+          ...saved.savedEventItems,
+          ...saved.savedCollectionItems,
+          ...saved.savedExhibitionItems,
+          ...saved.savedInstitutionItems,
+        ])
+          _lookUp(record.type, record.id),
+      ]);
     } finally {
       _prefetching = false;
     }
+  }
+
+  static bool _unread(_Lookup? state) =>
+      state == _Lookup.failed || state == _Lookup.done;
+
+  /// Whether some record could not be read, so the list says so once.
+  bool _readFailed(SavedItemsProvider saved) => [
+        ...saved.savedArtworkItems,
+        ...saved.savedEventItems,
+        ...saved.savedCollectionItems,
+        ...saved.savedExhibitionItems,
+        ...saved.savedInstitutionItems,
+      ].any((record) =>
+          _unread(_lookups['${record.type.name}:${record.id}']) &&
+          _record(record.type, record.id) == null);
+
+  /// What a row says while its record is not here. A record that could not be
+  /// read says nothing: only one that is gone is called so.
+  String? _missingLine(AppLocalizations l10n, SavedItemRecord record) {
+    final state = _lookups['${record.type.name}:${record.id}'];
+    // A record saved after the page opened has not been asked for yet.
+    if (state == null) {
+      scheduleMicrotask(() {
+        if (mounted) unawaited(_lookUp(record.type, record.id));
+      });
+    }
+    return switch (state) {
+      _Lookup.gone => l10n.savedItemsGone,
+      _Lookup.failed || _Lookup.done => null,
+      _ => l10n.commonLoading,
+    };
+  }
+
+  /// The name kept when it was saved, or else its kind.
+  String _keptTitle(AppLocalizations l10n, SavedItemRecord record) {
+    final kept = (record.title ?? '').trim();
+    return kept.isNotEmpty ? kept : _heading(l10n, record.type);
   }
 
   void _toggleSection(SavedItemType type) {
@@ -183,17 +287,18 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
     });
   }
 
-  Color _accentForType(SavedItemType type) {
+  /// A heading is only the kind.
+  String _heading(AppLocalizations l10n, SavedItemType type) {
     return switch (type) {
-      SavedItemType.artwork => AppColorUtils.tealAccent,
-      SavedItemType.event => AppColorUtils.blueAccent,
-      SavedItemType.collection => AppColorUtils.orangeAccent,
-      SavedItemType.exhibition => KubusColorRoles.of(context).exhibition,
-      SavedItemType.communityPost => AppColorUtils.cyanAccent,
-      SavedItemType.artist => AppColorUtils.pinkAccent,
-      SavedItemType.institution => AppColorUtils.blueAccent,
-      SavedItemType.group => AppColorUtils.greenAccent,
-      SavedItemType.marker => AppColorUtils.coralAccent,
+      SavedItemType.artwork => l10n.homeRailArtworksTitle,
+      SavedItemType.event => l10n.homeRailEventsTitle,
+      SavedItemType.collection => l10n.communitySearchTypeCollections,
+      SavedItemType.exhibition => l10n.homeRailExhibitionsTitle,
+      SavedItemType.communityPost => l10n.communitySearchTypePosts,
+      SavedItemType.artist => l10n.homeRailArtistsTitle,
+      SavedItemType.institution => l10n.homeRailInstitutionsTitle,
+      SavedItemType.group => l10n.communityGroupsTab,
+      SavedItemType.marker => l10n.savedMarkersHeading,
     };
   }
 
@@ -211,11 +316,6 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
     };
   }
 
-  String _formatTimestamp(AppLocalizations l10n, DateTime timestamp) {
-    final format = DateFormat.yMMMd(l10n.localeName).add_jm();
-    return format.format(timestamp.toLocal());
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -226,255 +326,167 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
     final exhibitionsProvider = context.watch<ExhibitionsProvider>();
     final institutionProvider = context.watch<InstitutionProvider>();
 
+    if (_account != AccountIdentity.accountKey) {
+      _account = AccountIdentity.accountKey;
+      _accountGeneration++;
+      _starting = false;
+      _startFailed = false;
+      _lookups.clear();
+    }
     final totalCount = savedProvider.totalSavedCount;
+    // Only an empty list is read here: with records it is left as it is, so
+    // what was saved a moment ago is not replaced by an older copy.
+    if (!savedProvider.isInitialized &&
+        totalCount == 0 &&
+        !_starting &&
+        !_startFailed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_start()));
+    }
+    // "Nothing saved" is said only after a read that answered (R61.1).
+    final reading = totalCount == 0 &&
+        ((!savedProvider.isInitialized && !_startFailed) ||
+            savedProvider.isRefreshInFlight);
+    final failed = !reading &&
+        (savedProvider.syncFailed ||
+            _startFailed ||
+            (totalCount > 0 && _readFailed(savedProvider)));
     final lastSaved = savedProvider.mostRecentSave;
 
-    final roles = KubusColorRoles.of(context);
-    return ColoredBox(
-      color: roles.ground,
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        appBar: widget.embedded
-            ? null
-            : AppBar(
-                backgroundColor: roles.ground,
-                surfaceTintColor: Colors.transparent,
-                elevation: 0,
-                shape: Border(
-                  bottom: BorderSide(
-                    color: roles.rule,
-                    width: KubusSizes.hairline,
-                  ),
-                ),
-                title: Text(
-                  l10n.profileMenuSavedItemsTitle,
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: roles.foreground,
-                      ),
-                ),
-                actions: [
-                  if (totalCount > 0)
-                    IconButton(
-                      tooltip: l10n.savedItemsClearAllTooltip,
-                      onPressed: _showClearAllDialog,
-                      icon: const Icon(Icons.delete_outline),
-                    ),
-                ],
-              ),
-        body: RefreshIndicator(
-          onRefresh: _refresh,
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(
-              KubusSpacing.md,
-              KubusSpacing.md,
-              KubusSpacing.md,
-              KubusSpacing.xl,
-            ),
-            children: [
-              if (totalCount == 0) ...[
-                _SavedLibraryHeader(
-                  notion: l10n.savedItemsLibraryNotion,
-                  subtitle: null,
-                  countLabel: null,
-                ),
-                const SizedBox(height: KubusSpacing.md),
-                // One useful empty state instead of nine empty sections.
-                EmptyStateCard(
-                  icon: Icons.bookmark_border,
-                  title: l10n.savedItemsEmptyLibraryTitle,
-                  description: l10n.savedItemsSummarySubtitleEmpty,
-                  showAction: true,
-                  actionLabel: l10n.homeIntroExploreMapAction,
-                  onAction: _openDiscovery,
-                ),
-              ] else
-                _SavedLibraryHeader(
-                  notion: l10n.savedItemsLibraryNotion,
-                  subtitle: lastSaved != null
-                      ? l10n.savedItemsSummarySubtitleLastSaved(
-                          _formatTimestamp(l10n, lastSaved),
-                        )
-                      : null,
-                  countLabel: l10n.savedItemsSummaryCount(totalCount),
-                ),
-              if (totalCount > 0) const SizedBox(height: KubusSpacing.md),
-              if (savedProvider.savedArtworksCount > 0)
-                _SavedItemsSection(
-                  title: l10n.savedItemsSectionTitle(
-                    _localizedTypeLabel(l10n, SavedItemType.artwork),
-                  ),
-                  icon: Icons.photo_library_outlined,
-                  accent: _accentForType(SavedItemType.artwork),
-                  expanded: _isExpanded(SavedItemType.artwork),
-                  onToggle: () => _toggleSection(SavedItemType.artwork),
-                  count: savedProvider.savedArtworksCount,
-                  child: _buildArtworkSection(
-                    context: context,
-                    l10n: l10n,
-                    savedProvider: savedProvider,
-                    artworkProvider: artworkProvider,
-                  ),
-                ),
-              if (savedProvider.savedEventsCount > 0)
-                _SavedItemsSection(
-                  title: l10n.savedItemsSectionTitle(
-                    _localizedTypeLabel(l10n, SavedItemType.event),
-                  ),
-                  icon: Icons.event_outlined,
-                  accent: _accentForType(SavedItemType.event),
-                  expanded: _isExpanded(SavedItemType.event),
-                  onToggle: () => _toggleSection(SavedItemType.event),
-                  count: savedProvider.savedEventsCount,
-                  child: _buildEventSection(
-                    context: context,
-                    l10n: l10n,
-                    savedProvider: savedProvider,
-                    eventsProvider: eventsProvider,
-                  ),
-                ),
-              if (savedProvider.savedCollectionsCount > 0)
-                _SavedItemsSection(
-                  title: l10n.savedItemsSectionTitle(
-                    _localizedTypeLabel(l10n, SavedItemType.collection),
-                  ),
-                  icon: Icons.folder_outlined,
-                  accent: _accentForType(SavedItemType.collection),
-                  expanded: _isExpanded(SavedItemType.collection),
-                  onToggle: () => _toggleSection(SavedItemType.collection),
-                  count: savedProvider.savedCollectionsCount,
-                  child: _buildCollectionSection(
-                    context: context,
-                    l10n: l10n,
-                    savedProvider: savedProvider,
-                    collectionsProvider: collectionsProvider,
-                  ),
-                ),
-              if (savedProvider.savedExhibitionsCount > 0)
-                _SavedItemsSection(
-                  title: l10n.savedItemsSectionTitle(
-                    _localizedTypeLabel(l10n, SavedItemType.exhibition),
-                  ),
-                  icon: AppColorUtils.exhibitionIcon,
-                  accent: _accentForType(SavedItemType.exhibition),
-                  expanded: _isExpanded(SavedItemType.exhibition),
-                  onToggle: () => _toggleSection(SavedItemType.exhibition),
-                  count: savedProvider.savedExhibitionsCount,
-                  child: _buildExhibitionSection(
-                    context: context,
-                    l10n: l10n,
-                    savedProvider: savedProvider,
-                    exhibitionsProvider: exhibitionsProvider,
-                  ),
-                ),
-              if (savedProvider.savedPostsCount > 0)
-                _SavedItemsSection(
-                  title: l10n.savedItemsSectionTitle(
-                    _localizedTypeLabel(l10n, SavedItemType.communityPost),
-                  ),
-                  icon: Icons.forum_outlined,
-                  accent: _accentForType(SavedItemType.communityPost),
-                  expanded: _isExpanded(SavedItemType.communityPost),
-                  onToggle: () => _toggleSection(SavedItemType.communityPost),
-                  count: savedProvider.savedPostsCount,
-                  child: _buildPostSection(
-                    context: context,
-                    l10n: l10n,
-                    savedProvider: savedProvider,
-                  ),
-                ),
-              if (savedProvider.savedArtistsCount > 0)
-                _SavedItemsSection(
-                  title: l10n.savedItemsSectionTitle(
-                    _localizedTypeLabel(l10n, SavedItemType.artist),
-                  ),
-                  icon: Icons.palette_outlined,
-                  accent: _accentForType(SavedItemType.artist),
-                  expanded: _isExpanded(SavedItemType.artist),
-                  onToggle: () => _toggleSection(SavedItemType.artist),
-                  count: savedProvider.savedArtistsCount,
-                  child: _buildSnapshotSection(
-                    context: context,
-                    l10n: l10n,
-                    savedProvider: savedProvider,
-                    type: SavedItemType.artist,
-                    records: savedProvider.savedArtistItems,
-                    icon: Icons.palette_outlined,
-                  ),
-                ),
-              if (savedProvider.savedInstitutionsCount > 0)
-                _SavedItemsSection(
-                  title: l10n.savedItemsInstitutionsSectionTitle,
-                  icon: Icons.apartment_outlined,
-                  accent: _accentForType(SavedItemType.institution),
-                  expanded: _isExpanded(SavedItemType.institution),
-                  onToggle: () => _toggleSection(SavedItemType.institution),
-                  count: savedProvider.savedInstitutionsCount,
-                  child: _buildInstitutionSection(
-                    context: context,
-                    l10n: l10n,
-                    savedProvider: savedProvider,
-                    institutionProvider: institutionProvider,
-                  ),
-                ),
-              if (savedProvider.savedGroupsCount > 0)
-                _SavedItemsSection(
-                  title: l10n.savedItemsSectionTitle(
-                    _localizedTypeLabel(l10n, SavedItemType.group),
-                  ),
-                  icon: Icons.groups_2_outlined,
-                  accent: _accentForType(SavedItemType.group),
-                  expanded: _isExpanded(SavedItemType.group),
-                  onToggle: () => _toggleSection(SavedItemType.group),
-                  count: savedProvider.savedGroupsCount,
-                  child: _buildSnapshotSection(
-                    context: context,
-                    l10n: l10n,
-                    savedProvider: savedProvider,
-                    type: SavedItemType.group,
-                    records: savedProvider.savedGroupItems,
-                    icon: Icons.groups_2_outlined,
-                  ),
-                ),
-              if (savedProvider.savedMarkersCount > 0)
-                _SavedItemsSection(
-                  title: l10n.savedItemsSectionTitle(
-                    _localizedTypeLabel(l10n, SavedItemType.marker),
-                  ),
-                  icon: Icons.place_outlined,
-                  accent: _accentForType(SavedItemType.marker),
-                  expanded: _isExpanded(SavedItemType.marker),
-                  onToggle: () => _toggleSection(SavedItemType.marker),
-                  count: savedProvider.savedMarkersCount,
-                  child: _buildSnapshotSection(
-                    context: context,
-                    l10n: l10n,
-                    savedProvider: savedProvider,
-                    type: SavedItemType.marker,
-                    records: savedProvider.savedMarkerItems,
-                    icon: Icons.place_outlined,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+    _SavedItemsSection section(
+            SavedItemType type, String title, int count, Widget child) =>
+        _SavedItemsSection(
+          title: title,
+          expanded: _isExpanded(type),
+          onToggle: () => _toggleSection(type),
+          count: count,
+          child: child,
+        );
+    Widget snapshot(SavedItemType type, List<SavedItemRecord> records) =>
+        _buildSnapshotSection(
+          context: context,
+          l10n: l10n,
+          savedProvider: savedProvider,
+          type: type,
+          records: records,
+        );
 
-  /// Sends the viewer to the map, the most direct way to find something to
-  /// save. Desktop uses the shell route; mobile switches the main tab.
-  void _openDiscovery() {
-    final shell = DesktopShellScope.of(context);
-    if (shell != null) {
-      shell.navigateToRoute('/explore');
-      return;
-    }
-    try {
-      context.read<MainTabProvider>().setIndex(0);
-    } catch (_) {}
-    Navigator.of(context).popUntil((route) => route.isFirst);
+    return KubusPersonalPage(
+      title: l10n.islandSaved,
+      place: KubusPlace.saved,
+      embedded: widget.embedded,
+      onRefresh: _refresh,
+      children: [
+        // One sentence and one action instead of nine empty sections.
+        if (reading)
+          const KubusSearchLoading()
+        else if (totalCount == 0 && !failed)
+          HomeMessage(l10n.savedItemsSummarySubtitleEmpty,
+              action: HomeLink(l10n.homeIntroExploreMapAction,
+                  () => openMapDiscovery(context),
+                  ink: true))
+        else if (totalCount > 0)
+          _SavedLibraryHeader(
+            count: totalCount,
+            title: l10n.savedItemsLibraryNotion,
+            countLabel: l10n.savedItemsSummaryCount(totalCount),
+            subtitle: lastSaved != null
+                ? l10n.savedItemsSummarySubtitleLastSaved(
+                    _formatDay(l10n, lastSaved),
+                  )
+                : null,
+            clearLabel: l10n.savedItemsClearAllDialogAction,
+            clearTooltip: l10n.savedItemsClearAllTooltip,
+            onClear: _showClearAllDialog,
+          ),
+        if (failed) ...[
+          if (totalCount > 0) const SizedBox(height: KubusSpace.s13),
+          HomeMessage(l10n.commonDidNotLoad, retry: _retry),
+        ],
+        if (savedProvider.savedArtworksCount > 0)
+          section(
+              SavedItemType.artwork,
+              _heading(l10n, SavedItemType.artwork),
+              savedProvider.savedArtworksCount,
+              _buildArtworkSection(
+                context: context,
+                l10n: l10n,
+                savedProvider: savedProvider,
+                artworkProvider: artworkProvider,
+              )),
+        if (savedProvider.savedEventsCount > 0)
+          section(
+              SavedItemType.event,
+              _heading(l10n, SavedItemType.event),
+              savedProvider.savedEventsCount,
+              _buildEventSection(
+                context: context,
+                l10n: l10n,
+                savedProvider: savedProvider,
+                eventsProvider: eventsProvider,
+              )),
+        if (savedProvider.savedCollectionsCount > 0)
+          section(
+              SavedItemType.collection,
+              _heading(l10n, SavedItemType.collection),
+              savedProvider.savedCollectionsCount,
+              _buildCollectionSection(
+                context: context,
+                l10n: l10n,
+                savedProvider: savedProvider,
+                collectionsProvider: collectionsProvider,
+              )),
+        if (savedProvider.savedExhibitionsCount > 0)
+          section(
+              SavedItemType.exhibition,
+              _heading(l10n, SavedItemType.exhibition),
+              savedProvider.savedExhibitionsCount,
+              _buildExhibitionSection(
+                context: context,
+                l10n: l10n,
+                savedProvider: savedProvider,
+                exhibitionsProvider: exhibitionsProvider,
+              )),
+        if (savedProvider.savedPostsCount > 0)
+          section(
+              SavedItemType.communityPost,
+              _heading(l10n, SavedItemType.communityPost),
+              savedProvider.savedPostsCount,
+              _buildPostSection(
+                context: context,
+                l10n: l10n,
+                savedProvider: savedProvider,
+              )),
+        if (savedProvider.savedArtistsCount > 0)
+          section(
+              SavedItemType.artist,
+              _heading(l10n, SavedItemType.artist),
+              savedProvider.savedArtistsCount,
+              snapshot(SavedItemType.artist, savedProvider.savedArtistItems)),
+        if (savedProvider.savedInstitutionsCount > 0)
+          section(
+              SavedItemType.institution,
+              _heading(l10n, SavedItemType.institution),
+              savedProvider.savedInstitutionsCount,
+              _buildInstitutionSection(
+                context: context,
+                l10n: l10n,
+                savedProvider: savedProvider,
+                institutionProvider: institutionProvider,
+              )),
+        if (savedProvider.savedGroupsCount > 0)
+          section(
+              SavedItemType.group,
+              _heading(l10n, SavedItemType.group),
+              savedProvider.savedGroupsCount,
+              snapshot(SavedItemType.group, savedProvider.savedGroupItems)),
+        if (savedProvider.savedMarkersCount > 0)
+          section(
+              SavedItemType.marker,
+              _heading(l10n, SavedItemType.marker),
+              savedProvider.savedMarkersCount,
+              snapshot(SavedItemType.marker, savedProvider.savedMarkerItems)),
+      ],
+    );
   }
 
   Widget _buildArtworkSection({
@@ -489,8 +501,6 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
         context: context,
         l10n: l10n,
         itemTypeLabel: l10n.savedItemsArtworkLabel,
-        icon: Icons.photo_library_outlined,
-        accent: AppColorUtils.tealAccent,
       );
     }
 
@@ -504,7 +514,10 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
             l10n: l10n,
             record: record,
             artwork: artworkProvider.getArtworkById(record.id),
-            accent: AppColorUtils.tealAccent,
+            keptTitle: _keptTitle(l10n, record),
+            missing: artworkProvider.getArtworkById(record.id) == null
+                ? _missingLine(l10n, record)
+                : null,
             onTap: () => openArtwork(context, record.id, source: 'saved_items'),
             onRemove: () => _confirmRemoveSavedItem(record: record),
           ),
@@ -531,8 +544,6 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
         context: context,
         l10n: l10n,
         itemTypeLabel: l10n.savedItemsEventLabel,
-        icon: Icons.event_outlined,
-        accent: AppColorUtils.blueAccent,
       );
     }
 
@@ -545,14 +556,13 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
           _EventSavedTile(
             l10n: l10n,
             record: record,
-            event: eventsProvider.events
-                .where((event) => event.id == record.id)
-                .firstOrNull,
-            accent: AppColorUtils.blueAccent,
+            event: eventsProvider.eventById(record.id),
+            keptTitle: _keptTitle(l10n, record),
+            missing: eventsProvider.eventById(record.id) == null
+                ? _missingLine(l10n, record)
+                : null,
             onTap: () {
-              final event = eventsProvider.events
-                  .where((event) => event.id == record.id)
-                  .firstOrNull;
+              final event = eventsProvider.eventById(record.id);
               unawaited(
                 CreatorShellNavigation.openEventDetailWorkspace(
                   context,
@@ -586,8 +596,6 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
         context: context,
         l10n: l10n,
         itemTypeLabel: l10n.savedItemsCollectionLabel,
-        icon: Icons.folder_outlined,
-        accent: AppColorUtils.orangeAccent,
       );
     }
 
@@ -601,7 +609,10 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
             l10n: l10n,
             record: record,
             collection: collectionsProvider.getCollectionById(record.id),
-            accent: AppColorUtils.orangeAccent,
+            keptTitle: _keptTitle(l10n, record),
+            missing: collectionsProvider.getCollectionById(record.id) == null
+                ? _missingLine(l10n, record)
+                : null,
             onTap: () {
               Navigator.of(context).push(
                 MaterialPageRoute(
@@ -635,8 +646,6 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
         context: context,
         l10n: l10n,
         itemTypeLabel: l10n.savedItemsExhibitionLabel,
-        icon: AppColorUtils.exhibitionIcon,
-        accent: KubusColorRoles.of(context).exhibition,
       );
     }
 
@@ -649,14 +658,13 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
           _ExhibitionSavedTile(
             l10n: l10n,
             record: record,
-            exhibition: exhibitionsProvider.exhibitions
-                .where((exhibition) => exhibition.id == record.id)
-                .firstOrNull,
-            accent: KubusColorRoles.of(context).exhibition,
+            exhibition: exhibitionsProvider.exhibitionById(record.id),
+            keptTitle: _keptTitle(l10n, record),
+            missing: exhibitionsProvider.exhibitionById(record.id) == null
+                ? _missingLine(l10n, record)
+                : null,
             onTap: () {
-              final exhibition = exhibitionsProvider.exhibitions
-                  .where((exhibition) => exhibition.id == record.id)
-                  .firstOrNull;
+              final exhibition = exhibitionsProvider.exhibitionById(record.id);
               unawaited(
                 CreatorShellNavigation.openExhibitionDetailWorkspace(
                   context,
@@ -689,8 +697,6 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
         context: context,
         l10n: l10n,
         itemTypeLabel: l10n.savedItemsPostLabel,
-        icon: Icons.forum_outlined,
-        accent: AppColorUtils.cyanAccent,
       );
     }
 
@@ -704,7 +710,6 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
             l10n: l10n,
             record: record,
             post: null,
-            accent: AppColorUtils.cyanAccent,
             onTap: () {
               Navigator.of(context).push(
                 MaterialPageRoute(
@@ -731,17 +736,13 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
     required SavedItemsProvider savedProvider,
     required SavedItemType type,
     required List<SavedItemRecord> records,
-    required IconData icon,
   }) {
-    final accent = _accentForType(type);
     if (records.isEmpty) {
       return _buildEmptySection(
         context: context,
         l10n: l10n,
         itemTypeLabel: _localizedTypeLabel(l10n, type),
         type: type,
-        icon: icon,
-        accent: accent,
       );
     }
 
@@ -753,9 +754,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
           _SnapshotSavedTile(
             l10n: l10n,
             record: record,
-            accent: accent,
-            icon: icon,
-            typeLabel: _localizedTypeLabel(l10n, type),
+            typeLabel: _heading(l10n, type),
             onTap: () => _openSnapshotRecord(record),
             onRemove: () => _confirmRemoveSavedItem(record: record),
           ),
@@ -784,8 +783,6 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
         l10n: l10n,
         itemTypeLabel: _localizedTypeLabel(l10n, type),
         type: type,
-        icon: Icons.apartment_outlined,
-        accent: _accentForType(type),
       );
     }
 
@@ -823,7 +820,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
         ? institutionName!
         : (record.title ?? '').trim().isNotEmpty
             ? record.title!.trim()
-            : l10n.savedItemsPlaceholderTitle;
+            : _heading(l10n, record.type);
     final address = institution?.address.trim();
     final subtitle = address?.isNotEmpty == true
         ? address!
@@ -840,8 +837,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
       title: title,
       subtitle: subtitle,
       imageUrl: imageUrl,
-      accent: _accentForType(SavedItemType.institution),
-      savedAt: _formatTimestamp(l10n, record.savedAt),
+      savedAt: _formatDay(l10n, record.savedAt),
       onTap: () => _openInstitutionRecord(record, title),
       onRemove: () => _confirmRemoveSavedItem(record: record),
     );
@@ -852,34 +848,14 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
     required List<Widget> children,
     Widget? footer,
   }) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final columns = constraints.maxWidth >= 980
-            ? 3
-            : constraints.maxWidth >= 620
-                ? 2
-                : 2;
-        final spacing = KubusSpacing.md;
-        final itemWidth =
-            (constraints.maxWidth - spacing * (columns - 1)) / columns;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Wrap(
-              spacing: spacing,
-              runSpacing: spacing,
-              children: [
-                for (final child in children)
-                  SizedBox(width: itemWidth, child: child),
-              ],
-            ),
-            if (footer != null) ...[
-              const SizedBox(height: KubusSpacing.md),
-              Align(alignment: Alignment.center, child: footer),
-            ],
-          ],
-        );
-      },
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: KubusSpace.s13,
+      children: [
+        ...children,
+        if (footer != null)
+          Align(alignment: Alignment.centerLeft, child: footer),
+      ],
     );
   }
 
@@ -893,7 +869,8 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
     if (totalVisible >= totalKnown && !savedProvider.hasMore(type)) {
       return null;
     }
-    return KubusButton(
+    return _LoadMore(
+      label: l10n.savedItemsLoadMoreButton,
       onPressed: savedProvider.isRefreshInFlight
           ? null
           : () => _loadMore(
@@ -902,9 +879,6 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
                 totalVisible: totalVisible,
                 totalKnown: totalKnown,
               ),
-      icon: Icons.expand_more,
-      label: l10n.savedItemsLoadMoreButton,
-      variant: KubusButtonVariant.secondary,
     );
   }
 
@@ -916,8 +890,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
     } else if (record.type == SavedItemType.institution) {
       _openInstitutionRecord(
         record,
-        record.title ??
-            AppLocalizations.of(context)!.savedItemsPlaceholderTitle,
+        _keptTitle(AppLocalizations.of(context)!, record),
       );
     }
   }
@@ -935,18 +908,22 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
     required AppLocalizations l10n,
     required String itemTypeLabel,
     SavedItemType? type,
-    required IconData icon,
-    required Color accent,
   }) {
-    return _GlassEmptyState(
-      icon: icon,
-      accent: accent,
-      title: type == SavedItemType.institution
-          ? l10n.savedItemsEmptyInstitutionsTitle
-          : l10n.savedItemsEmptySectionTitle(itemTypeLabel),
-      description: type == SavedItemType.institution
-          ? l10n.savedItemsEmptyInstitutionsDescription
-          : l10n.savedItemsEmptySectionDescription(itemTypeLabel),
+    final style = KubusFamilyType.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+            type == SavedItemType.institution
+                ? l10n.savedItemsEmptyInstitutionsTitle
+                : l10n.savedItemsEmptySectionTitle(itemTypeLabel),
+            style: style.rowTitle),
+        Text(
+            type == SavedItemType.institution
+                ? l10n.savedItemsEmptyInstitutionsDescription
+                : l10n.savedItemsEmptySectionDescription(itemTypeLabel),
+            style: style.small),
+      ],
     );
   }
 
@@ -981,7 +958,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
             child: Text(
               l10n.savedItemsRemoveDialogAction,
               style: KubusTypography.inter(
-                color: Theme.of(context).colorScheme.error,
+                color: KubusColorRoles.of(context).destructive,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -1065,7 +1042,7 @@ Future<void> showSavedItemsClearAllDialog(BuildContext context) async {
           child: Text(
             l10n.savedItemsClearAllDialogAction,
             style: KubusTypography.inter(
-              color: Theme.of(context).colorScheme.error,
+              color: KubusColorRoles.of(context).destructive,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -1075,66 +1052,60 @@ Future<void> showSavedItemsClearAllDialog(BuildContext context) async {
   );
 }
 
-/// Flat page header for the personal library: structural notion, a
-/// machine-register count and the last-saved line. The app bar carries the
-/// page title, so it is not repeated here. No card, tint or icon tile.
+/// How much is saved, when last, and the one action for the whole library.
 class _SavedLibraryHeader extends StatelessWidget {
   const _SavedLibraryHeader({
-    required this.notion,
-    required this.subtitle,
+    required this.count,
+    required this.title,
     required this.countLabel,
+    required this.subtitle,
+    required this.clearLabel,
+    required this.clearTooltip,
+    required this.onClear,
   });
 
-  final String notion;
+  final int count;
+  final String title, countLabel, clearLabel, clearTooltip;
   final String? subtitle;
-  final String? countLabel;
+  final VoidCallback onClear;
 
   @override
   Widget build(BuildContext context) {
-    final roles = KubusColorRoles.of(context);
-    final textTheme = Theme.of(context).textTheme;
+    final type = KubusFamilyType.of(context);
+    // Large text leaves no room for the action beside the words.
+    final large = MediaQuery.textScalerOf(context).scale(15) > 19;
+    final action = Tooltip(
+        message: clearTooltip,
+        child: HomeLink(clearLabel, onClear, destructive: true));
+    final facts = Row(
+      children: [
+        Text('$count', semanticsLabel: countLabel, style: type.numeral),
+        const SizedBox(width: KubusSpace.s21),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: type.rowTitle),
+              if (subtitle != null) Text(subtitle!, style: type.small),
+            ],
+          ),
+        ),
+        if (!large) ...[const SizedBox(width: KubusSpace.s13), action],
+      ],
+    );
+    if (!large) return facts;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                notion.toUpperCase(),
-                style: KubusTextStyles.structuralLabel.copyWith(
-                  color: roles.foregroundMuted,
-                  letterSpacing: 0.8,
-                ),
-              ),
-            ),
-            if (countLabel != null)
-              Text(
-                countLabel!,
-                style: KubusTextStyles.machineValue.copyWith(
-                  color: roles.foregroundMuted,
-                ),
-              ),
-          ],
-        ),
-        if (subtitle != null) ...[
-          const SizedBox(height: KubusSpacing.xs),
-          Text(
-            subtitle!,
-            style: textTheme.bodySmall?.copyWith(color: roles.foregroundMuted),
-          ),
-        ],
-      ],
+      children: [facts, action],
     );
   }
 }
 
-/// One entity group in the library: a flat disclosure row over a rule, then
-/// its items. Empty groups are not rendered by the screen.
+/// One kind in the library: its name, which opens and closes it, then its
+/// items. Empty kinds are not rendered by the screen.
 class _SavedItemsSection extends StatelessWidget {
   const _SavedItemsSection({
     required this.title,
-    required this.icon,
-    required this.accent,
     required this.expanded,
     required this.onToggle,
     required this.count,
@@ -1142,10 +1113,6 @@ class _SavedItemsSection extends StatelessWidget {
   });
 
   final String title;
-  final IconData icon;
-
-  /// Kept for call-site compatibility; groups no longer carry a colour.
-  final Color accent;
   final bool expanded;
   final VoidCallback onToggle;
   final int count;
@@ -1153,89 +1120,60 @@ class _SavedItemsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final roles = KubusColorRoles.of(context);
-    final textTheme = Theme.of(context).textTheme;
-    final reduceMotion =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     return Padding(
-      padding: const EdgeInsets.only(bottom: KubusSpacing.md),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(color: roles.rule, width: KubusSizes.hairline),
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Semantics(
-              button: true,
-              expanded: expanded,
-              label: '$title, $count',
-              onTap: onToggle,
-              child: ExcludeSemantics(
-                child: InkWell(
-                  onTap: onToggle,
-                  focusColor: roles.focus.withValues(alpha: 0.16),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 48),
-                    child: Row(
-                      children: [
-                        Icon(icon, size: 20, color: roles.foregroundMuted),
-                        const SizedBox(width: KubusSpacing.sm + 4),
-                        Expanded(
-                          child: Text(
-                            title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: roles.foreground,
-                            ),
-                          ),
+      padding: const EdgeInsets.only(top: KubusSpace.s34),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            button: true,
+            expanded: expanded,
+            label: '$title, $count',
+            onTap: onToggle,
+            child: ExcludeSemantics(
+              child: KubusPressable(
+                label: title,
+                onPressed: onToggle,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(title,
+                            style: KubusFamilyType.of(context).subheading),
+                      ),
+                      SizedBox(
+                        width: 48,
+                        child: Center(
+                          child: KubusIcon(
+                              expanded ? KubusGlyph.minus : KubusGlyph.add,
+                              size: 20),
                         ),
-                        Text(
-                          '$count',
-                          style: KubusTextStyles.machineValue.copyWith(
-                            color: roles.foregroundMuted,
-                          ),
-                        ),
-                        const SizedBox(width: KubusSpacing.xs),
-                        AnimatedRotation(
-                          turns: expanded ? 0.5 : 0.0,
-                          duration: reduceMotion
-                              ? Duration.zero
-                              : const Duration(milliseconds: 180),
-                          child: Icon(
-                            Icons.keyboard_arrow_down_rounded,
-                            color: roles.foregroundMuted,
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ),
             ),
-            if (expanded)
-              Padding(
-                padding: const EdgeInsets.only(top: KubusSpacing.xs),
-                child: child,
-              ),
-          ],
-        ),
+          ),
+          if (expanded)
+            Padding(
+              padding: const EdgeInsets.only(top: KubusSpace.s8),
+              child: child,
+            ),
+        ],
       ),
     );
   }
 }
 
+/// The family's result row with its own remove control beside it.
 class _SavedItemTile extends StatelessWidget {
   const _SavedItemTile({
     required this.l10n,
     required this.title,
     required this.subtitle,
     required this.leadingBuilder,
-    required this.accent,
     required this.onTap,
     required this.onRemove,
     this.savedAt,
@@ -1245,145 +1183,111 @@ class _SavedItemTile extends StatelessWidget {
   final String title;
   final String subtitle;
   final Widget Function(double size) leadingBuilder;
-  final Color accent;
   final VoidCallback onTap;
   final VoidCallback onRemove;
   final String? savedAt;
 
   @override
   Widget build(BuildContext context) {
-    final roles = KubusColorRoles.of(context);
-    final textTheme = Theme.of(context).textTheme;
-
-    return Container(
-      decoration: BoxDecoration(
-        color: roles.surface,
-        borderRadius: BorderRadius.circular(KubusRadius.surface),
-        border: Border.all(color: roles.rule, width: KubusSizes.hairline),
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(KubusRadius.surface),
-          onTap: onTap,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final isCompact = constraints.maxWidth < _kSavedTileCompactWidth;
-              final thumbnailSize = isCompact
-                  ? _kSavedTileCompactThumbnailSize
-                  : _kSavedTileRegularThumbnailSize;
-
-              Widget buildTextBlock({required bool compact}) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 2,
-                      softWrap: true,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: roles.foreground,
-                      ),
-                    ),
-                    const SizedBox(height: KubusSpacing.xs),
-                    Text(
-                      subtitle,
-                      maxLines: compact ? 3 : 2,
-                      softWrap: true,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.bodySmall?.copyWith(
-                        color: roles.foregroundMuted,
-                      ),
-                    ),
-                  ],
-                );
-              }
-
-              Widget buildSavedAtLabel() {
-                if (savedAt == null) return const SizedBox.shrink();
-                return Text(
-                  l10n.savedItemsSavedAtLabel(savedAt!),
-                  maxLines: 2,
-                  softWrap: true,
-                  overflow: TextOverflow.ellipsis,
-                  style: textTheme.labelSmall?.copyWith(
-                    color: roles.foregroundSubtle,
-                  ),
-                );
-              }
-
-              Widget buildRemoveButton() {
-                return IconButton(
-                  icon: const Icon(Icons.bookmark_remove_outlined),
-                  color: roles.foregroundMuted,
-                  onPressed: onRemove,
-                  tooltip: l10n.commonRemove,
-                  constraints: const BoxConstraints(
-                    minWidth: 44,
-                    minHeight: 44,
-                  ),
-                );
-              }
-
-              final content = isCompact
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            leadingBuilder(thumbnailSize),
-                            const SizedBox(width: KubusSpacing.sm),
-                            Expanded(child: buildTextBlock(compact: true)),
-                          ],
-                        ),
-                        const SizedBox(height: KubusSpacing.sm),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Expanded(child: buildSavedAtLabel()),
-                            const SizedBox(width: KubusSpacing.sm),
-                            buildRemoveButton(),
-                          ],
-                        ),
-                      ],
-                    )
-                  : Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        leadingBuilder(thumbnailSize),
-                        const SizedBox(width: KubusSpacing.md),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              buildTextBlock(compact: false),
-                              if (savedAt != null) ...[
-                                const SizedBox(height: KubusSpacing.sm),
-                                buildSavedAtLabel(),
-                              ],
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: KubusSpacing.sm),
-                        buildRemoveButton(),
-                      ],
-                    );
-
-              return Padding(
-                padding: EdgeInsets.all(
-                  isCompact
-                      ? KubusSpacing.sm + KubusSpacing.xs
-                      : KubusSpacing.md,
-                ),
-                child: content,
-              );
-            },
+    final type = KubusFamilyType.of(context);
+    final saved =
+        savedAt == null ? null : l10n.savedItemsSavedAtLabel(savedAt!);
+    final spoken = [
+      if (subtitle.isNotEmpty) subtitle,
+      if (saved != null) saved,
+    ].join(', ');
+    final lines = [
+      if (subtitle.isNotEmpty)
+        Text(subtitle,
+            maxLines: 2, overflow: TextOverflow.ellipsis, style: type.small),
+      if (saved != null) Text(saved, style: type.small),
+    ];
+    final remove = IconButton(
+      // Saved is the bookmark in the active colour, as on the artwork page.
+      icon: KubusIcon(KubusGlyph.save,
+          color: KubusFamilyColors.of(context).active),
+      onPressed: onRemove,
+      tooltip: l10n.commonRemove,
+      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+    );
+    return LayoutBuilder(builder: (context, box) {
+      // Large text on a narrow page: the words take the full width below.
+      final stacked =
+          MediaQuery.textScalerOf(context).scale(15) > 19 && box.maxWidth < 560;
+      if (!stacked) {
+        return Row(
+          children: [
+            Expanded(
+              child: KubusSearchResultRow(
+                title: title,
+                detail: spoken,
+                byline: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: lines),
+                person: true,
+                size: kubusSearchPagePicture,
+                leading: leadingBuilder(kubusSearchPagePicture),
+                onTap: onTap,
+              ),
+            ),
+            const SizedBox(width: KubusSpace.s8),
+            remove,
+          ],
+        );
+      }
+      return Stack(
+        children: [
+          KubusPressable(
+            label: [title, spoken].where((part) => part.isNotEmpty).join(', '),
+            onPressed: onTap,
+            child: SizedBox(
+              width: double.infinity,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox.square(
+                      dimension: kubusSearchPagePicture,
+                      child: leadingBuilder(kubusSearchPagePicture)),
+                  const SizedBox(height: KubusSpace.s8),
+                  Text(title, style: type.rowTitle),
+                  ...lines,
+                ],
+              ),
+            ),
           ),
-        ),
+          Positioned(
+            top: (kubusSearchPagePicture - 48) / 2,
+            right: 0,
+            child: remove,
+          ),
+        ],
+      );
+    });
+  }
+}
+
+/// The rest of a long kind: words and the chevron, no button box.
+class _LoadMore extends StatelessWidget {
+  const _LoadMore({required this.label, required this.onPressed});
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final type = KubusFamilyType.of(context);
+    final colors = KubusFamilyColors.of(context);
+    final color = onPressed == null ? colors.secondary : colors.ink;
+    return KubusPressable(
+      label: label,
+      onPressed: onPressed,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 44),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Flexible(
+              child: Text(label, style: type.control.copyWith(color: color))),
+          const SizedBox(width: KubusSpace.s8),
+          KubusIcon(KubusGlyph.chevron, size: 16, color: color),
+        ]),
       ),
     );
   }
@@ -1394,17 +1298,21 @@ class _ArtworkSavedTile extends StatelessWidget {
     required this.l10n,
     required this.record,
     required this.artwork,
-    required this.accent,
     required this.onTap,
     required this.onRemove,
+    required this.keptTitle,
+    this.missing,
   });
 
   final AppLocalizations l10n;
   final SavedItemRecord record;
   final Artwork? artwork;
-  final Color accent;
   final VoidCallback onTap;
   final VoidCallback onRemove;
+  final String keptTitle;
+
+  /// The line that stands in while the record is not here.
+  final String? missing;
 
   @override
   Widget build(BuildContext context) {
@@ -1414,35 +1322,24 @@ class _ArtworkSavedTile extends StatelessWidget {
       artwork: resolvedArtwork,
     );
     final artworkTitle = (resolvedArtwork?.title ?? '').trim();
-    final title = artworkTitle.isNotEmpty
-        ? artworkTitle
-        : l10n.savedItemsPlaceholderTitle;
+    final title = artworkTitle.isNotEmpty ? artworkTitle : keptTitle;
     final artworkArtist = (resolvedArtwork?.artist ?? '').trim();
-    final subtitle = artworkArtist.isNotEmpty
-        ? artworkArtist
-        : l10n.savedItemsPlaceholderDescription;
+    final subtitle = missing ?? artworkArtist;
 
     return _SavedItemTile(
       l10n: l10n,
       title: title,
       subtitle: subtitle,
-      savedAt: _formatSavedAt(context, savedAt),
-      accent: accent,
+      savedAt: _formatDay(l10n, savedAt),
       onTap: onTap,
       onRemove: onRemove,
       leadingBuilder: (size) => _MediaThumbnail(
-        accent: accent,
         imageUrl: coverUrl,
-        icon: Icons.photo_library_outlined,
+        glyph: KubusGlyph.artwork,
+        artworkId: record.id,
         size: size,
       ),
     );
-  }
-
-  String _formatSavedAt(BuildContext context, DateTime timestamp) {
-    final l10n = AppLocalizations.of(context)!;
-    final format = DateFormat.yMMMd(l10n.localeName).add_jm();
-    return format.format(timestamp.toLocal());
   }
 }
 
@@ -1451,17 +1348,21 @@ class _EventSavedTile extends StatelessWidget {
     required this.l10n,
     required this.record,
     required this.event,
-    required this.accent,
     required this.onTap,
     required this.onRemove,
+    required this.keptTitle,
+    this.missing,
   });
 
   final AppLocalizations l10n;
   final SavedItemRecord record;
   final KubusEvent? event;
-  final Color accent;
   final VoidCallback onTap;
   final VoidCallback onRemove;
+  final String keptTitle;
+
+  /// The line that stands in while the record is not here.
+  final String? missing;
 
   @override
   Widget build(BuildContext context) {
@@ -1470,22 +1371,21 @@ class _EventSavedTile extends StatelessWidget {
       resolvedEvent?.coverUrl,
     );
     final eventTitle = (resolvedEvent?.title ?? '').trim();
-    final title =
-        eventTitle.isNotEmpty ? eventTitle : l10n.savedItemsPlaceholderTitle;
+    final title = eventTitle.isNotEmpty ? eventTitle : keptTitle;
     final subtitle = _subtitle(context, resolvedEvent);
 
     return _SavedItemTile(
       l10n: l10n,
       title: title,
       subtitle: subtitle,
-      savedAt: _formatSavedAt(context, record.savedAt),
-      accent: accent,
+      savedAt: _formatDay(l10n, record.savedAt),
       onTap: onTap,
       onRemove: onRemove,
       leadingBuilder: (size) => _MediaThumbnail(
-        accent: accent,
         imageUrl: coverUrl,
-        icon: Icons.event_outlined,
+        glyph: KubusGlyph.event,
+        programme: ProgrammeCoverKind.event,
+        programmeId: record.id,
         size: size,
       ),
     );
@@ -1493,7 +1393,7 @@ class _EventSavedTile extends StatelessWidget {
 
   String _subtitle(BuildContext context, KubusEvent? event) {
     if (event == null) {
-      return l10n.savedItemsPlaceholderDescription;
+      return missing ?? '';
     }
 
     final pieces = <String>[];
@@ -1506,15 +1406,9 @@ class _EventSavedTile extends StatelessWidget {
     }
 
     if (pieces.isEmpty) {
-      return l10n.savedItemsEventLabel;
+      return l10n.commonEvent;
     }
     return pieces.join(' • ');
-  }
-
-  String _formatSavedAt(BuildContext context, DateTime timestamp) {
-    final l10n = AppLocalizations.of(context)!;
-    final format = DateFormat.yMMMd(l10n.localeName).add_jm();
-    return format.format(timestamp.toLocal());
   }
 }
 
@@ -1523,17 +1417,21 @@ class _CollectionSavedTile extends StatelessWidget {
     required this.l10n,
     required this.record,
     required this.collection,
-    required this.accent,
     required this.onTap,
     required this.onRemove,
+    required this.keptTitle,
+    this.missing,
   });
 
   final AppLocalizations l10n;
   final SavedItemRecord record;
   final CollectionRecord? collection;
-  final Color accent;
   final VoidCallback onTap;
   final VoidCallback onRemove;
+  final String keptTitle;
+
+  /// The line that stands in while the record is not here.
+  final String? missing;
 
   @override
   Widget build(BuildContext context) {
@@ -1542,34 +1440,24 @@ class _CollectionSavedTile extends StatelessWidget {
     );
     final collectionRecord = collection;
     final collectionName = (collectionRecord?.name ?? '').trim();
-    final title = collectionName.isNotEmpty
-        ? collectionName
-        : l10n.savedItemsPlaceholderTitle;
+    final title = collectionName.isNotEmpty ? collectionName : keptTitle;
     final subtitle = collectionRecord == null
-        ? l10n.savedItemsPlaceholderDescription
+        ? missing ?? ''
         : l10n.userProfileArtworksCountLabel(collectionRecord.artworkCount);
 
     return _SavedItemTile(
       l10n: l10n,
       title: title,
       subtitle: subtitle,
-      savedAt: _formatSavedAt(context, record.savedAt),
-      accent: accent,
+      savedAt: _formatDay(l10n, record.savedAt),
       onTap: onTap,
       onRemove: onRemove,
       leadingBuilder: (size) => _MediaThumbnail(
-        accent: accent,
         imageUrl: coverUrl,
-        icon: Icons.folder_outlined,
+        glyph: KubusGlyph.folder,
         size: size,
       ),
     );
-  }
-
-  String _formatSavedAt(BuildContext context, DateTime timestamp) {
-    final l10n = AppLocalizations.of(context)!;
-    final format = DateFormat.yMMMd(l10n.localeName).add_jm();
-    return format.format(timestamp.toLocal());
   }
 }
 
@@ -1578,39 +1466,41 @@ class _ExhibitionSavedTile extends StatelessWidget {
     required this.l10n,
     required this.record,
     required this.exhibition,
-    required this.accent,
     required this.onTap,
     required this.onRemove,
+    required this.keptTitle,
+    this.missing,
   });
 
   final AppLocalizations l10n;
   final SavedItemRecord record;
   final Exhibition? exhibition;
-  final Color accent;
   final VoidCallback onTap;
   final VoidCallback onRemove;
+  final String keptTitle;
+
+  /// The line that stands in while the record is not here.
+  final String? missing;
 
   @override
   Widget build(BuildContext context) {
     final coverUrl = MediaUrlResolver.resolveDisplayUrl(exhibition?.coverUrl);
     final exhibitionTitle = (exhibition?.title ?? '').trim();
-    final title = exhibitionTitle.isNotEmpty
-        ? exhibitionTitle
-        : l10n.savedItemsPlaceholderTitle;
+    final title = exhibitionTitle.isNotEmpty ? exhibitionTitle : keptTitle;
     final subtitle = _subtitle(context, exhibition);
 
     return _SavedItemTile(
       l10n: l10n,
       title: title,
       subtitle: subtitle,
-      savedAt: _formatSavedAt(context, record.savedAt),
-      accent: accent,
+      savedAt: _formatDay(l10n, record.savedAt),
       onTap: onTap,
       onRemove: onRemove,
       leadingBuilder: (size) => _MediaThumbnail(
-        accent: accent,
         imageUrl: coverUrl,
-        icon: AppColorUtils.exhibitionIcon,
+        glyph: KubusGlyph.exhibition,
+        programme: ProgrammeCoverKind.exhibition,
+        programmeId: record.id,
         size: size,
       ),
     );
@@ -1618,7 +1508,7 @@ class _ExhibitionSavedTile extends StatelessWidget {
 
   String _subtitle(BuildContext context, Exhibition? exhibition) {
     if (exhibition == null) {
-      return l10n.savedItemsPlaceholderDescription;
+      return missing ?? '';
     }
 
     final pieces = <String>[];
@@ -1636,12 +1526,6 @@ class _ExhibitionSavedTile extends StatelessWidget {
     }
     return pieces.join(' • ');
   }
-
-  String _formatSavedAt(BuildContext context, DateTime timestamp) {
-    final l10n = AppLocalizations.of(context)!;
-    final format = DateFormat.yMMMd(l10n.localeName).add_jm();
-    return format.format(timestamp.toLocal());
-  }
 }
 
 class _PostSavedTile extends StatelessWidget {
@@ -1649,7 +1533,6 @@ class _PostSavedTile extends StatelessWidget {
     required this.l10n,
     required this.record,
     required this.post,
-    required this.accent,
     required this.onTap,
     required this.onRemove,
   });
@@ -1657,7 +1540,6 @@ class _PostSavedTile extends StatelessWidget {
   final AppLocalizations l10n;
   final SavedItemRecord record;
   final CommunityPost? post;
-  final Color accent;
   final VoidCallback onTap;
   final VoidCallback onRemove;
 
@@ -1671,21 +1553,19 @@ class _PostSavedTile extends StatelessWidget {
         ? record.title!.trim()
         : post != null && post!.authorName.trim().isNotEmpty
             ? post!.authorName.trim()
-            : l10n.savedItemsPlaceholderTitle;
+            : l10n.commonPost;
     final subtitle = _subtitle(post);
 
     return _SavedItemTile(
       l10n: l10n,
       title: title,
       subtitle: subtitle,
-      savedAt: _formatSavedAt(context, record.savedAt),
-      accent: accent,
+      savedAt: _formatDay(l10n, record.savedAt),
       onTap: onTap,
       onRemove: onRemove,
       leadingBuilder: (size) => _MediaThumbnail(
-        accent: accent,
         imageUrl: imageUrl,
-        icon: Icons.forum_outlined,
+        glyph: KubusGlyph.comment,
         avatarLabel: post?.authorName,
         size: size,
       ),
@@ -1695,19 +1575,11 @@ class _PostSavedTile extends StatelessWidget {
   String _subtitle(CommunityPost? post) {
     final snapshotSubtitle = (record.subtitle ?? '').trim();
     if (snapshotSubtitle.isNotEmpty) return snapshotSubtitle;
-    if (post == null) {
-      return l10n.savedItemsPlaceholderDescription;
-    }
+    if (post == null) return l10n.commonPost;
     final content = post.content.trim();
     if (content.isEmpty) return l10n.commonPost;
     if (content.length <= 96) return content;
     return '${content.substring(0, 93).trimRight()}…';
-  }
-
-  String _formatSavedAt(BuildContext context, DateTime timestamp) {
-    final l10n = AppLocalizations.of(context)!;
-    final format = DateFormat.yMMMd(l10n.localeName).add_jm();
-    return format.format(timestamp.toLocal());
   }
 }
 
@@ -1715,8 +1587,6 @@ class _SnapshotSavedTile extends StatelessWidget {
   const _SnapshotSavedTile({
     required this.l10n,
     required this.record,
-    required this.accent,
-    required this.icon,
     required this.typeLabel,
     required this.onTap,
     required this.onRemove,
@@ -1724,8 +1594,6 @@ class _SnapshotSavedTile extends StatelessWidget {
 
   final AppLocalizations l10n;
   final SavedItemRecord record;
-  final Color accent;
-  final IconData icon;
   final String typeLabel;
   final VoidCallback onTap;
   final VoidCallback onRemove;
@@ -1734,34 +1602,25 @@ class _SnapshotSavedTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final title = (record.title ?? '').trim().isNotEmpty
         ? record.title!.trim()
-        : l10n.savedItemsPlaceholderTitle;
-    final subtitle = (record.subtitle ?? '').trim().isNotEmpty
-        ? record.subtitle!.trim()
         : typeLabel;
+    // The heading already names the kind.
+    final subtitle = (record.subtitle ?? '').trim();
     final imageUrl = MediaUrlResolver.resolveDisplayUrl(record.imageUrl);
 
     return _SavedItemTile(
       l10n: l10n,
       title: title,
       subtitle: subtitle,
-      savedAt: _formatSavedAt(context, record.savedAt),
-      accent: accent,
+      savedAt: _formatDay(l10n, record.savedAt),
       onTap: onTap,
       onRemove: onRemove,
       leadingBuilder: (size) => _MediaThumbnail(
-        accent: accent,
         imageUrl: imageUrl,
-        icon: icon,
+        glyph: KubusGlyph.info,
         avatarLabel: title,
         size: size,
       ),
     );
-  }
-
-  String _formatSavedAt(BuildContext context, DateTime timestamp) {
-    final l10n = AppLocalizations.of(context)!;
-    final format = DateFormat.yMMMd(l10n.localeName).add_jm();
-    return format.format(timestamp.toLocal());
   }
 }
 
@@ -1774,7 +1633,6 @@ class _InstitutionSavedTile extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.imageUrl,
-    required this.accent,
     required this.savedAt,
     required this.onTap,
     required this.onRemove,
@@ -1784,7 +1642,6 @@ class _InstitutionSavedTile extends StatelessWidget {
   final String title;
   final String subtitle;
   final String? imageUrl;
-  final Color accent;
   final String savedAt;
   final VoidCallback onTap;
   final VoidCallback onRemove;
@@ -1796,7 +1653,6 @@ class _InstitutionSavedTile extends StatelessWidget {
       title: title,
       subtitle: subtitle,
       savedAt: savedAt,
-      accent: accent,
       onTap: onTap,
       onRemove: onRemove,
       leadingBuilder: (size) {
@@ -1825,123 +1681,62 @@ class _InstitutionSavedTile extends StatelessWidget {
 
 class _MediaThumbnail extends StatelessWidget {
   const _MediaThumbnail({
-    required this.accent,
     required this.imageUrl,
-    required this.icon,
-    this.size = _kSavedTileRegularThumbnailSize,
+    required this.glyph,
+    required this.size,
     this.avatarLabel,
+    this.artworkId,
+    this.programme,
+    this.programmeId,
   });
 
-  final Color accent;
   final String? imageUrl;
-  final IconData icon;
+  final KubusGlyph glyph;
   final double size;
   final String? avatarLabel;
+  final String? artworkId;
+  final ProgrammeCoverKind? programme;
+  final String? programmeId;
 
   @override
   Widget build(BuildContext context) {
-    final resolved = imageUrl?.trim();
-    final hasImage = resolved != null && resolved.isNotEmpty;
-    final image = resolved ?? '';
-    final roles = KubusColorRoles.of(context);
-    final boxDecoration = BoxDecoration(
-      color: roles.ground,
-      borderRadius: BorderRadius.circular(KubusRadius.surface),
-      border: Border.all(color: roles.rule, width: KubusSizes.hairline),
+    final image = imageUrl?.trim() ?? '';
+    return SizedBox.square(
+      dimension: size,
+      child: image.isEmpty
+          ? _blank(context)
+          : Image.network(
+              image,
+              fit: BoxFit.cover,
+              errorBuilder: (context, _, __) => _blank(context),
+            ),
     );
+  }
 
-    if (hasImage) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(KubusRadius.surface),
-        child: Image.network(
-          image,
-          width: size,
-          height: size,
-          fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) => _fallback(boxDecoration, roles),
+  /// The drawing of the record's own page, else its initial or kind.
+  Widget _blank(BuildContext context) {
+    if (artworkId != null) {
+      return ArtworkCoverFallback(recordId: artworkId, small: true);
+    }
+    if (programme case final kind?) {
+      // The full drawing, scaled: the small cut is a bare black shape.
+      return FittedBox(
+        child: SizedBox.square(
+          dimension: 96,
+          child: ProgrammeCoverFallback(kind: kind, recordId: programmeId),
         ),
       );
     }
-
-    return _fallback(boxDecoration, roles);
-  }
-
-  Widget _fallback(BoxDecoration decoration, KubusColorRoles roles) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: decoration,
-      child: avatarLabel != null && avatarLabel!.trim().isNotEmpty
-          ? Center(
-              child: Text(
-                avatarLabel!.trim()[0].toUpperCase(),
-                style: KubusTypography.content(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                  color: roles.foregroundMuted,
-                ),
-              ),
-            )
-          : Icon(icon, size: 28, color: roles.foregroundMuted),
-    );
-  }
-}
-
-/// Compact truthful line for a group whose items are not available yet.
-class _GlassEmptyState extends StatelessWidget {
-  const _GlassEmptyState({
-    required this.icon,
-    required this.accent,
-    required this.title,
-    required this.description,
-  });
-
-  final IconData icon;
-  final Color accent;
-  final String title;
-  final String description;
-
-  @override
-  Widget build(BuildContext context) {
-    final roles = KubusColorRoles.of(context);
-    final textTheme = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: KubusSpacing.sm),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 20, color: roles.foregroundSubtle),
-          const SizedBox(width: KubusSpacing.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: roles.foreground,
-                  ),
-                ),
-                Text(
-                  description,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: roles.foregroundMuted,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+    final colors = KubusFamilyColors.of(context);
+    final initial = avatarLabel?.trim() ?? '';
+    return ColoredBox(
+      color: colors.panel,
+      child: Center(
+        child: initial.isNotEmpty
+            ? Text(initial.characters.first.toUpperCase(),
+                style: KubusFamilyType.of(context).subheading)
+            : KubusIcon(glyph, color: colors.ink),
       ),
     );
-  }
-}
-
-extension<T> on Iterable<T> {
-  T? get firstOrNull {
-    final iterator = this.iterator;
-    if (!iterator.moveNext()) return null;
-    return iterator.current;
   }
 }

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -26,6 +27,7 @@ class SpatialLibraryScreen extends StatefulWidget {
   const SpatialLibraryScreen({
     this.viewerNodeService,
     this.markerDirectory,
+    this.web,
     super.key,
   });
 
@@ -35,6 +37,10 @@ class SpatialLibraryScreen extends StatefulWidget {
   @visibleForTesting
   final SpatialMarkerDirectory? markerDirectory;
 
+  /// [kIsWeb] unless a test says otherwise.
+  @visibleForTesting
+  final bool? web;
+
   @override
   State<SpatialLibraryScreen> createState() => _SpatialLibraryScreenState();
 }
@@ -43,10 +49,48 @@ class _SpatialLibraryScreenState extends State<SpatialLibraryScreen> {
   SpatialLibraryFilter _filter = SpatialLibraryFilter.all;
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.web ?? kIsWeb) return;
+    // Warm-up does not run for every way in. This does nothing if it did.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(context.read<SpatialLibraryProvider>().initialize());
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final library = context.watch<SpatialLibraryProvider>();
     final l10n = AppLocalizations.of(context)!;
+    // The web build keeps no recordings, so it has no list to read or retry.
+    if (widget.web ?? kIsWeb) {
+      return Scaffold(
+        appBar: AppBar(title: Text(l10n.spatialLibraryTitle)),
+        body: ListView(
+          padding: const EdgeInsets.all(KubusSpacing.md),
+          children: <Widget>[
+            EmptyStateCard(
+              icon: Icons.view_in_ar_outlined,
+              title: l10n.spatialLibraryTitle,
+              description: l10n.spatialLibraryOnPhone,
+            ),
+          ],
+        ),
+      );
+    }
     final filtered = library.records.where(_matchesFilter).toList();
+    final failed = library.error != null;
+    final loading =
+        library.sessionChanging || (library.loading && library.records.isEmpty);
+    final failedRead = failed && !loading;
+    // Nothing to count or filter when the read failed or the records are hidden:
+    // zeros there would claim the phone holds nothing.
+    final hidden = library.hidesOthers && !loading && !failedRead;
+    final unknown = loading ||
+        library.signInToSee ||
+        failedRead ||
+        (hidden && library.records.isEmpty);
     final raw =
         library.records.fold<int>(0, (sum, item) => sum + item.sourceBytes);
     final processed =
@@ -59,56 +103,93 @@ class _SpatialLibraryScreenState extends State<SpatialLibraryScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.spatialLibraryTitle),
-        actions: <Widget>[
-          IconButton(
-            tooltip:
-                MaterialLocalizations.of(context).refreshIndicatorSemanticLabel,
-            onPressed:
-                library.loading ? null : () => unawaited(library.reload()),
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-        ],
+        actions: failedRead
+            ? const <Widget>[]
+            : <Widget>[
+                IconButton(
+                  tooltip: MaterialLocalizations.of(context)
+                      .refreshIndicatorSemanticLabel,
+                  onPressed: library.loading
+                      ? null
+                      : () => unawaited(library.reload()),
+                  icon: const Icon(Icons.refresh_rounded),
+                ),
+              ],
       ),
       body: RefreshIndicator(
         onRefresh: library.reload,
         child: ListView(
           padding: const EdgeInsets.all(KubusSpacing.md),
           children: <Widget>[
-            _StorageSummary(raw: raw, processed: processed),
-            const SizedBox(height: KubusSpacing.sm),
+            if (!unknown) ...[
+              _StorageSummary(raw: raw, processed: processed),
+              const SizedBox(height: KubusSpacing.sm),
+            ],
             // The library itself is not gated on the Node rollout, so the Node
             // affordance has to be: offering it while the flag is off would
             // reach a provider bootstrap deliberately never initialized.
-            if (AppConfig.isFeatureEnabled('availabilityNodes')) ...[
+            if (!failedRead &&
+                AppConfig.isFeatureEnabled('availabilityNodes')) ...[
               const _NodeStatusPill(),
               const SizedBox(height: KubusSpacing.md),
             ],
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: SpatialLibraryFilter.values
-                    .map(
-                      (filter) => Padding(
-                        padding: const EdgeInsets.only(right: KubusSpacing.sm),
-                        child: KubusGlassChip(
-                          label: _filterLabel(l10n, filter),
-                          icon: _filterIcon(filter),
-                          active: _filter == filter,
-                          onPressed: () => setState(() => _filter = filter),
+            if (!unknown) ...[
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: SpatialLibraryFilter.values
+                      .map(
+                        (filter) => Padding(
+                          padding:
+                              const EdgeInsets.only(right: KubusSpacing.sm),
+                          child: KubusGlassChip(
+                            label: _filterLabel(l10n, filter),
+                            icon: _filterIcon(filter),
+                            active: _filter == filter,
+                            onPressed: () => setState(() => _filter = filter),
+                          ),
                         ),
-                      ),
-                    )
-                    .toList(growable: false),
+                      )
+                      .toList(growable: false),
+                ),
               ),
-            ),
-            const SizedBox(height: KubusSpacing.md),
-            if (library.loading && library.records.isEmpty)
+              const SizedBox(height: KubusSpacing.md),
+            ],
+            if (failedRead)
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(KubusSpacing.lg),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        l10n.commonDidNotLoad,
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: KubusSpacing.sm),
+                      TextButton(
+                        onPressed: () => unawaited(library.reload()),
+                        child: Text(l10n.commonRetry),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else if (loading)
               const Center(child: InlineLoading(width: 72, height: 72))
+            else if (library.signInToSee)
+              EmptyStateCard(
+                icon: Icons.view_in_ar_outlined,
+                title: l10n.spatialLibraryTitle,
+                description: l10n.spatialLibrarySignIn,
+              )
             else if (filtered.isEmpty)
               EmptyStateCard(
                 icon: Icons.view_in_ar_outlined,
                 title: l10n.spatialLibraryTitle,
-                description: l10n.spatialLibraryEmpty,
+                description: hidden && library.records.isEmpty
+                    ? l10n.spatialLibraryOtherAccount
+                    : l10n.spatialLibraryEmpty,
               )
             else
               for (final record in filtered) ...<Widget>[
@@ -130,6 +211,12 @@ class _SpatialLibraryScreenState extends State<SpatialLibraryScreen> {
                 ),
                 const SizedBox(height: KubusSpacing.sm),
               ],
+            if (hidden && library.records.isNotEmpty)
+              Text(
+                l10n.spatialLibraryOtherAccount,
+                style: KubusTextStyles.sheetSubtitle,
+                textAlign: TextAlign.center,
+              ),
           ],
         ),
       ),

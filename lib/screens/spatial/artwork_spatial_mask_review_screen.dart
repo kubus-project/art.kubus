@@ -10,6 +10,8 @@ import '../../services/backend_api_service.dart';
 import '../../utils/design_tokens.dart';
 import '../../widgets/inline_loading.dart';
 import '../../widgets/spatial/spatial_account_rebuild.dart';
+import '../../widgets/common/kubus_account_watch.dart';
+import '../../widgets/common/kubus_whole_words.dart';
 
 /// The widest the picture and its decisions go on a wide window. A phone is
 /// narrower than this and is unchanged.
@@ -417,10 +419,10 @@ class _ArtworkSpatialMaskReviewScreenState
     }
     final l10n = AppLocalizations.of(context)!;
     final summary = decisions.summary();
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showAccountDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.spatialMaskReviewSummaryTitle),
+        title: KubusWholeWords(child: Text(l10n.spatialMaskReviewSummaryTitle)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,

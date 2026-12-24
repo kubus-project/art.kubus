@@ -31,6 +31,7 @@ import '../../../widgets/wallet/wallet_action_controller.dart';
 import '../../../widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/utils/wallet_reconnect_action.dart';
+import '../../../widgets/common/kubus_account_watch.dart';
 
 class WalletHome extends StatefulWidget {
   const WalletHome({super.key});
@@ -984,7 +985,7 @@ class _WalletHomeState extends State<WalletHome> {
     final walletProvider = Provider.of<WalletProvider>(context, listen: false);
     final transactions = walletProvider.getRecentTransactions(limit: 200);
 
-    showModalBottomSheet(
+    showAccountModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Theme.of(context).colorScheme.surface,
