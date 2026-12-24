@@ -438,7 +438,6 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
                           key: const Key('desktop-group-search'),
                           style: KubusSearchBarStyle.flat(
                               KubusColorRoles.of(context)),
-                          enableBlur: false,
                           controller: _groupSearchController,
                           hintText: l10n.desktopCommunityGroupsSearchHint,
                           onChanged: (value) {

@@ -10,6 +10,7 @@ import '../models/artwork.dart';
 import '../models/map_marker_subject.dart';
 import '../utils/map_marker_subject_loader.dart';
 import 'map/panels/kubus_marker_form_content.dart';
+import '../widgets/common/kubus_account_watch.dart';
 
 class MapMarkerFormResult {
   final String title;
@@ -100,7 +101,7 @@ class MapMarkerDialog extends StatelessWidget {
     Set<MarkerSubjectType>? allowedSubjectTypes,
     Set<String> blockedArtworkIds = const {},
   }) {
-    return showModalBottomSheet<MapMarkerFormResult>(
+    return showAccountModalBottomSheet<MapMarkerFormResult>(
         context: context,
         isScrollControlled: true,
         enableDrag: false,

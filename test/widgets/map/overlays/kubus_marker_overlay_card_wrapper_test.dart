@@ -36,18 +36,20 @@ void main() {
           reason: 'failed projection must still leave the record usable');
     });
   }
-  for (final (mode, size, anchor, origin) in [
+  for (final (mode, size, anchor, origin, lineAtDoubleText) in [
     (
       MapMarkerOverlayAnchorPreference.phone,
       const Size(390, 844),
       const Offset(239, 320),
       const Offset(21, 445),
+      false,
     ),
     (
       MapMarkerOverlayAnchorPreference.desktop,
       const Size(1440, 900),
       const Offset(820, 389),
       const Offset(930, 311),
+      true,
     ),
   ]) {
     testWidgets('approved ${mode.name} card follows live anchor changes',
@@ -97,7 +99,12 @@ void main() {
       await pump(2);
       final fallback = tester.getRect(find.byKey(cardKey));
       expect(fallback.bottom, lessThan(projection.value!.dy));
-      expect(find.byKey(connectorKey), findsNothing);
+      // Rule 6: a card above its marker is joined to it wherever the line has
+      // 8 px between the card and the top of the 44 px badge; never through it.
+      // At double text the phone card ends 40 px above the marker's point, inside
+      // the badge's 44 px and its 8 px of line; the desktop card 65 px above.
+      expect(find.byKey(connectorKey),
+          lineAtDoubleText ? findsOneWidget : findsNothing);
       expect(tester.takeException(), isNull);
     });
   }

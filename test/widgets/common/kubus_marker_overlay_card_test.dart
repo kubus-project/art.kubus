@@ -144,7 +144,6 @@ void main() {
           canPresentExhibition: false,
           onClose: () {},
           onPrimaryAction: () {},
-          primaryActionIcon: Icons.info_outline,
           primaryActionLabel: 'Poglej podrobnosti',
           maxHeight: 420,
         ),
@@ -252,7 +251,6 @@ void main() {
         canPresentExhibition: false,
         onClose: () {},
         onPrimaryAction: () {},
-        primaryActionIcon: Icons.info_outline,
         primaryActionLabel: 'View details',
         maxHeight: 420,
       ),
@@ -307,7 +305,6 @@ void main() {
           canPresentExhibition: true,
           onClose: () {},
           onPrimaryAction: () {},
-          primaryActionIcon: Icons.info_outline,
           primaryActionLabel: 'View details',
           nearbyCount: 12,
           onNearby: () => tapped.add('nearby'),
@@ -327,7 +324,9 @@ void main() {
     await tester.pumpAndSettle();
     final rect =
         tester.getRect(find.byKey(const Key('marker_overlay_card_surface')));
-    expect(rect.size, const Size(348, 293));
+    // R59/2: the card is as tall as its content, 13 px between the text and
+    // the actions.
+    expect(rect.size, const Size(348, 298));
     final order = [ids[4], ids[3], ids[1], ids[2], ids[0]];
     var x = rect.left;
     for (final id in order) {
@@ -362,7 +361,6 @@ void main() {
         onPreviousStacked: () {},
         onClose: () {},
         onPrimaryAction: () {},
-        primaryActionIcon: Icons.view_in_ar,
         primaryActionLabel: 'View in AR',
         maxHeight: 420,
       ),
@@ -371,16 +369,17 @@ void main() {
 
     Rect box(String key) => tester.getRect(find.byKey(ValueKey(key)));
     final card = box('marker_overlay_card_surface');
-    expect(card.size, const Size(348, 288));
+    // R59/2 ended the fixed 288 board height: no empty rows.
+    expect(card.size, const Size(348, 229));
     expect(box('marker_overlay_media').shift(-card.topLeft),
         const Rect.fromLTWH(13, -34, 104, 134));
     expect(box('marker_overlay_title_group').topLeft - card.topLeft,
         const Offset(133, 13));
     expect(tester.getRect(find.text('Cyanometer')).top - card.top, 42);
     expect(box('marker_overlay_pager').shift(-card.topLeft),
-        const Rect.fromLTWH(5, 227, 123, 48));
+        const Rect.fromLTWH(5, 168, 123, 48));
     expect(box('marker_overlay_primary_action').shift(-card.topLeft),
-        const Rect.fromLTWH(133, 227, 202, 48));
+        const Rect.fromLTWH(133, 168, 202, 48));
     expect(tester.takeException(), isNull);
   });
 
@@ -436,7 +435,6 @@ void main() {
         ],
         onClose: () {},
         onPrimaryAction: () {},
-        primaryActionIcon: Icons.arrow_forward,
         primaryActionLabel: 'View details',
         maxWidth: 348,
         maxHeight: 382,
@@ -654,7 +652,6 @@ void main() {
         description: 'A bronze statue.',
         onClose: () {},
         onPrimaryAction: () {},
-        primaryActionIcon: Icons.info_outline,
         primaryActionLabel: 'View details',
         maxWidth: 348,
         maxHeight: 382,
@@ -797,7 +794,6 @@ void main() {
               description: 'A concise marker description.',
               onClose: () => closeCount += 1,
               onPrimaryAction: () => detailsCount += 1,
-              primaryActionIcon: Icons.arrow_forward,
               primaryActionLabel: 'View details',
               stackCount: 3,
               stackIndex: 1,
@@ -879,7 +875,6 @@ void main() {
             description: 'A public evening exhibition in the main hall.',
             onClose: () {},
             onPrimaryAction: () {},
-            primaryActionIcon: Icons.arrow_forward,
             primaryActionLabel: 'View details',
             offsetBlockExtent: 8,
             maxWidth: 320,
@@ -920,7 +915,6 @@ void main() {
               description: 'Description yields to essential content.',
               onClose: () {},
               onPrimaryAction: () {},
-              primaryActionIcon: Icons.arrow_forward,
               primaryActionLabel: 'View details',
               maxWidth: 328,
               maxHeight: 360,
@@ -978,7 +972,6 @@ void main() {
                       'A preview that remains secondary to the title and actions.',
                   onClose: () {},
                   onPrimaryAction: () {},
-                  primaryActionIcon: Icons.arrow_forward,
                   primaryActionLabel: 'View details',
                   maxWidth: scenario.slotWidth,
                   maxHeight: scenario.slotHeight,
@@ -1052,7 +1045,6 @@ void main() {
             canPresentExhibition: false,
             onClose: () {},
             onPrimaryAction: () {},
-            primaryActionIcon: Icons.arrow_forward,
             primaryActionLabel: 'View details',
             maxWidth: 340,
             maxHeight: 520,
@@ -1109,7 +1101,6 @@ void main() {
             canPresentExhibition: false,
             onClose: () {},
             onPrimaryAction: () {},
-            primaryActionIcon: Icons.arrow_forward,
             primaryActionLabel: 'View details',
             maxWidth: 340,
             maxHeight: 520,
@@ -1151,7 +1142,6 @@ void main() {
                   '${marker.description} ${artwork.description} ${marker.description} ${artwork.description} ${marker.description}',
               onClose: () {},
               onPrimaryAction: () {},
-              primaryActionIcon: Icons.arrow_forward,
               primaryActionLabel: 'More info',
               actions: const [
                 MarkerOverlayActionSpec(
@@ -1176,7 +1166,15 @@ void main() {
         ),
       );
 
-      expect(find.byType(FittedBox), findsNothing);
+      // The card is not scaled. A cover that fails to load now shows the
+      // family's default drawing (RULES-0810 point 4), which fits itself.
+      expect(
+        find.ancestor(
+          of: find.byType(KubusCachedImage),
+          matching: find.byType(FittedBox),
+        ),
+        findsNothing,
+      );
       expect(find.byType(SingleChildScrollView), findsOneWidget);
       expect(find.byType(GlassSurface), findsNothing);
 
@@ -1221,7 +1219,6 @@ void main() {
               onPrimaryAction: () {},
               onCardTap: () => cardTapCount += 1,
               onTitleTap: () => titleTapCount += 1,
-              primaryActionIcon: Icons.arrow_forward,
               primaryActionLabel: 'More info',
               maxWidth: 340,
               maxHeight: 360,
@@ -1260,7 +1257,6 @@ void main() {
               description: marker.description,
               onClose: () {},
               onPrimaryAction: () => primaryTapCount += 1,
-              primaryActionIcon: Icons.arrow_forward,
               primaryActionLabel: 'More info',
               maxWidth: 340,
               maxHeight: 360,
@@ -1299,7 +1295,6 @@ void main() {
               description: _buildWordSequence(80),
               onClose: () {},
               onPrimaryAction: () {},
-              primaryActionIcon: Icons.arrow_forward,
               primaryActionLabel: 'More info',
               actions: const [
                 MarkerOverlayActionSpec(
@@ -1352,7 +1347,6 @@ void main() {
               description: marker.description,
               onClose: () {},
               onPrimaryAction: () {},
-              primaryActionIcon: Icons.arrow_forward,
               primaryActionLabel: 'More info',
               maxWidth: 340,
               maxHeight: 360,
@@ -1390,7 +1384,6 @@ void main() {
               description: marker.description,
               onClose: () {},
               onPrimaryAction: () {},
-              primaryActionIcon: Icons.arrow_forward,
               primaryActionLabel: 'View details',
               maxWidth: 300,
               maxHeight: 420,
@@ -1424,7 +1417,6 @@ void main() {
               description: longDescription,
               onClose: () {},
               onPrimaryAction: () {},
-              primaryActionIcon: Icons.arrow_forward,
               primaryActionLabel: 'More info',
               maxWidth: 340,
               maxHeight: 360,
@@ -1472,7 +1464,6 @@ void main() {
               description: 'Short preview.',
               onClose: () {},
               onPrimaryAction: () {},
-              primaryActionIcon: Icons.arrow_forward,
               primaryActionLabel: 'More info',
               maxWidth: 340,
               maxHeight: 460,
@@ -1508,7 +1499,6 @@ void main() {
               description: _buildWordSequence(180),
               onClose: () {},
               onPrimaryAction: () {},
-              primaryActionIcon: Icons.arrow_forward,
               primaryActionLabel: 'More info',
               actions: const [
                 MarkerOverlayActionSpec(
@@ -1562,7 +1552,6 @@ void main() {
               description: 'Short preview.',
               onClose: () {},
               onPrimaryAction: () {},
-              primaryActionIcon: Icons.arrow_forward,
               primaryActionLabel: 'More info',
               actions: const [
                 MarkerOverlayActionSpec(
@@ -1641,7 +1630,6 @@ void main() {
             description: 'Short preview.',
             onClose: () {},
             onPrimaryAction: () {},
-            primaryActionIcon: Icons.arrow_forward,
             primaryActionLabel: 'More info',
             maxWidth: 340,
             maxHeight: 420,
@@ -1682,7 +1670,6 @@ void main() {
             description: 'Short preview.',
             onClose: () {},
             onPrimaryAction: () {},
-            primaryActionIcon: Icons.arrow_forward,
             primaryActionLabel: 'More info',
             maxWidth: 340,
             maxHeight: 420,
@@ -1722,7 +1709,6 @@ void main() {
               description: 'Short preview.',
               onClose: () {},
               onPrimaryAction: () {},
-              primaryActionIcon: Icons.arrow_forward,
               primaryActionLabel: 'More info',
               maxWidth: 340,
               maxHeight: 420,
@@ -1774,7 +1760,6 @@ void main() {
               description: artworkWithoutImage.description,
               onClose: () {},
               onPrimaryAction: () {},
-              primaryActionIcon: Icons.arrow_forward,
               primaryActionLabel: 'More info',
               maxWidth: 340,
               maxHeight: 360,
@@ -1787,4 +1772,46 @@ void main() {
       expect(find.byKey(const Key('marker_overlay_media')), findsOneWidget);
     },
   );
+  testWidgets(
+      'with no others there is no nearby link: the action is full width',
+      (tester) async {
+    Future<double> primaryWidth(int nearby) async {
+      await tester.pumpWidget(_wrap(SizedBox(
+          width: 348,
+          child: KubusMarkerOverlayCard(
+            marker: ArtMarker(
+                id: 'work',
+                name: 'Cyanometer',
+                description: 'A column.',
+                position: const LatLng(46, 14),
+                type: ArtMarkerType.artwork,
+                createdAt: DateTime(2026),
+                createdBy: 'fixture'),
+            displayTitle: 'Cyanometer',
+            baseColor: Colors.teal,
+            canPresentExhibition: false,
+            onClose: () {},
+            onPrimaryAction: () {},
+            primaryActionLabel: 'View details',
+            nearbyCount: nearby,
+            onNearby: () {},
+            maxHeight: 420,
+            actions: const [],
+          ))));
+      await tester.pumpAndSettle();
+      return tester
+          .getSize(find
+              .ancestor(
+                  of: find.text('View details'),
+                  matching: find.byType(FocusTraversalOrder))
+              .first)
+          .width;
+    }
+
+    final alone = await primaryWidth(0);
+    expect(find.textContaining('nearby'), findsNothing);
+    final withOthers = await primaryWidth(5);
+    expect(find.text('5 nearby'), findsOneWidget);
+    expect(alone, greaterThan(withOthers + 100));
+  });
 }

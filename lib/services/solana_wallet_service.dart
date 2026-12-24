@@ -40,6 +40,13 @@ class DerivedKeyPairResult {
 /// The on-chain Metaplex metadata fields the wallet reads for a mint.
 typedef TokenOnChainMetadata = ({String symbol, String name, String uri});
 
+/// Opaque in-memory signer snapshot for a wallet import that is rolled back.
+final class SolanaWalletSignerSnapshot {
+  const SolanaWalletSignerSnapshot._(this._keyPair);
+
+  final Ed25519HDKeyPair? _keyPair;
+}
+
 class SolanaWalletService {
   @visibleForTesting
   static int debugConstructionCount = 0;
@@ -501,6 +508,13 @@ class SolanaWalletService {
   // Set active keypair for signing operations (store only in memory)
   void setActiveKeyPair(Ed25519HDKeyPair keyPair) {
     _activeKeyPair = keyPair;
+  }
+
+  SolanaWalletSignerSnapshot captureActiveSigner() =>
+      SolanaWalletSignerSnapshot._(_activeKeyPair);
+
+  void restoreActiveSigner(SolanaWalletSignerSnapshot snapshot) {
+    _activeKeyPair = snapshot._keyPair;
   }
 
   void clearActiveKeyPair() {

@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:art_kubus/widgets/common/kubus_pressable.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -5,12 +6,26 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:art_kubus/features/map/filters/map_filter_state.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
+import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/widgets/map/filters/kubus_map_filter_content.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  // Exhibitions are violet (owner, 11 December); the drawing had kept gold.
+  test('the exhibition drawing carries the exhibition colour', () {
+    for (final (theme, color) in [
+      ('light', KubusColors.exhibitionLight),
+      ('dark', KubusColors.exhibitionDark),
+    ]) {
+      final hex = color.toARGB32().toRadixString(16).substring(2);
+      final drawing =
+          File('assets/map_filters/exhibition_$theme.svg').readAsStringSync();
+      expect(drawing.toLowerCase(), contains('#$hex'), reason: theme);
+    }
+  });
 
   testWidgets(
       'bundled layer drawings and stored radius stay visible in map area',
@@ -50,7 +65,8 @@ void main() {
     }
     expect(find.text('Map area'), findsOneWidget);
     expect(find.text('Near me'), findsOneWidget);
-    expect(find.text('Active filters: 0'), findsOneWidget);
+    // Ruling (coordinator item 4): no count of nothing.
+    expect(find.text('Active filters: 0'), findsNothing);
   });
 
   testWidgets(
@@ -246,9 +262,10 @@ void main() {
     await tester.pump();
     expect(latest?.isDefault, isTrue);
     expect(find.bySemanticsLabel(RegExp('9 of 9 visible')), findsOneWidget);
+    // R59/9: Reset shows only when something is set.
     expect(
       find.byKey(const ValueKey<String>('map_filter_reset')),
-      findsOneWidget,
+      findsNothing,
     );
   });
 

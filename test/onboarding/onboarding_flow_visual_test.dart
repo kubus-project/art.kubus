@@ -1,3 +1,4 @@
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/locale_provider.dart';
@@ -134,89 +135,131 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-      'wallet step leads with one primary decision and progressive disclosure',
-      (tester) async {
-    await tester.binding.setSurfaceSize(const Size(390, 1200));
-    addTearDown(() async => tester.binding.setSurfaceSize(null));
+  final web3 = AppConfig.allowsDestination(AppDestination.wallet);
 
-    await tester.pumpWidget(
-      _buildTestApp(
-        child: const OnboardingFlowScreen(initialStepId: 'walletConnect'),
-        size: const Size(390, 1200),
-        profileProvider: _signedInAccountWithoutWallet(),
-      ),
-    );
-    await _pumpOnboardingReady(tester);
+  group('wallet step', () {
+    testWidgets(
+        'wallet step leads with one primary decision and progressive disclosure',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 1200));
+      addTearDown(() async => tester.binding.setSurfaceSize(null));
 
-    // One primary CTA; alternatives stay folded away.
-    expect(find.text('Create wallet'), findsOneWidget);
-    expect(find.text('I already have a wallet'), findsOneWidget);
-    expect(find.text('Import wallet'), findsNothing);
-    expect(find.text('Connect wallet'), findsNothing);
-
-    await tester.tap(find.text('I already have a wallet'));
-    // First pump starts the AnimatedSize reveal, second completes it.
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-
-    expect(find.text('Import wallet'), findsOneWidget);
-    // This native test build has no Reown project ID, so the unavailable
-    // external-wallet action must stay hidden after disclosure.
-    expect(find.text('Connect wallet'), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('wallet step does not overflow on small mobile heights',
-      (tester) async {
-    await tester.binding.setSurfaceSize(const Size(360, 640));
-    addTearDown(() async => tester.binding.setSurfaceSize(null));
-
-    await tester.pumpWidget(
-      _buildTestApp(
-        child: const OnboardingFlowScreen(initialStepId: 'walletConnect'),
-        size: const Size(360, 640),
-        profileProvider: _signedInAccountWithoutWallet(),
-      ),
-    );
-    await _pumpOnboardingReady(tester);
-
-    expect(find.text('Create wallet'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('desktop rail lists user-facing stages, not internal steps',
-      (tester) async {
-    await tester.binding.setSurfaceSize(const Size(1400, 900));
-    addTearDown(() async => tester.binding.setSurfaceSize(null));
-
-    await tester.pumpWidget(
-      _buildTestApp(
-        child: const OnboardingFlowScreen(
-          forceDesktop: true,
-          initialStepId: 'walletConnect',
+      await tester.pumpWidget(
+        _buildTestApp(
+          child: const OnboardingFlowScreen(initialStepId: 'walletConnect'),
+          size: const Size(390, 1200),
+          profileProvider: _signedInAccountWithoutWallet(),
         ),
-        size: const Size(1400, 900),
-        profileProvider: _signedInAccountWithoutWallet(),
-      ),
-    );
-    await _pumpOnboardingReady(tester);
+      );
+      await _pumpOnboardingReady(tester);
 
-    final rail = find.byKey(const Key('onboarding_desktop_step_rail'));
-    expect(rail, findsOneWidget);
-    expect(
-      find.descendant(of: rail, matching: find.text('Wallet')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: rail, matching: find.text('Account')),
-      findsOneWidget,
-    );
-    // Internal step names must not leak into the rail.
-    expect(
-      find.descendant(of: rail, matching: find.text('Verify your email')),
-      findsNothing,
-    );
-    expect(tester.takeException(), isNull);
-  });
+      // One primary CTA; alternatives stay folded away.
+      expect(find.text('Create wallet'), findsOneWidget);
+      expect(find.text('I already have a wallet'), findsOneWidget);
+      expect(find.text('Import wallet'), findsNothing);
+      expect(find.text('Connect wallet'), findsNothing);
+
+      await tester.tap(find.text('I already have a wallet'));
+      // First pump starts the AnimatedSize reveal, second completes it.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('Import wallet'), findsOneWidget);
+      // This native test build has no Reown project ID, so the unavailable
+      // external-wallet action must stay hidden after disclosure.
+      expect(find.text('Connect wallet'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('wallet step does not overflow on small mobile heights',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(360, 640));
+      addTearDown(() async => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        _buildTestApp(
+          child: const OnboardingFlowScreen(initialStepId: 'walletConnect'),
+          size: const Size(360, 640),
+          profileProvider: _signedInAccountWithoutWallet(),
+        ),
+      );
+      await _pumpOnboardingReady(tester);
+
+      expect(find.text('Create wallet'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('desktop rail lists user-facing stages, not internal steps',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1400, 900));
+      addTearDown(() async => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        _buildTestApp(
+          child: const OnboardingFlowScreen(
+            forceDesktop: true,
+            initialStepId: 'walletConnect',
+          ),
+          size: const Size(1400, 900),
+          profileProvider: _signedInAccountWithoutWallet(),
+        ),
+      );
+      await _pumpOnboardingReady(tester);
+
+      final rail = find.byKey(const Key('onboarding_desktop_step_rail'));
+      expect(rail, findsOneWidget);
+      expect(
+        find.descendant(of: rail, matching: find.text('Wallet')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: rail, matching: find.text('Account')),
+        findsOneWidget,
+      );
+      // Internal step names must not leak into the rail.
+      expect(
+        find.descendant(of: rail, matching: find.text('Verify your email')),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }, skip: web3 ? false : 'The store build has no wallet step.');
+
+  if (!web3) {
+    for (final desktop in [false, true]) {
+      testWidgets(
+          'the store build has no wallet step, ${desktop ? 'desktop' : 'phone'}',
+          (tester) async {
+        final size = desktop ? const Size(1400, 900) : const Size(390, 1200);
+        await tester.binding.setSurfaceSize(size);
+        addTearDown(() async => tester.binding.setSurfaceSize(null));
+
+        // Even asked for by name, as an old deep link would.
+        await tester.pumpWidget(
+          _buildTestApp(
+            child: OnboardingFlowScreen(
+              forceDesktop: desktop,
+              initialStepId: 'walletConnect',
+            ),
+            size: size,
+            profileProvider: _signedInAccountWithoutWallet(),
+          ),
+        );
+        await _pumpOnboardingReady(tester);
+
+        expect(find.text('Create wallet'), findsNothing);
+        expect(find.text('I already have a wallet'), findsNothing);
+        expect(find.textContaining('allet'), findsNothing);
+        if (desktop) {
+          final rail = find.byKey(const Key('onboarding_desktop_step_rail'));
+          expect(rail, findsOneWidget);
+          expect(
+            find.descendant(of: rail, matching: find.text('Account')),
+            findsOneWidget,
+          );
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
 }

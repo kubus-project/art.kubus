@@ -14,6 +14,7 @@ import '../dashboard/kubus_dashboard_chrome.dart';
 import '../inline_loading.dart';
 import '../kubus_button.dart';
 import '../kubus_snackbar.dart';
+import '../../widgets/common/kubus_account_watch.dart';
 
 /// Normalises a portfolio entry the way the backend does: a bare host gets
 /// `https://`. Returns null when the result is not an http(s) URL with a host.
@@ -143,7 +144,7 @@ class ArtistVerificationPanel extends StatelessWidget {
 /// pending or approved, so a double tap or a replay cannot queue twice.
 Future<bool> showArtistApplicationSheet(BuildContext context) async {
   final provider = context.read<AccountVerificationProvider>();
-  final result = await showModalBottomSheet<bool>(
+  final result = await showAccountModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -184,7 +185,6 @@ class _ArtistApplicationSheetState extends State<_ArtistApplicationSheet> {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
-    final navigator = Navigator.of(context);
     final provider = context.read<AccountVerificationProvider>();
     final portfolio = normalizeArtistPortfolioUrl(_portfolio.text);
     if (portfolio == null) return;
@@ -199,10 +199,10 @@ class _ArtistApplicationSheetState extends State<_ArtistApplicationSheet> {
       // Null means the signed-in account changed while the request was in
       // flight: the result belongs to nobody on this screen, so say nothing.
       if (sent == null) {
-        navigator.pop(false);
+        closeKubusRoute(context, false);
         return;
       }
-      navigator.pop(true);
+      closeKubusRoute(context, true);
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.verificationArtistSubmitted)),
       );
@@ -211,7 +211,7 @@ class _ArtistApplicationSheetState extends State<_ArtistApplicationSheet> {
       // 409: an open application already exists. Show its real state.
       if (error.statusCode == 409) {
         await provider.refresh();
-        if (mounted) navigator.pop(false);
+        if (mounted) closeKubusRoute(context, false);
         return;
       }
       setState(() => _sending = false);

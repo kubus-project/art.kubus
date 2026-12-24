@@ -148,6 +148,11 @@ class BackendApiRequestException implements Exception {
     this.retryAfter,
   });
 
+  /// The wait a limit named, in whole minutes, for the page to say.
+  int? get retryAfterMinutes => statusCode != 429 || retryAfter == null
+      ? null
+      : (retryAfter!.inSeconds / 60).ceil().clamp(1, 1440);
+
   String get userMessage {
     if (statusCode == 504 || statusCode == 524) {
       final lowerPath = path.toLowerCase();
@@ -909,11 +914,14 @@ class BackendApiService
     String? walletAddress, {
     bool persist = true,
     int? expectedAuthSessionEpoch,
+    String? expectedAccountKey,
   }) {
     if (!AppConfig.web3Enabled) {
       _preferredWalletCanonical = null;
       return;
     }
+    final accountKey = (expectedAccountKey ?? '').trim();
+    if (accountKey.isNotEmpty && !isSessionOfAccount(accountKey)) return;
     if (expectedAuthSessionEpoch != null &&
         expectedAuthSessionEpoch != _authSessionEpoch) {
       return;
@@ -927,6 +935,7 @@ class BackendApiService
     unawaited(() async {
       try {
         final prefs = await SharedPreferences.getInstance();
+        if (accountKey.isNotEmpty && !isSessionOfAccount(accountKey)) return;
         if (expectedAuthSessionEpoch != null &&
             expectedAuthSessionEpoch != _authSessionEpoch) {
           return;
@@ -939,7 +948,10 @@ class BackendApiService
   }
 
   @visibleForTesting
-  String? get preferredWalletForTesting => _preferredWalletCanonical;
+  String? get preferredWalletForTesting => preferredWalletAddress;
+
+  /// The canonical wallet currently preferred for wallet-scoped API requests.
+  String? get preferredWalletAddress => _preferredWalletCanonical;
 
   Map<String, dynamic>? _tryDecodeJwtPayload(String token) {
     try {
@@ -1640,6 +1652,28 @@ class BackendApiService
   /// (ProfileProvider) binds the held profile to the session with this; display
   /// code never reads it.
   String get authAccountKey => _accountKeyOf(_authToken);
+
+  /// A session is held whose credential does not say whose it is, so nothing
+  /// that arrives for an account can be shown to be meant for it.
+  bool get isSessionUnnamed => authAccountKey.isEmpty && hasAuthSession;
+
+  /// True when [response] names an account and another one is signed in.
+  bool isResponseForAnotherAccount(Map<String, dynamic> response) {
+    final data = response['data'] is Map ? response['data'] as Map : response;
+    final user = data['user'] is Map ? data['user'] as Map : const {};
+    final account = (user['userId'] ?? user['user_id'] ?? user['id'] ?? '')
+        .toString()
+        .trim();
+    final current = authAccountKey;
+    // An older token names its account by the wallet only.
+    final wallet = (user['walletAddress'] ?? user['wallet_address'] ?? '')
+        .toString()
+        .trim();
+    return current.isNotEmpty &&
+        account.isNotEmpty &&
+        current != account &&
+        current != wallet;
+  }
 
   /// The wallet the live session's token carries, or empty.
   String get authWalletAddress =>
@@ -3183,6 +3217,18 @@ class BackendApiService
   /// from "unreachable": when every live read failed with an outage and the
   /// snapshot has no entry either, the outage is rethrown instead of a null
   /// answer. Default callers keep the snapshot's null.
+  static final Object _snapshotAnsweredZoneKey = Object();
+
+  /// Runs [read] and calls [onSnapshot] when the public snapshot answered in
+  /// place of the server: what such an answer lacks was not read.
+  static Future<T> notingSnapshotAnswers<T>(
+    Future<T> Function() read,
+    void Function() onSnapshot,
+  ) =>
+      runZoned(read, zoneValues: <Object, Object>{
+        _snapshotAnsweredZoneKey: onSnapshot,
+      });
+
   Future<R> _performPublicRead<R>({
     required Future<R> Function(String baseUrl) liveRead,
     required Future<R> Function() snapshotRead,
@@ -3225,6 +3271,7 @@ class BackendApiService
           lastFallbackEligibleError != null) {
         throw lastFallbackEligibleError;
       }
+      (Zone.current[_snapshotAnsweredZoneKey] as void Function()?)?.call();
       return snapshotResult;
     }
 
@@ -5011,11 +5058,16 @@ class BackendApiService
 
   /// Get nearby art markers (geospatial query)
   /// GET /api/art-markers?lat=&lng=&radius=
+  ///
+  /// The public snapshot holds no markers, so in an outage it answers with an
+  /// empty list. A caller that must tell "nothing near" from "not read" passes
+  /// [allowSnapshot] false and gets the failure.
   Future<List<ArtMarker>> getNearbyArtMarkers({
     required double latitude,
     required double longitude,
     double radiusKm = 5.0,
     int? limit,
+    bool allowSnapshot = true,
   }) async {
     try {
       final qp = <String, String>{
@@ -5025,6 +5077,7 @@ class BackendApiService
         if (limit != null) 'limit': limit.toString(),
       };
       return await _performPublicRead<List<ArtMarker>>(
+        allowSnapshot: allowSnapshot,
         liveRead: (candidateBaseUrl) async {
           final data = await _fetchJsonFromBaseUrl(
             candidateBaseUrl,
@@ -5128,6 +5181,7 @@ class BackendApiService
     required double minLng,
     required double maxLng,
     int? limit,
+    bool allowSnapshot = true,
   }) async {
     try {
       final qp = <String, String>{
@@ -5140,6 +5194,7 @@ class BackendApiService
         if (limit != null) 'limit': limit.toString(),
       };
       return await _performPublicRead<List<ArtMarker>>(
+        allowSnapshot: allowSnapshot,
         liveRead: (candidateBaseUrl) async {
           final data = await _fetchJsonFromBaseUrl(
             candidateBaseUrl,
@@ -12116,12 +12171,25 @@ class BackendApiService
     try {
       return await _performPublicRead<Map<String, dynamic>>(
         liveRead: (candidateBaseUrl) async {
-          final jsonData = await _fetchJsonFromBaseUrl(
-            candidateBaseUrl,
-            '/api/collections/$collectionId',
-            includeAuth: false,
-            allowOrbitFallback: true,
-          );
+          Future<Map<String, dynamic>> read(bool includeAuth) =>
+              _fetchJsonFromBaseUrl(
+                candidateBaseUrl,
+                '/api/collections/$collectionId',
+                includeAuth: includeAuth,
+                allowOrbitFallback: true,
+              );
+          // The owner's private collection answers only to their session. A
+          // rejected session still reads what anyone may read.
+          final signedIn = hasAuthSession;
+          Map<String, dynamic> jsonData;
+          try {
+            jsonData = await read(signedIn);
+          } catch (error) {
+            if (!signedIn || _tryParseRequestFailedStatus(error) != 401) {
+              rethrow;
+            }
+            jsonData = await read(false);
+          }
 
           final data = jsonData['data'];
           if (data is Map<String, dynamic>) {

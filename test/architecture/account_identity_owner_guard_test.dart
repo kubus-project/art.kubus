@@ -313,6 +313,8 @@ void main() {
       'lib/providers/task_provider.dart',
       // Asks for the account's Nodes once more after another account signs in.
       'lib/screens/node/kubus_node_screen.dart',
+      // Lookups of saved records belong to the account that asked for them.
+      'lib/screens/activity/saved_items_screen.dart',
       // Per-account storage scope.
       // Each account keeps its own Node pairing on the device.
       'lib/services/kubus_node_service.dart',
@@ -331,6 +333,8 @@ void main() {
       'lib/screens/web3/achievements/achievements_page.dart',
       // Pages one account has typed in are closed when another signs in.
       'lib/screens/desktop/desktop_shell.dart',
+      // Closes the offer of an unfinished recording when the account changes.
+      'lib/screens/art/ar_screen.dart',
     };
     expect(
       filesMatching(

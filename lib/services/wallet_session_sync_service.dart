@@ -63,6 +63,8 @@ class WalletSessionSyncService {
     bool requireBackendSync = false,
     bool accountLinkMode = false,
     String? expectedUserId,
+    String? expectedAccountKey,
+    bool Function()? isSessionCurrent,
     String? originalAuthToken,
     String? originalRefreshToken,
     Future<Object?> Function(String walletAddress)? syncBackendWallet,
@@ -74,6 +76,16 @@ class WalletSessionSyncService {
         normalizedWallet.toLowerCase().startsWith('linked_auth:')) {
       return;
     }
+    final backendApi = BackendApiService();
+    final accountKey = (expectedAccountKey ?? '').trim();
+    final authEpochAtStart = backendApi.authSessionEpoch;
+    final expectedAuthEpoch = isSessionCurrent != null && accountKey.isEmpty
+        ? authEpochAtStart
+        : null;
+    bool sessionIsCurrent() =>
+        isSessionCurrent?.call() ??
+        (accountKey.isEmpty || backendApi.isSessionOfAccount(accountKey));
+    if (!sessionIsCurrent()) return;
 
     if (accountLinkMode) {
       if (!syncBackend || !requireBackendSync) {
@@ -111,6 +123,7 @@ class WalletSessionSyncService {
         originalRefreshToken: originalRefreshToken,
         providers: providers,
       );
+      if (!sessionIsCurrent()) return;
       return;
     }
 
@@ -118,18 +131,27 @@ class WalletSessionSyncService {
     final profileProvider = providers.profileProvider;
     final chatProvider = providers.chatProvider;
 
-    final backendApi = BackendApiService();
-    backendApi.setPreferredWalletAddress(normalizedWallet);
+    if (!sessionIsCurrent()) return;
+    backendApi.setPreferredWalletAddress(
+      normalizedWallet,
+      expectedAuthSessionEpoch: expectedAuthEpoch,
+      expectedAccountKey: expectedAccountKey,
+    );
 
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (!sessionIsCurrent()) return;
       await prefs.setString('wallet_address', normalizedWallet);
+      if (!sessionIsCurrent()) return;
       await prefs.setString('walletAddress', normalizedWallet);
+      if (!sessionIsCurrent()) return;
       await prefs.setString('wallet', normalizedWallet);
+      if (!sessionIsCurrent()) return;
       await prefs.setBool('has_wallet', true);
 
       final normalizedUserId = (userId ?? '').toString().trim();
       if (normalizedUserId.isNotEmpty) {
+        if (!sessionIsCurrent()) return;
         await prefs.setString('user_id', normalizedUserId);
       }
     } catch (e) {
@@ -139,7 +161,7 @@ class WalletSessionSyncService {
       }
     }
 
-    if (syncBackend) {
+    if (syncBackend && sessionIsCurrent()) {
       Future<void> bindBackendWallet() async {
         final epoch = backendApi.authSessionEpoch;
         final response = await (syncBackendWallet ??
@@ -148,6 +170,7 @@ class WalletSessionSyncService {
                 .timeout(_walletBindTimeout))(
           normalizedWallet,
         );
+        if (!sessionIsCurrent()) return;
         await _persistAuthResponse(backendApi, response, epoch);
       }
 
@@ -158,6 +181,7 @@ class WalletSessionSyncService {
       }
     }
 
+    if (!sessionIsCurrent()) return;
     if ((walletProvider.currentWalletAddress ?? '').trim() !=
         normalizedWallet) {
       await _runNonFatal(
@@ -167,11 +191,14 @@ class WalletSessionSyncService {
               normalizedWallet,
               loadData: true,
               syncBackend: false,
+              expectedAuthEpoch: expectedAuthEpoch,
+              expectedAccountKey: expectedAccountKey,
             )
             .timeout(_walletBindTimeout),
       );
     }
 
+    if (!sessionIsCurrent()) return;
     if (loadProfile && syncBackend) {
       await _runNonFatal(
         'authenticated profile refresh',
@@ -195,6 +222,7 @@ class WalletSessionSyncService {
       );
     }
 
+    if (!sessionIsCurrent()) return;
     await _runNonFatal(
       'chat wallet bind',
       () => chatProvider.setCurrentWallet(normalizedWallet),

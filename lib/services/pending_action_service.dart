@@ -100,6 +100,23 @@ class PendingActionService {
     }
   }
 
+  /// Clears [intent] only while the single slot still names it. A failed
+  /// account claim must not erase a newer action captured during the save.
+  Future<void> clearIfMatches(
+    PendingActionIntent intent, {
+    SharedPreferences? prefs,
+  }) async {
+    try {
+      final p = await _prefs(prefs);
+      final stored = PendingActionIntent.decode(p.getString(storageKey));
+      if (stored?.identityKey == intent.identityKey) {
+        await p.remove(storageKey);
+      }
+    } catch (_) {
+      // The in-memory owner fence still protects this provider instance.
+    }
+  }
+
   /// Drops the exactly-once marker so the same target can be actioned again in
   /// a later, deliberately re-captured intent.
   Future<void> clearCompletedMarker(

@@ -151,7 +151,16 @@ class SpatialNodeUpload {
     required Future<void> Function(String? draftId) rememberDraftId,
     String? draftId,
     void Function(SpatialTransferProgress progress)? onProgress,
+    bool Function()? stillWanted,
   }) async {
+    // Asked before anything is sent. A file already on its way finishes, and
+    // the draft keeps what landed, so a later attempt carries on from there.
+    void checkWanted() {
+      if (stillWanted?.call() == false) {
+        throw const NodeTransferCancelledException();
+      }
+    }
+
     final reporter = _ProgressReporter(
       meter: _meter,
       route: () => _service.activeTransport,
@@ -191,6 +200,7 @@ class SpatialNodeUpload {
       }
 
       if (draft == null) {
+        checkWanted();
         final opened = await _service.beginCaptureDraft(
           draftMetadata,
           localCaptureId: localCaptureId,
@@ -214,6 +224,7 @@ class SpatialNodeUpload {
       reporter.enter(SpatialTransferPhase.uploading);
       for (final entry in entries) {
         if (alreadyUploaded.contains(entry.path)) continue;
+        checkWanted();
         await _uploadFile(
           draftId: draft,
           entry: entry,
@@ -223,12 +234,14 @@ class SpatialNodeUpload {
         reporter.fileDelivered(sizes[entry.path]!);
       }
 
+      checkWanted();
       reporter.enter(SpatialTransferPhase.validating);
       return await _commit(
         draftId: draft,
         entries: entries,
         sizes: sizes,
         reporter: reporter,
+        checkWanted: checkWanted,
       );
     } finally {
       reporter.dispose();
@@ -303,6 +316,7 @@ class SpatialNodeUpload {
     required List<SpatialCaptureUploadEntry> entries,
     required Map<String, int> sizes,
     required _ProgressReporter reporter,
+    required void Function() checkWanted,
   }) async {
     try {
       return await _service.commitCaptureDraft(draftId);
@@ -324,6 +338,7 @@ class SpatialNodeUpload {
         reporter.fileWithdrawn(sizes[entry.path]!);
       }
       for (final entry in repairable) {
+        checkWanted();
         await _uploadFile(
           draftId: draftId,
           entry: entry,

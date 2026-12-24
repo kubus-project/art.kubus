@@ -76,7 +76,7 @@ SingleChildWidget _visitedEvents() =>
     );
 
 HomeDesktopActions _desktopActions() => HomeDesktopActions(
-      panels: (_) => const SizedBox.shrink(),
+      panels: (_, __) => const SizedBox.shrink(),
       onMetric: (_) {},
       onActivity: () {},
       onNotifications: () {},

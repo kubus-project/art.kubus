@@ -20,6 +20,7 @@ import '../../utils/user_profile_navigation.dart';
 import '../../widgets/inline_loading.dart';
 import '../../widgets/home/home_following_section.dart';
 import '../../widgets/identity/kubus_identity_avatar.dart';
+import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/keyboard_inset_padding.dart';
 import '../../widgets/common/kubus_flat_link.dart';
 import '../../widgets/common/kubus_flat_tap.dart';
@@ -117,6 +118,7 @@ import '../../widgets/search/kubus_general_search.dart' as kubus_search;
 import '../home_updates_screen.dart';
 import '../../widgets/common/kubus_focus_ring.dart';
 import '../../widgets/common/kubus_reading_order.dart';
+import '../../widgets/common/kubus_account_watch.dart';
 
 part 'community_screen_parts/community_screen_p1.dart';
 part 'community_screen_parts/community_screen_p2.dart';
@@ -663,20 +665,11 @@ class _CommunityScreenState extends State<CommunityScreen>
                   child: FocusTraversalGroup(
                     child: kubus_search.KubusSearchResultsOverlay(
                       controller: _communitySearchController,
-                      accentColor: context.read<ThemeProvider>().accentColor,
                       minCharsHint: AppLocalizations.of(
                         context,
                       )!
                           .desktopCommunitySearchMinCharsHint,
-                      noResultsText: AppLocalizations.of(
-                        context,
-                      )!
-                          .communitySearchEmptyNoResults,
                       maxWidth: 520,
-                      // The family's floating sheet under the flat field: square,
-                      // no hairline, on the offset block.
-                      panelRadius: 0,
-                      flat: true,
                       onResultTap: (result) {
                         unawaited(_handleCommunitySearchResultTap(result));
                       },

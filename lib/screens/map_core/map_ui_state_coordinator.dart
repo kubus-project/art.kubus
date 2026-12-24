@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../../models/art_marker.dart';
 
@@ -70,7 +71,7 @@ class MapUiStateCoordinator {
   MapUiStateCoordinator();
 
   final ValueNotifier<MapUiStateSnapshot> _state =
-      ValueNotifier<MapUiStateSnapshot>(const MapUiStateSnapshot());
+      _BuildSafeNotifier<MapUiStateSnapshot>(const MapUiStateSnapshot());
 
   ValueListenable<MapUiStateSnapshot> get state => _state;
 
@@ -619,4 +620,45 @@ class MapTutorialState {
 
   @override
   int get hashCode => Object.hash(show, index);
+}
+
+/// The map screens also publish while the tree is being built or taken down
+/// (a map removed while its tour shows). No listener may rebuild there, so the
+/// value changes at once and the listeners hear of it after that frame, unless
+/// the owner has been disposed by then.
+class _BuildSafeNotifier<T> extends ValueNotifier<T> {
+  _BuildSafeNotifier(super.value);
+
+  bool _deferred = false;
+  bool _disposed = false;
+
+  static bool get _building {
+    try {
+      return SchedulerBinding.instance.schedulerPhase ==
+          SchedulerPhase.persistentCallbacks;
+    } catch (_) {
+      // No binding, so no tree that could be building.
+      return false;
+    }
+  }
+
+  @override
+  void notifyListeners() {
+    if (!_building) {
+      super.notifyListeners();
+      return;
+    }
+    if (_deferred) return;
+    _deferred = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _deferred = false;
+      if (!_disposed) super.notifyListeners();
+    });
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
 }

@@ -894,7 +894,7 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
     final fence = CommunitySessionFence(
       context.read<CommunityHubProvider>(),
     );
-    final chosen = await showModalBottomSheet<CommunityFabOption>(
+    final chosen = await showAccountModalBottomSheet<CommunityFabOption>(
       context: context,
       backgroundColor: roles.ground,
       shape: const RoundedRectangleBorder(),

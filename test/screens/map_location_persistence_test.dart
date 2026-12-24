@@ -54,6 +54,38 @@ class _FixedLocation extends Fake implements WalkingLocationApi {
       const Stream<WalkingLocationFix>.empty();
 }
 
+/// Answers [result] until the person has given the permission in the
+/// settings, then a live fix.
+class _GrantedLaterLocation extends Fake implements WalkingLocationApi {
+  _GrantedLaterLocation(this.result);
+
+  final WalkingLocationAccessResult result;
+  bool granted = false;
+  bool askedWhenNotGranted = false;
+
+  @override
+  Future<WalkingLocationAccessResult> acquireLiveFix({
+    required bool requestPermission,
+  }) async {
+    if (!granted) {
+      askedWhenNotGranted = true;
+      return result;
+    }
+    return WalkingLocationAccessResult(
+      WalkingLocationAccessStatus.available,
+      fix: WalkingLocationFix(
+        position: _liveFixPosition,
+        accuracyMeters: 8,
+        timestamp: DateTime.utc(2026, 12, 22),
+      ),
+    );
+  }
+
+  @override
+  Stream<WalkingLocationFix> liveFixes() =>
+      const Stream<WalkingLocationFix>.empty();
+}
+
 class _FailingPreferencesStore extends SharedPreferencesStorePlatform {
   _FailingPreferencesStore({
     Map<String, Object> initialValues = const <String, Object>{},
@@ -271,6 +303,48 @@ void main() {
       tester,
       WalkingLocationAccessStatus.permissionDenied,
     );
+  });
+
+  testWidgets('a permission denied for good clears stored coordinates',
+      (tester) async {
+    await expectPromptedFailureClearsStoredCoordinates(
+      tester,
+      WalkingLocationAccessStatus.permissionDeniedPermanently,
+    );
+  });
+
+  testWidgets('a location service that is off clears stored coordinates',
+      (tester) async {
+    await expectPromptedFailureClearsStoredCoordinates(
+      tester,
+      WalkingLocationAccessStatus.serviceDisabled,
+    );
+  });
+
+  testWidgets('a permission given after coming back is picked up unasked',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(const <String, Object>{});
+    final location = _GrantedLaterLocation(
+      const WalkingLocationAccessResult(
+        WalkingLocationAccessStatus.permissionDeniedPermanently,
+      ),
+    );
+    await _mount(tester, location);
+    final dynamic state = tester.state(find.byType(MapScreen));
+    await state.debugGetLocationForTest(promptForPermission: true);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(location.askedWhenNotGranted, isTrue);
+    expect(state.debugCurrentPositionForTest, isNull);
+
+    // To the system settings and back again.
+    state.debugHandleLifecycleForTest(AppLifecycleState.paused);
+    await tester.pump(const Duration(milliseconds: 100));
+    location.granted = true;
+    state.debugHandleLifecycleForTest(AppLifecycleState.resumed);
+    await tester.pump(const Duration(seconds: 11));
+
+    expect(state.debugCurrentPositionForTest, _liveFixPosition);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets(

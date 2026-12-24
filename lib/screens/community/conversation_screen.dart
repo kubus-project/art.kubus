@@ -46,6 +46,9 @@ import '../../utils/wallet_utils.dart';
 import '../../utils/media_url_resolver.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
+import '../../widgets/common/kubus_account_watch.dart';
+import '../../widgets/common/kubus_whole_words.dart';
+import '../../widgets/creator/flat/creator_fields.dart';
 
 // Use AvatarWidget from widgets to render avatars safely
 
@@ -1589,7 +1592,7 @@ class _ConversationScreenState extends State<ConversationScreen>
         conversationId == widget.conversation.id;
     // A row only this device has: no server knows it to answer or react to.
     final local = message.id.startsWith('temp-');
-    showModalBottomSheet<void>(
+    showAccountModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: KubusFamilyColors.of(context).ground,
@@ -3640,12 +3643,9 @@ class _MembersDialogState extends State<MembersDialog> {
         width: 360,
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           if (_failure case final failure?)
-            Semantics(
-              liveRegion: true,
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(failure, style: KubusFamilyType.of(context).small),
-              ),
+            Padding(
+              padding: const EdgeInsets.only(bottom: KubusSpace.s13),
+              child: CreatorProblem(failure),
             ),
           Flexible(
               child: ListView.builder(
@@ -3682,17 +3682,14 @@ class _MembersDialogState extends State<MembersDialog> {
                 if (member['owner'] == true) l10n.commonOwner,
               ].join(' · ');
 
-              return ListTile(
-                // The dialog is narrow: the name takes what the tile would pad.
-                contentPadding: EdgeInsets.zero,
-                horizontalTitleGap: KubusSpace.s8,
-                leading: KubusIdentityAvatar(
+              return _MemberRow(
+                avatar: KubusIdentityAvatar(
                     avatarUrl: effectiveAvatar,
                     wallet: wallet,
                     allowFabricatedFallback: false),
-                title: Text(formatted.primary),
-                subtitle: detail.isEmpty ? null : Text(detail),
-                trailing: !widget.isOwner || member['self'] == true
+                name: formatted.primary,
+                detail: detail,
+                menu: !widget.isOwner || member['self'] == true
                     ? null
                     : PopupMenuButton<String>(
                         icon: const Icon(Icons.more_vert),
@@ -3847,6 +3844,76 @@ class _MembersDialogState extends State<MembersDialog> {
             onPressed: () => Navigator.of(context).pop(),
             child: Text(l10n.commonClose)),
       ],
+    );
+  }
+}
+
+/// One member. The menu goes under the name when a word of it would not fit
+/// beside the menu; a word is never cut.
+class _MemberRow extends StatelessWidget {
+  const _MemberRow({
+    required this.avatar,
+    required this.name,
+    required this.detail,
+    required this.menu,
+  });
+
+  final Widget avatar;
+  final String name;
+  final String detail;
+  final Widget? menu;
+
+  @override
+  Widget build(BuildContext context) {
+    final type = KubusFamilyType.of(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.of(context);
+    double widestWord(String text, TextStyle style) {
+      var widest = 0.0;
+      for (final word in text.split(RegExp(r'\s+'))) {
+        final painter = TextPainter(
+            text: TextSpan(text: word, style: style),
+            textScaler: scaler,
+            textDirection: direction)
+          ..layout();
+        widest = math.max(widest, painter.width);
+        painter.dispose();
+      }
+      return widest;
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: KubusSpace.s8),
+      child: LayoutBuilder(builder: (context, constraints) {
+        // Avatar 40, gap 13, menu 48.
+        final beside = constraints.maxWidth -
+            40 -
+            KubusSpace.s13 -
+            (menu == null ? 0 : 48);
+        final under = math.max(widestWord(name, type.rowTitle),
+                widestWord(detail, type.small)) >
+            beside;
+        final words = Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            KubusWholeWords(child: Text(name, style: type.rowTitle)),
+            if (detail.isNotEmpty)
+              KubusWholeWords(child: Text(detail, style: type.small)),
+            // In the same column as the menus of the other rows.
+            if (under && menu != null)
+              Align(alignment: Alignment.centerRight, child: menu),
+          ],
+        );
+        return Row(
+          children: [
+            SizedBox.square(dimension: 40, child: avatar),
+            const SizedBox(width: KubusSpace.s13),
+            Expanded(child: words),
+            if (!under && menu != null) menu!,
+          ],
+        );
+      }),
     );
   }
 }

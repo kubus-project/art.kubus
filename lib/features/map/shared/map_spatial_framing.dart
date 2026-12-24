@@ -42,6 +42,9 @@ abstract final class MapSpatialFraming {
     return MapFramingLevel.world;
   }
 
+  /// How far in either map goes.
+  static const double maxZoom = 24.0;
+
   /// Flat map minimum zoom (unchanged from the pre-5B map).
   static const double flatMinZoom = 3.0;
 

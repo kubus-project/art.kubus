@@ -112,24 +112,26 @@ void main() {
       final l10n =
           AppLocalizations.of(tester.element(find.byType(HomeFollow)))!;
       // Signed in and following nobody is the same invitation as a guest's:
-      // the sentence and the filled action, and no "Find more" beside it.
+      // the sentence and the filled action, and no "Find more" beside it. A
+      // guest's action signs in: the community ends the feed (lead, review 1).
+      final action = signedIn ? l10n.homeExploreCommunity : l10n.commonSignIn;
       expect(
           find.text(l10n.homeFollowGuest, findRichText: true), findsOneWidget);
       expect(find.text(l10n.homeBoardFind, findRichText: true), findsNothing);
       expect(
           find.byWidgetPredicate((widget) =>
-              widget is HomeLink &&
-              widget.label == l10n.homeExploreCommunity &&
-              widget.ink),
+              widget is HomeLink && widget.label == action && widget.ink),
           findsOneWidget,
-          reason: 'the invitation uses the filled Community action');
+          reason: 'the invitation uses one filled action');
       if (!signedIn) {
         expect(find.text(l10n.commonViewAll), findsNothing,
             reason: 'the signed-out Follow chapter has no Following list link');
+        expect(find.text(l10n.homeExploreCommunity), findsNothing);
+        return;
       }
-      await tester.ensureVisible(find.text(l10n.homeExploreCommunity));
+      await tester.ensureVisible(find.text(action));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(l10n.homeExploreCommunity));
+      await tester.tap(find.text(action));
       expect(opens, 1);
     });
   }
@@ -393,6 +395,68 @@ void main() {
           assumedDuration, DateTime.utc(2026, 6, 10, 13, 1)),
       isFalse,
     );
+  });
+  test('an event without an end is over three hours after its start (R70)', () {
+    KubusEvent open(String start, {String zone = 'Europe/Ljubljana'}) =>
+        KubusEvent.fromJson({
+          'id': 'open-end',
+          'status': 'published',
+          'title': 'Open end',
+          'timeZone': zone,
+          'startsAt': start,
+        });
+    Set<HomeGroup> at(KubusEvent event, int day, int hour, [int minute = 0]) =>
+        homeEventGroups(event, DateTime.utc(2026, 6, day, hour, minute));
+
+    // 12:00 in Ljubljana is 10:00 UTC.
+    final noon = open('2026-06-10T12:00+02:00');
+    expect(at(noon, 10, 9, 59), {HomeGroup.week});
+    expect(at(noon, 10, 10), {HomeGroup.week, HomeGroup.now});
+    expect(at(noon, 10, 12, 59), {HomeGroup.week, HomeGroup.now});
+    // As on the server: over, so in Past, and still one of this week's.
+    expect(at(noon, 10, 13), {HomeGroup.week, HomeGroup.past});
+    expect(at(noon, 11, 8), {HomeGroup.past});
+
+    // 23:00 local still runs after midnight.
+    final late = open('2026-06-10T23:00+02:00');
+    expect(at(late, 10, 22, 30), {HomeGroup.week, HomeGroup.now});
+    expect(at(late, 11, 0), {HomeGroup.past});
+
+    // A zone this build does not know: the instant is still known.
+    final elsewhere = open('2026-06-10T10:00Z', zone: 'Mars/Nope');
+    expect(at(elsewhere, 10, 9, 59), {HomeGroup.week});
+    expect(at(elsewhere, 10, 10), {HomeGroup.week, HomeGroup.now});
+    expect(at(elsewhere, 10, 12, 59), {HomeGroup.week, HomeGroup.now});
+    expect(at(elsewhere, 10, 13), {HomeGroup.week, HomeGroup.past});
+
+    // A start without a clock time keeps its whole day.
+    expect(at(open('2026-06-10'), 10, 20), {HomeGroup.week, HomeGroup.now});
+  });
+  test('an event that names no zone runs by the clock it states', () {
+    KubusEvent event({String? endsAt, String? zone}) => KubusEvent.fromJson({
+          'id': 'floating',
+          'status': 'published',
+          'title': 'Floating',
+          'startsAt': '2026-06-10T10:00:00',
+          if (endsAt != null) 'endsAt': endsAt,
+          if (zone != null) 'timeZone': zone,
+        });
+    bool on(KubusEvent event, int hour, int minute) =>
+        homeEventIncludesInstant(event, DateTime(2026, 6, 10, hour, minute));
+
+    for (final zone in [null, 'Mars/Nope']) {
+      final ended = event(endsAt: '2026-06-10T12:00:00', zone: zone);
+      expect(on(ended, 9, 59), isFalse);
+      expect(on(ended, 10, 0), isTrue);
+      expect(on(ended, 11, 59), isTrue);
+      expect(on(ended, 12, 0), isFalse);
+
+      final open = event(zone: zone);
+      expect(on(open, 9, 59), isFalse);
+      expect(on(open, 10, 0), isTrue);
+      expect(on(open, 12, 59), isTrue);
+      expect(on(open, 13, 0), isFalse);
+    }
   });
   test('unresolved-zone event stays on its stated date across viewer days', () {
     KubusEvent eventOn(String date) => KubusEvent.fromJson({
@@ -707,9 +771,7 @@ void main() {
                         HomeEntry('Razstava $i', press, photo: const SizedBox())
                     ]),
                     HomeTabs(
-                        stats: const Text('stats'),
-                        feed: const Text('feed'),
-                        community: press)
+                        stats: const Text('stats'), feed: const Text('feed'))
                   ]))
             ]),
             scale: scale,

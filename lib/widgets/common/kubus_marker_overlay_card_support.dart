@@ -75,19 +75,23 @@ class _OverlayIconButton extends StatelessWidget {
 class _OverlayMetaBadge extends StatelessWidget {
   const _OverlayMetaBadge({
     required this.label,
-    required this.accent,
+    this.accent,
   });
 
   final String label;
-  final Color accent;
+  final Color? accent;
 
   @override
   Widget build(BuildContext context) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        ColoredBox(color: accent, child: const SizedBox.square(dimension: 8)),
-        const SizedBox(width: KubusSpacing.xxs),
+        // A square only where there is a colour to carry.
+        if (accent != null) ...[
+          ColoredBox(
+              color: accent!, child: const SizedBox.square(dimension: 13)),
+          const SizedBox(width: KubusSpace.s8),
+        ],
         Flexible(
           child: Tooltip(
             message: label,
@@ -110,10 +114,15 @@ class _OverlayActionButton extends StatelessWidget {
   const _OverlayActionButton({
     required this.spec,
     required this.showLabel,
+    this.lead,
   });
 
   final MarkerOverlayActionSpec spec;
   final bool showLabel;
+
+  /// Set on the row's first control: its ink starts this far into its box, on
+  /// the card's content edge (R59/1). The touch area stays whole.
+  final double? lead;
 
   @override
   Widget build(BuildContext context) {
@@ -121,17 +130,15 @@ class _OverlayActionButton extends StatelessWidget {
     final fg = spec.id == 'marker_directions' || spec.isActive
         ? colors.active
         : colors.ink;
-    final glyph = switch (spec.id?.split('_').last) {
-      'like' => KubusGlyph.like,
-      'comments' => KubusGlyph.comment,
-      'save' => KubusGlyph.save,
-      'share' => KubusGlyph.share,
-      'directions' => KubusGlyph.directions,
-      'claim' => KubusGlyph.institution,
-      'info' => KubusGlyph.info,
-      _ => null
-    };
+    final glyph = _actionGlyph(spec);
 
+    final shift = lead == null
+        ? 0.0
+        : lead! -
+            (glyph == null
+                ? 2
+                : _glyphInkInset(
+                    glyph, 24, MediaQuery.devicePixelRatioOf(context)));
     final content = MouseRegion(
       cursor: spec.onTap == null
           ? SystemMouseCursors.basic
@@ -143,31 +150,37 @@ class _OverlayActionButton extends StatelessWidget {
           child: SizedBox(
             key: const ValueKey<String>('marker_overlay_secondary_action'),
             height: MarkerOverlayCardMetrics.touchTargetHeight,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              mainAxisSize: showLabel ? MainAxisSize.max : MainAxisSize.min,
-              children: [
-                if (glyph != null)
-                  KubusIcon(glyph, size: 24, color: fg)
-                else
-                  Icon(spec.icon, size: 22, color: fg),
-                if (showLabel) ...[
-                  const SizedBox(width: KubusSpacing.xs),
-                  Flexible(
-                    child: Text(
-                      spec.label,
-                      textAlign: TextAlign.center,
-                      style: (spec.id == 'marker_claim' && spec.label.length > 6
-                              ? KubusFamilyType.of(context).smallStrong
-                              : KubusFamilyType.of(context).control)
-                          .copyWith(color: fg),
-                      overflow: TextOverflow.ellipsis,
-                      maxLines: 1,
-                      softWrap: false,
+            child: Transform.translate(
+              offset: Offset(shift, 0),
+              child: Row(
+                mainAxisAlignment: lead == null
+                    ? MainAxisAlignment.center
+                    : MainAxisAlignment.start,
+                mainAxisSize: showLabel ? MainAxisSize.max : MainAxisSize.min,
+                children: [
+                  if (glyph != null)
+                    KubusIcon(glyph, size: 24, color: fg)
+                  else
+                    Icon(spec.icon, size: 22, color: fg),
+                  if (showLabel) ...[
+                    const SizedBox(width: KubusSpacing.xs),
+                    Flexible(
+                      child: Text(
+                        spec.label,
+                        textAlign: TextAlign.center,
+                        style:
+                            (spec.id == 'marker_claim' && spec.label.length > 6
+                                    ? KubusFamilyType.of(context).smallStrong
+                                    : KubusFamilyType.of(context).control)
+                                .copyWith(color: fg),
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
+                        softWrap: false,
+                      ),
                     ),
-                  ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
@@ -231,7 +244,11 @@ class _OverlayPager extends StatelessWidget {
     required this.onNext,
     required this.onSelectIndex,
     required this.numbered,
+    this.lead = 0,
   });
+
+  /// See [_OverlayActionButton.lead].
+  final double lead;
 
   final int count;
   final int index;
@@ -250,7 +267,9 @@ class _OverlayPager extends StatelessWidget {
     required VoidCallback? onTap,
     required Color color,
     double width = MarkerOverlayCardMetrics.touchTargetHeight,
+    double? lead,
   }) {
+    final turns = icon == Icons.chevron_left ? 1 : 3;
     return Semantics(
       label: tooltip,
       button: true,
@@ -266,12 +285,25 @@ class _OverlayPager extends StatelessWidget {
             child: SizedBox(
               width: width,
               height: MarkerOverlayCardMetrics.touchTargetHeight,
-              child: Center(
-                child: KubusIcon(
-                  KubusGlyph.chevron,
-                  quarterTurns: icon == Icons.chevron_left ? 1 : 3,
-                  size: 16,
-                  color: onTap == null ? color.withValues(alpha: 0.35) : color,
+              child: Align(
+                alignment:
+                    lead == null ? Alignment.center : Alignment.centerLeft,
+                child: Transform.translate(
+                  offset: Offset(
+                      lead == null
+                          ? 0
+                          : lead -
+                              _glyphInkInset(KubusGlyph.chevron, 16,
+                                  MediaQuery.devicePixelRatioOf(context),
+                                  quarterTurns: turns),
+                      0),
+                  child: KubusIcon(
+                    KubusGlyph.chevron,
+                    quarterTurns: turns,
+                    size: 16,
+                    color:
+                        onTap == null ? color.withValues(alpha: 0.35) : color,
+                  ),
                 ),
               ),
             ),
@@ -308,6 +340,7 @@ class _OverlayPager extends StatelessWidget {
               onTap: onPrevious,
               color: effectiveArrowColor,
               width: 40,
+              lead: lead,
             ),
             SizedBox(
               width: 43,
@@ -415,14 +448,12 @@ class _OverlayPrimaryButton extends StatelessWidget {
     required this.accent,
     required this.foregroundColor,
     required this.onPressed,
-    required this.icon,
     required this.label,
   });
 
   final Color accent;
   final Color foregroundColor;
   final VoidCallback? onPressed;
-  final IconData icon;
   final String label;
 
   @override
@@ -441,27 +472,19 @@ class _OverlayPrimaryButton extends StatelessWidget {
             constraints: const BoxConstraints(
               minHeight: MarkerOverlayCardMetrics.touchTargetHeight,
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                KubusIcon(
-                    icon == Icons.view_in_ar
-                        ? KubusGlyph.ar
-                        : icon == Icons.check
-                            ? KubusGlyph.check
-                            : KubusGlyph.info,
-                    size: 20,
-                    color: foregroundColor),
-                const SizedBox(width: KubusSpacing.sm - KubusSpacing.xxs),
-                Flexible(
-                  child: Text(
-                    label,
-                    style: KubusFamilyType.of(context)
-                        .control
-                        .copyWith(color: foregroundColor),
-                  ),
+            child: Center(
+              heightFactor: 1,
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: KubusSpacing.sm),
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: KubusFamilyType.of(context)
+                      .control
+                      .copyWith(color: foregroundColor),
                 ),
-              ],
+              ),
             ),
           ),
         ),
@@ -469,3 +492,29 @@ class _OverlayPrimaryButton extends StatelessWidget {
     );
   }
 }
+
+/// How far a family drawing's ink stands in from the left of its box.
+double _glyphInkInset(KubusGlyph glyph, double side, double pixelRatio,
+    {int quarterTurns = 0}) {
+  final painter = KubusGlyphPainter(
+      glyph: glyph, color: Colors.black, pixelRatio: pixelRatio);
+  final shift = painter.inkShift(Size.square(side));
+  return switch (quarterTurns % 4) {
+    1 => side - shift.dy - painter.edge(glyph.ink.bottom + 1, side),
+    3 => shift.dy + painter.edge(glyph.ink.top, side),
+    _ => shift.dx + painter.edge(glyph.ink.left, side),
+  };
+}
+
+/// The family drawing of an action, in the row and in the "…" menu.
+KubusGlyph? _actionGlyph(MarkerOverlayActionSpec spec) =>
+    switch (spec.id?.split('_').last) {
+      'like' => KubusGlyph.like,
+      'comments' => KubusGlyph.comment,
+      'save' => KubusGlyph.save,
+      'share' => KubusGlyph.share,
+      'directions' => KubusGlyph.directions,
+      'claim' => KubusGlyph.institution,
+      'info' => KubusGlyph.info,
+      _ => null
+    };

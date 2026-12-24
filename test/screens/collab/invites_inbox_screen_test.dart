@@ -61,7 +61,7 @@ void main() {
         onOpen: () {},
       ),
     );
-    expect(find.text('INVITATION · EXHIBITION'), findsOneWidget);
+    expect(find.text('Invitation · Exhibition'), findsOneWidget);
     expect(find.text('From Ana Kovač'), findsOneWidget);
     expect(find.text('Your role: Editor'), findsOneWidget);
     expect(find.textContaining('Received'), findsOneWidget);

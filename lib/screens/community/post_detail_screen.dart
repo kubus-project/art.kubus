@@ -61,6 +61,9 @@ import '../../utils/profile_identity_navigation.dart';
 import '../../utils/profile_handle.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../desktop/desktop_shell_scope.dart';
+import '../../widgets/common/kubus_account_watch.dart';
+import '../../widgets/creator/flat/creator_fields.dart';
+import '../../utils/kubus_family_tokens.dart';
 
 enum PostDetailInitialAction {
   edit,
@@ -643,7 +646,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         .read<CommunityInteractionsProvider>()
         .loadCommentLikes(commentId);
 
-    showModalBottomSheet(
+    showAccountModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (sheetContext) {
@@ -800,7 +803,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         ? loader(post.id)
         : context.read<CommunityInteractionsProvider>().loadPostLikes(post.id);
 
-    showModalBottomSheet(
+    showAccountModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (sheetContext) {
@@ -957,7 +960,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         ? loader(post.id)
         : BackendApiService().getPostReposts(postId: post.id);
 
-    showModalBottomSheet(
+    showAccountModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -1184,6 +1187,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
     final controller = TextEditingController(text: post.content);
     bool saving = false;
+    String? editError;
     final subjectProvider = context.read<CommunitySubjectProvider>();
     CommunitySubjectPreview? selectedPreview;
     String? selectedSubjectType = post.subjectType;
@@ -1213,7 +1217,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       return null;
     }
 
-    showModalBottomSheet(
+    showAccountModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -1433,6 +1437,12 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                       ),
                     ),
                   ),
+                  if (editError != null)
+                    Padding(
+                      key: const ValueKey('post-edit-error'),
+                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+                      child: CreatorProblem(editError!),
+                    ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
                     child: Row(
@@ -1454,9 +1464,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                     final messenger = ScaffoldMessenger.of(
                                       context,
                                     );
-                                    final navigator = Navigator.of(
-                                      sheetContext,
-                                    );
+                                    final stillSame = kubusSameAccount(context);
                                     AppRefreshProvider? appRefresh;
                                     try {
                                       appRefresh =
@@ -1493,30 +1501,23 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                             ? subjectIdPayload
                                             : null;
                                     if (communityPostExceedsLimit(content)) {
-                                      messenger.showKubusSnackBar(
-                                        SnackBar(
-                                          content: Text(
-                                            l10n.communityComposerCharacterLimitExceeded(
-                                              kCommunityPostMaxCharacters,
-                                            ),
-                                          ),
-                                        ),
-                                      );
+                                      setModalState(() => editError = l10n
+                                              .communityComposerCharacterLimitExceeded(
+                                            kCommunityPostMaxCharacters,
+                                          ));
                                       return;
                                     }
                                     if (content.isEmpty &&
                                         existingMediaUrls.isEmpty) {
-                                      messenger.showKubusSnackBar(
-                                        SnackBar(
-                                          content: Text(
-                                            l10n.communityComposerAddContentToast,
-                                          ),
-                                        ),
-                                      );
+                                      setModalState(() => editError = l10n
+                                          .communityComposerAddContentToast);
                                       return;
                                     }
 
-                                    setModalState(() => saving = true);
+                                    setModalState(() {
+                                      saving = true;
+                                      editError = null;
+                                    });
                                     try {
                                       await BackendApiService()
                                           .updateCommunityPost(
@@ -1531,7 +1532,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                       ProfilePackageMutationTracker.postUpdated(
                                         post: post,
                                       );
-                                      if (!mounted) return;
+                                      if (!mounted || !stillSame()) return;
                                       CommunityArtworkReference? updatedArtwork;
                                       if (subjectTypePayload == 'artwork' &&
                                           subjectIdPayload != null &&
@@ -1557,7 +1558,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                         );
                                       });
                                       appRefresh?.triggerCommunity();
-                                      navigator.pop();
+                                      if (sheetContext.mounted) {
+                                        closeKubusRoute(sheetContext);
+                                      }
                                       messenger.showKubusSnackBar(
                                         SnackBar(
                                           content: Text(
@@ -1571,14 +1574,20 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                           'PostDetailScreen: update post failed: $e',
                                         );
                                       }
-                                      if (!mounted) return;
-                                      setModalState(() => saving = false);
+                                      if (!mounted || !stillSame()) return;
+                                      if (sheetContext.mounted &&
+                                          kubusRouteIsOpen(sheetContext)) {
+                                        setModalState(() {
+                                          saving = false;
+                                          editError = l10n
+                                              .postDetailUpdatePostFailedToast;
+                                        });
+                                        return;
+                                      }
                                       messenger.showKubusSnackBar(
                                         SnackBar(
-                                          content: Text(
-                                            l10n.postDetailUpdatePostFailedToast,
-                                          ),
-                                        ),
+                                            content: Text(l10n
+                                                .postDetailUpdatePostFailedToast)),
                                       );
                                     }
                                   },
@@ -1642,7 +1651,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     final theme = Theme.of(context);
     final repostContentController = TextEditingController();
 
-    showModalBottomSheet(
+    showAccountModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -2153,11 +2162,12 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                         children: [
                           Expanded(
                             child: CommunityMediaViewport(
-                              reservedHeight:
-                                  hostedInDesktopSubScreen || phoneLayout
-                                      ? 0
-                                      : AppBar.preferredHeightFor(
-                                          context, AppBar().preferredSize),
+                              reservedHeight: hostedInDesktopSubScreen ||
+                                      phoneLayout ||
+                                      railBack
+                                  ? 0
+                                  : AppBar.preferredHeightFor(
+                                      context, AppBar().preferredSize),
                               child: SingleChildScrollView(
                                 padding: phoneLayout
                                     ? const EdgeInsets.fromLTRB(21, 8, 21, 24)
@@ -2491,6 +2501,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                 );
                                                 var draft = c.content;
                                                 bool saving = false;
+                                                bool failed = false;
                                                 await showKubusDialog<void>(
                                                   context: context,
                                                   barrierDismissible: !saving,
@@ -2504,21 +2515,35 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                         return KubusAlertDialog(
                                                           title: Text(l10n
                                                               .commentEditTitle),
-                                                          content:
+                                                          content: Column(
+                                                            mainAxisSize:
+                                                                MainAxisSize
+                                                                    .min,
+                                                            children: [
                                                               TextFormField(
-                                                            initialValue:
-                                                                c.content,
-                                                            onChanged:
-                                                                (value) =>
-                                                                    draft =
-                                                                        value,
-                                                            maxLines: null,
-                                                            autofocus: true,
-                                                            decoration:
-                                                                InputDecoration(
-                                                              hintText: l10n
-                                                                  .postDetailWriteCommentHint,
-                                                            ),
+                                                                initialValue:
+                                                                    c.content,
+                                                                onChanged:
+                                                                    (value) =>
+                                                                        draft =
+                                                                            value,
+                                                                maxLines: null,
+                                                                autofocus: true,
+                                                                decoration:
+                                                                    InputDecoration(
+                                                                  hintText: l10n
+                                                                      .postDetailWriteCommentHint,
+                                                                ),
+                                                              ),
+                                                              if (failed) ...[
+                                                                const SizedBox(
+                                                                    height:
+                                                                        KubusSpace
+                                                                            .s13),
+                                                                CreatorProblem(l10n
+                                                                    .commentEditFailedToast),
+                                                              ],
+                                                            ],
                                                           ),
                                                           actions: [
                                                             TextButton(
@@ -2545,9 +2570,12 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                                         return;
                                                                       }
                                                                       setDialogState(
-                                                                        () => saving =
-                                                                            true,
-                                                                      );
+                                                                          () {
+                                                                        saving =
+                                                                            true;
+                                                                        failed =
+                                                                            false;
+                                                                      });
                                                                       try {
                                                                         await commentsProvider
                                                                             .editComment(
@@ -2563,14 +2591,11 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                                                 session) {
                                                                           return;
                                                                         }
-                                                                        if (!dialogContext
+                                                                        if (dialogContext
                                                                             .mounted) {
-                                                                          return;
+                                                                          closeKubusRoute(
+                                                                              dialogContext);
                                                                         }
-                                                                        Navigator
-                                                                            .of(
-                                                                          dialogContext,
-                                                                        ).pop();
                                                                         messenger
                                                                             .showKubusSnackBar(
                                                                           SnackBar(
@@ -2588,17 +2613,19 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                                                 session) {
                                                                           return;
                                                                         }
-                                                                        messenger
-                                                                            .showKubusSnackBar(
-                                                                          SnackBar(
-                                                                            content:
-                                                                                Text(
-                                                                              l10n.commentEditFailedToast,
+                                                                        if (dialogContext.mounted &&
+                                                                            kubusRouteIsOpen(dialogContext)) {
+                                                                          setDialogState(() =>
+                                                                              failed = true);
+                                                                        } else {
+                                                                          messenger
+                                                                              .showKubusSnackBar(
+                                                                            SnackBar(
+                                                                              content: Text(l10n.commentEditFailedToast),
+                                                                              backgroundColor: scheme.errorContainer,
                                                                             ),
-                                                                            backgroundColor:
-                                                                                scheme.errorContainer,
-                                                                          ),
-                                                                        );
+                                                                          );
+                                                                        }
                                                                       } finally {
                                                                         if (commentsProvider.session ==
                                                                                 session &&
@@ -2676,9 +2703,13 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                           style: FilledButton
                                                               .styleFrom(
                                                             backgroundColor:
-                                                                scheme.error,
+                                                                KubusColorRoles.of(
+                                                                        context)
+                                                                    .destructive,
                                                             foregroundColor:
-                                                                scheme.onError,
+                                                                KubusColorRoles.of(
+                                                                        context)
+                                                                    .onDestructive,
                                                           ),
                                                           child: Text(l10n
                                                               .commonDelete),

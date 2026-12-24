@@ -4,13 +4,11 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/preferred_auth_method.dart';
 import 'package:art_kubus/services/auth_redirect_controller.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
-import 'package:art_kubus/services/auth_success_handoff_service.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/google_auth_service.dart';
 import 'package:art_kubus/services/onboarding_state_service.dart';
 import 'package:art_kubus/services/telemetry/telemetry_service.dart';
 import 'package:art_kubus/utils/auth_password_policy.dart';
-import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/utils/auth_google_wallet.dart';
 import 'package:art_kubus/utils/auth_wallet_result_normalizer.dart';
@@ -18,6 +16,8 @@ import 'package:art_kubus/widgets/auth_entry_shell.dart';
 import 'package:art_kubus/widgets/auth/post_auth_loading_screen.dart';
 import 'package:art_kubus/widgets/auth_methods_panel_helpers.dart';
 import 'package:art_kubus/widgets/auth_methods_panel_sections.dart';
+import 'package:art_kubus/widgets/auth_entry_controls.dart';
+import 'package:art_kubus/screens/web3/wallet/connectwallet_screen.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/widgets/secure_account_password_prompt.dart';
 import 'package:flutter/foundation.dart';
@@ -62,9 +62,17 @@ class AuthMethodsPanel extends StatefulWidget {
     this.preferredAuthMethod,
     this.onPreferredAuthMethodConsumed,
     this.debugIsWebOverride,
+    this.signInBelow = false,
+    this.onBusyChanged,
   });
 
   final bool embedded;
+
+  /// The page below this one is the sign-in it was opened from.
+  final bool signInBelow;
+
+  /// Told to an embedding page: true while it must not be left.
+  final ValueChanged<bool>? onBusyChanged;
   final Future<void> Function(Map<String, dynamic> payload)? onAuthSuccess;
   final ValueChanged<String>? onVerificationRequired;
   final ValueChanged<String>? onEmailRegistrationAttempted;
@@ -132,6 +140,51 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
   int _walletInlineInitialStep = 0;
   String? _walletInlineRequiredWalletAddress;
   Completer<Object?>? _walletFlowCompleter;
+  bool _walletSigningIn = false;
+  bool _googleWindowOpen = false;
+  bool _postAuthFailed = false;
+  bool _postAuthSettled = false;
+  bool _saidBusy = false;
+  final _walletBack = ConnectWalletBack();
+
+  /// What stopped the last email registration, said above its button.
+  String? _formProblem;
+
+  /// What stopped the last try with Google or a wallet, said above the methods
+  /// until the next try.
+  String? _methodProblem;
+  VoidCallback? _methodProblemRetry;
+  int _passwordVisibilityResetVersion = 0;
+
+  void _setMethodProblem(String? problem, {VoidCallback? retry}) {
+    if (!mounted ||
+        (_methodProblem == problem && _methodProblemRetry == retry)) {
+      return;
+    }
+    setState(() {
+      _methodProblem = problem;
+      _methodProblemRetry = retry;
+    });
+  }
+
+  void _hideRegistrationPasswords() {
+    if (!mounted) return;
+    setState(() => _passwordVisibilityResetVersion++);
+  }
+
+  void _showGoogleSignInTimeout(String problem) {
+    if (widget.googleAuthOrigin == 'onboarding') {
+      unawaited(
+          OnboardingStateService.clearGoogleOnboardingRegistrationGuard());
+    }
+    unawaited(
+      TelemetryService().trackSignUpFailure(
+        method: 'google',
+        errorClass: 'timeout',
+      ),
+    );
+    _setMethodProblem(problem, retry: _registerWithGoogle);
+  }
 
   // Post-auth state - shows loading surface instead of auth form
   bool _postAuthActive = false;
@@ -203,6 +256,7 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
 
   @override
   void dispose() {
+    if (_saidBusy) _tellHost(false);
     final completer = _walletFlowCompleter;
     if (completer != null && !completer.isCompleted) {
       completer.complete(null);
@@ -214,10 +268,18 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
     super.dispose();
   }
 
+  /// Told after the frame: the host rebuilds itself on it.
+  void _tellHost(bool busy) {
+    final say = widget.onBusyChanged;
+    if (say == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => say(busy));
+  }
+
   void _completeInlineWalletFlow([Object? result]) {
     if (mounted && _showInlineWalletFlow) {
       setState(() {
         _showInlineWalletFlow = false;
+        _passwordVisibilityResetVersion++;
         _walletInlineInitialStep = 0;
         _walletInlineRequiredWalletAddress = null;
       });
@@ -232,6 +294,7 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
     if (!mounted || _postAuthActive) return;
     setState(() {
       _showInlineWalletFlow = false;
+      _passwordVisibilityResetVersion++;
       _walletFlowOpening = false;
       _walletInlineInitialStep = 0;
       _walletInlineRequiredWalletAddress = null;
@@ -242,8 +305,6 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
     Map<String, dynamic> payload, {
     AuthOrigin origin = AuthOrigin.emailPassword,
   }) async {
-    final navigator = Navigator.of(context);
-    final screenWidth = MediaQuery.sizeOf(context).width;
     final data = (payload['data'] as Map<String, dynamic>?) ?? payload;
     final user = (data['user'] as Map<String, dynamic>?) ?? data;
 
@@ -267,6 +328,9 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
     if (!mounted) return;
     setState(() {
       _postAuthActive = true;
+      _passwordVisibilityResetVersion++;
+      _postAuthFailed = false;
+      _postAuthSettled = false;
       _postAuthPayload = payload;
       _postAuthOrigin = origin;
       _postAuthWalletAddress = normalizedWalletAddress;
@@ -277,30 +341,8 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
       _walletInlineRequiredWalletAddress = null;
     });
 
-    // For non-embedded flows, push PostAuthLoadingScreen route
-    if (!widget.embedded) {
-      await const AuthSuccessHandoffService().handle(
-        navigator: navigator,
-        isMounted: () => mounted,
-        screenWidth: screenWidth,
-        payload: payload,
-        origin: origin,
-        redirectRoute: widget.redirectRoute,
-        redirectArguments: widget.redirectArguments,
-        walletAddress: normalizedWalletAddress,
-        userId: userId,
-        embedded: widget.embedded,
-        modalReauth: false,
-        requiresWalletBackup: false,
-        onBeforeSavedItemsSync: (origin == AuthOrigin.google ||
-                origin == AuthOrigin.googleOnboarding)
-            ? () => maybeShowGooglePasswordUpgradePrompt(context, payload)
-            : null,
-        onAuthSuccess: widget.onAuthSuccess,
-      );
-    }
-    // For embedded flows, local build() will show PostAuthLoadingScreen
-    // because _postAuthActive is true
+    // build() shows the one PostAuthLoadingScreen from here on. A second page
+    // pushed over it would start a second run.
   }
 
   @visibleForTesting
@@ -353,10 +395,7 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
       final reason = normalized.reason ?? 'wallet_failed';
       widget.onError?.call(reason);
       final l10n = AppLocalizations.of(context)!;
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(content: Text(l10n.authWalletSignInFailed)),
-        tone: KubusSnackBarTone.error,
-      );
+      _setMethodProblem(l10n.authWalletSignInFailed);
       unawaited(TelemetryService().trackSignUpFailure(
         method: 'wallet',
         errorClass: reason,
@@ -389,6 +428,7 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
   }
 
   Future<void> _registerWithEmail() async {
+    if (_busy) return;
     final l10n = AppLocalizations.of(context)!;
     final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
@@ -437,7 +477,12 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
     if (!emailLooksValid || !passwordOk || !confirmOk || !usernameOk) return;
 
     unawaited(TelemetryService().trackSignUpAttempt(method: 'email'));
-    setState(() => _isSubmitting = true);
+    setState(() {
+      _isSubmitting = true;
+      _formProblem = null;
+      _methodProblem = null;
+      _methodProblemRetry = null;
+    });
     try {
       AppConfig.debugPrint(
           'AuthMethodsPanel._registerWithEmail: start email registration for $email');
@@ -505,6 +550,9 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
         scopeKey: authOnboardingScopeKey,
       );
       if (!mounted) return;
+      // Registered, but the server says no mail left: never claim one did.
+      final mailNotSent = responseData['emailVerificationSent'] == false;
+      _hideRegistrationPasswords();
       if (widget.embedded) {
         // Embedded onboarding is verification-first: avoid immediate login
         // attempts that fail on unverified accounts and confuse the flow.
@@ -512,12 +560,14 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
       } else {
         navigator.pushReplacementNamed(
           '/verify-email',
-          arguments: {'email': email},
+          arguments: {'email': email, if (mailNotSent) 'mailNotSent': true},
         );
       }
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.authVerifyEmailRegistrationToast)),
-      );
+      if (!mailNotSent) {
+        messenger.showKubusSnackBar(
+          SnackBar(content: Text(l10n.authVerifyEmailRegistrationToast)),
+        );
+      }
       // Registration was accepted, but no session exists yet — the visitor is
       // on the verification wall and may never come back. Reporting this as a
       // signup *success* made the metric non-comparable with google/wallet
@@ -545,9 +595,7 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
       unawaited(TelemetryService()
           .trackSignUpFailure(method: 'email', errorClass: 'timeout'));
       if (!mounted) return;
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.commonNetworkErrorToast)),
-      );
+      setState(() => _formProblem = l10n.commonNetworkErrorToast);
     } catch (e) {
       widget.onError?.call(e);
       unawaited(TelemetryService().trackSignUpFailure(
@@ -555,6 +603,7 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
       if (!mounted) return;
       final usernameTaken = isAuthMethodsPanelUsernameTakenConflict(e);
       if (usernameTaken) {
+        _hideRegistrationPasswords();
         setState(() {
           _emailError = null;
           _usernameError = l10n.authUsernameAlreadyTaken;
@@ -564,6 +613,7 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
       }
 
       if (isAuthMethodsPanelDuplicateEmailConflict(e)) {
+        _hideRegistrationPasswords();
         setState(() {
           _emailError = l10n.authAccountAlreadyExistsToast;
           _showCompactEmailForm = true;
@@ -571,10 +621,11 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
         return;
       }
 
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.authRegistrationFailed)),
-        tone: KubusSnackBarTone.error,
-      );
+      final minutes =
+          e is BackendApiRequestException ? e.retryAfterMinutes : null;
+      setState(() => _formProblem = minutes == null
+          ? l10n.authRegistrationFailed
+          : l10n.authSendAgainInMinutes(minutes));
     } finally {
       AppConfig.debugPrint(
           'AuthMethodsPanel._registerWithEmail: clearing submit loading state');
@@ -584,7 +635,7 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
 
   Future<void> _registerWithGoogle() async {
     final l10n = AppLocalizations.of(context)!;
-    if (_isGoogleSubmitting) {
+    if (_busy) {
       return;
     }
     if (!AppConfig.enableGoogleAuth) {
@@ -598,13 +649,28 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
       return;
     }
     unawaited(TelemetryService().trackSignUpAttempt(method: 'google'));
-    setState(() => _isGoogleSubmitting = true);
+    setState(() {
+      _isGoogleSubmitting = true;
+      _methodProblem = null;
+      _methodProblemRetry = null;
+    });
     try {
       if (widget.googleAuthOrigin == 'onboarding') {
         await OnboardingStateService.markGoogleOnboardingRegistrationStarted();
       }
-      final googleResult = await GoogleAuthService().signIn();
+      final attempt = await runGoogleSignInAttempt(
+        signIn: GoogleAuthService().signIn,
+      );
+      final googleResult = attempt.result;
       if (googleResult == null) {
+        final timeoutProblem = googleSignInAttemptProblem(
+          attempt,
+          timeoutMessage: l10n.authGoogleSignInFailed,
+        );
+        if (timeoutProblem != null) {
+          _showGoogleSignInTimeout(timeoutProblem);
+          return;
+        }
         if (widget.googleAuthOrigin == 'onboarding') {
           await OnboardingStateService.clearGoogleOnboardingRegistrationGuard();
         }
@@ -628,20 +694,58 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
       widget.onError?.call(e);
       unawaited(TelemetryService().trackSignUpFailure(
           method: 'google', errorClass: e.runtimeType.toString()));
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-          SnackBar(content: Text(l10n.authGoogleSignInFailed)));
+      _setMethodProblem(l10n.authGoogleSignInFailed);
     } finally {
       if (mounted) setState(() => _isGoogleSubmitting = false);
     }
   }
 
   void _navigateToSignIn() {
+    _hideRegistrationPasswords();
     if (widget.onSwitchToSignIn != null) {
       widget.onSwitchToSignIn!.call();
       return;
     }
-    Navigator.of(context).pushReplacementNamed('/sign-in');
+    if (widget.signInBelow && Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+      return;
+    }
+    // Where the person came from, and what they typed, go along.
+    final email = _emailController.text.trim();
+    final redirect = (widget.redirectRoute ?? '').trim();
+    Navigator.of(context).pushReplacementNamed(
+      '/sign-in',
+      arguments: <String, Object?>{
+        if (redirect.isNotEmpty) 'redirectRoute': redirect,
+        if (widget.redirectArguments != null)
+          'redirectArguments': widget.redirectArguments,
+        if (email.isNotEmpty) 'email': email,
+      },
+    );
+  }
+
+  /// A request is out: leaving now would drop its answer and leave a session
+  /// nothing has set up. The last part is the wallet step's answer being read
+  /// after it closed.
+  bool get _busy =>
+      _isSubmitting ||
+      _isGoogleSubmitting ||
+      _walletSigningIn ||
+      _googleWindowOpen ||
+      (_walletFlowOpening && !_showInlineWalletFlow);
+
+  /// The page's one Back: out of the email or wallet step to the methods,
+  /// else out of registration.
+  void _back() {
+    if (_showInlineWalletFlow && _walletBack.step()) return;
+    if (_busy) return;
+    if (_showInlineWalletFlow) {
+      _completeInlineWalletFlow();
+    } else if (_showCompactEmailForm) {
+      setState(() => _showCompactEmailForm = false);
+    } else {
+      AuthEntryShell.back(context, _navigateToSignIn);
+    }
   }
 
   Future<void> _showConnectWalletFlow({
@@ -669,6 +773,7 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
           _walletInlineRequiredWalletAddress = requiredWalletAddress;
           _showCompactEmailForm = false;
           _showAlternativeMethods = false;
+          _passwordVisibilityResetVersion++;
         });
       }
 
@@ -702,16 +807,26 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
     if (!AppConfig.web3Enabled) return;
     final l10n = AppLocalizations.of(context)!;
     if (!AppConfig.enableWalletConnect || !AppConfig.enableWeb3) {
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-          SnackBar(content: Text(l10n.authWalletConnectionDisabled)));
+      _setMethodProblem(l10n.authWalletConnectionDisabled);
       return;
     }
     unawaited(TelemetryService().trackSignUpAttempt(method: 'wallet'));
+    _setMethodProblem(null);
     await _showConnectWalletFlow();
   }
 
   @override
   Widget build(BuildContext context) {
+    // A wallet asked to sign is the one request Back may call off.
+    final awaitingSignature = context.select<WalletProvider?, bool>(
+        (wallet) => wallet?.awaitingSignInSignature ?? false);
+    final hostBusy =
+        _busy || (_postAuthActive && !_postAuthFailed && !_postAuthSettled);
+    if (hostBusy != _saidBusy) {
+      _saidBusy = hostBusy;
+      _tellHost(hostBusy);
+    }
+
     // If post-auth is in progress, show loading screen instead of auth form
     if (_postAuthActive) {
       return PostAuthLoadingScreen(
@@ -719,30 +834,51 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
         origin: _postAuthOrigin ?? AuthOrigin.emailPassword,
         walletAddress: _postAuthWalletAddress,
         userId: _postAuthUserId,
+        redirectRoute: widget.redirectRoute,
+        redirectArguments: widget.redirectArguments,
+        onBeforeSavedItemsSync: _postAuthOrigin == AuthOrigin.google ||
+                _postAuthOrigin == AuthOrigin.googleOnboarding
+            ? () => maybeShowGooglePasswordUpgradePrompt(
+                context, _postAuthPayload ?? const <String, dynamic>{})
+            : null,
+        onFailed: (failed) {
+          if (mounted && failed != _postAuthFailed) {
+            setState(() => _postAuthFailed = failed);
+          }
+        },
+        onSuperseded: () {
+          if (!mounted) return;
+          setState(() {
+            _postAuthActive = false;
+            _passwordVisibilityResetVersion++;
+            _walletFlowOpening = false;
+          });
+        },
         embedded: widget.embedded,
         modalReauth: false,
         requiresWalletBackup: false,
         presentation: widget.embedded
             ? PostAuthLoadingPresentation.inline
             : PostAuthLoadingPresentation.fullScreen,
-        onAuthSuccess: widget.onAuthSuccess,
+        onAuthSuccess: widget.onAuthSuccess == null
+            ? null
+            : (payload) async {
+                try {
+                  await widget.onAuthSuccess!(payload);
+                } finally {
+                  if (mounted) setState(() => _postAuthSettled = true);
+                }
+              },
       );
     }
 
-    final theme = Theme.of(context);
     final colorScheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
     final roles = KubusColorRoles.of(context);
-    // Match the sign-in surface's accent family (primary -> positiveAction):
-    // registration is a sibling of sign-in, not a warning/locked surface.
-    // (Previously lockedFeature -> likeAction, which rendered a jarring
-    // orange/red backdrop amid the teal/emerald auth flow.)
-    final isDark = theme.brightness == Brightness.dark;
-    final web3 = AppConfig.web3Enabled &&
-        AppConfig.allowsDestination(AppDestination.wallet);
-    final enableWallet = web3 && AppConfig.enableWalletConnect;
+    final alternatives = AuthEmailSignInAlternatives.fromConfig();
+    final enableWallet = alternatives.walletEnabled;
     final enableEmail = AppConfig.enableEmailAuth;
-    final enableGoogle = AppConfig.enableGoogleAuth;
+    final enableGoogle = alternatives.googleEnabled;
     final compactLayout =
         widget.embedded || MediaQuery.sizeOf(context).height < 820;
 
@@ -757,7 +893,21 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
       enableEmail: enableEmail,
       enableGoogle: enableGoogle,
       showAlternativeMethods: _showAlternativeMethods,
-      isGoogleSubmitting: _isGoogleSubmitting,
+      isGoogleSubmitting: _isGoogleSubmitting || _googleWindowOpen,
+      held: _busy,
+      problem: _methodProblem,
+      onRetryProblem: _methodProblemRetry,
+      onGoogleBusyChanged: (open) {
+        if (!mounted) return;
+        setState(() {
+          _googleWindowOpen = open;
+          if (open) {
+            _methodProblem = null;
+            _methodProblemRetry = null;
+          }
+        });
+      },
+      onGoogleTimeout: (problem) => _showGoogleSignInTimeout(problem),
       showPreferredGoogleContinuation: _showPreferredGoogleContinuation,
       emailFormShell: AuthMethodsPanelEmailFormShell(
         emailController: _emailController,
@@ -771,21 +921,36 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
         usernameError: _usernameError,
         onSubmit: _registerWithEmail,
         isSubmitting: _isSubmitting,
+        problem: _formProblem,
+        passwordVisibilityResetVersion: _passwordVisibilityResetVersion,
         compact: compactLayout,
-        onBack: () {
-          setState(() => _showCompactEmailForm = false);
-        },
+        onBack: widget.embedded
+            ? () {
+                if (!_busy) {
+                  _hideRegistrationPasswords();
+                  setState(() => _showCompactEmailForm = false);
+                }
+              }
+            : null,
       ),
       inlineWalletSurface: AuthMethodsPanelInlineWalletSurface(
+        back: widget.embedded ? null : _walletBack,
         initialStep: _walletInlineInitialStep,
         requiredWalletAddress: _walletInlineRequiredWalletAddress,
         onRequestClose: () => _completeInlineWalletFlow(),
         onFlowComplete: (result) => _completeInlineWalletFlow(result),
+        onSigningInChanged: (value) {
+          if (mounted) setState(() => _walletSigningIn = value);
+        },
       ),
       onShowCompactEmailForm: () {
         setState(() {
           _showCompactEmailForm = true;
+          _passwordVisibilityResetVersion++;
           _showAlternativeMethods = true;
+          _formProblem = null;
+          _methodProblem = null;
+          _methodProblemRetry = null;
         });
       },
       onToggleAlternativeMethods: (visible) {
@@ -803,6 +968,7 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
         unawaited(
           TelemetryService().trackSignUpAttempt(method: 'google'),
         );
+        _setMethodProblem(null);
         if (!_isGoogleSubmitting && mounted) {
           setState(() => _isGoogleSubmitting = true);
         }
@@ -841,9 +1007,7 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
           ),
         );
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showKubusSnackBar(
-          SnackBar(content: Text(l10n.authGoogleSignInFailed)),
-        );
+        _setMethodProblem(l10n.authGoogleSignInFailed);
       },
     );
 
@@ -851,33 +1015,27 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
       return form;
     }
 
-    return AuthEntryShell(
-      title: l10n.authRegisterTitle,
-      subtitle:
-          web3 ? l10n.authRegisterSubtitle : l10n.authStoreRegisterSubtitle,
-      heroIcon: Icons.person_add_alt_rounded,
-      highlights: [
-        web3 ? l10n.authHighlightOnboardingOptions : l10n.authStoreRegistration,
-        web3 ? l10n.authHighlightKeysLocal : l10n.authRegistrationFree,
-        web3 ? l10n.authHighlightOptionalWeb3 : l10n.authStoreCommunity,
-      ],
-      topAction: TextButton(
-        onPressed: _navigateToSignIn,
-        style: TextButton.styleFrom(
-          foregroundColor: colorScheme.onSurface,
-          backgroundColor:
-              colorScheme.surface.withValues(alpha: isDark ? 0.16 : 0.78),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(999),
-          ),
-          padding: const EdgeInsets.symmetric(
-            horizontal: KubusSpacing.md,
-            vertical: 10,
-          ),
+    final shell = AuthEntryShell(
+      title: l10n.authTitleRegister,
+      lead: l10n.authRegisterLead,
+      drawing: AuthDrawing.bunting,
+      onBack: _back,
+      backHeld: _busy && !(_walletSigningIn && awaitingSignature),
+      footer: <Widget>[
+        TextButton(
+          onPressed: _busy ? null : _navigateToSignIn,
+          child: Text(l10n.authHaveAccountSignIn),
         ),
-        child: Text(l10n.commonSignIn),
-      ),
+      ],
       form: form,
+    );
+    // The system's Back does what the page's own does.
+    return PopScope(
+      canPop: !_busy && !_showInlineWalletFlow && !_showCompactEmailForm,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _back();
+      },
+      child: shell,
     );
   }
 }

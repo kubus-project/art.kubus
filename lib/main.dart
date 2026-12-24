@@ -82,6 +82,7 @@ import 'core/browser_history_step.dart';
 import 'core/public_entry_navigation.dart';
 import 'core/startup_trace.dart';
 import 'core/app_navigator.dart';
+import 'core/dialog_cover_observer.dart';
 import 'core/shell_routes.dart';
 import 'core/shell_entry_screen.dart';
 import 'core/url_strategy.dart';
@@ -134,6 +135,7 @@ import 'screens/debug/walking_route_render_harness_screen.dart';
 import 'providers/activation_prompt_provider.dart';
 import 'models/onboarding_completion_navigation.dart';
 import 'models/pending_action_intent.dart';
+import 'widgets/kubus_snackbar.dart';
 
 /// Global unhandled-error router.
 ///
@@ -153,8 +155,7 @@ void _surfaceUnhandledErrorInDebugUi(UnhandledErrorReport report) {
     if (context == null) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger == null) return;
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
+    messenger.showKubusSnackBar(
       SnackBar(
         behavior: SnackBarBehavior.floating,
         duration: const Duration(seconds: 4),
@@ -565,6 +566,9 @@ class _AppLauncherState extends State<AppLauncher> {
                 update: (context, walletProvider, profileProvider) {
                   final provider = profileProvider ?? ProfileProvider();
                   provider.bindWalletProvider(walletProvider);
+                  context.read<SpatialLibraryProvider>()
+                    ..bindProfile(provider)
+                    ..bindSigner(walletProvider);
                   return provider;
                 },
               ),
@@ -1015,6 +1019,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
     _webInitialRoute,
     history: _webHistory,
   );
+  final DialogCoverObserver _dialogCover = DialogCoverObserver();
   late final BrowserEntryRouterDelegate _webRouterDelegate =
       BrowserEntryRouterDelegate(
     navigatorKey: appNavigatorKey,
@@ -1026,6 +1031,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
       appRouteObserver,
       _urlCoherenceObserver,
       _documentTitleObserver,
+      _dialogCover,
     ],
     restoreRoute: _restoreBrowserRoute,
     confirmLeave: CreatorUnsavedGuard.confirmLeave,
@@ -1170,6 +1176,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
                   ? requested
                   : null,
               redirectArguments: args['redirectArguments'],
+              signInBelow: args['signInBelow'] == true,
             );
           }
           return const RegisterScreen();
@@ -1230,13 +1237,16 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
           final args = ModalRoute.of(context)?.settings.arguments;
           String? token;
           String? email;
+          var mailNotSent = false;
           if (args is Map) {
+            mailNotSent = args['mailNotSent'] == true;
             token = args['token']?.toString();
             email = args['email']?.toString();
           }
           return VerifyEmailScreen(
             email: email?.trim().isNotEmpty == true ? email!.trim() : null,
             token: token?.trim().isNotEmpty == true ? token!.trim() : null,
+            mailNotSent: mailNotSent,
           );
         },
         '/verify-email/success': (context) {
@@ -1699,6 +1709,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
           appRouteObserver,
           _urlCoherenceObserver,
           _documentTitleObserver,
+          _dialogCover,
         ];
         Widget buildApp(BuildContext context, Widget? child) {
           // Report the resolved UI locale so the funnel can compare the
@@ -1719,6 +1730,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
                 // The optional analytics choice, asked once on every route and
                 // platform until it is recorded; below the security gate.
                 child: AnalyticsConsentHost(
+                  cover: _dialogCover.covered,
                   // Mounted above the navigator so a restored pending action
                   // can be confirmed on whichever entity the visitor was
                   // returned to, on mobile and desktop alike.

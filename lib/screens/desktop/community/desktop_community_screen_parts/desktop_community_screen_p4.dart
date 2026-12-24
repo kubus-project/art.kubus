@@ -373,9 +373,6 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              style: TextButton.styleFrom(
-                foregroundColor: Theme.of(context).colorScheme.onSurface,
-              ),
               child: Text(l10n.commonCancel),
             ),
             TextButton(
@@ -386,9 +383,6 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
                   _applyState(() {});
                 }
               },
-              style: TextButton.styleFrom(
-                foregroundColor: Theme.of(context).colorScheme.onSurface,
-              ),
               child: Text(l10n.commonAdd),
             ),
           ],

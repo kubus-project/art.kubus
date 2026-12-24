@@ -1,7 +1,6 @@
-import 'package:art_kubus/widgets/common/kubus_glass_icon_button.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/map/panels/kubus_detail_panel.dart';
-import 'package:art_kubus/widgets/map/glass/kubus_map_platform_backdrop_mount.dart';
-import 'package:art_kubus/widgets/map/kubus_map_glass_surface.dart';
+import 'package:art_kubus/widgets/map/panels/marker_info_detail_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -20,7 +19,6 @@ void main() {
                   kind: DetailPanelKind.artwork,
                   presentation: PanelPresentation.sidePanel,
                   header: DetailHeader(
-                    accentColor: Colors.teal,
                     closeTooltip: 'Close',
                     onClose: () {},
                   ),
@@ -35,7 +33,6 @@ void main() {
                   kind: DetailPanelKind.exhibition,
                   presentation: PanelPresentation.sidePanel,
                   header: DetailHeader(
-                    accentColor: Colors.orange,
                     closeTooltip: 'Close',
                     onClose: () {},
                   ),
@@ -69,12 +66,11 @@ void main() {
               kind: DetailPanelKind.artwork,
               presentation: PanelPresentation.sidePanel,
               header: DetailHeader(
-                accentColor: Colors.blue,
                 closeTooltip: 'Close',
                 onClose: () => closeTapped += 1,
               ),
               sections: [
-                DetailActionRow(
+                Wrap(
                   children: [
                     TextButton(
                       onPressed: () => actionTapped += 1,
@@ -89,7 +85,7 @@ void main() {
       ),
     );
 
-    await tester.tap(find.byIcon(Icons.close).first);
+    await tester.tap(find.byTooltip('Close'));
     await tester.pump();
     await tester.tap(find.text('Action'));
     await tester.pump();
@@ -98,90 +94,87 @@ void main() {
     expect(actionTapped, 1);
   });
 
-  testWidgets('DetailHeader close button uses squared Kubus radius once',
+  testWidgets('the panel is flat: no glass, gradient or rounded corner',
       (tester) async {
-    var closeTapped = 0;
+    await tester.pumpWidget(_host(KubusDetailPanel(
+      kind: DetailPanelKind.artwork,
+      presentation: PanelPresentation.sidePanel,
+      header: DetailHeader(closeTooltip: 'Close', onClose: () {}),
+      sections: const [Text('Artwork section')],
+    )));
 
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: ThemeData(splashFactory: NoSplash.splashFactory),
-        home: Scaffold(
-          body: SizedBox(
-            height: 260,
-            child: KubusDetailPanel(
-              kind: DetailPanelKind.artwork,
-              presentation: PanelPresentation.sidePanel,
-              header: DetailHeader(
-                accentColor: Colors.blue,
-                closeTooltip: 'Close',
-                onClose: () => closeTapped += 1,
-              ),
-              sections: const [
-                Text('Artwork section'),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-
-    await tester.pumpAndSettle();
-
-    final closeButtons = find.byWidgetPredicate(
-      (widget) =>
-          widget is KubusGlassIconButton &&
-          widget.icon == Icons.close &&
-          widget.tooltip == 'Close',
-    );
-    expect(closeButtons, findsOneWidget);
-
-    final closeButton = tester.widget<KubusGlassIconButton>(closeButtons);
-    expect(closeButton.borderRadius, 12);
-
-    await tester.tap(find.byIcon(Icons.close));
-    await tester.pump();
-
-    expect(closeTapped, 1);
+    final panel = find.byType(KubusDetailPanel);
+    expect(find.descendant(of: panel, matching: find.byType(BackdropFilter)),
+        findsNothing);
+    final decorations = tester
+        .widgetList<DecoratedBox>(
+            find.descendant(of: panel, matching: find.byType(DecoratedBox)))
+        .map((box) => box.decoration)
+        .whereType<BoxDecoration>();
+    expect(decorations.where((d) => d.gradient != null), isEmpty);
+    expect(decorations.where((d) => d.borderRadius != null), isEmpty);
+    expect(tester.getSize(find.byTooltip('Close')), const Size(48, 48));
   });
 
-  testWidgets('side panel detail registers stable map backdrop region',
+  testWidgets('a short panel scrolls as a whole and keeps its actions',
       (tester) async {
-    final controller = KubusMapBackdropHostController();
-
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: ThemeData(splashFactory: NoSplash.splashFactory),
-        home: Scaffold(
-          body: KubusMapBackdropScope(
-            controller: controller,
-            child: SizedBox(
-              width: 320,
-              height: 260,
-              child: KubusDetailPanel(
-                kind: DetailPanelKind.artwork,
-                presentation: PanelPresentation.sidePanel,
-                blurPolicy: KubusMapBlurPolicy.forceMapChromeWhenCapable,
-                backdropRegionId: 'desktop-map-marker-detail-panel',
-                isWebOverride: true,
-                platformBackdropHostAvailableOverride: true,
-                header: DetailHeader(
-                  accentColor: Colors.teal,
-                  closeTooltip: 'Close',
-                  onClose: () {},
-                ),
-                sections: const [
-                  Text('Artwork section'),
-                ],
+    var opened = 0;
+    var saved = 0;
+    await tester.pumpWidget(_host(
+      KubusDetailPanel(
+        kind: DetailPanelKind.artwork,
+        presentation: PanelPresentation.sidePanel,
+        header: DetailHeader(closeTooltip: 'Close', onClose: () {}),
+        sections: [
+          MapDetailContent(
+            kindColor: Colors.orange,
+            kind: 'Artwork',
+            title: 'A long title of a work on a public wall',
+            facts: const [(KubusGlyph.locate, '120 m')],
+            primaryLabel: 'View details',
+            onPrimary: () => opened++,
+            actions: [
+              MarkerInfoDetailAction(
+                icon: Icons.bookmark_border,
+                label: '',
+                tooltip: 'Save',
+                onTap: () => saved++,
               ),
-            ),
+            ],
+            description: 'Words about the work.',
           ),
-        ),
+        ],
       ),
-    );
-    await tester.pump();
+      height: 118,
+    ));
 
-    expect(find.byType(KubusMapBackdropRegionTracker), findsOneWidget);
-    expect(controller.regionCount, 1);
-    expect(controller.regions.single.id, 'desktop-map-marker-detail-panel');
+    final title = tester
+        .widget<Text>(find.text('A long title of a work on a public wall'));
+    expect(title.style!.fontSize, 21);
+    expect(title.maxLines, isNull);
+    for (final text in tester.widgetList<Text>(find.byType(Text))) {
+      expect(text.style!.fontSize, greaterThanOrEqualTo(15), reason: text.data);
+    }
+
+    await tester.ensureVisible(find.text('View details'));
+    await tester.pump();
+    await tester.tap(find.text('View details'));
+    await tester.ensureVisible(find.byTooltip('Save'));
+    await tester.pump();
+    expect(tester.getSize(find.byTooltip('Save')).height,
+        greaterThanOrEqualTo(48));
+    expect(
+        tester.getSize(find.byTooltip('Save')).width, greaterThanOrEqualTo(48));
+    await tester.tap(find.byTooltip('Save'));
+    expect(opened, 1);
+    expect(saved, 1);
+    expect(tester.takeException(), isNull);
   });
 }
+
+Widget _host(Widget panel, {double height = 600}) => MaterialApp(
+      theme: ThemeData(splashFactory: NoSplash.splashFactory),
+      home: Scaffold(
+        body: SizedBox(width: 324, height: height, child: panel),
+      ),
+    );

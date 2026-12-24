@@ -1,0 +1,259 @@
+import 'dart:async';
+
+import 'package:art_kubus/models/event.dart';
+import 'package:art_kubus/models/saved_item.dart';
+import 'package:art_kubus/providers/events_provider.dart';
+import 'package:art_kubus/providers/saved_items_provider.dart';
+import 'package:art_kubus/screens/activity/saved_items_screen.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
+import 'package:art_kubus/widgets/search/kubus_search_result_row.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../support/product_surface_harness.dart';
+
+final _savedAt = DateTime(2026, 12, 18, 14, 30);
+
+class _Kinds extends SavedItemsProvider {
+  _Kinds(this.types);
+  final List<SavedItemType> types;
+  List<SavedItemRecord> _of(SavedItemType type) => [
+        if (types.contains(type))
+          SavedItemRecord(
+              type: type,
+              id: '${type.name}-1',
+              savedAt: _savedAt,
+              title: '${type.name} record'),
+      ];
+  @override
+  List<SavedItemRecord> get savedArtworkItems => _of(SavedItemType.artwork);
+  @override
+  int get savedArtworksCount => savedArtworkItems.length;
+  @override
+  List<SavedItemRecord> get savedEventItems => _of(SavedItemType.event);
+  @override
+  int get savedEventsCount => savedEventItems.length;
+  @override
+  List<SavedItemRecord> get savedCollectionItems =>
+      _of(SavedItemType.collection);
+  @override
+  int get savedCollectionsCount => savedCollectionItems.length;
+  @override
+  List<SavedItemRecord> get savedExhibitionItems =>
+      _of(SavedItemType.exhibition);
+  @override
+  int get savedExhibitionsCount => savedExhibitionItems.length;
+  @override
+  List<SavedItemRecord> get savedPostItems => _of(SavedItemType.communityPost);
+  @override
+  int get savedPostsCount => savedPostItems.length;
+  @override
+  List<SavedItemRecord> get savedArtistItems => _of(SavedItemType.artist);
+  @override
+  int get savedArtistsCount => savedArtistItems.length;
+  @override
+  List<SavedItemRecord> get savedInstitutionItems =>
+      _of(SavedItemType.institution);
+  @override
+  int get savedInstitutionsCount => savedInstitutionItems.length;
+  @override
+  List<SavedItemRecord> get savedGroupItems => _of(SavedItemType.group);
+  @override
+  int get savedGroupsCount => savedGroupItems.length;
+  @override
+  List<SavedItemRecord> get savedMarkerItems => _of(SavedItemType.marker);
+  @override
+  int get savedMarkersCount => savedMarkerItems.length;
+  @override
+  int get totalSavedCount => types.length;
+  @override
+  DateTime? get mostRecentSave => _savedAt;
+}
+
+enum _Lookup { pending, gone, broken, found }
+
+class _Events extends EventsProvider {
+  _Events(this.lookup);
+  final _Lookup lookup;
+  KubusEvent? _record;
+  @override
+  KubusEvent? eventById(String id) => _record;
+  @override
+  Future<KubusEvent?> fetchEvent(String id, {bool force = false}) async {
+    switch (lookup) {
+      case _Lookup.pending:
+        return Completer<KubusEvent?>().future;
+      // Gone is only what the server answered 404 or 410 (review 1).
+      case _Lookup.gone:
+        throw Exception('Request failed: 404');
+      case _Lookup.broken:
+        throw Exception('Request failed: 503');
+      case _Lookup.found:
+        _record = KubusEvent(id: id, title: 'Evening walk');
+        notifyListeners();
+        return _record;
+    }
+  }
+}
+
+Future<void> _pump(WidgetTester tester, List<SavedItemType> types,
+    {String lang = 'en',
+    Size size = const Size(390, 2400),
+    double scale = 1,
+    _Lookup lookup = _Lookup.pending}) async {
+  SharedPreferences.setMockInitialValues(<String, Object>{});
+  final previous = FlutterError.onError;
+  final errors = await pumpProductSurface(tester,
+      child: const SavedItemsScreen(),
+      size: size,
+      locale: Locale(lang),
+      textScale: scale,
+      extraProviders: [
+        ChangeNotifierProvider<SavedItemsProvider>(
+            create: (_) => _Kinds(types)),
+        ChangeNotifierProvider<EventsProvider>(create: (_) => _Events(lookup)),
+      ]);
+  FlutterError.onError = previous;
+  await tester.pump(const Duration(seconds: 1));
+  expect(errors, isEmpty);
+}
+
+void main() {
+  const headings = {
+    'en': [
+      'Artworks',
+      'Events',
+      'Collections',
+      'Exhibitions',
+      'Posts',
+      'Artists',
+      'Institutions',
+      'Groups',
+      'Markers'
+    ],
+    'sl': [
+      'Umetnine',
+      'Dogodki',
+      'Zbirke',
+      'Razstave',
+      'Objave',
+      'Umetniki',
+      'Institucije',
+      'Skupine',
+      'Označevalci'
+    ],
+  };
+  for (final entry in headings.entries) {
+    testWidgets('every heading is only the kind (${entry.key})',
+        (tester) async {
+      await _pump(tester, SavedItemType.values,
+          lang: entry.key, size: const Size(390, 6000));
+      for (final heading in entry.value) {
+        expect(find.text(heading), findsOneWidget, reason: heading);
+      }
+      expect(find.textContaining('Shranjeni'), findsNothing);
+      expect(find.textContaining('Shranjene'), findsNothing);
+      expect(find.textContaining('Saved artworks'), findsNothing);
+    });
+  }
+
+  testWidgets('dates carry no clock time', (tester) async {
+    await _pump(tester, [SavedItemType.artist]);
+    expect(find.textContaining('Saved Dec 18, 2026'), findsOneWidget);
+    expect(find.textContaining('2:30'), findsNothing);
+    expect(find.textContaining('14:30'), findsNothing);
+  });
+
+  testWidgets('at 320 and 2x text the words stand under the picture',
+      (tester) async {
+    await _pump(tester, [SavedItemType.artist],
+        size: const Size(320, 2400), scale: 2);
+    final title = tester.getRect(find.text('artist record'));
+    final remove = tester.getRect(find.byTooltip('Remove'));
+    final heading = tester.getRect(find.text('Artists'));
+    expect(find.byType(KubusSearchResultRow), findsNothing);
+    expect(title.left, heading.left);
+    expect(title.top, greaterThanOrEqualTo(remove.bottom));
+    expect(title.width, greaterThan(200));
+  });
+
+  testWidgets('a saved event is loaded by id', (tester) async {
+    await _pump(tester, [SavedItemType.event], lookup: _Lookup.found);
+    expect(find.text('Evening walk'), findsOneWidget);
+    expect(find.text('No longer available.'), findsNothing);
+  });
+
+  testWidgets('a saved event says it is loading, quietly', (tester) async {
+    await _pump(tester, [SavedItemType.event]);
+    expect(find.text('event record'), findsOneWidget);
+    expect(find.text('Loading'), findsOneWidget);
+    expect(find.textContaining('details'), findsNothing);
+  });
+
+  for (final (lang, words) in [
+    ('en', 'No longer available.'),
+    ('sl', 'Ni več na voljo.')
+  ]) {
+    testWidgets('a saved event that is gone says so ($lang)', (tester) async {
+      await _pump(tester, [SavedItemType.event],
+          lang: lang, lookup: _Lookup.gone);
+      expect(find.text(words), findsOneWidget);
+      expect(
+          find.byTooltip(lang == 'en' ? 'Remove' : 'Odstrani'), findsOneWidget);
+    });
+  }
+
+  testWidgets('a lookup that failed is not called gone', (tester) async {
+    await _pump(tester, [SavedItemType.event], lookup: _Lookup.broken);
+    // Lead's repair 3: the row keeps title and date; one line above the list.
+    expect(find.text('Not available'), findsNothing);
+    expect(find.text('No longer available.'), findsNothing);
+    expect(find.text('event record'), findsOneWidget);
+    expect(find.textContaining('Saved Dec 18, 2026'), findsWidgets);
+    final line = find.text('This did not load.');
+    expect(line, findsOneWidget);
+    expect(tester.getTopLeft(line).dy,
+        lessThan(tester.getTopLeft(find.text('Events')).dy));
+    await tester.tap(find.text('Retry'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(line, findsOneWidget);
+  });
+
+  testWidgets('a saved thing shows the bookmark in the active blue',
+      (tester) async {
+    await _pump(tester, [SavedItemType.artist]);
+    final icon = find.descendant(
+        of: find.byTooltip('Remove'), matching: find.byType(KubusIcon));
+    expect(tester.widget<KubusIcon>(icon).color,
+        KubusFamilyColors.of(tester.element(icon)).active);
+  });
+
+  testWidgets('the end of the list scrolls 34 px clear of the island',
+      (tester) async {
+    await _pump(tester, SavedItemType.values, size: const Size(390, 844));
+    for (var i = 0; i < 8; i++) {
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -2000));
+      await tester.pump(const Duration(seconds: 1));
+    }
+    // The last heading is the markers'; its one row ends the list.
+    final last = tester.getRect(find.byTooltip('Remove').last).bottom;
+    final words = tester.getRect(find.textContaining('Saved Dec').last).bottom;
+    final island = tester.getRect(find.byType(KubusPhoneIsland));
+    final plate = island.bottom -
+        KubusIslandMetrics.bottomGap(
+            tester.element(find.byType(KubusPhoneIsland))) -
+        KubusIslandMetrics.thickness;
+    expect(plate - (words > last ? words : last), greaterThanOrEqualTo(34));
+  });
+
+  testWidgets('a post without a snapshot line never stays loading',
+      (tester) async {
+    await _pump(tester, [SavedItemType.communityPost]);
+    expect(find.textContaining('Loading'), findsNothing);
+  });
+}

@@ -35,6 +35,7 @@ import '../services/push_notification_service.dart';
 import '../services/security/pin_management.dart';
 import '../services/settings_service.dart';
 import 'settings_dev_controls.dart';
+import '../widgets/common/kubus_account_watch.dart';
 import '../widgets/glass_components.dart';
 import '../widgets/account_closure_flow.dart';
 import '../widgets/wallet_custody_status_panel.dart';
@@ -66,6 +67,7 @@ import 'desktop/desktop_shell_scope.dart';
 import 'web3/achievements/achievements_page.dart';
 import '../widgets/settings_confirmation.dart';
 import 'settings/settings_check.dart';
+import '../widgets/creator/flat/creator_fields.dart';
 
 part 'settings/settings_layout.dart';
 part 'settings/settings_catalog.dart';

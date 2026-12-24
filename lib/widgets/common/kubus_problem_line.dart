@@ -1,0 +1,61 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../../utils/kubus_color_roles.dart';
+import '../../utils/kubus_family_tokens.dart';
+import 'kubus_family_brand.dart';
+
+/// What went wrong, said directly above the main button (R68): ink words with
+/// the 13 px destructive square in front. Read out when it appears.
+class KubusProblemLine extends StatelessWidget {
+  const KubusProblemLine(
+    this.text, {
+    super.key,
+    this.retryLabel,
+    this.onRetry,
+  });
+
+  final String text;
+  final String? retryLabel;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = KubusFamilyType.of(context).body;
+    // The square stands on the centre of the first line at any text size.
+    final line = MediaQuery.textScalerOf(context).scale(style.fontSize!) *
+        (style.height ?? 1.2);
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding:
+                EdgeInsets.only(top: math.max(0, (line - KubusSpace.s13) / 2)),
+            child: ColoredBox(
+              color: KubusColorRoles.of(context).destructive,
+              child: const SizedBox.square(dimension: KubusSpace.s13),
+            ),
+          ),
+          const SizedBox(width: KubusSpace.s8),
+          Expanded(child: KubusFamilyBrandText(text, style: style)),
+          if (onRetry != null && retryLabel != null) ...[
+            const SizedBox(width: KubusSpace.s8),
+            TextButton(
+              onPressed: onRetry,
+              style: TextButton.styleFrom(
+                minimumSize: const Size(44, 44),
+                padding: EdgeInsets.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Text(retryLabel!, style: KubusFamilyType.of(context).link),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

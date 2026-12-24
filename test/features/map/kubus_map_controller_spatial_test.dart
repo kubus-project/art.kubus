@@ -121,6 +121,16 @@ void main() {
         const ml.CameraPosition(target: ml.LatLng(53, 13), zoom: 4));
     expect(controller.autoFollow, isFalse);
   });
+  test('a camera move with no duration jumps instead of flying', () async {
+    final map = _ZoomMap();
+    controller.attachMapController(map);
+    controller.setReduceMotion(true);
+    // The same zoom: only the marker moves out from under its card.
+    await controller.animateTo(const LatLng(46, 14),
+        zoom: 4, duration: Duration.zero);
+    expect(map.jumps, 1);
+    expect(map.flights, 0);
+  });
   test('reduced world zoom jumps without replaying marker selection', () async {
     final map = _ZoomMap();
     controller.attachMapController(map);

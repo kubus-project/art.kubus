@@ -146,7 +146,9 @@ class KubusUprightIslandLayout extends StatelessWidget {
                   height: plan.pitch,
                   child: onBack == null
                       ? const KubusFamilySquare()
-                      : KubusBackSquare(onPressed: onBack!),
+                      : KubusBackSquare(
+                          onPressed: onBack!,
+                          depth: KubusOffsetBlock.desktopDepth),
                 ),
                 Positioned(
                   left: 0,

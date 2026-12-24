@@ -359,9 +359,8 @@ class ArContextualGuidance extends StatelessWidget {
               message!,
               textAlign: TextAlign.center,
               // Session errors and capture guidance land here rather than in
-              // the status pill, so this surface has to hold a sentence.
-              maxLines: 4,
-              overflow: TextOverflow.ellipsis,
+              // the status pill. The sentence is never cut: it takes the lines
+              // it needs and the chrome scrolls.
               style: KubusTextStyles.navMetaLabel.copyWith(
                 color: scheme.onSurface,
               ),

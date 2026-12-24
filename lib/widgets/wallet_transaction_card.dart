@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'common/kubus_flat_panel.dart';
+import '../widgets/kubus_snackbar.dart';
 
 class WalletTransactionCard extends StatefulWidget {
   const WalletTransactionCard({
@@ -321,7 +322,7 @@ class _WalletTransactionCardState extends State<WalletTransactionCard> {
   Future<void> _copySignature(BuildContext context, String signature) async {
     await Clipboard.setData(ClipboardData(text: signature));
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    ScaffoldMessenger.of(context).showKubusSnackBar(
       SnackBar(
         content: Text(
           AppLocalizations.of(context)!.walletTransactionCopiedToast,
@@ -334,7 +335,7 @@ class _WalletTransactionCardState extends State<WalletTransactionCard> {
     final uri = Uri.tryParse(url);
     if (uri == null || !await canLaunchUrl(uri)) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(
           content: Text(
             AppLocalizations.of(

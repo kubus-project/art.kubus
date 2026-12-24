@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'dart:convert';
+import 'package:art_kubus/widgets/common/kubus_family_brand.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/protected_action_requirements.dart';
 import 'package:provider/provider.dart';
@@ -25,12 +27,13 @@ import '../../widgets/secure_account_password_prompt.dart';
 import '../../widgets/kubus_auth_method_button.dart';
 import '../../widgets/kubus_button.dart';
 import '../../widgets/auth_entry_shell.dart';
+import '../../widgets/auth_entry_controls.dart';
+import '../../widgets/common/kubus_problem_line.dart';
 import '../../widgets/auth/post_auth_loading_screen.dart';
 import '../../widgets/common/kubus_password_visibility_toggle.dart';
 import '../../utils/design_tokens.dart';
-import '../../utils/kubus_color_roles.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../../utils/auth_google_wallet.dart';
-import '../../utils/keyboard_inset_resolver.dart';
 import '../../utils/auth_wallet_result_normalizer.dart';
 import '../web3/wallet/connectwallet_screen.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
@@ -42,8 +45,10 @@ String signInCancellationRoute(String? redirectRoute) {
 }
 
 @visibleForTesting
-String signInPasskeyError(AppLocalizations l10n, Object error) {
+String? signInPasskeyError(AppLocalizations l10n, Object error) {
   final failure = mapBackendPasskeyException(error);
+  // A prompt the person closed says nothing.
+  if (failure.code == PasskeyErrorCode.cancelled) return null;
   if (!AppConfig.allowsDestination(AppDestination.wallet) &&
       (failure.code == PasskeyErrorCode.unavailable ||
           failure.code == PasskeyErrorCode.unknown)) {
@@ -66,7 +71,11 @@ class SignInScreen extends StatefulWidget {
     this.requiresWalletSetup = false,
     this.requirements = ProtectedActionRequirements.accountOnly,
     this.postAuthCoordinator = const PostAuthCoordinator(),
+    this.onBusyChanged,
   });
+
+  /// Told to an embedding page: true while it must not be left.
+  final ValueChanged<bool>? onBusyChanged;
 
   final String? redirectRoute;
   final Object? redirectArguments;
@@ -88,12 +97,34 @@ class SignInScreen extends StatefulWidget {
 
 class _SignInScreenState extends State<SignInScreen> {
   final _emailController = TextEditingController();
+  final _postAuthKey = GlobalKey();
+  bool _postAuthFailed = false;
+
+  /// Why the last email sign-in did not go through, shown above the button.
+  String? _emailError;
   final _passwordController = TextEditingController();
   final _emailFocusNode = FocusNode();
   final _passwordFocusNode = FocusNode();
   bool _isEmailSubmitting = false;
   bool _isGoogleSubmitting = false;
   bool _isPasskeySubmitting = false;
+
+  /// What stopped the last try with Google, a passkey or a wallet, said above
+  /// the methods until the next try.
+  String? _methodProblem;
+  VoidCallback? _methodProblemRetry;
+
+  void _setMethodProblem(String? problem, {VoidCallback? retry}) {
+    if (!mounted ||
+        (_methodProblem == problem && _methodProblemRetry == retry)) {
+      return;
+    }
+    setState(() {
+      _methodProblem = problem;
+      _methodProblemRetry = retry;
+    });
+  }
+
   bool _obscureEmailPassword = true;
   int? _googleRateLimitUntilMs;
   String _googleAuthDiagStage = 'idle';
@@ -104,6 +135,11 @@ class _SignInScreenState extends State<SignInScreen> {
   int _walletInlineInitialStep = 0;
   String? _walletInlineRequiredWalletAddress;
   Completer<Object?>? _walletFlowCompleter;
+  bool _walletSigningIn = false;
+  bool _googleWindowOpen = false;
+  bool _postAuthSettled = false;
+  bool _saidBusy = false;
+  final _walletBack = ConnectWalletBack();
 
   // Post-auth state - shows loading screen instead of auth form
   bool _postAuthActive = false;
@@ -161,6 +197,7 @@ class _SignInScreenState extends State<SignInScreen> {
 
   @override
   void dispose() {
+    if (_saidBusy) _tellHost(false);
     final completer = _walletFlowCompleter;
     if (completer != null && !completer.isCompleted) {
       completer.complete(null);
@@ -170,6 +207,13 @@ class _SignInScreenState extends State<SignInScreen> {
     _emailFocusNode.dispose();
     _passwordFocusNode.dispose();
     super.dispose();
+  }
+
+  /// Told after the frame: the host rebuilds itself on it.
+  void _tellHost(bool busy) {
+    final say = widget.onBusyChanged;
+    if (say == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => say(busy));
   }
 
   void _completeInlineWalletFlow([Object? result]) {
@@ -190,6 +234,7 @@ class _SignInScreenState extends State<SignInScreen> {
     if (!mounted || _postAuthActive) return;
     setState(() {
       _showInlineWalletFlow = false;
+      _obscureEmailPassword = true;
       _walletFlowOpening = false;
       _walletInlineInitialStep = 0;
       _walletInlineRequiredWalletAddress = null;
@@ -254,6 +299,8 @@ class _SignInScreenState extends State<SignInScreen> {
     Map<String, dynamic> payload, {
     AuthOrigin origin = AuthOrigin.emailPassword,
   }) async {
+    // An answer can arrive after the page has gone.
+    if (!mounted) return;
     final data = (payload['data'] as Map<String, dynamic>?) ?? payload;
     final user = (data['user'] as Map<String, dynamic>?) ?? data;
 
@@ -274,9 +321,10 @@ class _SignInScreenState extends State<SignInScreen> {
     // Set post-auth state immediately. This will cause rebuild() to show
     // PostAuthLoadingScreen instead of auth form.
     // Auth UI must not remain visible while post-auth work runs.
-    if (!mounted) return;
     setState(() {
       _postAuthActive = true;
+      _obscureEmailPassword = true;
+      _postAuthSettled = false;
       _postAuthPayload = payload;
       _postAuthOrigin = origin;
       _postAuthWalletAddress = normalizedWalletAddress;
@@ -298,6 +346,9 @@ class _SignInScreenState extends State<SignInScreen> {
   }) {
     return _handleAuthSuccess(payload, origin: origin);
   }
+
+  @visibleForTesting
+  bool get debugEmailPasswordObscured => _obscureEmailPassword;
 
   Future<void> _handleWalletFlowResult(
     Object? routeResult, {
@@ -332,10 +383,7 @@ class _SignInScreenState extends State<SignInScreen> {
     if (normalized.isFailure) {
       _returnToAuthOptionsAfterWalletEnd();
       final l10n = AppLocalizations.of(context)!;
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(content: Text(l10n.authWalletSignInFailed)),
-        tone: KubusSnackBarTone.error,
-      );
+      _setMethodProblem(l10n.authWalletSignInFailed);
       unawaited(TelemetryService().trackSignInFailure(
         method: 'wallet',
         errorClass: normalized.reason ?? 'wallet_failed',
@@ -368,6 +416,7 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   Future<void> _submitEmail() async {
+    if (_busy) return;
     final l10n = AppLocalizations.of(context)!;
     if (!AppConfig.enableEmailAuth) {
       ScaffoldMessenger.of(context).showKubusSnackBar(
@@ -377,12 +426,16 @@ class _SignInScreenState extends State<SignInScreen> {
     final email = _emailController.text.trim();
     final password = _passwordController.text;
     if (email.isEmpty || password.length < 8) {
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-          SnackBar(content: Text(l10n.authEnterValidEmailPassword)));
+      setState(() => _emailError = l10n.authEnterValidEmailPassword);
       return;
     }
     unawaited(TelemetryService().trackSignInAttempt(method: 'email'));
-    setState(() => _isEmailSubmitting = true);
+    setState(() {
+      _isEmailSubmitting = true;
+      _emailError = null;
+      _methodProblem = null;
+      _methodProblemRetry = null;
+    });
     try {
       final api = BackendApiService();
       final result = await api.loginWithEmail(email: email, password: password);
@@ -392,23 +445,8 @@ class _SignInScreenState extends State<SignInScreen> {
       unawaited(TelemetryService().trackSignInFailure(
           method: 'email', errorClass: e.runtimeType.toString()));
       if (!mounted) return;
-      if (_isEmailPasswordNotConfigured(e)) {
-        ScaffoldMessenger.of(context).showKubusSnackBar(
-          SnackBar(
-            content: Text(
-              AppConfig.allowsDestination(AppDestination.wallet)
-                  ? l10n.authWalletOnlyAccountSignInHint
-                  : l10n.authEmailSignInFailed,
-            ),
-          ),
-          tone: KubusSnackBarTone.error,
-        );
-        return;
-      }
       if (isTwoFactorRequiredError(e)) {
-        ScaffoldMessenger.of(context).showKubusSnackBar(
-          SnackBar(content: Text(l10n.authTwoStepNeedsUpdate)),
-        );
+        setState(() => _emailError = l10n.authTwoStepNeedsUpdate);
         return;
       }
       if (e is BackendApiRequestException && e.statusCode == 403) {
@@ -432,8 +470,18 @@ class _SignInScreenState extends State<SignInScreen> {
           // Fall through to generic error toast.
         }
       }
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-          SnackBar(content: Text(l10n.authEmailSignInFailed)));
+      // One sentence for a wrong password, an unknown address and an account
+      // without a password: the page never says which.
+      final minutes =
+          e is BackendApiRequestException ? e.retryAfterMinutes : null;
+      final refused = e is BackendApiRequestException &&
+          (e.statusCode == 401 || _isEmailPasswordNotConfigured(e));
+      setState(() => _emailError = minutes != null
+          ? l10n.authSendAgainInMinutes(minutes)
+          : !refused
+              ? l10n.authEmailSignInFailed
+              : AuthEmailSignInAlternatives.fromConfig()
+                  .refusedEmailSignInMessage(l10n));
     } finally {
       if (mounted) setState(() => _isEmailSubmitting = false);
     }
@@ -441,7 +489,7 @@ class _SignInScreenState extends State<SignInScreen> {
 
   Future<void> _signInWithPasskey() async {
     final l10n = AppLocalizations.of(context)!;
-    if (_isPasskeySubmitting) return;
+    if (_busy) return;
     if (!AppConfig.isFeatureEnabled('passkeySignIn') || !kIsWeb) {
       ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(content: Text(l10n.walletRecoveryPasskeyUnavailableTitle)),
@@ -449,7 +497,11 @@ class _SignInScreenState extends State<SignInScreen> {
       return;
     }
     unawaited(TelemetryService().trackSignInAttempt(method: 'passkey'));
-    setState(() => _isPasskeySubmitting = true);
+    setState(() {
+      _isPasskeySubmitting = true;
+      _methodProblem = null;
+      _methodProblemRetry = null;
+    });
     try {
       final supported = await isWalletBackupPasskeySupported();
       if (!supported) {
@@ -464,7 +516,9 @@ class _SignInScreenState extends State<SignInScreen> {
             ? null
             : _emailController.text.trim(),
       );
-      final assertion = await getWalletBackupPasskeyAssertion(options);
+      // The browser's sheet; a late answer is never sent.
+      final assertion = await getWalletBackupPasskeyAssertion(options)
+          .timeout(GoogleAuthService.interactiveLimit);
       final result = await api.verifyPasskeyLogin(
         responsePayload: withoutPrfOutput(assertion),
       );
@@ -478,11 +532,7 @@ class _SignInScreenState extends State<SignInScreen> {
         errorClass:
             e is PasskeyAppException ? e.code.name : e.runtimeType.toString(),
       ));
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(content: Text(message)),
-        tone: KubusSnackBarTone.error,
-      );
+      _setMethodProblem(message);
     } finally {
       if (mounted) setState(() => _isPasskeySubmitting = false);
     }
@@ -490,7 +540,7 @@ class _SignInScreenState extends State<SignInScreen> {
 
   Future<void> _signInWithGoogle() async {
     final l10n = AppLocalizations.of(context)!;
-    if (_isGoogleSubmitting) {
+    if (_busy) {
       return;
     }
     if (!AppConfig.enableGoogleAuth) {
@@ -505,6 +555,7 @@ class _SignInScreenState extends State<SignInScreen> {
       return;
     }
     _setGoogleAuthDiagnostics('native_start');
+    _setMethodProblem(null);
 
     unawaited(TelemetryService().trackSignInAttempt(method: 'google'));
 
@@ -518,9 +569,7 @@ class _SignInScreenState extends State<SignInScreen> {
         final mins = remaining.inMinutes;
         final secs = remaining.inSeconds % 60;
         final friendly = mins > 0 ? '${mins}m ${secs}s' : '${secs}s';
-        ScaffoldMessenger.of(context).showKubusSnackBar(
-          SnackBar(content: Text(l10n.authGoogleRateLimitedRetryIn(friendly))),
-        );
+        _setMethodProblem(l10n.authGoogleRateLimitedRetryIn(friendly));
         unawaited(TelemetryService()
             .trackSignInFailure(method: 'google', errorClass: 'rate_limited'));
         return;
@@ -529,8 +578,19 @@ class _SignInScreenState extends State<SignInScreen> {
 
     setState(() => _isGoogleSubmitting = true);
     try {
-      final googleResult = await GoogleAuthService().signIn();
+      final attempt = await runGoogleSignInAttempt(
+        signIn: GoogleAuthService().signIn,
+      );
+      final googleResult = attempt.result;
       if (googleResult == null) {
+        final timeoutProblem = googleSignInAttemptProblem(
+          attempt,
+          timeoutMessage: l10n.authGoogleSignInFailed,
+        );
+        if (timeoutProblem != null) {
+          _showGoogleSignInTimeout(timeoutProblem);
+          return;
+        }
         _setGoogleAuthDiagnostics('cancelled', code: 'user_cancelled');
         unawaited(TelemetryService()
             .trackSignInFailure(method: 'google', errorClass: 'cancelled'));
@@ -545,19 +605,25 @@ class _SignInScreenState extends State<SignInScreen> {
       _setGoogleAuthDiagnostics('native_error', code: _googleErrorCode(e));
       unawaited(TelemetryService().trackSignInFailure(
           method: 'google', errorClass: e.runtimeType.toString()));
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(
-          content: Text(signInFailureMessage(
-            e,
-            fallbackMessage: l10n.authGoogleSignInFailed,
-            twoStepMessage: l10n.authTwoStepNeedsUpdate,
-          )),
-        ),
-      );
+      _setMethodProblem(signInFailureMessage(
+        e,
+        fallbackMessage: l10n.authGoogleSignInFailed,
+        twoStepMessage: l10n.authTwoStepNeedsUpdate,
+      ));
     } finally {
       if (mounted) setState(() => _isGoogleSubmitting = false);
     }
+  }
+
+  void _showGoogleSignInTimeout(String problem) {
+    _setGoogleAuthDiagnostics('timeout', code: 'interactive_timeout');
+    unawaited(
+      TelemetryService().trackSignInFailure(
+        method: 'google',
+        errorClass: 'timeout',
+      ),
+    );
+    _setMethodProblem(problem, retry: _signInWithGoogle);
   }
 
   Future<void> _completeGoogleSignIn(GoogleAuthResult googleResult) async {
@@ -573,9 +639,7 @@ class _SignInScreenState extends State<SignInScreen> {
         final mins = remaining.inMinutes;
         final secs = remaining.inSeconds % 60;
         final friendly = mins > 0 ? '${mins}m ${secs}s' : '${secs}s';
-        ScaffoldMessenger.of(context).showKubusSnackBar(
-          SnackBar(content: Text(l10n.authGoogleRateLimitedRetryIn(friendly))),
-        );
+        _setMethodProblem(l10n.authGoogleRateLimitedRetryIn(friendly));
         unawaited(TelemetryService()
             .trackSignInFailure(method: 'google', errorClass: 'rate_limited'));
         return;
@@ -626,6 +690,7 @@ class _SignInScreenState extends State<SignInScreen> {
     if (_isGoogleSubmitting) return;
     if (mounted) setState(() => _isGoogleSubmitting = true);
     _setGoogleAuthDiagnostics('web_auth_event');
+    _setMethodProblem(null);
     try {
       unawaited(TelemetryService().trackSignInAttempt(method: 'google'));
       await _completeGoogleSignIn(googleResult);
@@ -639,15 +704,11 @@ class _SignInScreenState extends State<SignInScreen> {
       ));
       if (mounted) {
         final l10n = AppLocalizations.of(context)!;
-        ScaffoldMessenger.of(context).showKubusSnackBar(
-          SnackBar(
-            content: Text(signInFailureMessage(
-              error,
-              fallbackMessage: l10n.authGoogleSignInFailed,
-              twoStepMessage: l10n.authTwoStepNeedsUpdate,
-            )),
-          ),
-        );
+        _setMethodProblem(signInFailureMessage(
+          error,
+          fallbackMessage: l10n.authGoogleSignInFailed,
+          twoStepMessage: l10n.authTwoStepNeedsUpdate,
+        ));
       }
     } finally {
       if (mounted) setState(() => _isGoogleSubmitting = false);
@@ -669,12 +730,12 @@ class _SignInScreenState extends State<SignInScreen> {
     }
     final l10n = AppLocalizations.of(context)!;
     if (!AppConfig.enableWalletConnect || !AppConfig.enableWeb3) {
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-          SnackBar(content: Text(l10n.authWalletConnectionDisabled)));
+      _setMethodProblem(l10n.authWalletConnectionDisabled);
       return;
     }
 
     _walletFlowOpening = true;
+    _setMethodProblem(null);
     try {
       FocusManager.instance.primaryFocus?.unfocus();
       final api = BackendApiService();
@@ -686,6 +747,7 @@ class _SignInScreenState extends State<SignInScreen> {
       if (mounted) {
         setState(() {
           _showInlineWalletFlow = true;
+          _obscureEmailPassword = true;
           _walletInlineInitialStep = initialStep;
           _walletInlineRequiredWalletAddress = requiredWalletAddress;
           _showCompactEmailForm = false;
@@ -719,18 +781,36 @@ class _SignInScreenState extends State<SignInScreen> {
     }
   }
 
+  /// A sign-in request is out: leaving now would drop its answer and leave a
+  /// session nothing has set up. A sheet the person closes ends it.
+  /// The last part is the wallet step's answer being read after it closed.
+  bool get _busy =>
+      _isEmailSubmitting ||
+      _isGoogleSubmitting ||
+      _isPasskeySubmitting ||
+      _walletSigningIn ||
+      _googleWindowOpen ||
+      (_walletFlowOpening && !_showInlineWalletFlow);
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final colorScheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
-    final isDark = theme.brightness == Brightness.dark;
-    final web3 = AppConfig.web3Enabled &&
-        AppConfig.allowsDestination(AppDestination.wallet);
-    final enableWallet = web3 && AppConfig.enableWalletConnect;
+    final alternatives = AuthEmailSignInAlternatives.fromConfig();
+    final enableWallet = alternatives.walletEnabled;
     final enableEmail = AppConfig.enableEmailAuth;
-    final enableGoogle = AppConfig.enableGoogleAuth;
+    final enableGoogle = alternatives.googleEnabled;
     final enablePasskey = AppConfig.isFeatureEnabled('passkeySignIn') && kIsWeb;
+
+    // A wallet asked to sign is the one request Back may call off.
+    final awaitingSignature = context.select<WalletProvider?, bool>(
+        (wallet) => wallet?.awaitingSignInSignature ?? false);
+    final hostBusy =
+        _busy || (_postAuthActive && !_postAuthFailed && !_postAuthSettled);
+    if (hostBusy != _saidBusy) {
+      _saidBusy = hostBusy;
+      _tellHost(hostBusy);
+    }
 
     final postAuthLoading = _postAuthActive ? _buildPostAuthLoading() : null;
 
@@ -751,51 +831,60 @@ class _SignInScreenState extends State<SignInScreen> {
       return form;
     }
 
-    return AuthEntryShell(
-      title: l10n.authSignInTitle,
-      subtitle: web3 ? l10n.authSignInSubtitle : l10n.authStoreSubtitle,
-      heroIcon: Icons.login_rounded,
-      allowMobilePageScroll: false,
-      highlights: [
-        web3 ? l10n.authHighlightSignInMethods : l10n.authStoreMethods,
-        l10n.authHighlightNoFees,
-        web3 ? l10n.authHighlightControl : l10n.authStoreCommunity,
-      ],
-      topAction: postAuthLoading == null
-          ? TextButton(
-              onPressed: _continueAsGuest,
-              style: TextButton.styleFrom(
-                foregroundColor: colorScheme.onSurface,
-                backgroundColor:
-                    colorScheme.surface.withValues(alpha: isDark ? 0.16 : 0.78),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: KubusSpacing.md,
-                  vertical: 10,
-                ),
-              ),
-              child: Text(l10n.commonSkip),
-            )
-          : null,
+    final shell = AuthEntryShell(
+      title: postAuthLoading == null
+          ? l10n.commonSignIn
+          : (_postAuthFailed ? l10n.postAuthNotYet : l10n.postAuthTitle),
+      lead: postAuthLoading == null ? l10n.authSignInLead : null,
+      onBack: postAuthLoading == null ? _back : null,
+      backHeld: _busy && !(_walletSigningIn && awaitingSignature),
       footer: postAuthLoading == null
-          ? Center(
-              child: TextButton(
-                onPressed: _navigateToRegister,
-                style: TextButton.styleFrom(
-                  foregroundColor: colorScheme.onSurface,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: KubusSpacing.md,
-                    vertical: KubusSpacing.xs,
-                  ),
-                ),
+          ? <Widget>[
+              TextButton(
+                onPressed: _busy ? null : _navigateToRegister,
                 child: Text(l10n.authNeedAccountRegister),
               ),
-            )
-          : null,
+              TextButton(
+                onPressed: _busy ? null : _continueAsGuest,
+                child: Text(l10n.commonSkip),
+              ),
+            ]
+          : const <Widget>[],
       form: form,
     );
+    // The system's Back does what the page's own does.
+    return PopScope(
+      canPop: !_busy &&
+          !_showInlineWalletFlow &&
+          (_postAuthActive || !_showCompactEmailForm),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _back();
+      },
+      child: shell,
+    );
+  }
+
+  /// What was typed stays; a password that was shown is hidden again.
+  void _closeEmailForm() {
+    setState(() {
+      _showCompactEmailForm = false;
+      _obscureEmailPassword = true;
+    });
+  }
+
+  /// The page's one Back: out of the email or wallet step to the methods,
+  /// else out of sign-in.
+  void _back() {
+    if (_postAuthActive) return;
+    if (_showInlineWalletFlow && _walletBack.step()) return;
+    if (_busy) return;
+    if (_showInlineWalletFlow) {
+      _completeInlineWalletFlow();
+    } else if (_showCompactEmailForm) {
+      _closeEmailForm();
+    } else {
+      AuthEntryShell.back(context, _continueAsGuest);
+    }
   }
 
   bool _useFullScreenPostAuthLoading(BuildContext context) {
@@ -813,6 +902,22 @@ class _SignInScreenState extends State<SignInScreen> {
             : PostAuthLoadingPresentation.shellEmbedded;
 
     return PostAuthLoadingScreen(
+      onFailed: (failed) {
+        if (mounted && failed != _postAuthFailed) {
+          setState(() => _postAuthFailed = failed);
+        }
+      },
+      onSuperseded: () {
+        if (!mounted) return;
+        setState(() {
+          _postAuthActive = false;
+          _postAuthFailed = false;
+          _obscureEmailPassword = true;
+          _walletFlowOpening = false;
+        });
+      },
+      // One run, wherever a resized window puts it.
+      key: _postAuthKey,
       payload: payload,
       origin: origin,
       coordinator: widget.postAuthCoordinator,
@@ -839,6 +944,8 @@ class _SignInScreenState extends State<SignInScreen> {
                 AppConfig.debugPrint(
                   'SignInScreen: onAuthSuccess callback failed: $e',
                 );
+              } finally {
+                if (mounted) setState(() => _postAuthSettled = true);
               }
             },
     );
@@ -852,57 +959,39 @@ class _SignInScreenState extends State<SignInScreen> {
     required bool enablePasskey,
   }) {
     final l10n = AppLocalizations.of(context)!;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final roles = KubusColorRoles.of(context);
     final showEmailForm = _showCompactEmailForm;
-    final viewportSize = MediaQuery.sizeOf(context);
-    final keyboardVisible = KeyboardInsetResolver.isKeyboardVisible(context);
-    final compactLayout = widget.embedded ||
-        keyboardVisible ||
-        viewportSize.height < 820 ||
-        viewportSize.width < 430;
-    final showSectionCopy = !widget.embedded && !compactLayout;
-    final methodGap = compactLayout ? KubusSpacing.sm : KubusSpacing.md;
-    final emailSurface = Color.lerp(
-        colorScheme.surface, colorScheme.primary, isDark ? 0.18 : 0.10)!;
-    final walletAccent = roles.web3MarketplaceAccent;
-    final walletBorder = walletAccent.withValues(alpha: isDark ? 0.34 : 0.26);
+    const methodGap = KubusSpace.s13;
     final hasPrimaryMethods = enableGoogle || enableEmail || enablePasskey;
 
     final authMethods = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (showSectionCopy) ...[
-          Text(
-            showEmailForm
-                ? l10n.authOrLogInWithEmailOrUsername
-                : AppConfig.allowsDestination(AppDestination.wallet)
-                    ? l10n.authHighlightSignInMethods
-                    : l10n.authStoreMethods,
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: colorScheme.onSurface,
-                  fontWeight: FontWeight.w800,
-                ),
+        if (!showEmailForm && _methodProblem != null) ...[
+          KubusProblemLine(
+            _methodProblem!,
+            retryLabel: _methodProblemRetry == null ? null : l10n.commonRetry,
+            onRetry: _methodProblemRetry,
           ),
-          const SizedBox(height: KubusSpacing.xs),
-          Text(
-            AppConfig.web3Enabled &&
-                    AppConfig.allowsDestination(AppDestination.wallet)
-                ? l10n.authSignInSubtitle
-                : l10n.authStoreSubtitle,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: colorScheme.onSurface.withValues(alpha: 0.66),
-                  height: 1.45,
-                ),
-          ),
-          SizedBox(height: compactLayout ? KubusSpacing.md : KubusSpacing.lg),
+          const SizedBox(height: methodGap),
         ],
         if (!showEmailForm && enableGoogle) ...[
           if (kIsWeb)
             GoogleSignInWebButton(
               colorScheme: colorScheme,
-              isLoading: _isGoogleSubmitting,
+              isLoading: _isGoogleSubmitting || _googleWindowOpen,
+              enabled: !_busy,
+              onBusyChanged: (open) {
+                if (!mounted) return;
+                setState(() {
+                  _googleWindowOpen = open;
+                  if (open) {
+                    _methodProblem = null;
+                    _methodProblemRetry = null;
+                  }
+                });
+              },
               onAuthResult: _handleWebGoogleAuthResult,
+              onAuthTimeout: _showGoogleSignInTimeout,
               onAuthError: (Object error) {
                 _setGoogleAuthDiagnostics(
                   'web_plugin_error',
@@ -916,21 +1005,18 @@ class _SignInScreenState extends State<SignInScreen> {
                 );
                 if (!mounted) return;
                 setState(() => _isGoogleSubmitting = false);
-                ScaffoldMessenger.of(context).showKubusSnackBar(
-                  SnackBar(
-                    content: Text(signInFailureMessage(
-                      error,
-                      fallbackMessage: l10n.authGoogleSignInFailed,
-                      twoStepMessage: l10n.authTwoStepNeedsUpdate,
-                    )),
-                  ),
-                );
+                _setMethodProblem(signInFailureMessage(
+                  error,
+                  fallbackMessage: l10n.authGoogleSignInFailed,
+                  twoStepMessage: l10n.authTwoStepNeedsUpdate,
+                ));
               },
             )
           else
             GoogleSignInButton(
               onPressed: _signInWithGoogle,
               isLoading: _isGoogleSubmitting,
+              enabled: !_busy,
               colorScheme: colorScheme,
             ),
           if (enableEmail || enablePasskey || enableWallet)
@@ -938,37 +1024,33 @@ class _SignInScreenState extends State<SignInScreen> {
         ],
         if (!showEmailForm && enableEmail) ...[
           KubusAuthMethodButton(
-            onPressed: () {
-              setState(() {
-                _showCompactEmailForm = true;
-              });
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (mounted) {
-                  _emailFocusNode.requestFocus();
-                }
-              });
-            },
-            icon: Icons.email_outlined,
+            onPressed: _busy
+                ? null
+                : () {
+                    setState(() {
+                      _showCompactEmailForm = true;
+                      _obscureEmailPassword = true;
+                      _emailError = null;
+                      _methodProblem = null;
+                      _methodProblemRetry = null;
+                    });
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (mounted) {
+                        _emailFocusNode.requestFocus();
+                      }
+                    });
+                  },
+            leading: const KubusIcon(KubusGlyph.mail, size: 24),
             label: l10n.authContinueWithEmail,
-            variant: KubusButtonVariant.secondary,
-            backgroundColor: emailSurface,
-            foregroundColor: colorScheme.onSurface,
             isFullWidth: true,
           ),
           if (enablePasskey || enableWallet) SizedBox(height: methodGap),
         ],
         if (!showEmailForm && enablePasskey) ...[
           KubusAuthMethodButton(
-            onPressed: _isPasskeySubmitting
-                ? null
-                : () => unawaited(_signInWithPasskey()),
-            icon: Icons.key_rounded,
+            onPressed: _busy ? null : () => unawaited(_signInWithPasskey()),
+            leading: const KubusIcon(KubusGlyph.key, size: 24),
             label: l10n.authContinueWithPasskey,
-            variant: KubusButtonVariant.secondary,
-            backgroundColor: colorScheme.surface.withValues(
-              alpha: isDark ? 0.18 : 0.62,
-            ),
-            foregroundColor: colorScheme.onSurface,
             isFullWidth: true,
             isLoading: _isPasskeySubmitting,
           ),
@@ -979,64 +1061,46 @@ class _SignInScreenState extends State<SignInScreen> {
             _buildMethodDivider(l10n.commonOr),
             SizedBox(height: methodGap),
           ],
-          Text(
+          KubusFamilyBrandText(
             l10n.authSelfCustodyWalletHint,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurface.withValues(alpha: 0.64),
-                  height: 1.35,
-                ),
+            style: KubusFamilyType.of(context).small,
           ),
           const SizedBox(height: KubusSpacing.sm),
           KubusAuthMethodButton(
-            onPressed: () => unawaited(_showConnectWalletFlow()),
-            leading: Icon(
-              Icons.account_balance_wallet_outlined,
-              color: walletAccent,
-            ),
+            onPressed: _busy ? null : () => unawaited(_showConnectWalletFlow()),
+            leading: const KubusIcon(KubusGlyph.wallet, size: 24),
             label: l10n.authUseWalletInstead,
-            variant: KubusButtonVariant.secondary,
-            foregroundColor: colorScheme.onSurface,
-            borderColor: walletBorder,
             isFullWidth: true,
           ),
         ],
         if (showEmailForm) ...[
           _buildEmailForm(),
-          SizedBox(height: methodGap),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton(
-              onPressed: () {
-                setState(() => _showCompactEmailForm = false);
-              },
-              style: TextButton.styleFrom(
-                foregroundColor: Theme.of(context)
-                    .colorScheme
-                    .onSurface
-                    .withValues(alpha: 0.82),
+          // Inside another flow there is no page Back to lead out of it.
+          if (widget.embedded) ...[
+            SizedBox(height: methodGap),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: _busy ? null : _closeEmailForm,
+                child: Text(l10n.commonBack),
               ),
-              child: Text(l10n.commonBack),
             ),
-          ),
+          ],
         ],
       ],
     );
-    final constrainedAuthMethods = Align(
-      alignment: Alignment.center,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 400),
-        child: authMethods,
-      ),
-    );
-
     final inlineWallet = ConnectWallet(
       embedded: true,
       authInline: true,
+      back: widget.embedded ? null : _walletBack,
       initialStep: _walletInlineInitialStep,
       telemetryAuthFlow: 'signin',
       requiredWalletAddress: _walletInlineRequiredWalletAddress,
       onRequestClose: () => _completeInlineWalletFlow(),
       onFlowComplete: (result) => _completeInlineWalletFlow(result),
+      onSigningInChanged: (value) {
+        if (mounted) setState(() => _walletSigningIn = value);
+      },
     );
 
     return AnimatedSwitcher(
@@ -1047,19 +1111,23 @@ class _SignInScreenState extends State<SignInScreen> {
         key: ValueKey<String>(
           _showInlineWalletFlow ? 'signin-wallet-inline' : 'signin-auth-forms',
         ),
-        child: _showInlineWalletFlow ? inlineWallet : constrainedAuthMethods,
+        child: _showInlineWalletFlow
+            ? inlineWallet
+            // A host's box has a fixed height; large text grows past it.
+            // Held at the top: the switcher would centre the shorter column.
+            : widget.embedded
+                ? Align(
+                    alignment: Alignment.topCenter,
+                    child: SingleChildScrollView(child: authMethods),
+                  )
+                : authMethods,
       ),
     );
   }
 
   Widget _buildEmailForm() {
-    final viewportSize = MediaQuery.sizeOf(context);
-    final compact = widget.embedded ||
-        KeyboardInsetResolver.isKeyboardVisible(context) ||
-        viewportSize.height < 820 ||
-        viewportSize.width < 430;
-    final fieldGap = compact ? KubusSpacing.sm : KubusSpacing.md;
-    return Column(
+    return AutofillGroup(
+        child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         TextField(
@@ -1069,27 +1137,25 @@ class _SignInScreenState extends State<SignInScreen> {
           keyboardType: TextInputType.emailAddress,
           textInputAction: TextInputAction.next,
           autofillHints: const [AutofillHints.email],
+          scrollPadding: const EdgeInsets.only(bottom: 233),
           onSubmitted: (_) => _passwordFocusNode.requestFocus(),
           onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
-          decoration: _authInputDecoration(
-            context,
-            label: AppLocalizations.of(context)!.commonEmail,
-            compact: compact,
+          decoration: InputDecoration(
+            labelText: AppLocalizations.of(context)!.commonEmail,
           ),
         ),
-        SizedBox(height: fieldGap),
+        const SizedBox(height: KubusSpace.s13),
         TextField(
           controller: _passwordController,
           focusNode: _passwordFocusNode,
           obscureText: _obscureEmailPassword,
           textInputAction: TextInputAction.done,
           autofillHints: const [AutofillHints.password],
+          scrollPadding: const EdgeInsets.only(bottom: 144),
           onSubmitted: (_) => _submitEmail(),
           onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
-          decoration: _authInputDecoration(
-            context,
-            label: AppLocalizations.of(context)!.commonPassword,
-            compact: compact,
+          decoration: InputDecoration(
+            labelText: AppLocalizations.of(context)!.commonPassword,
             suffixIcon: KubusPasswordVisibilityToggle(
               obscured: _obscureEmailPassword,
               onPressed: () {
@@ -1098,110 +1164,46 @@ class _SignInScreenState extends State<SignInScreen> {
             ),
           ),
         ),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton(
-            onPressed: () {
-              final email = _emailController.text.trim();
-              Navigator.of(context).pushNamed(
-                '/forgot-password',
-                arguments: {'email': email},
-              );
-            },
-            style: TextButton.styleFrom(
-              foregroundColor: Theme.of(context)
-                  .colorScheme
-                  .onSurface
-                  .withValues(alpha: 0.82),
-            ),
-            child: Text(AppLocalizations.of(context)!.authForgotPasswordLink),
-          ),
-        ),
-        SizedBox(height: fieldGap),
+        const SizedBox(height: KubusSpace.s21),
+        if (_emailError != null) ...[
+          KubusProblemLine(_emailError!),
+          const SizedBox(height: KubusSpace.s13),
+        ],
         KubusButton(
+          form: true,
           onPressed: _isEmailSubmitting ? null : _submitEmail,
           isLoading: _isEmailSubmitting,
-          icon: _isEmailSubmitting ? null : Icons.login_rounded,
+          glyph: _isEmailSubmitting ? null : KubusGlyph.signin,
           label: _isEmailSubmitting
               ? AppLocalizations.of(context)!.commonWorking
               : AppLocalizations.of(context)!.authSignInWithEmail,
           isFullWidth: true,
         ),
-      ],
-    );
-  }
-
-  Widget _buildMethodDivider(String label) {
-    final scheme = Theme.of(context).colorScheme;
-    return Row(
-      children: [
-        Expanded(
-          child: Divider(
-            color: scheme.outlineVariant.withValues(alpha: 0.4),
-            height: 1,
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.md),
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: scheme.onSurface.withValues(alpha: 0.56),
-                  fontWeight: FontWeight.w600,
-                ),
-          ),
-        ),
-        Expanded(
-          child: Divider(
-            color: scheme.outlineVariant.withValues(alpha: 0.4),
-            height: 1,
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton(
+            onPressed: _busy
+                ? null
+                : () {
+                    final email = _emailController.text.trim();
+                    _hideEmailPassword();
+                    Navigator.of(context).pushNamed(
+                      '/forgot-password',
+                      arguments: {'email': email},
+                    );
+                  },
+            child: Text(AppLocalizations.of(context)!.authForgotPasswordLink),
           ),
         ),
       ],
-    );
+    ));
   }
 
-  InputDecoration _authInputDecoration(
-    BuildContext context, {
-    required String label,
-    bool compact = false,
-    Widget? suffixIcon,
-  }) {
-    final scheme = Theme.of(context).colorScheme;
-    final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(18),
-      borderSide: BorderSide(
-        color: scheme.outlineVariant.withValues(alpha: 0.12),
-      ),
-    );
-    return InputDecoration(
-      labelText: label,
-      suffixIcon: suffixIcon,
-      filled: true,
-      fillColor: scheme.surface.withValues(alpha: 0.54),
-      hoverColor: scheme.surface.withValues(alpha: 0.62),
-      contentPadding: EdgeInsets.symmetric(
-        horizontal: KubusSpacing.md,
-        vertical: compact ? 14 : 18,
-      ),
-      enabledBorder: border,
-      border: border,
-      focusedBorder: border.copyWith(
-        borderSide: KubusBorders.focusSide(context),
-      ),
-      errorBorder: border.copyWith(
-        borderSide: BorderSide(color: scheme.error.withValues(alpha: 0.56)),
-      ),
-      focusedErrorBorder: border.copyWith(
-        borderSide: BorderSide(color: scheme.error),
-      ),
-    );
-  }
+  Widget _buildMethodDivider(String label) =>
+      Text(label, style: KubusFamilyType.of(context).small);
 
   void _navigateToRegister() {
+    _hideEmailPassword();
     if (widget.onSwitchToRegister != null) {
       widget.onSwitchToRegister!.call();
       return;
@@ -1212,6 +1214,7 @@ class _SignInScreenState extends State<SignInScreen> {
     Navigator.of(context).pushNamed(
       '/register',
       arguments: <String, Object?>{
+        'signInBelow': true,
         if ((widget.redirectRoute ?? '').trim().isNotEmpty)
           'redirectRoute': widget.redirectRoute,
         if (widget.redirectArguments != null)
@@ -1220,7 +1223,15 @@ class _SignInScreenState extends State<SignInScreen> {
     );
   }
 
+  void _hideEmailPassword() {
+    _passwordFocusNode.unfocus();
+    if (!_obscureEmailPassword && mounted) {
+      setState(() => _obscureEmailPassword = true);
+    }
+  }
+
   void _continueAsGuest() {
+    _hideEmailPassword();
     // Continuing as a guest is not an authentication. Reporting it as a
     // sign-in success made unauthenticated sessions indistinguishable from
     // real ones in the funnel.

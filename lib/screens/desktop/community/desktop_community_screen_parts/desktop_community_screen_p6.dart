@@ -105,23 +105,11 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              style: TextButton.styleFrom(
-                foregroundColor: Theme.of(context).colorScheme.onSurface,
-              ),
               child: Text(l10n.commonCancel),
             ),
             TextButton(
               onPressed: () => Navigator.pop(context, controller.text.trim()),
-              style: TextButton.styleFrom(
-                foregroundColor: Theme.of(context).colorScheme.onSurface,
-              ),
-              child: Text(
-                l10n.commonSave,
-                style: KubusTextStyles.navLabel.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: Theme.of(context).colorScheme.onSurface,
-                ),
-              ),
+              child: Text(l10n.commonSave),
             ),
           ],
         );
@@ -137,7 +125,7 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
 
   void _showEmojiPicker() {
     const emojis = ['🎨', '🔥', '✨', '🛰️', '🖼️', '🌐', '💫', '🚀'];
-    showModalBottomSheet(
+    showAccountModalBottomSheet(
       context: context,
       backgroundColor: Theme.of(context).colorScheme.surface,
       shape: const RoundedRectangleBorder(
@@ -550,6 +538,7 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
       return null;
     }
     return showKubusDialog<CommunityGroupSummary>(
+      closesWithAccount: true,
       context: context,
       builder: (dialogContext) {
         final l10n = AppLocalizations.of(dialogContext)!;
@@ -641,10 +630,12 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
               Icon(Icons.view_in_ar,
                   color: Theme.of(context).colorScheme.onSurface),
               const SizedBox(width: 8),
-              Text(
-                l10n.desktopCommunityArAttachmentsTitle,
-                style: KubusTextStyles.sectionTitle.copyWith(
-                  color: Theme.of(context).colorScheme.onSurface,
+              Expanded(
+                child: Text(
+                  l10n.desktopCommunityArAttachmentsTitle,
+                  style: KubusTextStyles.sectionTitle.copyWith(
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
                 ),
               ),
             ],
@@ -661,9 +652,6 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              style: TextButton.styleFrom(
-                foregroundColor: Theme.of(context).colorScheme.onSurface,
-              ),
               child: Text(l10n.commonClose),
             ),
             // An installed app has nothing to download, and the download
@@ -689,14 +677,7 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
                     );
                   }
                 },
-                child: Text(
-                  l10n.desktopCommunityDownloadAppButtonLabel,
-                  style: KubusTextStyles.navLabel.copyWith(
-                    color: Provider.of<ThemeProvider>(context, listen: false)
-                        .accentColor,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+                child: Text(l10n.desktopCommunityDownloadAppButtonLabel),
               ),
           ],
         );

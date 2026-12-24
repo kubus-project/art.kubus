@@ -1,12 +1,14 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
 import '../services/telemetry/optional_analytics_consent.dart';
 import '../services/telemetry/telemetry_service.dart';
-import '../utils/design_tokens.dart';
-import 'kubus_card.dart';
+import '../utils/kubus_family_tokens.dart';
+import 'common/kubus_offset_block.dart';
+import 'navigation/kubus_island.dart';
 
 /// Asks for the optional analytics choice when none is recorded.
 ///
@@ -24,15 +26,20 @@ import 'kubus_card.dart';
 ///   question open rather than granting anything.
 /// - Non-modal: no barrier, the map and every route stay usable underneath.
 ///   Ignoring it is the same as declining (nothing is collected).
+/// - It steps aside while a dialog or bottom sheet is open ([cover]).
 class AnalyticsConsentHost extends StatefulWidget {
   const AnalyticsConsentHost({
     super.key,
     required this.child,
     this.consent,
     this.collectionPossible,
+    this.cover,
   });
 
   final Widget child;
+
+  /// True while a dialog or bottom sheet is open.
+  final ValueListenable<bool>? cover;
 
   /// Test seams. Production uses the shared instances.
   final OptionalAnalyticsConsent? consent;
@@ -54,14 +61,24 @@ class _AnalyticsConsentHostState extends State<AnalyticsConsentHost> {
   void initState() {
     super.initState();
     _consent.addListener(_changed);
+    widget.cover?.addListener(_changed);
     // The durable choice resolves asynchronously and a "nothing stored" result
     // changes no value (so it notifies nobody): read it here explicitly.
     unawaited(_consent.refresh().then((_) => _changed()));
   }
 
   @override
+  void didUpdateWidget(AnalyticsConsentHost oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.cover == widget.cover) return;
+    oldWidget.cover?.removeListener(_changed);
+    widget.cover?.addListener(_changed);
+  }
+
+  @override
   void dispose() {
     _consent.removeListener(_changed);
+    widget.cover?.removeListener(_changed);
     super.dispose();
   }
 
@@ -81,7 +98,10 @@ class _AnalyticsConsentHostState extends State<AnalyticsConsentHost> {
 
   @override
   Widget build(BuildContext context) {
-    final visible = _consent.needsChoice && _collectionPossible;
+    // A dialog or sheet has its buttons at the foot: the question waits.
+    final visible = _consent.needsChoice &&
+        _collectionPossible &&
+        !(widget.cover?.value ?? false);
     return Stack(
       children: [
         widget.child,
@@ -92,6 +112,7 @@ class _AnalyticsConsentHostState extends State<AnalyticsConsentHost> {
             bottom: 0,
             child: SafeArea(
               top: false,
+              bottom: false,
               child: _AnalyticsConsentCard(
                 saving: _saving,
                 onAccept: () => unawaited(_choose(true)),
@@ -119,68 +140,107 @@ class _AnalyticsConsentCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     if (l10n == null) return const SizedBox.shrink();
-    final scheme = Theme.of(context).colorScheme;
-    final width = MediaQuery.sizeOf(context).width;
-    final wide = width >= 900;
-    // Mobile shells have a bottom navigation bar: sit above it, never on it.
-    final bottomInset = wide ? KubusSpacing.lg : 88.0;
-    final buttons = <Widget>[
-      OutlinedButton(
-        key: const ValueKey('analytics-consent-decline'),
-        onPressed: saving ? null : onDecline,
-        child: Text(l10n.analyticsConsentPromptDecline),
-      ),
-      const SizedBox(width: KubusSpacing.sm),
-      FilledButton(
-        key: const ValueKey('analytics-consent-accept'),
-        onPressed: saving ? null : onAccept,
-        child: Text(l10n.analyticsConsentPromptAccept),
-      ),
-    ];
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
+    final media = MediaQuery.of(context);
+    final width = media.size.width;
+    // Below this the island lies along the foot: stand above it.
+    final upright = width >= KubusIslandMetrics.uprightFrom;
+    final bottomInset = upright
+        ? KubusSpace.s21 + media.viewPadding.bottom
+        : KubusIslandMetrics.slot(context);
+    final left = width < KubusGrid.tabletFrom
+        ? KubusSpace.s21
+        : KubusGrid.forWidth(width).readingX;
+    final depth = KubusOffsetBlock.depthOf(context);
+    final stacked = media.textScaler.scale(10) > 13;
+    // Accept and Decline look the same: neither is the suggested one.
+    final style = OutlinedButton.styleFrom(
+      foregroundColor: colors.ink,
+      textStyle: type.control,
+      minimumSize: const Size(0, 48),
+      padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s8),
+      shape: const RoundedRectangleBorder(),
+      side: BorderSide(color: colors.ink, width: 2),
+    );
+    final decline = OutlinedButton(
+      key: const ValueKey('analytics-consent-decline'),
+      style: style,
+      onPressed: saving ? null : onDecline,
+      child:
+          Text(l10n.analyticsConsentPromptDecline, textAlign: TextAlign.center),
+    );
+    final accept = OutlinedButton(
+      key: const ValueKey('analytics-consent-accept'),
+      style: style,
+      onPressed: saving ? null : onAccept,
+      child:
+          Text(l10n.analyticsConsentPromptAccept, textAlign: TextAlign.center),
+    );
     return Padding(
-      padding:
-          EdgeInsets.fromLTRB(KubusSpacing.md, 0, KubusSpacing.md, bottomInset),
+      padding: EdgeInsets.fromLTRB(
+          left, KubusSpace.s21, KubusSpace.s21, bottomInset),
       child: Align(
-        alignment: Alignment.bottomCenter,
+        alignment: Alignment.bottomLeft,
+        heightFactor: 1,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
+          constraints: BoxConstraints(
+            maxWidth: 560,
+            maxHeight: (media.size.height -
+                    media.padding.vertical -
+                    bottomInset -
+                    KubusSpace.s55)
+                .clamp(144.0, double.infinity),
+          ),
           child: Semantics(
             container: true,
             liveRegion: true,
             label: l10n.analyticsConsentPromptSemanticsLabel,
-            child: Material(
-              type: MaterialType.transparency,
-              child: KubusCard(
+            child: DecoratedBox(
+              decoration: BoxDecoration(boxShadow: [
+                BoxShadow(offset: Offset(depth, depth), color: colors.offset),
+              ]),
+              child: Material(
                 key: const ValueKey('analytics-consent-prompt'),
-                padding: const EdgeInsets.all(KubusSpacing.md),
-                color: scheme.surfaceContainerHigh,
-                child: FocusTraversalGroup(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        l10n.analyticsConsentPromptTitle,
-                        style: KubusTextStyles.sectionTitle.copyWith(
-                          fontSize: KubusChromeMetrics.navLabel,
-                          fontWeight: FontWeight.w800,
-                          color: scheme.onSurface,
+                color: colors.ground,
+                child: Padding(
+                  padding: const EdgeInsets.all(KubusSpace.s21),
+                  child: FocusTraversalGroup(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Flexible(
+                          child: SingleChildScrollView(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(l10n.analyticsConsentPromptTitle,
+                                    style: type.rowTitle),
+                                const SizedBox(height: KubusSpace.s8),
+                                Text(l10n.analyticsConsentPromptBody,
+                                    style:
+                                        type.small.copyWith(color: colors.ink)),
+                              ],
+                            ),
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: KubusSpacing.xs),
-                      Text(
-                        l10n.analyticsConsentPromptBody,
-                        style: KubusTextStyles.navMetaLabel.copyWith(
-                          height: 1.35,
-                          color: scheme.onSurface.withValues(alpha: 0.8),
-                        ),
-                      ),
-                      const SizedBox(height: KubusSpacing.sm),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: buttons,
-                      ),
-                    ],
+                        const SizedBox(height: KubusSpace.s21),
+                        if (stacked) ...[
+                          decline,
+                          const SizedBox(height: KubusSpace.s8),
+                          accept,
+                        ] else
+                          Row(
+                            children: [
+                              Expanded(child: decline),
+                              const SizedBox(width: KubusSpace.s13),
+                              Expanded(child: accept),
+                            ],
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),

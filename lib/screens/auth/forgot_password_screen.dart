@@ -4,16 +4,11 @@ import 'package:flutter/material.dart';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../config/config.dart';
-import '../../utils/design_tokens.dart';
-import '../../utils/kubus_color_roles.dart';
-import '../../widgets/app_logo.dart';
-import '../../widgets/common/kubus_context_icon.dart';
-import '../../widgets/auth/auth_atmosphere.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../../widgets/auth_entry_shell.dart';
+import '../../widgets/common/kubus_problem_line.dart';
 import '../../widgets/kubus_button.dart';
-import '../../widgets/kubus_card.dart';
 import '../../widgets/kubus_snackbar.dart';
-import '../desktop/auth/desktop_auth_shell.dart';
-import '../desktop/desktop_shell.dart';
 import '../../services/backend_api_service.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
@@ -30,6 +25,11 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   bool _submitting = false;
   bool _submitted = false;
   String? _inlineError;
+  bool _sentAgain = false;
+
+  /// Set while the server refuses another mail; minutes, as said on the page.
+  int? _waitMinutes;
+  Timer? _waitTimer;
 
   @override
   void initState() {
@@ -40,11 +40,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   @override
   void dispose() {
+    _waitTimer?.cancel();
     _emailController.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
+    if (_submitting || _waitMinutes != null) return;
     final l10n = AppLocalizations.of(context)!;
     if (!AppConfig.enableEmailAuth) {
       ScaffoldMessenger.of(context).showKubusSnackBar(
@@ -60,197 +62,127 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     setState(() {
       _submitting = true;
       _inlineError = null;
+      _sentAgain = false;
     });
     try {
       await BackendApiService().forgotPassword(email: email);
       if (!mounted) return;
-      setState(() => _submitted = true);
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(content: Text(l10n.authForgotPasswordSentToast)),
-      );
-    } catch (_) {
+      setState(() {
+        _sentAgain = _submitted;
+        _submitted = true;
+      });
+    } catch (e) {
       if (!mounted) return;
-      setState(() => _inlineError = l10n.authForgotPasswordFailedInline);
+      final wait = e is BackendApiRequestException && e.statusCode == 429
+          ? e.retryAfter
+          : null;
+      if (wait == null) {
+        setState(() => _inlineError = l10n.authForgotPasswordFailedInline);
+        return;
+      }
+      _waitTimer = Timer(wait, () {
+        if (mounted) setState(() => _waitMinutes = null);
+      });
+      setState(
+          () => _waitMinutes = (wait.inSeconds / 60).ceil().clamp(1, 1440));
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
   }
 
   void _goToSignIn() {
-    Navigator.of(context).pushNamedAndRemoveUntil('/sign-in', (_) => false);
-  }
-
-  Widget _buildForm({
-    required AppLocalizations l10n,
-  }) {
-    final scheme = Theme.of(context).colorScheme;
-    if (_submitted) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Icon(
-            Icons.mark_email_read_outlined,
-            color: KubusColorRoles.of(context).positiveAction,
-            size: 44,
-          ),
-          const SizedBox(height: 12),
-          Text(
-            l10n.authForgotPasswordSentToast,
-            textAlign: TextAlign.center,
-            style: KubusTextStyles.sectionTitle.copyWith(
-              color: scheme.onSurface,
-            ),
-          ),
-          const SizedBox(height: 16),
-          KubusButton(
-            onPressed: _submitting ? null : _submit,
-            isLoading: _submitting,
-            icon: _submitting ? null : Icons.refresh_rounded,
-            label: l10n.authForgotPasswordSendButton,
-            isFullWidth: true,
-          ),
-          const SizedBox(height: 12),
-          TextButton(
-            onPressed: _goToSignIn,
-            child: Text(
-              l10n.commonSignIn,
-              style: KubusTextStyles.sectionTitle.copyWith(
-                color: scheme.onSurface.withValues(alpha: 0.7),
-              ),
-            ),
-          ),
-        ],
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        TextField(
-          controller: _emailController,
-          keyboardType: TextInputType.emailAddress,
-          decoration: InputDecoration(
-            labelText: l10n.commonEmail,
-            border: const OutlineInputBorder(),
-          ),
-        ),
-        const SizedBox(height: 12),
-        if (_inlineError != null) ...[
-          Text(
-            _inlineError!,
-            style: KubusTextStyles.statChange.copyWith(color: scheme.error),
-          ),
-          const SizedBox(height: 12),
-        ],
-        KubusButton(
-          onPressed: _submitting ? null : _submit,
-          isLoading: _submitting,
-          icon: _submitting ? null : Icons.send_rounded,
-          label: l10n.authForgotPasswordSendButton,
-          isFullWidth: true,
-        ),
-        const SizedBox(height: 12),
-        TextButton(
-          onPressed: _goToSignIn,
-          child: Text(
-            l10n.commonBack,
-            style: KubusTextStyles.sectionTitle.copyWith(
-              color: Theme.of(context)
-                  .colorScheme
-                  .onSurface
-                  .withValues(alpha: 0.7),
-            ),
-          ),
-        ),
-      ],
+    final email = _emailController.text.trim();
+    Navigator.of(context).pushNamedAndRemoveUntil(
+      '/sign-in',
+      (_) => false,
+      arguments: email.isEmpty ? null : <String, Object?>{'email': email},
     );
   }
+
+  void _back() => AuthEntryShell.back(context, _goToSignIn);
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
-    final isDesktop =
-        MediaQuery.of(context).size.width >= DesktopBreakpoints.medium;
+    final type = KubusFamilyType.of(context);
+    final help = <Widget>[
+      const SizedBox(height: KubusSpace.s21),
+      Text(l10n.authForgotPasswordHighlightOne, style: type.small),
+      const SizedBox(height: KubusSpace.s8),
+      Text(l10n.authForgotPasswordHighlightTwo, style: type.small),
+    ];
+    final error = _inlineError == null
+        ? const <Widget>[]
+        : <Widget>[
+            KubusProblemLine(_inlineError!),
+            const SizedBox(height: KubusSpace.s13),
+          ];
 
-    final form = _buildForm(l10n: l10n);
-
-    if (isDesktop) {
-      return DesktopAuthShell(
-        title: l10n.authForgotPasswordTitle,
-        subtitle: l10n.authForgotPasswordSubtitle,
-        highlights: [
-          l10n.authForgotPasswordHighlightOne,
-          l10n.authForgotPasswordHighlightTwo,
-        ],
-        icon: KubusHeroIcon(Icons.lock_reset_rounded),
-        form: form,
-      );
-    }
-
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        titleSpacing: 16,
-        title: const AppLogo(width: 36, height: 36),
-      ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          // One shared account-entry field, so this screen is visibly the
-          // same place as Sign in and Register rather than its own gradient.
-          const AuthAtmosphere(child: SizedBox.expand()),
-          SafeArea(
-            top: false,
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-              child: Padding(
-                padding: const EdgeInsets.only(top: kToolbarHeight + 12),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 520),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Column(
-                          children: [
-                            KubusHeroIcon(Icons.lock_reset_rounded),
-                            const SizedBox(height: 12),
-                            Text(
-                              l10n.authForgotPasswordTitle,
-                              style: KubusTextStyles.heroTitle.copyWith(
-                                color: scheme.onSurface,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              l10n.authForgotPasswordSubtitle,
-                              style: KubusTextStyles.heroSubtitle.copyWith(
-                                color: scheme.onSurface.withValues(alpha: 0.85),
-                              ),
-                              textAlign: TextAlign.center,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 20),
-                        KubusCard(
-                          padding: const EdgeInsets.all(KubusSpacing.md),
-                          color: scheme.surfaceContainerHighest,
-                          child: form,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
+    final shell = AuthEntryShell(
+      backHeld: _submitting,
+      title: l10n.authTitleNewPassword,
+      drawing: AuthDrawing.work1,
+      lead: _submitted
+          ? l10n.authForgotPasswordSentToast
+          : l10n.authForgotPasswordSubtitle,
+      announceLead: _submitted,
+      onBack: _back,
+      footer: <Widget>[
+        if (_submitted)
+          TextButton(
+            // Back to the sign-in that sent them here, with its redirect.
+            onPressed: _submitting ? null : _back,
+            child: Text(l10n.commonSignIn),
           ),
+      ],
+      form: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!_submitted) ...[
+            TextField(
+              controller: _emailController,
+              keyboardType: TextInputType.emailAddress,
+              textInputAction: TextInputAction.send,
+              autofillHints: const [AutofillHints.email],
+              onSubmitted: (_) {
+                if (!_submitting) unawaited(_submit());
+              },
+              decoration: InputDecoration(labelText: l10n.commonEmail),
+            ),
+            const SizedBox(height: KubusSpace.s21),
+          ],
+          ...error,
+          if (_sentAgain || _waitMinutes != null) ...[
+            if (_waitMinutes != null)
+              KubusProblemLine(l10n.authSendAgainInMinutes(_waitMinutes!))
+            else
+              Semantics(
+                liveRegion: true,
+                child: Text(l10n.authSentAgain, style: type.body),
+              ),
+            const SizedBox(height: KubusSpace.s13),
+          ],
+          if (_submitted)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                onPressed: _submitting || _waitMinutes != null ? null : _submit,
+                child:
+                    Text(_submitting ? l10n.commonWorking : l10n.authSendAgain),
+              ),
+            )
+          else
+            KubusButton(
+              form: true,
+              onPressed: _submitting || _waitMinutes != null ? null : _submit,
+              isLoading: _submitting,
+              label: l10n.authForgotPasswordSendButton,
+              isFullWidth: true,
+            ),
+          ...help,
         ],
       ),
     );
+    return PopScope(canPop: !_submitting, child: shell);
   }
 }

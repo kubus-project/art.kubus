@@ -1,4 +1,4 @@
-import 'package:art_kubus/utils/design_tokens.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -50,10 +50,8 @@ Future<void> _open(
   await tester.pumpAndSettle();
 }
 
-Size _panel(WidgetTester tester) => tester.getSize(find.descendant(
-      of: find.byType(KubusAlertDialog),
-      matching: find.byType(LiquidGlassPanel),
-    ));
+Size _panel(WidgetTester tester) =>
+    tester.getSize(find.byKey(const ValueKey('kubus_dialog_panel')));
 
 void main() {
   for (final c in <(double, KubusDialogSize)>[
@@ -83,7 +81,7 @@ void main() {
     testWidgets('phones use the available width minus the inset ($w px)',
         (tester) async {
       await _open(tester, view: Size(w, 800));
-      expect(_panel(tester).width, w - 2 * KubusSpacing.lg);
+      expect(_panel(tester).width, w - 2 * KubusSpace.s21);
     });
   }
 

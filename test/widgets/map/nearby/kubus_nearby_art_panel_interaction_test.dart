@@ -1,6 +1,7 @@
 import 'package:art_kubus/features/map/controller/kubus_map_controller.dart';
 import 'package:art_kubus/features/map/filters/map_filter_state.dart';
 import 'package:art_kubus/features/map/nearby/nearby_art_controller.dart';
+import 'package:art_kubus/features/map/shared/map_marker_read.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/models/artwork.dart';
@@ -33,7 +34,7 @@ void main() {
   });
 
   testWidgets(
-    'nearby programme rows show exhibitions first and focus canonical marker',
+    'nearby programme rows stand in the one list and focus canonical marker',
     (tester) async {
       final mapDelegate = _FakeNearbyMapDelegate();
       final controller = NearbyArtController(map: mapDelegate);
@@ -81,7 +82,6 @@ void main() {
           ],
           programmeVenues: <PublicVenueProjection>[venue],
           basePosition: const LatLng(46.05, 14.5),
-          isLoading: false,
           viewportScope: true,
           radiusKm: 2,
         ),
@@ -91,41 +91,40 @@ void main() {
         of: find.byKey(const ValueKey('map.nearby.scroll')),
         matching: find.byType(Scrollable),
       );
+      // map-review-2 ruling 6: one list in the chosen order, no groups. The
+      // venue is nearer than the works, so its programme stands first.
+      for (final (title, kind) in [
+        ('Event', 'Event · Venue'),
+        ('Exhibition', 'Exhibition · Venue'),
+      ]) {
+        await tester.scrollUntilVisible(
+          find.text(kind),
+          90,
+          scrollable: nearbyScroll,
+        );
+        expect(find.text(title), findsOneWidget);
+        expect(find.text(kind), findsOneWidget);
+      }
+      expect(find.widgetWithText(TextButton, 'Linz open data'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'CC BY 4.0'), findsOneWidget);
+      expect(find.text('Adapted to event facts.'), findsOneWidget);
+      expect(find.text('Exhibitions'), findsNothing);
+      expect(find.text('Events'), findsNothing);
       await tester.scrollUntilVisible(
         find.text('Nearby Artwork 4'),
         180,
         scrollable: nearbyScroll,
       );
       expect(find.text('Nearby Artwork 4'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('Exhibitions'),
-        180,
-        scrollable: nearbyScroll,
-      );
-      expect(find.text('Exhibitions'), findsOneWidget);
-      expect(find.text('Exhibition'), findsOneWidget);
-      expect(find.text('Event'), findsOneWidget);
       expect(find.text('Public art'), findsWidgets);
       expect(find.text('public_art'), findsNothing);
       await tester.scrollUntilVisible(
-        find.text('Nearby Artwork 5'),
-        180,
-        scrollable: nearbyScroll,
-      );
-      expect(
-        tester.getTopLeft(find.text('Events')).dy,
-        lessThan(tester.getTopLeft(find.text('Nearby Artwork 5')).dy),
-      );
-      expect(find.widgetWithText(TextButton, 'Linz open data'), findsOneWidget);
-      expect(find.widgetWithText(TextButton, 'CC BY 4.0'), findsOneWidget);
-      expect(find.text('Adapted to event facts.'), findsOneWidget);
-      expect(tester.getTopLeft(find.text('Exhibitions')).dy,
-          lessThan(tester.getTopLeft(find.text('Events')).dy));
-      await tester.scrollUntilVisible(
         find.text('Exhibition'),
-        180,
+        -180,
         scrollable: nearbyScroll,
       );
+      await tester.ensureVisible(find.text('Exhibition'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Exhibition'));
       await tester.pumpAndSettle();
       expect(mapDelegate.selectedMarker?.id, markerId);
@@ -167,7 +166,6 @@ void main() {
             programmeVenues: <PublicVenueProjection>[venue],
             filterState: filters,
             basePosition: const LatLng(46.05, 14.5),
-            isLoading: false,
             viewportScope: true,
             radiusKm: 2,
           ),
@@ -221,7 +219,6 @@ void main() {
             filterState: filters,
             searchQuery: query,
             basePosition: const LatLng(46.05, 14.5),
-            isLoading: false,
             viewportScope: true,
             radiusKm: 2,
           ),
@@ -288,7 +285,6 @@ void main() {
         programmeVenues: <PublicVenueProjection>[venue],
         filterState: filters,
         basePosition: const LatLng(46.05, 14.5),
-        isLoading: false,
         viewportScope: false,
         radiusKm: 1,
       ),
@@ -326,7 +322,6 @@ void main() {
             programmeVenues: <PublicVenueProjection>[venue],
             filterState: filters,
             basePosition: const LatLng(46.05, 14.5),
-            isLoading: false,
             viewportScope: false,
             radiusKm: 1,
           ),
@@ -390,7 +385,6 @@ void main() {
         markers: const <ArtMarker>[],
         programmeVenues: <PublicVenueProjection>[venue],
         basePosition: const LatLng(46.05, 14.5),
-        isLoading: false,
         viewportScope: true,
         radiusKm: 2,
       ),
@@ -423,7 +417,6 @@ void main() {
               artworks: <Artwork>[artwork],
               markers: <ArtMarker>[marker],
               basePosition: const LatLng(46.0569, 14.5058),
-              isLoading: false,
               viewportScope: false,
               radiusKm: 2,
               onRadiusTap: () => radiusTapCount += 1,
@@ -561,7 +554,6 @@ void main() {
             artworks: <Artwork>[_artwork()],
             markers: const <ArtMarker>[],
             basePosition: const LatLng(46.0569, 14.5058),
-            isLoading: false,
             viewportScope: false,
             radiusKm: 2,
             onClose: () => closeTapCount += 1,
@@ -594,7 +586,6 @@ void main() {
               artworks: <Artwork>[artwork],
               markers: <ArtMarker>[_marker(artworkId: artwork.id)],
               basePosition: const LatLng(46.0569, 14.5058),
-              isLoading: false,
               viewportScope: false,
               radiusKm: 2,
               onRadiusTap: () {},
@@ -626,7 +617,6 @@ void main() {
             artworks: <Artwork>[_artwork()],
             markers: const <ArtMarker>[],
             basePosition: const LatLng(46.0569, 14.5058),
-            isLoading: false,
             viewportScope: false,
             radiusKm: 2,
           ),
@@ -657,7 +647,9 @@ void main() {
       ),
     );
 
-    final finder = find.bySemanticsLabel('Loading: Nearby art and places');
+    // Ruling (coordinator item 2): the line and its words, after 300 ms.
+    await tester.pump(const Duration(milliseconds: 400));
+    final finder = find.bySemanticsLabel('Looking around…');
     expect(finder, findsOneWidget);
     expect(tester.getSemantics(finder).flagsCollection.isLiveRegion, isTrue);
 
@@ -672,20 +664,53 @@ void main() {
         const SizedBox(
           width: 420,
           height: 320,
-          child: KubusNearbyArtEmptyState(),
+          child: KubusNearbyArtEmptyState(viewportScope: true),
         ),
       ),
     );
 
+    // Ruling (coordinator item 2): the new empty words.
     final finder = find.bySemanticsLabel(
-      'No nearby cultural markers. '
-      'Explore different areas or adjust your filters to discover art around you.',
+      'Nothing on this part of the map. '
+      'Move the map or change the filters.',
     );
     expect(finder, findsOneWidget);
     expect(tester.getSemantics(finder).flagsCollection.isLiveRegion, isTrue);
 
     semantics.dispose();
   });
+
+  for (final (language, words) in const [
+    (
+      'en',
+      'Nothing within this radius. '
+          'Try a larger radius or switch to the map area.'
+    ),
+    (
+      'sl',
+      'V tem radiju ni ničesar. '
+          'Poskusi z večjim radijem ali preklopi na območje zemljevida.'
+    ),
+  ]) {
+    testWidgets(
+        'an empty Near me speaks of the radius, not the map ($language)',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(
+        _buildApp(
+          const SizedBox(
+            width: 420,
+            height: 320,
+            child: KubusNearbyArtEmptyState(viewportScope: false),
+          ),
+          locale: Locale(language),
+        ),
+      );
+      await tester.pump();
+      expect(find.bySemanticsLabel(words), findsOneWidget);
+      semantics.dispose();
+    });
+  }
 
   testWidgets('a reload keeps the rows on screen, and the same row element',
       (tester) async {
@@ -694,7 +719,8 @@ void main() {
     final artwork = _artwork();
     final marker = _marker(artworkId: artwork.id);
 
-    Widget panel({required bool isLoading}) => _buildApp(
+    // Ruling (coordinator item 2): loading comes from the marker read.
+    Widget panel({required MapMarkerRead read}) => _buildApp(
           SizedBox(
             width: 420,
             height: 640,
@@ -704,31 +730,102 @@ void main() {
               artworks: <Artwork>[artwork],
               markers: <ArtMarker>[marker],
               basePosition: const LatLng(46.0569, 14.5058),
-              isLoading: isLoading,
+              markerRead: read,
               viewportScope: false,
               radiusKm: 2,
             ),
           ),
         );
 
-    await tester.pumpWidget(panel(isLoading: false));
+    await tester.pumpWidget(panel(read: MapMarkerRead.done));
     await tester.pumpAndSettle();
     final row = tester.element(find.text('Nearby Artwork'));
 
-    await tester.pumpWidget(panel(isLoading: true));
+    await tester.pumpWidget(panel(read: MapMarkerRead.reading));
     await tester.pump();
 
     expect(find.text('Nearby Artwork'), findsOneWidget);
     expect(find.byType(KubusNearbyArtLoadingState), findsNothing);
     expect(tester.element(find.text('Nearby Artwork')), same(row));
   });
+
+  testWidgets('Newest orders programme dates around a work date',
+      (tester) async {
+    const nearMarkerId = '00000000-0000-4000-8000-000000000001';
+    const nearInstitutionId = '00000000-0000-4000-8000-000000000002';
+    const farMarkerId = '00000000-0000-4000-8000-000000000003';
+    const farInstitutionId = '00000000-0000-4000-8000-000000000004';
+    final olderVenue = PublicVenueProjection.fromJson({
+      'markerId': nearMarkerId,
+      'institutionId': nearInstitutionId,
+      'name': 'Near venue',
+      'lat': 46.05,
+      'lng': 14.5,
+      'items': [
+        {
+          'id': '00000000-0000-4000-8000-000000000005',
+          'type': 'exhibition',
+          'title': 'Older programme',
+          'startsOn': '2023-01-01',
+        }
+      ],
+    }, expectedInstitutionId: nearInstitutionId)!;
+    final newerVenue = PublicVenueProjection.fromJson({
+      'markerId': farMarkerId,
+      'institutionId': farInstitutionId,
+      'name': 'Far venue',
+      'lat': 46.15,
+      'lng': 14.5,
+      'items': [
+        {
+          'id': '00000000-0000-4000-8000-000000000006',
+          'type': 'event',
+          'title': 'Newer programme',
+          'startsAt': '2026-03-01T10:00:00Z',
+        }
+      ],
+    }, expectedInstitutionId: farInstitutionId)!;
+    final controller = NearbyArtController(map: _FakeNearbyMapDelegate());
+
+    await tester.pumpWidget(_buildApp(SizedBox(
+      width: 420,
+      height: 640,
+      child: KubusNearbyArtPanel(
+        controller: controller,
+        layout: KubusNearbyArtPanelLayout.mobileBottomSheet,
+        artworks: <Artwork>[_artwork()],
+        markers: <ArtMarker>[
+          _venueMarker(nearMarkerId),
+          _venueMarker(farMarkerId, position: const LatLng(46.15, 14.5)),
+        ],
+        programmeVenues: <PublicVenueProjection>[olderVenue, newerVenue],
+        basePosition: const LatLng(46.05, 14.5),
+        viewportScope: true,
+        radiusKm: 2,
+      ),
+    )));
+    await tester.pumpAndSettle();
+
+    final panel = find.byType(KubusNearbyArtPanel);
+    final l10n = AppLocalizations.of(tester.element(panel))!;
+    await tester.tap(find.byTooltip(l10n.mapSortResultsTooltip));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.mapSortNewest).last);
+    await tester.pumpAndSettle();
+
+    final newerY = tester.getTopLeft(find.text('Newer programme')).dy;
+    final workY = tester.getTopLeft(find.text('Nearby Artwork')).dy;
+    final olderY = tester.getTopLeft(find.text('Older programme')).dy;
+    expect(newerY, lessThan(workY));
+    expect(workY, lessThan(olderY));
+  });
 }
 
-Widget _buildApp(Widget child) {
+Widget _buildApp(Widget child, {Locale locale = const Locale('en')}) {
   return ChangeNotifierProvider<ThemeProvider>(
     create: (_) => ThemeProvider(),
     child: MaterialApp(
-      locale: const Locale('en'),
+      locale: locale,
       supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       home: Scaffold(body: child),
@@ -832,7 +929,6 @@ class _MeasuredNearbySheetHostState extends State<_MeasuredNearbySheetHost> {
                   artworks: <Artwork>[_artwork()],
                   markers: const <ArtMarker>[],
                   basePosition: const LatLng(46.0569, 14.5058),
-                  isLoading: false,
                   viewportScope: false,
                   radiusKm: 2,
                   headerMeasurementKey: widget.headerKey,

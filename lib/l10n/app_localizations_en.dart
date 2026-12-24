@@ -39,9 +39,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Use your location or zoom in on the map to see art nearby.';
 
   @override
-  String get homeNearFailed => 'Nearby art couldn’t load.';
-
-  @override
   String get homeNearEmpty =>
       'No public artworks found within 5 km. The map also shows venues and events.';
 
@@ -977,10 +974,26 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonContinue => 'Continue';
 
   @override
+  String get noticeToneSuccess => 'Done';
+
+  @override
+  String get noticeToneWarning => 'Warning';
+
+  @override
+  String get noticeToneError => 'Error';
+
+  @override
   String get goneTitle => 'Oops';
 
   @override
   String get commonOpenMap => 'Open the map';
+
+  @override
+  String get modeUnavailableBody => 'This isn\'t available right now.';
+
+  @override
+  String get modeUnavailableSnapshotBody =>
+      'This isn\'t available while you are seeing a saved public copy.';
 
   @override
   String get stateReadFailedTitle => 'This did not load.';
@@ -1917,7 +1930,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get postAuthOpeningWorkspaceBody => 'Bringing your workspace online.';
 
   @override
-  String get postAuthFailedTitle => 'We couldn\'t finish signing you in';
+  String get postAuthFailedTitle => 'We couldn\'t finish signing you in.';
 
   @override
   String get postAuthFailedBody =>
@@ -1989,6 +2002,90 @@ class AppLocalizationsEn extends AppLocalizations {
       'An account with this email already exists. Sign in instead.';
 
   @override
+  String get authSignInLead =>
+      'Save places, follow artists, and carry on from any device.';
+
+  @override
+  String get authEmailSignInMismatch =>
+      'That email and password do not match. Try again, or reset the password.';
+
+  @override
+  String get authEmailSignInMismatchWithGoogle =>
+      'That email and password do not match. Try again, or reset the password. If you joined with Google, use that button instead.';
+
+  @override
+  String get authEmailSignInMismatchWithWalletOnly =>
+      'That email and password do not match. Try again, or reset the password. If you joined with a wallet, use that button instead.';
+
+  @override
+  String get authEmailSignInMismatchWithWallet =>
+      'That email and password do not match. Try again, or reset the password. If you joined with Google or a wallet, use that button instead.';
+
+  @override
+  String get postAuthNotYet => 'Not yet';
+
+  @override
+  String get authVerifyLinkDeadLead =>
+      'This link no longer works. Already confirmed? Sign in. If not, we can send you a new one.';
+
+  @override
+  String get postAuthTitle => 'One moment';
+
+  @override
+  String get postAuthStepSignIn => 'Signing you in.';
+
+  @override
+  String get postAuthStepProfile => 'Getting your profile.';
+
+  @override
+  String get postAuthStepSaved => 'Bringing your saved places.';
+
+  @override
+  String get postAuthStepNearly => 'Nearly done.';
+
+  @override
+  String get authTitleRegister => 'New account';
+
+  @override
+  String get authTitleVerify => 'Almost there';
+
+  @override
+  String get authTitleNewPassword => 'New password';
+
+  @override
+  String get authTitleDone => 'Done';
+
+  @override
+  String get authRegisterLead =>
+      'Make a profile to save places and follow artists.';
+
+  @override
+  String authVerifyEmailSentTo(Object email) {
+    return 'We sent a link to $email. Open it to finish.';
+  }
+
+  @override
+  String get authVerifyEmailOtherAccountBody =>
+      'Your email is confirmed. Sign in to use that account.';
+
+  @override
+  String get authVerifyLinkOpened => 'I opened the link';
+
+  @override
+  String get authSecureAccountChecking => 'Checking your account.';
+
+  @override
+  String get authSendAgain => 'Send again';
+
+  @override
+  String get authSentAgain => 'Requested again.';
+
+  @override
+  String authSendAgainInMinutes(int minutes) {
+    return 'Too many requests. Try again in about $minutes min.';
+  }
+
+  @override
   String get authEmailSignInFailed => 'Email sign-in failed. Please try again.';
 
   @override
@@ -2000,11 +2097,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'Wallet sign-in failed. Please try again.';
 
   @override
-  String get authWalletOnlyAccountSignInHint =>
-      'This account uses wallet sign-in. Connect the original wallet to continue.';
+  String get authRegistrationFailed => 'Registration failed. Please try again.';
 
   @override
-  String get authRegistrationFailed => 'Registration failed. Please try again.';
+  String get authSecureAccountAddRefusedInline =>
+      'We could not add that email and password. Check the email, or try a different one.';
 
   @override
   String get authVerifyEmailRegistrationToast =>
@@ -2033,10 +2130,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authVerifyEmailHighlightSpam =>
-      'Check spam/junk if you don\'t see it';
+      'Check spam or junk if you don\'t see it.';
 
   @override
-  String get authVerifyEmailHighlightSecure => 'Links expire for security';
+  String get authVerifyEmailHighlightSecure => 'Links expire for security.';
 
   @override
   String get authVerifyEmailStatusVerifying => 'Verifying…';
@@ -2046,6 +2143,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authVerifyEmailStatusPending => 'Waiting for verification';
+
+  @override
+  String get authVerifyEmailNotConfirmedYet =>
+      'Not confirmed yet. Open the link in the mail, then try again.';
+
+  @override
+  String get authVerifyEmailNotSent => 'The mail was not sent. Try again.';
 
   @override
   String get authVerifyEmailResendButton => 'Resend verification email';
@@ -2064,7 +2168,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authVerifyEmailFailedInline =>
-      'This verification link is invalid or expired.';
+      'We couldn\'t check just now. Please try again.';
 
   @override
   String get authVerifyEmailSuccessToast =>
@@ -2083,10 +2187,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authForgotPasswordHighlightOne =>
-      'We never reveal whether an email exists';
+      'For safety we do not say whether an account exists.';
 
   @override
-  String get authForgotPasswordHighlightTwo => 'Reset links expire quickly';
+  String get authForgotPasswordHighlightTwo => 'Reset links expire quickly.';
 
   @override
   String get authForgotPasswordEnterEmailInline => 'Enter your email.';
@@ -2110,10 +2214,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Create a new password for your account.';
 
   @override
-  String get authResetPasswordHighlightOne => 'Use a strong password';
+  String get authResetPasswordHighlightOne => 'Use a strong password.';
 
   @override
-  String get authResetPasswordHighlightTwo => 'Reset links are single-use';
+  String get authResetPasswordHighlightTwo => 'A reset link works once.';
 
   @override
   String get authResetPasswordMissingTokenInline =>
@@ -2129,6 +2233,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get authResetPasswordFailedInline =>
       'Could not reset your password. The link may be invalid or expired.';
+
+  @override
+  String get authResetPasswordTryAgainInline =>
+      'We could not reset your password just now. Try again.';
 
   @override
   String get authGoogleSignInFailed =>
@@ -2301,15 +2409,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authSecureAccountSecuredUnverifiedSubtitle =>
-      'Your password is set. Verify your email to finish securing this account.';
+      'Your password is set, now verify your email.';
 
   @override
   String get authSecureAccountFormAddPasswordSubtitle =>
-      'Your signed-in email is already attached. Add a password for recovery without changing the Google sign-in.';
+      'Your email is already connected. Add a password so you can get in without Google too.';
 
   @override
   String get authSecureAccountFormDefaultSubtitle =>
-      'Add email + password so you can recover this account if you lose your device. You can verify email later.';
+      'Add email and password so you can recover this account if you lose your device. You can verify email later.';
 
   @override
   String get authSecureAccountPromptAddPasswordBody =>
@@ -2325,7 +2433,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authSecureAccountSettingsAddEmailPasswordSubtitle =>
-      'Add email + password for recovery';
+      'Add email and password for recovery';
 
   @override
   String get commonEnable => 'Enable';
@@ -5147,6 +5255,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Location access is blocked for art.kubus. Enable it in app settings to center the map on you.';
 
   @override
+  String get mapCenterOnMePermissionBlockedBrowser =>
+      'Location is blocked in this browser. You can allow it in the site settings.';
+
+  @override
   String get mapCenterOnMeServicesDisabled =>
       'Turn on location services to center the map on you.';
 
@@ -5250,13 +5362,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String mapResultsDiscoveredLabel(Object count, Object percent) {
     return '$count results · $percent% discovered';
   }
-
-  @override
-  String get mapEmptyNoArtworksTitle => 'No nearby cultural markers';
-
-  @override
-  String get mapEmptyNoArtworksDescription =>
-      'Explore different areas or adjust your filters to discover art around you.';
 
   @override
   String get mapEmptyZoomOutAction => 'Zoom out';
@@ -5573,6 +5678,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonOk => 'OK';
 
   @override
+  String get commonDidNotLoad => 'This did not load.';
+
+  @override
+  String get commonOffline => 'You are offline.';
+
+  @override
+  String get homeNothingCounted => 'Nothing counted yet.';
+
+  @override
+  String get homeGuestNotCounted =>
+      'Without an account there is nothing to count here yet.';
+
+  @override
+  String get homeNumbersNotCounted =>
+      'Your numbers are not counted for this account yet.';
+
+  @override
   String get commonRetry => 'Retry';
 
   @override
@@ -5660,9 +5782,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get savedItemsInstitutionLabel => 'institutions';
-
-  @override
-  String get savedItemsInstitutionsSectionTitle => 'Saved institutions';
 
   @override
   String get savedItemsGroupLabel => 'groups';
@@ -11538,7 +11657,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeExploreWeb3Button => 'Wallet and Web3 access';
 
   @override
-  String get homeQuickActionsTitle => 'Start Here';
+  String get homeQuickActionsTitle => 'Start here';
 
   @override
   String get homeRecentlyUsedLabel => 'Recently Used';
@@ -11650,9 +11769,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Discover local art, follow artists, and contribute to the community archive.';
 
   @override
-  String get homeUnableToLoadActivityTitle => 'Unable to load activity';
-
-  @override
   String get homeFeaturedArtworksTitle => 'Featured Artworks and Places';
 
   @override
@@ -11705,6 +11821,23 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get commonExplore => 'Explore';
+
+  @override
+  String get searchFailed => 'Search did not work.';
+
+  @override
+  String get searchTryAgain => 'Try again';
+
+  @override
+  String get searchNothingHint => 'Try another word, or look around the map.';
+
+  @override
+  String get searchOpenMap => 'Open the map';
+
+  @override
+  String searchNothingFor(String query) {
+    return 'Nothing found for “$query”.';
+  }
 
   @override
   String get commonNoSuggestions => 'No suggestions';
@@ -11789,18 +11922,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get desktopHomeCreatorFallbackName => 'Artist';
 
   @override
-  String get homeRailsUnavailableTitle => 'Home rails unavailable';
-
-  @override
-  String get homeRailsUnavailableDescription =>
-      'We could not load ranked home rails right now.';
-
-  @override
   String get homeRailsWarmingTitle => 'Discovery rails are warming up';
-
-  @override
-  String get homeRailsWarmingDescription =>
-      'Featured artworks, artists, institutions, events, and exhibitions will appear here once ranked content is available.';
 
   @override
   String get homeRailArtworksTitle => 'Artworks';
@@ -12795,6 +12917,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'The imported recovery phrase must match your account wallet.';
 
   @override
+  String get walletRecoveryPhraseOtherWalletDescription =>
+      'This recovery phrase belongs to a different wallet.';
+
+  @override
   String get walletRecoveryPhraseLabel => 'Recovery phrase';
 
   @override
@@ -13315,7 +13441,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get supportSectionSubtitle =>
-      'Help us keep building art.kubus - every donation helps.';
+      'Help us keep building art.kubus. Every donation helps.';
 
   @override
   String get supportSectionMoreInfo => 'More info';
@@ -14731,6 +14857,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get savedItemsRemovedToast => 'Removed from saved items';
 
   @override
+  String get savedItemsGone => 'No longer available.';
+
+  @override
+  String get savedMarkersHeading => 'Markers';
+
+  @override
   String savedItemsSavedAtLabel(Object timestamp) {
     return 'Saved $timestamp';
   }
@@ -14756,12 +14888,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get savedItemsEmptyInstitutionsDescription =>
       'Save institutions to find them here later.';
-
-  @override
-  String get savedItemsPlaceholderTitle => 'Saved item';
-
-  @override
-  String get savedItemsPlaceholderDescription => 'Loading details...';
 
   @override
   String get profileMenuViewHistoryTitle => 'View history';
@@ -17241,6 +17367,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Capture is paused. Resume when you are ready.';
 
   @override
+  String get spatialCaptureFinishFailed =>
+      'Saving did not work. Your recording is still here. Check that the phone has free space, then finish again.';
+
+  @override
   String get spatialCaptureGuideTrackingLost =>
       'AR lost track of the space. Move your phone slowly to continue.';
 
@@ -17369,6 +17499,39 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get spatialLibraryOpen => 'Open library';
+
+  @override
+  String get spatialLibraryOnPhone =>
+      '3D recordings are saved on the phone that made them.';
+
+  @override
+  String get spatialLibrarySignIn => 'Sign in to see your recordings.';
+
+  @override
+  String get spatialLibraryOtherAccount =>
+      'This phone also holds recordings of another account. Sign in with it to see them.';
+
+  @override
+  String get spatialLibraryDeleteHeldWarning =>
+      'A recording of this is still open. Deleting also throws that recording away.';
+
+  @override
+  String get spatialLibraryDeleteWhileSaving =>
+      'Nothing was deleted. The recording is still being saved. Try again in a moment.';
+
+  @override
+  String get spatialCaptureRecordGoneTitle => 'No longer on this phone';
+
+  @override
+  String get spatialCaptureRecordGoneSave =>
+      'The record you were adding to is no longer on this phone. You can save what you recorded as a new recording.';
+
+  @override
+  String get spatialCaptureRecordGoneRestart =>
+      'The pictures of this recording are no longer on this phone. Start again.';
+
+  @override
+  String get spatialCaptureSaveAsNew => 'Save as new recording';
 
   @override
   String get spatialLibraryEmpty =>
@@ -18508,11 +18671,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'This invitation doesn\'t point to an item that can be opened here.';
 
   @override
-  String get collabEmptyTitle => 'No invitations right now';
-
-  @override
-  String get collabEmptyDescription =>
-      'When someone invites you to collaborate, it appears here.';
+  String get collabEmptyTitle => 'No invitations right now.';
 
   @override
   String collabInviteSemantic(String entity, String role, String name) {
@@ -21304,22 +21463,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mapMarkerAdd => 'Add marker';
 
   @override
-  String get mapGlobeReducedMotion =>
-      'Under reduced motion the zoom jumps without the camera flight.';
-
-  @override
-  String mapGlobeRecords(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count records',
-      one: '$count record',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String get mapGlobeOpen => 'Zoom in to open them.';
+  String get mapGlobeOpen => 'Zoom in to see what is near.';
 
   @override
   String get mapMarkerPlace => 'Place';
@@ -21718,6 +21862,79 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsPageIndigo => 'Indigo';
+
+  @override
+  String get viewHistoryHeading => 'History';
+
+  @override
+  String get viewHistoryEmptyBody =>
+      'Artworks you open on this device appear here.';
+
+  @override
+  String viewHistoryElapsed(String elapsed) {
+    return 'Viewed $elapsed';
+  }
+
+  @override
+  String get viewHistoryYesterday => 'Yesterday';
+
+  @override
+  String get mapTaskNameDiscoverLocalArt => 'Discover local art';
+
+  @override
+  String get mapTaskNameVisitMuseums => 'Visit museums';
+
+  @override
+  String get mapTaskNameArExperiences => 'AR experiences';
+
+  @override
+  String get mapTaskNameArtistInteractions => 'Artist interactions';
+
+  @override
+  String get mapTaskNameBuildCollection => 'Build collection';
+
+  @override
+  String get mapTaskNameBecomeArMaster => 'Become AR master';
+
+  @override
+  String get mapTaskNameBecomeArtMaster => 'Become an art master';
+
+  @override
+  String get mapTaskNameCommunityLeader => 'Community leader';
+
+  @override
+  String get mapTaskNameArchiveSupporter => 'Archive supporter';
+
+  @override
+  String get mapTaskNameWeb3Patron => 'Web3 art patron';
+
+  @override
+  String get mapCardKindMural => 'Mural';
+
+  @override
+  String get mapCardKindPublicArt => 'Public art';
+
+  @override
+  String get mapCardKindStreetArt => 'Street art';
+
+  @override
+  String get mapNearbyLooking => 'Looking around…';
+
+  @override
+  String get mapNearbyLoadFailed => 'The places did not load.';
+
+  @override
+  String get mapNearbyNothingTitle => 'Nothing on this part of the map.';
+
+  @override
+  String get mapNearbyNothingHint => 'Move the map or change the filters.';
+
+  @override
+  String get mapNearbyNothingNearMeTitle => 'Nothing within this radius.';
+
+  @override
+  String get mapNearbyNothingNearMeHint =>
+      'Try a larger radius or switch to the map area.';
 
   @override
   String creatorStepNumber(int step, int total) {

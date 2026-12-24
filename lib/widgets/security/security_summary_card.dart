@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../utils/design_tokens.dart';
 import '../kubus_card.dart';
 import 'security_state_pill.dart';
+import '../../utils/kubus_color_roles.dart';
 
 class SecuritySummaryCard extends StatelessWidget {
   const SecuritySummaryCard({
@@ -23,7 +24,7 @@ class SecuritySummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final color = status.color(scheme);
+    final color = status.color(scheme, KubusColorRoles.of(context));
     return KubusCard(
       padding: const EdgeInsets.all(KubusSpacing.md),
       color: Color.lerp(scheme.surface, color, 0.08),

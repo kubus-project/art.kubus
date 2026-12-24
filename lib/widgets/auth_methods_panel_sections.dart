@@ -1,14 +1,16 @@
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/screens/web3/wallet/connectwallet_screen.dart';
 import 'package:art_kubus/services/google_auth_service.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
 import 'package:art_kubus/widgets/email_registration_form.dart';
 import 'package:art_kubus/widgets/google_sign_in_button.dart';
 import 'package:art_kubus/widgets/google_sign_in_web_button.dart';
 import 'package:art_kubus/widgets/kubus_auth_method_button.dart';
-import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -33,10 +35,22 @@ class AuthMethodsPanelRegistrationMethods extends StatelessWidget {
     required this.onToggleAlternativeMethods,
     required this.onShowConnectWalletModal,
     required this.onGooglePressed,
+    this.onGoogleTimeout,
+    this.onRetryProblem,
     required this.onRevealAllRegistrationMethods,
     required this.onWebGoogleAuthResult,
     required this.onWebGoogleAuthError,
+    this.held = false,
+    this.onGoogleBusyChanged,
+    this.problem,
   });
+
+  /// Why the last try with a method stopped, said above the methods.
+  final String? problem;
+
+  /// A request is out: nothing else may be started.
+  final bool held;
+  final ValueChanged<bool>? onGoogleBusyChanged;
 
   final bool embedded;
   final ColorScheme colorScheme;
@@ -61,6 +75,8 @@ class AuthMethodsPanelRegistrationMethods extends StatelessWidget {
   final ValueChanged<bool> onToggleAlternativeMethods;
   final VoidCallback onShowConnectWalletModal;
   final VoidCallback onGooglePressed;
+  final ValueChanged<String>? onGoogleTimeout;
+  final VoidCallback? onRetryProblem;
 
   /// Drops the focused Google continuation surface and shows the ordinary
   /// Google/email/wallet registration method picker.
@@ -72,52 +88,27 @@ class AuthMethodsPanelRegistrationMethods extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final showSectionCopy = !embedded && !compactLayout;
-    final emailSurface = Color.lerp(
-      colorScheme.surface,
-      colorScheme.primary,
-      isDark ? 0.18 : 0.10,
-    )!;
-    final walletAccent = roles.web3MarketplaceAccent;
-    final walletBorder = walletAccent.withValues(alpha: isDark ? 0.34 : 0.26);
-    final methodGap = compactLayout ? KubusSpacing.sm : KubusSpacing.md;
+    const methodGap = KubusSpace.s13;
 
-    final web3 = AppConfig.allowsDestination(AppDestination.wallet);
     final registerMethods = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (showSectionCopy) ...[
-          Text(
-            showCompactEmailForm
-                ? l10n.authOrUseEmail
-                : web3
-                    ? l10n.authRegisterSubtitle
-                    : l10n.authStoreRegistration,
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: colorScheme.onSurface,
-                  fontWeight: FontWeight.w800,
-                ),
+        if (!showCompactEmailForm && problem != null) ...[
+          KubusProblemLine(
+            problem!,
+            retryLabel: l10n.commonRetry,
+            onRetry: onRetryProblem,
           ),
-          const SizedBox(height: KubusSpacing.sm),
-          Text(
-            !web3
-                ? l10n.authStoreDiscovery
-                : showCompactEmailForm
-                    ? l10n.authRegisterSubtitle
-                    : l10n.authHighlightOptionalWeb3,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: colorScheme.onSurface.withValues(alpha: 0.66),
-                  height: 1.45,
-                ),
-          ),
-          SizedBox(height: compactLayout ? KubusSpacing.md : KubusSpacing.lg),
+          const SizedBox(height: methodGap),
         ],
         if (!showCompactEmailForm && enableGoogle) ...[
           if (kIsWeb)
             GoogleSignInWebButton(
               colorScheme: colorScheme,
               isLoading: isGoogleSubmitting,
+              enabled: !held,
+              onBusyChanged: onGoogleBusyChanged,
+              onAuthTimeout: onGoogleTimeout,
               onAuthResult: onWebGoogleAuthResult,
               onAuthError: onWebGoogleAuthError,
             )
@@ -125,18 +116,16 @@ class AuthMethodsPanelRegistrationMethods extends StatelessWidget {
             GoogleSignInButton(
               onPressed: () async => onGooglePressed(),
               isLoading: isGoogleSubmitting,
+              enabled: !held,
               colorScheme: colorScheme,
             ),
           if (enableEmail || enableWallet) SizedBox(height: methodGap),
         ],
         if (!showCompactEmailForm && enableEmail) ...[
           KubusAuthMethodButton(
-            onPressed: onShowCompactEmailForm,
-            icon: Icons.email_outlined,
+            onPressed: held ? null : onShowCompactEmailForm,
+            leading: const KubusIcon(KubusGlyph.mail, size: 24),
             label: l10n.authContinueWithEmail,
-            variant: KubusButtonVariant.primary,
-            backgroundColor: emailSurface,
-            foregroundColor: colorScheme.onSurface,
             isFullWidth: true,
           ),
           if (enableWallet) SizedBox(height: methodGap),
@@ -147,15 +136,9 @@ class AuthMethodsPanelRegistrationMethods extends StatelessWidget {
             SizedBox(height: methodGap),
           ],
           KubusAuthMethodButton(
-            onPressed: onShowConnectWalletModal,
-            leading: Icon(
-              Icons.account_balance_wallet_outlined,
-              color: walletAccent,
-            ),
+            onPressed: held ? null : onShowConnectWalletModal,
+            leading: const KubusIcon(KubusGlyph.wallet, size: 24),
             label: l10n.authUseWalletInstead,
-            variant: KubusButtonVariant.secondary,
-            foregroundColor: colorScheme.onSurface,
-            borderColor: walletBorder,
             isFullWidth: true,
           ),
         ],
@@ -164,53 +147,35 @@ class AuthMethodsPanelRegistrationMethods extends StatelessWidget {
         ],
       ],
     );
-    final constrainedRegisterMethods = Align(
-      alignment: Alignment.center,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 400),
-        child: registerMethods,
-      ),
-    );
-
-    final googleContinuation = Align(
-      alignment: Alignment.center,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 400),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (showSectionCopy) ...[
-              Text(
-                l10n.authContinueWithGoogleLabel,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      color: colorScheme.onSurface,
-                      fontWeight: FontWeight.w800,
-                    ),
-              ),
-              SizedBox(
-                  height: compactLayout ? KubusSpacing.md : KubusSpacing.lg),
-            ],
-            GoogleSignInWebButton(
-              colorScheme: colorScheme,
-              isLoading: isGoogleSubmitting,
-              onAuthResult: onWebGoogleAuthResult,
-              onAuthError: onWebGoogleAuthError,
-            ),
-            SizedBox(height: methodGap),
-            Align(
-              alignment: Alignment.center,
-              child: TextButton(
-                onPressed: onRevealAllRegistrationMethods,
-                style: TextButton.styleFrom(
-                  foregroundColor:
-                      colorScheme.onSurface.withValues(alpha: 0.82),
-                ),
-                child: Text(l10n.authShowOtherOptions),
-              ),
-            ),
-          ],
+    final googleContinuation = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (problem != null) ...[
+          KubusProblemLine(
+            problem!,
+            retryLabel: l10n.commonRetry,
+            onRetry: onRetryProblem,
+          ),
+          const SizedBox(height: methodGap),
+        ],
+        GoogleSignInWebButton(
+          colorScheme: colorScheme,
+          isLoading: isGoogleSubmitting,
+          enabled: !held,
+          onBusyChanged: onGoogleBusyChanged,
+          onAuthTimeout: onGoogleTimeout,
+          onAuthResult: onWebGoogleAuthResult,
+          onAuthError: onWebGoogleAuthError,
         ),
-      ),
+        SizedBox(height: methodGap),
+        Align(
+          alignment: Alignment.center,
+          child: TextButton(
+            onPressed: held ? null : onRevealAllRegistrationMethods,
+            child: Text(l10n.authShowOtherOptions),
+          ),
+        ),
+      ],
     );
 
     final Widget child;
@@ -222,7 +187,14 @@ class AuthMethodsPanelRegistrationMethods extends StatelessWidget {
       child = googleContinuation;
       childKey = 'register-google-continuation';
     } else {
-      child = constrainedRegisterMethods;
+      // A host's box has a fixed height; large text grows past it.
+      // Held at the top: the switcher would centre the shorter column.
+      child = embedded
+          ? Align(
+              alignment: Alignment.topCenter,
+              child: SingleChildScrollView(child: registerMethods),
+            )
+          : registerMethods;
       childKey = 'register-auth-forms';
     }
 
@@ -251,10 +223,14 @@ class AuthMethodsPanelEmailFormShell extends StatelessWidget {
     required this.confirmPasswordError,
     required this.usernameError,
     required this.onSubmit,
+    this.passwordVisibilityResetVersion = 0,
     required this.isSubmitting,
     required this.compact,
     required this.onBack,
+    this.problem,
   });
+
+  final String? problem;
 
   final TextEditingController emailController;
   final TextEditingController passwordController;
@@ -266,9 +242,12 @@ class AuthMethodsPanelEmailFormShell extends StatelessWidget {
   final String? confirmPasswordError;
   final String? usernameError;
   final VoidCallback onSubmit;
+  final int passwordVisibilityResetVersion;
   final bool isSubmitting;
   final bool compact;
-  final VoidCallback onBack;
+
+  /// Null on a page, whose own Back leads out of the form.
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
@@ -288,27 +267,25 @@ class AuthMethodsPanelEmailFormShell extends StatelessWidget {
           passwordError: passwordError,
           confirmPasswordError: confirmPasswordError,
           usernameError: usernameError,
+          passwordVisibilityResetVersion: passwordVisibilityResetVersion,
           onSubmit: onSubmit,
           isSubmitting: isSubmitting,
+          problem: problem,
           compact: compact,
           autofocusEmail: true,
           submitLabel: l10n.authContinueWithEmail,
           submittingLabel: l10n.commonWorking,
         ),
-        const SizedBox(height: KubusSpacing.sm),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton(
-            onPressed: onBack,
-            style: TextButton.styleFrom(
-              foregroundColor: Theme.of(context)
-                  .colorScheme
-                  .onSurface
-                  .withValues(alpha: 0.82),
+        if (onBack != null) ...[
+          const SizedBox(height: KubusSpacing.sm),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: onBack,
+              child: Text(l10n.commonBack),
             ),
-            child: Text(l10n.commonBack),
           ),
-        ),
+        ],
       ],
     );
   }
@@ -321,8 +298,12 @@ class AuthMethodsPanelInlineWalletSurface extends StatelessWidget {
     required this.requiredWalletAddress,
     required this.onRequestClose,
     required this.onFlowComplete,
+    required this.onSigningInChanged,
+    this.back,
   });
 
+  final ConnectWalletBack? back;
+  final ValueChanged<bool> onSigningInChanged;
   final int initialStep;
   final String? requiredWalletAddress;
   final VoidCallback onRequestClose;
@@ -338,6 +319,8 @@ class AuthMethodsPanelInlineWalletSurface extends StatelessWidget {
       requiredWalletAddress: requiredWalletAddress,
       onRequestClose: onRequestClose,
       onFlowComplete: onFlowComplete,
+      onSigningInChanged: onSigningInChanged,
+      back: back,
     );
   }
 }
@@ -349,41 +332,12 @@ class AuthMethodsPanelMethodDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
     final resolvedLabel = label ??
         (AppConfig.allowsDestination(AppDestination.wallet)
             ? l10n.authHighlightOptionalWeb3
             : l10n.commonOr);
 
-    return Row(
-      children: [
-        Expanded(
-          child: Divider(
-            color: scheme.outlineVariant.withValues(alpha: 0.4),
-            height: 1,
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.md),
-          child: Text(
-            resolvedLabel,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: scheme.onSurface.withValues(alpha: 0.56),
-                  fontWeight: FontWeight.w600,
-                ),
-          ),
-        ),
-        Expanded(
-          child: Divider(
-            color: scheme.outlineVariant.withValues(alpha: 0.4),
-            height: 1,
-          ),
-        ),
-      ],
-    );
+    return Text(resolvedLabel, style: KubusFamilyType.of(context).small);
   }
 }

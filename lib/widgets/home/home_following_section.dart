@@ -31,9 +31,13 @@ class HomeFollowingSection extends StatelessWidget {
     super.key,
     required this.onOpenCommunity,
     this.panelInvites = true,
+    this.failureSaid = false,
   });
 
   final VoidCallback onOpenCommunity;
+
+  /// The chapter has already said, once, that the reads failed.
+  final bool failureSaid;
 
   /// Whether an empty panel may carry the "Explore the community" link. The
   /// chapter that holds the section passes false when it already offers a way
@@ -47,13 +51,14 @@ class HomeFollowingSection extends StatelessWidget {
     required bool enabled,
     required HomeFollowingState<CommunityPost> posts,
     required HomeFollowingState<FollowedInstitutionEventDto> events,
+    bool failureSaid = false,
   }) {
     if (!enabled) return false;
     if (posts.status == HomeFollowingStatus.guest &&
         events.status == HomeFollowingStatus.guest) {
       return false;
     }
-    return _isVisible(posts.status) || _isVisible(events.status);
+    return _isDrawn(posts, failureSaid) || _isDrawn(events, failureSaid);
   }
 
   @override
@@ -63,11 +68,13 @@ class HomeFollowingSection extends StatelessWidget {
             enabled: following.isFollowingEnabled,
             posts: following.posts,
             events: following.events,
+            failureSaid: failureSaid,
           )) {
             return const SizedBox.shrink();
           }
           return _HomeFollowingContent(
             panelInvites: panelInvites,
+            failureSaid: failureSaid,
             posts: following.posts,
             events: following.events,
             onRetryPosts: following.loadMorePosts,
@@ -96,6 +103,12 @@ class HomeFollowingSection extends StatelessWidget {
 
 bool _isVisible(HomeFollowingStatus status) =>
     status != HomeFollowingStatus.hidden && status != HomeFollowingStatus.guest;
+
+bool _isDrawn(HomeFollowingState<Object?> state, bool failureSaid) =>
+    _isVisible(state.status) &&
+    !(failureSaid &&
+        state.status == HomeFollowingStatus.failure &&
+        state.items.isEmpty);
 
 bool _isGuestState(HomeFollowingProvider provider) =>
     provider.isSessionRejected ||
@@ -235,7 +248,12 @@ class _HomeFollowingListScreenState extends State<HomeFollowingListScreen> {
               onOpenCommunity: widget.onOpenCommunity,
             );
           }
-          return _HomeFollowingContent(
+          final postsFailed =
+              following.posts.status == HomeFollowingStatus.failure;
+          final eventsFailed =
+              following.events.status == HomeFollowingStatus.failure;
+          final failureSaid = postsFailed || eventsFailed;
+          final content = _HomeFollowingContent(
             posts: following.posts,
             events: following.events,
             onRetryPosts: following.loadMorePosts,
@@ -247,6 +265,20 @@ class _HomeFollowingListScreenState extends State<HomeFollowingListScreen> {
               widget.onOpenCommunity();
             },
             showAll: true,
+            failureSaid: failureSaid,
+          );
+          if (!failureSaid) return content;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              HomeReading(
+                HomeMessage(l10n.commonDidNotLoad, retry: () {
+                  if (postsFailed) following.loadMorePosts();
+                  if (eventsFailed) following.loadMoreEvents();
+                }),
+              ),
+              content,
+            ],
           );
         },
       ),
@@ -357,8 +389,10 @@ class _HomeFollowingContent extends StatelessWidget {
     this.onEventPeriod,
     this.showAll = false,
     this.panelInvites = true,
+    this.failureSaid = false,
   });
 
+  final bool failureSaid;
   final HomeFollowingState<CommunityPost> posts;
   final HomeFollowingState<FollowedInstitutionEventDto> events;
   final VoidCallback onRetryPosts;
@@ -372,8 +406,8 @@ class _HomeFollowingContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hasPosts = _isVisible(posts.status);
-    final hasEvents = _isVisible(events.status);
+    final hasPosts = _isDrawn(posts, failureSaid);
+    final hasEvents = _isDrawn(events, failureSaid);
     if (!hasPosts && !hasEvents) return const SizedBox.shrink();
 
     final postsEmpty = hasPosts && posts.status == HomeFollowingStatus.empty;
@@ -382,6 +416,7 @@ class _HomeFollowingContent extends StatelessWidget {
         posts.items.isNotEmpty || events.items.isNotEmpty ? onViewAll : null;
     final postsColumn = _PostsColumn(
       onViewAll: openList,
+      failureSaid: failureSaid,
       state: posts,
       onRetry: onRetryPosts,
       // At most one panel carries the way into Community: the first shown
@@ -391,6 +426,7 @@ class _HomeFollowingContent extends StatelessWidget {
     );
     final eventsColumn = _EventsColumn(
       onViewAll: hasPosts ? null : openList,
+      failureSaid: failureSaid,
       state: events,
       onRetry: onRetryEvents,
       onOpenCommunity:
@@ -415,8 +451,10 @@ class _PostsColumn extends StatelessWidget {
       required this.onRetry,
       required this.onOpenCommunity,
       this.onViewAll,
-      this.showAll = false});
+      this.showAll = false,
+      this.failureSaid = false});
   final VoidCallback? onViewAll;
+  final bool failureSaid;
   final HomeFollowingState<CommunityPost> state;
   final VoidCallback onRetry;
   final VoidCallback? onOpenCommunity;
@@ -478,8 +516,9 @@ class _PostsColumn extends StatelessWidget {
               : HomeLink(l10n.homeExploreCommunity, onOpenCommunity!),
         ),
       HomeFollowingStatus.hidden => HomeMessage(l10n.commonSomethingWentWrong),
-      HomeFollowingStatus.failure =>
-        HomeMessage(l10n.userProfilePostsLoadFailedDescription, retry: onRetry),
+      HomeFollowingStatus.failure => failureSaid
+          ? const SizedBox.shrink()
+          : HomeMessage(l10n.commonDidNotLoad, retry: onRetry),
       HomeFollowingStatus.ready => const SizedBox.shrink(),
     };
     final theme = Theme.of(context);
@@ -670,8 +709,10 @@ class _EventsColumn extends StatelessWidget {
       this.period = HomeFollowingEventPeriod.thisWeek,
       this.onPeriod,
       this.onViewAll,
-      this.showAll = false});
+      this.showAll = false,
+      this.failureSaid = false});
   final VoidCallback? onViewAll;
+  final bool failureSaid;
   final HomeFollowingState<FollowedInstitutionEventDto> state;
   final VoidCallback onRetry;
   final VoidCallback? onOpenCommunity;
@@ -722,8 +763,9 @@ class _EventsColumn extends StatelessWidget {
               : HomeLink(l10n.homeExploreCommunity, onOpenCommunity!),
         ),
       HomeFollowingStatus.hidden => const SizedBox.shrink(),
-      HomeFollowingStatus.failure =>
-        HomeMessage(l10n.homeFollowedVenueEventsError, retry: onRetry),
+      HomeFollowingStatus.failure => failureSaid
+          ? const SizedBox.shrink()
+          : HomeMessage(l10n.commonDidNotLoad, retry: onRetry),
       HomeFollowingStatus.ready => const SizedBox.shrink(),
     };
     return Column(

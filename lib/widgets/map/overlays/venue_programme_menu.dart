@@ -6,6 +6,7 @@ import '../../../l10n/app_localizations.dart';
 import '../../../models/public_venue_projection.dart';
 import '../../../services/backend_api_service.dart';
 import '../../../utils/creator_shell_navigation.dart';
+import '../../common/kubus_icon.dart';
 import '../../common/programme_source_credit.dart';
 
 /// What the programme control says about the venue, as its accessible name.
@@ -46,7 +47,15 @@ class VenueProgrammeMenu extends StatefulWidget {
     required this.institutionId,
     required this.markerId,
     this.load,
+    this.lead,
+    this.after,
   });
+
+  /// Set when the control leads its row: its ink starts this far into its box.
+  final double? lead;
+
+  /// What follows in the same row, told whether this control is drawn.
+  final Widget Function(bool shown)? after;
 
   final String institutionId;
   final String markerId;
@@ -102,13 +111,23 @@ class _VenueProgrammeMenuState extends State<VenueProgrammeMenu> {
               venue.markerId != widget.markerId ||
               venue.institutionId != widget.institutionId ||
               venue.items.isEmpty) {
-            return const SizedBox.shrink();
+            return widget.after?.call(false) ?? const SizedBox.shrink();
           }
           final l10n = AppLocalizations.of(context)!;
-          return PopupMenuButton<PublicVenueItemProjection>(
+          const glyph = KubusGlyph.event;
+          final lead = widget.lead;
+          final dpr = MediaQuery.devicePixelRatioOf(context);
+          // The drawing is centred in its box; leading a row it starts at
+          // [VenueProgrammeMenu.lead] instead.
+          final painter = KubusGlyphPainter(
+              glyph: glyph, color: Colors.black, pixelRatio: dpr);
+          final inset = painter.inkShift(const Size.square(24)).dx +
+              painter.edge(glyph.ink.left, 24);
+          // With a child instead of an icon the menu button has no button role.
+          final menu = PopupMenuButton<PublicVenueItemProjection>(
             tooltip: '${l10n.institutionNotionProgramme} · '
                 '${venueProgrammeSummary(l10n, venue)}',
-            icon: const Icon(Icons.event_outlined),
+            padding: EdgeInsets.zero,
             onSelected: _open,
             itemBuilder: (context) => [
               for (final item in venue.items)
@@ -125,7 +144,23 @@ class _VenueProgrammeMenuState extends State<VenueProgrammeMenu> {
                   ),
                 ),
             ],
+            child: SizedBox.square(
+              dimension: 48,
+              child: Align(
+                alignment:
+                    lead == null ? Alignment.center : Alignment.centerLeft,
+                child: Transform.translate(
+                  offset: Offset(lead == null ? 0 : lead - inset, 0),
+                  child: const KubusIcon(glyph, size: 24),
+                ),
+              ),
+            ),
           );
+          final button = Semantics(button: true, child: menu);
+          final after = widget.after;
+          if (after == null) return button;
+          return Row(
+              mainAxisSize: MainAxisSize.min, children: [button, after(true)]);
         },
       );
 }

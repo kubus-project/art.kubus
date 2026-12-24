@@ -10,6 +10,7 @@ import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../widgets/common/kubus_offset_block.dart';
 import '../../widgets/common/kubus_screen_header.dart';
+import '../../widgets/common/kubus_square_title.dart';
 import '../../widgets/navigation/kubus_family_header.dart';
 import '../../providers/public_entity_takeover_provider.dart';
 import '../../services/share/share_deep_link_parser.dart';
@@ -39,6 +40,12 @@ enum DesktopHeadOwner { shell, page }
 /// Shell-hosted pages whose title depends on live page state or locale.
 abstract interface class DesktopStripTitle implements Widget {
   String desktopStripTitle(BuildContext context);
+}
+
+/// Shell-hosted pages with one small control that belongs to the word: under
+/// its high end, or among the strip's actions where the page has no word.
+abstract interface class DesktopStripCorner implements Widget {
+  Widget desktopStripCorner(BuildContext context);
 }
 
 /// A standalone page has no presentation, even inside a desktop shell.
@@ -557,29 +564,35 @@ class _DesktopSubScreenState extends State<DesktopSubScreen> {
             depth: KubusOffsetBlock.desktopDepth,
           )
         : null;
-    final actions = [...?widget.actions];
+    final strip = owner == DesktopHeadOwner.shell;
+    // Under the rail a page without a head of its own gets the family's
+    // rising title; its Back is the rail's.
+    final titled = strip && (scope?.railHasBack ?? false);
+    final corner = pageContent is DesktopStripCorner
+        ? pageContent.desktopStripCorner(context)
+        : null;
+    final actions = [
+      ...?widget.actions,
+      if (corner != null && !titled) corner,
+    ];
     // A page that reaches the left edge leaves the rail's room to its head too.
     final padding = EdgeInsetsDirectional.only(
       start: (back != null ? inset : trailing) + (scope?.uprightInset ?? 0),
       end: trailing,
     );
-    final strip = owner == DesktopHeadOwner.shell;
-    // With the Back on the rail, the strip title reads on the arrow's line.
-    final toRailLine = strip && (scope?.railHasBack ?? false)
-        ? KubusFamilySquare.top + (KubusFamilySquare.size.height - height) / 2
-        : 0.0;
+    final title = pageContent is DesktopStripTitle
+        ? pageContent.desktopStripTitle(context)
+        : widget.title;
     final overlay = !strip &&
         pageContent is DesktopPageHead &&
         pageContent.desktopBackOverCover;
     final controls = SizedBox(
-      height: height + toRailLine,
+      height: height,
       child: strip
           ? ColoredBox(
               color: roles.ground,
               child: KubusScreenHeaderBar(
-                title: pageContent is DesktopStripTitle
-                    ? pageContent.desktopStripTitle(context)
-                    : widget.title,
+                title: title,
                 compact: true,
                 minHeight: KubusHeaderMetrics.actionHitArea,
                 titleStyle: KubusTextStyles.screenTitle,
@@ -587,7 +600,7 @@ class _DesktopSubScreenState extends State<DesktopSubScreen> {
                 leading: back,
                 leadingGap: DesktopSubScreen._leadingGap,
                 actions: actions,
-                padding: padding.add(EdgeInsets.only(top: toRailLine)),
+                padding: padding,
               ),
             )
           : Padding(
@@ -607,15 +620,108 @@ class _DesktopSubScreenState extends State<DesktopSubScreen> {
       onBackHandlerChanged: (handler) =>
           shell?.setBackHandlerFor(backHandlerTarget, handler),
       host: this,
-      child: overlay
-          ? Stack(fit: StackFit.expand, children: [
-              page,
-              Align(alignment: Alignment.topCenter, child: controls),
-            ])
-          : Column(children: [
-              if (strip || back != null || actions.isNotEmpty) controls,
-              Expanded(child: page),
-            ]),
+      child: titled
+          ? _TitledPage(
+              title: title, actions: actions, corner: corner, child: page)
+          : overlay
+              ? Stack(fit: StackFit.expand, children: [
+                  page,
+                  Align(alignment: Alignment.topCenter, child: controls),
+                ])
+              : Column(children: [
+                  if (strip || back != null || actions.isNotEmpty) controls,
+                  Expanded(child: page),
+                ]),
     );
   }
+}
+
+/// The rising title in columns two to four with the page from column five, or
+/// over the page where twelve columns do not fit. The child keeps a finite
+/// height and its own scrolling.
+class _TitledPage extends StatelessWidget {
+  const _TitledPage({
+    required this.title,
+    required this.actions,
+    required this.child,
+    this.corner,
+  });
+
+  final String title;
+  final List<Widget> actions;
+  final Widget? corner;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final media = MediaQuery.of(context);
+        final scope = KubusIslandScope.maybeOf(context);
+        final rail = scope?.uprightInset ?? 0;
+        final wide = KubusGrid.forWidth(box.maxWidth).isDesktop;
+        final left = wide ? 0.0 : rail;
+        final grid = KubusGrid.forWidth(box.maxWidth - left);
+        final heading = KubusSquareTitle(
+          title: title,
+          gutter: grid.isDesktop ? 0 : grid.gutter,
+          underHighEnd: corner,
+          besideHighEnd: actions.isEmpty
+              ? null
+              : Row(mainAxisSize: MainAxisSize.min, children: actions),
+        );
+        final bodyWidth =
+            grid.isDesktop ? box.maxWidth - grid.readingX : grid.width;
+        final body = MediaQuery(
+          data: media.copyWith(size: Size(bodyWidth, media.size.height)),
+          child: KeyedSubtree(
+            key: const Key('titled_page_body'),
+            // The room of the rail is left already.
+            child: scope == null
+                ? child
+                : KubusIslandScope(
+                    uprightInset: 0,
+                    railHasBack: scope.railHasBack,
+                    setRailStep: scope.setRailStep,
+                    openPlaces: scope.openPlaces,
+                    child: child,
+                  ),
+          ),
+        );
+        const top = KubusFamilySquare.top;
+        return ColoredBox(
+          color: KubusFamilyColors.of(context).ground,
+          child: Padding(
+            padding: EdgeInsets.only(left: left),
+            child: Flex(
+              direction: grid.isDesktop ? Axis.horizontal : Axis.vertical,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: grid.isDesktop ? grid.readingX : null,
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      top: top,
+                      left: grid.isDesktop ? grid.titleX : 0,
+                      right: grid.isDesktop ? grid.gap : 0,
+                    ),
+                    child: Align(
+                      alignment: Alignment.topLeft,
+                      heightFactor: grid.isDesktop ? null : 1,
+                      child: heading,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      top: grid.isDesktop ? top : 0,
+                      right: grid.isDesktop ? KubusSpace.s21 : 0,
+                    ),
+                    child: body,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      });
 }

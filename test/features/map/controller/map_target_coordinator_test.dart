@@ -39,6 +39,7 @@ class _Harness {
     this.fetchError,
     this.relationError,
     this.throwDuringMove = false,
+    this.onTargetSubmitted,
   }) {
     coordinator = MapTargetCoordinator(
       loadedMarkers: () => markers,
@@ -97,6 +98,7 @@ class _Harness {
       onTerminal: (_, result) {
         events.add('terminal:${result.name}');
       },
+      onTargetSubmitted: onTargetSubmitted,
     );
   }
 
@@ -107,6 +109,7 @@ class _Harness {
   final Object? fetchError;
   final Object? relationError;
   final bool throwDuringMove;
+  final void Function()? onTargetSubmitted;
   final List<ArtMarker> markers = <ArtMarker>[];
   final List<String> events = <String>[];
   Completer<ArtMarker?>? markerFetchCompleter;
@@ -242,8 +245,11 @@ void main() {
   test('a target replaced during the flight is never selected', () async {
     final first = _marker(id: 'first', position: const LatLng(46.05, 14.5));
     final second = _marker(id: 'second', position: const LatLng(46.06, 14.51));
-    final harness = _Harness(markerById: first)
-      ..arrivalCompleter = Completer<void>();
+    var submittedTargets = 0;
+    final harness = _Harness(
+      markerById: first,
+      onTargetSubmitted: () => submittedTargets++,
+    )..arrivalCompleter = Completer<void>();
     harness.coordinator
       ..setMapControllerReady(true)
       ..setStyleReady(true);
@@ -252,20 +258,41 @@ void main() {
       const MapTargetIntent(exactMarkerId: 'first'),
     );
     await harness.settle();
+    expect(submittedTargets, 1);
     expect(harness.events.where((e) => e.startsWith('select:')), isEmpty);
 
     harness.markers.add(second);
     final secondResult = harness.coordinator.submit(
       const MapTargetIntent(exactMarkerId: 'second'),
     );
+    expect(submittedTargets, 2,
+        reason: 'replacement is reported before the first flight unwinds');
     expect(await firstResult, MapTargetResult.superseded);
 
     harness.arrivalCompleter!.complete();
     await harness.settle();
     expect(harness.events.where((e) => e == 'select:first'), isEmpty);
     expect(harness.events, contains('select:second'));
+    expect(harness.coordinator.phase, MapTargetPhase.waitingForOverlay);
     harness.coordinator.acknowledgeOverlay('second');
     expect(await secondResult, MapTargetResult.overlayOpened);
+  });
+
+  test('resubmitting the same target does not report a target replacement',
+      () async {
+    var submittedTargets = 0;
+    final harness = _Harness(
+      onTargetSubmitted: () => submittedTargets++,
+    );
+    const target = MapTargetIntent(exactMarkerId: 'same');
+
+    final first = harness.coordinator.submit(target);
+    final repeated = harness.coordinator.submit(target);
+
+    expect(await first, MapTargetResult.superseded);
+    expect(submittedTargets, 1);
+    harness.coordinator.dispose();
+    expect(await repeated, MapTargetResult.cancelled);
   });
 
   test(

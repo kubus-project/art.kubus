@@ -683,15 +683,13 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
                       ? null
                       : () async {
                           if (!fence.isCurrent) return;
-                          final navigator = Navigator.of(dialogContext);
                           setDialogState(() => isSubmitting = true);
                           final success = await _createRepost(post,
                               fence: fence, comment: controller.text.trim());
                           if (!mounted || !fence.isCurrent) return;
+                          if (!dialogContext.mounted) return;
                           setDialogState(() => isSubmitting = false);
-                          if (success) {
-                            navigator.pop();
-                          }
+                          if (success) closeKubusRoute(dialogContext);
                         },
                   child: isSubmitting
                       ? SizedBox(
@@ -699,7 +697,7 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
                           height: 16,
                           child: InlineLoading(
                               tileSize: 4,
-                              color: Theme.of(context).colorScheme.onPrimary),
+                              color: KubusFamilyColors.of(context).ink),
                         )
                       : Text(l10n.communityRepostButtonLabel),
                 ),
@@ -909,9 +907,9 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
               optionTile(
                 icon: Icons.delete_outline,
                 label: l10n.communityUnrepostAction,
-                iconColor: scheme.error,
-                textStyle:
-                    KubusTextStyles.navLabel.copyWith(color: scheme.error),
+                iconColor: KubusColorRoles.of(context).destructive,
+                textStyle: KubusTextStyles.navLabel
+                    .copyWith(color: KubusColorRoles.of(context).destructive),
                 result: true,
               ),
               const SizedBox(height: KubusSpacing.md),
@@ -963,12 +961,12 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, true),
             style: TextButton.styleFrom(
-              foregroundColor: Theme.of(dialogContext).colorScheme.error,
+              foregroundColor: KubusColorRoles.of(dialogContext).destructive,
             ),
             child: Text(
               l10n.communityUnrepostAction,
               style: KubusTextStyles.navLabel.copyWith(
-                color: Theme.of(dialogContext).colorScheme.error,
+                color: KubusColorRoles.of(dialogContext).destructive,
               ),
             ),
           ),
@@ -1038,7 +1036,7 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
     // Subscribe when the sheet mounts so even an immediate failure is handled.
     Future<List<Map<String, dynamic>>>? repostsRequest;
 
-    showModalBottomSheet(
+    showAccountModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,

@@ -121,6 +121,7 @@ class MapTargetCoordinator {
     required void Function(MapTargetIntent intent, MapTargetResult result)
         showFallback,
     required MapTargetTerminalCallback onTerminal,
+    VoidCallback? onTargetSubmitted,
   })  : _loadedMarkers = loadedMarkers,
         _fetchMarkerById = fetchMarkerById,
         _fetchMarkersByArtwork = fetchMarkersByArtwork,
@@ -131,7 +132,8 @@ class MapTargetCoordinator {
         _selectMarker = selectMarker,
         _setPinnedMarker = setPinnedMarker,
         _showFallback = showFallback,
-        _onTerminal = onTerminal;
+        _onTerminal = onTerminal,
+        _onTargetSubmitted = onTargetSubmitted;
 
   final List<ArtMarker> Function() _loadedMarkers;
   final Future<ArtMarker?> Function(String markerId) _fetchMarkerById;
@@ -150,6 +152,7 @@ class MapTargetCoordinator {
   final void Function(MapTargetIntent intent, MapTargetResult result)
       _showFallback;
   final MapTargetTerminalCallback _onTerminal;
+  final VoidCallback? _onTargetSubmitted;
 
   MapTargetIntent? _pending;
   MapTargetPhase _phase = MapTargetPhase.idle;
@@ -185,6 +188,9 @@ class MapTargetCoordinator {
       return Future<MapTargetResult>.value(MapTargetResult.notFound);
     }
     final previous = _pending;
+    if (previous == null || previous.identityKey != intent.identityKey) {
+      _onTargetSubmitted?.call();
+    }
     if (previous != null) {
       _finish(previous, MapTargetResult.superseded, clearPin: true);
     } else {

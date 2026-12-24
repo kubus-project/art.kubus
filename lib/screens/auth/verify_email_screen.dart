@@ -5,18 +5,12 @@ import 'package:provider/provider.dart';
 import '../../providers/deferred_onboarding_provider.dart';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
-import 'package:art_kubus/utils/design_tokens.dart';
 import '../../config/config.dart';
-import '../../utils/kubus_color_roles.dart';
-import '../../utils/keyboard_inset_resolver.dart';
-import '../../widgets/app_logo.dart';
-import '../../widgets/common/kubus_context_icon.dart';
-import '../../widgets/auth/auth_atmosphere.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../../widgets/auth_entry_shell.dart';
+import '../../widgets/common/kubus_problem_line.dart';
 import '../../widgets/kubus_button.dart';
-import '../../widgets/kubus_card.dart';
 import '../../widgets/kubus_snackbar.dart';
-import '../desktop/auth/desktop_auth_shell.dart';
-import '../desktop/desktop_shell.dart';
 import '../../services/backend_api_service.dart';
 import 'email_verification_success_screen.dart';
 import '../../services/telemetry/telemetry_service.dart';
@@ -26,10 +20,14 @@ class VerifyEmailScreen extends StatefulWidget {
     super.key,
     this.email,
     this.token,
+    this.mailNotSent = false,
   });
 
   final String? email;
   final String? token;
+
+  /// The server said the registration mail did not leave.
+  final bool mailNotSent;
 
   @override
   State<VerifyEmailScreen> createState() => _VerifyEmailScreenState();
@@ -42,6 +40,18 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
   bool _resending = false;
   bool _checkingStatus = false;
   String? _inlineError;
+
+  /// The person says they opened the link and the server has not seen it: a
+  /// state, not a failure.
+  bool _notYet = false;
+  late bool _mailNotSent = widget.mailNotSent;
+
+  /// The first mail did not leave and the server does not say whether the next
+  /// one did: only then the page speaks conditionally.
+  bool _mailUnknown = false;
+
+  /// A request is out: the page is not left and nothing else is started.
+  bool get _busy => _verifying || _resending || _checkingStatus;
 
   @override
   void didChangeDependencies() {
@@ -68,15 +78,34 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
     super.dispose();
   }
 
+  /// The emailed link did not work; only a new one helps.
+  bool _linkDead = false;
+
+  /// The link could not be checked; the same link may still work.
+  bool _checkFailed = false;
+
   Future<void> _verifyToken(String token) async {
     if (_verifying || _verified) return;
     setState(() {
       _verifying = true;
+      _checkFailed = false;
       _inlineError = null;
     });
     try {
+      // A link opened on a cold start must know who is signed in already.
+      // Read first: loading it opens a new session epoch.
+      await BackendApiService().loadAuthToken();
       final sessionEpoch = BackendApiService().authSessionEpoch;
+      // A credential that names nobody cannot be shown to be this account's.
+      final unknownSession = BackendApiService().isSessionUnnamed;
       final response = await BackendApiService().verifyEmail(token: token);
+      // Another account's link confirms that account and switches nothing.
+      if (unknownSession ||
+          BackendApiService().isResponseForAnotherAccount(response)) {
+        unawaited(TelemetryService().trackEmailVerified());
+        if (mounted) _showOtherAccount(response);
+        return;
+      }
       await BackendApiService().syncSecureAccountStatusFromResponse(
         response,
         sessionEpoch: sessionEpoch,
@@ -103,13 +132,76 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
           settings: const RouteSettings(name: '/verify-email/success'),
         ),
       );
-    } catch (_) {
+    } catch (e) {
+      // Only the server's refusal of the token says anything about the link.
+      final refused = e is BackendApiRequestException &&
+          (e.statusCode == 400 || e.statusCode == 410);
+      if (refused && await _alreadyVerified()) {
+        if (mounted) _showVerified();
+        return;
+      }
       if (!mounted) return;
-      setState(() => _inlineError =
-          AppLocalizations.of(context)!.authVerifyEmailFailedInline);
+      setState(() {
+        if (refused) {
+          _linkDead = true;
+        } else {
+          _checkFailed = true;
+          _inlineError =
+              AppLocalizations.of(context)!.authVerifyEmailFailedInline;
+        }
+      });
     } finally {
       if (mounted) setState(() => _verifying = false);
     }
+  }
+
+  /// A link opened a second time is refused although its work is done.
+  Future<bool> _alreadyVerified() async {
+    // Only the address of the link can say; whoever else is signed in cannot.
+    final email = _emailController.text.trim();
+    if (email.isEmpty) return false;
+    try {
+      final response =
+          await BackendApiService().getEmailVerificationStatus(email: email);
+      return response['verified'] == true || response['emailVerified'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// An address found verified says nothing of who is signed in: that session
+  /// goes on only when it carries the same address.
+  void _showVerified() {
+    setState(() => _verified = true);
+    final typed = _emailController.text.trim();
+    final email = typed.isEmpty ? (widget.email ?? '').trim() : typed;
+    final api = BackendApiService();
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => EmailVerificationSuccessScreen(
+          email: email.isEmpty ? null : email,
+          otherAccount:
+              (api.authAccountKey.isNotEmpty || api.isSessionUnnamed) &&
+                  api.getCurrentAuthEmail() != email.toLowerCase(),
+        ),
+        settings: const RouteSettings(name: '/verify-email/success'),
+      ),
+    );
+  }
+
+  void _showOtherAccount(Map<String, dynamic> response) {
+    final data = response['data'] is Map ? response['data'] as Map : response;
+    final user = data['user'] is Map ? data['user'] as Map : data;
+    final email = (user['email'] ?? widget.email ?? '').toString().trim();
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => EmailVerificationSuccessScreen(
+          email: email.isEmpty ? null : email,
+          otherAccount: true,
+        ),
+        settings: const RouteSettings(name: '/verify-email/success'),
+      ),
+    );
   }
 
   Future<void> _resendVerification() async {
@@ -128,6 +220,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
     setState(() {
       _resending = true;
       _inlineError = null;
+      _notYet = false;
     });
     try {
       final sessionEpoch = BackendApiService().authSessionEpoch;
@@ -143,42 +236,45 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
           : response;
       final emailVerificationSent = payload['emailVerificationSent'] == true;
       if (!mounted) return;
-      if (emailVerificationSent || payload['message'] != null) {
+      // The server's plain "if an account exists" names no result; a named
+      // failure is never called sent.
+      if (emailVerificationSent ||
+          (payload['emailVerificationSent'] != false &&
+              payload['message'] != null)) {
+        setState(() {
+          _mailUnknown =
+              !emailVerificationSent && (_mailNotSent || _mailUnknown);
+          _mailNotSent = false;
+          _linkDead = false;
+          _checkFailed = false;
+        });
         ScaffoldMessenger.of(context).showKubusSnackBar(
           SnackBar(
-            content: Text(
-              emailVerificationSent
-                  ? l10n.authVerifyEmailResendToast
-                  : (payload['message'] ?? l10n.authVerifyEmailResendToast)
-                      .toString(),
-            ),
+            // Never the server's sentence: it is English only.
+            content: Text(l10n.authVerifyEmailResendToast),
           ),
         );
       } else {
         setState(() => _inlineError = l10n.authVerifyEmailResendFailedInline);
       }
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
-      setState(() => _inlineError = l10n.authVerifyEmailResendFailedInline);
+      final minutes =
+          e is BackendApiRequestException ? e.retryAfterMinutes : null;
+      setState(() => _inlineError = minutes == null
+          ? l10n.authVerifyEmailResendFailedInline
+          : l10n.authSendAgainInMinutes(minutes));
     } finally {
       if (mounted) setState(() => _resending = false);
     }
   }
 
   void _goToSignIn() {
-    Navigator.of(context).pushNamedAndRemoveUntil('/sign-in', (_) => false);
-  }
-
-  void _continueAfterVerified() {
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(
-        builder: (_) => EmailVerificationSuccessScreen(
-          email: _emailController.text.trim().isEmpty
-              ? widget.email
-              : _emailController.text.trim(),
-        ),
-        settings: const RouteSettings(name: '/verify-email/success'),
-      ),
+    final email = _emailController.text.trim();
+    Navigator.of(context).pushNamedAndRemoveUntil(
+      '/sign-in',
+      (_) => false,
+      arguments: email.isEmpty ? null : <String, Object?>{'email': email},
     );
   }
 
@@ -192,6 +288,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
     setState(() {
       _checkingStatus = true;
       _inlineError = null;
+      _notYet = false;
     });
     try {
       final response =
@@ -206,17 +303,9 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
       }
       if (!mounted) return;
       if (verified) {
-        setState(() => _verified = true);
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(
-            builder: (_) => EmailVerificationSuccessScreen(
-              email: email,
-            ),
-            settings: const RouteSettings(name: '/verify-email/success'),
-          ),
-        );
+        _showVerified();
       } else {
-        setState(() => _inlineError = l10n.authVerifyEmailStatusPending);
+        setState(() => _notYet = true);
       }
     } catch (_) {
       if (!mounted) return;
@@ -226,213 +315,127 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
     }
   }
 
-  Widget _buildForm({
-    required AppLocalizations l10n,
-    required ColorScheme scheme,
-  }) {
+  void _back() => AuthEntryShell.back(context, _goToSignIn);
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
     final tokenPresent = (widget.token ?? '').trim().isNotEmpty;
     final statusText = _verified
         ? l10n.authVerifyEmailStatusVerified
         : (_verifying
             ? l10n.authVerifyEmailStatusVerifying
             : l10n.authVerifyEmailStatusPending);
+    final problem = _inlineError ??
+        (_mailNotSent && !_linkDead ? l10n.authVerifyEmailNotSent : null);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (tokenPresent) ...[
-          Text(
-            statusText,
-            style: KubusTypography.inter(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: _verified
-                  ? KubusColorRoles.of(context).positiveAction
-                  : scheme.onSurface.withValues(alpha: 0.85),
-            ),
-          ),
-          const SizedBox(height: 12),
-        ],
-        TextField(
-          controller: _emailController,
-          keyboardType: TextInputType.emailAddress,
-          decoration: InputDecoration(
-            labelText: l10n.commonEmail,
-            border: const OutlineInputBorder(),
-          ),
-        ),
-        const SizedBox(height: 12),
-        if (_inlineError != null) ...[
-          Text(
-            _inlineError!,
-            style: KubusTypography.inter(color: scheme.error),
-          ),
-          const SizedBox(height: 12),
-        ],
-        KubusButton(
-          onPressed: _resending ? null : _resendVerification,
-          isLoading: _resending,
-          icon: _resending ? null : Icons.refresh_rounded,
-          label: l10n.authVerifyEmailResendButton,
-          isFullWidth: true,
-        ),
-        const SizedBox(height: 12),
-        KubusButton(
-          onPressed: _verified
-              ? _continueAfterVerified
-              : (_checkingStatus ? null : _checkVerificationStatus),
-          isLoading: _checkingStatus,
-          icon: _verified ? Icons.arrow_forward_rounded : Icons.refresh_rounded,
-          label: _verified ? l10n.commonContinue : l10n.commonRefresh,
-          isFullWidth: true,
-        ),
-        const SizedBox(height: 6),
-        Align(
-          alignment: Alignment.center,
-          child: TextButton(
-            onPressed: _goToSignIn,
-            child: Text(
-              l10n.commonSignIn,
-              style: KubusTypography.inter(
-                color: scheme.onSurface.withValues(alpha: 0.7),
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
+    final shell = AuthEntryShell(
+      title: l10n.authTitleVerify,
+      backHeld: _busy,
+      lead: _linkDead
+          ? l10n.authVerifyLinkDeadLead
+          // No mail left: the line above the button says it.
+          : _mailNotSent
+              ? null
+              : _mailUnknown
+                  ? l10n.authVerifyEmailResendToast
+                  : ((widget.email ?? '').trim().isEmpty
+                      ? l10n.authVerifyEmailSubtitle
+                      : l10n.authVerifyEmailSentTo(widget.email!.trim())),
+      drawing: AuthDrawing.work2,
+      announceLead: _linkDead,
+      onBack: _back,
+      footer: <Widget>[
+        TextButton(
+          onPressed: _busy ? null : _goToSignIn,
+          child: Text(l10n.commonSignIn),
         ),
       ],
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final l10n = AppLocalizations.of(context)!;
-    final isDesktop =
-        MediaQuery.of(context).size.width >= DesktopBreakpoints.medium;
-
-    final form = _buildForm(l10n: l10n, scheme: scheme);
-
-    if (isDesktop) {
-      return DesktopAuthShell(
-        title: l10n.authVerifyEmailTitle,
-        subtitle: l10n.authVerifyEmailSubtitle,
-        highlights: [
-          l10n.authVerifyEmailHighlightInbox,
-          l10n.authVerifyEmailHighlightSpam,
-          l10n.authVerifyEmailHighlightSecure,
-        ],
-        icon: KubusHeroIcon(Icons.mark_email_read_outlined),
-        form: form,
-        footer: Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton(
-            onPressed: _goToSignIn,
-            child: Text(
-              l10n.commonBack,
-              style: KubusTypography.inter(
-                color: scheme.onSurface.withValues(alpha: 0.7),
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      extendBodyBehindAppBar: true,
-      resizeToAvoidBottomInset: false,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        titleSpacing: 16,
-        title: const AppLogo(width: 36, height: 36),
-      ),
-      body: Stack(
-        fit: StackFit.expand,
+      form: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // One shared account-entry field, so this screen is visibly the
-          // same place as Sign in and Register rather than its own gradient.
-          const AuthAtmosphere(child: SizedBox.expand()),
-          SafeArea(
-            top: false,
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final keyboardLift = KeyboardInsetResolver.effectiveBottomInset(
-                  context,
-                  maxInset: 140,
-                );
-                final compact = constraints.maxHeight < 540;
-                return Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                  child: Column(
-                    children: [
-                      const SizedBox(height: kToolbarHeight + 12),
-                      Expanded(
-                        child: Center(
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 180),
-                            curve: Curves.easeOut,
-                            transform: Matrix4.translationValues(
-                              0,
-                              -keyboardLift,
-                              0,
-                            ),
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 520),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  if (!compact) ...[
-                                    KubusHeroIcon(
-                                        Icons.mark_email_read_outlined),
-                                    const SizedBox(height: 12),
-                                  ],
-                                  Text(
-                                    l10n.authVerifyEmailTitle,
-                                    style: KubusTypography.inter(
-                                      fontSize: compact ? 22 : 26,
-                                      fontWeight: FontWeight.w800,
-                                      color: scheme.onSurface,
-                                    ),
-                                    textAlign: TextAlign.center,
-                                  ),
-                                  SizedBox(height: compact ? 4 : 8),
-                                  Text(
-                                    l10n.authVerifyEmailSubtitle,
-                                    style: KubusTypography.inter(
-                                      fontSize: 14,
-                                      color: scheme.onSurface
-                                          .withValues(alpha: 0.85),
-                                    ),
-                                    textAlign: TextAlign.center,
-                                  ),
-                                  SizedBox(height: compact ? 12 : 20),
-                                  KubusCard(
-                                    padding: EdgeInsets.all(compact ? 12 : 16),
-                                    color: scheme.surfaceContainerHigh,
-                                    child: form,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
+          if (tokenPresent && !_linkDead && !_checkFailed) ...[
+            Semantics(
+              liveRegion: true,
+              child: Text(statusText, style: type.rowTitle),
             ),
+            const SizedBox(height: KubusSpace.s13),
+          ],
+          TextField(
+            controller: _emailController,
+            keyboardType: TextInputType.emailAddress,
+            autofillHints: const [AutofillHints.email],
+            decoration: InputDecoration(labelText: l10n.commonEmail),
           ),
+          const SizedBox(height: KubusSpace.s21),
+          if (problem != null) ...[
+            KubusProblemLine(problem),
+            const SizedBox(height: KubusSpace.s13),
+          ] else if (_notYet) ...[
+            Semantics(
+              container: true,
+              liveRegion: true,
+              child:
+                  Text(l10n.authVerifyEmailNotConfirmedYet, style: type.body),
+            ),
+            const SizedBox(height: KubusSpace.s13),
+          ],
+          if (_checkFailed && !_linkDead) ...[
+            KubusButton(
+              form: true,
+              onPressed: _verifying
+                  ? null
+                  : () => _verifyToken((widget.token ?? '').trim()),
+              isLoading: _verifying,
+              label: l10n.commonRetry,
+              isFullWidth: true,
+            ),
+            const SizedBox(height: KubusSpace.s13),
+          ],
+          KubusButton(
+            form: true,
+            // One filled action: the retry, while it stands.
+            variant: _checkFailed && !_linkDead
+                ? KubusButtonVariant.secondary
+                : KubusButtonVariant.primary,
+            onPressed: _busy ? null : _resendVerification,
+            isLoading: _resending,
+            label: l10n.authVerifyEmailResendButton,
+            isFullWidth: true,
+          ),
+          // With a dead link there is nothing to wait for.
+          if (!_linkDead) ...[
+            const SizedBox(height: KubusSpace.s13),
+            KubusButton(
+              form: true,
+              onPressed: _verified
+                  ? _showVerified
+                  : (_busy ? null : _checkVerificationStatus),
+              isLoading: _checkingStatus,
+              variant: KubusButtonVariant.secondary,
+              label:
+                  _verified ? l10n.commonContinue : l10n.authVerifyLinkOpened,
+              isFullWidth: true,
+            ),
+            // With no mail on the way there is nothing to look for.
+            if (!_mailNotSent) ...[
+              const SizedBox(height: KubusSpace.s21),
+              Text(
+                l10n.authVerifyEmailHighlightSpam,
+                style: type.small.copyWith(color: colors.secondary),
+              ),
+              const SizedBox(height: KubusSpace.s8),
+              Text(
+                l10n.authVerifyEmailHighlightSecure,
+                style: type.small.copyWith(color: colors.secondary),
+              ),
+            ],
+          ],
         ],
       ),
     );
+    return PopScope(canPop: !_busy, child: shell);
   }
 }

@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:art_kubus/config/config.dart';
+import 'package:art_kubus/providers/collections_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/public_action_outbox_service.dart';
 import 'package:art_kubus/services/public_fallback_service.dart';
@@ -60,6 +62,8 @@ void main() {
     api.setPreferredWalletAddress(null);
     api.setAuthTokenForTesting(null);
   });
+
+  group('collection detail', _collectionDetailReads);
 
   test('getCollections for another wallet does not auto-issue auth', () async {
     final requests = <http.Request>[];
@@ -402,4 +406,76 @@ void main() {
 
     expect(fallbackService.consecutiveBackendFailures, 1);
   });
+}
+
+void _collectionDetailReads() {
+  Future<List<String?>> sent(BackendApiService api, {int first = 200}) async {
+    final headers = <String?>[];
+    api.setHttpClient(MockClient((request) async {
+      headers.add(request.headers['Authorization']);
+      final status = headers.length == 1 ? first : 200;
+      return http.Response(
+          jsonEncode({
+            'success': status == 200,
+            'data': {'id': 'c-auth', 'name': 'Private'}
+          }),
+          status,
+          headers: const {'content-type': 'application/json'});
+    }));
+    await api.getCollection('c-auth-$first-${headers.hashCode}');
+    return headers;
+  }
+
+  test('the collection detail read carries the session', () async {
+    final api = BackendApiService();
+    AccountSessionFixture.start(accountId: 'owner');
+    addTearDown(AccountSessionFixture.end);
+    expect((await sent(api)).single, startsWith('Bearer '));
+  });
+
+  test('a public visitor reads a collection without one', () async {
+    final api = BackendApiService();
+    api.setAuthTokenForTesting(null);
+    expect(await sent(api), [null]);
+  });
+
+  test('an answer to the previous account is not stored', () async {
+    final answer = Completer<Map<String, dynamic>>();
+    final provider = CollectionsProvider(api: _Late(answer.future));
+    addTearDown(provider.dispose);
+    final read = provider.fetchCollection('c1', force: true);
+    provider.clearAccountScopedState();
+    answer.complete({'id': 'c1', 'name': 'Somebody private'});
+    expect(await read, isNull);
+    expect(provider.getCollectionById('c1'), isNull);
+    expect(provider.errorFor('c1'), isNull);
+  });
+
+  test('a changed record read for the previous account is not stored',
+      () async {
+    final answer = Completer<Map<String, dynamic>>();
+    final provider = CollectionsProvider(api: _Late(answer.future));
+    addTearDown(provider.dispose);
+    final added =
+        provider.addArtworks(collectionId: 'c1', artworkIds: const ['a1']);
+    await pumpEventQueue();
+    provider.clearAccountScopedState();
+    answer.complete({'id': 'c1', 'name': 'Somebody private'});
+    expect(await added, isNull);
+    expect(provider.getCollectionById('c1'), isNull);
+  });
+}
+
+class _Late implements BackendApiService {
+  _Late(this.answer);
+  final Future<Map<String, dynamic>> answer;
+  @override
+  Future<Map<String, dynamic>> getCollection(String collectionId) => answer;
+  @override
+  Future<void> addArtworkToCollection(
+      {required String collectionId,
+      required String artworkId,
+      String? notes}) async {}
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

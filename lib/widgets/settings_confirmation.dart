@@ -5,6 +5,7 @@ import '../l10n/app_localizations.dart';
 import '../utils/kubus_family_tokens.dart';
 import '../utils/kubus_color_roles.dart';
 import 'common/kubus_icon.dart';
+import 'common/kubus_whole_words.dart';
 
 Future<T?> showSettingsConfirmation<T>(
     BuildContext context, WidgetBuilder builder,
@@ -145,10 +146,12 @@ class _ConfirmationState extends State<SettingsConfirmation> {
                                             child: Semantics(
                                                 header: true,
                                                 excludeSemantics: true,
-                                                child: Text(widget.title,
-                                                    style: type.body.copyWith(
-                                                        fontWeight:
-                                                            FontWeight.w800))))
+                                                child: KubusWholeWords(
+                                                    child: Text(widget.title,
+                                                        style: type.body.copyWith(
+                                                            fontWeight:
+                                                                FontWeight
+                                                                    .w800)))))
                                       ]),
                                       const SizedBox(height: 13),
                                       Semantics(

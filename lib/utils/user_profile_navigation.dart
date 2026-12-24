@@ -244,6 +244,7 @@ class UserProfileNavigation {
     // Canonical glass dialog: showKubusDialog applies the shared backdrop
     // blur, barrier dismissal, and fade/scale transition.
     await showKubusDialog<void>(
+      closesWithAccount: true,
       context: context,
       barrierColor: scheme.scrim.withValues(alpha: 0.32),
       builder: (dialogContext) {

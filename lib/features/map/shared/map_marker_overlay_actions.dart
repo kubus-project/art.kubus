@@ -21,6 +21,7 @@ import '../../../utils/map_destination_actions.dart';
 import '../../../widgets/common/kubus_marker_overlay_card.dart';
 import 'map_marker_overlay_presentation.dart';
 import 'map_marker_selection_resolver.dart';
+import '../../../widgets/common/kubus_account_watch.dart';
 
 bool _canShareMarker(ArtMarker marker) =>
     marker.isPublic &&
@@ -361,7 +362,7 @@ List<MarkerOverlayActionSpec> buildMarkerOverlayActions({
         tooltip: l10n.commonComments,
         onTap: () {
           final signedIn = context.read<ProfileProvider>().isSignedIn;
-          unawaited(showModalBottomSheet<void>(
+          unawaited(showAccountModalBottomSheet<void>(
               context: context,
               isScrollControlled: true,
               useSafeArea: true,

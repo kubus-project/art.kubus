@@ -410,7 +410,7 @@ void main() {
     final l10n =
         AppLocalizations.of(tester.element(find.byType(HomeProgrammeChapter)))!;
 
-    expect(find.text(l10n.commonSomethingWentWrong), findsOneWidget);
+    expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
     expect(find.text(l10n.commonRetry), findsOneWidget);
     expect(eventReads, 1);
 

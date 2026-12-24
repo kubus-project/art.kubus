@@ -23,6 +23,7 @@ import '../../../widgets/wallet_custody_status_panel.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/utils/wallet_reconnect_action.dart';
 import 'package:art_kubus/utils/wallet_action_guard.dart';
+import '../../../widgets/common/kubus_account_watch.dart';
 
 class TokenSwap extends StatefulWidget {
   const TokenSwap({super.key});
@@ -1334,7 +1335,7 @@ class _TokenSwapState extends State<TokenSwap> {
     final currentSymbol = isFrom ? _fromTokenSymbol : _toTokenSymbol;
     final otherSymbol = isFrom ? _toTokenSymbol : _fromTokenSymbol;
 
-    final selected = await showModalBottomSheet<String>(
+    final selected = await showAccountModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Theme.of(context).colorScheme.surface,

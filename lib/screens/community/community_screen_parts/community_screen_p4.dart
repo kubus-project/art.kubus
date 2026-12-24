@@ -319,7 +319,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
       );
       return null;
     }
-    return showModalBottomSheet<CommunityGroupSummary>(
+    return showAccountModalBottomSheet<CommunityGroupSummary>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (ctx) => Container(
@@ -572,8 +572,12 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
     required VoidCallback onPublished,
   }) async {
     final fence = CommunitySessionFence(hub);
+    // The composer may be closed while the post is under way.
+    void update(VoidCallback change) {
+      if (sheetContext.mounted) setModalState(change);
+    }
+
     final messenger = ScaffoldMessenger.of(sheetContext);
-    final navigator = Navigator.of(sheetContext);
     final l10n = AppLocalizations.of(sheetContext)!;
     final appModeProvider =
         Provider.of<AppModeProvider?>(sheetContext, listen: false);
@@ -620,7 +624,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
       return;
     }
 
-    setModalState(() => _isPostingNew = true);
+    update(() => _isPostingNew = true);
     var loadingCleared = false;
     var submittedDraftCleared = false;
 
@@ -655,7 +659,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
       );
 
       if (!fence.isCurrent) throw const CommunitySessionChanged();
-      setModalState(() => _isPostingNew = false);
+      update(() => _isPostingNew = false);
       loadingCleared = true;
       if (!mounted) return;
 
@@ -666,7 +670,9 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
         submittedDraftCleared: submittedDraftCleared,
       );
       onPublished();
-      if (submittedDraftCleared) navigator.pop();
+      if (submittedDraftCleared && sheetContext.mounted) {
+        closeKubusRoute(sheetContext);
+      }
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(
@@ -701,7 +707,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
       );
     } finally {
       if (!loadingCleared && fence.isCurrent) {
-        setModalState(() => _isPostingNew = false);
+        update(() => _isPostingNew = false);
       }
     }
   }

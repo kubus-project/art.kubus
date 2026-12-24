@@ -19,6 +19,8 @@ import '../dashboard/kubus_dashboard_chrome.dart';
 import '../inline_loading.dart';
 import '../kubus_button.dart';
 import '../kubus_snackbar.dart';
+import '../../widgets/common/kubus_account_watch.dart';
+import '../../widgets/common/kubus_whole_words.dart';
 
 /// Institution access for an account that is not yet a member of one.
 ///
@@ -333,7 +335,7 @@ BoxDecoration _sheetDecoration(ColorScheme scheme) => BoxDecoration(
 /// was sent.
 Future<bool> showInstitutionDirectorySheet(BuildContext context) async {
   final provider = context.read<AccountVerificationProvider>();
-  final sent = await showModalBottomSheet<bool>(
+  final sent = await showAccountModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -408,18 +410,21 @@ class _InstitutionDirectorySheetState
   Future<void> _claim(Institution institution) async {
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
-    final navigator = Navigator.of(context);
     final provider = context.read<AccountVerificationProvider>();
+    final accountStillHeld = kubusAccountHeld(context);
     final result =
         await showInstitutionClaimSheet(context, institution: institution);
     if (result == null) return;
     await provider.refresh();
+    // What was sent is not told to the account that came after.
+    if (!accountStillHeld()) return;
     if (result == InstitutionClaimSheetResult.submitted) {
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.verificationClaimSent)),
       );
     }
-    navigator.pop(true);
+    // The sheet may have left with its account while the list was read again.
+    if (mounted) closeKubusRoute(context, true);
   }
 
   @override
@@ -577,7 +582,7 @@ String _kindLabel(AppLocalizations l10n, InstitutionKind kind) {
 /// a request was sent.
 Future<bool> showInstitutionPresenceRequestSheet(BuildContext context) async {
   final provider = context.read<AccountVerificationProvider>();
-  final sent = await showModalBottomSheet<bool>(
+  final sent = await showAccountModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -651,7 +656,6 @@ class _PresenceRequestSheetState extends State<_PresenceRequestSheet> {
       return;
     }
     final l10n = AppLocalizations.of(context)!;
-    final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final provider = context.read<AccountVerificationProvider>();
     setState(() {
@@ -671,10 +675,10 @@ class _PresenceRequestSheetState extends State<_PresenceRequestSheet> {
       );
       if (!mounted) return;
       if (sent == null) {
-        navigator.pop(false);
+        closeKubusRoute(context, false);
         return;
       }
-      navigator.pop(true);
+      closeKubusRoute(context, true);
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.verificationPresenceSubmitted)),
       );
@@ -714,10 +718,11 @@ class _PresenceRequestSheetState extends State<_PresenceRequestSheet> {
     AppLocalizations l10n,
     List<Map<String, dynamic>> candidates,
   ) {
-    return showDialog<bool>(
+    return showAccountDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.verificationPresenceDuplicateTitle),
+        title: KubusWholeWords(
+            child: Text(l10n.verificationPresenceDuplicateTitle)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,

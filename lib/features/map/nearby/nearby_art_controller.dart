@@ -176,6 +176,22 @@ class NearbyArtController {
     );
   }
 
+  /// Opens a place listed with no work or programme of its own.
+  Future<void> handlePlaceTap(
+    ArtMarker marker, {
+    double minZoom = 15.0,
+    double? compositionYOffsetPx,
+  }) async {
+    _map.selectMarker(marker);
+    await _map.animateTo(
+      marker.position,
+      zoom: math.max(_map.camera.zoom, minZoom),
+      rotation: _map.camera.bearing,
+      tilt: _map.camera.pitch,
+      compositionYOffsetPx: compositionYOffsetPx,
+    );
+  }
+
   /// Focuses the canonical venue marker represented by a public programme row.
   /// If the viewport marker roster is still arriving, selection is deferred to
   /// the exact marker ID; the venue coordinates provide the immediate focus.

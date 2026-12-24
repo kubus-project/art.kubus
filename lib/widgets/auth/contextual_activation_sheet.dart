@@ -1,3 +1,4 @@
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:flutter/material.dart';
 
 import '../../config/config.dart';
@@ -5,6 +6,8 @@ import '../../l10n/app_localizations.dart';
 import '../../models/pending_action_intent.dart';
 import '../../utils/activation_copy.dart';
 import '../../utils/design_tokens.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../auth_entry_controls.dart';
 import '../google_sign_in_button.dart';
 import '../kubus_auth_method_button.dart';
 import '../kubus_button.dart';
@@ -118,7 +121,7 @@ class _ContextualActivationSheet extends StatelessWidget {
           if (AppConfig.isFeatureEnabled('emailAuth')) ...[
             KubusAuthMethodButton(
               label: l10n.activationGateContinueWithEmail,
-              icon: Icons.mail_outline,
+              leading: const KubusIcon(KubusGlyph.mail, size: 24),
               variant: KubusButtonVariant.secondary,
               onPressed: () => Navigator.of(context).pop(
                 ActivationGateChoice.email,
@@ -129,7 +132,7 @@ class _ContextualActivationSheet extends StatelessWidget {
           if (AppConfig.enableWeb3 && AppConfig.enableWalletConnect) ...[
             KubusAuthMethodButton(
               label: l10n.authUseWalletInstead,
-              icon: Icons.account_balance_wallet_outlined,
+              leading: const KubusIcon(KubusGlyph.wallet, size: 24),
               variant: KubusButtonVariant.secondary,
               onPressed: () => Navigator.of(context).pop(
                 ActivationGateChoice.wallet,
@@ -148,9 +151,11 @@ class _ContextualActivationSheet extends StatelessWidget {
             onPressed: () => Navigator.of(context).pop(
               ActivationGateChoice.dismissed,
             ),
-            style: TextButton.styleFrom(
-              minimumSize: const Size.fromHeight(48),
-              foregroundColor: scheme.onSurfaceVariant,
+            style: authTextActionStyle(
+              context,
+              text: KubusFamilyType.of(context).link,
+            ).copyWith(
+              minimumSize: const WidgetStatePropertyAll(Size.fromHeight(48)),
             ),
             child: Text(l10n.activationGateNotNow),
           ),

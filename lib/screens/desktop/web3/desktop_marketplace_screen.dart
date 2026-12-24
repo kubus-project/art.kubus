@@ -23,6 +23,7 @@ import '../../../widgets/kubus_button.dart';
 import '../../../utils/kubus_color_roles.dart';
 import '../../../widgets/common/kubus_atmosphere.dart';
 import '../../../widgets/states/kubus_product_states.dart';
+import '../../../widgets/kubus_snackbar.dart';
 
 enum _EditionSort { newest, title, listedFirst, supply }
 
@@ -457,6 +458,7 @@ class _DesktopMarketplaceScreenState extends State<DesktopMarketplaceScreen> {
     final ownedCollectibles = _ownedCollectibles(entry);
 
     await showKubusDialog<void>(
+      closesWithAccount: true,
       context: context,
       builder: (dialogContext) => Dialog(
         child: ConstrainedBox(
@@ -614,6 +616,7 @@ class _DesktopMarketplaceScreenState extends State<DesktopMarketplaceScreen> {
               },
               label: l10n.marketplaceRemoveFromSaleTitle,
               variant: KubusButtonVariant.quiet,
+              foregroundColor: KubusColorRoles.of(context).destructive,
             ),
         ],
       ),
@@ -695,13 +698,13 @@ class _DesktopMarketplaceScreenState extends State<DesktopMarketplaceScreen> {
       );
       collectiblesProvider.clearError();
       if (!mounted) return;
-      messenger.showSnackBar(
+      messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.marketplaceListForSaleSuccessToast)),
       );
     } catch (_) {
       if (!mounted) return;
       context.read<CollectiblesProvider>().clearError();
-      messenger.showSnackBar(
+      messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.marketplaceListForSaleFailedToast)),
       );
     }
@@ -727,13 +730,13 @@ class _DesktopMarketplaceScreenState extends State<DesktopMarketplaceScreen> {
       );
       collectiblesProvider.clearError();
       if (!mounted) return;
-      messenger.showSnackBar(
+      messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.marketplaceRemoveFromSaleSuccessToast)),
       );
     } catch (_) {
       if (!mounted) return;
       context.read<CollectiblesProvider>().clearError();
-      messenger.showSnackBar(
+      messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.marketplaceRemoveFromSaleFailedToast)),
       );
     }

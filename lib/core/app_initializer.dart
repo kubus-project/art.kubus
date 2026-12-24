@@ -30,6 +30,7 @@ import '../services/share/share_deep_link_parser.dart';
 import '../screens/onboarding/onboarding_flow_screen.dart';
 import '../screens/desktop/desktop_shell.dart';
 import '../features/map/shared/map_entry_camera.dart';
+import '../widgets/kubus_snackbar.dart';
 import '../widgets/app_loading.dart';
 import 'app_navigator.dart' show AppStartupGate, appNavigatorKey;
 import 'app_initializer_helper.dart';
@@ -219,9 +220,10 @@ class _AppInitializerState extends State<AppInitializer> {
       final context = navigator.context;
       final l10n = AppLocalizations.of(context);
       if (l10n == null) return;
+      final profile = context.read<ProfileProvider?>();
       // An unconfirmed sign-out cannot be fixed by signing in: sign-in waits
       // behind the same unconfirmed revocation. Say so, without a sign-in action.
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      ScaffoldMessenger.maybeOf(context)?.showKubusSnackBar(
         SnackBar(
           content: Text(
             unresolved
@@ -235,6 +237,15 @@ class _AppInitializerState extends State<AppInitializer> {
                   onPressed: () => navigator.pushNamed('/sign-in'),
                 ),
         ),
+        tone: KubusSnackBarTone.warning,
+        clearExisting: false,
+        // A restore that failed keeps its Sign in action until dealt with, or
+        // until the account is signed in.
+        persist: !unresolved,
+        standing: unresolved || profile == null
+            ? null
+            : KubusNoticeCondition(
+                changes: profile, holds: () => !profile.isSignedIn),
       );
     });
   }

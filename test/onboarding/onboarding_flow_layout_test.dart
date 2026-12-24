@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/user_persona.dart';
@@ -15,10 +16,12 @@ import 'package:art_kubus/screens/auth/sign_in_screen.dart';
 import 'package:art_kubus/screens/onboarding/onboarding_flow_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/widgets/auth_methods_panel.dart';
 import 'package:art_kubus/widgets/auth_title_row.dart';
-import 'package:art_kubus/widgets/glass_components.dart';
+import 'package:art_kubus/widgets/auth_entry_controls.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -59,6 +62,8 @@ Widget _buildTestApp({
       themeMode: themeMode,
       routes: <String, WidgetBuilder>{
         '/main': (_) => const Scaffold(body: Text('Main shell')),
+        '/forgot-password': (_) =>
+            const Scaffold(body: Text('Password reset route')),
       },
       locale: locale,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -680,13 +685,118 @@ void main() {
     expect(
         find.text('After verifying, return here to sign in.'), findsOneWidget);
     expect(find.text('Choose what to enable'), findsNothing);
+    // The shared family notice (ruling R55.3), no longer a glass panel.
     expect(
       find.ancestor(
         of: find.text('After verifying, return here to sign in.'),
-        matching: find.byType(LiquidGlassPanel),
+        matching: find.byType(SnackBar),
       ),
-      findsWidgets,
+      findsOneWidget,
     );
+  });
+
+  // Review 13: a first mail that did not leave is not a failed resend.
+  for (final language in ['en', 'sl']) {
+    testWidgets('an unsent first mail has its own sentence, $language',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 1200));
+      addTearDown(() async => tester.binding.setSurfaceSize(null));
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      _installBackendMock((request) async =>
+          http.Response('{"success":true,"verified":false}', 200));
+      final l10n = await AppLocalizations.delegate.load(Locale(language));
+      await tester.pumpWidget(
+        _buildTestApp(
+          child: const OnboardingFlowScreen(initialStepId: 'account'),
+          locale: Locale(language),
+          size: const Size(390, 1200),
+        ),
+      );
+      await _pumpOnboardingReady(tester);
+
+      final panel =
+          tester.widget<AuthMethodsPanel>(find.byType(AuthMethodsPanel));
+      panel.onEmailRegistrationCaptured!(const AuthEmailRegistrationCapture(
+        email: 'person@example.invalid',
+        response: <String, dynamic>{
+          'data': <String, dynamic>{'emailVerificationSent': false},
+        },
+      ));
+      panel.onVerificationRequired!('person@example.invalid');
+      await _pumpOnboardingReady(tester);
+
+      expect(find.text(l10n.authVerifyEmailNotSent), findsOneWidget);
+      expect(find.text(l10n.authVerifyEmailResendFailedInline), findsNothing);
+    });
+  }
+
+  // Review 12, 3: nothing leads away while the mail is being asked for.
+  // Before the next one, whose wait outlives it.
+  testWidgets('a resend under way holds the step', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1024));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'onboarding_verification_email_v3': 'pending@example.com',
+    });
+    final held = Completer<http.Response>();
+    _installBackendMock((request) async =>
+        request.url.path == '/api/auth/resend-verification'
+            ? held.future
+            : http.Response('{"success":true,"verified":false}', 200));
+    final l10n = await AppLocalizations.delegate.load(const Locale('en'));
+
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(initialStepId: 'verifyEmail'),
+        locale: const Locale('en'),
+        size: const Size(390, 1024),
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+    bool leaves() => tester
+        .widget<PopScope>(find.byWidgetPredicate((w) => w is PopScope))
+        .canPop;
+    final before = leaves();
+    await tester.tap(find.text(l10n.authVerifyEmailResendButton));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(before, isTrue);
+    expect(leaves(), isFalse);
+
+    held.complete(http.Response('{"success":true}', 200));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(leaves(), isTrue);
+    expect(find.text(l10n.authVerifyEmailResendToast), findsOneWidget);
+  });
+
+  // Review 5, 8: the server's wait is told here too.
+  testWidgets('a limited resend says the wait in onboarding', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1024));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'onboarding_verification_email_v3': 'pending@example.com',
+    });
+    _installBackendMock((request) async =>
+        request.url.path == '/api/auth/resend-verification'
+            ? http.Response('Too many attempts.', 429,
+                headers: <String, String>{'retry-after': '120'})
+            : http.Response('{"success":true,"verified":false}', 200));
+    final l10n = await AppLocalizations.delegate.load(const Locale('en'));
+
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(initialStepId: 'verifyEmail'),
+        locale: const Locale('en'),
+        size: const Size(390, 1024),
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+    await tester.tap(find.text(l10n.authVerifyEmailResendButton));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text(l10n.authSendAgainInMinutes(2)), findsOneWidget);
   });
 
   testWidgets('verified email completes only verifyEmail and advances to role',
@@ -1089,13 +1199,18 @@ void main() {
     await tester.ensureVisible(submit);
     await tester.pump();
     await tester.tap(submit);
-    await _pumpUntilFound(
-        tester,
-        find.text(AppConfig.enableWeb3
-            ? l10n.authWalletOnlyAccountSignInHint
-            : l10n.authEmailSignInFailed));
-    expect(find.text(l10n.authWalletOnlyAccountSignInHint),
-        AppConfig.enableWeb3 ? findsOneWidget : findsNothing);
+    // Lead's ruling of 23 December: the same sentence as a wrong password.
+    final refused = AuthEmailSignInAlternatives.fromConfig()
+        .refusedEmailSignInMessage(l10n);
+    await _pumpUntilFound(tester, find.text(refused));
+    expect(find.text(refused), findsOneWidget);
+    final reset = find.text(l10n.authForgotPasswordLink);
+    expect(reset, findsOneWidget);
+    await tester.ensureVisible(reset);
+    await tester.tap(reset);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('Password reset route'), findsOneWidget);
   });
 
   testWidgets(
@@ -1437,6 +1552,55 @@ void main() {
     expect(find.text('Governance review'), findsNothing);
   });
 
+  testWidgets('onboarding cannot be left while its sign-in is out',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    final held = Completer<void>();
+    _installBackendMock((request) async {
+      if (request.url.path.contains('/api/auth/login/')) await held.future;
+      return http.Response('{"success":false}', 401);
+    });
+    final l10n = await AppLocalizations.delegate.load(const Locale('en'));
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(initialStepId: 'account'),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+    Future<void> settle() async {
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+    }
+
+    await tester.tap(find.text(l10n.commonSignIn).first);
+    await settle();
+    await tester.ensureVisible(find.text(l10n.authContinueWithEmail));
+    await tester.tap(find.text(l10n.authContinueWithEmail));
+    await settle();
+    await tester.enterText(
+        find.byType(TextField).first, 'person@example.invalid');
+    await tester.enterText(find.byType(TextField).last, 'Password123');
+    tester.widget<TextField>(find.byType(TextField).last).onSubmitted!('');
+    await settle();
+
+    TextButton skip() => tester
+        .widget<TextButton>(find.widgetWithText(TextButton, l10n.commonSkip));
+    expect(skip().onPressed, isNull);
+    await tester.tap(find.text(l10n.commonCreateAccount).first);
+    await tester.binding.handlePopRoute();
+    await settle();
+    expect(find.byType(SignInScreen), findsOneWidget);
+
+    held.complete();
+    await settle();
+    expect(skip().onPressed, isNotNull);
+    await tester.pump(const Duration(seconds: 20));
+  });
+
   testWidgets('onboarding header action icons follow theme contrast rules',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
@@ -1451,13 +1615,18 @@ void main() {
     );
     await _pumpOnboardingReady(tester);
 
-    final lightLanguageIcon =
-        tester.widget<Icon>(find.byIcon(Icons.language).first);
-    final lightThemeIcon =
-        tester.widget<Icon>(find.byIcon(Icons.brightness_6_outlined).first);
+    final lightLanguageIcon = tester.widget<KubusIcon>(find
+        .byWidgetPredicate((w) => w is KubusIcon && w.glyph == KubusGlyph.globe)
+        .first);
+    final lightThemeIcon = tester.widget<KubusIcon>(find
+        .byWidgetPredicate((w) => w is KubusIcon && w.glyph == KubusGlyph.dark)
+        .first);
     // Header controls use the foreground role: near-black on light ground.
     final lightForeground = KubusColorRoles.of(
-      tester.element(find.byIcon(Icons.language).first),
+      tester.element(find
+          .byWidgetPredicate(
+              (w) => w is KubusIcon && w.glyph == KubusGlyph.globe)
+          .first),
     ).foreground;
     expect(lightLanguageIcon.color, equals(lightForeground));
     expect(lightThemeIcon.color, equals(lightForeground));
@@ -1473,12 +1642,17 @@ void main() {
     );
     await _pumpOnboardingReady(tester);
 
-    final darkLanguageIcon =
-        tester.widget<Icon>(find.byIcon(Icons.language).first);
-    final darkThemeIcon =
-        tester.widget<Icon>(find.byIcon(Icons.brightness_6_outlined).first);
+    final darkLanguageIcon = tester.widget<KubusIcon>(find
+        .byWidgetPredicate((w) => w is KubusIcon && w.glyph == KubusGlyph.globe)
+        .first);
+    final darkThemeIcon = tester.widget<KubusIcon>(find
+        .byWidgetPredicate((w) => w is KubusIcon && w.glyph == KubusGlyph.dark)
+        .first);
     final darkForeground = KubusColorRoles.of(
-      tester.element(find.byIcon(Icons.language).first),
+      tester.element(find
+          .byWidgetPredicate(
+              (w) => w is KubusIcon && w.glyph == KubusGlyph.globe)
+          .first),
     ).foreground;
     expect(darkLanguageIcon.color, equals(darkForeground));
     expect(darkThemeIcon.color, equals(darkForeground));
@@ -1529,49 +1703,108 @@ void main() {
   });
 
   testWidgets(
-      'sign-in mobile layout has no page scroll and clears keyboard inset gap',
+      'sign-in on a phone is one family page that yields to the keyboard',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() async => tester.binding.setSurfaceSize(null));
+    addTearDown(tester.view.reset);
 
-    await tester.pumpWidget(
-      _buildTestApp(
-        child: const SignInScreen(),
-        locale: const Locale('en'),
-      ),
-    );
+    Future<void> show(double inset) async {
+      tester.view.viewInsets =
+          FakeViewPadding(bottom: inset * tester.view.devicePixelRatio);
+      await tester.pumpWidget(
+        _buildTestApp(
+          child: const SignInScreen(),
+          locale: const Locale('en'),
+          viewInsetsBottom: inset,
+        ),
+      );
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+
+      // R47: the family page is the one scroll; nothing scrolls inside it.
+      expect(find.byType(CustomScrollView), findsOneWidget);
+      expect(find.byType(SingleChildScrollView), findsNothing);
+      expect(find.byType(ListView), findsNothing);
+      expect(tester.takeException(), isNull);
+    }
+
+    await show(0);
+    final l = AppLocalizations.of(tester.element(find.byType(SignInScreen)))!;
+    await tester.tap(find.text(l.authContinueWithEmail));
     await tester.pump(const Duration(milliseconds: 600));
+    final password = find.byType(EditableText).last;
+    await tester.tap(password);
+    await tester.pump(const Duration(milliseconds: 600));
+    final before = tester.state(password);
 
-    expect(find.byType(SingleChildScrollView), findsNothing);
-    expect(find.byType(ListView), findsNothing);
-    expect(find.byType(CustomScrollView), findsNothing);
-
-    await tester.pumpWidget(
-      _buildTestApp(
-        child: const SignInScreen(),
-        locale: const Locale('en'),
-        viewInsetsBottom: 320,
-      ),
-    );
-    await tester.pump(const Duration(milliseconds: 200));
-
-    final AnimatedPadding openPadding =
-        tester.widget(find.byType(AnimatedPadding).first);
+    await show(320);
+    // 844 less the keyboard.
+    expect(tester.getRect(find.byType(TextField).last).bottom,
+        lessThanOrEqualTo(524));
     expect(
-        openPadding.padding.resolve(TextDirection.ltr).bottom, greaterThan(0));
+        tester
+            .getRect(find.widgetWithText(KubusButton, l.authSignInWithEmail))
+            .bottom,
+        lessThanOrEqualTo(524));
+    expect(tester.state(password), same(before));
+    expect(tester.widget<EditableText>(password).focusNode.hasFocus, isTrue);
 
+    await show(0);
+    expect(tester.state(password), same(before));
+    expect(tester.widget<EditableText>(password).focusNode.hasFocus, isTrue);
+  });
+
+  // R64: the flow sets its own button theme and shows the same look.
+  // Tall enough for the stand-in test font, which is wider than the app's.
+  for (final size in const [Size(390, 1200), Size(1440, 1100)]) {
+    testWidgets('welcome text actions at ${size.width.round()} (R64)',
+        (tester) async {
+      await tester.binding.setSurfaceSize(size);
+      addTearDown(() async => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        _buildTestApp(
+          child: const OnboardingFlowScreen(),
+          locale: const Locale('en'),
+          size: size,
+        ),
+      );
+      await _pumpOnboardingReady(tester);
+      final l = AppLocalizations.of(
+          tester.element(find.byType(OnboardingFlowScreen)))!;
+      for (final label in [l.commonSignIn, l.accountClosureStatusTitle]) {
+        final button = find.widgetWithText(TextButton, label);
+        expect(button, findsOneWidget, reason: label);
+        final style = tester
+            .widget<RichText>(
+                find.descendant(of: button, matching: find.byType(RichText)))
+            .text
+            .style!;
+        expect(style.decoration, TextDecoration.underline, reason: label);
+        expect(style.color, KubusFamilyColors.of(tester.element(button)).active,
+            reason: label);
+      }
+    });
+  }
+
+  testWidgets('the account step Skip is underlined (R64)', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       _buildTestApp(
-        child: const SignInScreen(),
+        child: const OnboardingFlowScreen(initialStepId: 'account'),
         locale: const Locale('en'),
-        viewInsetsBottom: 0,
+        size: const Size(390, 1200),
       ),
     );
-    await tester.pump(const Duration(milliseconds: 200));
-
-    final AnimatedPadding closedPadding =
-        tester.widget(find.byType(AnimatedPadding).first);
-    expect(closedPadding.padding.resolve(TextDirection.ltr).bottom, equals(0));
+    await _pumpOnboardingReady(tester);
+    final l =
+        AppLocalizations.of(tester.element(find.byType(OnboardingFlowScreen)))!;
+    final text = tester.widget<RichText>(find.descendant(
+        of: find.widgetWithText(TextButton, l.commonSkip),
+        matching: find.byType(RichText)));
+    expect(text.text.style!.decoration, TextDecoration.underline);
   });
 
   testWidgets('onboarding keyboard inset animation resets to zero after close',

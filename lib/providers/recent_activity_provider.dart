@@ -23,6 +23,13 @@ import '../utils/creator_display_format.dart';
 
 const String _localNotificationSource = 'local_notification';
 
+enum RecentActivityReadSource {
+  notifications,
+  localNotifications,
+  readState,
+  actions,
+}
+
 bool isActivityAvailable(RecentActivity activity) {
   final destination = AppDestination.resolve(activity);
   final notificationType = activity.metadata['notificationType']?.toString() ??
@@ -41,11 +48,18 @@ class RecentActivityProvider extends ChangeNotifier {
     PushNotificationService? pushNotificationService,
     UserActionService? userActionService,
     RecentActivityReadStateStore? readStateStore,
+    Future<List<Map<String, dynamic>>> Function()? localNotificationsReader,
+    Future<Set<String>> Function(String accountId)? localReadStateReader,
+    Future<List<Map<String, dynamic>>> Function(String accountId)?
+        recentActionsReader,
   })  : _backend = backendApiService ?? BackendApiService(),
         _pushNotifications =
             pushNotificationService ?? PushNotificationService(),
         _actions = userActionService ?? UserActionService(),
-        _readStateStore = readStateStore ?? RecentActivityReadStateStore() {
+        _readStateStore = readStateStore ?? RecentActivityReadStateStore(),
+        _localNotificationsReader = localNotificationsReader,
+        _localReadStateReader = localReadStateReader,
+        _recentActionsReader = recentActionsReader {
     AccountIdentity.addListener(_handleAccountIdentityChanged);
     AccountIdentity.addSessionStartListener(_handleAccountIdentityChanged);
   }
@@ -54,11 +68,22 @@ class RecentActivityProvider extends ChangeNotifier {
   final PushNotificationService _pushNotifications;
   final UserActionService _actions;
   final RecentActivityReadStateStore _readStateStore;
+  final Future<List<Map<String, dynamic>>> Function()?
+      _localNotificationsReader;
+  final Future<Set<String>> Function(String accountId)? _localReadStateReader;
+  final Future<List<Map<String, dynamic>>> Function(String accountId)?
+      _recentActionsReader;
 
   final int _maxItems = 60;
   static const Duration _minRefreshInterval = Duration(seconds: 25);
   List<RecentActivity> _activities = const [];
   List<dynamic>? _rawActivityRows;
+  List<dynamic> _remoteRows = const [];
+  List<dynamic> _localRows = const [];
+  List<dynamic> _actionRows = const [];
+  Set<String> _localReadIds = <String>{};
+  final Set<RecentActivityReadSource> _failedReadSources =
+      <RecentActivityReadSource>{};
   String _languageCode = 'en';
   bool _isLoading = false;
   bool _initialized = false;
@@ -117,6 +142,8 @@ class RecentActivityProvider extends ChangeNotifier {
       ? _initialized
       : _currentOwnerMatches && _initialized;
   String? get error => _currentOwnerMatches ? _error : null;
+  Set<RecentActivityReadSource> get failedReadSources =>
+      Set.unmodifiable(_failedReadSources);
   DateTime? get lastSync => _currentOwnerMatches ? _lastSync : null;
   bool get hasUnread => activities.any((activity) => !activity.isRead);
 
@@ -141,6 +168,7 @@ class RecentActivityProvider extends ChangeNotifier {
     _refreshRequestVersion++;
     _activities = const <RecentActivity>[];
     _rawActivityRows = null;
+    _clearSourceData();
     _isLoading = false;
     _initialized = nextAccountId == null;
     _error = null;
@@ -210,12 +238,29 @@ class RecentActivityProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> refresh({bool force = false}) async {
+  Future<void> refresh({bool force = false}) => _refreshSources(
+        RecentActivityReadSource.values.toSet(),
+        force: force,
+      );
+
+  /// Retries only the reads that failed in the last refresh.
+  Future<void> retryFailedReads() {
+    final failed = Set<RecentActivityReadSource>.of(_failedReadSources);
+    if (failed.isEmpty) return Future<void>.value();
+    return _refreshSources(failed, force: true);
+  }
+
+  Future<void> _refreshSources(
+    Set<RecentActivityReadSource> sources, {
+    required bool force,
+  }) async {
     if (_disposed) return;
     if (_syncProfileOwner()) _notifyAfterProfileChange();
     final ownerAccountId = _ownerAccountId;
     if (ownerAccountId == null || !_currentOwnerMatches) {
       _activities = const <RecentActivity>[];
+      _rawActivityRows = null;
+      _clearSourceData();
       _isLoading = false;
       _error = null;
       _initialized = true;
@@ -234,83 +279,102 @@ class RecentActivityProvider extends ChangeNotifier {
     final requestVersion = ++_refreshRequestVersion;
     _lastRefreshStartedAt = now;
     _isLoading = true;
-    if (_activities.isEmpty) {
-      notifyListeners();
-    }
+    if (_activities.isEmpty) notifyListeners();
+
+    bool isCurrent() =>
+        _isCurrentRefresh(ownerAccountId, ownerEpoch, requestVersion);
 
     try {
-      await _backend.loadAuthToken();
-      if (!_isCurrentRefresh(ownerAccountId, ownerEpoch, requestVersion)) {
-        return;
-      }
-      final hasSession = await _backend.restoreExistingSession();
-      if (!_isCurrentRefresh(ownerAccountId, ownerEpoch, requestVersion)) {
-        return;
-      }
-      var remote = <Map<String, dynamic>>[];
-      var notificationReadFailed = false;
-      try {
-        if (hasSession) {
-          remote = await _backend.getNotificationsOrThrow(limit: 100);
-        }
-      } catch (e, st) {
-        notificationReadFailed = true;
-        if (kDebugMode) {
-          debugPrint(
-              'RecentActivityProvider notification read failed: $e\n$st');
+      for (final source in sources) {
+        try {
+          await _readSource(source, ownerAccountId, isCurrent);
+          if (!isCurrent()) return;
+          _failedReadSources.remove(source);
+        } catch (error, stackTrace) {
+          if (!isCurrent()) return;
+          _failedReadSources.add(source);
+          if (kDebugMode) {
+            debugPrint(
+                'RecentActivityProvider $source read failed: $error\n$stackTrace');
+          }
         }
       }
-      if (!_isCurrentRefresh(ownerAccountId, ownerEpoch, requestVersion)) {
-        return;
-      }
-      final local = await _pushNotifications.getInAppNotifications();
-      if (!_isCurrentRefresh(ownerAccountId, ownerEpoch, requestVersion)) {
-        return;
-      }
-      final localReadIds =
-          await _readStateStore.readLocalNotificationIds(ownerAccountId);
-      if (!_isCurrentRefresh(ownerAccountId, ownerEpoch, requestVersion)) {
-        return;
-      }
-      final actions = await _actions.getRecentActions(
-        accountId: ownerAccountId,
-        limit: 30,
-      );
-      if (!_isCurrentRefresh(ownerAccountId, ownerEpoch, requestVersion)) {
-        return;
-      }
-      final localRows = [
-        for (final item in local)
-          <String, dynamic>{...item, 'source': _localNotificationSource},
-      ];
-      final rawRows = <dynamic>[...remote, ...localRows, ...actions];
-      final mapped = _mapActivities(rawRows);
-      final persisted = _applyLocalReadState(mapped, localReadIds);
-      final merged = _preserveLocalReadState(persisted);
-      _activities = merged.where(isActivityAvailable).take(_maxItems).toList();
-      _rawActivityRows = rawRows;
-      if (notificationReadFailed) {
-        _error = 'Unable to load your recent activity';
-      } else {
+      if (!isCurrent()) return;
+      _rebuildActivities();
+      _error = _failedReadSources.isEmpty
+          ? null
+          : 'Unable to load your recent activity';
+      if (sources.contains(RecentActivityReadSource.notifications) &&
+          !_failedReadSources
+              .contains(RecentActivityReadSource.notifications)) {
         _lastSync = DateTime.now();
-        _error = null;
         _debugRefreshCount++;
       }
       _initialized = true;
-    } catch (e, st) {
-      if (_isCurrentRefresh(ownerAccountId, ownerEpoch, requestVersion) &&
-          kDebugMode) {
-        debugPrint('RecentActivityProvider.refresh error: $e\n$st');
-      }
-      if (_isCurrentRefresh(ownerAccountId, ownerEpoch, requestVersion)) {
-        _error = 'Unable to load your recent activity';
-      }
     } finally {
-      if (_isCurrentRefresh(ownerAccountId, ownerEpoch, requestVersion)) {
+      if (isCurrent()) {
         _isLoading = false;
         notifyListeners();
       }
     }
+  }
+
+  Future<void> _readSource(
+    RecentActivityReadSource source,
+    String accountId,
+    bool Function() isCurrent,
+  ) async {
+    switch (source) {
+      case RecentActivityReadSource.notifications:
+        {
+          await _backend.loadAuthToken();
+          if (!isCurrent()) return;
+          final hasSession = await _backend.restoreExistingSession();
+          if (!isCurrent()) return;
+          final rows = hasSession
+              ? await _backend.getNotificationsOrThrow(limit: 100)
+              : <Map<String, dynamic>>[];
+          if (!isCurrent()) return;
+          _remoteRows = rows;
+          return;
+        }
+      case RecentActivityReadSource.localNotifications:
+        {
+          final rows = await (_localNotificationsReader?.call() ??
+              _pushNotifications.getInAppNotifications());
+          if (!isCurrent()) return;
+          _localRows = [
+            for (final item in rows)
+              <String, dynamic>{...item, 'source': _localNotificationSource},
+          ];
+          return;
+        }
+      case RecentActivityReadSource.readState:
+        {
+          final ids = await (_localReadStateReader?.call(accountId) ??
+              _readStateStore.readLocalNotificationIds(accountId));
+          if (!isCurrent()) return;
+          _localReadIds = ids;
+          return;
+        }
+      case RecentActivityReadSource.actions:
+        {
+          final rows = await (_recentActionsReader?.call(accountId) ??
+              _actions.getRecentActions(accountId: accountId, limit: 30));
+          if (!isCurrent()) return;
+          _actionRows = rows;
+          return;
+        }
+    }
+  }
+
+  void _rebuildActivities() {
+    final rawRows = <dynamic>[..._remoteRows, ..._localRows, ..._actionRows];
+    final mapped = _mapActivities(rawRows);
+    final persisted = _applyLocalReadState(mapped, _localReadIds);
+    final merged = _preserveLocalReadState(persisted);
+    _activities = merged.where(isActivityAvailable).take(_maxItems).toList();
+    _rawActivityRows = rawRows;
   }
 
   void _handleAccountIdentityChanged() {
@@ -340,12 +404,21 @@ class RecentActivityProvider extends ChangeNotifier {
         _lastSync != null;
     _activities = const [];
     _rawActivityRows = null;
+    _clearSourceData();
     _isLoading = false;
     _initialized = settledWithoutProfile;
     _error = null;
     _lastSync = null;
     _lastRefreshStartedAt = null;
     if (changed) notifyListeners();
+  }
+
+  void _clearSourceData() {
+    _remoteRows = const <dynamic>[];
+    _localRows = const <dynamic>[];
+    _actionRows = const <dynamic>[];
+    _localReadIds = <String>{};
+    _failedReadSources.clear();
   }
 
   /// Mark only notifications as read locally.
@@ -363,6 +436,7 @@ class RecentActivityProvider extends ChangeNotifier {
         if (activity.metadata['source'] == _localNotificationSource)
           activity.id,
     };
+    _localReadIds.addAll(localReadIds);
     var changed = false;
     _activities = _activities.map((activity) {
       if (activity.isRead) return activity;

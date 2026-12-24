@@ -28,6 +28,7 @@ void main() {
 
   setUp(() async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    signInSpatialAccount();
     root = await Directory.systemTemp.createTemp('kubus_spatial_display_');
     store = SpatialLibraryStore(root: root);
   });

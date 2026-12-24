@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../l10n/app_localizations.dart';
 import '../../../utils/design_tokens.dart';
-import '../../common/kubus_glass_chip.dart';
+import '../../../utils/kubus_family_tokens.dart';
+import '../../common/kubus_pressable.dart';
 import '../discovery/kubus_discovery_path_card.dart';
 import '../kubus_map_chrome.dart';
 
@@ -41,7 +42,7 @@ class KubusDiscoveryCard extends StatelessWidget {
     this.mouseCursor = SystemMouseCursors.basic,
     this.badgeGap = KubusSpacing.sm,
     this.tasksTopGap = KubusSpacing.sm,
-    this.expandButtonSize = 36,
+    this.expandButtonSize = 48,
     this.surfaceRadius = 0,
     this.toggleConfigs = const <KubusDiscoveryToggleConfig>[],
     this.footer,
@@ -77,9 +78,6 @@ class KubusDiscoveryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-
     final expandedRows = <Widget>[
       ...taskRows,
       if (toggleConfigs.isNotEmpty) ...[
@@ -89,17 +87,7 @@ class KubusDiscoveryCard extends StatelessWidget {
           runSpacing: KubusSpacing.sm,
           children: [
             for (final toggle in toggleConfigs)
-              Tooltip(
-                message: toggle.tooltip ?? toggle.label,
-                child: KubusGlassChip(
-                  label: toggle.label,
-                  icon: toggle.icon,
-                  active: toggle.value,
-                  accentColor: toggle.accentColor ?? scheme.primary,
-                  useMapAwareGlass: true,
-                  onPressed: () => toggle.onChanged(!toggle.value),
-                ),
-              ),
+              _DiscoveryToggle(config: toggle),
           ],
         ),
       ],
@@ -129,7 +117,8 @@ class KubusDiscoveryCard extends StatelessWidget {
         icon: chevronIcon,
         tooltip: expanded ? l10n.commonCollapse : l10n.commonExpand,
         size: expandButtonSize,
-        borderRadius: KubusRadius.sm,
+        borderRadius: 0,
+        iconColor: KubusFamilyColors.of(context).ink,
         onPressed: onToggleExpanded,
       ),
       titleStyle: titleStyle,
@@ -141,6 +130,42 @@ class KubusDiscoveryCard extends StatelessWidget {
       badgeGap: badgeGap,
       tasksTopGap: tasksTopGap,
       surfaceRadius: surfaceRadius,
+    );
+  }
+}
+
+/// A switch of the discovery module: flat, square and 48 px. On is drawn with
+/// the active colour, its border and a check.
+class _DiscoveryToggle extends StatelessWidget {
+  const _DiscoveryToggle({required this.config});
+
+  final KubusDiscoveryToggleConfig config;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KubusFamilyColors.of(context);
+    final color = config.value ? colors.active : colors.ink;
+    return KubusPressable(
+      label: config.label,
+      tooltip: config.tooltip ?? config.label,
+      selected: config.value,
+      onPressed: () => config.onChanged(!config.value),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s13),
+        decoration: BoxDecoration(
+          border: KubusBorders.outline(
+              config.value ? colors.active : colors.offset),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(config.value ? Icons.check : config.icon,
+              size: 20, color: color),
+          const SizedBox(width: KubusSpace.s8),
+          Text(config.label,
+              style:
+                  KubusFamilyType.of(context).control.copyWith(color: color)),
+        ]),
+      ),
     );
   }
 }

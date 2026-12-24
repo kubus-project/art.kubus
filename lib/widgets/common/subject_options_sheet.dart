@@ -5,6 +5,8 @@ import '../common/keyboard_inset_padding.dart';
 import '../common/kubus_glass_icon_button.dart';
 import '../common/kubus_screen_header.dart';
 import '../glass_components.dart';
+import '../../utils/kubus_color_roles.dart';
+import '../../widgets/common/kubus_account_watch.dart';
 
 class SubjectOptionsAction {
   final String id;
@@ -67,6 +69,7 @@ Future<void> showSubjectOptionsSheet({
     return _subjectOptionTile(
       action,
       scheme: scheme,
+      destructive: KubusColorRoles.of(sheetContext).destructive,
       onSelected: () {
         if (selectionMade) return;
         selectionMade = true;
@@ -75,7 +78,8 @@ Future<void> showSubjectOptionsSheet({
     );
   }
 
-  final selectedAction = await showModalBottomSheet<SubjectOptionsAction>(
+  final selectedAction =
+      await showAccountModalBottomSheet<SubjectOptionsAction>(
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
@@ -196,10 +200,11 @@ Future<void> showSubjectOptionsSheet({
 Widget _subjectOptionTile(
   SubjectOptionsAction action, {
   required ColorScheme scheme,
+  required Color destructive,
   required VoidCallback onSelected,
 }) {
   final enabled = action.enabled;
-  final baseColor = action.isDestructive ? scheme.error : scheme.onSurface;
+  final baseColor = action.isDestructive ? destructive : scheme.onSurface;
   final color = enabled ? baseColor : scheme.onSurface.withValues(alpha: 0.38);
   return ListTile(
     enabled: enabled,
@@ -240,7 +245,7 @@ Future<SubjectOptionsAction?> _showSubjectOptionsDialog({
   // showGeneralDialog rather than showKubusDialog: that helper wraps the route
   // in a full-screen ColoredBox, which swallows the scrim tap, so an outside
   // click could never dismiss it. Only this dialog is affected by the change.
-  final dialog = showGeneralDialog<SubjectOptionsAction>(
+  final dialog = showAccountGeneralDialog<SubjectOptionsAction>(
     context: context,
     barrierDismissible: true,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
@@ -342,6 +347,7 @@ Widget _buildSubjectOptionsDialog(
           _subjectOptionTile(
             actions[i],
             scheme: scheme,
+            destructive: KubusColorRoles.of(dialogContext).destructive,
             onSelected: () => onChoose(actions[i]),
           ),
         ],

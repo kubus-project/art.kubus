@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../utils/design_tokens.dart';
 import 'security_state_pill.dart';
+import '../../utils/kubus_color_roles.dart';
 
 class SecurityMethodAction {
   const SecurityMethodAction({
@@ -40,7 +41,7 @@ class SecurityMethodRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final color = status.color(scheme);
+    final color = status.color(scheme, KubusColorRoles.of(context));
 
     final actionWidgets = actions
         .map(
@@ -50,9 +51,11 @@ class SecurityMethodRow extends StatelessWidget {
                   icon: Icon(action.icon ?? Icons.delete_outline, size: 18),
                   label: Text(action.label),
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: scheme.error,
+                    foregroundColor: KubusColorRoles.of(context).destructive,
                     side: BorderSide(
-                      color: scheme.error.withValues(alpha: 0.52),
+                      color: KubusColorRoles.of(context)
+                          .destructive
+                          .withValues(alpha: 0.52),
                     ),
                   ),
                 )

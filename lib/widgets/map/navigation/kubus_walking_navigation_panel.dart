@@ -4,6 +4,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 
 import '../../../features/map/navigation/walking_navigation_models.dart';
+import '../../../features/map/shared/map_recenter_feedback.dart';
 import '../../../providers/walking_navigation_provider.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../utils/kubus_distance_format.dart';
@@ -12,6 +13,7 @@ import '../../../utils/map_destination_actions.dart';
 import '../../common/kubus_offset_block.dart';
 import '../../map_overlay_blocker.dart';
 import 'map_route_sheet.dart';
+import '../../../widgets/kubus_snackbar.dart';
 
 /// Where the OpenStreetMap licence (ODbL) notice links to.
 final Uri walkingRouteAttributionUri =
@@ -81,8 +83,12 @@ class KubusWalkingNavigationPanel extends StatelessWidget {
                         Text(formatDistanceMeters(l10n, step.distanceMeters),
                             style: t.small)
                       ]))
-              ] else
+              ] else ...[
                 Text(instruction, style: t.rowTitle),
+                // The last step of the desktop list brings its own 13.
+                const SizedBox(height: 13),
+              ],
+              // Three groups, 13 apart: the above, the beta note, the source.
               Text(l10n.walkingNavigationBeta, style: t.smallStrong),
               Text(
                   l10n.walkingNavigationPreviewNotice(
@@ -96,23 +102,26 @@ class KubusWalkingNavigationPanel extends StatelessWidget {
                   hint: l10n.walkingNavigationRouteAttributionHint,
                   onTap: openAttribution,
                   excludeSemantics: true,
+                  // The 13 above the line is part of its 44 px target.
                   child: InkWell(
                       onTap: openAttribution,
                       child: ConstrainedBox(
                           constraints: const BoxConstraints(minHeight: 44),
-                          child: Align(
-                              alignment: Alignment.centerLeft,
-                              widthFactor: 1,
+                          child: Padding(
+                              padding:
+                                  const EdgeInsets.only(top: 13, bottom: 9.5),
                               child: Text(
                                   l10n.walkingNavigationRouteAttribution,
-                                  style: t.link))))),
-              Wrap(children: [
-                if (!active) ..._stateActions(l10n),
-                TextButton(
-                    style: _actionStyle,
-                    onPressed: onEnd,
-                    child: Text(l10n.walkingNavigationEnd))
-              ])
+                                  style: t.link.copyWith(
+                                      fontWeight: FontWeight.w400,
+                                      decoration: TextDecoration.underline,
+                                      decorationColor: t.link.color)))))),
+              // One under the other, so that each starts on the text's edge.
+              if (!active) ..._stateActions(l10n),
+              TextButton(
+                  style: _actionStyle,
+                  onPressed: onEnd,
+                  child: Text(l10n.walkingNavigationEnd))
             ]));
     if (!active) {
       return MapOverlayBlocker(
@@ -150,7 +159,7 @@ class KubusWalkingNavigationPanel extends StatelessWidget {
                       'travelmode': mode
                     }));
                 if (!ok && context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  ScaffoldMessenger.of(context).showKubusSnackBar(
                       SnackBar(content: Text(l10n.commonSomethingWentWrong)));
                 }
               });
@@ -159,21 +168,35 @@ class KubusWalkingNavigationPanel extends StatelessWidget {
   /// Every action in the panel is at least 44 logical pixels tall, also on
   /// desktop platforms, whose default shrink-wraps buttons and applies the
   /// compact visual density that takes another 8 px off the minimum height.
-  /// Only the size is set: shape and colours still come from the app theme.
+  /// The words stand 11.5 below the top of the target at every text size, so
+  /// that the first action is 21 under the source line.
+  ///
+  /// Only size and place are set: how a link looks is the app theme's to say.
   static final ButtonStyle _actionStyle = TextButton.styleFrom(
-    minimumSize: const Size(0, 44),
+    minimumSize: const Size(48, 44),
+    // The words start on the panel's text edge.
+    padding: const EdgeInsets.symmetric(vertical: 11.5),
+    alignment: Alignment.topLeft,
     visualDensity: VisualDensity.standard,
-    tapTargetSize: MaterialTapTargetSize.padded,
+    // The 44 above is the target; a padded one would push the words down.
+    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
   );
+
+  /// Blocked for the site: there are no app settings to open, only the
+  /// browser's own, and then another try.
+  bool get _blockedInBrowser =>
+      navigation.failureKind ==
+          WalkingNavigationFailureKind.locationPermissionDeniedPermanently &&
+      MapRecenterFeedback.blockedInBrowser(
+          WalkingLocationAccessStatus.permissionDeniedPermanently);
 
   List<Widget> _stateActions(AppLocalizations l10n) {
     if (navigation.status == WalkingNavigationStatus.arrived) {
       return <Widget>[
-        TextButton.icon(
+        TextButton(
           style: _actionStyle,
           onPressed: onViewDestination,
-          icon: const Icon(Icons.place_outlined),
-          label: Text(l10n.walkingNavigationViewDestination),
+          child: Text(l10n.walkingNavigationViewDestination),
         ),
       ];
     }
@@ -182,50 +205,49 @@ class KubusWalkingNavigationPanel extends StatelessWidget {
         // Permanent state: the only way forward is the external-maps handoff,
         // so no retry control is offered.
         return <Widget>[
-          TextButton.icon(
+          TextButton(
             style: _actionStyle,
             onPressed: onUseExternalMaps,
-            icon: const Icon(Icons.open_in_new),
-            label: Text(l10n.walkingNavigationOpenInMapsApp),
+            child: Text(l10n.walkingNavigationOpenInMapsApp),
           ),
         ];
       }
       final primary = switch (navigation.failureKind) {
-        WalkingNavigationFailureKind.locationPermissionDenied =>
-          TextButton.icon(
+        WalkingNavigationFailureKind.locationPermissionDeniedPermanently
+            when _blockedInBrowser =>
+          TextButton(
             style: _actionStyle,
             onPressed: onAllowLocation,
-            icon: const Icon(Icons.location_on_outlined),
-            label: Text(l10n.walkingNavigationAllowLocation),
+            child: Text(l10n.walkingNavigationRetry),
+          ),
+        WalkingNavigationFailureKind.locationPermissionDenied => TextButton(
+            style: _actionStyle,
+            onPressed: onAllowLocation,
+            child: Text(l10n.walkingNavigationAllowLocation),
           ),
         WalkingNavigationFailureKind.locationPermissionDeniedPermanently =>
-          TextButton.icon(
+          TextButton(
             style: _actionStyle,
             onPressed: onOpenAppSettings,
-            icon: const Icon(Icons.settings_outlined),
-            label: Text(l10n.walkingNavigationOpenAppSettings),
+            child: Text(l10n.walkingNavigationOpenAppSettings),
           ),
-        WalkingNavigationFailureKind.locationServicesDisabled =>
-          TextButton.icon(
+        WalkingNavigationFailureKind.locationServicesDisabled => TextButton(
             style: _actionStyle,
             onPressed: onOpenLocationSettings,
-            icon: const Icon(Icons.location_searching),
-            label: Text(l10n.walkingNavigationOpenLocationSettings),
+            child: Text(l10n.walkingNavigationOpenLocationSettings),
           ),
-        _ => TextButton.icon(
+        _ => TextButton(
             style: _actionStyle,
             onPressed: onRetry,
-            icon: const Icon(Icons.refresh),
-            label: Text(l10n.walkingNavigationRetry),
+            child: Text(l10n.walkingNavigationRetry),
           ),
       };
       return <Widget>[
         primary,
-        TextButton.icon(
+        TextButton(
           style: _actionStyle,
           onPressed: onUseExternalMaps,
-          icon: const Icon(Icons.open_in_new),
-          label: Text(l10n.walkingNavigationOpenInMapsApp),
+          child: Text(l10n.walkingNavigationOpenInMapsApp),
         ),
       ];
     }
@@ -250,7 +272,9 @@ class KubusWalkingNavigationPanel extends StatelessWidget {
           WalkingNavigationFailureKind.locationPermissionDenied =>
             l10n.walkingNavigationPermissionDenied,
           WalkingNavigationFailureKind.locationPermissionDeniedPermanently =>
-            l10n.walkingNavigationPermissionDeniedPermanently,
+            _blockedInBrowser
+                ? l10n.mapCenterOnMePermissionBlockedBrowser
+                : l10n.walkingNavigationPermissionDeniedPermanently,
           WalkingNavigationFailureKind.locationServicesDisabled =>
             l10n.walkingNavigationServicesDisabled,
           WalkingNavigationFailureKind.locationUnavailable =>

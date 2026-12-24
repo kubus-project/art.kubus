@@ -5,6 +5,7 @@ import 'package:art_kubus/providers/pending_action_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/services/pending_action_executor.dart';
 import 'package:art_kubus/widgets/auth/pending_action_continuation.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -211,6 +212,15 @@ void main() {
     await pendingActions.capture(_intent());
     await pendingActions.restore();
     await pumpAndSettleConfirmation(tester);
+
+    final words = find.descendant(
+      of: find.text('Not now'),
+      matching: find.byType(RichText),
+    );
+    final style = tester.widget<RichText>(words).text.style!;
+    expect(style.color,
+        KubusFamilyColors.of(tester.element(find.text('Not now'))).active);
+    expect(style.decoration, TextDecoration.underline);
 
     await tester.tap(find.widgetWithText(TextButton, 'Not now'));
     await tester.pumpAndSettle();

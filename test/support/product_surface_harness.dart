@@ -65,6 +65,8 @@ Future<List<String>> pumpProductSurface(
   List<SingleChildWidget> extraProviders = const <SingleChildWidget>[],
   List<NavigatorObserver> navigatorObservers = const <NavigatorObserver>[],
   Map<String, WidgetBuilder> routes = const {},
+  GlobalKey<NavigatorState>? navigatorKey,
+  TransitionBuilder? builder,
   Duration settle = const Duration(seconds: 2),
 }) async {
   final errors = <String>[];
@@ -172,6 +174,8 @@ Future<List<String>> pumpProductSurface(
         debugShowCheckedModeBanner: false,
         navigatorObservers: navigatorObservers,
         routes: routes,
+        navigatorKey: navigatorKey,
+        builder: builder,
         locale: locale,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,

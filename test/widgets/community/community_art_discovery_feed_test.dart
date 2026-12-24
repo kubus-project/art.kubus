@@ -337,9 +337,9 @@ void main() {
           .map((box) => box.decoration)
           .whereType<BoxDecoration>();
       if (!flat) {
-        expect(boxes.any((box) => box.border != null), isTrue,
-            reason: 'the default look keeps its card (desktop)');
-        expect(find.descendant(of: state, matching: find.byType(KubusButton)),
+        // Plan S4: the default look lost its card as well.
+        expect(boxes.any((box) => box.border != null), isFalse);
+        expect(find.descendant(of: state, matching: find.byType(TextButton)),
             findsOneWidget);
         continue;
       }

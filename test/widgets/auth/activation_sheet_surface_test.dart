@@ -1,6 +1,7 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/l10n/app_localizations_sl.dart';
 import 'package:art_kubus/models/pending_action_intent.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/auth/contextual_activation_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -65,6 +66,21 @@ void main() {
       );
       expect(surface.color, isNotNull);
       expect(surface.color!.a, 1.0);
+    });
+  }
+
+  for (final brightness in [Brightness.light, Brightness.dark]) {
+    testWidgets('"Not now" is a text action (${brightness.name} theme)',
+        (tester) async {
+      await openGate(tester, brightness: brightness);
+      final words = find.descendant(
+        of: find.text('Not now'),
+        matching: find.byType(RichText),
+      );
+      final style = tester.widget<RichText>(words).text.style!;
+      expect(style.color,
+          KubusFamilyColors.of(tester.element(find.text('Not now'))).active);
+      expect(style.decoration, TextDecoration.underline);
     });
   }
 

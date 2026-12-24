@@ -74,6 +74,7 @@ import '../../../widgets/common/kubus_stat_card.dart';
 import '../../../widgets/common/kubus_social_link_chip.dart';
 import '../../../widgets/community/community_post_card.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../../widgets/kubus_snackbar.dart';
 
 /// Desktop profile screen with clean card-based layout
 /// Features: Profile header, stats cards, achievements, posts feed
@@ -793,10 +794,7 @@ class _ProfileScreenState extends State<ProfileScreen>
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext),
-              child: Text(
-                l10n.commonClose,
-                style: KubusTypography.inter(color: scheme.primary),
-              ),
+              child: Text(l10n.commonClose),
             ),
           ],
         );
@@ -2364,7 +2362,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     final messenger = ScaffoldMessenger.of(context);
     final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!opened && mounted) {
-      messenger.showSnackBar(
+      messenger.showKubusSnackBar(
         SnackBar(
           content: Text(AppLocalizations.of(context)!.commonActionFailedToast),
         ),

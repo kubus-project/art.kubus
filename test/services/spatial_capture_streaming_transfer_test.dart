@@ -18,6 +18,8 @@ import 'package:art_kubus/services/spatial_library_store.dart';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../spatial/spatial_test_fixtures.dart';
+
 /// A stand-in kubus Node speaking the real `/local/v1/captures/drafts` contract.
 ///
 /// Modelled on `src/localApi/localApiRouter.ts` and `src/captures/captureStore.ts`
@@ -471,6 +473,45 @@ class _NetworkTestNodeProvider extends _TestNodeProvider {
   }
 }
 
+class _OfferingNodeProvider extends _NetworkTestNodeProvider {
+  _OfferingNodeProvider(super.service);
+
+  int submitted = 0;
+
+  @override
+  Future<List<KubusComputeCandidate>> loadComputeCandidates({
+    required int inputBytes,
+    int minimumVramBytes = 0,
+  }) async =>
+      const <KubusComputeCandidate>[
+        KubusComputeCandidate(
+          nodeId: 'provider-1',
+          label: 'Provider',
+          encryptionPublicKey: 'x25519-public',
+          signingPublicKey: 'ed25519-public',
+          gpu: <String, dynamic>{},
+          worker: <String, dynamic>{},
+          reliability: <String, dynamic>{},
+          queue: <String, dynamic>{},
+          rankScore: 1,
+        ),
+      ];
+
+  @override
+  Future<KubusRemoteComputeJob> startRemoteReconstruction({
+    required String captureId,
+    required KubusComputeCandidate provider,
+    required Map<String, dynamic> requirements,
+  }) {
+    submitted++;
+    return super.startRemoteReconstruction(
+      captureId: captureId,
+      provider: provider,
+      requirements: requirements,
+    );
+  }
+}
+
 class _MemoryCredentialStore implements KubusNodeCredentialStore {
   final Map<String, String> _values = {};
 
@@ -564,6 +605,7 @@ void main() {
   late KubusNodeService service;
 
   setUp(() async {
+    signInSpatialAccount();
     root = await Directory.systemTemp.createTemp('kubus_stream_');
     node = FakeKubusNode();
     await node.start();
@@ -575,6 +617,7 @@ void main() {
 
   tearDown(() async {
     await node.stop();
+    signOutSpatialAccount();
     if (await root.exists()) await root.delete(recursive: true);
   });
 
@@ -715,6 +758,79 @@ void main() {
     expect(library.records.single.processingState,
         SpatialLibraryProcessingState.failedRetryable);
     expect(library.records.single.lastErrorCode, 'result_download_interrupted');
+  });
+
+  /// Signs another account in once the first file of [id] has been delivered.
+  void switchAfterFirstFile(SpatialLibraryProvider library, String id) {
+    var switched = false;
+    library.addListener(() {
+      if (switched) return;
+      if ((library.transferFor(id)?.uploadedFiles ?? 0) < 1) return;
+      switched = true;
+      signInSpatialAccount('account-b', 'wallet-b');
+    });
+  }
+
+  test('an account switch during an upload stops it and starts no job',
+      () async {
+    final record = await (await readyCapture()).finish();
+    final library = await openLibrary(await pairedNode());
+    switchAfterFirstFile(library, record.localSpatialId);
+
+    await expectLater(
+      library.processWithOwnNode(record.localSpatialId),
+      throwsA(anything),
+    );
+
+    expect(node.committed, isEmpty);
+    expect(node.drafts.values.single.length, 1);
+    expect(library.records, isEmpty);
+    final paused = (await library.store.get(record.localSpatialId))!;
+    expect(
+      paused.processingState,
+      SpatialLibraryProcessingState.waitingForProcessor,
+    );
+    expect(paused.jobId, isNull);
+
+    signInSpatialAccount();
+    final ready = await library.processWithOwnNode(record.localSpatialId);
+    expect(ready.processingState, SpatialLibraryProcessingState.readyPrivate);
+    expect(node.committed, hasLength(1));
+  });
+
+  test('a network request paused mid-upload stays open for its account',
+      () async {
+    final record = await (await readyCapture()).finish();
+    final paired = await pairedNode();
+    final compute = _OfferingNodeProvider(paired.service);
+    final library = await openLibrary(compute);
+    await library.openNetworkRequest(record.localSpatialId);
+    switchAfterFirstFile(library, record.localSpatialId);
+
+    expect(
+      await library.advanceNetworkRequest(record.localSpatialId),
+      isFalse,
+    );
+    expect(compute.submitted, 0);
+    expect(node.committed, isEmpty);
+    var stored = (await library.store.get(record.localSpatialId))!;
+    expect(stored.hasActiveNetworkRequest, isTrue);
+    expect(stored.lastErrorCode, isNull);
+
+    // Signing back in is enough: the request is picked up again by itself.
+    signInSpatialAccount();
+    for (var i = 0; i < 400; i++) {
+      stored = (await library.store.get(record.localSpatialId))!;
+      if (!stored.hasActiveNetworkRequest) break;
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+    }
+    expect(compute.submitted, 1);
+    expect(compute.acknowledged, isTrue);
+    expect(
+      stored.networkRequest!.state,
+      SpatialNetworkRequestState.complete,
+    );
+    library.dispose();
   });
 
   test('processing streams files and never creates aggregate base64 JSON',

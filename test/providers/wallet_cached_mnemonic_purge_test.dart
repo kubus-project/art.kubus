@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/services/settings_service.dart';
@@ -11,12 +13,29 @@ class _Wallet extends WalletProvider {
   _Wallet() : super(deferInit: true);
 }
 
+/// A disconnect that stands still before it has cleared any identity.
+class _HeldDisconnect extends _Wallet {
+  final Completer<void> reached = Completer<void>();
+  final Completer<void> release = Completer<void>();
+
+  @override
+  Future<void> clearExternalSigner({bool notify = true}) async {
+    if (!reached.isCompleted) reached.complete();
+    await release.future;
+  }
+}
+
 /// In-memory stand-in for the platform secure storage. [failingDeletes] is the
 /// number of upcoming delete calls that throw before deletes succeed again;
 /// use a large value to make deletion fail permanently.
 class _FakeSecureStorage {
   final Map<String, String> values = <String, String>{};
   int failingDeletes = 0;
+  bool holdCachedMnemonicWrite = false;
+  final Completer<void> cachedMnemonicWriteStarted = Completer<void>();
+  final Completer<void> releaseCachedMnemonicWrite = Completer<void>();
+  final Completer<void> cachedMnemonicWriteCompleted = Completer<void>();
+  int cachedMnemonicWritesCompleted = 0;
 
   /// Number of upcoming reads that throw; a large value makes reads fail.
   int failingReads = 0;
@@ -35,7 +54,19 @@ class _FakeSecureStorage {
           }
           return values[key];
         case 'write':
+          if (key == 'cached_mnemonic' && holdCachedMnemonicWrite) {
+            if (!cachedMnemonicWriteStarted.isCompleted) {
+              cachedMnemonicWriteStarted.complete();
+            }
+            await releaseCachedMnemonicWrite.future;
+          }
           values[key!] = args['value'] as String;
+          if (key == 'cached_mnemonic') {
+            if (holdCachedMnemonicWrite) cachedMnemonicWritesCompleted++;
+            if (!cachedMnemonicWriteCompleted.isCompleted) {
+              cachedMnemonicWriteCompleted.complete();
+            }
+          }
           return null;
         case 'delete':
           deleteKeys.add(key!);
@@ -64,6 +95,7 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    WalletProvider.resetMnemonicCacheIntentForTesting();
     storage = _FakeSecureStorage()..install();
     wallet = _Wallet();
   });
@@ -71,6 +103,28 @@ void main() {
   tearDown(() {
     storage.uninstall();
   });
+
+  Future<void> waitForPurge(SharedPreferences prefs) async {
+    final deadline = DateTime.now().add(const Duration(seconds: 2));
+    while ((storage.values.containsKey('cached_mnemonic') ||
+            prefs.getBool('pending_mnemonic_purge') == true) &&
+        DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+    }
+    expect(storage.values, isEmpty);
+    expect(prefs.getBool('pending_mnemonic_purge'), isNull);
+  }
+
+  Future<void> waitForPhrase(String phrase, SharedPreferences prefs) async {
+    final deadline = DateTime.now().add(const Duration(seconds: 2));
+    while ((storage.values['cached_mnemonic'] != phrase ||
+            prefs.getBool('pending_mnemonic_purge') == true) &&
+        DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+    }
+    expect(storage.values['cached_mnemonic'], phrase);
+    expect(prefs.getBool('pending_mnemonic_purge'), isNull);
+  }
 
   test('clearCachedMnemonic returns true and removes both keys on success',
       () async {
@@ -121,6 +175,258 @@ void main() {
     await wallet.disconnectWallet(preserveAuthenticatedWallet: false);
 
     expect(storage.values.containsKey('cached_mnemonic'), isFalse);
+    expect(prefs.getBool('pending_mnemonic_purge'), isNull);
+  });
+
+  test('disconnect clears wallet identity while a phrase write never returns',
+      () async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('wallet_address', 'wallet-before-disconnect');
+    await prefs.setString('walletAddress', 'wallet-before-disconnect');
+    await prefs.setString('wallet', 'wallet-before-disconnect');
+    await prefs.setBool('has_wallet', true);
+    storage.holdCachedMnemonicWrite = true;
+
+    final write = wallet.cacheMnemonicForTesting('late phrase');
+    await storage.cachedMnemonicWriteStarted.future;
+    await wallet.disconnectWallet(preserveAuthenticatedWallet: false).timeout(
+          const Duration(seconds: 6),
+        );
+    await write.timeout(const Duration(seconds: 2));
+
+    expect(prefs.getString('wallet_address'), isNull);
+    expect(prefs.getString('walletAddress'), isNull);
+    expect(prefs.getString('wallet'), isNull);
+    expect(prefs.getBool('has_wallet'), isNull);
+    expect(prefs.getBool('pending_mnemonic_purge'), isTrue);
+
+    final restarted = _Wallet();
+    addTearDown(restarted.dispose);
+    await restarted.loadCachedWalletForTesting().timeout(
+          const Duration(seconds: 3),
+        );
+    expect(restarted.currentWalletAddress, isNull);
+    expect(await restarted.readCachedMnemonic(), isNull);
+
+    // Let the held platform call finish only after the restart check. Its late
+    // value must still be purged instead of becoming restorable.
+    storage.releaseCachedMnemonicWrite.complete();
+    await storage.cachedMnemonicWriteCompleted.future;
+    await restarted.loadCachedWalletForTesting().timeout(
+          const Duration(seconds: 3),
+        );
+    await waitForPurge(prefs);
+    expect(restarted.currentWalletAddress, isNull);
+  });
+
+  test('an app closed halfway through a disconnect does not bring it back',
+      () async {
+    storage.values['cached_mnemonic'] = 'phrase';
+    final held = _HeldDisconnect();
+    addTearDown(held.dispose);
+    final leaving = held.disconnectWallet(preserveAuthenticatedWallet: false);
+    await held.reached.future;
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool('pending_mnemonic_purge'), isTrue);
+    final restarted = _Wallet();
+    addTearDown(restarted.dispose);
+    expect(await restarted.readCachedMnemonic(), isNull);
+    expect(storage.values.containsKey('cached_mnemonic'), isFalse);
+
+    held.release.complete();
+    await leaving;
+  });
+
+  test('a late phrase write is removed after disconnect', () async {
+    storage.holdCachedMnemonicWrite = true;
+    final write = wallet.cacheMnemonicForTesting('late phrase');
+    await storage.cachedMnemonicWriteStarted.future;
+    await write.timeout(const Duration(seconds: 2));
+    await wallet.disconnectWallet(preserveAuthenticatedWallet: false).timeout(
+          const Duration(seconds: 6),
+        );
+
+    storage.releaseCachedMnemonicWrite.complete();
+    await storage.cachedMnemonicWriteCompleted.future;
+    await wallet.loadCachedWalletForTesting().timeout(
+          const Duration(seconds: 3),
+        );
+    final prefs = await SharedPreferences.getInstance();
+    await waitForPurge(prefs);
+
+    expect(await wallet.readCachedMnemonic(), isNull);
+  });
+
+  test('cancelled import keeps a failed disconnect purge after a late write',
+      () async {
+    const oldPhrase = 'older maple river';
+    storage.values['cached_mnemonic'] = oldPhrase;
+    storage.values['cached_mnemonic_ts'] =
+        DateTime.now().millisecondsSinceEpoch.toString();
+    expect(await wallet.readCachedMnemonic(), oldPhrase);
+
+    storage.holdCachedMnemonicWrite = true;
+    final lateWrite = wallet.cacheMnemonicForTesting('stale amber field');
+    await storage.cachedMnemonicWriteStarted.future;
+    await lateWrite.timeout(const Duration(seconds: 2));
+
+    storage.failingDeletes = 1000;
+    await wallet.disconnectWallet(preserveAuthenticatedWallet: false);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool('pending_mnemonic_purge'), isTrue);
+
+    try {
+      await wallet.cancelMnemonicImportForTesting();
+    } on Exception {
+      // The cancellation restored the desired empty state; secure deletion is
+      // still failing, so the existing durable marker remains authoritative.
+    }
+    expect(prefs.getBool('pending_mnemonic_purge'), isTrue);
+
+    storage.failingDeletes = 0;
+    storage.releaseCachedMnemonicWrite.complete();
+    await storage.cachedMnemonicWriteCompleted.future;
+    final restarted = _Wallet();
+    addTearDown(restarted.dispose);
+    expect(await restarted.readCachedMnemonic(), isNull);
+    await waitForPurge(prefs);
+    await restarted.loadCachedWalletForTesting();
+    expect(restarted.currentWalletAddress, isNull);
+  });
+
+  test('a timed-out rollback write restores the prior phrase after restart',
+      () async {
+    const priorPhrase = 'prior cedar stone';
+    final timestamp = DateTime.now().millisecondsSinceEpoch.toString();
+    storage.values['cached_mnemonic'] = priorPhrase;
+    storage.values['cached_mnemonic_ts'] = timestamp;
+    expect(await wallet.readCachedMnemonic(), priorPhrase);
+
+    storage.holdCachedMnemonicWrite = true;
+    final newWrite = wallet.cacheMnemonicForTesting('new silver cloud');
+    await storage.cachedMnemonicWriteStarted.future;
+    await newWrite.timeout(const Duration(seconds: 2));
+    await expectLater(
+      wallet.restoreCachedMnemonicForTesting(priorPhrase, timestamp),
+      throwsA(isA<TimeoutException>()),
+    );
+
+    // The mark means "erase at the next start". A phrase being restored must
+    // never carry it.
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool('pending_mnemonic_purge'), isNull);
+    storage.releaseCachedMnemonicWrite.complete();
+    await storage.cachedMnemonicWriteCompleted.future;
+    final deadline = DateTime.now().add(const Duration(seconds: 2));
+    while (storage.cachedMnemonicWritesCompleted < 2 &&
+        DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+    }
+    await waitForPhrase(priorPhrase, prefs);
+
+    final restarted = _Wallet();
+    addTearDown(restarted.dispose);
+    expect(await restarted.readCachedMnemonic(), priorPhrase);
+  });
+
+  test('an app closed while a phrase is being saved keeps that phrase',
+      () async {
+    storage.holdCachedMnemonicWrite = true;
+    final write = wallet.cacheMnemonicForTesting('only copy of this phrase');
+    await storage.cachedMnemonicWriteStarted.future;
+    await write.timeout(const Duration(seconds: 2));
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool('pending_mnemonic_purge'), isNull);
+
+    // The app closes: everything it knew is gone, the platform still finishes
+    // the save it was given.
+    storage.values['cached_mnemonic'] = 'only copy of this phrase';
+    WalletProvider.resetMnemonicCacheIntentForTesting();
+    final restarted = _Wallet();
+    addTearDown(restarted.dispose);
+
+    expect(await restarted.readCachedMnemonic(), 'only copy of this phrase');
+    expect(storage.values['cached_mnemonic'], 'only copy of this phrase');
+    storage.releaseCachedMnemonicWrite.complete();
+    await storage.cachedMnemonicWriteCompleted.future;
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(await restarted.readCachedMnemonic(), 'only copy of this phrase');
+  });
+
+  test('a deletion still owed is done before a new phrase is saved', () async {
+    storage.values['cached_mnemonic'] = 'old phrase';
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('pending_mnemonic_purge', true);
+    storage.holdCachedMnemonicWrite = true;
+
+    final saving = wallet.cacheMnemonicForTesting('new phrase');
+    await storage.cachedMnemonicWriteStarted.future;
+    expect(storage.values.containsKey('cached_mnemonic'), isFalse);
+    expect(prefs.getBool('pending_mnemonic_purge'), isNull,
+        reason: 'closed from here on, the next start must keep the new phrase');
+
+    storage.releaseCachedMnemonicWrite.complete();
+    await saving;
+    WalletProvider.resetMnemonicCacheIntentForTesting();
+    final restarted = _Wallet();
+    addTearDown(restarted.dispose);
+    expect(await restarted.readCachedMnemonic(), 'new phrase');
+  });
+
+  test('an app closed while a cancelled import restores keeps the old phrase',
+      () async {
+    storage.values['cached_mnemonic'] = 'earlier phrase';
+    storage.values['cached_mnemonic_ts'] = '1';
+    storage.holdCachedMnemonicWrite = true;
+    await expectLater(
+      wallet.restoreCachedMnemonicForTesting('earlier phrase', '1'),
+      throwsA(isA<TimeoutException>()),
+    );
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool('pending_mnemonic_purge'), isNull);
+
+    WalletProvider.resetMnemonicCacheIntentForTesting();
+    final restarted = _Wallet();
+    addTearDown(restarted.dispose);
+    expect(await restarted.readCachedMnemonic(), 'earlier phrase');
+    storage.releaseCachedMnemonicWrite.complete();
+  });
+
+  test('a late storage call deletes nothing the app was not told to delete',
+      () async {
+    storage.holdCachedMnemonicWrite = true;
+    final write = wallet.cacheMnemonicForTesting('kept phrase');
+    await storage.cachedMnemonicWriteStarted.future;
+    await write.timeout(const Duration(seconds: 2));
+
+    // After a restart the app has not read the phrase yet.
+    WalletProvider.resetMnemonicCacheIntentForTesting();
+    storage.releaseCachedMnemonicWrite.complete();
+    await storage.cachedMnemonicWriteCompleted.future;
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+
+    expect(storage.deleteKeys, isEmpty);
+    expect(storage.values['cached_mnemonic'], 'kept phrase');
+  });
+
+  test('a completed import replaces a failed purge across restart', () async {
+    storage.values['cached_mnemonic'] = 'old copper bird';
+    storage.values['cached_mnemonic_ts'] =
+        DateTime.now().millisecondsSinceEpoch.toString();
+    storage.failingDeletes = 1000;
+    await wallet.disconnectWallet(preserveAuthenticatedWallet: false);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool('pending_mnemonic_purge'), isTrue);
+
+    storage.failingDeletes = 0;
+    await wallet.cacheMnemonicForTesting('fresh quiet garden');
+    expect(storage.values['cached_mnemonic'], 'fresh quiet garden');
+    expect(prefs.getBool('pending_mnemonic_purge'), isNull);
+
+    final restarted = _Wallet();
+    addTearDown(restarted.dispose);
+    expect(await restarted.readCachedMnemonic(), 'fresh quiet garden');
     expect(prefs.getBool('pending_mnemonic_purge'), isNull);
   });
 

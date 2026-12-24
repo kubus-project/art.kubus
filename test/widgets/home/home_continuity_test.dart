@@ -196,7 +196,7 @@ void main() {
         createdAt: DateTime.utc(2026),
         rewards: 0,
         isPublic: id != 'b');
-    demand.ensure(center, (ids) async => <String>{}, () {});
+    demand.ensure(center, (ids, {onReadFailure}) async => <String>{}, () {});
     await tester.pump(const Duration(milliseconds: 220));
     final rows = demand.ranked(center, [work('a')], work);
     expect(rows.single.work.id, 'a');
@@ -222,7 +222,8 @@ void main() {
     });
     addTearDown(demand.dispose);
     final batches = <List<String>>[];
-    void request(LatLng where) => demand.ensure(where, (ids) async {
+    void request(LatLng where) =>
+        demand.ensure(where, (ids, {onReadFailure}) async {
           batches.add(ids.toList());
           return <String>{};
         }, () {});
@@ -248,7 +249,7 @@ void main() {
             : next.future);
     addTearDown(demand.dispose);
     final ids = <String>[];
-    void load(LatLng p) => demand.ensure(p, (batch) async {
+    void load(LatLng p) => demand.ensure(p, (batch, {onReadFailure}) async {
           ids.addAll(batch);
           return <String>{};
         }, () {});
@@ -283,7 +284,7 @@ void main() {
     });
     addTearDown(demand.dispose);
     for (final p in [center, const LatLng(48.21, 16.3738)]) {
-      demand.ensure(p, (_) async => <String>{}, () {});
+      demand.ensure(p, (_, {onReadFailure}) async => <String>{}, () {});
       await tester.pump(const Duration(milliseconds: 250));
       expect(demand.failed, p != center);
     }
@@ -308,7 +309,7 @@ void main() {
     final result = Completer<List<ArtMarker>>();
     final demand = HomeNearbyDemand(read: (_) => result.future);
     var observed = false;
-    demand.ensure(center, (ids) async {
+    demand.ensure(center, (ids, {onReadFailure}) async {
       observed = true;
       return <String>{};
     }, () {

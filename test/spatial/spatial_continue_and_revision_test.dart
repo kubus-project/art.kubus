@@ -17,6 +17,7 @@ void main() {
   late SpatialLibraryStore library;
 
   setUp(() async {
+    signInSpatialAccount();
     root = await Directory.systemTemp.createTemp('kubus_spatial_continue_');
     library = SpatialLibraryStore(root: Directory('${root.path}_library'));
   });
@@ -25,6 +26,7 @@ void main() {
     if (await root.exists()) await root.delete(recursive: true);
     final libraryRoot = Directory('${root.path}_library');
     if (await libraryRoot.exists()) await libraryRoot.delete(recursive: true);
+    signOutSpatialAccount();
   });
 
   SpatialCaptureProvider buildProvider() => SpatialCaptureProvider(

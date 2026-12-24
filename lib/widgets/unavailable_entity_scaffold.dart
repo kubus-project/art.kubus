@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
-import '../utils/design_tokens.dart';
-import '../utils/kubus_color_roles.dart';
-import 'empty_state_card.dart';
+import '../utils/kubus_family_tokens.dart';
+import 'public_entity_not_found_body.dart';
+import 'states/kubus_product_states.dart';
 
 /// Why a detail screen has no entity to show.
 enum UnavailableEntityReason {
@@ -27,6 +27,7 @@ class UnavailableEntityScaffold extends StatelessWidget {
     required this.onRetry,
     this.publicEntityView = false,
     this.showAppBar = true,
+    this.onOpenMap,
   });
 
   /// The entity kind shown as the title, for example "Event".
@@ -36,36 +37,42 @@ class UnavailableEntityScaffold extends StatelessWidget {
   final bool publicEntityView;
   final bool showAppBar;
 
+  /// Where a record that is gone leads; the map tab by default.
+  final VoidCallback? onOpenMap;
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final roles = KubusColorRoles.of(context);
+    final ground = KubusFamilyColors.of(context).ground;
+    final title = KubusFamilyType.of(context).rowTitle;
     return Scaffold(
-      backgroundColor: publicEntityView ? roles.surface : null,
+      backgroundColor: ground,
       appBar: showAppBar
           ? AppBar(
-              backgroundColor: publicEntityView ? roles.surface : null,
+              backgroundColor: ground,
+              surfaceTintColor: Colors.transparent,
               elevation: 0,
-              title: publicEntityView
-                  ? null
-                  : Text(entityLabel, style: KubusTextStyles.screenTitle),
+              scrolledUnderElevation: 0,
+              title: publicEntityView ? null : Text(entityLabel, style: title),
             )
           : null,
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(KubusSpacing.lg),
-          child: EmptyStateCard(
-            icon: Icons.link_off_outlined,
-            title: entityLabel,
-            description: reason == UnavailableEntityReason.notFound
-                ? l10n.activationActionTargetUnavailableToast
-                : l10n.entityUnavailableBody,
-            showAction: true,
-            actionLabel: l10n.commonRetry,
-            onAction: onRetry,
-          ),
-        ),
-      ),
+      body: reason == UnavailableEntityReason.notFound
+          // Gone or private: trying again cannot help, the map can.
+          ? PublicEntityNotFoundBody(
+              sentence: l10n.activationActionTargetUnavailableToast,
+              onOpenMap: onOpenMap,
+              onAccountChanged: onRetry,
+            )
+          // The read failed; the record may well be there.
+          : KubusStateView(
+              kind: KubusFailureKind.server,
+              title: l10n.stateReadFailedTitle,
+              description: l10n.entityUnavailableBody,
+              onRetry: onRetry,
+              onBack: (Navigator.maybeOf(context)?.canPop() ?? false)
+                  ? () => Navigator.of(context).maybePop()
+                  : null,
+            ),
     );
   }
 }

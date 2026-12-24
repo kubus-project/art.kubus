@@ -531,6 +531,9 @@ class _OnboardingWalletConnectStepState
                       children: [
                         TextField(
                           controller: _mnemonicController,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          enableIMEPersonalizedLearning: false,
                           minLines: 2,
                           maxLines: 4,
                           enabled: !busy,

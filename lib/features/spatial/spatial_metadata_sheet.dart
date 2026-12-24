@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../../widgets/common/keyboard_inset_padding.dart';
 import '../../widgets/kubus_kit.dart';
+import '../../widgets/common/kubus_account_watch.dart';
 
 /// The user-editable part of a capture's metadata.
 @immutable
@@ -41,7 +42,7 @@ class SpatialMetadataSheet extends StatefulWidget {
     String? initialNote,
     required String fallbackName,
   }) =>
-      showModalBottomSheet<SpatialMetadataEdit>(
+      showAccountModalBottomSheet<SpatialMetadataEdit>(
         context: context,
         isScrollControlled: true,
         useSafeArea: true,

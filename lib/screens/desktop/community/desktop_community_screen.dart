@@ -106,6 +106,7 @@ import 'package:art_kubus/widgets/community/community_art_discovery_feed.dart';
 import 'package:art_kubus/community/art_discovery.dart';
 import 'package:art_kubus/community/art_discovery_sources.dart';
 import 'package:art_kubus/providers/community_art_discovery_provider.dart';
+import '../../../widgets/common/kubus_account_watch.dart';
 
 part 'desktop_community_screen_parts/desktop_feed.dart';
 part 'desktop_community_screen_parts/desktop_community_screen_p1.dart';
@@ -117,6 +118,7 @@ part 'desktop_community_screen_parts/desktop_community_screen_p6.dart';
 
 /// The Community place in the desktop shell.
 class DesktopCommunityScreen extends StatefulWidget
+    with DesktopPageHead
     implements KubusIslandAware {
   const DesktopCommunityScreen({
     super.key,
@@ -477,17 +479,10 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
                 if (_searchOpen && _paneStack.isEmpty)
                   kubus_search.KubusSearchResultsOverlay(
                     controller: _communitySearchController,
-                    accentColor: KubusFamilyColors.of(context).active,
                     minCharsHint: AppLocalizations.of(
                       context,
                     )!
                         .desktopCommunitySearchMinCharsHint,
-                    noResultsText: AppLocalizations.of(
-                      context,
-                    )!
-                        .desktopCommunitySearchNoResults,
-                    panelRadius: 0,
-                    flat: true,
                     onResultTap: (result) {
                       unawaited(_handleSearchResultTap(result));
                     },

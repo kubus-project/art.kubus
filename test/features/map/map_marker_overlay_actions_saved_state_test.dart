@@ -224,7 +224,6 @@ class _InstitutionCardHost extends StatelessWidget {
         canPresentExhibition: false,
         onClose: () {},
         onPrimaryAction: () {},
-        primaryActionIcon: Icons.open_in_new,
         primaryActionLabel: 'Open institution',
         actions: actions,
         maxWidth: width,

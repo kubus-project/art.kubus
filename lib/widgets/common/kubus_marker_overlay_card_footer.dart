@@ -1,5 +1,8 @@
 part of 'kubus_marker_overlay_card.dart';
 
+/// The stacked card pins its primary action under the part that scrolls.
+enum _FooterPart { all, upper, primary }
+
 extension _KubusMarkerOverlayCardFooterParts on KubusMarkerOverlayCard {
   double _actionWidth(MarkerOverlayActionSpec spec, bool showClaim, bool sl) {
     // The longer Slovenian claim still has to fit beside three 48 px icons.
@@ -18,9 +21,9 @@ extension _KubusMarkerOverlayCardFooterParts on KubusMarkerOverlayCard {
     required VoidCallback? onNextStacked,
     required VoidCallback? onPreviousStacked,
     required ValueChanged<int>? onSelectStackIndex,
-    required IconData primaryActionIcon,
     required String primaryActionLabel,
     required bool coverOverhang,
+    _FooterPart part = _FooterPart.all,
   }) {
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -62,7 +65,8 @@ extension _KubusMarkerOverlayCardFooterParts on KubusMarkerOverlayCard {
         final showMoreMenu =
             overflowActions.isNotEmpty || creditValues.isNotEmpty;
         final visibleActions = ordered.take(visibleActionLimit);
-        final nearby = onNearby == null
+        // No others, no link: "0 nearby" leads nowhere.
+        final nearby = onNearby == null || nearbyCount == 0
             ? null
             : KubusPressable(
                 label: nearbyCount == null
@@ -79,6 +83,13 @@ extension _KubusMarkerOverlayCardFooterParts on KubusMarkerOverlayCard {
                                 : l.mapCardNearbyCount(nearbyCount!),
                             style: type.control.copyWith(
                                 decoration: TextDecoration.underline)))));
+        // The footer starts at the pager's own inset; what leads a row
+        // makes up the rest, so its ink stands on the content edge.
+        final lead = coverOverhang
+            ? MarkerOverlayCardMetrics.boardInset -
+                MarkerOverlayCardMetrics.pagerStart
+            : 0.0;
+        final hasActionRow = visibleActions.isNotEmpty;
         final pager = FocusTraversalOrder(
           order: NumericFocusOrder(2.0 + actions.length),
           child: _OverlayPager(
@@ -91,6 +102,7 @@ extension _KubusMarkerOverlayCardFooterParts on KubusMarkerOverlayCard {
             onNext: onNextStacked,
             onSelectIndex: onSelectStackIndex,
             numbered: coverOverhang,
+            lead: lead,
           ),
         );
         final primary = FocusTraversalOrder(
@@ -102,11 +114,117 @@ extension _KubusMarkerOverlayCardFooterParts on KubusMarkerOverlayCard {
               accent: scheme.onSurface,
               foregroundColor: scheme.surface,
               onPressed: onPrimaryAction,
-              icon: primaryActionIcon,
               label: primaryActionLabel,
             ),
           ),
         );
+        Widget moreMenu({required bool first}) => FocusTraversalOrder(
+              order: NumericFocusOrder(2.0 + visibleActionLimit),
+              child: SizedBox(
+                width: 48,
+                child: Material(
+                  type: MaterialType.transparency,
+                  // With a child instead of an icon the menu button has no
+                  // button role of its own.
+                  child: Semantics(
+                      button: true,
+                      child: PopupMenuButton<Object>(
+                        key: const ValueKey<String>(
+                            'marker_overlay_action_overflow'),
+                        tooltip: l.commonMore,
+                        padding: EdgeInsets.zero,
+                        child: SizedBox(
+                          width: 48,
+                          height: MarkerOverlayCardMetrics.touchTargetHeight,
+                          child: Align(
+                            alignment:
+                                first ? Alignment.centerLeft : Alignment.center,
+                            child: Transform.translate(
+                              offset: Offset(
+                                  first
+                                      ? lead -
+                                          _glyphInkInset(
+                                              KubusGlyph.more,
+                                              24,
+                                              MediaQuery.devicePixelRatioOf(
+                                                  context))
+                                      : 0,
+                                  0),
+                              child: const KubusIcon(KubusGlyph.more, size: 24),
+                            ),
+                          ),
+                        ),
+                        onSelected: (entry) {
+                          if (entry is MarkerOverlayActionSpec) {
+                            entry.onTap?.call();
+                          } else if (entry == 'marker_attribution') {
+                            showDialog<void>(
+                              context: context,
+                              builder: (context) => AlertDialog(
+                                title: KubusWholeWords(
+                                    child:
+                                        Text(l.institutionDetailCreditsTitle)),
+                                content: SingleChildScrollView(
+                                  child: MarkerAttributionSection
+                                      .fromMarkerAndArtwork(marker, artwork),
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(context),
+                                    child: Text(l.commonClose),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }
+                        },
+                        itemBuilder: (context) => <PopupMenuEntry<Object>>[
+                          ...overflowActions
+                              .map((action) => PopupMenuItem<Object>(
+                                    value: action,
+                                    child: Semantics(
+                                      label: action.semanticsLabel ??
+                                          action.tooltip ??
+                                          action.label,
+                                      button: true,
+                                      child: ExcludeSemantics(
+                                        child: Row(
+                                          children: [
+                                            if (_actionGlyph(action)
+                                                case final glyph?)
+                                              KubusIcon(glyph, size: 20)
+                                            else
+                                              Icon(action.icon, size: 20),
+                                            const SizedBox(width: 12),
+                                            Flexible(
+                                              child: Text(
+                                                action.tooltip ?? action.label,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  )),
+                          if (creditValues.isNotEmpty)
+                            PopupMenuItem<Object>(
+                              value: 'marker_attribution',
+                              child: Row(
+                                children: [
+                                  const KubusIcon(KubusGlyph.info, size: 20),
+                                  const SizedBox(width: 12),
+                                  Text(l.institutionDetailPhotoCreditsAction),
+                                ],
+                              ),
+                            ),
+                        ],
+                      )),
+                ),
+              ),
+            );
+
         bool showActionLabel(MarkerOverlayActionSpec action) {
           if (action.iconOnly) return false;
           if (coverOverhang) {
@@ -121,121 +239,84 @@ extension _KubusMarkerOverlayCardFooterParts on KubusMarkerOverlayCard {
               (action.id == 'marker_claim' && showClaim);
         }
 
+        // With no other action, what is left (the venue's programme, "…")
+        // shares the button's row (R59/2). The programme control takes no
+        // room until it has something to open.
+        final lone = !hasActionRow && (showMoreMenu || programme);
+        List<Widget> more({required bool first}) => [
+              if (showMoreMenu) ...[
+                moreMenu(first: first),
+                const SizedBox(width: KubusSpacing.sm),
+              ],
+            ];
+        // Leading a row, whichever of the two is drawn first puts its ink on
+        // the content edge.
+        List<Widget> beside({required bool first}) => programme
+            ? [
+                VenueProgrammeMenu(
+                  institutionId: marker.subjectId!,
+                  markerId: marker.id,
+                  lead: first ? lead : null,
+                  after: (shown) => first && !shown && !showMoreMenu
+                      ? SizedBox(width: lead)
+                      : Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: more(first: first && !shown)),
+                ),
+              ]
+            : more(first: first);
+        final paged = stackCount > 1 || nearby != null;
+        final primaryRow = lone
+            ? Row(children: [...beside(first: true), Expanded(child: primary)])
+            : Padding(padding: EdgeInsets.only(left: lead), child: primary);
+        if (part == _FooterPart.primary) return primaryRow;
+        final pagerSlot = SizedBox(
+          key: const ValueKey<String>('marker_overlay_pager'),
+          width: MarkerOverlayCardMetrics.boardPagerWidth,
+          height: MarkerOverlayCardMetrics.touchTargetHeight,
+          child: stackCount > 1
+              ? pager
+              : Padding(padding: EdgeInsets.only(left: lead), child: nearby),
+        );
         return Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (ordered.isNotEmpty || programme || showMoreMenu) ...[
+            if (hasActionRow) ...[
               Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
                 for (final (i, s) in visibleActions.indexed)
                   SizedBox(
-                      width: _actionWidth(s, showClaim, sl),
+                      // In the stacked layout a count keeps its room at large
+                      // text.
+                      width: _actionWidth(s, showClaim, sl) +
+                          (!coverOverhang && showActionLabel(s)
+                              ? MediaQuery.textScalerOf(context).scale(17) - 17
+                              : 0),
                       child: FocusTraversalOrder(
                           order: NumericFocusOrder(2.0 + i),
                           child: _OverlayActionButton(
-                              spec: s, showLabel: showActionLabel(s)))),
-                if (showMoreMenu)
-                  FocusTraversalOrder(
-                    order: NumericFocusOrder(2.0 + visibleActionLimit),
-                    child: SizedBox(
-                      width: 48,
-                      child: Material(
-                        type: MaterialType.transparency,
-                        child: PopupMenuButton<Object>(
-                          key: const ValueKey<String>(
-                              'marker_overlay_action_overflow'),
-                          tooltip: l.commonMore,
-                          padding: EdgeInsets.zero,
-                          icon: const Icon(Icons.more_horiz, size: 24),
-                          onSelected: (entry) {
-                            if (entry is MarkerOverlayActionSpec) {
-                              entry.onTap?.call();
-                            } else if (entry == 'marker_attribution') {
-                              showDialog<void>(
-                                context: context,
-                                builder: (context) => AlertDialog(
-                                  title: Text(l.institutionDetailCreditsTitle),
-                                  content: SingleChildScrollView(
-                                    child: MarkerAttributionSection
-                                        .fromMarkerAndArtwork(marker, artwork),
-                                  ),
-                                  actions: [
-                                    TextButton(
-                                      onPressed: () => Navigator.pop(context),
-                                      child: Text(l.commonClose),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            }
-                          },
-                          itemBuilder: (context) => <PopupMenuEntry<Object>>[
-                            ...overflowActions.map((action) =>
-                                PopupMenuItem<Object>(
-                                  value: action,
-                                  child: Semantics(
-                                    label: action.semanticsLabel ??
-                                        action.tooltip ??
-                                        action.label,
-                                    button: true,
-                                    child: ExcludeSemantics(
-                                      child: Row(
-                                        children: [
-                                          Icon(action.icon, size: 20),
-                                          const SizedBox(width: 12),
-                                          Flexible(
-                                            child: Text(
-                                              action.tooltip ?? action.label,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                )),
-                            if (creditValues.isNotEmpty)
-                              PopupMenuItem<Object>(
-                                value: 'marker_attribution',
-                                child: Row(
-                                  children: [
-                                    const Icon(Icons.copyright_outlined,
-                                        size: 20),
-                                    const SizedBox(width: 12),
-                                    Text(l.institutionDetailPhotoCreditsAction),
-                                  ],
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
+                              spec: s,
+                              showLabel: showActionLabel(s),
+                              lead: i == 0 ? lead : null))),
+                if (showMoreMenu) moreMenu(first: false),
                 if (programme)
                   VenueProgrammeMenu(
                       institutionId: marker.subjectId!, markerId: marker.id),
               ]),
               SizedBox(height: coverOverhang ? _boardActionGap : 8),
             ],
-            if (coverOverhang && (stackCount > 1 || nearby != null))
+            if (coverOverhang && paged)
               Row(
                 children: [
-                  SizedBox(
-                    key: const ValueKey<String>('marker_overlay_pager'),
-                    width: MarkerOverlayCardMetrics.boardPagerWidth,
-                    height: MarkerOverlayCardMetrics.touchTargetHeight,
-                    child: stackCount > 1
-                        ? pager
-                        : Padding(
-                            padding: const EdgeInsets.only(left: 8),
-                            child: nearby),
-                  ),
-                  const SizedBox(
-                    width: MarkerOverlayCardMetrics.titleStart -
-                        MarkerOverlayCardMetrics.pagerStart -
-                        MarkerOverlayCardMetrics.boardPagerWidth,
-                  ),
+                  pagerSlot,
+                  if (lone)
+                    ...beside(first: false)
+                  else
+                    const SizedBox(
+                      width: MarkerOverlayCardMetrics.titleStart -
+                          MarkerOverlayCardMetrics.pagerStart -
+                          MarkerOverlayCardMetrics.boardPagerWidth,
+                    ),
                   Expanded(child: primary),
                 ],
               )
@@ -245,7 +326,7 @@ extension _KubusMarkerOverlayCardFooterParts on KubusMarkerOverlayCard {
                 const SizedBox(height: KubusSpacing.sm),
               ],
               if (stackCount <= 1 && nearby != null) nearby,
-              primary,
+              if (part == _FooterPart.all) primaryRow,
             ],
           ],
         );

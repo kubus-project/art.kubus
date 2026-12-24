@@ -1,23 +1,22 @@
 import 'dart:async';
-import 'dart:convert';
 
+import 'package:art_kubus/widgets/common/kubus_glyph.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/app_mode_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/utils/auth_password_policy.dart';
-import 'package:art_kubus/utils/design_tokens.dart';
-import 'package:art_kubus/widgets/app_logo.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/app_mode_unavailable_state.dart';
+import 'package:art_kubus/widgets/auth_entry_shell.dart';
+import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
 import 'package:art_kubus/widgets/email_registration_form.dart';
-import '../../widgets/auth/auth_atmosphere.dart';
-import '../../widgets/auth/auth_form_panel.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
-import 'package:art_kubus/widgets/common/keyboard_inset_padding.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import '../../widgets/inline_loading.dart';
 import 'package:provider/provider.dart';
 
@@ -94,8 +93,7 @@ class _SecureAccountScreenState extends State<SecureAccountScreen> {
       if (!mounted) return;
       setState(() {
         _mode = _SecureAccountMode.loadError;
-        _inlineError =
-            AppLocalizations.of(context)!.authResetPasswordFailedInline;
+        _inlineError = AppLocalizations.of(context)!.commonSomethingWentWrong;
       });
     }
   }
@@ -127,25 +125,21 @@ class _SecureAccountScreenState extends State<SecureAccountScreen> {
     _inlineError = null;
   }
 
-  String? _extractBackendMessage(Object error) {
-    if (error is! BackendApiRequestException) return null;
-    final raw = (error.body ?? '').trim();
-    if (raw.isEmpty) return null;
-
-    try {
-      final decoded = jsonDecode(raw);
-      if (decoded is Map<String, dynamic>) {
-        final message =
-            (decoded['error'] ?? decoded['message'] ?? decoded['detail'] ?? '')
-                .toString()
-                .trim();
-        return message.isEmpty ? null : message;
-      }
-    } catch (_) {
-      // Ignore decode errors and fall back to generic strings.
+  /// The page's own words for a failed submit. The server's sentence is never
+  /// shown, and nothing says that an address is taken.
+  String _submitFailure(AppLocalizations l10n, Object error,
+      {required bool addingEmail}) {
+    if (error is TimeoutException || error is http.ClientException) {
+      return l10n.commonNetworkErrorToast;
     }
-
-    return null;
+    if (error is BackendApiRequestException) {
+      final minutes = error.retryAfterMinutes;
+      if (minutes != null) return l10n.authSendAgainInMinutes(minutes);
+      if (addingEmail && (error.statusCode == 400 || error.statusCode == 409)) {
+        return l10n.authSecureAccountAddRefusedInline;
+      }
+    }
+    return l10n.commonSomethingWentWrong;
   }
 
   Future<void> _submit() async {
@@ -223,13 +217,6 @@ class _SecureAccountScreenState extends State<SecureAccountScreen> {
             ? response['data'] as Map<String, dynamic>
             : response;
         final emailVerificationSent = payload['emailVerificationSent'] == true;
-        final responseMessage = (response['message'] ??
-                payload['message'] ??
-                payload['emailDeliveryMessage'] ??
-                '')
-            .toString()
-            .trim();
-
         if (!mounted) return;
         if (emailVerificationSent) {
           setState(() => _verificationSent = true);
@@ -239,9 +226,7 @@ class _SecureAccountScreenState extends State<SecureAccountScreen> {
         } else {
           setState(() {
             _verificationSent = false;
-            _inlineError = responseMessage.isNotEmpty
-                ? responseMessage
-                : l10n.authVerifyEmailResendFailedInline;
+            _inlineError = l10n.authVerifyEmailNotSent;
           });
         }
       }
@@ -250,9 +235,8 @@ class _SecureAccountScreenState extends State<SecureAccountScreen> {
         debugPrint('SecureAccountScreen: submit failed: $e');
       }
       if (!mounted) return;
-      final backendMessage = _extractBackendMessage(e);
-      setState(
-          () => _inlineError = backendMessage ?? l10n.authRegistrationFailed);
+      setState(() => _inlineError = _submitFailure(l10n, e,
+          addingEmail: _mode == _SecureAccountMode.addEmailAndPassword));
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -281,26 +265,29 @@ class _SecureAccountScreenState extends State<SecureAccountScreen> {
           ? response['data'] as Map<String, dynamic>
           : response;
       final emailVerificationSent = payload['emailVerificationSent'] == true;
+      // The server's sentence is English only and is never shown.
       if (!mounted) return;
-      if (emailVerificationSent || payload['message'] != null) {
+      if (emailVerificationSent) {
         messenger.showKubusSnackBar(
-          SnackBar(
-            content: Text(
-              emailVerificationSent
-                  ? l10n.authVerifyEmailResendToast
-                  : (payload['message'] ?? l10n.authVerifyEmailResendToast)
-                      .toString(),
-            ),
-          ),
+          SnackBar(content: Text(l10n.authVerifyEmailResendToast)),
         );
+      } else if (payload['requiresEmailVerification'] == false) {
+        // Nothing left to verify: the page says so itself.
+        setState(() {
+          _emailVerified = true;
+          _verificationSent = false;
+          _mode = _SecureAccountMode.secured;
+        });
       } else {
         setState(() => _inlineError = l10n.authVerifyEmailResendFailedInline);
       }
     } catch (e) {
       if (!mounted) return;
-      final backendMessage = _extractBackendMessage(e);
-      setState(() => _inlineError =
-          backendMessage ?? l10n.authVerifyEmailResendFailedInline);
+      final minutes =
+          e is BackendApiRequestException ? e.retryAfterMinutes : null;
+      setState(() => _inlineError = minutes == null
+          ? l10n.authVerifyEmailResendFailedInline
+          : l10n.authSendAgainInMinutes(minutes));
     } finally {
       if (mounted) setState(() => _isResending = false);
     }
@@ -315,97 +302,50 @@ class _SecureAccountScreenState extends State<SecureAccountScreen> {
     navigator.pushReplacementNamed('/main');
   }
 
-  Widget _buildSuccessState({
-    required AppLocalizations l10n,
-    required ColorScheme scheme,
-  }) {
+  Widget _buildSuccessState(AppLocalizations l10n) {
     return Column(
-      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          l10n.authSecureAccountVerificationSentTitle,
-          textAlign: TextAlign.center,
-          style: KubusTextStyles.sheetTitle.copyWith(
-            color: scheme.onSurface,
-          ),
-        ),
-        const SizedBox(height: KubusSpacing.sm),
-        Text(
-          l10n.authSecureAccountVerificationSentSubtitle,
-          textAlign: TextAlign.center,
-          style: KubusTextStyles.sheetSubtitle.copyWith(
-            color: scheme.onSurface.withValues(alpha: 0.82),
-          ),
-        ),
-        const SizedBox(height: KubusSpacing.lg),
+        ..._errorLines(),
         KubusButton(
-          onPressed: _close,
+          form: true,
+          onPressed: _isResending ? null : _close,
           label: l10n.commonDone,
           isFullWidth: true,
         ),
-        const SizedBox(height: KubusSpacing.xs),
+        const SizedBox(height: KubusSpace.s8),
         TextButton(
           onPressed: _isResending ? null : _resendVerification,
           child: Text(
             _isResending
                 ? l10n.commonWorking
                 : l10n.authVerifyEmailResendButton,
-            style: KubusTextStyles.sectionTitle.copyWith(
-              color: scheme.onSurface.withValues(alpha: 0.72),
-            ),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildSecuredState({
-    required AppLocalizations l10n,
-    required ColorScheme scheme,
-  }) {
+  Widget _buildSecuredState(AppLocalizations l10n) {
     return Column(
-      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          l10n.authSecureAccountSecuredTitle,
-          textAlign: TextAlign.center,
-          style: KubusTextStyles.sheetTitle.copyWith(
-            color: scheme.onSurface,
-          ),
-        ),
-        const SizedBox(height: KubusSpacing.sm),
-        Text(
-          _emailVerified
-              ? l10n.authSecureAccountSecuredVerifiedSubtitle
-              : l10n.authSecureAccountSecuredUnverifiedSubtitle,
-          textAlign: TextAlign.center,
-          style: KubusTextStyles.sheetSubtitle.copyWith(
-            color: scheme.onSurface.withValues(alpha: 0.82),
-          ),
-        ),
-        if ((_accountEmail ?? '').isNotEmpty) ...[
-          const SizedBox(height: KubusSpacing.md),
-          _buildAccountEmailChip(scheme),
-        ],
-        const SizedBox(height: KubusSpacing.lg),
+        ..._accountEmailLine(),
+        ..._errorLines(),
         KubusButton(
-          onPressed: _close,
-          label: l10n.commonDone,
+          form: true,
+          onPressed: _isResending ? null : _close,
+          label: l10n.commonContinue,
           isFullWidth: true,
         ),
         if (!_emailVerified) ...[
-          const SizedBox(height: KubusSpacing.xs),
+          const SizedBox(height: KubusSpace.s8),
           TextButton(
             onPressed: _isResending ? null : _resendVerification,
             child: Text(
               _isResending
                   ? l10n.commonWorking
                   : l10n.authVerifyEmailResendButton,
-              style: KubusTextStyles.sectionTitle.copyWith(
-                color: scheme.onSurface.withValues(alpha: 0.72),
-              ),
             ),
           ),
         ],
@@ -413,76 +353,30 @@ class _SecureAccountScreenState extends State<SecureAccountScreen> {
     );
   }
 
-  Widget _buildAccountEmailChip(ColorScheme scheme) {
-    final email = (_accountEmail ?? _emailController.text).trim();
-    if (email.isEmpty) return const SizedBox.shrink();
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: KubusSpacing.md,
-        vertical: KubusSpacing.sm,
-      ),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest.withValues(alpha: 0.72),
-        borderRadius: BorderRadius.circular(KubusRadius.lg),
-        border: Border.all(
-          color: scheme.outlineVariant.withValues(alpha: 0.28),
-        ),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            Icons.email_outlined,
-            size: 18,
-            color: scheme.onSurface.withValues(alpha: 0.78),
-          ),
-          const SizedBox(width: KubusSpacing.sm),
-          Expanded(
-            child: Text(
-              email,
-              style: KubusTextStyles.sectionTitle.copyWith(
-                color: scheme.onSurface,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+  List<Widget> _errorLines() {
+    if (_inlineError == null) return const <Widget>[];
+    return <Widget>[
+      KubusProblemLine(_inlineError!),
+      const SizedBox(height: KubusSpace.s13),
+    ];
   }
 
-  Widget _buildFormState({
-    required AppLocalizations l10n,
-    required ColorScheme scheme,
-  }) {
+  /// The address the account already has, as plain words.
+  List<Widget> _accountEmailLine() {
+    final email = (_accountEmail ?? _emailController.text).trim();
+    if (email.isEmpty) return const <Widget>[];
+    return <Widget>[
+      Text(email, style: KubusFamilyType.of(context).rowTitle),
+      const SizedBox(height: KubusSpace.s13),
+    ];
+  }
+
+  Widget _buildFormState(AppLocalizations l10n) {
     final passwordOnly = _mode == _SecureAccountMode.addPasswordOnly;
     return Column(
-      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          passwordOnly
-              ? l10n.authSecureAccountAddPasswordTitle
-              : l10n.authSecureAccountTitle,
-          textAlign: TextAlign.center,
-          style: KubusTextStyles.sheetTitle.copyWith(
-            fontSize: KubusChromeMetrics.heroTitle,
-            color: scheme.onSurface,
-          ),
-        ),
-        const SizedBox(height: KubusSpacing.xs),
-        Text(
-          passwordOnly
-              ? l10n.authSecureAccountFormAddPasswordSubtitle
-              : l10n.authSecureAccountFormDefaultSubtitle,
-          textAlign: TextAlign.center,
-          style: KubusTextStyles.sheetSubtitle.copyWith(
-            color: scheme.onSurface.withValues(alpha: 0.82),
-          ),
-        ),
-        if (passwordOnly) ...[
-          const SizedBox(height: KubusSpacing.lg),
-          _buildAccountEmailChip(scheme),
-        ],
-        const SizedBox(height: KubusSpacing.lg),
+        if (passwordOnly) ..._accountEmailLine(),
         EmailRegistrationForm(
           emailController: _emailController,
           passwordController: _passwordController,
@@ -491,7 +385,7 @@ class _SecureAccountScreenState extends State<SecureAccountScreen> {
               ? l10n.authSecureAccountAddPasswordButton
               : l10n.authSecureAccountButton,
           submittingLabel: l10n.commonWorking,
-          icon: Icons.lock_outline,
+          glyph: KubusGlyph.lock,
           isSubmitting: _isSubmitting,
           onSubmit: _submit,
           compact: true,
@@ -500,55 +394,28 @@ class _SecureAccountScreenState extends State<SecureAccountScreen> {
           emailError: _emailError,
           passwordError: _passwordError,
           confirmPasswordError: _confirmPasswordError,
+          problem: _inlineError,
         ),
-        if (_inlineError != null) ...[
-          const SizedBox(height: KubusSpacing.sm),
-          Text(
-            _inlineError!,
-            textAlign: TextAlign.center,
-            style: KubusTextStyles.sectionSubtitle.copyWith(
-              color: scheme.error,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-        const SizedBox(height: KubusSpacing.xs),
-        TextButton(
-          onPressed: _isSubmitting ? null : _close,
-          child: Text(
-            l10n.commonSkipForNow,
-            style: KubusTextStyles.sectionTitle.copyWith(
-              color: scheme.onSurface.withValues(alpha: 0.72),
-            ),
+        const SizedBox(height: KubusSpace.s8),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton(
+            onPressed: _isSubmitting || _isResending ? null : _close,
+            child: Text(l10n.commonSkipForNow),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildLoadErrorState({
-    required AppLocalizations l10n,
-    required ColorScheme scheme,
-  }) {
+  Widget _buildLoadErrorState(AppLocalizations l10n) {
     return Column(
-      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Icon(
-          Icons.error_outline_rounded,
-          color: scheme.error,
-          size: 44,
-        ),
-        const SizedBox(height: KubusSpacing.md),
-        Text(
-          _inlineError ?? l10n.authResetPasswordFailedInline,
-          textAlign: TextAlign.center,
-          style: KubusTextStyles.sectionTitle.copyWith(
-            color: scheme.onSurface,
-          ),
-        ),
-        const SizedBox(height: KubusSpacing.lg),
+        KubusProblemLine(_inlineError ?? l10n.commonSomethingWentWrong),
+        const SizedBox(height: KubusSpace.s21),
         KubusButton(
+          form: true,
           onPressed: () {
             setState(() {
               _mode = _SecureAccountMode.loading;
@@ -556,19 +423,8 @@ class _SecureAccountScreenState extends State<SecureAccountScreen> {
             });
             unawaited(_loadStatus());
           },
-          icon: Icons.refresh_rounded,
           label: l10n.commonRetry,
           isFullWidth: true,
-        ),
-        const SizedBox(height: KubusSpacing.xs),
-        TextButton(
-          onPressed: _close,
-          child: Text(
-            l10n.commonBack,
-            style: KubusTextStyles.sectionTitle.copyWith(
-              color: scheme.onSurface.withValues(alpha: 0.72),
-            ),
-          ),
         ),
       ],
     );
@@ -578,9 +434,10 @@ class _SecureAccountScreenState extends State<SecureAccountScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final appModeProvider = context.watch<AppModeProvider?>();
-    final scheme = Theme.of(context).colorScheme;
     final isIpfsFallbackMode = appModeProvider?.isIpfsFallbackMode ?? false;
 
+    var title = l10n.commonPassword;
+    String? lead;
     final Widget body;
     if (isIpfsFallbackMode) {
       body = const AppModeUnavailableState(
@@ -589,57 +446,54 @@ class _SecureAccountScreenState extends State<SecureAccountScreen> {
         icon: Icons.security_outlined,
       );
     } else if (_verificationSent) {
-      body = _buildSuccessState(l10n: l10n, scheme: scheme);
+      title = l10n.authTitleVerify;
+      final sentTo = (_accountEmail ?? _emailController.text).trim();
+      lead = <String>[
+        if (sentTo.isNotEmpty) l10n.authVerifyEmailSentTo(sentTo),
+        l10n.authSecureAccountVerificationSentSubtitle,
+      ].join(' ');
+      body = _buildSuccessState(l10n);
     } else if (_mode == _SecureAccountMode.loading) {
-      body = const Center(child: InlineLoading(width: 40, height: 40));
-    } else if (_mode == _SecureAccountMode.loadError) {
-      body = _buildLoadErrorState(l10n: l10n, scheme: scheme);
-    } else if (_mode == _SecureAccountMode.secured) {
-      body = _buildSecuredState(l10n: l10n, scheme: scheme);
-    } else {
-      body = _buildFormState(l10n: l10n, scheme: scheme);
-    }
-
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      resizeToAvoidBottomInset: false,
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        title: const AppLogoStatic(
-          width: 36,
-          height: 36,
-          forLightMode: false,
-        ),
-      ),
-      body: Stack(
-        fit: StackFit.expand,
+      // On the column's edge, with what is being waited for.
+      body = Row(
         children: [
-          // One shared account-entry field, so this screen is visibly the
-          // same place as Sign in and Register rather than its own gradient.
-          const AuthAtmosphere(child: SizedBox.expand()),
-          SafeArea(
-            child: KeyboardInsetPadding(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: KubusSpacing.lg,
-                  vertical: KubusSpacing.md,
-                ),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 520),
-                    // One atmosphere, one panel: the atmosphere is the page
-                    // context, so the task does not get a second frame.
-                    child: AuthFormPanel(child: body),
-                  ),
-                ),
-              ),
+          const InlineLoading(width: 34, height: 34),
+          const SizedBox(width: KubusSpace.s13),
+          Expanded(
+            child: Text(
+              l10n.authSecureAccountChecking,
+              style: KubusFamilyType.of(context).body,
             ),
           ),
         ],
+      );
+    } else if (_mode == _SecureAccountMode.loadError) {
+      body = _buildLoadErrorState(l10n);
+    } else if (_mode == _SecureAccountMode.secured) {
+      title = l10n.authTitleDone;
+      lead = _emailVerified
+          ? l10n.authSecureAccountSecuredVerifiedSubtitle
+          : l10n.authSecureAccountSecuredUnverifiedSubtitle;
+      body = _buildSecuredState(l10n);
+    } else {
+      final passwordOnly = _mode == _SecureAccountMode.addPasswordOnly;
+      lead = passwordOnly
+          ? l10n.authSecureAccountFormAddPasswordSubtitle
+          : l10n.authSecureAccountFormDefaultSubtitle;
+      body = _buildFormState(l10n);
+    }
+
+    // While a request is out the page is not left.
+    final busy = _isSubmitting || _isResending;
+    return PopScope(
+      canPop: !busy,
+      child: AuthEntryShell(
+        title: title,
+        lead: lead,
+        onBack: _close,
+        backHeld: busy,
+        drawing: AuthDrawing.work3,
+        form: body,
       ),
     );
   }

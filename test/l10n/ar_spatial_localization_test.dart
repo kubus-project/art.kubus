@@ -37,6 +37,8 @@ String guidanceString(AppLocalizations l10n, SpatialCaptureGuidance guidance) {
       return l10n.spatialCaptureGuideDetails;
     case SpatialCaptureGuidance.coverageReady:
       return l10n.spatialCaptureGuideReady;
+    case SpatialCaptureGuidance.finishFailed:
+      return l10n.spatialCaptureFinishFailed;
   }
 }
 

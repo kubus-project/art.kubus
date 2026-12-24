@@ -63,7 +63,7 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
 
   void _showDisconnectConfirmation() {
     final l10n = AppLocalizations.of(context)!;
-    final errorColor = Theme.of(context).colorScheme.error;
+    final errorColor = KubusColorRoles.of(context).destructive;
     var isDisconnecting = false;
     Route<dynamic>? dialogRoute;
     NavigatorState? dialogNavigator;
@@ -85,6 +85,8 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
           builder: (dialogContext, setDialogState) => PopScope(
             canPop: !isDisconnecting,
             child: KubusAlertDialog(
+// Part of signing out: it stays while the account leaves.
+              closesWithAccount: false,
               size: KubusDialogSize.compact,
               backgroundColor: Theme.of(dialogContext).colorScheme.surface,
               shape: const RoundedRectangleBorder(),
@@ -159,10 +161,7 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
                             );
                           }
                         },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: errorColor,
-                    foregroundColor: Colors.white,
-                  ),
+                  style: kubusDestructiveStyle(context),
                   child: Text(l10n.desktopSettingsDisconnectButton),
                 ),
               ],

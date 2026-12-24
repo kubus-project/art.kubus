@@ -108,7 +108,14 @@ Future<void> openPlaceOnPhone(BuildContext context, KubusPlace place) async {
 Future<void> openShellTab(BuildContext context, int index,
     {VoidCallback? onActivated}) async {
   final tabs = context.read<MainTabProvider>();
-  final shell = MobileShellRegistry.instance.context;
+  final phone = MobileShellRegistry.instance.context;
+  final desktop = DesktopShellRegistry.instance.context;
+  // The shell the page stands over: the phone's tabs, or else the desktop
+  // shell on the same navigator.
+  final overDesktop = phone == null &&
+      desktop != null &&
+      Navigator.of(desktop) == Navigator.of(context);
+  final shell = overDesktop ? desktop : phone;
   final shellRoute = shell == null ? null : ModalRoute.of(shell);
   if (shell == null || shellRoute == null) {
     final navigator = Navigator.of(context);
@@ -149,7 +156,12 @@ Future<void> openShellTab(BuildContext context, int index,
   final left = await leavePagesOver(shell,
       () => unawaited(openShellTab(shell, index, onActivated: onActivated)));
   if (!left) return;
-  tabs.setIndex(index);
+  if (overDesktop) {
+    if (!shell.mounted) return;
+    DesktopShellScope.of(shell)?.openPlace?.call(KubusPlace.main[index]);
+  } else {
+    tabs.setIndex(index);
+  }
   onActivated?.call();
 }
 

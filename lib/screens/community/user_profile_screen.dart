@@ -69,6 +69,7 @@ import '../../widgets/profile/profile_achievements_preview_section.dart';
 import '../../widgets/public_entity_takeover_ready.dart';
 import '../../widgets/navigation/kubus_phone_detail_frame.dart';
 import '../../widgets/navigation/kubus_place.dart';
+import '../../widgets/common/kubus_account_watch.dart';
 
 class UserProfileScreen extends StatefulWidget {
   final String userId;
@@ -666,7 +667,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       title: user!.name,
     );
 
-    await showModalBottomSheet<void>(
+    await showAccountModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: false,

@@ -524,8 +524,9 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
           // The same name as the group search's own control.
           tooltip: l10n.communityClearSearchTooltip,
           style: _squareIconButtonStyle,
-          icon: Icon(
-            Icons.close,
+          icon: KubusIcon(
+            KubusGlyph.close,
+            size: 20,
             color: KubusColorRoles.of(context).foregroundMuted,
           ),
           onPressed: () =>
@@ -611,7 +612,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
     final animationTheme = context.animationTheme;
-    showGeneralDialog(
+    showAccountGeneralDialog(
       context: context,
       barrierDismissible: true,
       barrierLabel: l10n.messagesTitle,

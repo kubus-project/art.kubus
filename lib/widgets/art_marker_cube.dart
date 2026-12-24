@@ -840,6 +840,10 @@ class ArtMarkerCubeIconRenderer {
   /// does not move: only transparent canvas is added on top.
   static const double flagHeadroom = 24.0;
 
+  /// How far above the map point the flags reach: the pennant tops (64) and
+  /// their hairline.
+  static const double flagReachAboveBase = 66.0;
+
   /// Height of the badge image: taller by [flagHeadroom] when it carries flags.
   static double badgeImageHeight({required bool flagged}) =>
       badgePngHeight + (flagged ? flagHeadroom : 0.0);

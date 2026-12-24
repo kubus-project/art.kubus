@@ -6,14 +6,17 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 
 import '../../models/collab_invite.dart';
 import '../../providers/collab_provider.dart';
-import '../../utils/design_tokens.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../../utils/artwork_navigation.dart';
 import '../../utils/creator_shell_navigation.dart';
-import '../../utils/kubus_color_roles.dart';
 import '../../utils/profile_handle.dart';
 import '../art/collection_detail_screen.dart';
 import '../../widgets/identity/kubus_identity_avatar.dart';
-import '../../widgets/empty_state_card.dart';
+import '../../widgets/common/kubus_icon.dart';
+import '../../widgets/common/kubus_personal_page.dart';
+import '../../widgets/home/home_parts.dart';
+import '../../widgets/navigation/kubus_place.dart';
+import '../desktop/desktop_shell_scope.dart';
 import '../../widgets/kubus_button.dart';
 import '../../widgets/states/kubus_product_states.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
@@ -26,10 +29,19 @@ import 'package:art_kubus/widgets/kubus_snackbar.dart';
 /// product grammar: Accept (primary), Decline (secondary), View (quiet).
 /// This is actionable collaboration state, so it is not styled as a generic
 /// notification row.
-class InvitesInboxScreen extends StatefulWidget {
+class InvitesInboxScreen extends StatefulWidget
+    implements DesktopStripTitle, DesktopStripCorner {
   final bool embedded;
 
   const InvitesInboxScreen({super.key, this.embedded = false});
+
+  @override
+  String desktopStripTitle(BuildContext context) =>
+      AppLocalizations.of(context)!.profileInvitesTooltip;
+
+  @override
+  Widget desktopStripCorner(BuildContext context) =>
+      _RefreshInvites(context.read<CollabProvider>());
 
   @override
   State<InvitesInboxScreen> createState() => _InvitesInboxScreenState();
@@ -62,8 +74,8 @@ class _InvitesInboxScreenState extends State<InvitesInboxScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final roles = KubusColorRoles.of(context);
     final l10n = AppLocalizations.of(context)!;
+    final type = KubusFamilyType.of(context);
     final provider = context.watch<CollabProvider>();
 
     final invites =
@@ -72,109 +84,51 @@ class _InvitesInboxScreenState extends State<InvitesInboxScreen> {
     // never from the provider's display string, and never shown raw.
     final loadError = provider.invitesError;
     final hasError = loadError != null;
+    // A session that was refused asks to sign in; every other failed read is
+    // the family's one line.
+    Widget failure({required bool compact}) =>
+        classifyKubusFailure(loadError) == KubusFailureKind.authentication
+            ? KubusStateView.fromError(loadError,
+                compact: compact, onRetry: _refresh, onSignIn: _signIn)
+            : HomeMessage(l10n.commonDidNotLoad, retry: _refresh);
 
-    Widget body;
-    if (provider.isLoading && invites.isEmpty) {
-      body = const KubusSectionLoading(rows: 3, rowHeight: 132);
-    } else if (hasError && invites.isEmpty) {
-      body = KubusStateView.fromError(
-        loadError,
-        onRetry: _refresh,
-        onSignIn: _signIn,
-      );
-    } else if (invites.isEmpty) {
-      body = EmptyStateCard(
-        icon: Icons.inbox_outlined,
-        title: l10n.collabEmptyTitle,
-        description: l10n.collabEmptyDescription,
-        showAction: true,
-        actionLabel: l10n.commonRefresh,
-        onAction: _refresh,
-      );
-    } else {
-      body = ListView.separated(
-        padding: EdgeInsets.zero,
-        itemCount: invites.length,
-        separatorBuilder: (_, __) =>
-            const SizedBox(height: KubusSpacing.sm + KubusSpacing.xs),
-        itemBuilder: (context, index) {
-          final invite = invites[index];
-          return InviteRow(
+    final children = <Widget>[
+      // An empty page says one sentence, so the intro waits for invitations.
+      if (!widget.embedded && invites.isNotEmpty) ...[
+        Text(l10n.collabInboxIntro, style: type.body),
+        const SizedBox(height: KubusSpace.s34),
+      ],
+      if (hasError && invites.isNotEmpty) ...[
+        failure(compact: true),
+        const SizedBox(height: KubusSpace.s21),
+      ],
+      if (provider.isLoading && invites.isEmpty)
+        const KubusSectionLoading(rows: 3, rowHeight: 132)
+      else if (hasError && invites.isEmpty)
+        failure(compact: false)
+      else if (invites.isEmpty)
+        // Its one action is the refresh in the word's low corner.
+        HomeMessage(l10n.collabEmptyTitle)
+      else
+        for (final (i, invite) in invites.indexed) ...[
+          if (i > 0) const SizedBox(height: KubusSpace.s34),
+          InviteRow(
             invite: invite,
             isBusy: _busy.contains(invite.id),
             onAccept: () => _accept(invite),
             onDecline: () => _decline(invite),
             onOpen: () => _openEntity(invite),
-          );
-        },
-      );
-    }
-
-    final content = Align(
-      alignment: Alignment.topCenter,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 760),
-        child: Padding(
-          padding: const EdgeInsets.all(KubusSpacing.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (!widget.embedded) ...[
-                Text(
-                  l10n.collabInboxIntro,
-                  style: KubusTextStyles.detailBody.copyWith(
-                    color: roles.foregroundMuted,
-                  ),
-                ),
-                const SizedBox(height: KubusSpacing.md),
-              ] else
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: IconButton(
-                    tooltip: l10n.commonRefresh,
-                    onPressed: _refresh,
-                    icon: const Icon(Icons.refresh),
-                  ),
-                ),
-              if (hasError && invites.isNotEmpty) ...[
-                KubusStateView.fromError(
-                  loadError,
-                  compact: true,
-                  onRetry: _refresh,
-                  onSignIn: _signIn,
-                ),
-                const SizedBox(height: KubusSpacing.sm),
-              ],
-              Expanded(child: body),
-            ],
-          ),
-        ),
-      ),
-    );
-
-    if (widget.embedded) {
-      return content;
-    }
-
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          l10n.profileInvitesTooltip,
-          style: KubusTextStyles.screenTitle.copyWith(
-            fontSize: KubusHeaderMetrics.screenTitle,
-            fontWeight: FontWeight.w600,
-            color: roles.foreground,
-          ),
-        ),
-        actions: [
-          IconButton(
-            tooltip: l10n.commonRefresh,
-            onPressed: _refresh,
-            icon: const Icon(Icons.refresh),
           ),
         ],
-      ),
-      body: content,
+    ];
+
+    return KubusPersonalPage(
+      title: l10n.profileInvitesTooltip,
+      place: KubusPlace.invites,
+      embedded: widget.embedded,
+      onRefresh: _refresh,
+      underHighEnd: widget.embedded ? null : _RefreshInvites(provider),
+      children: children,
     );
   }
 
@@ -279,6 +233,26 @@ class _InvitesInboxScreenState extends State<InvitesInboxScreen> {
   }
 }
 
+/// Asks for the invitations again, from the word's low corner.
+class _RefreshInvites extends StatelessWidget {
+  const _RefreshInvites(this.provider);
+
+  final CollabProvider provider;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        tooltip: AppLocalizations.of(context)!.commonRefresh,
+        onPressed: () async {
+          try {
+            await provider.refreshInvites();
+          } catch (_) {
+            // Provider keeps error state.
+          }
+        },
+        icon: const KubusIcon(KubusGlyph.refresh),
+      );
+}
+
 /// One pending invitation.
 class InviteRow extends StatelessWidget {
   const InviteRow({
@@ -334,7 +308,8 @@ class InviteRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final roles = KubusColorRoles.of(context);
+    final type = KubusFamilyType.of(context);
+    final colors = KubusFamilyColors.of(context);
     final material = MaterialLocalizations.of(context);
     final invitedBy = invite.invitedBy;
 
@@ -363,96 +338,66 @@ class InviteRow extends StatelessWidget {
     return Semantics(
       container: true,
       label: l10n.collabInviteSemantic(entity, role, senderName),
-      child: Container(
-        padding: const EdgeInsets.all(KubusSpacing.md),
-        decoration: BoxDecoration(
-          color: roles.surface,
-          borderRadius: BorderRadius.circular(KubusRadius.surface),
-          border: Border.all(color: roles.rule),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ExcludeSemantics(
-              child: Text(
-                '${l10n.collabInviteNotion} · $entity'.toUpperCase(),
-                style: KubusTextStyles.structuralLabel.copyWith(
-                  color: roles.foregroundMuted,
-                  letterSpacing: 0.6,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ExcludeSemantics(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                KubusIdentityAvatar(
+                  avatarUrl: invitedBy?.avatarUrl,
+                  wallet: seed,
+                  radius: 22,
+                  allowFabricatedFallback: true,
+                  enableProfileNavigation: false,
                 ),
-              ),
-            ),
-            const SizedBox(height: KubusSpacing.sm),
-            ExcludeSemantics(
-              child: Row(
-                children: [
-                  KubusIdentityAvatar(
-                    avatarUrl: invitedBy?.avatarUrl,
-                    wallet: seed,
-                    radius: 18,
-                    allowFabricatedFallback: true,
-                    enableProfileNavigation: false,
-                  ),
-                  const SizedBox(width: KubusSpacing.sm + KubusSpacing.xs),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          l10n.collabInviteFrom(senderName),
+                const SizedBox(width: KubusSpace.s13),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(l10n.collabInviteFrom(senderName),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: KubusTextStyles.detailBody.copyWith(
-                            color: roles.foreground,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: KubusSpacing.xxs),
-                        Text(
-                          l10n.collabInviteRole(role),
-                          style: KubusTextStyles.detailCaption.copyWith(
-                            color: roles.foreground,
-                          ),
-                        ),
-                      ],
-                    ),
+                          style: type.rowTitle),
+                      Text('${l10n.collabInviteNotion} · $entity',
+                          style: type.small),
+                      Text(l10n.collabInviteRole(role),
+                          style: type.small.copyWith(color: colors.ink)),
+                    ],
                   ),
-                ],
-              ),
-            ),
-            if (dates.isNotEmpty) ...[
-              const SizedBox(height: KubusSpacing.sm),
-              Text(
-                dates.join('  ·  '),
-                style: KubusTextStyles.detailCaption.copyWith(
-                  color: roles.foregroundMuted,
-                ),
-              ),
-            ],
-            const SizedBox(height: KubusSpacing.md),
-            Wrap(
-              spacing: KubusSpacing.sm,
-              runSpacing: KubusSpacing.sm,
-              children: [
-                KubusButton(
-                  onPressed: isBusy ? null : onAccept,
-                  isLoading: isBusy,
-                  label: l10n.collabAccept,
-                ),
-                KubusButton(
-                  onPressed: isBusy ? null : onDecline,
-                  label: l10n.collabDecline,
-                  variant: KubusButtonVariant.secondary,
-                ),
-                KubusButton(
-                  onPressed: onOpen,
-                  label: l10n.commonView,
-                  variant: KubusButtonVariant.quiet,
                 ),
               ],
             ),
+          ),
+          if (dates.isNotEmpty) ...[
+            const SizedBox(height: KubusSpace.s8),
+            Text(dates.join('  ·  '), style: type.small),
           ],
-        ),
+          const SizedBox(height: KubusSpace.s13),
+          Wrap(
+            spacing: KubusSpace.s8,
+            runSpacing: KubusSpace.s8,
+            children: [
+              KubusButton(
+                onPressed: isBusy ? null : onAccept,
+                isLoading: isBusy,
+                label: l10n.collabAccept,
+              ),
+              KubusButton(
+                onPressed: isBusy ? null : onDecline,
+                label: l10n.collabDecline,
+                variant: KubusButtonVariant.secondary,
+              ),
+              KubusButton(
+                onPressed: onOpen,
+                label: l10n.commonView,
+                variant: KubusButtonVariant.quiet,
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

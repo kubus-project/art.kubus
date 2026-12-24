@@ -6,6 +6,7 @@ import '../models/pending_action_intent.dart';
 import '../providers/artwork_provider.dart';
 import '../providers/profile_provider.dart';
 import '../providers/saved_items_provider.dart';
+import '../services/backend_api_service.dart';
 import '../services/pending_action_executor.dart';
 import '../services/pending_action_service.dart';
 import '../services/telemetry/telemetry_config.dart';
@@ -66,6 +67,10 @@ class PendingActionProvider extends ChangeNotifier {
   /// In-memory exactly-once guard. Complements the persisted marker so a
   /// double tap within one session cannot start two mutations.
   final Set<String> _executedKeys = <String>{};
+  // When persistence cannot pin a newly claimed intent, keep the owner for
+  // this process and remove the unowned stored copy. The original owner may
+  // still complete the in-memory intent once during this session.
+  static final Map<String, String> _sessionOnlyClaimOwners = <String, String>{};
 
   PendingActionIntent? get pending => _pending;
 
@@ -119,8 +124,13 @@ class PendingActionProvider extends ChangeNotifier {
     );
     final saved = await _service.save(stamped);
     if (!saved || _disposed || lifecycleEpoch != _lifecycleEpoch) return;
+    final previous = _pending;
+    if (previous != null) {
+      _sessionOnlyClaimOwners.remove(previous.identityKey);
+    }
     _pending = stamped;
     _awaitingConfirmation = false;
+    _sessionOnlyClaimOwners.remove(stamped.identityKey);
     _executedKeys.remove(stamped.identityKey);
     notifyListeners();
   }
@@ -134,6 +144,18 @@ class PendingActionProvider extends ChangeNotifier {
     final intent = await _service.read();
     if (_disposed || lifecycleEpoch != _lifecycleEpoch) return null;
     if (intent == null) {
+      final pending = _pending;
+      final sessionOnlyOwner =
+          pending == null ? null : _sessionOnlyClaimOwners[pending.identityKey];
+      if (pending != null && sessionOnlyOwner != null) {
+        if (_currentUserId() == sessionOnlyOwner) {
+          _awaitingConfirmation = true;
+          notifyListeners();
+          return pending;
+        }
+        _awaitingConfirmation = false;
+        return null;
+      }
       if (_pending != null || _awaitingConfirmation) {
         _pending = null;
         _awaitingConfirmation = false;
@@ -153,35 +175,96 @@ class PendingActionProvider extends ChangeNotifier {
       return null;
     }
 
+    final sessionOnlyOwner = _sessionOnlyClaimOwners[intent.identityKey];
+    if (sessionOnlyOwner != null &&
+        sessionOnlyOwner != _currentUserId()?.trim()) {
+      _withdraw();
+      return null;
+    }
+
     // An intent captured by a different account must never be offered to this
     // one — that would let one person's pending action run under another's
     // identity on a shared device.
     final owner = _identityOwner;
     final capturedBy = (intent.capturedByUserId ?? '').trim();
-    if (capturedBy.isNotEmpty && !(owner?.isSignedIn ?? false)) {
-      // Nobody is signed in to claim it yet (a profile that has not loaded is
-      // not a different account), so it stays where it is.
+    if (!(owner?.isSignedIn ?? false) &&
+        (owner != null || capturedBy.isNotEmpty)) {
+      // Nobody is signed in to claim it yet (a profile that has not loaded, or
+      // will not load, names no one), so it stays where it is, unsaid.
       return null;
     }
     if (!intent.isClaimableBy(_currentUserId())) {
-      await _service.clear();
-      if (_disposed || lifecycleEpoch != _lifecycleEpoch) return null;
-      _pending = null;
-      _awaitingConfirmation = false;
-      notifyListeners();
+      // Another account's: not offered, and left where its owner finds it.
+      _withdraw();
       return null;
     }
 
-    _pending = intent;
+    // Offered to a signed-in account, a guest's intent becomes that account's.
+    final claimed = await _claim(intent, _currentUserId());
+    if (_disposed || lifecycleEpoch != _lifecycleEpoch) return null;
+
+    _pending = claimed;
     _awaitingConfirmation = true;
     notifyListeners();
 
     unawaited(_telemetry.trackPendingActionRestored(
-      actionType: intent.actionType.storageValue,
-      targetType: intent.targetType.storageValue,
-      sourceScreen: intent.sourceScreen,
+      actionType: claimed.actionType.storageValue,
+      targetType: claimed.targetType.storageValue,
+      sourceScreen: claimed.sourceScreen,
     ));
-    return intent;
+    return claimed;
+  }
+
+  /// Keeps the stored intent for [accountId] when the run it belonged to was
+  /// overtaken by another sign-in.
+  Future<void> reserveFor(String accountId) async {
+    // With nobody to say who is signed in, a claim could never be checked
+    // and the action would be offered to no one.
+    if (_disposed || _identityOwner == null) return;
+    final intent = await _service.read();
+    if (_disposed) return;
+    final claimed = intent == null ? null : await _claim(intent, accountId);
+    if (_disposed) return;
+    _withdraw();
+    // A claim that could not be stored lives on here, for its owner only.
+    if (claimed != null &&
+        _sessionOnlyClaimOwners.containsKey(claimed.identityKey)) {
+      _pending = claimed;
+      notifyListeners();
+    }
+  }
+
+  /// False when the pending action is another account's than the one now
+  /// signed in, or an account's and nobody is.
+  bool get isForSignedInAccount =>
+      _pending?.isClaimableBy(_currentUserId()) ?? false;
+
+  Future<PendingActionIntent> _claim(
+    PendingActionIntent intent,
+    String? accountId,
+  ) async {
+    final owner = (accountId ?? '').trim();
+    if (owner.isEmpty || (intent.capturedByUserId ?? '').trim().isNotEmpty) {
+      return intent;
+    }
+    final claimed = intent.copyWith(capturedByUserId: owner);
+    final saved = await _service.save(claimed);
+    if (saved) {
+      _sessionOnlyClaimOwners.remove(intent.identityKey);
+    } else {
+      _sessionOnlyClaimOwners[intent.identityKey] = owner;
+      // Best effort: an unowned copy must not be claimable by another account.
+      await _service.clearIfMatches(intent);
+    }
+    return claimed;
+  }
+
+  /// Stops offering without touching what is stored.
+  void _withdraw() {
+    if (_disposed || (_pending == null && !_awaitingConfirmation)) return;
+    _pending = null;
+    _awaitingConfirmation = false;
+    notifyListeners();
   }
 
   /// Records that the confirmation surface was shown to the visitor.
@@ -211,8 +294,29 @@ class PendingActionProvider extends ChangeNotifier {
     if (_executing) {
       return const PendingActionExecutionResult(PendingActionOutcome.failed);
     }
+    if (!isForSignedInAccount) {
+      _withdraw();
+      return const PendingActionExecutionResult(PendingActionOutcome.cancelled);
+    }
+    final ownerAtStart = _currentUserId();
+    final backendApi = BackendApiService();
+    final sessionAtStart = backendApi.pendingAuthAccountKey;
+    final epochAtStart = backendApi.authSessionEpoch;
+    // A credential that names no account can only be told apart by its epoch.
+    bool sessionEnded() => sessionAtStart.isEmpty
+        ? backendApi.authSessionEpoch != epochAtStart
+        : !backendApi.isSessionOfAccount(sessionAtStart);
     final alreadyCompleted = await _service.isCompleted(intent);
     if (_disposed || lifecycleEpoch != _lifecycleEpoch) {
+      return const PendingActionExecutionResult(PendingActionOutcome.cancelled);
+    }
+    final currentIntent = _pending;
+    if (_currentUserId() != ownerAtStart ||
+        sessionEnded() ||
+        currentIntent == null ||
+        currentIntent.identityKey != intent.identityKey ||
+        !intent.isClaimableBy(ownerAtStart)) {
+      _withdraw();
       return const PendingActionExecutionResult(PendingActionOutcome.cancelled);
     }
     if (_executedKeys.contains(intent.identityKey) || alreadyCompleted) {
@@ -223,6 +327,16 @@ class PendingActionProvider extends ChangeNotifier {
     _executing = true;
     _executedKeys.add(intent.identityKey);
     notifyListeners();
+    if (_disposed ||
+        lifecycleEpoch != _lifecycleEpoch ||
+        _currentUserId() != ownerAtStart ||
+        sessionEnded() ||
+        _pending?.identityKey != intent.identityKey) {
+      _executing = false;
+      _executedKeys.remove(intent.identityKey);
+      _withdraw();
+      return const PendingActionExecutionResult(PendingActionOutcome.cancelled);
+    }
 
     PendingActionExecutionResult result;
     try {
@@ -329,6 +443,7 @@ class PendingActionProvider extends ChangeNotifier {
     if (_disposed || lifecycleEpoch != _lifecycleEpoch) return;
     _pending = null;
     _awaitingConfirmation = false;
+    if (intent != null) _sessionOnlyClaimOwners.remove(intent.identityKey);
     if (intent != null) _executedKeys.remove(intent.identityKey);
     notifyListeners();
   }
@@ -341,8 +456,10 @@ class PendingActionProvider extends ChangeNotifier {
     await _service.clear();
     if (_disposed || lifecycleEpoch != _lifecycleEpoch) return;
     if (_pending == null && !_awaitingConfirmation) return;
+    final intent = _pending;
     _pending = null;
     _awaitingConfirmation = false;
+    if (intent != null) _sessionOnlyClaimOwners.remove(intent.identityKey);
     notifyListeners();
   }
 
@@ -356,6 +473,7 @@ class PendingActionProvider extends ChangeNotifier {
     if (_disposed) return;
     _pending = null;
     _awaitingConfirmation = false;
+    _sessionOnlyClaimOwners.remove(intent.identityKey);
     notifyListeners();
   }
 

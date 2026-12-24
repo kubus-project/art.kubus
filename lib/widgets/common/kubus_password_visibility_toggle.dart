@@ -1,3 +1,4 @@
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 
@@ -29,11 +30,7 @@ class KubusPasswordVisibilityToggle extends StatelessWidget {
         child: IconButton(
           tooltip: label,
           onPressed: onPressed,
-          icon: Icon(
-            obscured
-                ? Icons.visibility_outlined
-                : Icons.visibility_off_outlined,
-          ),
+          icon: KubusIcon(obscured ? KubusGlyph.eye : KubusGlyph.eyeoff),
         ),
       ),
     );

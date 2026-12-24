@@ -288,6 +288,8 @@ class _BrowserConnector implements BrowserSolanaWalletService {
     this.rejectMessage = false,
     this.delayedMessageResult,
     this.delayedTransactionResult,
+    this.discoveredWallets = const <BrowserSolanaWalletDefinition>[],
+    this.connectionError,
   });
 
   @override
@@ -295,23 +297,27 @@ class _BrowserConnector implements BrowserSolanaWalletService {
   final bool rejectMessage;
   final Completer<String>? delayedMessageResult;
   final Completer<String>? delayedTransactionResult;
+  final List<BrowserSolanaWalletDefinition> discoveredWallets;
+  final Object? connectionError;
   final List<String> requests = <String>[];
   int disconnectCalls = 0;
 
   @override
   Future<List<BrowserSolanaWalletDefinition>>
-      discoverCompatibleWallets() async =>
-          const <BrowserSolanaWalletDefinition>[];
+      discoverCompatibleWallets() async => discoveredWallets;
 
   @override
   Future<BrowserSolanaWalletConnectionResult> connect({
     required String walletId,
     required String chainId,
-  }) async =>
-      const BrowserSolanaWalletConnectionResult(
-        address: 'wallet-test-address',
-        walletName: 'Test wallet',
-      );
+  }) async {
+    final error = connectionError;
+    if (error != null) throw error;
+    return const BrowserSolanaWalletConnectionResult(
+      address: 'wallet-test-address',
+      walletName: 'Test wallet',
+    );
+  }
 
   @override
   Future<void> disconnect() async {
@@ -336,6 +342,16 @@ class _BrowserConnector implements BrowserSolanaWalletService {
     }
     return 'signed';
   }
+}
+
+class _BrowserWalletError implements Exception {
+  const _BrowserWalletError(this.code, this.message);
+
+  final int code;
+  final String message;
+
+  @override
+  String toString() => message;
 }
 
 void main() {
@@ -1594,6 +1610,192 @@ void main() {
     expect(secondOutcome, same(firstOutcome));
     expect((firstOutcome as StateError).message, 'Modal open failed.');
     expect(reown.openModalCalls, 1);
+  });
+
+  testWidgets(
+      'called off while the wallet library starts settles and frees a new request',
+      (tester) async {
+    final gate = Completer<void>();
+    final reown = _ModalConnector(
+      approvedChainIds: <String>[_devnetChainId],
+      selectedChainId: _devnetChainId,
+    )
+      ..connected = false
+      .._packageSessionObject = null
+      ..initializeGate = gate;
+    signer.replaceModalConnectorForTesting(reown);
+    late BuildContext context;
+    await tester.pumpWidget(
+      Builder(
+        builder: (value) {
+          context = value;
+          return const SizedBox.shrink();
+        },
+      ),
+    );
+
+    final first =
+        _captureOutcome(signer.connect(context, preferBrowserWallet: false));
+    var firstSettledBeforeRelease = false;
+    unawaited(first.then((_) => firstSettledBeforeRelease = true));
+    await tester.pump();
+    await signer.disconnect();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    reown.initializeGate = null;
+    final second =
+        _captureOutcome(signer.connect(context, preferBrowserWallet: false));
+    await tester.pump();
+    final secondStartedWhileOldStartWaited = reown.initializeCalls == 2;
+    if (secondStartedWhileOldStartWaited && reown.openModalCalls > 0) {
+      reown.updateSession(nextAddress: 'new-wallet-after-cancel');
+      await tester.pump();
+    }
+    if (!gate.isCompleted) gate.complete();
+    await tester.pump();
+    if (reown.openModalCalls > 0 && reown.currentSession() == null) {
+      reown.updateSession(nextAddress: 'new-wallet-after-cancel');
+      await tester.pump();
+    }
+
+    final firstResult = await first;
+    final secondResult = await second;
+    expect(firstSettledBeforeRelease, isTrue);
+    expect(secondStartedWhileOldStartWaited, isTrue);
+    expect(firstResult, externalWalletNotConnectedError);
+    expect(secondResult, isA<ExternalWalletConnectionResult>());
+    expect(reown.openModalCalls, 1);
+    expect(signer.connectedAddress, 'new-wallet-after-cancel');
+  });
+
+  testWidgets('recognized browser wallet refusal does not open Reown again',
+      (tester) async {
+    signer.setConnectEnvironmentForTesting(isWeb: true, reownAvailable: true);
+    final injected = _BrowserConnector(
+      ExternalWalletTransactionChainState.devnet,
+      discoveredWallets: const <BrowserSolanaWalletDefinition>[
+        BrowserSolanaWalletDefinition(
+          id: 'phantom',
+          name: 'Phantom',
+          source: BrowserSolanaWalletSource.phantomInjected,
+          isPhantom: true,
+        ),
+      ],
+      connectionError: StateError('User rejected the request.'),
+    );
+    final reown = _ModalConnector(
+      approvedChainIds: <String>[_devnetChainId],
+      selectedChainId: _devnetChainId,
+    )
+      ..connected = false
+      .._packageSessionObject = null;
+    signer
+      ..replaceBrowserWalletService(injected)
+      ..replaceModalConnectorForTesting(reown);
+    late BuildContext context;
+    await tester.pumpWidget(
+      Builder(builder: (value) {
+        context = value;
+        return const SizedBox.shrink();
+      }),
+    );
+
+    final connection = _captureOutcome(
+      signer.connect(context, browserWalletId: 'phantom'),
+    );
+    await tester.pump();
+    final reownChooserCalls = reown.openModalCalls;
+    await signer.disconnect();
+    await tester.pump();
+
+    expect(reownChooserCalls, 0);
+    expect(await connection, isA<StateError>());
+  });
+
+  testWidgets('a non-refusal browser error still falls back to Reown',
+      (tester) async {
+    signer.setConnectEnvironmentForTesting(isWeb: true, reownAvailable: true);
+    final injected = _BrowserConnector(
+      ExternalWalletTransactionChainState.devnet,
+      discoveredWallets: const <BrowserSolanaWalletDefinition>[
+        BrowserSolanaWalletDefinition(
+          id: 'phantom',
+          name: 'Phantom',
+          source: BrowserSolanaWalletSource.phantomInjected,
+          isPhantom: true,
+        ),
+      ],
+      connectionError: StateError('Browser wallet transport unavailable.'),
+    );
+    final reown = _ModalConnector(
+      approvedChainIds: <String>[_devnetChainId],
+      selectedChainId: _devnetChainId,
+    )
+      ..connected = false
+      .._packageSessionObject = null;
+    signer
+      ..replaceBrowserWalletService(injected)
+      ..replaceModalConnectorForTesting(reown);
+    late BuildContext context;
+    await tester.pumpWidget(
+      Builder(builder: (value) {
+        context = value;
+        return const SizedBox.shrink();
+      }),
+    );
+
+    final connection = signer.connect(context, browserWalletId: 'phantom');
+    await tester.pump();
+    expect(reown.openModalCalls, 1);
+    reown.updateSession(nextAddress: 'reown-after-transport-error');
+
+    expect((await connection).address, 'reown-after-transport-error');
+  });
+
+  testWidgets('browser wallet code 4001 does not open Reown again',
+      (tester) async {
+    signer.setConnectEnvironmentForTesting(isWeb: true, reownAvailable: true);
+    final injected = _BrowserConnector(
+      ExternalWalletTransactionChainState.devnet,
+      discoveredWallets: const <BrowserSolanaWalletDefinition>[
+        BrowserSolanaWalletDefinition(
+          id: 'phantom',
+          name: 'Phantom',
+          source: BrowserSolanaWalletSource.phantomInjected,
+          isPhantom: true,
+        ),
+      ],
+      connectionError: const _BrowserWalletError(4001, 'Prompt dismissed.'),
+    );
+    final reown = _ModalConnector(
+      approvedChainIds: <String>[_devnetChainId],
+      selectedChainId: _devnetChainId,
+    )
+      ..connected = false
+      .._packageSessionObject = null;
+    signer
+      ..replaceBrowserWalletService(injected)
+      ..replaceModalConnectorForTesting(reown);
+    late BuildContext context;
+    await tester.pumpWidget(
+      Builder(builder: (value) {
+        context = value;
+        return const SizedBox.shrink();
+      }),
+    );
+
+    final connection = _captureOutcome(
+      signer.connect(context, browserWalletId: 'phantom'),
+    );
+    await tester.pump();
+    final reownChooserCalls = reown.openModalCalls;
+    if (reownChooserCalls > 0) {
+      await signer.disconnect();
+      await tester.pump();
+    }
+    await connection;
+
+    expect(reownChooserCalls, 0);
   });
 
   testWidgets('replaced modal callbacks cannot fail a new attempt',

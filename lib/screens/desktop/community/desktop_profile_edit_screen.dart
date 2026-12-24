@@ -29,6 +29,7 @@ import 'package:art_kubus/widgets/profile/profile_edit_form_body.dart';
 import 'package:art_kubus/widgets/profile/profile_edit_page.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/profile/profile_edit_avatar_preview.dart';
+import '../../../widgets/common/kubus_account_watch.dart';
 
 /// Desktop profile edit screen - form layout with card sections
 /// Clean organized layout for editing profile information
@@ -556,7 +557,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                   ),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.copy, size: 20, color: Colors.white),
+                  icon: const Icon(Icons.copy, size: 20),
                   onPressed: () async {
                     final activeMessenger = ScaffoldMessenger.of(context);
                     await Clipboard.setData(
@@ -646,11 +647,10 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
               ),
               TextButton(
                 onPressed: () async {
-                  final navigator = Navigator.of(context);
                   final activeMessenger = ScaffoldMessenger.of(context);
                   await Clipboard.setData(ClipboardData(text: pretty));
-                  if (!mounted) return;
-                  navigator.pop();
+                  if (!context.mounted) return;
+                  closeKubusRoute(context);
                   activeMessenger.showKubusSnackBar(
                     SnackBar(
                       content: Text(l10n.profileEditUploadDebugInfoCopiedToast),

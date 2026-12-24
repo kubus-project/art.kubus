@@ -20,6 +20,8 @@ import '../widgets/home/home_parts.dart';
 import '../widgets/home/home_activity.dart' show activityGlyph;
 import 'web3/institution/institution_analytics.dart';
 import 'activity/advanced_analytics_screen.dart';
+import '../widgets/common/kubus_account_watch.dart';
+import '../widgets/common/kubus_whole_words.dart';
 
 bool homeHasPublicCounter(
     HomeActivityMetric metric, Map<String, int>? counters) {
@@ -32,6 +34,35 @@ bool homeHasPublicCounter(
   return counters?.containsKey(key) ?? false;
 }
 
+enum HomeMetricReadSource {
+  publicSnapshot,
+  privateSnapshot,
+  programViews,
+  exhibitions,
+}
+
+/// Repeats only the reads that failed; the others keep what they answered.
+void retryFailedHomeMetricReads({
+  required Set<HomeMetricReadSource> failed,
+  required VoidCallback refreshPublicSnapshot,
+  required VoidCallback refreshPrivateSnapshot,
+  required VoidCallback refreshProgramViews,
+  required VoidCallback refreshExhibitions,
+}) {
+  if (failed.contains(HomeMetricReadSource.publicSnapshot)) {
+    refreshPublicSnapshot();
+  }
+  if (failed.contains(HomeMetricReadSource.privateSnapshot)) {
+    refreshPrivateSnapshot();
+  }
+  if (failed.contains(HomeMetricReadSource.programViews)) {
+    refreshProgramViews();
+  }
+  if (failed.contains(HomeMetricReadSource.exhibitions)) {
+    refreshExhibitions();
+  }
+}
+
 List<RecentActivity> homeStatsMilestones(Iterable<RecentActivity> activities) =>
     activities
         .where((activity) =>
@@ -40,8 +71,12 @@ List<RecentActivity> homeStatsMilestones(Iterable<RecentActivity> activities) =>
         .toList(growable: false);
 
 class HomeMetrics extends StatelessWidget {
-  const HomeMetrics({super.key, required this.retry, this.desktopAction});
+  const HomeMetrics(
+      {super.key, required this.retry, this.desktopAction, this.quiet = false});
   final VoidCallback retry;
+
+  /// Home has already said that nothing loaded.
+  final bool quiet;
   final ValueChanged<HomeActivityCardAction>? desktopAction;
   @override
   Widget build(BuildContext context) {
@@ -52,9 +87,13 @@ class HomeMetrics extends StatelessWidget {
     final exhibitionsProvider = context.watch<ExhibitionsProvider>();
     final artworkProvider = context.watch<ArtworkProvider>();
     final wallet = (profileProvider.currentUser?.walletAddress ?? '').trim();
-    if (!profileProvider.isSignedIn || wallet.isEmpty) {
-      return HomeMessage(l10n.homeNoStatsAvailableDescription);
+    // No count is claimed for a guest. The page's one Sign in button stands in
+    // the Follow chapter.
+    if (!profileProvider.isSignedIn) {
+      return HomeMessage(l10n.homeGuestNotCounted);
     }
+    // Counts are kept by wallet: nothing is read for an account without one.
+    if (wallet.isEmpty) return HomeMessage(l10n.homeNumbersNotCounted);
     final publicSnapshot = statsProvider.getSnapshot(
       entityType: 'user',
       entityId: wallet,
@@ -157,6 +196,7 @@ class HomeMetrics extends StatelessWidget {
     );
     final wide = KubusGrid.of(context).isDesktop;
     final numbers = <HomeNumber>[];
+    var allKnown = true;
     for (final card in cards) {
       final label = switch (card.metric) {
         HomeActivityMetric.views =>
@@ -176,11 +216,13 @@ class HomeMetrics extends StatelessWidget {
         HomeActivityMetric.arSessions => arSessionsCount > 0 ||
             privateSnapshot?.counters.containsKey('arSessions') == true,
         HomeActivityMetric.exhibitions =>
-          !exhibitionsProvider.isMyExhibitionsLoading &&
-              exhibitionsProvider.error == null,
+          exhibitionsProvider.myExhibitions.isNotEmpty ||
+              (!exhibitionsProvider.isMyExhibitionsLoading &&
+                  exhibitionsProvider.myExhibitionsError == null),
         HomeActivityMetric.programViews => programViewsSeries != null,
         _ => homeHasPublicCounter(card.metric, publicSnapshot?.counters),
       };
+      allKnown = allKnown && known;
       final value = card.isLoading
           ? l10n.commonLoading
           : !known
@@ -202,11 +244,38 @@ class HomeMetrics extends StatelessWidget {
                 entityId: wallet,
                 metrics: homeActivityPrivateSnapshotMetrics,
                 scope: 'private') !=
-            null;
+            null ||
+        cards.any((card) =>
+            !card.isLoading &&
+            switch (card.metric) {
+              HomeActivityMetric.exhibitions =>
+                exhibitionsProvider.myExhibitionsError != null,
+              HomeActivityMetric.programViews => statsProvider.seriesError(
+                    entityType: 'user',
+                    entityId: wallet,
+                    metric: 'viewsReceived',
+                    bucket: 'month',
+                    timeframe: 'all',
+                    from: homeActivityProgramViewsFromUtc().toIso8601String(),
+                    to: homeActivityProgramViewsToUtc(nowUtc).toIso8601String(),
+                    groupBy: 'targetType',
+                    scope: 'private',
+                  ) !=
+                  null,
+              _ => false,
+            });
     final first = cards
         .map((e) => e.action)
         .whereType<HomeActivityCardAction>()
         .firstOrNull;
+    // Said only after every read answered and every number is known.
+    if (publicSnapshot != null &&
+        privateSnapshot != null &&
+        !failed &&
+        allKnown &&
+        cards.every((card) => !card.isLoading && card.value == 0)) {
+      return HomeMessage(l10n.homeNothingCounted);
+    }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (wide)
         Align(alignment: Alignment.centerRight, child: ifLink(context, first))
@@ -215,8 +284,11 @@ class HomeMetrics extends StatelessWidget {
             action: l10n.analyticsTabTrends,
             press: first == null ? null : () => _open(context, first)),
       const SizedBox(height: KubusSpace.s8),
-      HomeNumbers(numbers),
-      if (failed) HomeMessage(l10n.commonNotAvailable, retry: retry),
+      HomeReadResults(
+        content: HomeNumbers(numbers),
+        failed: failed && !quiet,
+        retry: retry,
+      ),
     ]);
   }
 
@@ -275,14 +347,15 @@ class HomeMetrics extends StatelessWidget {
     }
 
     if (statsProvider.analyticsEnabled) fetch();
-    showDialog<void>(
+    showAccountDialog<void>(
         context: context,
         builder: (dialogContext) {
           final type = KubusFamilyType.of(context);
           return AlertDialog(
               backgroundColor: KubusFamilyColors.of(context).ground,
-              title: Text(l10n.homeStatsTrendTitle(displayTitle),
-                  style: type.subheading),
+              title: KubusWholeWords(
+                  child: Text(l10n.homeStatsTrendTitle(displayTitle),
+                      style: type.subheading)),
               content: SingleChildScrollView(
                   child: ListenableBuilder(
                       listenable: Listenable.merge(<Listenable>[
@@ -348,7 +421,9 @@ class HomeMetrics extends StatelessWidget {
                                 HomeMessage(
                                     isLoading
                                         ? l10n.commonLoading
-                                        : l10n.commonNotAvailable,
+                                        : error != null
+                                            ? l10n.commonDidNotLoad
+                                            : l10n.commonNotAvailable,
                                     retry: error == null ? null : fetch)
                               else
                                 for (final date in days.keys.toList()
@@ -378,7 +453,7 @@ class HomeMetrics extends StatelessWidget {
                                       style: type.subheading)),
                               const SizedBox(height: KubusSpace.s13),
                               if (recentActivity.error != null)
-                                HomeMessage(l10n.homeUnableToLoadActivityTitle,
+                                HomeMessage(l10n.commonDidNotLoad,
                                     retry: () =>
                                         recentActivity.refresh(force: true))
                               else if (!recentActivity.initialized ||

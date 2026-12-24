@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../widgets/inline_loading.dart';
 import 'package:provider/provider.dart';
-import '../../../l10n/app_localizations.dart';
 import '../../../providers/themeprovider.dart';
 import '../../../utils/app_animations.dart';
 import '../../../utils/design_tokens.dart';
@@ -9,7 +8,6 @@ import '../../../utils/kubus_color_roles.dart';
 import '../../../widgets/glass_components.dart';
 import '../../../widgets/common/kubus_stat_card.dart';
 import '../../../widgets/common/kubus_screen_header.dart';
-import '../../../widgets/search/kubus_search_bar.dart';
 
 /// Desktop content card.
 ///
@@ -390,90 +388,6 @@ class _DesktopActionButtonState extends State<DesktopActionButton> {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// Desktop search bar.
-///
-/// Note: this is now a thin wrapper around the shared [KubusSearchBar] so all
-/// search inputs can share a single implementation while keeping existing
-/// call sites stable.
-class DesktopSearchBar extends StatelessWidget {
-  final String? hintText;
-  final ValueChanged<String>? onChanged;
-  final ValueChanged<String>? onSubmitted;
-  final TextEditingController? controller;
-  final FocusNode? focusNode;
-  final bool autofocus;
-  final bool enableBlur;
-
-  const DesktopSearchBar({
-    super.key,
-    this.hintText,
-    this.onChanged,
-    this.onSubmitted,
-    this.controller,
-    this.focusNode,
-    this.autofocus = false,
-    this.enableBlur = true,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final animationTheme = context.animationTheme;
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final glassStyle = KubusGlassStyle.resolve(
-      context,
-      surfaceType: KubusGlassSurfaceType.card,
-      tintBase: scheme.surface,
-    );
-
-    final radius = BorderRadius.circular(KubusRadius.md);
-    final glassTint = glassStyle.tintColor;
-
-    return KubusSearchBar(
-      hintText: hintText ?? l10n.commonSearchHint,
-      controller: controller,
-      focusNode: focusNode,
-      autofocus: autofocus,
-      onChanged: onChanged,
-      onSubmitted: onSubmitted,
-      enableBlur: enableBlur,
-      style: KubusSearchBarStyle(
-        borderRadius: radius,
-        backgroundColor: glassTint,
-        borderColor: scheme.outline.withValues(alpha: 0.18),
-        // Structural focus role, not the personal accent: a dark-mode preset
-        // (navy, oxblood, slate) would otherwise drop the focus ring below 3:1.
-        focusedBorderColor: KubusColorRoles.of(context).focus,
-        borderWidth: 1,
-        focusedBorderWidth: 2,
-        blurSigma: glassStyle.blurSigma,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: KubusSpacing.md,
-          vertical: KubusSpacing.sm + KubusSpacing.xs,
-        ),
-        boxShadow: null,
-        focusedBoxShadow: [
-          BoxShadow(
-            color: KubusColorRoles.of(context).focus.withValues(alpha: 0.1),
-            blurRadius: 8,
-          ),
-        ],
-        prefixIconConstraints: null,
-        suffixIconConstraints: null,
-        textStyle: KubusTypography.textTheme.bodyMedium?.copyWith(
-          color: scheme.onSurface,
-        ),
-        hintStyle: KubusTypography.textTheme.bodyMedium?.copyWith(
-          color: scheme.onSurface.withValues(alpha: 0.5),
-        ),
-      ),
-      animationDuration: animationTheme.short,
-      animationCurve: animationTheme.defaultCurve,
     );
   }
 }

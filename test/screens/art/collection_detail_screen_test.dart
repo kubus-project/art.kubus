@@ -1,6 +1,9 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/artwork.dart';
+import 'package:art_kubus/models/collection_record.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/models/collab_member.dart';
+import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/providers/collections_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
@@ -14,10 +17,14 @@ import 'package:art_kubus/services/collab_api.dart';
 import 'package:art_kubus/services/share/share_deep_link_parser.dart';
 import 'package:art_kubus/services/share/share_types.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
+import 'package:art_kubus/widgets/common/artwork_cover_fallback.dart';
+import 'package:art_kubus/widgets/common/kubus_pressable.dart';
+import 'package:art_kubus/widgets/home/home_parts.dart';
+import 'package:art_kubus/widgets/search/kubus_search_result_list.dart';
 import 'package:art_kubus/widgets/creator/creator_kit.dart';
 import 'package:art_kubus/widgets/public_entity_not_found_body.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
-import 'dart:math' as math;
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,6 +35,8 @@ import '../../support/island_harness.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('review 1', _review);
 
   testWidgets('public viewer sees collection actions without empty menu',
       (tester) async {
@@ -42,8 +51,8 @@ void main() {
 
     expect(find.byType(CreatorSubjectActionsButton), findsNothing);
     expect(find.byIcon(Icons.more_horiz), findsNothing);
-    expect(find.text('Save'), findsOneWidget);
-    expect(find.text('Share'), findsOneWidget);
+    expect(find.byTooltip('Save'), findsOneWidget);
+    expect(find.byTooltip('Share'), findsOneWidget);
     expect(find.byType(KubusPhoneIsland), findsOneWidget);
   });
 
@@ -59,8 +68,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byIcon(Icons.more_horiz), findsNothing);
-    expect(find.text('Save'), findsOneWidget);
-    expect(find.text('Share'), findsOneWidget);
+    expect(find.byTooltip('Save'), findsOneWidget);
+    expect(find.byTooltip('Share'), findsOneWidget);
   });
 
   testWidgets('collection owner can open management actions', (tester) async {
@@ -82,56 +91,113 @@ void main() {
     expect(find.text('Delete'), findsOneWidget);
   });
 
-  testWidgets('the cover title band keeps 4.5:1 over dark and bright photos',
-      (tester) async {
-    for (final light in [true, false]) {
-      final roles = light ? KubusColorRoles.light : KubusColorRoles.dark;
-      final brightness = light ? Brightness.light : Brightness.dark;
-      final theme = ThemeData(
-        brightness: brightness,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: roles.surface,
-          brightness: brightness,
-        ).copyWith(surface: roles.surface, onSurface: roles.foreground),
-        extensions: <ThemeExtension<dynamic>>[roles],
-      );
+  // R45.5 replaces the title over a scrim: the name never lies on a picture.
+  for (final (width, cover) in const [
+    (390.0, Size(348, 196)),
+    (1440.0, Size(899.67, 405)),
+  ]) {
+    testWidgets('the cover stands on the content edge at $width',
+        (tester) async {
       final harness = _CollectionHarness();
       addTearDown(harness.dispose);
+      _view(tester, Size(width, 2000));
 
-      await tester.pumpWidget(harness.app(
-        const CollectionDetailScreen(collectionId: 'collection-1'),
-        theme: theme,
-      ));
+      await tester.pumpWidget(harness
+          .app(const CollectionDetailScreen(collectionId: 'collection-1')));
       await tester.pumpAndSettle();
 
-      // The scrim is the last DecoratedBox in the expanded app bar background.
-      final scrim = tester.widget<DecoratedBox>(
-        find
-            .descendant(
-              of: find.byType(FlexibleSpaceBar),
-              matching: find.byType(DecoratedBox),
-            )
-            .last,
-      );
-      final gradient =
-          (scrim.decoration as BoxDecoration).gradient as LinearGradient;
-      // The title's top edge sits 72 px above the cover's bottom in the 128 px
-      // scrim: 0.4375 of the way down the gradient.
-      final alpha = _alphaAt(gradient, 0.4375);
-      final title = theme.colorScheme.onSurface;
-      for (final photo in <Color>[
-        const Color(0xFF000000),
-        const Color(0xFFFFFFFF),
-      ]) {
-        final background = _composite(theme.colorScheme.surface, photo, alpha);
-        final ratio = _contrast(title, background);
-        expect(
-          ratio,
-          greaterThanOrEqualTo(4.5),
-          reason: '${light ? 'light' : 'dark'} title over $photo: $ratio',
-        );
-      }
-    }
+      final picture = tester.getRect(find.byType(HomePhoto));
+      final name = tester.getRect(find.text('Public collection'));
+      expect(picture.left,
+          moreOrLessEquals(width < 761 ? 21 : 500.33, epsilon: .5));
+      expect(picture.width, moreOrLessEquals(cover.width, epsilon: .5));
+      expect(picture.height, moreOrLessEquals(cover.height, epsilon: .5));
+      expect(name.top, greaterThan(picture.bottom));
+      expect(name.left, picture.left);
+      // The first and last icon's ink stands on the content edges.
+      expect(tester.getRect(find.byTooltip('Save')).center.dx - 12,
+          moreOrLessEquals(picture.left, epsilon: .5));
+    });
+  }
+
+  testWidgets('works keep the record order, a missing picture keeps its place',
+      (tester) async {
+    final harness = _CollectionHarness(works: const [
+      {'id': 'w1', 'title': 'River notes', 'artistName': 'Maja Novak'},
+      {'id': '', 'title': 'No address'},
+      {'id': 'w3', 'title': 'Passage'},
+    ]);
+    addTearDown(harness.dispose);
+    _view(tester, const Size(390, 2000));
+
+    await tester.pumpWidget(harness
+        .app(const CollectionDetailScreen(collectionId: 'collection-1')));
+    await tester.pumpAndSettle();
+
+    final first = tester.getTopLeft(find.text('River notes'));
+    final second = tester.getTopLeft(find.text('No address'));
+    final third = tester.getTopLeft(find.text('Passage'));
+    expect(first.dx, lessThan(second.dx));
+    // The word falls: the left picture of a pair stands lower.
+    expect(first.dy, greaterThan(second.dy));
+    expect(third.dy, greaterThan(first.dy));
+    expect(find.byType(ArtworkCoverFallback), findsNWidgets(4));
+    expect(find.text('Maja Novak'), findsOneWidget);
+    final inert = tester.widget<KubusPressable>(find.ancestor(
+        of: find.text('No address'), matching: find.byType(KubusPressable)));
+    expect(inert.onPressed, isNull);
+  });
+
+  testWidgets('nothing is named before the server has answered',
+      (tester) async {
+    final harness = _CollectionHarness(
+        answer: Completer<Map<String, dynamic>>().future, seed: false);
+    addTearDown(harness.dispose);
+
+    await tester.pumpWidget(harness
+        .app(const CollectionDetailScreen(collectionId: 'collection-1')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    expect(find.byType(KubusSearchLoading), findsOneWidget);
+    expect(find.text(l10n.userProfileCollectionFallbackTitle), findsNothing);
+    expect(find.byTooltip('Save'), findsNothing);
+  });
+
+  testWidgets('another record under the asked id is unavailable, not shown',
+      (tester) async {
+    final harness = _CollectionHarness(
+        answer: Future.value({'id': 'other', 'name': 'Somebody else'}),
+        seed: false);
+    addTearDown(harness.dispose);
+
+    await tester.pumpWidget(harness
+        .app(const CollectionDetailScreen(collectionId: 'collection-1')));
+    await tester.pumpAndSettle();
+
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    expect(find.text('Somebody else'), findsNothing);
+    expect(find.text(l10n.userProfileCollectionFallbackTitle), findsNothing);
+    expect(find.text(l10n.commonRetry), findsOneWidget);
+  });
+
+  testWidgets('a remembered record stays up with a quiet warning',
+      (tester) async {
+    final harness = _CollectionHarness(
+        loadError: const BackendApiRequestException(
+            statusCode: 503, path: '/api/collections/collection-1'),
+        seed: true);
+    addTearDown(harness.dispose);
+
+    await tester.pumpWidget(harness
+        .app(const CollectionDetailScreen(collectionId: 'collection-1')));
+    await tester.pumpAndSettle();
+
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    expect(find.text('Public collection'), findsOneWidget);
+    expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+    expect(find.text(l10n.commonRetry), findsOneWidget);
   });
 
   testWidgets(
@@ -228,53 +294,195 @@ void main() {
     expect(harness.takeover.isResolvedNotFound, isFalse);
     final l10n = lookupAppLocalizations(const Locale('en'));
     expect(find.byType(PublicEntityNotFoundBody), findsNothing);
-    expect(find.text(l10n.collectionDetailLoadFailedMessage), findsOneWidget);
+    expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
     expect(find.text(l10n.commonRetry), findsWidgets);
   });
 }
 
-/// Alpha of [gradient] at [at] (0..1 from its start), from its colour stops.
-double _alphaAt(LinearGradient gradient, double at) {
-  final stops = gradient.stops ??
-      List<double>.generate(
-        gradient.colors.length,
-        (i) => i / (gradient.colors.length - 1),
-      );
-  for (var i = 0; i < stops.length - 1; i++) {
-    if (at >= stops[i] && at <= stops[i + 1]) {
-      final t = (at - stops[i]) / (stops[i + 1] - stops[i]);
-      return gradient.colors[i].a +
-          (gradient.colors[i + 1].a - gradient.colors[i].a) * t;
+void _review() {
+  final l10n = lookupAppLocalizations(const Locale('en'));
+  Map<String, dynamic> record({int count = 0, List<Object> works = const []}) =>
+      {
+        'id': 'collection-1',
+        'name': 'Public collection',
+        'artwork_count': count,
+        'artworks': works,
+      };
+  Future<void> open(WidgetTester tester, _CollectionHarness harness,
+      {Widget? child}) async {
+    addTearDown(harness.dispose);
+    _view(tester, const Size(390, 2000));
+    await tester.pumpWidget(harness.app(
+        child ?? const CollectionDetailScreen(collectionId: 'collection-1')));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 300));
     }
   }
-  return gradient.colors.last.a;
+
+  testWidgets('3: no "No artworks yet" while the works are read',
+      (tester) async {
+    final harness = _CollectionHarness(
+        answer: Completer<Map<String, dynamic>>().future, seed: false);
+    harness.collections.seedPublicPresentation(const {
+      'id': 'collection-1',
+      'title': 'Public collection',
+      'itemCount': 12,
+    });
+    await open(tester, harness);
+    expect(find.text(l10n.collectionDetailNoArtworksYet), findsNothing);
+    expect(find.byType(KubusSearchLoading), findsOneWidget);
+  });
+
+  testWidgets('3 and 12: after a failed read only the ruled line stands',
+      (tester) async {
+    final harness = _CollectionHarness(
+        loadError: const BackendApiRequestException(
+            statusCode: 503, path: '/api/collections/collection-1'),
+        seed: false);
+    harness.collections.seedPublicPresentation(const {
+      'id': 'collection-1',
+      'title': 'Public collection',
+      'itemCount': 12,
+    });
+    await open(tester, harness);
+    expect(find.text(l10n.collectionDetailNoArtworksYet), findsNothing);
+    expect(find.text(l10n.exhibitionCreatorWorksStep), findsNothing);
+    expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+  });
+
+  testWidgets('12: a failed read without a record', (tester) async {
+    await open(
+        tester,
+        _CollectionHarness(
+            loadError: const BackendApiRequestException(
+                statusCode: 503, path: '/api/collections/collection-1')));
+    expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+    expect(find.text(l10n.collectionDetailLoadFailedMessage), findsNothing);
+  });
+
+  testWidgets('5: a record cleared by signing in is read again',
+      (tester) async {
+    final harness = _CollectionHarness();
+    await open(tester, harness);
+    harness.collections.clearAccountScopedState();
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    expect(find.text('Public collection'), findsOneWidget);
+    expect(find.text(l10n.commonDidNotLoad), findsNothing);
+  });
+
+  testWidgets('16: a collection that is gone is not shown from cache',
+      (tester) async {
+    await open(
+        tester,
+        _CollectionHarness(
+            loadError: const BackendApiRequestException(
+                statusCode: 404, path: '/api/collections/collection-1'),
+            seed: true));
+    expect(find.byType(PublicEntityNotFoundBody), findsOneWidget);
+    expect(find.text('Public collection'), findsNothing);
+    expect(find.text(l10n.commonRetry), findsNothing);
+  });
+
+  for (final cached in [false, true]) {
+    testWidgets('a private collection is gone, not retried (cached=$cached)',
+        (tester) async {
+      await open(
+          tester,
+          _CollectionHarness(
+              loadError: const BackendApiRequestException(
+                  statusCode: 403, path: '/api/collections/collection-1'),
+              seed: cached));
+      expect(find.byType(PublicEntityNotFoundBody), findsOneWidget);
+      expect(find.text('Public collection'), findsNothing);
+      expect(find.text(l10n.commonRetry), findsNothing);
+      expect(find.text(l10n.commonDidNotLoad), findsNothing);
+    });
+  }
+
+  for (final theme in [ThemeData.light(), ThemeData.dark()]) {
+    testWidgets('delete is drawn destructive (${theme.brightness.name})',
+        (tester) async {
+      final harness = _CollectionHarness(owner: true);
+      addTearDown(harness.dispose);
+      await tester.pumpWidget(harness.app(
+          const CollectionDetailScreen(collectionId: 'collection-1'),
+          theme: theme));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(CreatorSubjectActionsButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.commonDelete));
+      await tester.pumpAndSettle();
+      final button = find.widgetWithText(ElevatedButton, l10n.commonDelete);
+      final roles = KubusColorRoles.of(tester.element(button));
+      final style = tester.widget<ElevatedButton>(button).style!;
+      final fill = style.backgroundColor!.resolve(<WidgetState>{})!;
+      final word = style.foregroundColor?.resolve(<WidgetState>{});
+      expect(fill, roles.destructive);
+      expect(word, roles.onDestructive);
+      expect(_contrast(fill, word!), greaterThanOrEqualTo(4.5));
+    });
+  }
+
+  testWidgets('14: embedded on a wide page outside the shell keeps one Back',
+      (tester) async {
+    final harness =
+        _CollectionHarness(answer: Future.value(record()), seed: false);
+    addTearDown(harness.dispose);
+    _view(tester, const Size(1440, 1200));
+    await tester.pumpWidget(harness.app(Builder(
+        builder: (context) => TextButton(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => const CollectionDetailScreen(
+                    collectionId: 'collection-1', embedded: true))),
+            child: const Text('open')))));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Back'), findsOneWidget);
+  });
+
+  testWidgets('17: the artist credit link is at least 48 high', (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+            body: Align(
+                child: CollectionArtworkCredit(
+                    artwork: CollectionArtworkRecord(
+                        id: 'w1',
+                        title: 'River notes',
+                        artistName: 'Maja Novak',
+                        authorProfile: ArtworkAuthorProfile(
+                            profileId: 'p1',
+                            username: 'maja',
+                            displayName: 'Maja Novak')))))));
+    expect(
+        tester.getSize(find.byType(InkWell)).height, greaterThanOrEqualTo(48));
+  });
 }
 
-/// Source-over compositing of [photo] under the scrim [surface] at [alpha].
-Color _composite(Color surface, Color photo, double alpha) => Color.from(
-      alpha: 1,
-      red: surface.r * alpha + photo.r * (1 - alpha),
-      green: surface.g * alpha + photo.g * (1 - alpha),
-      blue: surface.b * alpha + photo.b * (1 - alpha),
-    );
-
-double _luminance(Color c) {
-  double channel(double v) =>
-      v <= 0.03928 ? v / 12.92 : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
-  return 0.2126 * channel(c.r) + 0.7152 * channel(c.g) + 0.0722 * channel(c.b);
-}
-
-/// WCAG contrast ratio between two opaque colours.
 double _contrast(Color a, Color b) {
-  final la = _luminance(a);
-  final lb = _luminance(b);
-  return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
+  final x = a.computeLuminance() + 0.05, y = b.computeLuminance() + 0.05;
+  return x > y ? x / y : y / x;
+}
+
+void _view(WidgetTester tester, Size size) {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = size;
+  addTearDown(tester.view.reset);
 }
 
 class _CollectionHarness {
-  _CollectionHarness({bool owner = false, Object? loadError})
-      : collections = CollectionsProvider(
-          api: _FakeBackendApiService(loadError: loadError),
+  _CollectionHarness({
+    bool owner = false,
+    Object? loadError,
+    bool? seed,
+    List<Map<String, dynamic>> works = const [],
+    Future<Map<String, dynamic>>? answer,
+  })  : collections = CollectionsProvider(
+          api: _FakeBackendApiService(
+              loadError: loadError, works: works, answer: answer),
         ),
         wallet = WalletProvider(deferInit: true),
         savedItems = SavedItemsProvider(),
@@ -282,7 +490,7 @@ class _CollectionHarness {
         collab = CollabProvider(api: _FakeCollabApi()),
         profile = ProfileProvider() {
     // A collection that must be read from the API is not seeded: its load decides the outcome.
-    if (loadError == null) {
+    if (seed ?? loadError == null) {
       collections.seedPublicPresentation(const <String, dynamic>{
         'id': 'collection-1',
         'title': 'Public collection',
@@ -328,6 +536,8 @@ class _CollectionHarness {
           ),
           ChangeNotifierProvider<CollabProvider>.value(value: collab),
           ChangeNotifierProvider<ProfileProvider>.value(value: profile),
+          // The phone island of the page reads the unread count.
+          ChangeNotifierProvider(create: (_) => NotificationProvider()),
         ],
         child: MaterialApp(
           theme: theme,
@@ -349,7 +559,10 @@ class _CollectionHarness {
 }
 
 class _FakeBackendApiService implements BackendApiService {
-  _FakeBackendApiService({this.loadError});
+  _FakeBackendApiService({this.loadError, this.works = const [], this.answer});
+
+  final List<Map<String, dynamic>> works;
+  final Future<Map<String, dynamic>>? answer;
 
   /// What the collection read fails with, when it is set.
   final Object? loadError;
@@ -358,13 +571,14 @@ class _FakeBackendApiService implements BackendApiService {
   Future<Map<String, dynamic>> getCollection(String collectionId) async {
     final error = loadError;
     if (error != null) throw error;
+    if (answer != null) return answer!;
     return <String, dynamic>{
       'id': collectionId,
       'name': 'Public collection',
       'wallet_address': 'owner-wallet',
       'is_public': true,
-      'artwork_count': 0,
-      'artworks': <dynamic>[],
+      'artwork_count': works.length,
+      'artworks': works,
     };
   }
 

@@ -28,6 +28,7 @@ import '../../widgets/common/kubus_glass_icon_button.dart';
 import '../../widgets/common/kubus_screen_header.dart';
 import '../../widgets/glass_components.dart';
 import '../../widgets/profile/profile_people_list.dart';
+import '../../widgets/common/kubus_account_watch.dart';
 
 class _ProfileListCacheEntry {
   final List<Map<String, dynamic>> entries;
@@ -505,7 +506,7 @@ class ProfileScreenMethods {
     final prefetchedFollowers = getCachedFollowers(resolvedWallet);
 
     // Open immediately; do not block UI on best-effort refresh.
-    showModalBottomSheet(
+    showAccountModalBottomSheet(
       context: context,
       isScrollControlled: true,
       enableDrag: !isDesktopLike,
@@ -542,7 +543,7 @@ class ProfileScreenMethods {
     } catch (_) {}
     final prefetchedFollowing = getCachedFollowing(resolvedWallet);
 
-    showModalBottomSheet(
+    showAccountModalBottomSheet(
       context: context,
       isScrollControlled: true,
       enableDrag: !isDesktopLike,
@@ -580,7 +581,7 @@ class ProfileScreenMethods {
       );
     } catch (_) {}
 
-    showModalBottomSheet(
+    showAccountModalBottomSheet(
       context: context,
       isScrollControlled: true,
       enableDrag: !isDesktopLike,
@@ -597,7 +598,7 @@ class ProfileScreenMethods {
     final platform = Provider.of<PlatformProvider>(context, listen: false);
     final isDesktopLike = platform.isDesktop ||
         (platform.isWeb && MediaQuery.of(context).size.width >= 900);
-    showModalBottomSheet(
+    showAccountModalBottomSheet(
       context: context,
       isScrollControlled: true,
       enableDrag: !isDesktopLike,

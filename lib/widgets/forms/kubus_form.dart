@@ -8,6 +8,7 @@ import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_focus_ring.dart';
 import '../common/kubus_password_visibility_toggle.dart';
+import '../glass_components.dart';
 
 /// PRODUCT v5 form language.
 ///
@@ -995,10 +996,8 @@ class KubusFormMediaField extends StatelessWidget {
               if (hasValue && onRemove != null)
                 TextButton(
                   onPressed: isBusy ? null : onRemove,
-                  style: TextButton.styleFrom(
-                    foregroundColor: roles.foregroundMuted,
-                    minimumSize: const Size(44, 44),
-                  ),
+                  style: TextButton.styleFrom(minimumSize: const Size(44, 44))
+                      .merge(kubusDestructiveStyle(context, filled: false)),
                   child: Text(l10n.commonRemove),
                 ),
             ],

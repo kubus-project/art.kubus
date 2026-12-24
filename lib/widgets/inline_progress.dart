@@ -15,6 +15,7 @@ class InlineProgress extends StatelessWidget {
   final Duration duration;
   final BorderRadius? borderRadius;
   final BoxShape? shape; // if circle, will clip to circle
+  final double tileRadius;
 
   const InlineProgress({
     super.key,
@@ -28,6 +29,7 @@ class InlineProgress extends StatelessWidget {
     this.duration = const Duration(milliseconds: 360),
     this.borderRadius,
     this.shape,
+    this.tileRadius = 2.0,
   });
 
   @override
@@ -48,12 +50,15 @@ class InlineProgress extends StatelessWidget {
             progress: value,
             color: color,
             backgroundColor: backgroundColor,
+            tileRadius: tileRadius,
           ),
         );
         if (shape == BoxShape.circle) {
           inner = ClipOval(child: inner);
         } else {
-          inner = ClipRRect(borderRadius: borderRadius ?? BorderRadius.circular(6.0), child: inner);
+          inner = ClipRRect(
+              borderRadius: borderRadius ?? BorderRadius.circular(6.0),
+              child: inner);
         }
         return inner;
       },
@@ -70,6 +75,7 @@ class _InlineProgressPainter extends CustomPainter {
   final double progress;
   final Color color;
   final Color backgroundColor;
+  final double tileRadius;
 
   _InlineProgressPainter({
     required this.rows,
@@ -79,6 +85,7 @@ class _InlineProgressPainter extends CustomPainter {
     required this.progress,
     required this.color,
     required this.backgroundColor,
+    required this.tileRadius,
   });
 
   @override
@@ -109,15 +116,21 @@ class _InlineProgressPainter extends CustomPainter {
     for (var i = 0; i < centers.length; i++) {
       final pt = centers[i];
       final d = (pt - center).distance;
-      final drawColor = d <= revealRadius ? color : color.withValues(alpha: 0.14);
+      final drawColor =
+          d <= revealRadius ? color : color.withValues(alpha: 0.14);
       final tilePaint = Paint()..color = drawColor;
-      final rect = Rect.fromCenter(center: pt, width: tileSize, height: tileSize);
-      canvas.drawRRect(RRect.fromRectAndRadius(rect, Radius.circular(2.0)), tilePaint);
+      final rect =
+          Rect.fromCenter(center: pt, width: tileSize, height: tileSize);
+      canvas.drawRRect(
+          RRect.fromRectAndRadius(rect, Radius.circular(tileRadius)),
+          tilePaint);
     }
   }
 
   @override
   bool shouldRepaint(covariant _InlineProgressPainter oldDelegate) {
-    return oldDelegate.progress != progress || oldDelegate.color != color || oldDelegate.backgroundColor != backgroundColor;
+    return oldDelegate.progress != progress ||
+        oldDelegate.color != color ||
+        oldDelegate.backgroundColor != backgroundColor;
   }
 }

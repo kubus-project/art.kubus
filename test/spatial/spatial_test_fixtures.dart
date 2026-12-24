@@ -1,8 +1,12 @@
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:art_kubus/models/artwork.dart';
+import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/spatial_capture_provider.dart';
+import 'package:art_kubus/services/account_identity.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/spatial_capture_policy.dart';
 import 'package:art_kubus/services/spatial_library_store.dart';
 import 'package:latlong2/latlong.dart';
@@ -118,4 +122,50 @@ SpatialLibraryRecord recordFixture({
         ? const <String, dynamic>{}
         : <String, dynamic>{'progress': coverage},
   );
+}
+
+/// A session token as the app reads it: the account id and, when the account has
+/// one, its wallet. Not signed; nothing here reaches a server.
+String spatialSessionToken(String account, {String? wallet}) {
+  String part(Map<String, Object> claims) =>
+      base64Url.encode(utf8.encode(jsonEncode(claims))).replaceAll('=', '');
+  return '${part(<String, Object>{'alg': 'none'})}.${part(<String, Object>{
+        'user_id': account,
+        if (wallet != null) 'walletAddress': wallet,
+        'exp': 4102444800,
+      })}.test';
+}
+
+/// Signs [account] in the way a committed session does: the token is live and
+/// the change is announced.
+void signInSpatialAccount([
+  String account = 'account-1',
+  String? wallet = 'wallet-1',
+]) {
+  BackendApiService()
+      .setAuthTokenForTesting(spatialSessionToken(account, wallet: wallet));
+  AccountIdentity.notifyListenersChanged();
+}
+
+/// The profile of an account from [signInSpatialAccount]: what a dialog that
+/// closes with its account looks at.
+UserProfile spatialProfile([
+  String account = 'account-1',
+  String wallet = 'wallet-1',
+]) =>
+    UserProfile(
+      id: account,
+      walletAddress: wallet,
+      username: account,
+      displayName: account,
+      bio: '',
+      avatar: '',
+      isArtist: true,
+      createdAt: DateTime.utc(2026),
+      updatedAt: DateTime.utc(2026),
+    );
+
+void signOutSpatialAccount() {
+  BackendApiService().setAuthTokenForTesting(null);
+  AccountIdentity.notifyListenersChanged();
 }

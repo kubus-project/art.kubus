@@ -21,6 +21,7 @@ import '../widgets/navigation/kubus_family_header.dart';
 import '../widgets/navigation/kubus_page.dart';
 import '../widgets/navigation/kubus_place.dart';
 import 'desktop/desktop_shell_scope.dart';
+import '../widgets/kubus_snackbar.dart';
 
 void openHomeUpdates(BuildContext context) {
   final shell = DesktopShellScope.of(context);
@@ -111,7 +112,7 @@ class _HomeUpdatesScreenState extends State<HomeUpdatesScreen> {
       opened = false;
     }
     if (mounted && !opened) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      ScaffoldMessenger.of(context).showKubusSnackBar(SnackBar(
           content: Text(AppLocalizations.of(context)!.homeBoardActionFailed)));
     }
   }

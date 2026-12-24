@@ -10,6 +10,7 @@ import '../navigation/kubus_family_header.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_icon.dart';
 import '../kubus_snackbar.dart';
+import '../../utils/kubus_color_roles.dart';
 
 /// Shared parts of the kubus Node screens: flat on the family ground, no glass
 /// and no cards. Severity is always a 13 px square with its words.
@@ -346,7 +347,8 @@ class NodeButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final type = KubusFamilyType.of(context);
     final colors = KubusFamilyColors.of(context);
-    final ink = destructive ? Theme.of(context).colorScheme.error : colors.ink;
+    final ink =
+        destructive ? KubusColorRoles.of(context).destructive : colors.ink;
     final button = TextButton(
       onPressed: busy ? null : onPressed,
       style: TextButton.styleFrom(

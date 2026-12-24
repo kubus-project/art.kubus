@@ -3,15 +3,15 @@ import 'package:flutter/material.dart';
 
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
-import '../../utils/kubus_failure.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../utils/kubus_failure.dart';
 import '../common/kubus_square_button.dart';
 
 export '../../utils/kubus_failure.dart'
     show KubusFailureKind, classifyKubusFailure;
 import '../isometric_pulse.dart';
+import '../common/kubus_family_brand.dart';
 import '../inline_loading.dart';
-import '../kubus_button.dart';
 import '../navigation/kubus_island.dart';
 
 /// PRODUCT v5 loading and error states.
@@ -65,20 +65,6 @@ class KubusFailureCopy {
     };
   }
 }
-
-IconData _iconFor(KubusFailureKind kind) => switch (kind) {
-      KubusFailureKind.network => Icons.sync_problem_outlined,
-      KubusFailureKind.offline => Icons.wifi_off_outlined,
-      KubusFailureKind.server => Icons.dns_outlined,
-      KubusFailureKind.authentication => Icons.login_outlined,
-      KubusFailureKind.permission => Icons.lock_outline,
-      KubusFailureKind.notFound => Icons.search_off_outlined,
-      KubusFailureKind.validation => Icons.rule_outlined,
-      KubusFailureKind.rateLimit => Icons.hourglass_empty_outlined,
-      KubusFailureKind.wallet => Icons.account_balance_wallet_outlined,
-      KubusFailureKind.unsupported => Icons.block_outlined,
-      KubusFailureKind.unknown => Icons.error_outline,
-    };
 
 /// Page-level or section-level failure with a kind-specific recovery.
 ///
@@ -146,14 +132,13 @@ class KubusStateView extends StatelessWidget {
   final String? title;
   final String? description;
 
-  /// Section variant: left-aligned, no large icon, fits inside a list.
+  /// Section variant: a smaller heading, fits inside a list.
   final bool compact;
   final bool reading;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final roles = KubusColorRoles.of(context);
     // The rail's Back already leaves the page (R65).
     final onBack = KubusIslandScope.railHasBackOf(context) ? null : this.onBack;
     if (reading) return _buildReading(context, l10n);
@@ -161,114 +146,50 @@ class KubusStateView extends StatelessWidget {
     final resolvedTitle = title ?? copy.title;
     final resolvedDescription = description ?? copy.description;
 
-    final actions = <Widget>[];
-    void add(String label, VoidCallback? onPressed, KubusButtonVariant v,
-        {IconData? icon}) {
-      if (onPressed == null) return;
-      actions.add(KubusButton(
-        onPressed: onPressed,
-        label: label,
-        icon: icon,
-        variant: actions.isEmpty ? v : KubusButtonVariant.quiet,
-      ));
+    final actions = <({String label, VoidCallback onPressed})>[];
+    void add(String label, VoidCallback? onPressed) {
+      if (onPressed != null) actions.add((label: label, onPressed: onPressed));
     }
 
     switch (kind) {
       case KubusFailureKind.authentication:
-        add(l10n.commonSignIn, onSignIn, KubusButtonVariant.primary);
-        add(l10n.commonBack, onBack, KubusButtonVariant.quiet);
+        add(l10n.commonSignIn, onSignIn);
+        add(l10n.commonBack, onBack);
       case KubusFailureKind.wallet:
-        add(l10n.commonReconnect, onReconnect, KubusButtonVariant.primary);
-        add(l10n.commonRetry, onRetry, KubusButtonVariant.quiet);
+        add(l10n.commonReconnect, onReconnect);
+        add(l10n.commonRetry, onRetry);
       case KubusFailureKind.notFound:
-        add(l10n.commonBack, onBack, KubusButtonVariant.secondary);
       case KubusFailureKind.permission:
       case KubusFailureKind.unsupported:
       case KubusFailureKind.validation:
-        add(l10n.commonBack, onBack, KubusButtonVariant.quiet);
+        add(l10n.commonBack, onBack);
       case KubusFailureKind.network:
       case KubusFailureKind.offline:
       case KubusFailureKind.server:
       case KubusFailureKind.rateLimit:
       case KubusFailureKind.unknown:
-        add(l10n.commonRetry, onRetry, KubusButtonVariant.secondary,
-            icon: Icons.refresh);
-        add(l10n.commonBack, onBack, KubusButtonVariant.quiet);
+        add(l10n.commonRetry, onRetry);
+        add(l10n.commonBack, onBack);
     }
 
-    final text = Column(
-      crossAxisAlignment:
-          compact ? CrossAxisAlignment.start : CrossAxisAlignment.center,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Semantics(
-          header: true,
-          child: Text(
-            resolvedTitle,
-            textAlign: compact ? TextAlign.start : TextAlign.center,
-            style: (compact
-                    ? KubusTextStyles.detailCardTitle
-                    : KubusTextStyles.sectionTitle)
-                .copyWith(color: roles.foreground, fontWeight: FontWeight.w600),
+    final body = KubusStateBody(
+      title: resolvedTitle,
+      description: resolvedDescription,
+      compact: compact,
+      actions: [
+        for (final (index, action) in actions.indexed)
+          KubusStateAction(
+            label: action.label,
+            onPressed: action.onPressed,
+            primary: index == 0,
           ),
-        ),
-        const SizedBox(height: KubusSpacing.xs),
-        Text(
-          resolvedDescription,
-          textAlign: compact ? TextAlign.start : TextAlign.center,
-          style: KubusTextStyles.detailBody.copyWith(
-            color: roles.foregroundMuted,
-          ),
-        ),
-        if (actions.isNotEmpty) ...[
-          const SizedBox(height: KubusSpacing.md),
-          Wrap(
-            alignment: compact ? WrapAlignment.start : WrapAlignment.center,
-            spacing: KubusSpacing.sm,
-            runSpacing: KubusSpacing.sm,
-            children: actions,
-          ),
-        ],
       ],
     );
-
-    final body = compact
-        ? Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(KubusSpacing.md),
-            decoration: BoxDecoration(
-              color: roles.surface,
-              borderRadius: BorderRadius.circular(KubusRadius.surface),
-              border:
-                  Border(left: BorderSide(color: roles.ruleStrong, width: 2)),
-            ),
-            child: text,
-          )
-        : Padding(
-            padding: const EdgeInsets.all(KubusSpacing.lg),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ExcludeSemantics(
-                    child: Icon(
-                      _iconFor(kind),
-                      size: 32,
-                      color: roles.foregroundMuted,
-                    ),
-                  ),
-                  const SizedBox(height: KubusSpacing.md),
-                  text,
-                ],
-              ),
-            ),
-          );
 
     return Semantics(
       container: true,
       liveRegion: true,
-      child: compact ? body : Center(child: SingleChildScrollView(child: body)),
+      child: KubusStateSlot(compact: compact, child: body),
     );
   }
 
@@ -310,6 +231,167 @@ class KubusStateView extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Heading, one sentence and at most a few actions, on the ground: no icon
+/// tile, no box. Also the body of the other shared states.
+class KubusStateBody extends StatelessWidget {
+  const KubusStateBody({
+    super.key,
+    required this.title,
+    required this.description,
+    this.actions = const <Widget>[],
+    this.compact = false,
+    this.titleSemanticsLabel,
+  });
+
+  final String title;
+
+  /// Left out when null.
+  final String? description;
+  final List<Widget> actions;
+
+  /// A section inside a page: the heading is one step smaller.
+  final bool compact;
+
+  /// Set to `''` when the parent already speaks the words.
+  final String? titleSemanticsLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final type = KubusFamilyType.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Semantics(
+          header: true,
+          // "art." regular and "kubus" bold italic, as the family writes it.
+          child: Text.rich(
+            KubusFamilyBrandText.span(title,
+                style: compact ? type.rowTitle : type.heading),
+            semanticsLabel: titleSemanticsLabel,
+          ),
+        ),
+        if (description != null) ...[
+          const SizedBox(height: KubusSpace.s8),
+          Text(
+            description!,
+            semanticsLabel: titleSemanticsLabel,
+            style: type.body,
+          ),
+        ],
+        if (actions.isNotEmpty) ...[
+          const SizedBox(height: KubusSpace.s21),
+          Wrap(
+            spacing: KubusSpace.s13,
+            runSpacing: KubusSpace.s8,
+            children: actions,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// One square 48 px action: ink when [primary], else plain text.
+class KubusStateAction extends StatelessWidget {
+  const KubusStateAction({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.primary = true,
+  });
+
+  final String label;
+  final VoidCallback onPressed;
+  final bool primary;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KubusFamilyColors.of(context);
+    final focus = KubusColorRoles.of(context).focus;
+    return TextButton(
+      onPressed: onPressed,
+      style: ButtonStyle(
+        foregroundColor:
+            WidgetStatePropertyAll(primary ? colors.ground : colors.ink),
+        backgroundColor:
+            WidgetStatePropertyAll(primary ? colors.ink : Colors.transparent),
+        textStyle: WidgetStatePropertyAll(KubusFamilyType.of(context).control),
+        minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
+        // The plain action's words start on its edge, so that they line up
+        // under the ink button when the two are stacked.
+        alignment: primary ? null : AlignmentDirectional.centerStart,
+        padding: WidgetStatePropertyAll(primary
+            ? const EdgeInsets.symmetric(horizontal: KubusSpace.s21)
+            : const EdgeInsetsDirectional.only(end: KubusSpace.s13)),
+        shape: const WidgetStatePropertyAll(RoundedRectangleBorder()),
+        side: WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.focused)
+                ? BorderSide(color: focus, width: 2)
+                : null),
+      ),
+      child: Text(label),
+    );
+  }
+}
+
+/// Places a state: 21 from the edges, and on a wide page on the reading edge.
+/// A page state is centred in height and scrolls when it must.
+class KubusStateSlot extends StatelessWidget {
+  const KubusStateSlot({super.key, required this.child, this.compact = false});
+
+  final Widget child;
+  final bool compact;
+
+  static const double _measure = 532;
+
+  @override
+  Widget build(BuildContext context) {
+    if (compact) {
+      return LayoutBuilder(
+        builder: (context, constraints) => Padding(
+          // Placed edge to edge the section brings the gutter itself.
+          padding: EdgeInsets.symmetric(
+            vertical: KubusSpace.s13,
+            horizontal: constraints.maxWidth >= MediaQuery.sizeOf(context).width
+                ? KubusSpace.s21
+                : 0,
+          ),
+          child: Align(
+            alignment: Alignment.topLeft,
+            heightFactor: 1,
+            child: child,
+          ),
+        ),
+      );
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final window = MediaQuery.sizeOf(context).width;
+        var start = KubusSpace.s21;
+        if (constraints.maxWidth.isFinite && constraints.maxWidth >= 900) {
+          // The part of the window left of this slot (the rail) already
+          // counts towards the reading edge.
+          final edge = KubusGrid.forWidth(window).readingX -
+              (window - constraints.maxWidth);
+          if (edge > start) start = edge;
+        }
+        return Align(
+          alignment: Alignment.centerLeft,
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+                start, KubusSpace.s21, KubusSpace.s21, KubusSpace.s21),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: _measure),
+              child: child,
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -443,7 +525,7 @@ class KubusSectionLoading extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final roles = KubusColorRoles.of(context);
+    final colors = KubusFamilyColors.of(context);
     return Semantics(
       label: l10n.commonLoading,
       liveRegion: true,
@@ -454,11 +536,8 @@ class KubusSectionLoading extends StatelessWidget {
             for (var i = 0; i < rows; i++)
               Container(
                 height: rowHeight,
-                margin: const EdgeInsets.only(bottom: KubusSpacing.sm),
-                decoration: BoxDecoration(
-                  color: roles.surfaceRaised.withValues(alpha: 0.6),
-                  borderRadius: BorderRadius.circular(KubusRadius.surface),
-                ),
+                margin: const EdgeInsets.only(bottom: KubusSpace.s8),
+                color: colors.panel,
               ),
           ],
         ),

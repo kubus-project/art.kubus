@@ -42,7 +42,17 @@ class MapDataCoordinator {
     /// density-bucket check alone cannot see that: several overview grid levels
     /// share one bucket.
     bool Function(GeoBounds visibleBounds)? overviewNeedsRefresh,
+
+    /// Whether a read around the person is on its way. A fix that arrives
+    /// meanwhile asks for nothing: the next one looks again.
+    bool Function()? nearReadInFlight,
+
+    /// Where the last read around the person failed; null after one that did
+    /// not. The next one by itself waits for a distance worth reading again.
+    LatLng? Function()? nearReadFailedAt,
   })  : _overviewNeedsRefresh = overviewNeedsRefresh,
+        _nearReadInFlight = nearReadInFlight,
+        _nearReadFailedAt = nearReadFailedAt,
         _pollingEnabled = pollingEnabled,
         _mapReady = mapReady,
         _scope = scope,
@@ -84,6 +94,8 @@ class MapDataCoordinator {
   }) _refreshViewport;
   final void Function({bool force}) _queuePendingRefresh;
   final bool Function(GeoBounds visibleBounds)? _overviewNeedsRefresh;
+  final bool Function()? _nearReadInFlight;
+  final LatLng? Function()? _nearReadFailedAt;
   bool _disposed = false;
 
   void dispose() {
@@ -115,6 +127,16 @@ class MapDataCoordinator {
   /// Called only after a resolved user-location update while Near Me is active.
   void refreshNearMeForLocation(LatLng userLocation, {bool force = false}) {
     if (_disposed || _scope() != KubusMapScope.nearMe) return;
+    if (_nearReadInFlight?.call() ?? false) return;
+    final failedAt = _nearReadFailedAt?.call();
+    if (failedAt != null) {
+      // Retry reads at once; a position update only after a distance.
+      if (_distance.as(LengthUnit.Meter, userLocation, failedAt) <
+          _refreshDistanceMeters) {
+        return;
+      }
+      force = true;
+    }
     if (!_pollingEnabled()) {
       _queuePendingRefresh(force: force);
       return;

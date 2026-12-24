@@ -16,6 +16,7 @@ import '../../widgets/navigation/kubus_page.dart';
 import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/states/kubus_product_states.dart';
 import '../../widgets/support/support_parts.dart';
+import '../../widgets/common/kubus_account_watch.dart';
 
 String _statusLabel(AppLocalizations l10n, String status) {
   switch (status) {
@@ -168,7 +169,7 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
     final account = _UnsentNotes.account;
     final kept = _UnsentNotes.of(keep);
     final l10n = AppLocalizations.of(context)!;
-    final note = await showModalBottomSheet<String>(
+    final note = await showAccountModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
       // A drag would drop a typed note without asking.

@@ -1,5 +1,7 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
+import 'package:art_kubus/utils/kubus_color_roles.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:flutter/material.dart';
 
@@ -25,6 +27,8 @@ Future<String?> showWalletBackupPasswordPrompt({
   required String description,
   bool confirm = false,
   String? actionLabel,
+  Future<bool> Function(String password)? verifyPassword,
+  String? incorrectPasswordMessage,
 }) {
   return showKubusDialog<String>(
     context: context,
@@ -34,6 +38,8 @@ Future<String?> showWalletBackupPasswordPrompt({
       description: description,
       confirm: confirm,
       actionLabel: actionLabel,
+      verifyPassword: verifyPassword,
+      incorrectPasswordMessage: incorrectPasswordMessage,
     ),
   );
 }
@@ -43,12 +49,16 @@ class _WalletBackupPasswordDialog extends StatefulWidget {
     required this.title,
     required this.description,
     required this.confirm,
+    this.verifyPassword,
+    this.incorrectPasswordMessage,
     this.actionLabel,
   });
 
   final String title;
   final String description;
   final bool confirm;
+  final Future<bool> Function(String password)? verifyPassword;
+  final String? incorrectPasswordMessage;
   final String? actionLabel;
 
   @override
@@ -61,9 +71,13 @@ class _WalletBackupPasswordDialogState
   final TextEditingController _firstController = TextEditingController();
   final TextEditingController _secondController = TextEditingController();
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  bool _isSubmitting = false;
+  bool _submitFailed = false;
 
   @override
   void dispose() {
+    _firstController.clear();
+    _secondController.clear();
     _firstController.dispose();
     _secondController.dispose();
     super.dispose();
@@ -91,6 +105,7 @@ class _WalletBackupPasswordDialogState
             const SizedBox(height: KubusSpacing.md),
             TextFormField(
               controller: _firstController,
+              enabled: !_isSubmitting,
               obscureText: true,
               autofocus: true,
               decoration: InputDecoration(
@@ -110,6 +125,7 @@ class _WalletBackupPasswordDialogState
               const SizedBox(height: KubusSpacing.sm + KubusSpacing.xs),
               TextFormField(
                 controller: _secondController,
+                enabled: !_isSubmitting,
                 obscureText: true,
                 decoration: InputDecoration(
                   labelText: l10n.commonConfirmPassword,
@@ -122,21 +138,78 @@ class _WalletBackupPasswordDialogState
                 },
               ),
             ],
+            if (_submitFailed && widget.incorrectPasswordMessage != null) ...[
+              const SizedBox(height: KubusSpacing.sm),
+              Semantics(
+                liveRegion: true,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    ColoredBox(
+                      color: KubusColorRoles.of(context).destructive,
+                      child: const SizedBox(width: 13, height: 13),
+                    ),
+                    const SizedBox(width: KubusSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        widget.incorrectPasswordMessage!,
+                        style: TextStyle(color: scheme.onSurface),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ],
         ),
       ),
       actions: <Widget>[
         TextButton(
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: _isSubmitting
+              ? null
+              : () {
+                  setState(() => _submitFailed = false);
+                  _formKey.currentState?.reset();
+                  _firstController.clear();
+                  _secondController.clear();
+                  Navigator.of(context).pop();
+                },
           child: Text(l10n.commonCancel),
         ),
         FilledButton(
-          onPressed: () {
-            if (!(_formKey.currentState?.validate() ?? false)) {
-              return;
-            }
-            Navigator.of(context).pop(_firstController.text.trim());
-          },
+          onPressed: _isSubmitting
+              ? null
+              : () async {
+                  if (!(_formKey.currentState?.validate() ?? false)) {
+                    return;
+                  }
+                  final password = _firstController.text.trim();
+                  final verifyPassword = widget.verifyPassword;
+                  if (verifyPassword != null) {
+                    setState(() {
+                      _isSubmitting = true;
+                      _submitFailed = false;
+                    });
+                    var accepted = false;
+                    try {
+                      accepted = await verifyPassword(password);
+                    } catch (_) {
+                      accepted = false;
+                    }
+                    if (!mounted || !context.mounted) return;
+                    if (!accepted) {
+                      setState(() {
+                        _isSubmitting = false;
+                        _submitFailed = true;
+                      });
+                      return;
+                    }
+                  }
+                  _formKey.currentState?.reset();
+                  _firstController.clear();
+                  _secondController.clear();
+                  Navigator.of(context).pop(password);
+                },
           child: Text(widget.actionLabel ?? l10n.commonContinue),
         ),
       ],
@@ -175,22 +248,35 @@ Future<WalletRecoveryFallbackChoice?> showWalletRecoveryFallbackChoicePrompt({
             primary: true,
             onPressed: () => Navigator.of(dialogContext)
                 .pop(WalletRecoveryFallbackChoice.recoveryPassword),
-            child: Text(l10n.walletRecoveryUsePasswordAction),
+            child: Text(l10n.walletRecoveryUsePasswordAction,
+                textAlign: TextAlign.center),
           ),
         if (showRecoveryPhrase)
           choiceButton(
             primary: !showRecoveryPassword,
             onPressed: () => Navigator.of(dialogContext)
                 .pop(WalletRecoveryFallbackChoice.recoveryPhrase),
-            child: Text(l10n.walletRecoveryImportPhraseAction),
+            child: Text(l10n.walletRecoveryImportPhraseAction,
+                textAlign: TextAlign.center),
           ),
         if (showReadOnly)
           SizedBox(
             width: double.infinity,
             child: TextButton(
+              // A text action on its own: blue and underlined (R64).
+              style: TextButton.styleFrom(
+                foregroundColor: KubusFamilyColors.of(dialogContext).active,
+                minimumSize: const Size(44, 44),
+                shape: const RoundedRectangleBorder(),
+                textStyle: KubusFamilyType.of(dialogContext).control.copyWith(
+                    decoration: TextDecoration.underline,
+                    decorationColor:
+                        KubusFamilyColors.of(dialogContext).active),
+              ),
               onPressed: () => Navigator.of(dialogContext)
                   .pop(WalletRecoveryFallbackChoice.readOnly),
-              child: Text(l10n.walletRecoveryContinueReadOnlyAction),
+              child: Text(l10n.walletRecoveryContinueReadOnlyAction,
+                  textAlign: TextAlign.center),
             ),
           ),
       ];
@@ -273,6 +359,7 @@ class _WalletRecoveryPhraseDialogState
 
   @override
   void dispose() {
+    _controller.clear();
     _controller.dispose();
     super.dispose();
   }
@@ -300,6 +387,9 @@ class _WalletRecoveryPhraseDialogState
             const SizedBox(height: KubusSpacing.md),
             TextFormField(
               controller: _controller,
+              autocorrect: false,
+              enableSuggestions: false,
+              enableIMEPersonalizedLearning: false,
               autofocus: true,
               minLines: 2,
               maxLines: 4,
@@ -330,7 +420,11 @@ class _WalletRecoveryPhraseDialogState
       ),
       actions: <Widget>[
         TextButton(
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () {
+            _formKey.currentState?.reset();
+            _controller.clear();
+            Navigator.of(context).pop();
+          },
           child: Text(l10n.commonCancel),
         ),
         FilledButton(
@@ -338,9 +432,11 @@ class _WalletRecoveryPhraseDialogState
             if (!(_formKey.currentState?.validate() ?? false)) {
               return;
             }
-            Navigator.of(context).pop(
-              _controller.text.trim().replaceAll(RegExp(r'\s+'), ' '),
-            );
+            final mnemonic =
+                _controller.text.trim().replaceAll(RegExp(r'\s+'), ' ');
+            _formKey.currentState?.reset();
+            _controller.clear();
+            Navigator.of(context).pop(mnemonic);
           },
           child: Text(l10n.walletRecoveryImportPhraseAction),
         ),

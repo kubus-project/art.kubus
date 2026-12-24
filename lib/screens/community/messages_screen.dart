@@ -43,6 +43,7 @@ import '../../utils/wallet_utils.dart';
 import '../../widgets/kubus_snackbar.dart';
 import '../../utils/media_url_resolver.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import '../../widgets/creator/flat/creator_fields.dart';
 import '../../widgets/glass_components.dart';
 import '../../widgets/identity/kubus_identity_avatar.dart';
 
@@ -451,7 +452,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
       return;
     }
     if (conversation == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(
           content: Text(
             AppLocalizations.of(
@@ -2331,7 +2332,7 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
       ),
       const SizedBox(height: KubusSpace.s34),
       if (_failure case final failure?) ...[
-        Semantics(liveRegion: true, child: Text(failure, style: type.small)),
+        CreatorProblem(failure),
         const SizedBox(height: KubusSpace.s13),
       ],
       Semantics(

@@ -1,3 +1,4 @@
+import 'backend_api_service.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -92,6 +93,7 @@ class InterruptedSpatialCapture {
     required this.directory,
     required this.startedAt,
     required this.sampleCount,
+    this.picturesReadable = true,
     required this.transferred,
     required this.state,
     this.artworkId,
@@ -99,12 +101,14 @@ class InterruptedSpatialCapture {
     this.capturedBy,
     this.byteSize = 0,
     this.draftId,
+    this.ownerAccountId,
   });
 
   final String captureId;
   final Directory directory;
   final DateTime startedAt;
   final int sampleCount;
+  final bool picturesReadable;
 
   /// Whether the capture already reached the node. An untransferred capture is
   /// preserved for retry rather than discarded.
@@ -116,12 +120,16 @@ class InterruptedSpatialCapture {
   final String? capturedBy;
   final int byteSize;
 
+  /// The signed-in account that started the recording. Null for earlier builds.
+  final String? ownerAccountId;
+
   /// Node-side draft the last transfer attempt opened, if any. Lets an
   /// interrupted upload resume instead of restarting.
   final String? draftId;
 
   /// Whether this directory holds user work worth offering back.
-  bool get hasRecoverableWork => !transferred && sampleCount > 0;
+  bool get hasRecoverableWork =>
+      picturesReadable && !transferred && sampleCount > 0;
 
   /// Whether sampling was still in progress when the process went away.
   bool get wasCapturing => state == SpatialCaptureDirectoryState.capturing;
@@ -155,6 +163,18 @@ class SpatialCaptureStore {
   static const String _framesFile = 'frames.json';
   static const String _indexFile = 'frames.jsonl';
 
+  /// Stops a sample write before its data or index is committed in race tests.
+  @visibleForTesting
+  static Future<void> Function(
+    String captureId,
+    Map<String, dynamic> metadata,
+  )? beforeSampleWriteForTesting;
+
+  /// Stops a newly created store's atomic write for recovery race tests.
+  @visibleForTesting
+  static Future<void> Function(String captureId, String relativePath)?
+      beforeAnyAtomicRenameForTesting;
+
   /// How long a capture directory with no usable samples is kept before it is
   /// treated as debris. Long enough that a capture opened seconds ago is never
   /// swept out from under a live session.
@@ -164,8 +184,8 @@ class SpatialCaptureStore {
   /// capture cannot produce an unbounded error.
   static const int _missingPathLimit = 50;
 
-  final String captureId;
-  final Directory directory;
+  String captureId;
+  Directory directory;
   final String _artworkId;
   final DateTime _startedAt;
   final String? _markerId;
@@ -181,6 +201,11 @@ class SpatialCaptureStore {
   /// Extra manifest fields supplied by the caller, retained so a later write
   /// (recording a draft id, marking the capture delivered) does not drop them.
   Map<String, dynamic> _manifestExtra = const <String, dynamic>{};
+
+  /// Stops an atomic write after its temporary file is flushed. This models a
+  /// process stopping before the rename in recovery tests.
+  @visibleForTesting
+  Future<void> Function(String relativePath)? beforeAtomicRenameForTesting;
 
   /// Serializes manifest and index writes so two concurrent updates cannot
   /// interleave a read-modify-write of the same file.
@@ -203,6 +228,19 @@ class SpatialCaptureStore {
   String get artworkId => _artworkId;
   String? get markerId => _markerId;
   String? get capturedBy => _capturedBy;
+
+  /// The signed-in account that started the recording. Null for recordings made
+  /// by earlier builds.
+  String? get ownerAccountId => _ownerAccountId;
+  String? _ownerAccountId;
+
+  static String? _ownerAccountOf(Object? metadata) {
+    final value = metadata is Map
+        ? (metadata['ownerAccountId']?.toString() ?? '').trim()
+        : '';
+    return value.isEmpty ? null : value;
+  }
+
   DateTime get startedAt => _startedAt;
 
   /// Node-side draft id recorded for transfer resume, if one is open.
@@ -225,6 +263,10 @@ class SpatialCaptureStore {
     DateTime? startedAt,
     Directory? root,
   }) async {
+    // Read before the first await: the account that starts a recording owns it,
+    // whatever happens to the session while it runs. `capturedBy` can name the
+    // wallet the phone holds, which need not be that account's.
+    final ownerAccountId = BackendApiService().authAccountKey;
     final base = root ?? await defaultRoot();
     final dir = Directory(p.join(base.path, captureId));
     if (await dir.exists()) {
@@ -239,6 +281,7 @@ class SpatialCaptureStore {
       capturedBy: capturedBy,
       startedAt: (startedAt ?? DateTime.now()).toUtc(),
     );
+    store._ownerAccountId = ownerAccountId.isEmpty ? null : ownerAccountId;
     // Record the capture before the first sample. A process killed at any point
     // after this leaves a directory `findInterrupted` can classify.
     await store._persistManifest();
@@ -253,10 +296,9 @@ class SpatialCaptureStore {
   }) async {
     final manifestFile = File(p.join(directory.path, _manifestFile));
     if (!await manifestFile.exists()) return null;
-    Map<String, dynamic> manifest;
+    String contents;
     try {
-      manifest =
-          jsonDecode(await manifestFile.readAsString()) as Map<String, dynamic>;
+      contents = await manifestFile.readAsString();
     } catch (error) {
       if (kDebugMode) {
         AppConfig.debugPrint(
@@ -265,6 +307,9 @@ class SpatialCaptureStore {
       }
       return null;
     }
+    Map<String, dynamic>? manifest = _decodeManifest(contents);
+    final salvaged = manifest == null;
+    manifest ??= _recoverManifest(contents, directory);
     final metadata = manifest['metadata'];
     final store = SpatialCaptureStore._(
       manifest['captureId']?.toString() ?? p.basename(directory.path),
@@ -279,8 +324,155 @@ class SpatialCaptureStore {
     );
     store._state = _stateFromManifest(manifest);
     store._draftId = manifest['draftId']?.toString();
+    store._ownerAccountId = _ownerAccountOf(metadata);
+    if (metadata is Map) {
+      store._manifestExtra = Map<String, dynamic>.from(metadata)
+        ..removeWhere((key, _) => <String>{
+              'capturedBy',
+              'ownerAccountId',
+              'frameCount',
+              'depthAvailable',
+              'byteSize',
+              'source',
+              'private',
+            }.contains(key));
+    }
     await store._loadIndex();
+    // Opening only reads. A picture the index names and the disk lacks stays
+    // named, so a send can refuse the incomplete capture.
+    if (salvaged) {
+      await store.recoverPictures(rewrite: true);
+      if (store.sampleCount == 0) return null;
+    }
     return store;
+  }
+
+  /// For going on with an interrupted capture: keeps the views whose pictures
+  /// are there, and recovers any complete picture written before the index
+  /// entry. Opening an intact manifest does not scan the picture folder.
+  Future<void> recoverPictures({bool rewrite = false}) async {
+    await retainExistingSamples();
+    final added = await _loadPicturesFromFolder();
+    if (rewrite || added > 0) {
+      await retainExistingSamples(rewrite: true);
+    }
+  }
+
+  static Map<String, dynamic>? _decodeManifest(String contents) {
+    try {
+      final decoded = jsonDecode(contents);
+      return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Reads complete scalar fields from an older, truncated manifest. It never
+  /// fills in an association or owner that the file did not contain.
+  static Map<String, dynamic> _recoverManifest(
+    String contents,
+    Directory directory,
+  ) {
+    final metadata = <String, dynamic>{};
+    for (final key in <String>['capturedBy', 'ownerAccountId']) {
+      final value = _partialString(contents, key);
+      if (value != null && value.isNotEmpty) metadata[key] = value;
+    }
+    for (final key in <String>['frameCount', 'byteSize']) {
+      final value = _partialInt(contents, key);
+      if (value != null) metadata[key] = value;
+    }
+    final depthAvailable = _partialBool(contents, 'depthAvailable');
+    if (depthAvailable != null) metadata['depthAvailable'] = depthAvailable;
+    final markerId = _partialString(contents, 'markerId');
+    final capturedAt = _partialString(contents, 'capturedAt');
+    final draftId = _partialString(contents, 'draftId');
+
+    return <String, dynamic>{
+      'captureId':
+          _partialString(contents, 'captureId') ?? p.basename(directory.path),
+      'artworkId': _partialString(contents, 'artworkId') ?? '',
+      if (markerId != null) 'markerId': markerId,
+      if (capturedAt != null) 'capturedAt': capturedAt,
+      'state': _partialString(contents, 'state') ?? 'capturing',
+      'transferred': _partialBool(contents, 'transferred') ?? false,
+      if (draftId != null) 'draftId': draftId,
+      'metadata': metadata,
+    };
+  }
+
+  static String? _partialString(String contents, String key) {
+    final match = RegExp(
+      '"${RegExp.escape(key)}"\\s*:\\s*("(?:\\\\.|[^"\\\\])*")',
+    ).firstMatch(contents);
+    if (match == null) return null;
+    try {
+      return jsonDecode(match.group(1)!) as String;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static int? _partialInt(String contents, String key) {
+    final match = RegExp(
+      '"${RegExp.escape(key)}"\\s*:\\s*(\\d+)',
+    ).firstMatch(contents);
+    return match == null ? null : int.tryParse(match.group(1)!);
+  }
+
+  static bool? _partialBool(String contents, String key) {
+    final match = RegExp(
+      '"${RegExp.escape(key)}"\\s*:\\s*(true|false)',
+    ).firstMatch(contents);
+    return match == null ? null : match.group(1) == 'true';
+  }
+
+  Future<int> _loadPicturesFromFolder() async {
+    final rgb = Directory(p.join(directory.path, 'rgb'));
+    final type = await FileSystemEntity.type(rgb.path);
+    if (type == FileSystemEntityType.notFound) return 0;
+    if (type != FileSystemEntityType.directory) {
+      throw FileSystemException(
+        'Capture picture path is not a directory',
+        rgb.path,
+      );
+    }
+    final pictures = <File>[];
+    await for (final entity in rgb.list(followLinks: false)) {
+      if (!entity.path.toLowerCase().endsWith('.jpg')) continue;
+      if (entity is! File) {
+        throw FileSystemException(
+          'Capture picture path is not a file',
+          entity.path,
+        );
+      }
+      pictures.add(entity);
+    }
+    pictures.sort((a, b) => a.path.compareTo(b.path));
+    final indexedPaths =
+        _samples.map((sample) => _samplePathKey(sample.rgbPath)).toSet();
+    var added = 0;
+    for (final picture in pictures) {
+      final path = 'rgb/${p.basename(picture.path)}';
+      if (!indexedPaths.add(_samplePathKey(path))) continue;
+      final bytes = await _positiveFileSize(path);
+      if (bytes == null) continue;
+      final name = p.basenameWithoutExtension(picture.path);
+      _samples.add(
+        SpatialSampleRecord(
+          index: int.tryParse(name) ?? _samples.length,
+          rgbPath: path,
+          bytes: bytes,
+        ),
+      );
+      _bytesWritten += bytes;
+      added++;
+    }
+    _samples.sort((a, b) {
+      final byIndex = a.index.compareTo(b.index);
+      return byIndex != 0 ? byIndex : a.rgbPath.compareTo(b.rgbPath);
+    });
+    return added;
   }
 
   /// App-private capture root. Not the shared media store: raw capture stays
@@ -293,6 +485,119 @@ class SpatialCaptureStore {
       await root.create(recursive: true);
     }
     return root;
+  }
+
+  /// Drops views whose picture file is gone and repairs the durable index.
+  /// Optional depth data is retained only when its files are still present.
+  /// When everything is there nothing is written, so a full disk does not stand
+  /// in the way of going on; [rewrite] writes it anyway.
+  Future<void> retainExistingSamples({bool rewrite = false}) async {
+    await _metadataQueue;
+    if (!await directory.exists()) {
+      _samples.clear();
+      _bytesWritten = 0;
+      return;
+    }
+    final checked = List<SpatialSampleRecord>.of(_samples);
+    // Looked at together: one after the other is slow with hundreds of views.
+    final sizes = await Future.wait(<Future<List<int?>>>[
+      for (final sample in checked)
+        Future.wait(<Future<int?>>[
+          _positiveFileSize(sample.rgbPath),
+          _positiveFileSize(sample.depthPath),
+          _positiveFileSize(sample.confidencePath),
+        ]),
+    ]);
+    final retained = <SpatialSampleRecord>[];
+    var bytesWritten = 0;
+    var changed = rewrite;
+    for (var i = 0; i < checked.length; i++) {
+      final sample = checked[i];
+      final rgbBytes = sizes[i][0];
+      if (rgbBytes == null) {
+        changed = true;
+        continue;
+      }
+      final depthBytes = sizes[i][1];
+      final depthPath = depthBytes == null ? null : sample.depthPath;
+      final confidenceBytes = depthPath == null ? null : sizes[i][2];
+      final confidencePath =
+          confidenceBytes == null ? null : sample.confidencePath;
+      final sampleBytes = rgbBytes + (depthBytes ?? 0) + (confidenceBytes ?? 0);
+      changed = changed ||
+          depthPath != sample.depthPath ||
+          confidencePath != sample.confidencePath ||
+          sampleBytes != sample.bytes;
+      retained.add(
+        SpatialSampleRecord(
+          index: sample.index,
+          rgbPath: sample.rgbPath,
+          depthPath: depthPath,
+          confidencePath: confidencePath,
+          bytes: sampleBytes,
+          metadata: sample.metadata,
+        ),
+      );
+      bytesWritten += sampleBytes;
+    }
+    if (!changed) return;
+
+    await _enqueueMetadata(() async {
+      _samples
+        ..clear()
+        ..addAll(retained);
+      _bytesWritten = bytesWritten;
+      final index = retained
+          .map((sample) => jsonEncode(sample.toIndexEntry()))
+          .join('\n');
+      await _writeAtomic(
+        _indexFile,
+        utf8.encode(retained.isEmpty ? '' : '$index\n'),
+      );
+      await _writeAtomic(_framesFile, utf8.encode(jsonEncode(framesDocument)));
+      if (await File(p.join(directory.path, _manifestFile)).exists()) {
+        await _writeManifestUnsafe();
+      }
+    });
+  }
+
+  /// The size of a file, or null when it is gone or empty. A file that is
+  /// there but cannot be looked at is not gone: that error is passed on, so no
+  /// index is rewritten without it.
+  Future<int?> _positiveFileSize(String? relativePath) async {
+    if (relativePath == null) return null;
+    try {
+      final file = File(p.join(directory.path, relativePath));
+      final type = await FileSystemEntity.type(file.path);
+      if (type == FileSystemEntityType.notFound) return null;
+      if (type != FileSystemEntityType.file) {
+        throw FileSystemException(
+          'Capture picture path is not a file',
+          file.path,
+        );
+      }
+      final length = await file.length();
+      return length > 0 ? length : null;
+    } on PathNotFoundException {
+      return null;
+    }
+  }
+
+  /// Moves the capture to [root] under [newId]. It drops any node draft, which
+  /// belonged to the old name.
+  Future<SpatialCaptureStore?> moveTo(Directory root, String newId) async {
+    await _metadataQueue;
+    await root.create(recursive: true);
+    final moved = await directory.rename(p.join(root.path, newId));
+    // Keep this object usable if a later metadata read/write or reopen fails.
+    // The provider still owns this exact instance until moveTo returns.
+    directory = moved;
+    captureId = newId;
+    _draftId = null;
+    // Rebuild from this open store. A stale or obstructed manifest path must
+    // not prevent the readable sample index from being saved as a new capture.
+    await _enqueueMetadata(_writeManifestUnsafe);
+    return open(moved);
   }
 
   /// Writes one accepted sample to disk and appends it to the sample index.
@@ -310,7 +615,8 @@ class SpatialCaptureStore {
     }
     _pendingWrites++;
     try {
-      final index = _samples.length;
+      await beforeSampleWriteForTesting?.call(captureId, metadata);
+      final index = _samples.isEmpty ? 0 : _samples.last.index + 1;
       final stem = index.toString().padLeft(5, '0');
 
       final rgbPath = 'rgb/$stem.jpg';
@@ -570,6 +876,7 @@ class SpatialCaptureStore {
         if (_draftId != null) 'draftId': _draftId,
         'metadata': <String, dynamic>{
           'capturedBy': _capturedBy,
+          if (_ownerAccountId != null) 'ownerAccountId': _ownerAccountId,
           'frameCount': _samples.length,
           'depthAvailable': depthObserved,
           'byteSize': _bytesWritten,
@@ -614,7 +921,56 @@ class SpatialCaptureStore {
     await target.parent.create(recursive: true);
     final temp = File('${target.path}.tmp');
     await temp.writeAsBytes(bytes, flush: true);
+    await SpatialCaptureStore.beforeAnyAtomicRenameForTesting?.call(
+      captureId,
+      relativePath,
+    );
+    await beforeAtomicRenameForTesting?.call(relativePath);
+    final obstructingDirectory = Directory(target.path);
+    if (await obstructingDirectory.exists()) {
+      // Only an empty invalid path can be replaced. If it contains data,
+      // Directory.delete throws and the complete temporary file stays intact.
+      await obstructingDirectory.delete();
+    }
     await temp.rename(target.path);
+  }
+
+  /// Removes a temporary manifest left by a process that stopped before its
+  /// atomic rename. Startup recovery calls this before reading the directory.
+  static Future<void> cleanStaleManifestTemp(Directory directory) async {
+    final target = File(p.join(directory.path, _manifestFile));
+    final temp = File(p.join(directory.path, '$_manifestFile.tmp'));
+    try {
+      if (!await temp.exists()) return;
+      final temporaryManifest = _decodeManifest(await temp.readAsString());
+      if (temporaryManifest == null) {
+        if (await target.exists()) await temp.delete();
+        return;
+      }
+
+      if (await target.exists()) {
+        final currentManifest = _decodeManifest(await target.readAsString());
+        if (currentManifest != null) {
+          await temp.delete();
+          return;
+        }
+        await target.delete();
+      } else {
+        final obstructingDirectory = Directory(target.path);
+        if (await obstructingDirectory.exists()) {
+          // Keep the complete temporary manifest if the invalid path contains
+          // anything. A later write can retry without discarding either file.
+          await obstructingDirectory.delete();
+        }
+      }
+      await temp.rename(target.path);
+    } on FileSystemException catch (error) {
+      if (kDebugMode) {
+        AppConfig.debugPrint(
+          'SpatialCaptureStore: stale manifest cleanup failed: $error',
+        );
+      }
+    }
   }
 
   Future<void> _appendIndexEntry(SpatialSampleRecord record) async {
@@ -629,18 +985,12 @@ class SpatialCaptureStore {
 
   Future<void> _loadIndex() async {
     final file = File(p.join(directory.path, _indexFile));
-    if (!await file.exists()) return;
-    String contents;
-    try {
-      contents = await file.readAsString();
-    } catch (error) {
-      if (kDebugMode) {
-        AppConfig.debugPrint(
-          'SpatialCaptureStore: unreadable sample index: $error',
-        );
-      }
-      return;
+    final type = await FileSystemEntity.type(file.path);
+    if (type == FileSystemEntityType.notFound) return;
+    if (type != FileSystemEntityType.file) {
+      throw FileSystemException('Sample index path is not a file', file.path);
     }
+    final contents = await file.readAsString();
     for (final line in const LineSplitter().convert(contents)) {
       if (line.trim().isEmpty) continue;
       try {
@@ -673,9 +1023,13 @@ class SpatialCaptureStore {
   /// Finds captures left behind by an interrupted session.
   ///
   /// A capture is discoverable from the moment it opens, not only once it has
-  /// been finished, because the manifest is written up front.
+  /// been finished, because the manifest is written up front. One a session
+  /// still holds ([heldCaptureIds]) is found too, but its half-written files
+  /// belong to that session and are left alone.
   static Future<List<InterruptedSpatialCapture>> findInterrupted({
     Directory? root,
+    bool allAccounts = false,
+    Set<String> heldCaptureIds = const <String>{},
   }) async {
     final base = root ?? await defaultRoot();
     if (!await base.exists()) return const <InterruptedSpatialCapture>[];
@@ -683,19 +1037,38 @@ class SpatialCaptureStore {
     final found = <InterruptedSpatialCapture>[];
     await for (final entity in base.list()) {
       if (entity is! Directory) continue;
-      final manifest = File(p.join(entity.path, _manifestFile));
-      if (!await manifest.exists()) continue;
       try {
+        if (!heldCaptureIds.contains(p.basename(entity.path))) {
+          await cleanStaleManifestTemp(entity);
+        }
+        final manifest = File(p.join(entity.path, _manifestFile));
+        if (!await manifest.exists()) continue;
+        final contents = await manifest.readAsString();
         final json =
-            jsonDecode(await manifest.readAsString()) as Map<String, dynamic>;
+            _decodeManifest(contents) ?? _recoverManifest(contents, entity);
         final metadata = json['metadata'];
+        // Another account's unfinished recording is not offered to this one.
+        final ownerAccountId = _ownerAccountOf(metadata);
+        if (!allAccounts &&
+            ownerAccountId != null &&
+            ownerAccountId != BackendApiService().authAccountKey) {
+          continue;
+        }
         final state = _stateFromManifest(json);
-        // The manifest's frameCount is only as fresh as its last write. The
-        // append-only index is authoritative for a capture killed mid-session.
-        final indexed = await _countIndexEntries(entity);
-        final declared = metadata is Map && metadata['frameCount'] is int
-            ? metadata['frameCount'] as int
-            : 0;
+        // The manifest count may be stale after a crash. Count each readable
+        // picture represented by the index or still waiting in the folder.
+        var pictures = 0;
+        var picturesReadable = true;
+        try {
+          pictures = await _countRecoverablePictures(entity);
+        } on FileSystemException catch (error) {
+          picturesReadable = false;
+          if (kDebugMode) {
+            AppConfig.debugPrint(
+              'SpatialCaptureStore: unreadable pictures: $error',
+            );
+          }
+        }
         found.add(
           InterruptedSpatialCapture(
             captureId: json['captureId']?.toString() ?? p.basename(entity.path),
@@ -704,7 +1077,8 @@ class SpatialCaptureStore {
                   json['capturedAt']?.toString() ?? '',
                 )?.toUtc() ??
                 DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
-            sampleCount: indexed > declared ? indexed : declared,
+            sampleCount: pictures,
+            picturesReadable: picturesReadable,
             transferred: state == SpatialCaptureDirectoryState.transferred,
             state: state,
             artworkId: json['artworkId']?.toString(),
@@ -715,12 +1089,13 @@ class SpatialCaptureStore {
                 ? metadata['byteSize'] as int
                 : 0,
             draftId: json['draftId']?.toString(),
+            ownerAccountId: ownerAccountId,
           ),
         );
       } catch (error) {
         if (kDebugMode) {
           AppConfig.debugPrint(
-            'SpatialCaptureStore: unreadable manifest: $error',
+            'SpatialCaptureStore: unable to inspect capture folder: $error',
           );
         }
       }
@@ -729,17 +1104,79 @@ class SpatialCaptureStore {
     return found;
   }
 
-  static Future<int> _countIndexEntries(Directory directory) async {
+  static Future<int> _countRecoverablePictures(Directory directory) async {
     final file = File(p.join(directory.path, _indexFile));
-    if (!await file.exists()) return 0;
-    try {
-      return const LineSplitter()
-          .convert(await file.readAsString())
-          .where((line) => line.trim().isNotEmpty)
-          .length;
-    } catch (_) {
-      return 0;
+    final picturePaths = <String>{};
+    if (await file.exists()) {
+      String? contents;
+      try {
+        contents = await file.readAsString();
+      } catch (_) {
+        // A broken index does not erase pictures that are still in the folder.
+      }
+      if (contents != null) {
+        for (final line in const LineSplitter().convert(contents)) {
+          if (line.trim().isEmpty) continue;
+          final Object? decoded;
+          try {
+            decoded = jsonDecode(line);
+          } on FormatException {
+            // A partial trailing line is not a sample.
+            continue;
+          }
+          if (decoded is! Map || decoded['rgbPath'] is! String) continue;
+          final path = decoded['rgbPath'] as String;
+          if (await _pictureSize(directory, path) != null) {
+            picturePaths.add(_samplePathKey(path));
+          }
+        }
+      }
     }
+
+    // Explicit recovery offers include pictures written just before a crash,
+    // even when earlier samples already had index entries.
+    final rgb = Directory(p.join(directory.path, 'rgb'));
+    final rgbType = await FileSystemEntity.type(rgb.path);
+    if (rgbType == FileSystemEntityType.notFound) return picturePaths.length;
+    if (rgbType != FileSystemEntityType.directory) {
+      throw FileSystemException(
+        'Capture picture path is not a directory',
+        rgb.path,
+      );
+    }
+    await for (final entity in rgb.list(followLinks: false)) {
+      if (!entity.path.toLowerCase().endsWith('.jpg')) continue;
+      if (entity is! File) {
+        throw FileSystemException(
+          'Capture picture path is not a file',
+          entity.path,
+        );
+      }
+      final path = 'rgb/${p.basename(entity.path)}';
+      if (await _pictureSize(directory, path) != null) {
+        picturePaths.add(_samplePathKey(path));
+      }
+    }
+    return picturePaths.length;
+  }
+
+  static String _samplePathKey(String path) => p.normalize(path).toLowerCase();
+
+  static Future<int?> _pictureSize(
+    Directory directory,
+    String relativePath,
+  ) async {
+    final file = File(p.join(directory.path, relativePath));
+    final type = await FileSystemEntity.type(file.path);
+    if (type == FileSystemEntityType.notFound) return null;
+    if (type != FileSystemEntityType.file) {
+      throw FileSystemException(
+        'Capture picture path is not a file',
+        file.path,
+      );
+    }
+    final size = await file.length();
+    return size > 0 ? size : null;
   }
 
   /// Reclaims capture directories that are safe to remove.
@@ -763,7 +1200,8 @@ class SpatialCaptureStore {
   }) async {
     final at = now ?? DateTime.now().toUtc();
     var removed = 0;
-    for (final capture in await findInterrupted(root: root)) {
+    for (final capture
+        in await findInterrupted(root: root, allAccounts: true)) {
       final age = at.difference(capture.startedAt);
       final bool deletable;
       if (capture.transferred) {

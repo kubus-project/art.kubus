@@ -6,6 +6,7 @@ import 'package:art_kubus/models/message.dart';
 import 'package:art_kubus/providers/chat_provider.dart';
 import 'package:art_kubus/screens/community/conversation_screen.dart';
 import 'package:art_kubus/screens/community/messages_screen.dart';
+import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -409,7 +410,10 @@ void main() {
     expect(find.byType(SnackBar), findsNothing);
     // The line starts where the title starts.
     expect(
-        tester.getTopLeft(find.text(l10n.messagesMemberActionUnavailable)).dx,
+        tester
+            .getTopLeft(find.widgetWithText(
+                CreatorProblem, l10n.messagesMemberActionUnavailable))
+            .dx,
         tester.getTopLeft(find.text(l10n.messagesConversationMembersTitle)).dx);
 
     chat.gate = Completer<void>();

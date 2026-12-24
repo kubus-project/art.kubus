@@ -20,7 +20,6 @@ import '../../providers/presence_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../providers/deep_link_provider.dart';
 import '../../providers/public_entity_takeover_provider.dart';
-import '../../providers/saved_items_provider.dart';
 import '../../services/account_identity.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/contextual_auth_gate.dart';
@@ -131,6 +130,15 @@ class DesktopShellFrame extends StatelessWidget {
         page is DesktopPageHead &&
         page.ownsDesktopBack;
   }
+
+  /// A hosted page without a head of its own takes the whole frame: its title
+  /// stands on the family's columns, beside the rail.
+  static bool titlesItself(Widget? screen) => switch (screen) {
+        KeyedSubtree(:final child) => titlesItself(child),
+        PageStorage(:final child) => titlesItself(child),
+        DesktopSubScreen(:final child) => child is! DesktopPageHead,
+        _ => false,
+      };
 
   final Widget child;
   final Widget? island;
@@ -810,6 +818,12 @@ class _DesktopShellState extends State<DesktopShell> {
     final top = DesktopShellFrame.hostedPage(_screenStack.lastOrNull?.screen);
     final ownPlace = top is DesktopPageHead ? top.desktopPlace : null;
     if (ownPlace != null) return {ownPlace};
+    // Only the place you are on is lit: not the tab it was opened from.
+    if (_isSavedScreenActive()) return {KubusPlace.saved};
+    if (_isInvitesScreenActive()) return {KubusPlace.invites};
+    if (_screenStack.lastOrNull?.screen is HomeUpdatesScreen) {
+      return {KubusPlace.notifications};
+    }
     final onProfile = desktopProfileIndex(
           _screenStack.map((entry) => entry.screen).toList(growable: false),
         ) >=
@@ -822,8 +836,6 @@ class _DesktopShellState extends State<DesktopShell> {
         for (final place in KubusPlace.values)
           if (place.route == _activeRoute) place,
       },
-      if (_isInvitesScreenActive()) KubusPlace.invites,
-      if (_isSavedScreenActive()) KubusPlace.saved,
     };
   }
 
@@ -1184,6 +1196,7 @@ class _DesktopShellState extends State<DesktopShell> {
                                       home: _clearOfIsland(
                                         context,
                                         const DesktopHomeScreen(),
+                                        setRailStep: _setRailStep,
                                       ),
                                       current: showingHome
                                           ? null
@@ -1320,7 +1333,8 @@ class _DesktopShellState extends State<DesktopShell> {
     final inset = KubusIslandMetrics.uprightInset(
       MediaQuery.sizeOf(context).width,
     );
-    final aware = DesktopShellFrame.hostedPage(screen) is KubusIslandAware;
+    final aware = DesktopShellFrame.hostedPage(screen) is KubusIslandAware ||
+        DesktopShellFrame.titlesItself(screen);
     return KubusIslandScope(
       uprightInset: aware ? inset : 0,
       railHasBack: railHasBack,
@@ -1454,25 +1468,11 @@ class _DesktopShellState extends State<DesktopShell> {
     _pushScreenToStack(const SavedItemsScreen(embedded: true));
   }
 
-  Widget _savedPage(BuildContext context, SavedItemsScreen page) {
-    final l10n = AppLocalizations.of(context)!;
-    final empty = context.select<SavedItemsProvider, bool>(
-      (items) => items.totalSavedCount == 0,
-    );
-    return DesktopSubScreen(
-      title: l10n.profileMenuSavedItemsTitle,
-      actions: empty
-          ? null
-          : [
-              IconButton(
-                tooltip: l10n.savedItemsClearAllTooltip,
-                onPressed: () => showSavedItemsClearAllDialog(context),
-                icon: const Icon(Icons.delete_outline),
-              ),
-            ],
-      child: page,
-    );
-  }
+  Widget _savedPage(BuildContext context, SavedItemsScreen page) =>
+      DesktopSubScreen(
+        title: AppLocalizations.of(context)!.profileMenuSavedItemsTitle,
+        child: page,
+      );
 
   // Notifications open the shared Home Updates screen through the island.
 

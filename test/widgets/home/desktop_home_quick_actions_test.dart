@@ -1,12 +1,15 @@
 import 'dart:convert';
 
 import 'package:art_kubus/config/config.dart';
+import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/screens/desktop/desktop_home_screen.dart';
+import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/widgets/home/home_flow.dart';
 import 'package:art_kubus/widgets/common/kubus_pressable.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -95,4 +98,68 @@ void main() {
       }
     });
   }
+
+  // Review 7, finding 1 (R61): the panel reads two sources, and either may fail.
+  testWidgets(
+      'a failed artwork read is said under Trending, and Retry reads it',
+      (tester) async {
+    var fails = true;
+    var reads = 0;
+    final api = BackendApiService();
+    api.setHttpClient(MockClient((request) async {
+      final artworks = request.url.path == '/api/artworks';
+      if (artworks) reads++;
+      return http.Response(
+        jsonEncode({
+          'success': true,
+          // The numbers answer too: only the works fail here.
+          'data': request.url.path.startsWith('/api/stats/')
+              ? {
+                  'counters': <String, int>{'artworks': 3}
+                }
+              : <Object>[],
+        }),
+        artworks && fails ? 500 : 200,
+        headers: const {'content-type': 'application/json'},
+      );
+    }));
+    // The panels wait for every first read: the groups for the token, the feed
+    // for the place. Both have to answer here.
+    for (final name in ['geolocator', 'geolocator_android']) {
+      final channel = MethodChannel('flutter.baseflow.com/$name');
+      tester.binding.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (_) async => false);
+      addTearDown(() => tester.binding.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null));
+    }
+    api.resetCredentialStoreForTesting(store: AuthCredentialStore(web: true));
+    addTearDown(api.resetCredentialStoreForTesting);
+    addTearDown(() => api.setHttpClient(createPlatformHttpClient()));
+    final prior = FlutterError.onError;
+    await pumpProductSurface(
+      tester,
+      child: qaShellHost(const DesktopHomeScreen()),
+      size: const Size(1440, 4000),
+      signedInProfile: qaOwner(),
+    );
+    FlutterError.onError = prior;
+    // The read is tried again once before it counts as failed.
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pumpAndSettle();
+    final l = AppLocalizations.of(tester.element(find.byType(HomeFlow)))!;
+    final failure = find.text(l.commonDidNotLoad, findRichText: true);
+    final retry = find.text(l.commonRetry);
+    expect(reads, greaterThan(0));
+    expect(find.text(l.homeBoardTrending, findRichText: true), findsOneWidget);
+    expect(failure, findsOneWidget);
+    expect(retry, findsOneWidget);
+
+    fails = false;
+    final before = reads;
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(reads, before + 1);
+    expect(failure, findsNothing);
+    expect(retry, findsNothing);
+  });
 }

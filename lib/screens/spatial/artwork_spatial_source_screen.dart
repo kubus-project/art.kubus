@@ -17,6 +17,8 @@ import '../../widgets/inline_loading.dart';
 import '../../widgets/spatial/spatial_account_rebuild.dart';
 import 'artwork_spatial_mask_review_screen.dart';
 import 'artwork_spatial_review_screen.dart';
+import '../../widgets/common/kubus_whole_words.dart';
+import '../../widgets/glass_components.dart';
 
 class ArtworkSpatialSourceScreen extends StatefulWidget {
   const ArtworkSpatialSourceScreen({
@@ -539,13 +541,14 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
         builder: (context) {
           if (!_readable) return const SizedBox.shrink();
           return AlertDialog(
-            title: Text(l10n.spatialSourceDelete),
+            title: KubusWholeWords(child: Text(l10n.spatialSourceDelete)),
             content: Text(file?.name ?? l10n.spatialSourceDeleteConfirmation),
             actions: [
               TextButton(
                   onPressed: () => Navigator.of(context).pop(false),
                   child: Text(l10n.commonCancel)),
               FilledButton(
+                  style: kubusDestructiveStyle(context),
                   onPressed: () => Navigator.of(context).pop(true),
                   child: Text(l10n.spatialSourceDelete)),
             ],

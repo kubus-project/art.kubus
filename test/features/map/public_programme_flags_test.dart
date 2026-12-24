@@ -349,6 +349,51 @@ void main() {
     });
   });
 
+  group('the edges of happening now', () {
+    bool flagged(Map<String, Object?> item, DateTime at) =>
+        programmeFlagsByVenueMarker([
+          _venue([item])
+        ], now: at)
+            .isNotEmpty;
+
+    test('an event starts at local midnight and ends on its end', () {
+      final event = _event(1, start: _local(11, 18), end: _local(11, 20));
+      expect(flagged(event, DateTime(2026, 12, 10, 23, 59, 59)), isFalse);
+      expect(flagged(event, DateTime(2026, 12, 11)), isTrue);
+      expect(flagged(event, DateTime(2026, 12, 11, 19, 59, 59)), isTrue);
+      expect(flagged(event, DateTime(2026, 12, 11, 20)), isFalse);
+    });
+
+    test('without an end an event lasts three hours from its start', () {
+      final event = _event(1, start: _local(11, 22));
+      expect(flagged(event, DateTime(2026, 12, 12, 0, 59)), isTrue);
+      expect(flagged(event, DateTime(2026, 12, 12, 1)), isFalse);
+    });
+
+    test('a day the clocks change is still one local day', () {
+      for (final day in ['2026-10-25', '2027-03-28']) {
+        final item = _exhibition(2, startsOn: day, endsOn: day);
+        final first = DateTime.parse(day);
+        final next = DateTime(first.year, first.month, first.day + 1);
+        expect(flagged(item, first), isTrue, reason: day);
+        expect(flagged(item, next.subtract(const Duration(seconds: 1))), isTrue,
+            reason: day);
+        expect(flagged(item, next), isFalse, reason: day);
+      }
+    });
+
+    test('a withdrawn or switched-off programme hides no marker', () {
+      final venue = _venue([
+        _event(1)..['scheduleStatus'] = 'withdrawn',
+        _exhibition(2),
+      ]);
+      expect(
+          programmeCountedItemIds([venue],
+              now: _now, includeExhibitions: false),
+          isEmpty);
+    });
+  });
+
   group('the markers carry the flags, and no marker is added', () {
     final institution = _marker(_venueMarkerId, ArtMarkerType.institution);
     final other = _marker(

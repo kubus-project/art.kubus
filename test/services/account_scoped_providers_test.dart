@@ -154,6 +154,31 @@ void main() {
       expect(provider.exhibitionById('exhibition-draft'), isNull);
     });
 
+    test('a failed detail read says nothing about the own list', () async {
+      var listFails = false;
+      final api = BackendApiService();
+      api.setHttpClient(MockClient((request) async =>
+          request.url.path == '/api/exhibitions' && !listFails
+              ? _jsonResponse(<String, Object?>{
+                  'data': <String, Object?>{'exhibitions': <Object?>[]},
+                })
+              : http.Response('{}', 500)));
+      final provider = ExhibitionsProvider(api: api);
+      addTearDown(provider.dispose);
+
+      await provider.loadExhibitions(refresh: true, mine: true);
+      await expectLater(provider.fetchExhibition('gone'), throwsException);
+      expect(provider.error, isNotNull);
+      expect(provider.myExhibitionsError, isNull);
+
+      listFails = true;
+      await provider.loadExhibitions(refresh: true, mine: true);
+      expect(provider.myExhibitionsError, isNotNull);
+      listFails = false;
+      await provider.loadExhibitions(refresh: true, mine: true);
+      expect(provider.myExhibitionsError, isNull);
+    });
+
     test('a mine list still in flight when the account changes is discarded',
         () async {
       final api = BackendApiService();

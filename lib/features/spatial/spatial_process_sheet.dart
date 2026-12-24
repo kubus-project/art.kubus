@@ -4,6 +4,7 @@ import '../../l10n/app_localizations.dart';
 import '../../providers/spatial_library_provider.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/kubus_kit.dart';
+import '../../widgets/common/kubus_account_watch.dart';
 
 /// What the user picked in the processing sheet.
 enum SpatialProcessorChoice {
@@ -52,7 +53,7 @@ class SpatialProcessSheet extends StatelessWidget {
     required SpatialOwnNodeReachability ownNode,
     required bool providersAvailableNow,
   }) =>
-      showModalBottomSheet<SpatialProcessorChoice>(
+      showAccountModalBottomSheet<SpatialProcessorChoice>(
         context: context,
         useSafeArea: true,
         isScrollControlled: true,

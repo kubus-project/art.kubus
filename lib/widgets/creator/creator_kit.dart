@@ -429,9 +429,11 @@ class CreatorFooterActions extends StatelessWidget {
         : OutlinedButton(
             onPressed: onDestructive,
             style: OutlinedButton.styleFrom(
-              foregroundColor: scheme.error,
+              foregroundColor: KubusColorRoles.of(context).destructive,
               side: BorderSide(
-                color: scheme.error.withValues(alpha: 0.5),
+                color: KubusColorRoles.of(context)
+                    .destructive
+                    .withValues(alpha: 0.5),
               ),
               padding: const EdgeInsets.symmetric(vertical: KubusSpacing.md),
               shape: RoundedRectangleBorder(
@@ -441,7 +443,7 @@ class CreatorFooterActions extends StatelessWidget {
             child: Text(
               destructiveLabel!,
               style: KubusTextStyles.detailButton.copyWith(
-                color: scheme.error,
+                color: KubusColorRoles.of(context).destructive,
               ),
             ),
           );

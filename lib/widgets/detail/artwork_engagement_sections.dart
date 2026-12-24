@@ -19,6 +19,10 @@ import '../glass_components.dart';
 import '../inline_loading.dart';
 import '../kubus_snackbar.dart';
 import 'detail_shell_components.dart';
+import '../../utils/kubus_color_roles.dart';
+import '../common/kubus_account_watch.dart';
+import '../creator/flat/creator_fields.dart';
+import '../../utils/kubus_family_tokens.dart';
 
 enum ArtworkCommentsLayoutMode { fill, compact }
 
@@ -529,22 +533,36 @@ class _ArtworkCommentsExpandableCardState
     Future<void> promptEdit() async {
       final messenger = ScaffoldMessenger.of(context);
       final controller = TextEditingController(text: comment.content);
+      final accountStillHeld = kubusAccountHeld(context);
       bool saving = false;
+      ModalRoute<dynamic>? editor;
       await showKubusDialog<void>(
         context: context,
         barrierDismissible: !saving,
         builder: (dialogContext) {
+          var failed = false;
+          editor = ModalRoute.of(dialogContext);
           return StatefulBuilder(
             builder: (context, setDialogState) {
               return KubusAlertDialog(
                 title: Text(l10n.commentEditTitle),
-                content: TextField(
-                  controller: controller,
-                  maxLines: null,
-                  autofocus: true,
-                  decoration: InputDecoration(
-                    hintText: l10n.postDetailWriteCommentHint,
-                  ),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: controller,
+                      maxLines: null,
+                      autofocus: true,
+                      decoration: InputDecoration(
+                        hintText: l10n.postDetailWriteCommentHint,
+                      ),
+                    ),
+                    // Said here: a notice would be behind the dialog.
+                    if (failed) ...[
+                      const SizedBox(height: KubusSpace.s13),
+                      CreatorProblem(l10n.commentEditFailedToast),
+                    ],
+                  ],
                 ),
                 actions: [
                   TextButton(
@@ -558,29 +576,43 @@ class _ArtworkCommentsExpandableCardState
                         : () async {
                             final next = controller.text.trim();
                             if (next.isEmpty) return;
-                            setDialogState(() => saving = true);
+                            if (!accountStillHeld()) {
+                              closeKubusRoute(dialogContext);
+                              return;
+                            }
+                            setDialogState(() {
+                              saving = true;
+                              failed = false;
+                            });
                             try {
                               await provider.editArtworkComment(
                                 artworkId: widget.artwork.id,
                                 commentId: comment.id,
                                 content: next,
                               );
-                              if (!mounted) return;
-                              if (!dialogContext.mounted) return;
-                              Navigator.of(dialogContext).pop();
+                              if (!mounted || !accountStillHeld()) return;
+                              if (dialogContext.mounted &&
+                                  (editor?.isActive ?? false)) {
+                                closeKubusRoute(dialogContext);
+                              }
                               messenger.showKubusSnackBar(
                                 SnackBar(
                                   content: Text(l10n.commentUpdatedToast),
                                 ),
                               );
                             } catch (_) {
-                              if (!mounted) return;
-                              messenger.showKubusSnackBar(
-                                SnackBar(
-                                  content: Text(l10n.commentEditFailedToast),
-                                  backgroundColor: scheme.errorContainer,
-                                ),
-                              );
+                              if (!mounted || !accountStillHeld()) return;
+                              if (editor?.isActive ?? false) {
+                                setDialogState(() => failed = true);
+                              } else {
+                                // The dialog was closed while it saved.
+                                messenger.showKubusSnackBar(
+                                  SnackBar(
+                                    content: Text(l10n.commentEditFailedToast),
+                                  ),
+                                  tone: KubusSnackBarTone.error,
+                                );
+                              }
                             } finally {
                               if (dialogContext.mounted) {
                                 setDialogState(() => saving = false);
@@ -595,6 +627,8 @@ class _ArtworkCommentsExpandableCardState
           );
         },
       );
+      // The field still stands while the dialog leaves.
+      await editor?.completed;
       controller.dispose();
     }
 
@@ -605,6 +639,7 @@ class _ArtworkCommentsExpandableCardState
       }
 
       final messenger = ScaffoldMessenger.of(context);
+      final accountStillHeld = kubusAccountHeld(context);
       _deleteDialogOpenCommentIds.add(comment.id);
       final confirmed = await showKubusDialog<bool>(
         context: context,
@@ -621,8 +656,8 @@ class _ArtworkCommentsExpandableCardState
               FilledButton(
                 onPressed: () => Navigator.of(dialogContext).pop(true),
                 style: FilledButton.styleFrom(
-                  backgroundColor: scheme.error,
-                  foregroundColor: scheme.onError,
+                  backgroundColor: KubusColorRoles.of(context).destructive,
+                  foregroundColor: KubusColorRoles.of(context).onDestructive,
                 ),
                 child: Text(l10n.commonDelete),
               ),
@@ -632,7 +667,7 @@ class _ArtworkCommentsExpandableCardState
       ).whenComplete(() {
         _deleteDialogOpenCommentIds.remove(comment.id);
       });
-      if (confirmed != true) return;
+      if (confirmed != true || !accountStillHeld()) return;
       if (_deleteInFlightCommentIds.contains(comment.id)) return;
 
       _deleteInFlightCommentIds.add(comment.id);
@@ -641,12 +676,12 @@ class _ArtworkCommentsExpandableCardState
           artworkId: widget.artwork.id,
           commentId: comment.id,
         );
-        if (!mounted) return;
+        if (!mounted || !accountStillHeld()) return;
         messenger.showKubusSnackBar(
           SnackBar(content: Text(l10n.commentDeletedToast)),
         );
       } catch (_) {
-        if (!mounted) return;
+        if (!mounted || !accountStillHeld()) return;
         messenger.showKubusSnackBar(
           SnackBar(
             content: Text(l10n.commentDeleteFailedToast),
@@ -725,7 +760,13 @@ class _ArtworkCommentsExpandableCardState
                             ),
                             PopupMenuItem(
                               value: 'delete',
-                              child: Text(l10n.commonDelete),
+                              child: Text(
+                                l10n.commonDelete,
+                                style: TextStyle(
+                                  color:
+                                      KubusColorRoles.of(context).destructive,
+                                ),
+                              ),
                             ),
                           ],
                         ),
@@ -888,6 +929,7 @@ class _ArtworkCommentsExpandableCardState
       sourceScreen: 'artwork_engagement',
     );
     if (!authenticated || !mounted) return;
+    final accountStillHeld = kubusAccountHeld(context);
 
     final parentId = _replyToCommentId;
     setState(() {
@@ -901,7 +943,7 @@ class _ArtworkCommentsExpandableCardState
         content: content,
         parentCommentId: parentId,
       );
-      if (!mounted) return;
+      if (!mounted || !accountStillHeld()) return;
       _commentController.clear();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -924,7 +966,7 @@ class _ArtworkCommentsExpandableCardState
         ),
       );
     } on BackendApiRequestException catch (e) {
-      if (!mounted) return;
+      if (!mounted || !accountStillHeld()) return;
       final authRequired = e.statusCode == 401 || e.statusCode == 403;
       String? backendMessage;
       if (!authRequired) {
@@ -976,7 +1018,7 @@ class _ArtworkCommentsExpandableCardState
         ),
       );
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || !accountStillHeld()) return;
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(

@@ -162,12 +162,6 @@ abstract class AppLocalizations {
   /// **'Use your location or zoom in on the map to see art nearby.'**
   String get homeNearChooseArea;
 
-  /// No description provided for @homeNearFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'Nearby art couldn’t load.'**
-  String get homeNearFailed;
-
   /// No description provided for @homeNearEmpty.
   ///
   /// In en, this message translates to:
@@ -1593,6 +1587,24 @@ abstract class AppLocalizations {
   /// **'Continue'**
   String get commonContinue;
 
+  /// No description provided for @noticeToneSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get noticeToneSuccess;
+
+  /// No description provided for @noticeToneWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Warning'**
+  String get noticeToneWarning;
+
+  /// No description provided for @noticeToneError.
+  ///
+  /// In en, this message translates to:
+  /// **'Error'**
+  String get noticeToneError;
+
   /// No description provided for @goneTitle.
   ///
   /// In en, this message translates to:
@@ -1604,6 +1616,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open the map'**
   String get commonOpenMap;
+
+  /// No description provided for @modeUnavailableBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This isn\'t available right now.'**
+  String get modeUnavailableBody;
+
+  /// No description provided for @modeUnavailableSnapshotBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This isn\'t available while you are seeing a saved public copy.'**
+  String get modeUnavailableSnapshotBody;
 
   /// No description provided for @stateReadFailedTitle.
   ///
@@ -3306,7 +3330,7 @@ abstract class AppLocalizations {
   /// No description provided for @postAuthFailedTitle.
   ///
   /// In en, this message translates to:
-  /// **'We couldn\'t finish signing you in'**
+  /// **'We couldn\'t finish signing you in.'**
   String get postAuthFailedTitle;
 
   /// No description provided for @postAuthFailedBody.
@@ -3429,6 +3453,150 @@ abstract class AppLocalizations {
   /// **'An account with this email already exists. Sign in instead.'**
   String get authAccountAlreadyExistsToast;
 
+  /// No description provided for @authSignInLead.
+  ///
+  /// In en, this message translates to:
+  /// **'Save places, follow artists, and carry on from any device.'**
+  String get authSignInLead;
+
+  /// No description provided for @authEmailSignInMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'That email and password do not match. Try again, or reset the password.'**
+  String get authEmailSignInMismatch;
+
+  /// No description provided for @authEmailSignInMismatchWithGoogle.
+  ///
+  /// In en, this message translates to:
+  /// **'That email and password do not match. Try again, or reset the password. If you joined with Google, use that button instead.'**
+  String get authEmailSignInMismatchWithGoogle;
+
+  /// No description provided for @authEmailSignInMismatchWithWalletOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'That email and password do not match. Try again, or reset the password. If you joined with a wallet, use that button instead.'**
+  String get authEmailSignInMismatchWithWalletOnly;
+
+  /// No description provided for @authEmailSignInMismatchWithWallet.
+  ///
+  /// In en, this message translates to:
+  /// **'That email and password do not match. Try again, or reset the password. If you joined with Google or a wallet, use that button instead.'**
+  String get authEmailSignInMismatchWithWallet;
+
+  /// No description provided for @postAuthNotYet.
+  ///
+  /// In en, this message translates to:
+  /// **'Not yet'**
+  String get postAuthNotYet;
+
+  /// No description provided for @authVerifyLinkDeadLead.
+  ///
+  /// In en, this message translates to:
+  /// **'This link no longer works. Already confirmed? Sign in. If not, we can send you a new one.'**
+  String get authVerifyLinkDeadLead;
+
+  /// No description provided for @postAuthTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'One moment'**
+  String get postAuthTitle;
+
+  /// No description provided for @postAuthStepSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing you in.'**
+  String get postAuthStepSignIn;
+
+  /// No description provided for @postAuthStepProfile.
+  ///
+  /// In en, this message translates to:
+  /// **'Getting your profile.'**
+  String get postAuthStepProfile;
+
+  /// No description provided for @postAuthStepSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Bringing your saved places.'**
+  String get postAuthStepSaved;
+
+  /// No description provided for @postAuthStepNearly.
+  ///
+  /// In en, this message translates to:
+  /// **'Nearly done.'**
+  String get postAuthStepNearly;
+
+  /// No description provided for @authTitleRegister.
+  ///
+  /// In en, this message translates to:
+  /// **'New account'**
+  String get authTitleRegister;
+
+  /// No description provided for @authTitleVerify.
+  ///
+  /// In en, this message translates to:
+  /// **'Almost there'**
+  String get authTitleVerify;
+
+  /// No description provided for @authTitleNewPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'New password'**
+  String get authTitleNewPassword;
+
+  /// No description provided for @authTitleDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get authTitleDone;
+
+  /// No description provided for @authRegisterLead.
+  ///
+  /// In en, this message translates to:
+  /// **'Make a profile to save places and follow artists.'**
+  String get authRegisterLead;
+
+  /// No description provided for @authVerifyEmailSentTo.
+  ///
+  /// In en, this message translates to:
+  /// **'We sent a link to {email}. Open it to finish.'**
+  String authVerifyEmailSentTo(Object email);
+
+  /// No description provided for @authVerifyEmailOtherAccountBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your email is confirmed. Sign in to use that account.'**
+  String get authVerifyEmailOtherAccountBody;
+
+  /// No description provided for @authVerifyLinkOpened.
+  ///
+  /// In en, this message translates to:
+  /// **'I opened the link'**
+  String get authVerifyLinkOpened;
+
+  /// No description provided for @authSecureAccountChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking your account.'**
+  String get authSecureAccountChecking;
+
+  /// No description provided for @authSendAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Send again'**
+  String get authSendAgain;
+
+  /// No description provided for @authSentAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Requested again.'**
+  String get authSentAgain;
+
+  /// No description provided for @authSendAgainInMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many requests. Try again in about {minutes} min.'**
+  String authSendAgainInMinutes(int minutes);
+
   /// No description provided for @authEmailSignInFailed.
   ///
   /// In en, this message translates to:
@@ -3447,17 +3615,17 @@ abstract class AppLocalizations {
   /// **'Wallet sign-in failed. Please try again.'**
   String get authWalletSignInFailed;
 
-  /// No description provided for @authWalletOnlyAccountSignInHint.
-  ///
-  /// In en, this message translates to:
-  /// **'This account uses wallet sign-in. Connect the original wallet to continue.'**
-  String get authWalletOnlyAccountSignInHint;
-
   /// No description provided for @authRegistrationFailed.
   ///
   /// In en, this message translates to:
   /// **'Registration failed. Please try again.'**
   String get authRegistrationFailed;
+
+  /// No description provided for @authSecureAccountAddRefusedInline.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not add that email and password. Check the email, or try a different one.'**
+  String get authSecureAccountAddRefusedInline;
 
   /// No description provided for @authVerifyEmailRegistrationToast.
   ///
@@ -3504,13 +3672,13 @@ abstract class AppLocalizations {
   /// No description provided for @authVerifyEmailHighlightSpam.
   ///
   /// In en, this message translates to:
-  /// **'Check spam/junk if you don\'t see it'**
+  /// **'Check spam or junk if you don\'t see it.'**
   String get authVerifyEmailHighlightSpam;
 
   /// No description provided for @authVerifyEmailHighlightSecure.
   ///
   /// In en, this message translates to:
-  /// **'Links expire for security'**
+  /// **'Links expire for security.'**
   String get authVerifyEmailHighlightSecure;
 
   /// No description provided for @authVerifyEmailStatusVerifying.
@@ -3530,6 +3698,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Waiting for verification'**
   String get authVerifyEmailStatusPending;
+
+  /// No description provided for @authVerifyEmailNotConfirmedYet.
+  ///
+  /// In en, this message translates to:
+  /// **'Not confirmed yet. Open the link in the mail, then try again.'**
+  String get authVerifyEmailNotConfirmedYet;
+
+  /// No description provided for @authVerifyEmailNotSent.
+  ///
+  /// In en, this message translates to:
+  /// **'The mail was not sent. Try again.'**
+  String get authVerifyEmailNotSent;
 
   /// No description provided for @authVerifyEmailResendButton.
   ///
@@ -3558,7 +3738,7 @@ abstract class AppLocalizations {
   /// No description provided for @authVerifyEmailFailedInline.
   ///
   /// In en, this message translates to:
-  /// **'This verification link is invalid or expired.'**
+  /// **'We couldn\'t check just now. Please try again.'**
   String get authVerifyEmailFailedInline;
 
   /// No description provided for @authVerifyEmailSuccessToast.
@@ -3588,13 +3768,13 @@ abstract class AppLocalizations {
   /// No description provided for @authForgotPasswordHighlightOne.
   ///
   /// In en, this message translates to:
-  /// **'We never reveal whether an email exists'**
+  /// **'For safety we do not say whether an account exists.'**
   String get authForgotPasswordHighlightOne;
 
   /// No description provided for @authForgotPasswordHighlightTwo.
   ///
   /// In en, this message translates to:
-  /// **'Reset links expire quickly'**
+  /// **'Reset links expire quickly.'**
   String get authForgotPasswordHighlightTwo;
 
   /// No description provided for @authForgotPasswordEnterEmailInline.
@@ -3636,13 +3816,13 @@ abstract class AppLocalizations {
   /// No description provided for @authResetPasswordHighlightOne.
   ///
   /// In en, this message translates to:
-  /// **'Use a strong password'**
+  /// **'Use a strong password.'**
   String get authResetPasswordHighlightOne;
 
   /// No description provided for @authResetPasswordHighlightTwo.
   ///
   /// In en, this message translates to:
-  /// **'Reset links are single-use'**
+  /// **'A reset link works once.'**
   String get authResetPasswordHighlightTwo;
 
   /// No description provided for @authResetPasswordMissingTokenInline.
@@ -3668,6 +3848,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not reset your password. The link may be invalid or expired.'**
   String get authResetPasswordFailedInline;
+
+  /// No description provided for @authResetPasswordTryAgainInline.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not reset your password just now. Try again.'**
+  String get authResetPasswordTryAgainInline;
 
   /// No description provided for @authGoogleSignInFailed.
   ///
@@ -3972,19 +4158,19 @@ abstract class AppLocalizations {
   /// No description provided for @authSecureAccountSecuredUnverifiedSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Your password is set. Verify your email to finish securing this account.'**
+  /// **'Your password is set, now verify your email.'**
   String get authSecureAccountSecuredUnverifiedSubtitle;
 
   /// No description provided for @authSecureAccountFormAddPasswordSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Your signed-in email is already attached. Add a password for recovery without changing the Google sign-in.'**
+  /// **'Your email is already connected. Add a password so you can get in without Google too.'**
   String get authSecureAccountFormAddPasswordSubtitle;
 
   /// No description provided for @authSecureAccountFormDefaultSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Add email + password so you can recover this account if you lose your device. You can verify email later.'**
+  /// **'Add email and password so you can recover this account if you lose your device. You can verify email later.'**
   String get authSecureAccountFormDefaultSubtitle;
 
   /// No description provided for @authSecureAccountPromptAddPasswordBody.
@@ -4008,7 +4194,7 @@ abstract class AppLocalizations {
   /// No description provided for @authSecureAccountSettingsAddEmailPasswordSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Add email + password for recovery'**
+  /// **'Add email and password for recovery'**
   String get authSecureAccountSettingsAddEmailPasswordSubtitle;
 
   /// No description provided for @commonEnable.
@@ -8980,6 +9166,12 @@ abstract class AppLocalizations {
   /// **'Location access is blocked for art.kubus. Enable it in app settings to center the map on you.'**
   String get mapCenterOnMePermissionBlocked;
 
+  /// No description provided for @mapCenterOnMePermissionBlockedBrowser.
+  ///
+  /// In en, this message translates to:
+  /// **'Location is blocked in this browser. You can allow it in the site settings.'**
+  String get mapCenterOnMePermissionBlockedBrowser;
+
   /// No description provided for @mapCenterOnMeServicesDisabled.
   ///
   /// In en, this message translates to:
@@ -9159,18 +9351,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count} results · {percent}% discovered'**
   String mapResultsDiscoveredLabel(Object count, Object percent);
-
-  /// No description provided for @mapEmptyNoArtworksTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'No nearby cultural markers'**
-  String get mapEmptyNoArtworksTitle;
-
-  /// No description provided for @mapEmptyNoArtworksDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Explore different areas or adjust your filters to discover art around you.'**
-  String get mapEmptyNoArtworksDescription;
 
   /// No description provided for @mapEmptyZoomOutAction.
   ///
@@ -9724,6 +9904,36 @@ abstract class AppLocalizations {
   /// **'OK'**
   String get commonOk;
 
+  /// No description provided for @commonDidNotLoad.
+  ///
+  /// In en, this message translates to:
+  /// **'This did not load.'**
+  String get commonDidNotLoad;
+
+  /// No description provided for @commonOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'You are offline.'**
+  String get commonOffline;
+
+  /// No description provided for @homeNothingCounted.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing counted yet.'**
+  String get homeNothingCounted;
+
+  /// No description provided for @homeGuestNotCounted.
+  ///
+  /// In en, this message translates to:
+  /// **'Without an account there is nothing to count here yet.'**
+  String get homeGuestNotCounted;
+
+  /// No description provided for @homeNumbersNotCounted.
+  ///
+  /// In en, this message translates to:
+  /// **'Your numbers are not counted for this account yet.'**
+  String get homeNumbersNotCounted;
+
   /// No description provided for @commonRetry.
   ///
   /// In en, this message translates to:
@@ -9837,12 +10047,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'institutions'**
   String get savedItemsInstitutionLabel;
-
-  /// No description provided for @savedItemsInstitutionsSectionTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Saved institutions'**
-  String get savedItemsInstitutionsSectionTitle;
 
   /// No description provided for @savedItemsGroupLabel.
   ///
@@ -19908,7 +20112,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeQuickActionsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Start Here'**
+  /// **'Start here'**
   String get homeQuickActionsTitle;
 
   /// No description provided for @homeRecentlyUsedLabel.
@@ -20115,12 +20319,6 @@ abstract class AppLocalizations {
   /// **'Discover local art, follow artists, and contribute to the community archive.'**
   String get homeNoRecentActivityDescription;
 
-  /// No description provided for @homeUnableToLoadActivityTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Unable to load activity'**
-  String get homeUnableToLoadActivityTitle;
-
   /// No description provided for @homeFeaturedArtworksTitle.
   ///
   /// In en, this message translates to:
@@ -20216,6 +20414,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Explore'**
   String get commonExplore;
+
+  /// No description provided for @searchFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Search did not work.'**
+  String get searchFailed;
+
+  /// No description provided for @searchTryAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get searchTryAgain;
+
+  /// No description provided for @searchNothingHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Try another word, or look around the map.'**
+  String get searchNothingHint;
+
+  /// No description provided for @searchOpenMap.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the map'**
+  String get searchOpenMap;
+
+  /// No description provided for @searchNothingFor.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing found for “{query}”.'**
+  String searchNothingFor(String query);
 
   /// No description provided for @commonNoSuggestions.
   ///
@@ -20367,29 +20595,11 @@ abstract class AppLocalizations {
   /// **'Artist'**
   String get desktopHomeCreatorFallbackName;
 
-  /// No description provided for @homeRailsUnavailableTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Home rails unavailable'**
-  String get homeRailsUnavailableTitle;
-
-  /// No description provided for @homeRailsUnavailableDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'We could not load ranked home rails right now.'**
-  String get homeRailsUnavailableDescription;
-
   /// No description provided for @homeRailsWarmingTitle.
   ///
   /// In en, this message translates to:
   /// **'Discovery rails are warming up'**
   String get homeRailsWarmingTitle;
-
-  /// No description provided for @homeRailsWarmingDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Featured artworks, artists, institutions, events, and exhibitions will appear here once ranked content is available.'**
-  String get homeRailsWarmingDescription;
 
   /// No description provided for @homeRailArtworksTitle.
   ///
@@ -22054,6 +22264,12 @@ abstract class AppLocalizations {
   /// **'The imported recovery phrase must match your account wallet.'**
   String get walletRecoveryPhraseMustMatchDescription;
 
+  /// No description provided for @walletRecoveryPhraseOtherWalletDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'This recovery phrase belongs to a different wallet.'**
+  String get walletRecoveryPhraseOtherWalletDescription;
+
   /// No description provided for @walletRecoveryPhraseLabel.
   ///
   /// In en, this message translates to:
@@ -22976,7 +23192,7 @@ abstract class AppLocalizations {
   /// No description provided for @supportSectionSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Help us keep building art.kubus - every donation helps.'**
+  /// **'Help us keep building art.kubus. Every donation helps.'**
   String get supportSectionSubtitle;
 
   /// No description provided for @supportSectionMoreInfo.
@@ -25415,6 +25631,18 @@ abstract class AppLocalizations {
   /// **'Removed from saved items'**
   String get savedItemsRemovedToast;
 
+  /// No description provided for @savedItemsGone.
+  ///
+  /// In en, this message translates to:
+  /// **'No longer available.'**
+  String get savedItemsGone;
+
+  /// No description provided for @savedMarkersHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Markers'**
+  String get savedMarkersHeading;
+
   /// No description provided for @savedItemsSavedAtLabel.
   ///
   /// In en, this message translates to:
@@ -25450,18 +25678,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Save institutions to find them here later.'**
   String get savedItemsEmptyInstitutionsDescription;
-
-  /// No description provided for @savedItemsPlaceholderTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Saved item'**
-  String get savedItemsPlaceholderTitle;
-
-  /// No description provided for @savedItemsPlaceholderDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Loading details...'**
-  String get savedItemsPlaceholderDescription;
 
   /// No description provided for @profileMenuViewHistoryTitle.
   ///
@@ -29672,6 +29888,12 @@ abstract class AppLocalizations {
   /// **'Capture is paused. Resume when you are ready.'**
   String get spatialCaptureGuidePaused;
 
+  /// No description provided for @spatialCaptureFinishFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving did not work. Your recording is still here. Check that the phone has free space, then finish again.'**
+  String get spatialCaptureFinishFailed;
+
   /// No description provided for @spatialCaptureGuideTrackingLost.
   ///
   /// In en, this message translates to:
@@ -29893,6 +30115,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open library'**
   String get spatialLibraryOpen;
+
+  /// No description provided for @spatialLibraryOnPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'3D recordings are saved on the phone that made them.'**
+  String get spatialLibraryOnPhone;
+
+  /// No description provided for @spatialLibrarySignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to see your recordings.'**
+  String get spatialLibrarySignIn;
+
+  /// No description provided for @spatialLibraryOtherAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone also holds recordings of another account. Sign in with it to see them.'**
+  String get spatialLibraryOtherAccount;
+
+  /// No description provided for @spatialLibraryDeleteHeldWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'A recording of this is still open. Deleting also throws that recording away.'**
+  String get spatialLibraryDeleteHeldWarning;
+
+  /// No description provided for @spatialLibraryDeleteWhileSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was deleted. The recording is still being saved. Try again in a moment.'**
+  String get spatialLibraryDeleteWhileSaving;
+
+  /// No description provided for @spatialCaptureRecordGoneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No longer on this phone'**
+  String get spatialCaptureRecordGoneTitle;
+
+  /// No description provided for @spatialCaptureRecordGoneSave.
+  ///
+  /// In en, this message translates to:
+  /// **'The record you were adding to is no longer on this phone. You can save what you recorded as a new recording.'**
+  String get spatialCaptureRecordGoneSave;
+
+  /// No description provided for @spatialCaptureRecordGoneRestart.
+  ///
+  /// In en, this message translates to:
+  /// **'The pictures of this recording are no longer on this phone. Start again.'**
+  String get spatialCaptureRecordGoneRestart;
+
+  /// No description provided for @spatialCaptureSaveAsNew.
+  ///
+  /// In en, this message translates to:
+  /// **'Save as new recording'**
+  String get spatialCaptureSaveAsNew;
 
   /// No description provided for @spatialLibraryEmpty.
   ///
@@ -31865,14 +32141,8 @@ abstract class AppLocalizations {
   /// No description provided for @collabEmptyTitle.
   ///
   /// In en, this message translates to:
-  /// **'No invitations right now'**
+  /// **'No invitations right now.'**
   String get collabEmptyTitle;
-
-  /// No description provided for @collabEmptyDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'When someone invites you to collaborate, it appears here.'**
-  String get collabEmptyDescription;
 
   /// No description provided for @collabInviteSemantic.
   ///
@@ -36540,19 +36810,7 @@ abstract class AppLocalizations {
   /// World zoom on the map.
   ///
   /// In en, this message translates to:
-  /// **'Under reduced motion the zoom jumps without the camera flight.'**
-  String get mapGlobeReducedMotion;
-
-  /// World zoom on the map.
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, one{{count} record} other{{count} records}}'**
-  String mapGlobeRecords(int count);
-
-  /// World zoom on the map.
-  ///
-  /// In en, this message translates to:
-  /// **'Zoom in to open them.'**
+  /// **'Zoom in to see what is near.'**
   String get mapGlobeOpen;
 
   /// Map marker editor.
@@ -37256,6 +37514,144 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Indigo'**
   String get settingsPageIndigo;
+
+  /// No description provided for @viewHistoryHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'History'**
+  String get viewHistoryHeading;
+
+  /// No description provided for @viewHistoryEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Artworks you open on this device appear here.'**
+  String get viewHistoryEmptyBody;
+
+  /// No description provided for @viewHistoryElapsed.
+  ///
+  /// In en, this message translates to:
+  /// **'Viewed {elapsed}'**
+  String viewHistoryElapsed(String elapsed);
+
+  /// No description provided for @viewHistoryYesterday.
+  ///
+  /// In en, this message translates to:
+  /// **'Yesterday'**
+  String get viewHistoryYesterday;
+
+  /// No description provided for @mapTaskNameDiscoverLocalArt.
+  ///
+  /// In en, this message translates to:
+  /// **'Discover local art'**
+  String get mapTaskNameDiscoverLocalArt;
+
+  /// No description provided for @mapTaskNameVisitMuseums.
+  ///
+  /// In en, this message translates to:
+  /// **'Visit museums'**
+  String get mapTaskNameVisitMuseums;
+
+  /// No description provided for @mapTaskNameArExperiences.
+  ///
+  /// In en, this message translates to:
+  /// **'AR experiences'**
+  String get mapTaskNameArExperiences;
+
+  /// No description provided for @mapTaskNameArtistInteractions.
+  ///
+  /// In en, this message translates to:
+  /// **'Artist interactions'**
+  String get mapTaskNameArtistInteractions;
+
+  /// No description provided for @mapTaskNameBuildCollection.
+  ///
+  /// In en, this message translates to:
+  /// **'Build collection'**
+  String get mapTaskNameBuildCollection;
+
+  /// No description provided for @mapTaskNameBecomeArMaster.
+  ///
+  /// In en, this message translates to:
+  /// **'Become AR master'**
+  String get mapTaskNameBecomeArMaster;
+
+  /// No description provided for @mapTaskNameBecomeArtMaster.
+  ///
+  /// In en, this message translates to:
+  /// **'Become an art master'**
+  String get mapTaskNameBecomeArtMaster;
+
+  /// No description provided for @mapTaskNameCommunityLeader.
+  ///
+  /// In en, this message translates to:
+  /// **'Community leader'**
+  String get mapTaskNameCommunityLeader;
+
+  /// No description provided for @mapTaskNameArchiveSupporter.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive supporter'**
+  String get mapTaskNameArchiveSupporter;
+
+  /// No description provided for @mapTaskNameWeb3Patron.
+  ///
+  /// In en, this message translates to:
+  /// **'Web3 art patron'**
+  String get mapTaskNameWeb3Patron;
+
+  /// No description provided for @mapCardKindMural.
+  ///
+  /// In en, this message translates to:
+  /// **'Mural'**
+  String get mapCardKindMural;
+
+  /// No description provided for @mapCardKindPublicArt.
+  ///
+  /// In en, this message translates to:
+  /// **'Public art'**
+  String get mapCardKindPublicArt;
+
+  /// No description provided for @mapCardKindStreetArt.
+  ///
+  /// In en, this message translates to:
+  /// **'Street art'**
+  String get mapCardKindStreetArt;
+
+  /// No description provided for @mapNearbyLooking.
+  ///
+  /// In en, this message translates to:
+  /// **'Looking around…'**
+  String get mapNearbyLooking;
+
+  /// No description provided for @mapNearbyLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The places did not load.'**
+  String get mapNearbyLoadFailed;
+
+  /// No description provided for @mapNearbyNothingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing on this part of the map.'**
+  String get mapNearbyNothingTitle;
+
+  /// No description provided for @mapNearbyNothingHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Move the map or change the filters.'**
+  String get mapNearbyNothingHint;
+
+  /// No description provided for @mapNearbyNothingNearMeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing within this radius.'**
+  String get mapNearbyNothingNearMeTitle;
+
+  /// No description provided for @mapNearbyNothingNearMeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Try a larger radius or switch to the map area.'**
+  String get mapNearbyNothingNearMeHint;
 
   /// No description provided for @creatorStepNumber.
   ///
