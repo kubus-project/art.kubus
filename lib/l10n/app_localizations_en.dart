@@ -22256,4 +22256,49 @@ class AppLocalizationsEn extends AppLocalizations {
   String badgeUnlockedToast(String title, String extra) {
     return 'Badge unlocked\n$title$extra';
   }
+
+  @override
+  String get foundTitle => 'Found';
+
+  @override
+  String foundCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'works found',
+      one: 'work found',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String foundRecorded(String date) {
+    return 'Visit recorded, $date';
+  }
+
+  @override
+  String get foundNewBadge => 'New badge';
+
+  @override
+  String foundStep(String step) {
+    String _temp0 = intl.Intl.selectLogic(
+      step,
+      {
+        's1': 'Your first find',
+        's5': 'Your fifth find',
+        's10': 'Your tenth find',
+        's50': 'Your fiftieth find',
+        's100': 'Your hundredth find',
+        's1000': 'Your thousandth find',
+        'other': '',
+      },
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get foundBackToWork => 'Back to the work';
+
+  @override
+  String get foundBackToMap => 'Back to the map';
 }

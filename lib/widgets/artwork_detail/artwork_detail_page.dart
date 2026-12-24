@@ -28,6 +28,7 @@ import '../../providers/public_entity_takeover_provider.dart';
 import '../../providers/saved_items_provider.dart';
 import '../../providers/task_provider.dart';
 import '../../providers/wallet_provider.dart';
+import '../../screens/art/found_screen.dart';
 import '../../screens/desktop/desktop_shell_scope.dart';
 import '../../screens/web3/artist/artwork_ar_manager_screen.dart';
 import '../../services/backend_api_service.dart';
@@ -136,7 +137,8 @@ class ArtworkDetailPage extends StatefulWidget {
       required this.desktop,
       required this.publicEntityType,
       required this.publicEntryId,
-      this.attendanceMarkerId});
+      this.attendanceMarkerId,
+      this.openedFromMap = false});
 
   @visibleForTesting
   static void Function(String artworkId)? artworkViewedRecorderForTesting;
@@ -144,7 +146,7 @@ class ArtworkDetailPage extends StatefulWidget {
   final String artworkId, publicEntryId;
   final String? attendanceMarkerId;
   final ShareEntityType publicEntityType;
-  final bool desktop;
+  final bool desktop, openedFromMap;
   @override
   State<ArtworkDetailPage> createState() => _ArtworkDetailState();
 }
@@ -158,6 +160,7 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
   bool _expandedTeam = false, _writing = false, _sending = false;
   final Map<String, Object> _pendingArtworkSaveTokens = <String, Object>{};
   final Map<String, Object> _pendingAttendanceTokens = <String, Object>{};
+  final _visitFocus = FocusNode(debugLabel: 'work-visit');
   ModalRoute<void>? _editorSheet;
   StateSetter? _refreshEditor;
   String? _submitFailure;
@@ -478,6 +481,7 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
   void dispose() {
     _commentController.dispose();
     _scrollController.dispose();
+    _visitFocus.dispose();
     super.dispose();
   }
 

@@ -8,6 +8,10 @@ class KubusProductPalette {
   static const Color offsetBlockLight = Color(0xFFC9CEC7);
   static const Color offsetBlockDark = Color(0xFF3A4447);
 
+  /// The top of a work's cube in light, and its shaded side in dark, as drawn.
+  static const Color cubeTopLight = Color(0xFFDFE2DC);
+  static const Color cubeSideDark = Color(0xFF6D7A7E);
+
   static const Color groundLight = surfaceLight;
   static const Color groundDark = surfaceDark;
   static const Color surfaceLight = Color(0xFFF4F5F2);

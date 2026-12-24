@@ -924,6 +924,7 @@ class _MapScreenState extends State<MapScreen>
           _resetMarkerOverlayComposition();
         }
         if (marker != null && (tokenChanged || idChanged)) {
+          _reportNearness(marker);
           _maybeRecordPresenceVisitForMarker(marker);
         }
 
@@ -3132,13 +3133,43 @@ class _MapScreenState extends State<MapScreen>
     _mapDataCoordinator.refreshNearMeForLocation(center, force: force);
   }
 
+  /// Tells the visit how far the person stands from [marker]. The work's page
+  /// offers "Confirm visit" only while this is recent.
+  void _reportNearness(ArtMarker marker) {
+    final position = _currentPosition;
+    if (position == null) return;
+    context.read<AttendanceProvider?>()?.updateProximity(
+          markerId: marker.id,
+          lat: position.latitude,
+          lng: position.longitude,
+          distanceMeters: _distanceCalculator.as(
+            LengthUnit.Meter,
+            position,
+            marker.position,
+          ),
+          activationRadiusMeters: marker.activationRadius,
+          requiresProximity: marker.requiresProximity,
+          accuracyMeters: _currentPositionAccuracyMeters,
+          timestampMs: _currentPositionTimestampMs,
+        );
+  }
+
+  @visibleForTesting
+  void debugCheckProximityForTest() => _checkProximityNotifications();
+
+  @visibleForTesting
+  void debugSelectMarkerForTest(ArtMarker marker) =>
+      _kubusMapController.selectMarker(marker);
+
   void _checkProximityNotifications() {
     if (_currentPosition == null) return;
 
     final currentLatLng = _currentPosition!;
-    final attendanceProvider = context.read<AttendanceProvider>();
 
     for (final marker in _artMarkers) {
+      // Before the notice check: a notice is shown once, nearness stays true.
+      _reportNearness(marker);
+
       // Check if already notified
       if (_notifiedMarkers.contains(marker.id)) continue;
 
@@ -3147,17 +3178,6 @@ class _MapScreenState extends State<MapScreen>
         LengthUnit.Meter,
         currentLatLng,
         marker.position,
-      );
-
-      attendanceProvider.updateProximity(
-        markerId: marker.id,
-        lat: currentLatLng.latitude,
-        lng: currentLatLng.longitude,
-        distanceMeters: distance,
-        activationRadiusMeters: marker.activationRadius,
-        requiresProximity: marker.requiresProximity,
-        accuracyMeters: _currentPositionAccuracyMeters,
-        timestampMs: _currentPositionTimestampMs,
       );
 
       // Notify if within activation radius (proximity-gated markers only).
@@ -4363,6 +4383,8 @@ class _MapScreenState extends State<MapScreen>
     });
     unawaited(_syncUserLocation());
     if (isLiveFix) {
+      final selected = _kubusMapController.selectedMarkerData;
+      if (selected != null) _reportNearness(selected);
       _mapDataCoordinator.refreshNearMeForLocation(position);
     }
     final walkingNavigation = _walkingNavigationProvider;

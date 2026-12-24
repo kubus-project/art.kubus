@@ -1,10 +1,41 @@
 part of 'artwork_detail_page.dart';
 
+Widget? _desktopShellScreenFor(BuildContext context) {
+  final subScreen = context.findAncestorWidgetOfExactType<DesktopSubScreen>();
+  if (subScreen != null) return subScreen;
+
+  Widget? screen;
+  context.visitAncestorElements((element) {
+    if (element.widget is DesktopPageHead) {
+      screen = element.widget;
+      return false;
+    }
+    return true;
+  });
+  return screen;
+}
+
 extension _Visit on _ArtworkDetailState {
+  bool _shellEntryIsCurrent(
+    DesktopShellScope currentShell,
+    Object? entry,
+    Widget? screen,
+  ) {
+    final isCurrentScreen = currentShell.isCurrentScreen;
+    if (entry != null && screen != null && isCurrentScreen != null) {
+      return isCurrentScreen(screen);
+    }
+    return identical(currentShell.currentScreenIdentity, entry);
+  }
+
   Widget _buildPoapInfoCard(Artwork artwork) {
     final l10n = AppLocalizations.of(context)!;
     final metadata = artwork.metadata;
-    if (metadata == null) return const SizedBox.shrink();
+    // A record with its reward is a web3 matter: a store build has no word of
+    // it.
+    if (!AppConfig.web3Enabled || metadata == null) {
+      return const SizedBox.shrink();
+    }
     final raw = metadata['poap'] ?? {};
     if (raw is! Map) return const SizedBox.shrink();
 
@@ -77,6 +108,8 @@ extension _Visit on _ArtworkDetailState {
       return const SizedBox.shrink();
     }
 
+    _restoreVisitFocusAfterShellReturn(markerIdCandidate);
+
     final isSignedIn = context.watch<ProfileProvider>().isSignedIn;
     if (!isSignedIn) {
       return const SizedBox.shrink();
@@ -113,29 +146,98 @@ extension _Visit on _ArtworkDetailState {
           : alreadyAttended
               ? l10n.workVisitAlready
               : l10n.workVisit;
-      return _stack([
-        const SizedBox(height: 21),
-        Text(l10n.workVisitHint,
-            key: const Key('visit-hint'),
-            style: KubusFamilyType.of(context).small),
-        const SizedBox(height: 13),
-        SizedBox(
-            width: width,
-            child: _action(
-                context,
-                'visit',
-                KubusGlyph.check,
-                label,
-                isConfirming ||
-                        alreadyAttended ||
-                        _pendingAttendanceTokens.containsKey(markerIdCandidate)
-                    ? null
-                    : () => _confirmAttendance(
-                        markerId: markerIdCandidate, artwork: artwork),
-                text: label,
-                outline: true))
-      ]);
+      return Focus(
+          focusNode: _visitFocus,
+          skipTraversal: true,
+          child: _stack([
+            const SizedBox(height: 21),
+            if (!alreadyAttended) ...[
+              Text(l10n.workVisitHint,
+                  key: const Key('visit-hint'),
+                  style: KubusFamilyType.of(context).small),
+              const SizedBox(height: 13),
+            ],
+            // The longer "already recorded" widens the frame, not the lines.
+            Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: ConstrainedBox(
+                    constraints: BoxConstraints(minWidth: width),
+                    child: _action(
+                        context,
+                        'visit',
+                        KubusGlyph.check,
+                        label,
+                        isConfirming ||
+                                alreadyAttended ||
+                                _pendingAttendanceTokens
+                                    .containsKey(markerIdCandidate)
+                            ? null
+                            : () => _confirmAttendance(
+                                markerId: markerIdCandidate, artwork: artwork),
+                        text: label,
+                        outline: true)))
+          ]));
     });
+  }
+
+  void _restoreVisitFocusAfterShellReturn(String markerId) {
+    final shell = DesktopShellScope.of(context);
+    if (shell == null) return;
+    final bucket = PageStorage.maybeOf(context);
+    if (bucket == null) return;
+
+    final identifier = 'work-visit-focus:${widget.artworkId}:$markerId';
+    if (bucket.readState(context, identifier: identifier) != true) return;
+    bucket.writeState(context, false, identifier: identifier);
+    final entry = shell.currentScreenIdentity;
+    if (entry == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (!identical(
+        DesktopShellScope.of(context)?.currentScreenIdentity,
+        entry,
+      )) {
+        return;
+      }
+      _visitFocus.requestFocus();
+    });
+  }
+
+  void _openFound(
+    AttendanceConfirmDto result,
+    Artwork artwork,
+    String markerId,
+  ) {
+    final visit = _visitFocus;
+    final shell = DesktopShellScope.of(context);
+    final bucket = shell == null ? null : PageStorage.maybeOf(context);
+    final route = ModalRoute.of(context);
+    final focusIdentifier = 'work-visit-focus:${widget.artworkId}:$markerId';
+    final page = FoundScreen(
+      find: FoundFind.from(result, artwork: artwork, at: DateTime.now()),
+      openedFromMap: widget.openedFromMap,
+      onReturningToWork: bucket == null
+          ? null
+          : (context) => bucket.writeState(
+                context,
+                true,
+                identifier: focusIdentifier,
+              ),
+      onClosed: (_) {
+        if (shell != null) return;
+        if (route != null && !route.isCurrent) return;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || (route != null && !route.isCurrent)) return;
+          visit.requestFocus();
+        });
+      },
+    );
+    unawaited(openInShell(
+      context,
+      page: page,
+      title: AppLocalizations.of(context)!.foundTitle,
+      phonePageOwnsIsland: true,
+    ));
   }
 
   Future<void> _confirmAttendance({
@@ -147,6 +249,10 @@ extension _Visit on _ArtworkDetailState {
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
     final l10n = AppLocalizations.of(context)!;
+    final route = ModalRoute.of(context);
+    final shell = DesktopShellScope.of(context);
+    final shellEntry = shell?.currentScreenIdentity;
+    final shellScreen = shell == null ? null : _desktopShellScreenFor(context);
 
     final attendanceProvider = context.read<AttendanceProvider>();
     final state = attendanceProvider.stateFor(markerId);
@@ -164,6 +270,8 @@ extension _Visit on _ArtworkDetailState {
 
     final requestToken = Object();
     _pendingAttendanceTokens[markerId] = requestToken;
+    // A confirm the server calls already attended hands the last answer back.
+    final previous = state.lastConfirm;
     _update(() {});
     try {
       final result = await attendanceProvider.confirmAttendance(markerId);
@@ -179,57 +287,32 @@ extension _Visit on _ArtworkDetailState {
         return;
       }
 
-      final kub8 = result.kub8;
-      final rawAmount = kub8?['awardedAmount'] ?? kub8?['awarded_amount'];
-      final awarded = rawAmount is num
-          ? rawAmount.toDouble()
-          : double.tryParse('${rawAmount ?? ''}');
-
-      final poap = result.poap;
-      final poapStatus = (poap?['status'] ?? '').toString().trim();
-      final claimUrl =
-          (poap?['claimUrl'] ?? poap?['claim_url'])?.toString().trim();
-
-      final wasIdempotent =
-          result.attendanceRecorded != true && result.viewedAdded != true;
-      final parts = <String>[
-        wasIdempotent ? l10n.workVisitAlready : l10n.workVisitConfirmed,
-      ];
-      if (awarded != null && awarded > 0) {
-        parts.add(
-          l10n.exhibitionDetailAttendanceRewardPending(
-            awarded.toStringAsFixed(awarded % 1 == 0 ? 0 : 1),
+      final replayed = identical(result, previous);
+      // A work new to this reader's finds opens its own page instead.
+      final found = !replayed && result.discoveryPathUpdated;
+      if (!found) {
+        final rewards = visitRewards(result, l10n);
+        final wasIdempotent = replayed ||
+            result.attendanceRecorded != true && result.viewedAdded != true;
+        final claim = rewards.claim;
+        messenger.showKubusSnackBar(
+          SnackBar(
+            content: Text([
+              wasIdempotent ? l10n.workVisitAlready : l10n.workVisitConfirmed,
+              ...rewards.lines,
+            ].join(' \u00b7 ')),
+            action: claim == null
+                ? null
+                : SnackBarAction(
+                    label: l10n.exhibitionDetailPoapClaimAction,
+                    onPressed: () => unawaited(
+                        launchUrl(claim, mode: LaunchMode.externalApplication)),
+                  ),
+            duration: const Duration(seconds: 4),
           ),
+          tone: KubusSnackBarTone.success,
         );
       }
-      if (poapStatus.isNotEmpty &&
-          poapStatus != 'none' &&
-          poapStatus != 'not_configured') {
-        parts.add('${l10n.exhibitionDetailPoapTitle}: $poapStatus');
-      }
-
-      SnackBarAction? action;
-      if (claimUrl != null && claimUrl.isNotEmpty) {
-        final uri = Uri.tryParse(claimUrl);
-        if (uri != null &&
-            uri.host.isNotEmpty &&
-            (uri.scheme == 'https' || uri.scheme == 'http')) {
-          action = SnackBarAction(
-            label: l10n.exhibitionDetailPoapClaimAction,
-            onPressed: () =>
-                unawaited(launchUrl(uri, mode: LaunchMode.externalApplication)),
-          );
-        }
-      }
-
-      messenger.showKubusSnackBar(
-        SnackBar(
-          content: Text(parts.join(' · ')),
-          action: action,
-          duration: const Duration(seconds: 4),
-        ),
-        tone: KubusSnackBarTone.success,
-      );
 
       unawaited(
         context.read<ArtworkProvider>().refreshArtwork(artwork.id).catchError((
@@ -242,6 +325,27 @@ extension _Visit on _ArtworkDetailState {
       unawaited(
         context.read<TaskProvider>().refreshAchievementsForCurrentUser(),
       );
+      if (found) {
+        // Let route and shell navigation already in progress settle first.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted ||
+              !_pageSessionStillHolds(session) ||
+              (route != null && !route.isCurrent)) {
+            return;
+          }
+          final currentShell = DesktopShellScope.of(context);
+          if (shell != null &&
+              (currentShell == null ||
+                  !_shellEntryIsCurrent(
+                    currentShell,
+                    shellEntry,
+                    shellScreen,
+                  ))) {
+            return;
+          }
+          _openFound(result, artwork, markerId);
+        });
+      }
     } on BackendApiRequestException catch (e) {
       if (!mounted || !_pageSessionStillHolds(session)) return;
       final authRequired = e.statusCode == 401 || e.statusCode == 403;

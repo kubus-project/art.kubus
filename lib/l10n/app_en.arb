@@ -10349,5 +10349,19 @@
   "badgeEarnedWorkshop": "You have taken part in a workshop.",
   "@badgeEarnedWorkshop": {"description": "Badges."},
   "badgeUnlockedToast": "Badge unlocked\n{title}{extra}",
-  "@badgeUnlockedToast": {"description": "Badges.", "placeholders": {"title": {"type": "String"}, "extra": {"type": "String"}}}
+  "@badgeUnlockedToast": {"description": "Badges.", "placeholders": {"title": {"type": "String"}, "extra": {"type": "String"}}},
+  "foundTitle": "Found",
+  "@foundTitle": {"description": "Found page after a confirmed visit."},
+  "foundCount": "{count, plural, one{work found} other{works found}}",
+  "@foundCount": {"description": "Found page after a confirmed visit.", "placeholders": {"count": {"type": "int"}}},
+  "foundRecorded": "Visit recorded, {date}",
+  "@foundRecorded": {"description": "Found page after a confirmed visit.", "placeholders": {"date": {"type": "String"}}},
+  "foundNewBadge": "New badge",
+  "@foundNewBadge": {"description": "Found page after a confirmed visit."},
+  "foundStep": "{step, select, s1{Your first find} s5{Your fifth find} s10{Your tenth find} s50{Your fiftieth find} s100{Your hundredth find} s1000{Your thousandth find} other{}}",
+  "@foundStep": {"description": "Found page after a confirmed visit.", "placeholders": {"step": {"type": "String"}}},
+  "foundBackToWork": "Back to the work",
+  "@foundBackToWork": {"description": "Found page after a confirmed visit."},
+  "foundBackToMap": "Back to the map",
+  "@foundBackToMap": {"description": "Found page after a confirmed visit."}
 }

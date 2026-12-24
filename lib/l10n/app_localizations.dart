@@ -37892,6 +37892,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Badge unlocked\n{title}{extra}'**
   String badgeUnlockedToast(String title, String extra);
+
+  /// Found page after a confirmed visit.
+  ///
+  /// In en, this message translates to:
+  /// **'Found'**
+  String get foundTitle;
+
+  /// Found page after a confirmed visit.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{work found} other{works found}}'**
+  String foundCount(int count);
+
+  /// Found page after a confirmed visit.
+  ///
+  /// In en, this message translates to:
+  /// **'Visit recorded, {date}'**
+  String foundRecorded(String date);
+
+  /// Found page after a confirmed visit.
+  ///
+  /// In en, this message translates to:
+  /// **'New badge'**
+  String get foundNewBadge;
+
+  /// Found page after a confirmed visit.
+  ///
+  /// In en, this message translates to:
+  /// **'{step, select, s1{Your first find} s5{Your fifth find} s10{Your tenth find} s50{Your fiftieth find} s100{Your hundredth find} s1000{Your thousandth find} other{}}'**
+  String foundStep(String step);
+
+  /// Found page after a confirmed visit.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to the work'**
+  String get foundBackToWork;
+
+  /// Found page after a confirmed visit.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to the map'**
+  String get foundBackToMap;
 }
 
 class _AppLocalizationsDelegate

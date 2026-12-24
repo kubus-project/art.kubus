@@ -5115,7 +5115,10 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
             shellScope.pushScreen(
               DesktopSubScreen(
                 title: hydrated.title,
-                child: DesktopArtworkDetailScreen(artworkId: hydrated.id),
+                child: DesktopArtworkDetailScreen(
+                  artworkId: hydrated.id,
+                  openedFromMap: true,
+                ),
               ),
             );
           } else {

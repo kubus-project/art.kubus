@@ -46,7 +46,27 @@ class KubusPage extends StatefulWidget {
     this.embedded = false,
     this.appBar,
     this.holdSide = false,
+    this.slant,
+    this.titleGap,
+    this.titleFocusNode,
+    this.stopColor,
+    this.familyHandle = true,
   });
+
+  /// The phone's handle to the family over the page. The open island lists the
+  /// family too, so a page drawn without the handle loses nothing.
+  final bool familyHandle;
+
+  /// A pushed page whose word falls all the same; Back then stands over it.
+  final KubusSlant? slant;
+
+  /// The room under the title. Below zero the first content tucks in under
+  /// the slope.
+  final double? titleGap;
+  final FocusNode? titleFocusNode;
+
+  /// The title's stop, for the one moment it blinks.
+  final Color? stopColor;
 
   /// A detail page can lead with media instead of a square word. The title
   /// labels that media and the slivers carry the object's full display name.
@@ -177,7 +197,7 @@ class KubusPage extends StatefulWidget {
     );
     // A picture starts at the top edge, so there is no room above it for the
     // family's handle.
-    if (phoneIsland && !isTab && cover == null) {
+    if (phoneIsland && !isTab && cover == null && familyHandle) {
       page = KubusFamilyPull(map: place == KubusPlace.map, child: page);
     }
 
@@ -259,7 +279,7 @@ class KubusPage extends StatefulWidget {
         ),
       );
     }
-    final rising = !isTab;
+    final rising = slant != null ? slant == KubusSlant.rising : !isTab;
     final heading = KubusSquareTitle(
       title: title,
       slant: rising ? KubusSlant.rising : KubusSlant.falling,
@@ -271,7 +291,17 @@ class KubusPage extends StatefulWidget {
       underHighEnd: underHighEnd,
       beside: beside,
       stair: stair,
+      contentGap: titleGap ?? KubusSpace.s34,
+      headingFocusNode: titleFocusNode,
+      stopColor: stopColor,
     );
+    // Over a falling word the corner is the count's; Back has its own line.
+    final backOver = back != null && !rising && !grid.isDesktop
+        ? Padding(
+            padding: EdgeInsets.only(left: grid.gutter - KubusSpace.s13),
+            child: Align(alignment: Alignment.centerLeft, child: back),
+          )
+        : null;
     final content = SliverPadding(
       padding: EdgeInsets.only(
         left: grid.isDesktop ? 0 : grid.readingX,
@@ -343,6 +373,7 @@ class KubusPage extends StatefulWidget {
       controller: controller,
       slivers: [
         SliverToBoxAdapter(child: SizedBox(height: top)),
+        if (backOver != null) SliverToBoxAdapter(child: backOver),
         SliverToBoxAdapter(child: heading),
         if (side.isNotEmpty)
           SliverPadding(
