@@ -2682,7 +2682,7 @@ class ChatProvider extends ChangeNotifier {
             !ids.contains(m.id) &&
             !m.id.startsWith('temp-') &&
             m.data?['sendStatus'] != 'failed' &&
-            m.createdAt.isBefore(oldest))
+            !m.createdAt.isAfter(oldest))
         .toList(growable: false);
   }
 

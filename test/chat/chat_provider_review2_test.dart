@@ -89,6 +89,35 @@ void main() {
     expect(chat.messages['c'], hasLength(100));
   });
 
+  test('an older message with the time of the page edge stays through a reload',
+      () async {
+    // m50 and m51 were written at the same moment, on two sides of the edge.
+    final edge = _message(51)['created_at'];
+    serve((request) {
+      if (!request.url.path.endsWith('/messages')) {
+        return _json(200, _ok(<Object?>[]));
+      }
+      final older = request.url.queryParameters['before'] == 'm51';
+      return _json(200, <String, Object?>{
+        ..._ok(<Object?>[
+          for (var n = older ? 50 : 100; n > (older ? 0 : 50); n--)
+            <String, Object?>{
+              ..._message(n),
+              if (n == 50) 'created_at': edge,
+            },
+        ]),
+        'hasMore': !older,
+        'nextBefore': older ? null : 'm51',
+      });
+    });
+    await chat.loadMessages('c');
+    await chat.loadOlderMessages('c');
+    await chat.loadMessages('c');
+    expect(chat.messages['c']!.map((m) => m.id), <String>[
+      for (var n = 100; n > 0; n--) 'm$n',
+    ]);
+  });
+
   test('the send state is not sent to the server', () async {
     serve((request) => _json(200, _ok(_message(1))));
     await chat.sendMessage('c', 'Hello');
