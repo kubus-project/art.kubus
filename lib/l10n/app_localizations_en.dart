@@ -406,11 +406,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String communityAchievementUnlockedToast(
       Object title, Object extra, Object amount, Object currency) {
-    return 'Achievement unlocked\n$title$extra\n+$amount $currency recognition';
+    return 'Badge unlocked\n$title$extra\n+$amount $currency recognition';
   }
 
   @override
-  String get communityViewAchievementsAction => 'View achievements';
+  String get communityViewAchievementsAction => 'View badges';
 
   @override
   String get markerBadgePromoted => 'Promoted';
@@ -489,7 +489,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get recentActivityFallbackItemTitle => 'something';
 
   @override
-  String get recentActivityAchievementUnlockedTitle => 'Achievement unlocked';
+  String get recentActivityAchievementUnlockedTitle => 'Badge unlocked';
 
   @override
   String get recentActivitySystemTitle => 'Notice';
@@ -529,7 +529,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get recentActivityAchievementUnlockedDescription =>
-      'You unlocked a new achievement';
+      'You unlocked a new badge';
 
   @override
   String get recentActivitySystemFallbackDescription => 'No details here';
@@ -556,7 +556,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String recentActivityAchievementUnlockedWithTitleDescription(Object title) {
-    return 'New achievement: $title';
+    return 'New badge: $title';
   }
 
   @override
@@ -747,7 +747,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notificationSomeoneFallback => 'Someone';
 
   @override
-  String get notificationAchievementFallback => 'Achievement';
+  String get notificationAchievementFallback => 'Badge';
 
   @override
   String get notificationCommunityLikeTitle => 'New like';
@@ -897,11 +897,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'Digital editions connected to artworks.';
 
   @override
-  String get analyticsMetricKub8RecognitionLabel => 'KUB8 from achievements';
+  String get analyticsMetricKub8RecognitionLabel => 'KUB8 from badges';
 
   @override
   String get analyticsMetricKub8RecognitionDescription =>
-      'Sum of the KUB8 rewards defined on achievements this profile has unlocked. Not income or sales.';
+      'Sum of the KUB8 rewards defined on badges this profile has unlocked. Not income or sales.';
 
   @override
   String get analyticsPresetArtistSubtitle =>
@@ -2958,7 +2958,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Check which capabilities are available on this device';
 
   @override
-  String get desktopSettingsShowAchievementsTitle => 'Show achievements';
+  String get desktopSettingsShowAchievementsTitle => 'Show badges';
 
   @override
   String get desktopSettingsAllowMessagesTitle => 'Allow messages';
@@ -2968,7 +2968,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Allow others to message you';
 
   @override
-  String get desktopSettingsAchievementsTitle => 'Achievements & recognition';
+  String get desktopSettingsAchievementsTitle => 'Badges & recognition';
 
   @override
   String get desktopSettingsAchievementsSubtitle =>
@@ -2985,7 +2985,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get desktopSettingsAchievementsStatEventsAttended => 'Events attended';
 
   @override
-  String get achievementsStatKub8Earned => 'KUB8 earned from achievements';
+  String get achievementsStatKub8Earned => 'KUB8 earned from badges';
 
   @override
   String get achievementUnlockedLabel => 'Unlocked';
@@ -3976,7 +3976,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsInAppNotificationsArtSubtitle =>
-      'In-app notifications for artwork activity and achievements.';
+      'In-app notifications for artwork activity and badges.';
 
   @override
   String get settingsInAppNotificationsCommunityTitle =>
@@ -5680,13 +5680,52 @@ class AppLocalizationsEn extends AppLocalizations {
   String get messagesAttachTooltip => 'Attach a file';
 
   @override
-  String get messagesPrivateNotion => 'Private';
+  String get messagesGroupNoOwner => 'The group has no owner now.';
 
   @override
-  String get messagesUnreadSemantic => 'unread';
+  String get messagesNewTitle => 'New message';
 
   @override
-  String get messagesEmptyNoConversationsTitle => 'No conversations';
+  String get messagesNewTitleShort => 'New';
+
+  @override
+  String get messagesToLabel => 'To';
+
+  @override
+  String get messagesToHint => 'Name or username';
+
+  @override
+  String get messagesStartConversation => 'Start conversation';
+
+  @override
+  String get messagesCreateGroup => 'Create group';
+
+  @override
+  String get messagesNeedsMember => 'Add a name or username first.';
+
+  @override
+  String get messagesNotSentRetry => 'Not sent. Try again';
+
+  @override
+  String get messagesWriteFirst => 'Write the first message.';
+
+  @override
+  String get messagesDayYesterday => 'Yesterday';
+
+  @override
+  String messagesUnreadCount(int count) {
+    return '$count unread';
+  }
+
+  @override
+  String get messagesGuestTitle => 'Sign in to write to people';
+
+  @override
+  String get messagesGuestDescription =>
+      'You can write to artists, institutions and other members once you are signed in.';
+
+  @override
+  String get messagesLoadFailed => 'Your messages did not load.';
 
   @override
   String get messagesEmptyNoConversationsDescription =>
@@ -5696,34 +5735,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get messagesEmptyStartChatAction => 'Start a chat';
 
   @override
-  String get messagesListHeaderTitle => 'Conversations';
-
-  @override
-  String get messagesListHeaderDescription =>
-      'Pick up direct chats and group threads with artists, collectors, and institutions.';
-
-  @override
   String get messagesFallbackGroupTitle => 'Group';
 
   @override
   String get messagesFallbackConversationTitle => 'Conversation';
 
   @override
-  String get messagesFallbackConversationInitial => 'C';
-
-  @override
-  String get messagesCreateConversationTitle => 'Create conversation';
-
-  @override
   String get messagesCreateConversationTitleOptionalLabel => 'Title (optional)';
 
   @override
-  String get messagesCreateConversationMembersLabel =>
-      'Members (username or wallet)';
-
-  @override
   String get messagesCreateConversationGroupAvatarOptionalLabel =>
-      'Group avatar (optional)';
+      'Group picture (optional)';
 
   @override
   String get messagesCreateConversationIsGroupLabel => 'Group';
@@ -5767,7 +5789,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get messagesDeleteConversationBody =>
-      'Are you sure you want to delete this conversation? This removes it from your conversations list.';
+      'It is deleted for you only. The other person keeps it, and what they write there will not reach you.';
 
   @override
   String get messagesDeleteConversationSuccessToast => 'Conversation deleted.';
@@ -5795,10 +5817,44 @@ class AppLocalizationsEn extends AppLocalizations {
   String get messagesTypeMessageHint => 'Type a message…';
 
   @override
-  String get messagesAddMemberDialogTitle => 'Add member';
+  String get messagesConversationRemoved =>
+      'This conversation is no longer available.';
 
   @override
-  String get messagesAddMemberIdentifierLabel => 'Username or wallet';
+  String get messagesLeaveGroup => 'Leave group';
+
+  @override
+  String get messagesLeaveGroupConfirm =>
+      'You will get no more of its messages, and the group goes from your list. If the group is yours, you hand it over to another member first.';
+
+  @override
+  String get messagesOnlyOwner => 'Only the group owner can do that.';
+
+  @override
+  String get messagesNotGroup => 'This is not a group.';
+
+  @override
+  String get messagesMemberGone => 'That person is no longer in the group.';
+
+  @override
+  String get messagesHandOverFirst =>
+      'Hand the group over to someone else before you leave.';
+
+  @override
+  String get messagesMemberActionUnavailable =>
+      'That is not possible right now. Nothing changed.';
+
+  @override
+  String get messagesOlderLoading => 'Loading earlier messages…';
+
+  @override
+  String get messagesOlderRetry => 'Earlier messages did not load. Try again';
+
+  @override
+  String get messagesTypeMessageShort => 'Message';
+
+  @override
+  String get messagesAddMemberDialogTitle => 'Add member';
 
   @override
   String get messagesAddMemberDialogLoadFailedTitle => 'Unable to load member';
@@ -5831,8 +5887,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get messagesTransferOwnershipTitle => 'Transfer ownership';
 
   @override
-  String messagesTransferOwnershipBody(Object displayName, Object wallet) {
-    return 'Transfer ownership to $displayName ($wallet)?';
+  String messagesTransferOwnershipBody(Object displayName) {
+    return 'Transfer ownership to $displayName?';
   }
 
   @override
@@ -5974,7 +6030,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Failed to open conversation. Please try again.';
 
   @override
-  String get userProfileAchievementsTitle => 'Achievements';
+  String get userProfileAchievementsTitle => 'Badges';
 
   @override
   String get profileBadgesVerificationTitle => 'Profile badges';
@@ -5991,7 +6047,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Badges linked to this wallet and its activity on art.kubus.';
 
   @override
-  String get profileAchievementsPreviewTitle => 'Achievements';
+  String get profileAchievementsPreviewTitle => 'Badges';
 
   @override
   String get profileAchievementsPreviewSubtitle =>
@@ -6004,12 +6060,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String userProfileAchievementsEmptyTitle(Object name) {
-    return '$name hasn\'t unlocked any achievements yet.';
+    return '$name hasn\'t unlocked any badges yet.';
   }
 
   @override
   String get userProfileAchievementsEmptyDescription =>
-      'Start exploring to unlock achievements';
+      'Start exploring to unlock badges';
 
   @override
   String get userProfileAchievementCompletedLabel => 'Completed';
@@ -7939,7 +7995,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String walletHomeRewardsDescription(Object balance) {
-    return '$balance KUB8 recorded from achievements';
+    return '$balance KUB8 recorded from badges';
   }
 
   @override
@@ -13354,7 +13410,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get navigationScreenMyStats => 'My Stats';
 
   @override
-  String get navigationScreenAchievements => 'Achievements';
+  String get navigationScreenAchievements => 'Badges';
 
   @override
   String get navigationScreenDaoHub => 'Community Governance';
@@ -13400,9 +13456,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String notificationDirectMessageTitle(String senderName) {
     return 'New message from $senderName';
   }
-
-  @override
-  String get notificationDirectMessageFallbackSender => 'Someone';
 
   @override
   String get notificationDirectMessageEmptyBody => 'You have a new message.';
@@ -14249,10 +14302,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get desktopCommunitySearchUsersHint => 'Search users...';
 
   @override
-  String get desktopCommunitySearchUsersToMessageHint =>
-      'Search for users to message';
-
-  @override
   String get desktopCommunityNewMessageTitle => 'New message';
 
   @override
@@ -14261,10 +14310,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get desktopCommunityMessagesEmptyTitle => 'No messages yet';
-
-  @override
-  String get desktopCommunityMessagesEmptySubtitle =>
-      'Start a conversation with an artist';
 
   @override
   String get desktopCommunityMessagesNoMatchesTitle => 'No matches found';
@@ -14572,7 +14617,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileEventLocationTba => 'TBA';
 
   @override
-  String get profileAchievementsEmptyTitle => 'No achievements yet';
+  String get profileAchievementsEmptyTitle => 'No badges yet';
 
   @override
   String get profilePerformanceSectionTitle => 'Performance';
@@ -15547,11 +15592,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileAchievementsProgressOnlyTitle => 'Milestone recorded';
 
   @override
-  String get profileAchievementsUnavailableTitle => 'Achievements unavailable';
+  String get profileAchievementsUnavailableTitle => 'Badges unavailable';
 
   @override
   String get profileAchievementsUnavailableDescription =>
-      'Achievement details could not be loaded right now.';
+      'Badge details could not be loaded right now.';
 
   @override
   String get recognitionBadgePanelLoadFailed =>
@@ -16311,11 +16356,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'Likes this profile has sent.';
 
   @override
-  String get analyticsMetricAchievementsUnlockedLabel => 'Achievements';
+  String get analyticsMetricAchievementsUnlockedLabel => 'Badges';
 
   @override
   String get analyticsMetricAchievementsUnlockedDescription =>
-      'Unlocked achievements.';
+      'Unlocked badges.';
 
   @override
   String get analyticsMetricLikesReceivedDescription =>
@@ -17861,7 +17906,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get artworkEditionTypeAttendanceRecord => 'Attendance record';
 
   @override
-  String get artworkEditionTypeAchievement => 'Achievement record';
+  String get artworkEditionTypeAchievement => 'Badge record';
 
   @override
   String get artworkEditionTypeLimited => 'Limited digital edition';
@@ -18627,22 +18672,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get communityComposerCheckFeed => 'Check feed';
 
   @override
-  String get supportCenterTitle => 'Help & support';
+  String get supportCenterSectionFaq => 'Questions';
 
   @override
-  String get supportCenterSectionsLabel => 'Help sections';
+  String get supportCenterSectionContact => 'Write to us';
 
   @override
-  String get supportCenterSectionFaq => 'FAQ';
+  String get supportCenterSectionBug => 'Report a problem';
 
   @override
-  String get supportCenterSectionContact => 'Contact support';
-
-  @override
-  String get supportCenterSectionBug => 'Report a bug';
-
-  @override
-  String get supportCenterSectionRequests => 'My requests';
+  String get supportCenterSectionRequests => 'Your requests';
 
   @override
   String get supportFaqQuestion1 => 'What is art.kubus?';
@@ -18670,14 +18709,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get supportFaqAnswer4 =>
-      'Choose Report a bug and describe the steps to reproduce it. You can follow the report under My requests.';
+      'Choose Report a problem and describe the steps to reproduce it. You can follow the report under Your requests.';
 
   @override
   String get supportFaqQuestion5 => 'Where are support replies?';
 
   @override
   String get supportFaqAnswer5 =>
-      'Open My requests and select a request to read replies and respond.';
+      'Open Your requests and select a request to read replies and respond.';
 
   @override
   String get supportFaqQuestion6 =>
@@ -18731,8 +18770,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get supportBugPlatformLabel => 'Include device platform';
 
   @override
-  String get supportBugPlatformHint =>
-      'Optional. No logs, credentials or personal data are collected.';
+  String supportBugPlatformHint(String platform) {
+    return 'Optional. Adds this line to your report: Platform (consented): $platform';
+  }
 
   @override
   String get supportRequestSentToast => 'Request sent to support.';
@@ -18745,9 +18785,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get supportRequestsRefresh => 'Refresh';
-
-  @override
-  String get supportRequestsBack => 'Back to all requests';
 
   @override
   String supportRequestUpdatedOn(Object date) {
@@ -18797,7 +18834,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Closed requests are read-only. If you still need help, send a new request.';
 
   @override
-  String get supportClosedNewRequest => 'Send a new request';
+  String get supportClosedNewRequest => 'Write a new one';
 
   @override
   String get supportErrorLoadRequests =>
@@ -18816,12 +18853,20 @@ class AppLocalizationsEn extends AppLocalizations {
       'Check the highlighted fields and try again.';
 
   @override
+  String get supportErrorNotSent =>
+      'This could not be sent as written. Change it and try again.';
+
+  @override
   String get supportErrorRateLimited =>
       'Too many requests. Try again in about an hour.';
 
   @override
   String get supportErrorClosedReply =>
       'This request is closed, so it cannot take a reply.';
+
+  @override
+  String get supportReplySentNotRefreshed =>
+      'Your reply was sent, but the conversation could not be refreshed.';
 
   @override
   String get supportErrorGeneric =>
@@ -18832,14 +18877,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get supportUnavailable =>
-      'Support requests are not available right now. The FAQ is still open.';
+      'Support requests are not available right now. Questions are still open.';
 
   @override
   String get supportSignInTitle => 'Sign in to contact support';
 
   @override
   String get supportSignInBody =>
-      'Support requests are linked to your account. You can read the FAQ without signing in.';
+      'Support requests are linked to your account. You can read Questions without signing in.';
 
   @override
   String get supportSignInAction => 'Sign in';
@@ -19426,7 +19471,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Status could not be confirmed. Try again later or check the receipt. This does not confirm completion.';
 
   @override
-  String get accountClosureCopyReceipt => 'Copy private status receipt';
+  String get accountClosureCopyReceipt => 'Copy your receipt';
 
   @override
   String get accountClosureReceiptPrivacy =>
@@ -19436,7 +19481,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get accountClosureRefresh => 'Check status';
 
   @override
-  String get accountClosurePasteReceipt => 'Paste private status receipt';
+  String get accountClosurePasteReceipt => 'Have a receipt? Paste it here';
 
   @override
   String get accountClosureContinue => 'Continue to welcome';
@@ -20670,7 +20715,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get pushAchievementUnlockedTitle => 'Achievement unlocked';
+  String get pushAchievementUnlockedTitle => 'Badge unlocked';
 
   @override
   String pushAchievementUnlockedBody(
@@ -20877,22 +20922,22 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String pushAchievementUnlockedKnownBody(Object title, Object rewardTokens) {
-    return 'Achievement: $title (+$rewardTokens KUB8)';
+    return 'Badge: $title (+$rewardTokens KUB8)';
   }
 
   @override
   String pushAchievementUnlockedUnknownBody(Object rewardTokens) {
-    return 'New achievement (+$rewardTokens KUB8)';
+    return 'New badge (+$rewardTokens KUB8)';
   }
 
   @override
   String pushAchievementUnlockedKnownWithoutRewardBody(Object title) {
-    return 'Achievement: $title';
+    return 'Badge: $title';
   }
 
   @override
   String get pushAchievementUnlockedUnknownWithoutRewardBody =>
-      'A new achievement was unlocked.';
+      'A new badge was unlocked.';
 
   @override
   String pushRecognitionRewardWithReasonBody(Object amount, Object reason) {
@@ -20905,7 +20950,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get pushAchievementFirstDiscoveryTitle => 'First discovery';
+  String get pushAchievementFirstDiscoveryTitle => 'First find';
 
   @override
   String get pushAchievementArtExplorerTitle => 'Art explorer';
@@ -20914,10 +20959,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pushAchievementArtMasterTitle => 'Art master';
 
   @override
-  String get pushAchievementArtLegendTitle => 'Art legend';
+  String get pushAchievementArtLegendTitle => 'A room of finds';
 
   @override
-  String get pushAchievementFirstArViewTitle => 'First AR view';
+  String get pushAchievementFirstArViewTitle => 'First look';
 
   @override
   String get pushAchievementArEnthusiastTitle => 'AR enthusiast';
@@ -20938,16 +20983,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pushAchievementFirstPostTitle => 'First post';
 
   @override
-  String get pushAchievementInfluencerTitle => 'Influencer';
+  String get pushAchievementInfluencerTitle => 'A hundred likes';
 
   @override
-  String get pushAchievementCommunityBuilderTitle => 'Community builder';
+  String get pushAchievementCommunityBuilderTitle => 'The long table';
 
   @override
   String get pushAchievementFirstLikeTitle => 'First like';
 
   @override
-  String get pushAchievementPopularCreatorTitle => 'Popular creator';
+  String get pushAchievementPopularCreatorTitle => 'A post people love';
 
   @override
   String get pushAchievementFirstCommentTitle => 'First comment';
@@ -20974,25 +21019,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pushAchievementArtSupporterTitle => 'Art supporter';
 
   @override
-  String get pushAchievementEventAttendeeTitle => 'Event attendee';
+  String get pushAchievementEventAttendeeTitle => 'Event';
 
   @override
-  String get pushAchievementGalleryVisitorTitle => 'Gallery visitor';
+  String get pushAchievementGalleryVisitorTitle => 'Gallery visit';
 
   @override
-  String get pushAchievementWorkshopParticipantTitle => 'Workshop participant';
+  String get pushAchievementWorkshopParticipantTitle => 'Workshop';
 
   @override
-  String get pushAchievementStreetArtSpotterTitle => 'Street art spotter';
+  String get pushAchievementStreetArtSpotterTitle => 'Spotter';
 
   @override
-  String get pushAchievementStreetArtScoutTitle => 'Street art scout';
+  String get pushAchievementStreetArtScoutTitle => 'Scout';
 
   @override
-  String get pushAchievementStreetArtCuratorTitle => 'Street art curator';
+  String get pushAchievementStreetArtCuratorTitle => 'Curator';
 
   @override
-  String get pushAchievementStreetArtPatronTitle => 'Street art patron';
+  String get pushAchievementStreetArtPatronTitle => 'Patron';
 
   @override
   String get mapSearchFieldHint => 'Search art and artists';
@@ -21898,10 +21943,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Offers on your works and finished sales.';
 
   @override
-  String get pushChannelAchievementsName => 'Your achievements';
+  String get pushChannelAchievementsName => 'Your badges';
 
   @override
-  String get pushChannelAchievementsDescription => 'Achievements you unlock.';
+  String get pushChannelAchievementsDescription => 'Badges you unlock.';
 
   @override
   String get pushChannelReactionsName => 'Likes and comments';
@@ -21955,6 +22000,497 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pushChannelStakingDescription => 'Changes to your staked tokens.';
+
+  @override
+  String get helpTitle => 'Help';
+
+  @override
+  String get helpWriteTitle => 'Write';
+
+  @override
+  String get helpFixTitle => 'Fix';
+
+  @override
+  String get helpRepliesTitle => 'Replies';
+
+  @override
+  String get helpAddDetails => 'Add details';
+
+  @override
+  String get reportsTitle => 'Reports';
+
+  @override
+  String get reportsNothing =>
+      'No decision is about you and you have not reported anything.';
+
+  @override
+  String get reportsSent => 'Sent';
+
+  @override
+  String get reportsDiscardTitle => 'Leave without sending?';
+
+  @override
+  String get reportsDiscardBody => 'What you typed will be lost.';
+
+  @override
+  String get reportsDiscardLeave => 'Leave';
+
+  @override
+  String reportsCharactersLeft(int count) {
+    return '$count characters left';
+  }
+
+  @override
+  String get accountClosureCheckReceipt => 'Check this receipt';
+
+  @override
+  String get closureTitle => 'Closure';
+
+  @override
+  String get badgesTitle => 'Badges';
+
+  @override
+  String badgesOfTotal(int total) {
+    return 'of $total';
+  }
+
+  @override
+  String badgesOnTheWay(String done, String needed) {
+    return '$done of $needed';
+  }
+
+  @override
+  String badgesEarnedOn(String date) {
+    return 'Earned $date';
+  }
+
+  @override
+  String get badgesLoadFailed => 'This did not load.';
+
+  @override
+  String get badgesSignedOutTitle => 'A badge for what you see and do.';
+
+  @override
+  String get badgesSignedOutBody => 'Sign in to see yours.';
+
+  @override
+  String promotionBuilderStepSpoken(int step, int total) {
+    return 'Step $step of $total';
+  }
+
+  @override
+  String get pushAchievementFirstArtworkTitle => 'First artwork';
+
+  @override
+  String get achievementDescriptionFirstDiscovery =>
+      'Discover your first artwork';
+
+  @override
+  String achievementDescriptionArtExplorer(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Discover $count artworks',
+      one: 'Discover $count artwork',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String achievementDescriptionArtMaster(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Discover $count artworks',
+      one: 'Discover $count artwork',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String achievementDescriptionArtLegend(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Discover $count artworks',
+      one: 'Discover $count artwork',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get achievementDescriptionFirstArView =>
+      'View your first artwork in AR';
+
+  @override
+  String achievementDescriptionArEnthusiast(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'View $count artworks in AR',
+      one: 'View $count artwork in AR',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String achievementDescriptionArPro(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'View $count artworks in AR',
+      one: 'View $count artwork in AR',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get achievementDescriptionFirstNftMint =>
+      'Create your first digital edition';
+
+  @override
+  String achievementDescriptionNftCollector(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Hold $count digital editions',
+      one: 'Hold $count digital edition',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String achievementDescriptionNftTrader(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Complete $count digital edition actions',
+      one: 'Complete $count digital edition action',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get achievementDescriptionFirstPost =>
+      'Write your first community post';
+
+  @override
+  String achievementDescriptionInfluencer(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Get $count likes on your posts',
+      one: 'Get $count like on your posts',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String achievementDescriptionCommunityBuilder(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Have $count followers',
+      one: 'Have $count follower',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get achievementDescriptionFirstLike => 'Like your first post';
+
+  @override
+  String achievementDescriptionPopularCreator(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Get $count likes on one post',
+      one: 'Get $count like on one post',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get achievementDescriptionFirstComment => 'Leave your first comment';
+
+  @override
+  String achievementDescriptionCommentator(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Leave $count comments',
+      one: 'Leave $count comment',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get achievementDescriptionFirstTrade =>
+      'Complete your first digital edition exchange';
+
+  @override
+  String achievementDescriptionSmartTrader(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Make a profit on $count trades',
+      one: 'Make a profit on $count trade',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String achievementDescriptionMarketMaster(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Complete $count trades',
+      one: 'Complete $count trade',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get achievementDescriptionEarlyAdopter => 'Join during the beta';
+
+  @override
+  String get achievementDescriptionBetaTester => 'Help test the app';
+
+  @override
+  String achievementDescriptionArtSupporter(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Support $count artists',
+      one: 'Support $count artist',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get achievementDescriptionEventAttendee => 'Attend a special event';
+
+  @override
+  String get achievementDescriptionGalleryVisitor => 'Visit a partner gallery';
+
+  @override
+  String get achievementDescriptionWorkshopParticipant =>
+      'Take part in an AR workshop';
+
+  @override
+  String get achievementDescriptionStreetArtSpotter =>
+      'Add your first street artwork to the map';
+
+  @override
+  String achievementDescriptionStreetArtScout(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Add $count street artworks to the map',
+      one: 'Add $count street artwork to the map',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String achievementDescriptionStreetArtCurator(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Add $count street artworks to the map',
+      one: 'Add $count street artwork to the map',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String achievementDescriptionStreetArtPatron(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Add $count street artworks to the map',
+      one: 'Add $count street artwork to the map',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get achievementDescriptionFirstArtwork => 'Create your first artwork';
+
+  @override
+  String get pushAchievementGoodEyeTitle => 'Good eye';
+
+  @override
+  String get pushAchievementArtMuseumTitle => 'Your own museum';
+
+  @override
+  String get badgesEarned => 'Earned';
+
+  @override
+  String badgesNotEarned(String progress) {
+    return 'Not earned yet, $progress';
+  }
+
+  @override
+  String get badgesStartHere => 'Start here';
+
+  @override
+  String badgesNewest(String name) {
+    return 'Newest: $name';
+  }
+
+  @override
+  String badgesNextIn(String series) {
+    return 'Next in $series';
+  }
+
+  @override
+  String badgesStandsOnSteps(String steps) {
+    String _temp0 = intl.Intl.selectLogic(
+      steps,
+      {
+        'one': 'stands on one step of five',
+        'two': 'stands on two steps of five',
+        'three': 'stands on three steps of five',
+        'four': 'stands on four steps of five',
+        'other': 'stands on five steps of five',
+      },
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get badgeRarityCommon => 'Common';
+
+  @override
+  String get badgeRarityUncommon => 'Uncommon';
+
+  @override
+  String get badgeRarityRare => 'Rare';
+
+  @override
+  String get badgeRarityExceptional => 'Exceptional';
+
+  @override
+  String get badgeRarityLegendary => 'Legendary';
+
+  @override
+  String get badgeSeriesFound => 'Found';
+
+  @override
+  String get badgeSeriesMapped => 'Put on the map';
+
+  @override
+  String get badgeSeriesSeenInAr => 'Seen in AR';
+
+  @override
+  String get badgeSeriesTogether => 'Together';
+
+  @override
+  String get badgeSeriesAttended => 'Been there';
+
+  @override
+  String get badgeSeriesMade => 'Made by you';
+
+  @override
+  String badgeEarnedFound(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'You have found $count works of art.',
+      one: 'You have found $count work of art.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String badgeEarnedMapped(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'You have added $count works of street art.',
+      one: 'You have added $count work of street art.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String badgeEarnedSeenInAr(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'You have opened $count works in AR.',
+      one: 'You have opened $count work in AR.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get badgeEarnedFirstLike => 'You have given your first like.';
+
+  @override
+  String get badgeEarnedFirstComment => 'You have left your first comment.';
+
+  @override
+  String get badgeEarnedFirstPost => 'You have written your first post.';
+
+  @override
+  String badgeEarnedComments(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'You have left $count comments.',
+      one: 'You have left $count comment.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String badgeEarnedPostLikes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'One of your posts reached $count likes.',
+      one: 'One of your posts reached $count like.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String badgeEarnedLikes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Your posts reached $count likes.',
+      one: 'Your posts reached $count like.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String badgeEarnedFollowers(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'You reached $count followers.',
+      one: 'You reached $count follower.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get badgeEarnedEvent => 'You have been to an event.';
+
+  @override
+  String get badgeEarnedGallery => 'You have visited a gallery.';
+
+  @override
+  String get badgeEarnedWorkshop => 'You have taken part in a workshop.';
+
+  @override
+  String badgeUnlockedToast(String title, String extra) {
+    return 'Badge unlocked\n$title$extra';
+  }
 
   @override
   String get hubTitle => 'Hub';

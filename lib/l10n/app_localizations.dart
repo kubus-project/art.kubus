@@ -766,14 +766,14 @@ abstract class AppLocalizations {
   /// No description provided for @communityAchievementUnlockedToast.
   ///
   /// In en, this message translates to:
-  /// **'Achievement unlocked\n{title}{extra}\n+{amount} {currency} recognition'**
+  /// **'Badge unlocked\n{title}{extra}\n+{amount} {currency} recognition'**
   String communityAchievementUnlockedToast(
       Object title, Object extra, Object amount, Object currency);
 
   /// No description provided for @communityViewAchievementsAction.
   ///
   /// In en, this message translates to:
-  /// **'View achievements'**
+  /// **'View badges'**
   String get communityViewAchievementsAction;
 
   /// No description provided for @markerBadgePromoted.
@@ -900,7 +900,7 @@ abstract class AppLocalizations {
   /// No description provided for @recentActivityAchievementUnlockedTitle.
   ///
   /// In en, this message translates to:
-  /// **'Achievement unlocked'**
+  /// **'Badge unlocked'**
   String get recentActivityAchievementUnlockedTitle;
 
   /// No description provided for @recentActivitySystemTitle.
@@ -954,7 +954,7 @@ abstract class AppLocalizations {
   /// No description provided for @recentActivityAchievementUnlockedDescription.
   ///
   /// In en, this message translates to:
-  /// **'You unlocked a new achievement'**
+  /// **'You unlocked a new badge'**
   String get recentActivityAchievementUnlockedDescription;
 
   /// No description provided for @recentActivitySystemFallbackDescription.
@@ -990,7 +990,7 @@ abstract class AppLocalizations {
   /// No description provided for @recentActivityAchievementUnlockedWithTitleDescription.
   ///
   /// In en, this message translates to:
-  /// **'New achievement: {title}'**
+  /// **'New badge: {title}'**
   String recentActivityAchievementUnlockedWithTitleDescription(Object title);
 
   /// No description provided for @recentActivityAuctionUpdateTitle.
@@ -1245,7 +1245,7 @@ abstract class AppLocalizations {
   /// No description provided for @notificationAchievementFallback.
   ///
   /// In en, this message translates to:
-  /// **'Achievement'**
+  /// **'Badge'**
   String get notificationAchievementFallback;
 
   /// No description provided for @notificationCommunityLikeTitle.
@@ -1464,13 +1464,13 @@ abstract class AppLocalizations {
   /// No description provided for @analyticsMetricKub8RecognitionLabel.
   ///
   /// In en, this message translates to:
-  /// **'KUB8 from achievements'**
+  /// **'KUB8 from badges'**
   String get analyticsMetricKub8RecognitionLabel;
 
   /// No description provided for @analyticsMetricKub8RecognitionDescription.
   ///
   /// In en, this message translates to:
-  /// **'Sum of the KUB8 rewards defined on achievements this profile has unlocked. Not income or sales.'**
+  /// **'Sum of the KUB8 rewards defined on badges this profile has unlocked. Not income or sales.'**
   String get analyticsMetricKub8RecognitionDescription;
 
   /// No description provided for @analyticsPresetArtistSubtitle.
@@ -5106,7 +5106,7 @@ abstract class AppLocalizations {
   /// No description provided for @desktopSettingsShowAchievementsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Show achievements'**
+  /// **'Show badges'**
   String get desktopSettingsShowAchievementsTitle;
 
   /// No description provided for @desktopSettingsAllowMessagesTitle.
@@ -5124,7 +5124,7 @@ abstract class AppLocalizations {
   /// No description provided for @desktopSettingsAchievementsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Achievements & recognition'**
+  /// **'Badges & recognition'**
   String get desktopSettingsAchievementsTitle;
 
   /// No description provided for @desktopSettingsAchievementsSubtitle.
@@ -5154,7 +5154,7 @@ abstract class AppLocalizations {
   /// No description provided for @achievementsStatKub8Earned.
   ///
   /// In en, this message translates to:
-  /// **'KUB8 earned from achievements'**
+  /// **'KUB8 earned from badges'**
   String get achievementsStatKub8Earned;
 
   /// No description provided for @achievementUnlockedLabel.
@@ -6877,7 +6877,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsInAppNotificationsArtSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'In-app notifications for artwork activity and achievements.'**
+  /// **'In-app notifications for artwork activity and badges.'**
   String get settingsInAppNotificationsArtSubtitle;
 
   /// No description provided for @settingsInAppNotificationsCommunityTitle.
@@ -9874,23 +9874,95 @@ abstract class AppLocalizations {
   /// **'Attach a file'**
   String get messagesAttachTooltip;
 
-  /// No description provided for @messagesPrivateNotion.
+  /// No description provided for @messagesGroupNoOwner.
   ///
   /// In en, this message translates to:
-  /// **'Private'**
-  String get messagesPrivateNotion;
+  /// **'The group has no owner now.'**
+  String get messagesGroupNoOwner;
 
-  /// No description provided for @messagesUnreadSemantic.
+  /// No description provided for @messagesNewTitle.
   ///
   /// In en, this message translates to:
-  /// **'unread'**
-  String get messagesUnreadSemantic;
+  /// **'New message'**
+  String get messagesNewTitle;
 
-  /// No description provided for @messagesEmptyNoConversationsTitle.
+  /// No description provided for @messagesNewTitleShort.
   ///
   /// In en, this message translates to:
-  /// **'No conversations'**
-  String get messagesEmptyNoConversationsTitle;
+  /// **'New'**
+  String get messagesNewTitleShort;
+
+  /// No description provided for @messagesToLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'To'**
+  String get messagesToLabel;
+
+  /// No description provided for @messagesToHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Name or username'**
+  String get messagesToHint;
+
+  /// No description provided for @messagesStartConversation.
+  ///
+  /// In en, this message translates to:
+  /// **'Start conversation'**
+  String get messagesStartConversation;
+
+  /// No description provided for @messagesCreateGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Create group'**
+  String get messagesCreateGroup;
+
+  /// No description provided for @messagesNeedsMember.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a name or username first.'**
+  String get messagesNeedsMember;
+
+  /// No description provided for @messagesNotSentRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent. Try again'**
+  String get messagesNotSentRetry;
+
+  /// No description provided for @messagesWriteFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Write the first message.'**
+  String get messagesWriteFirst;
+
+  /// No description provided for @messagesDayYesterday.
+  ///
+  /// In en, this message translates to:
+  /// **'Yesterday'**
+  String get messagesDayYesterday;
+
+  /// No description provided for @messagesUnreadCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} unread'**
+  String messagesUnreadCount(int count);
+
+  /// No description provided for @messagesGuestTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to write to people'**
+  String get messagesGuestTitle;
+
+  /// No description provided for @messagesGuestDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'You can write to artists, institutions and other members once you are signed in.'**
+  String get messagesGuestDescription;
+
+  /// No description provided for @messagesLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Your messages did not load.'**
+  String get messagesLoadFailed;
 
   /// No description provided for @messagesEmptyNoConversationsDescription.
   ///
@@ -9904,18 +9976,6 @@ abstract class AppLocalizations {
   /// **'Start a chat'**
   String get messagesEmptyStartChatAction;
 
-  /// No description provided for @messagesListHeaderTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Conversations'**
-  String get messagesListHeaderTitle;
-
-  /// No description provided for @messagesListHeaderDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Pick up direct chats and group threads with artists, collectors, and institutions.'**
-  String get messagesListHeaderDescription;
-
   /// No description provided for @messagesFallbackGroupTitle.
   ///
   /// In en, this message translates to:
@@ -9928,34 +9988,16 @@ abstract class AppLocalizations {
   /// **'Conversation'**
   String get messagesFallbackConversationTitle;
 
-  /// No description provided for @messagesFallbackConversationInitial.
-  ///
-  /// In en, this message translates to:
-  /// **'C'**
-  String get messagesFallbackConversationInitial;
-
-  /// No description provided for @messagesCreateConversationTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Create conversation'**
-  String get messagesCreateConversationTitle;
-
   /// No description provided for @messagesCreateConversationTitleOptionalLabel.
   ///
   /// In en, this message translates to:
   /// **'Title (optional)'**
   String get messagesCreateConversationTitleOptionalLabel;
 
-  /// No description provided for @messagesCreateConversationMembersLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Members (username or wallet)'**
-  String get messagesCreateConversationMembersLabel;
-
   /// No description provided for @messagesCreateConversationGroupAvatarOptionalLabel.
   ///
   /// In en, this message translates to:
-  /// **'Group avatar (optional)'**
+  /// **'Group picture (optional)'**
   String get messagesCreateConversationGroupAvatarOptionalLabel;
 
   /// No description provided for @messagesCreateConversationIsGroupLabel.
@@ -10033,7 +10075,7 @@ abstract class AppLocalizations {
   /// No description provided for @messagesDeleteConversationBody.
   ///
   /// In en, this message translates to:
-  /// **'Are you sure you want to delete this conversation? This removes it from your conversations list.'**
+  /// **'It is deleted for you only. The other person keeps it, and what they write there will not reach you.'**
   String get messagesDeleteConversationBody;
 
   /// No description provided for @messagesDeleteConversationSuccessToast.
@@ -10084,17 +10126,77 @@ abstract class AppLocalizations {
   /// **'Type a message…'**
   String get messagesTypeMessageHint;
 
+  /// No description provided for @messagesConversationRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'This conversation is no longer available.'**
+  String get messagesConversationRemoved;
+
+  /// No description provided for @messagesLeaveGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave group'**
+  String get messagesLeaveGroup;
+
+  /// No description provided for @messagesLeaveGroupConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'You will get no more of its messages, and the group goes from your list. If the group is yours, you hand it over to another member first.'**
+  String get messagesLeaveGroupConfirm;
+
+  /// No description provided for @messagesOnlyOwner.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the group owner can do that.'**
+  String get messagesOnlyOwner;
+
+  /// No description provided for @messagesNotGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'This is not a group.'**
+  String get messagesNotGroup;
+
+  /// No description provided for @messagesMemberGone.
+  ///
+  /// In en, this message translates to:
+  /// **'That person is no longer in the group.'**
+  String get messagesMemberGone;
+
+  /// No description provided for @messagesHandOverFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Hand the group over to someone else before you leave.'**
+  String get messagesHandOverFirst;
+
+  /// No description provided for @messagesMemberActionUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'That is not possible right now. Nothing changed.'**
+  String get messagesMemberActionUnavailable;
+
+  /// No description provided for @messagesOlderLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading earlier messages…'**
+  String get messagesOlderLoading;
+
+  /// No description provided for @messagesOlderRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier messages did not load. Try again'**
+  String get messagesOlderRetry;
+
+  /// No description provided for @messagesTypeMessageShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Message'**
+  String get messagesTypeMessageShort;
+
   /// No description provided for @messagesAddMemberDialogTitle.
   ///
   /// In en, this message translates to:
   /// **'Add member'**
   String get messagesAddMemberDialogTitle;
-
-  /// No description provided for @messagesAddMemberIdentifierLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Username or wallet'**
-  String get messagesAddMemberIdentifierLabel;
 
   /// No description provided for @messagesAddMemberDialogLoadFailedTitle.
   ///
@@ -10153,8 +10255,8 @@ abstract class AppLocalizations {
   /// No description provided for @messagesTransferOwnershipBody.
   ///
   /// In en, this message translates to:
-  /// **'Transfer ownership to {displayName} ({wallet})?'**
-  String messagesTransferOwnershipBody(Object displayName, Object wallet);
+  /// **'Transfer ownership to {displayName}?'**
+  String messagesTransferOwnershipBody(Object displayName);
 
   /// No description provided for @messagesOwnershipTransferredToast.
   ///
@@ -10393,7 +10495,7 @@ abstract class AppLocalizations {
   /// No description provided for @userProfileAchievementsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Achievements'**
+  /// **'Badges'**
   String get userProfileAchievementsTitle;
 
   /// No description provided for @profileBadgesVerificationTitle.
@@ -10423,7 +10525,7 @@ abstract class AppLocalizations {
   /// No description provided for @profileAchievementsPreviewTitle.
   ///
   /// In en, this message translates to:
-  /// **'Achievements'**
+  /// **'Badges'**
   String get profileAchievementsPreviewTitle;
 
   /// No description provided for @profileAchievementsPreviewSubtitle.
@@ -10441,13 +10543,13 @@ abstract class AppLocalizations {
   /// No description provided for @userProfileAchievementsEmptyTitle.
   ///
   /// In en, this message translates to:
-  /// **'{name} hasn\'t unlocked any achievements yet.'**
+  /// **'{name} hasn\'t unlocked any badges yet.'**
   String userProfileAchievementsEmptyTitle(Object name);
 
   /// No description provided for @userProfileAchievementsEmptyDescription.
   ///
   /// In en, this message translates to:
-  /// **'Start exploring to unlock achievements'**
+  /// **'Start exploring to unlock badges'**
   String get userProfileAchievementsEmptyDescription;
 
   /// No description provided for @userProfileAchievementCompletedLabel.
@@ -13747,7 +13849,7 @@ abstract class AppLocalizations {
   /// No description provided for @walletHomeRewardsDescription.
   ///
   /// In en, this message translates to:
-  /// **'{balance} KUB8 recorded from achievements'**
+  /// **'{balance} KUB8 recorded from badges'**
   String walletHomeRewardsDescription(Object balance);
 
   /// No description provided for @walletHomeStakeTitle.
@@ -23090,7 +23192,7 @@ abstract class AppLocalizations {
   /// No description provided for @navigationScreenAchievements.
   ///
   /// In en, this message translates to:
-  /// **'Achievements'**
+  /// **'Badges'**
   String get navigationScreenAchievements;
 
   /// No description provided for @navigationScreenDaoHub.
@@ -23170,12 +23272,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'New message from {senderName}'**
   String notificationDirectMessageTitle(String senderName);
-
-  /// No description provided for @notificationDirectMessageFallbackSender.
-  ///
-  /// In en, this message translates to:
-  /// **'Someone'**
-  String get notificationDirectMessageFallbackSender;
 
   /// No description provided for @notificationDirectMessageEmptyBody.
   ///
@@ -24641,12 +24737,6 @@ abstract class AppLocalizations {
   /// **'Search users...'**
   String get desktopCommunitySearchUsersHint;
 
-  /// No description provided for @desktopCommunitySearchUsersToMessageHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Search for users to message'**
-  String get desktopCommunitySearchUsersToMessageHint;
-
   /// No description provided for @desktopCommunityNewMessageTitle.
   ///
   /// In en, this message translates to:
@@ -24664,12 +24754,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No messages yet'**
   String get desktopCommunityMessagesEmptyTitle;
-
-  /// No description provided for @desktopCommunityMessagesEmptySubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Start a conversation with an artist'**
-  String get desktopCommunityMessagesEmptySubtitle;
 
   /// No description provided for @desktopCommunityMessagesNoMatchesTitle.
   ///
@@ -25172,7 +25256,7 @@ abstract class AppLocalizations {
   /// No description provided for @profileAchievementsEmptyTitle.
   ///
   /// In en, this message translates to:
-  /// **'No achievements yet'**
+  /// **'No badges yet'**
   String get profileAchievementsEmptyTitle;
 
   /// No description provided for @profilePerformanceSectionTitle.
@@ -26812,13 +26896,13 @@ abstract class AppLocalizations {
   /// No description provided for @profileAchievementsUnavailableTitle.
   ///
   /// In en, this message translates to:
-  /// **'Achievements unavailable'**
+  /// **'Badges unavailable'**
   String get profileAchievementsUnavailableTitle;
 
   /// No description provided for @profileAchievementsUnavailableDescription.
   ///
   /// In en, this message translates to:
-  /// **'Achievement details could not be loaded right now.'**
+  /// **'Badge details could not be loaded right now.'**
   String get profileAchievementsUnavailableDescription;
 
   /// No description provided for @recognitionBadgePanelLoadFailed.
@@ -28120,13 +28204,13 @@ abstract class AppLocalizations {
   /// No description provided for @analyticsMetricAchievementsUnlockedLabel.
   ///
   /// In en, this message translates to:
-  /// **'Achievements'**
+  /// **'Badges'**
   String get analyticsMetricAchievementsUnlockedLabel;
 
   /// No description provided for @analyticsMetricAchievementsUnlockedDescription.
   ///
   /// In en, this message translates to:
-  /// **'Unlocked achievements.'**
+  /// **'Unlocked badges.'**
   String get analyticsMetricAchievementsUnlockedDescription;
 
   /// No description provided for @analyticsMetricLikesReceivedDescription.
@@ -30803,7 +30887,7 @@ abstract class AppLocalizations {
   /// No description provided for @artworkEditionTypeAchievement.
   ///
   /// In en, this message translates to:
-  /// **'Achievement record'**
+  /// **'Badge record'**
   String get artworkEditionTypeAchievement;
 
   /// No description provided for @artworkEditionTypeLimited.
@@ -32043,40 +32127,28 @@ abstract class AppLocalizations {
   /// **'Check feed'**
   String get communityComposerCheckFeed;
 
-  /// No description provided for @supportCenterTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Help & support'**
-  String get supportCenterTitle;
-
-  /// No description provided for @supportCenterSectionsLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Help sections'**
-  String get supportCenterSectionsLabel;
-
   /// No description provided for @supportCenterSectionFaq.
   ///
   /// In en, this message translates to:
-  /// **'FAQ'**
+  /// **'Questions'**
   String get supportCenterSectionFaq;
 
   /// No description provided for @supportCenterSectionContact.
   ///
   /// In en, this message translates to:
-  /// **'Contact support'**
+  /// **'Write to us'**
   String get supportCenterSectionContact;
 
   /// No description provided for @supportCenterSectionBug.
   ///
   /// In en, this message translates to:
-  /// **'Report a bug'**
+  /// **'Report a problem'**
   String get supportCenterSectionBug;
 
   /// No description provided for @supportCenterSectionRequests.
   ///
   /// In en, this message translates to:
-  /// **'My requests'**
+  /// **'Your requests'**
   String get supportCenterSectionRequests;
 
   /// No description provided for @supportFaqQuestion1.
@@ -32124,7 +32196,7 @@ abstract class AppLocalizations {
   /// No description provided for @supportFaqAnswer4.
   ///
   /// In en, this message translates to:
-  /// **'Choose Report a bug and describe the steps to reproduce it. You can follow the report under My requests.'**
+  /// **'Choose Report a problem and describe the steps to reproduce it. You can follow the report under Your requests.'**
   String get supportFaqAnswer4;
 
   /// No description provided for @supportFaqQuestion5.
@@ -32136,7 +32208,7 @@ abstract class AppLocalizations {
   /// No description provided for @supportFaqAnswer5.
   ///
   /// In en, this message translates to:
-  /// **'Open My requests and select a request to read replies and respond.'**
+  /// **'Open Your requests and select a request to read replies and respond.'**
   String get supportFaqAnswer5;
 
   /// No description provided for @supportFaqQuestion6.
@@ -32235,11 +32307,11 @@ abstract class AppLocalizations {
   /// **'Include device platform'**
   String get supportBugPlatformLabel;
 
-  /// No description provided for @supportBugPlatformHint.
+  /// The exact line a problem report adds.
   ///
   /// In en, this message translates to:
-  /// **'Optional. No logs, credentials or personal data are collected.'**
-  String get supportBugPlatformHint;
+  /// **'Optional. Adds this line to your report: Platform (consented): {platform}'**
+  String supportBugPlatformHint(String platform);
 
   /// No description provided for @supportRequestSentToast.
   ///
@@ -32264,12 +32336,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Refresh'**
   String get supportRequestsRefresh;
-
-  /// No description provided for @supportRequestsBack.
-  ///
-  /// In en, this message translates to:
-  /// **'Back to all requests'**
-  String get supportRequestsBack;
 
   /// No description provided for @supportRequestUpdatedOn.
   ///
@@ -32358,7 +32424,7 @@ abstract class AppLocalizations {
   /// No description provided for @supportClosedNewRequest.
   ///
   /// In en, this message translates to:
-  /// **'Send a new request'**
+  /// **'Write a new one'**
   String get supportClosedNewRequest;
 
   /// No description provided for @supportErrorLoadRequests.
@@ -32385,6 +32451,12 @@ abstract class AppLocalizations {
   /// **'Check the highlighted fields and try again.'**
   String get supportErrorInvalid;
 
+  /// No description provided for @supportErrorNotSent.
+  ///
+  /// In en, this message translates to:
+  /// **'This could not be sent as written. Change it and try again.'**
+  String get supportErrorNotSent;
+
   /// No description provided for @supportErrorRateLimited.
   ///
   /// In en, this message translates to:
@@ -32396,6 +32468,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This request is closed, so it cannot take a reply.'**
   String get supportErrorClosedReply;
+
+  /// Under a support request: the reply reached the server but reading the conversation again failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Your reply was sent, but the conversation could not be refreshed.'**
+  String get supportReplySentNotRefreshed;
 
   /// No description provided for @supportErrorGeneric.
   ///
@@ -32412,7 +32490,7 @@ abstract class AppLocalizations {
   /// No description provided for @supportUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'Support requests are not available right now. The FAQ is still open.'**
+  /// **'Support requests are not available right now. Questions are still open.'**
   String get supportUnavailable;
 
   /// No description provided for @supportSignInTitle.
@@ -32424,7 +32502,7 @@ abstract class AppLocalizations {
   /// No description provided for @supportSignInBody.
   ///
   /// In en, this message translates to:
-  /// **'Support requests are linked to your account. You can read the FAQ without signing in.'**
+  /// **'Support requests are linked to your account. You can read Questions without signing in.'**
   String get supportSignInBody;
 
   /// No description provided for @supportSignInAction.
@@ -33414,7 +33492,7 @@ abstract class AppLocalizations {
   /// No description provided for @accountClosureCopyReceipt.
   ///
   /// In en, this message translates to:
-  /// **'Copy private status receipt'**
+  /// **'Copy your receipt'**
   String get accountClosureCopyReceipt;
 
   /// No description provided for @accountClosureReceiptPrivacy.
@@ -33432,7 +33510,7 @@ abstract class AppLocalizations {
   /// No description provided for @accountClosurePasteReceipt.
   ///
   /// In en, this message translates to:
-  /// **'Paste private status receipt'**
+  /// **'Have a receipt? Paste it here'**
   String get accountClosurePasteReceipt;
 
   /// No description provided for @accountClosureContinue.
@@ -35570,7 +35648,7 @@ abstract class AppLocalizations {
   /// No description provided for @pushAchievementUnlockedTitle.
   ///
   /// In en, this message translates to:
-  /// **'Achievement unlocked'**
+  /// **'Badge unlocked'**
   String get pushAchievementUnlockedTitle;
 
   /// No description provided for @pushAchievementUnlockedBody.
@@ -35850,25 +35928,25 @@ abstract class AppLocalizations {
   /// No description provided for @pushAchievementUnlockedKnownBody.
   ///
   /// In en, this message translates to:
-  /// **'Achievement: {title} (+{rewardTokens} KUB8)'**
+  /// **'Badge: {title} (+{rewardTokens} KUB8)'**
   String pushAchievementUnlockedKnownBody(Object title, Object rewardTokens);
 
   /// No description provided for @pushAchievementUnlockedUnknownBody.
   ///
   /// In en, this message translates to:
-  /// **'New achievement (+{rewardTokens} KUB8)'**
+  /// **'New badge (+{rewardTokens} KUB8)'**
   String pushAchievementUnlockedUnknownBody(Object rewardTokens);
 
   /// No description provided for @pushAchievementUnlockedKnownWithoutRewardBody.
   ///
   /// In en, this message translates to:
-  /// **'Achievement: {title}'**
+  /// **'Badge: {title}'**
   String pushAchievementUnlockedKnownWithoutRewardBody(Object title);
 
   /// No description provided for @pushAchievementUnlockedUnknownWithoutRewardBody.
   ///
   /// In en, this message translates to:
-  /// **'A new achievement was unlocked.'**
+  /// **'A new badge was unlocked.'**
   String get pushAchievementUnlockedUnknownWithoutRewardBody;
 
   /// No description provided for @pushRecognitionRewardWithReasonBody.
@@ -35886,7 +35964,7 @@ abstract class AppLocalizations {
   /// No description provided for @pushAchievementFirstDiscoveryTitle.
   ///
   /// In en, this message translates to:
-  /// **'First discovery'**
+  /// **'First find'**
   String get pushAchievementFirstDiscoveryTitle;
 
   /// No description provided for @pushAchievementArtExplorerTitle.
@@ -35904,13 +35982,13 @@ abstract class AppLocalizations {
   /// No description provided for @pushAchievementArtLegendTitle.
   ///
   /// In en, this message translates to:
-  /// **'Art legend'**
+  /// **'A room of finds'**
   String get pushAchievementArtLegendTitle;
 
   /// No description provided for @pushAchievementFirstArViewTitle.
   ///
   /// In en, this message translates to:
-  /// **'First AR view'**
+  /// **'First look'**
   String get pushAchievementFirstArViewTitle;
 
   /// No description provided for @pushAchievementArEnthusiastTitle.
@@ -35952,13 +36030,13 @@ abstract class AppLocalizations {
   /// No description provided for @pushAchievementInfluencerTitle.
   ///
   /// In en, this message translates to:
-  /// **'Influencer'**
+  /// **'A hundred likes'**
   String get pushAchievementInfluencerTitle;
 
   /// No description provided for @pushAchievementCommunityBuilderTitle.
   ///
   /// In en, this message translates to:
-  /// **'Community builder'**
+  /// **'The long table'**
   String get pushAchievementCommunityBuilderTitle;
 
   /// No description provided for @pushAchievementFirstLikeTitle.
@@ -35970,7 +36048,7 @@ abstract class AppLocalizations {
   /// No description provided for @pushAchievementPopularCreatorTitle.
   ///
   /// In en, this message translates to:
-  /// **'Popular creator'**
+  /// **'A post people love'**
   String get pushAchievementPopularCreatorTitle;
 
   /// No description provided for @pushAchievementFirstCommentTitle.
@@ -36024,43 +36102,43 @@ abstract class AppLocalizations {
   /// No description provided for @pushAchievementEventAttendeeTitle.
   ///
   /// In en, this message translates to:
-  /// **'Event attendee'**
+  /// **'Event'**
   String get pushAchievementEventAttendeeTitle;
 
   /// No description provided for @pushAchievementGalleryVisitorTitle.
   ///
   /// In en, this message translates to:
-  /// **'Gallery visitor'**
+  /// **'Gallery visit'**
   String get pushAchievementGalleryVisitorTitle;
 
   /// No description provided for @pushAchievementWorkshopParticipantTitle.
   ///
   /// In en, this message translates to:
-  /// **'Workshop participant'**
+  /// **'Workshop'**
   String get pushAchievementWorkshopParticipantTitle;
 
   /// No description provided for @pushAchievementStreetArtSpotterTitle.
   ///
   /// In en, this message translates to:
-  /// **'Street art spotter'**
+  /// **'Spotter'**
   String get pushAchievementStreetArtSpotterTitle;
 
   /// No description provided for @pushAchievementStreetArtScoutTitle.
   ///
   /// In en, this message translates to:
-  /// **'Street art scout'**
+  /// **'Scout'**
   String get pushAchievementStreetArtScoutTitle;
 
   /// No description provided for @pushAchievementStreetArtCuratorTitle.
   ///
   /// In en, this message translates to:
-  /// **'Street art curator'**
+  /// **'Curator'**
   String get pushAchievementStreetArtCuratorTitle;
 
   /// No description provided for @pushAchievementStreetArtPatronTitle.
   ///
   /// In en, this message translates to:
-  /// **'Street art patron'**
+  /// **'Patron'**
   String get pushAchievementStreetArtPatronTitle;
 
   /// Map search field on the map.
@@ -37590,13 +37668,13 @@ abstract class AppLocalizations {
   /// Notification or AR download page.
   ///
   /// In en, this message translates to:
-  /// **'Your achievements'**
+  /// **'Your badges'**
   String get pushChannelAchievementsName;
 
   /// Notification or AR download page.
   ///
   /// In en, this message translates to:
-  /// **'Achievements you unlock.'**
+  /// **'Badges you unlock.'**
   String get pushChannelAchievementsDescription;
 
   /// Notification or AR download page.
@@ -37694,6 +37772,528 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Changes to your staked tokens.'**
   String get pushChannelStakingDescription;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'Help'**
+  String get helpTitle;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'Write'**
+  String get helpWriteTitle;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'Fix'**
+  String get helpFixTitle;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'Replies'**
+  String get helpRepliesTitle;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'Add details'**
+  String get helpAddDetails;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'Reports'**
+  String get reportsTitle;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'No decision is about you and you have not reported anything.'**
+  String get reportsNothing;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent'**
+  String get reportsSent;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave without sending?'**
+  String get reportsDiscardTitle;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'What you typed will be lost.'**
+  String get reportsDiscardBody;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave'**
+  String get reportsDiscardLeave;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} characters left'**
+  String reportsCharactersLeft(int count);
+
+  /// No description provided for @accountClosureCheckReceipt.
+  ///
+  /// In en, this message translates to:
+  /// **'Check this receipt'**
+  String get accountClosureCheckReceipt;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'Closure'**
+  String get closureTitle;
+
+  /// Badges page.
+  ///
+  /// In en, this message translates to:
+  /// **'Badges'**
+  String get badgesTitle;
+
+  /// Badges page.
+  ///
+  /// In en, this message translates to:
+  /// **'of {total}'**
+  String badgesOfTotal(int total);
+
+  /// Badges page.
+  ///
+  /// In en, this message translates to:
+  /// **'{done} of {needed}'**
+  String badgesOnTheWay(String done, String needed);
+
+  /// Badges page.
+  ///
+  /// In en, this message translates to:
+  /// **'Earned {date}'**
+  String badgesEarnedOn(String date);
+
+  /// Badges page.
+  ///
+  /// In en, this message translates to:
+  /// **'This did not load.'**
+  String get badgesLoadFailed;
+
+  /// Badges page.
+  ///
+  /// In en, this message translates to:
+  /// **'A badge for what you see and do.'**
+  String get badgesSignedOutTitle;
+
+  /// Badges page.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to see yours.'**
+  String get badgesSignedOutBody;
+
+  /// Promotion sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Step {step} of {total}'**
+  String promotionBuilderStepSpoken(int step, int total);
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'First artwork'**
+  String get pushAchievementFirstArtworkTitle;
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'Discover your first artwork'**
+  String get achievementDescriptionFirstDiscovery;
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Discover {count} artwork} other{Discover {count} artworks}}'**
+  String achievementDescriptionArtExplorer(int count);
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Discover {count} artwork} other{Discover {count} artworks}}'**
+  String achievementDescriptionArtMaster(int count);
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Discover {count} artwork} other{Discover {count} artworks}}'**
+  String achievementDescriptionArtLegend(int count);
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'View your first artwork in AR'**
+  String get achievementDescriptionFirstArView;
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{View {count} artwork in AR} other{View {count} artworks in AR}}'**
+  String achievementDescriptionArEnthusiast(int count);
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{View {count} artwork in AR} other{View {count} artworks in AR}}'**
+  String achievementDescriptionArPro(int count);
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'Create your first digital edition'**
+  String get achievementDescriptionFirstNftMint;
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Hold {count} digital edition} other{Hold {count} digital editions}}'**
+  String achievementDescriptionNftCollector(int count);
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Complete {count} digital edition action} other{Complete {count} digital edition actions}}'**
+  String achievementDescriptionNftTrader(int count);
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'Write your first community post'**
+  String get achievementDescriptionFirstPost;
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Get {count} like on your posts} other{Get {count} likes on your posts}}'**
+  String achievementDescriptionInfluencer(int count);
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Have {count} follower} other{Have {count} followers}}'**
+  String achievementDescriptionCommunityBuilder(int count);
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'Like your first post'**
+  String get achievementDescriptionFirstLike;
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Get {count} like on one post} other{Get {count} likes on one post}}'**
+  String achievementDescriptionPopularCreator(int count);
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave your first comment'**
+  String get achievementDescriptionFirstComment;
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Leave {count} comment} other{Leave {count} comments}}'**
+  String achievementDescriptionCommentator(int count);
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'Complete your first digital edition exchange'**
+  String get achievementDescriptionFirstTrade;
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Make a profit on {count} trade} other{Make a profit on {count} trades}}'**
+  String achievementDescriptionSmartTrader(int count);
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Complete {count} trade} other{Complete {count} trades}}'**
+  String achievementDescriptionMarketMaster(int count);
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'Join during the beta'**
+  String get achievementDescriptionEarlyAdopter;
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'Help test the app'**
+  String get achievementDescriptionBetaTester;
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Support {count} artist} other{Support {count} artists}}'**
+  String achievementDescriptionArtSupporter(int count);
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'Attend a special event'**
+  String get achievementDescriptionEventAttendee;
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'Visit a partner gallery'**
+  String get achievementDescriptionGalleryVisitor;
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'Take part in an AR workshop'**
+  String get achievementDescriptionWorkshopParticipant;
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'Add your first street artwork to the map'**
+  String get achievementDescriptionStreetArtSpotter;
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Add {count} street artwork to the map} other{Add {count} street artworks to the map}}'**
+  String achievementDescriptionStreetArtScout(int count);
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Add {count} street artwork to the map} other{Add {count} street artworks to the map}}'**
+  String achievementDescriptionStreetArtCurator(int count);
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Add {count} street artwork to the map} other{Add {count} street artworks to the map}}'**
+  String achievementDescriptionStreetArtPatron(int count);
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'Create your first artwork'**
+  String get achievementDescriptionFirstArtwork;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Good eye'**
+  String get pushAchievementGoodEyeTitle;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Your own museum'**
+  String get pushAchievementArtMuseumTitle;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Earned'**
+  String get badgesEarned;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Not earned yet, {progress}'**
+  String badgesNotEarned(String progress);
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Start here'**
+  String get badgesStartHere;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Newest: {name}'**
+  String badgesNewest(String name);
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Next in {series}'**
+  String badgesNextIn(String series);
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'{steps, select, one{stands on one step of five} two{stands on two steps of five} three{stands on three steps of five} four{stands on four steps of five} other{stands on five steps of five}}'**
+  String badgesStandsOnSteps(String steps);
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Common'**
+  String get badgeRarityCommon;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Uncommon'**
+  String get badgeRarityUncommon;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Rare'**
+  String get badgeRarityRare;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Exceptional'**
+  String get badgeRarityExceptional;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Legendary'**
+  String get badgeRarityLegendary;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Found'**
+  String get badgeSeriesFound;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Put on the map'**
+  String get badgeSeriesMapped;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Seen in AR'**
+  String get badgeSeriesSeenInAr;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Together'**
+  String get badgeSeriesTogether;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Been there'**
+  String get badgeSeriesAttended;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Made by you'**
+  String get badgeSeriesMade;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{You have found {count} work of art.} other{You have found {count} works of art.}}'**
+  String badgeEarnedFound(int count);
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{You have added {count} work of street art.} other{You have added {count} works of street art.}}'**
+  String badgeEarnedMapped(int count);
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{You have opened {count} work in AR.} other{You have opened {count} works in AR.}}'**
+  String badgeEarnedSeenInAr(int count);
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'You have given your first like.'**
+  String get badgeEarnedFirstLike;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'You have left your first comment.'**
+  String get badgeEarnedFirstComment;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'You have written your first post.'**
+  String get badgeEarnedFirstPost;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{You have left {count} comment.} other{You have left {count} comments.}}'**
+  String badgeEarnedComments(int count);
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{One of your posts reached {count} like.} other{One of your posts reached {count} likes.}}'**
+  String badgeEarnedPostLikes(int count);
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Your posts reached {count} like.} other{Your posts reached {count} likes.}}'**
+  String badgeEarnedLikes(int count);
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{You reached {count} follower.} other{You reached {count} followers.}}'**
+  String badgeEarnedFollowers(int count);
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'You have been to an event.'**
+  String get badgeEarnedEvent;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'You have visited a gallery.'**
+  String get badgeEarnedGallery;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'You have taken part in a workshop.'**
+  String get badgeEarnedWorkshop;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Badge unlocked\n{title}{extra}'**
+  String badgeUnlockedToast(String title, String extra);
 
   /// Institution Hub page.
   ///

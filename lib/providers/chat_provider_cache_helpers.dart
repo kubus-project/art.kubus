@@ -5,7 +5,9 @@ void _chatProviderCacheMessages(
   String conversationId,
   List<ChatMessage> messages,
 ) {
-  final trimmed = messages.length <= ChatProvider._maxMessagesPerConversation
+  // Older pages the person asked for are not cut off under their reading place.
+  final trimmed = messages.length <= ChatProvider._maxMessagesPerConversation ||
+          provider._olderPaged.contains(conversationId)
       ? List<ChatMessage>.from(messages)
       : List<ChatMessage>.from(
           messages.take(ChatProvider._maxMessagesPerConversation),
@@ -123,10 +125,26 @@ void _chatProviderResetSessionState(
 
   provider._currentWallet = null;
   provider._conversations = [];
+  provider._inboxLoading = false;
+  provider._inboxLoaded = false;
+  provider._inboxFailure = null;
   provider._messages.clear();
+  provider._threadFailures.clear();
+  provider._olderCursors.clear();
+  provider._olderPaged.clear();
+  provider._olderLoading.clear();
+  provider._olderFailed.clear();
+  provider._drafts.clear();
+  provider._removalNotices.clear();
+  provider._removingIds.clear();
+  provider._failedUploadIds.clear();
   provider._messageCacheTouchMs.clear();
   provider._unreadCounts.clear();
   provider._membersRequests.clear();
+  provider._memberFailures.reset();
+  provider._profileFailures.reset();
+  provider._profileRequests.clear();
+  provider._dropCounts.clear();
   provider._membersCache.clear();
   provider._membersCacheTouchMs.clear();
   provider._userCache.clear();

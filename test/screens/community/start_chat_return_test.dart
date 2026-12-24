@@ -99,14 +99,14 @@ void main() {
     );
   });
 
-  testWidgets('desktop: a remembered chat request shows the Messages panel',
+  testWidgets('desktop: a remembered chat request reopens Messages',
       (tester) async {
     await _mountAfterSignIn(
       tester,
       screen: DesktopCommunityScreen(),
       size: const Size(1440, 900),
-      // The panel's new-conversation entry is what the guest came back for.
-      check: () => expect(find.byIcon(Icons.edit_square), findsWidgets),
+      // The page with the new-conversation entry replaced the old panel.
+      check: () => expect(find.byType(MessagesScreen), findsOneWidget),
     );
   });
 }

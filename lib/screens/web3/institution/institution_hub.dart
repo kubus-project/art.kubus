@@ -349,7 +349,7 @@ class _InstitutionHubState extends State<InstitutionHub> {
     final shell = DesktopShellScope.of(context);
     if (shell != null) {
       shell.pushSubScreen(
-        title: AppLocalizations.of(context)!.supportCenterTitle,
+        title: AppLocalizations.of(context)!.helpTitle,
         child: const SupportCenterScreen(),
       );
       return;

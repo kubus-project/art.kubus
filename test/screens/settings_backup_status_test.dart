@@ -8,6 +8,7 @@ import 'package:art_kubus/models/email_preferences.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/email_preferences_provider.dart';
 import 'package:art_kubus/providers/glass_capabilities_provider.dart';
+import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/providers/config_provider.dart';
 import 'package:art_kubus/providers/locale_provider.dart';
 import 'package:art_kubus/providers/navigation_provider.dart';
@@ -242,6 +243,7 @@ Widget _buildSettingsApp(
       ChangeNotifierProvider<SupportCenterProvider>(
         create: (_) => SupportCenterProvider(supportEnabled: true),
       ),
+      ChangeNotifierProvider<CollabProvider>(create: (_) => CollabProvider()),
     ],
     child: MaterialApp(
       locale: locale,

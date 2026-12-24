@@ -37,8 +37,10 @@ class KubusSquareTitle extends StatelessWidget {
     this.besideHighEnd,
     this.underHighEnd,
     this.underHighInset,
+    this.underHighAtEnd = false,
     this.beside,
     this.stair = const <KubusCubeItem>[],
+    this.evenStair = false,
     this.stopColor,
     this.stopRaise = 0,
     this.fallbackStyle,
@@ -88,6 +90,11 @@ class KubusSquareTitle extends StatelessWidget {
   /// edge. It is as wide as the room from there to the right edge.
   final double? underHighInset;
 
+  /// Under a rising word, [underHighEnd] takes its own width and stands as
+  /// high as the clearance from the word allows, its right edge on the
+  /// content's or, on a wide column, 89 px past the word.
+  final bool underHighAtEnd;
+
   /// Data that belongs to the word, at the right edge and level with the middle
   /// of the ink.
   final Widget? beside;
@@ -95,6 +102,10 @@ class KubusSquareTitle extends StatelessWidget {
   /// A cube menu resting on the slope: above a falling word, under a rising
   /// one.
   final List<KubusCubeItem> stair;
+
+  /// Under a rising word on a phone or tablet: cubes past the last letter
+  /// keep climbing by the same step instead of standing level.
+  final bool evenStair;
 
   /// Defaults to the app's member colour.
   final Color? stopColor;
@@ -190,6 +201,8 @@ class KubusSquareTitle extends StatelessWidget {
       openWidth: grid.width - 2 * grid.gutter,
       desktopRoom: grid.isDesktop ? grid.titleWidth : null,
       underHighInset: underHighInset,
+      underHighAtEnd: underHighAtEnd,
+      evenStair: evenStair,
       steps: steps,
       ink: colors.ink,
       stop: stopColor ?? colors.stop,
@@ -255,6 +268,31 @@ TextPainter _squaresText(
       maxLines: 1,
     )..layout();
 
+double _inkBottomFrom(KubusTitleRamp ramp, String word, double x) {
+  // The letters without a descender give the slope; each descender letter
+  // that reaches past [x] adds its own depth where it stands.
+  final plain = KubusTitleRamp(
+    word: 'o',
+    widthAt96: ramp.width * 10 / ramp.square,
+    square: ramp.square,
+    slant: ramp.slant,
+  );
+  var bottom = plain.bottomAt(x);
+  final painter = _squaresText(word, ramp.fontSize);
+  for (var i = 0; i < word.length; i++) {
+    if (!KubusTitleRamp.hasDescender(word[i])) continue;
+    for (final box in painter.getBoxesForSelection(
+      TextSelection(baseOffset: i, extentOffset: i + 1),
+    )) {
+      if (box.right <= x) continue;
+      // The ramp's own edge already has the descender's depth.
+      bottom = math.max(bottom, ramp.bottomAt(math.max(x, box.left)));
+    }
+  }
+  painter.dispose();
+  return bottom;
+}
+
 KubusTitleRamp? _rampFor({
   required String word,
   required KubusSlant slant,
@@ -316,6 +354,8 @@ class _TitleLayout extends MultiChildRenderObjectWidget {
     required this.openWidth,
     required this.desktopRoom,
     required this.underHighInset,
+    required this.underHighAtEnd,
+    required this.evenStair,
     required this.steps,
     required this.ink,
     required this.stop,
@@ -336,7 +376,9 @@ class _TitleLayout extends MultiChildRenderObjectWidget {
   final double openWidth;
   final double? desktopRoom;
   final double? underHighInset;
+  final bool underHighAtEnd;
   final KubusStairSteps? steps;
+  final bool evenStair;
   final Color ink;
   final Color stop;
   final double stopRaise;
@@ -373,6 +415,13 @@ class RenderKubusSquareTitle extends RenderBox
   /// The top of the word's line inside this box.
   double get wordTop => _wordTop;
   double _wordTop = 0;
+
+  /// The lowest square of the word at [x] or further along, below [wordTop].
+  /// Unlike the ramp's own edge, which allows for a descender everywhere, this
+  /// counts one only under the letters that have it. Zero for a title set in
+  /// Sofia Sans.
+  double inkBottomFrom(double x) =>
+      _ramp == null ? 0 : _inkBottomFrom(_ramp!, _config.word, x);
 
   /// The space between the drawing of a 48 px control and its edge.
   static const double _controlInset = 12;
@@ -551,6 +600,29 @@ class RenderKubusSquareTitle extends RenderBox
       }
     }
 
+    // Under a rising word the stair follows the word's lower edge, and past
+    // the last letter it keeps the same step, so no two cubes stand level.
+    double lineUnder(double x) =>
+        ramp.bottomAt(x) -
+        (_config.evenStair
+            ? KubusTitleRamp.slope * math.max(0, x - ramp.end)
+            : 0);
+    if (_config.evenStair &&
+        !falling &&
+        !desktop &&
+        cubes.isNotEmpty &&
+        _one(_Slot.underHighEnd) == null) {
+      // The highest cube stays on the page and clear of the controls there.
+      final x = steps!.x(cubes.length - 1);
+      top = math.max(
+        top,
+        (actions == null ? 0.0 : cornerBottom) -
+            (lineUnder(x) +
+                KubusTitleRamp.stairGap -
+                KubusCube.edgeFor(steps.column) / 2),
+      );
+    }
+
     final beside = _one(_Slot.beside);
     Size? stacked;
     if (beside != null) {
@@ -566,16 +638,30 @@ class RenderKubusSquareTitle extends RenderBox
     }
 
     // Then what stands under it.
-    var bottom = math.max(cornerBottom, top + ramp.lowest);
+    final lowest = _config.underHighAtEnd && !falling
+        ? _inkBottomFrom(ramp, _config.word, 0)
+        : ramp.lowest;
+    var bottom = math.max(cornerBottom, top + lowest);
     final high = _one(_Slot.underHighEnd);
     if (high != null) {
       final double x;
       final double nearest;
       final Size corner;
+      double? inkAbove;
       if (falling) {
         x = 0;
         corner = lay(high, BoxConstraints(maxWidth: half));
         nearest = corner.width;
+      } else if (_config.underHighAtEnd) {
+        corner = lay(high, BoxConstraints(maxWidth: content));
+        // Against the content's edge, but never far past the word.
+        final edge = math.max(
+          corner.width,
+          math.min(content, ramp.width + KubusSpace.s89),
+        );
+        x = edge - corner.width;
+        nearest = x;
+        inkAbove = _inkBottomFrom(ramp, _config.word, x - clear);
       } else {
         x = _config.underHighInset ??
             (desktop
@@ -587,7 +673,7 @@ class RenderKubusSquareTitle extends RenderBox
         );
         nearest = x;
       }
-      final y = top + ramp.bottomAt(nearest) + clear;
+      final y = top + (inkAbove ?? ramp.bottomAt(nearest)) + clear;
       offsets[high] = Offset(x, y);
       bottom = math.max(bottom, y + corner.height);
     }
@@ -606,7 +692,7 @@ class RenderKubusSquareTitle extends RenderBox
         } else {
           // The cube's upper corners, not its box, keep the gap.
           y = top +
-              ramp.bottomAt(x) +
+              lineUnder(x) +
               KubusTitleRamp.stairGap -
               KubusCube.edgeFor(steps.column) / 2;
         }

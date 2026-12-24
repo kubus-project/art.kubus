@@ -202,6 +202,16 @@ void main() {
     expect(requests.by(_viewerA, messageRead), isEmpty);
     await tester.pump(const Duration(seconds: 1));
 
+    // The conversation the earlier account left open speaks for nobody now.
+    expect(requests.by(_viewerA, messageRead), isEmpty);
+    expect(requests.by(_viewerB, messageRead), isEmpty);
+    await close(tester);
+
+    // Opened by the next account, the same message counts as read by it: the
+    // earlier account's waiting mark does not hide it.
+    await open(tester);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
     expect(requests.by(_viewerA, messageRead), isEmpty);
     expect(requests.by(_viewerB, messageRead), hasLength(1));
     await close(tester);

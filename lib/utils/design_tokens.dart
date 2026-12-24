@@ -152,6 +152,60 @@ class KubusColors {
       KubusProductPalette.foregroundMutedDark;
 }
 
+/// The shades of the badge drawings, as the approved drawing sets them. Read
+/// through [KubusBadgePalette], which knows which of them belong together.
+abstract final class KubusBadgeColors {
+  static const Color discoveryLight = Color(0xFF00897B);
+  static const Color discoveryDark = Color(0xFF4ECDC4);
+  static const Color streetArtLight = Color(0xFFFFA000);
+  static const Color streetArtDark = Color(0xFFFFB300);
+  static const Color arLight = Color(0xFF1F5FD0);
+  static const Color arDark = Color(0xFF3F83FF);
+  static const Color communityLight = Color(0xFF92278F);
+  static const Color communityDark = Color(0xFFC77DD0);
+  static const Color eventsLight = Color(0xFFE53935);
+  static const Color eventsDark = Color(0xFFFF6B6B);
+  static const Color otherLight = Color(0xFF5F6D71);
+  static const Color otherDark = Color(0xFF87949A);
+  static const Color offsetLight = Color(0xFFC9CEC7);
+  static const Color offsetDark = Color(0xFF3A4447);
+  static const Color goldLight = Color(0xFFFFC107);
+  static const Color goldDark = Color(0xFFFFD700);
+  static const Color inkLight = Color(0xFF11181B);
+  static const Color inkTopLight = Color(0xFF465357);
+  static const Color inkSideLight = Color(0xFF090C0E);
+  static const Color inkDark = Color(0xFF1D272A);
+  static const Color inkTopDark = Color(0xFF3A4447);
+  static const Color inkSideDark = Color(0xFF11181B);
+  static const Color greyLight = Color(0xFF5F6D71);
+  static const Color greyTopLight = Color(0xFF87949A);
+  static const Color greyDark = Color(0xFF5A6468);
+  static const Color greyTopDark = Color(0xFF7F8B8F);
+  static const Color greySide = Color(0xFF465357);
+  static const Color stoneLight = Color(0xFFD9DDD6);
+  static const Color stoneTopLight = Color(0xFFFFFFFF);
+  static const Color stoneSideLight = Color(0xFFA9B3B3);
+  static const Color stoneDark = Color(0xFFC3CAC6);
+  static const Color stoneTopDark = Color(0xFFEAECE7);
+  static const Color stoneSideDark = Color(0xFF87949A);
+  static const Color lineLight = Color(0xFF39494D);
+  static const Color lineDark = Color(0xFFC9CEC7);
+  static const Color plasterLight = Color(0xFFECEEE9);
+  static const Color plasterTopLight = Color(0xFFFBFCFA);
+  static const Color plasterSideLight = Color(0xFFDCDFD9);
+  static const Color plasterDark = Color(0xFF2A3539);
+  static const Color plasterTopDark = Color(0xFF354246);
+  static const Color plasterSideDark = Color(0xFF1F292C);
+  static const Color plasterGreyLight = Color(0xFFDCDFD9);
+  static const Color plasterGreyTopLight = Color(0xFFECEEE9);
+  static const Color plasterGreySideLight = Color(0xFFCDD2CB);
+  static const Color plasterGreyDark = Color(0xFF354246);
+  static const Color plasterGreyTopDark = Color(0xFF40505A);
+  static const Color plasterGreySideDark = Color(0xFF2A3539);
+  static const Color plasterLineLight = Color(0xFF8A969A);
+  static const Color plasterLineDark = Color(0xFF6F7D82);
+}
+
 class KubusSpacing {
   KubusSpacing._();
 

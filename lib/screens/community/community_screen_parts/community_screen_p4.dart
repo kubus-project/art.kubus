@@ -729,35 +729,13 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
     final achievementResult = resolvedPost.achievementResult;
     if (achievementResult != null) {
       context.read<TaskProvider>().applyAchievementResult(achievementResult);
-      if (achievementResult.unlocked.isNotEmpty) {
-        final first = achievementResult.unlocked.first;
-        final extra = achievementResult.unlocked.length > 1
-            ? ' +${achievementResult.unlocked.length - 1}'
-            : '';
-        final l10n = AppLocalizations.of(context)!;
-        ScaffoldMessenger.of(context).showKubusSnackBar(
-          SnackBar(
-            content: Text(
-              l10n.communityAchievementUnlockedToast(
-                first.title,
-                extra,
-                first.kub8Reward.round(),
-                first.rewardCurrency,
-              ),
-            ),
-            action: SnackBarAction(
-              label: l10n.communityViewAchievementsAction,
-              onPressed: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => const AchievementsPage(),
-                  ),
-                );
-              },
-            ),
-          ),
-        );
-      }
+      showBadgeUnlocked(
+        context,
+        achievementResult.unlocked,
+        onView: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const AchievementsPage()),
+        ),
+      );
     }
     hub.resetDraft();
     if (!mounted) return;

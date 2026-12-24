@@ -524,6 +524,13 @@ class PushNotificationService {
   /// Show one localized direct-message alert. The stable message event ID is
   /// used as the platform notification ID so duplicate socket aliases replace
   /// the same alert instead of creating duplicates.
+  /// "New message" alone when no name of the sender is known.
+  @visibleForTesting
+  static String directMessageTitle(AppLocalizations l10n, String senderName) =>
+      senderName.trim().isEmpty
+          ? l10n.messagesNewTitle
+          : l10n.notificationDirectMessageTitle(senderName.trim());
+
   Future<void> showDirectMessageNotification({
     required String eventId,
     required String conversationId,
@@ -535,9 +542,6 @@ class PushNotificationService {
   }) async {
     if (!_permissionGranted) return;
     final l10n = _l10n;
-    final safeSender = senderName.trim().isEmpty
-        ? l10n.notificationDirectMessageFallbackSender
-        : senderName.trim();
     final preview = content.trim().isEmpty
         ? l10n.notificationDirectMessageEmptyBody
         : content.trim().length > 160
@@ -551,7 +555,7 @@ class PushNotificationService {
       'actionUrl': actionUrl,
       if (localOnly) notificationDirectTargetKey: true,
     });
-    final title = l10n.notificationDirectMessageTitle(safeSender);
+    final title = directMessageTitle(l10n, senderName);
 
     if (kIsWeb) {
       try {
@@ -1258,6 +1262,8 @@ class PushNotificationService {
     required int? rewardTokens,
   }) {
     final achievementTitle = localizedAchievementTitle(l10n, achievementId);
+    // Never "+0 KUB8".
+    if (rewardTokens != null && rewardTokens <= 0) rewardTokens = null;
     final body = achievementTitle == null
         ? rewardTokens == null
             ? l10n.pushAchievementUnlockedUnknownWithoutRewardBody
@@ -1389,9 +1395,12 @@ class PushNotificationService {
       'art_explorer' => l10n.pushAchievementArtExplorerTitle,
       'art_master' => l10n.pushAchievementArtMasterTitle,
       'art_legend' => l10n.pushAchievementArtLegendTitle,
+      'good_eye' => l10n.pushAchievementGoodEyeTitle,
+      'art_museum' => l10n.pushAchievementArtMuseumTitle,
       'first_ar_view' => l10n.pushAchievementFirstArViewTitle,
       'ar_enthusiast' => l10n.pushAchievementArEnthusiastTitle,
       'ar_pro' => l10n.pushAchievementArProTitle,
+      'first_artwork' => l10n.pushAchievementFirstArtworkTitle,
       'first_nft_mint' => l10n.pushAchievementFirstNftMintTitle,
       'nft_collector' => l10n.pushAchievementNftCollectorTitle,
       'nft_trader' => l10n.pushAchievementNftTraderTitle,

@@ -532,8 +532,8 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
         ));
         break;
       case CommunityComposeIntent.startChat:
-        // Back in the Messages panel, where the new-conversation entry is.
-        _handleSidebarTabChange(true);
+        // Back in Messages, where the new-conversation entry is.
+        _openMessages();
         break;
     }
   }

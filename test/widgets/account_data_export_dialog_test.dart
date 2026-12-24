@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/services/account_data_export_service.dart';
 import 'package:art_kubus/widgets/account_data_export_dialog.dart';
+import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -123,6 +124,13 @@ void main() {
       expect(find.text(entry.value(en)), findsOneWidget,
           reason: '${entry.key}');
       expect(find.text(en.settingsExportReady), findsNothing);
+      // R68: the shared inline error, directly above the actions.
+      expect(
+          find.ancestor(
+              of: find.text(entry.value(en)),
+              matching: find.byType(CreatorProblem)),
+          findsOneWidget,
+          reason: '${entry.key}');
       // The user can try again.
       expect(find.text(en.settingsExportDownloadButton), findsOneWidget);
 

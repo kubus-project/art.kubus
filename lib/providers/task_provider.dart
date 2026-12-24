@@ -112,21 +112,13 @@ class TaskProvider extends ChangeNotifier {
   ///
   /// Uses the achievement definitions from [AchievementService] as the single
   /// source of truth. Local "tracking"/increment APIs were removed to avoid
-  /// divergent behavior before launch.
+  /// divergent behavior before launch. Progress the server sent stays.
   void initializeProgress() {
     _isLoading = true;
 
     try {
-      final definitions = achievementDefinitions;
-      _achievementProgress
-        ..clear()
-        ..addAll(definitions.map((def) {
-          return AchievementProgress(
-            achievementId: def.code,
-            currentProgress: 0,
-            isCompleted: false,
-          );
-        }));
+      if (_backendDefinitionsById.isEmpty) _achievementProgress.clear();
+      _ensureAchievementProgressSeeded();
 
       _taskProgress.clear();
       final initialTasks = TaskService().getInitialTasks();
@@ -288,20 +280,24 @@ class TaskProvider extends ChangeNotifier {
   void _setAchievementProgress({
     required String achievementId,
     required int currentProgress,
+    DateTime? completedAt,
   }) {
     final required = _requiredCountFor(achievementId) ?? 1;
     final completed =
         required > 0 ? currentProgress >= required : currentProgress > 0;
 
+    final index = _achievementProgress
+        .indexWhere((p) => p.achievementId == achievementId);
+    // Only a date the server recorded. An unknown date stays unknown.
     final updated = AchievementProgress(
       achievementId: achievementId,
       currentProgress: currentProgress,
       isCompleted: completed,
-      completedDate: completed ? DateTime.now() : null,
+      completedDate: completed
+          ? completedAt ??
+              (index >= 0 ? _achievementProgress[index].completedDate : null)
+          : null,
     );
-
-    final index = _achievementProgress
-        .indexWhere((p) => p.achievementId == achievementId);
     if (index >= 0) {
       _achievementProgress[index] = updated;
     } else {
@@ -332,62 +328,6 @@ class TaskProvider extends ChangeNotifier {
           isCompleted: false,
         ),
       );
-    }
-  }
-
-  Future<void> loadProgressFromBackend(String walletAddress) async {
-    final id = walletAddress.trim();
-    if (id.isEmpty) return;
-
-    final epoch = _accountEpoch;
-    _isLoading = true;
-    notifyListeners();
-
-    try {
-      if (_taskProgress.isEmpty) {
-        initializeProgress();
-      } else {
-        _ensureAchievementProgressSeeded();
-      }
-
-      final achievementService = achievement_svc.AchievementService();
-      final progressData = await achievementService.getAchievementProgress(id);
-      // Progress read for an account that has since signed out: discarded.
-      if (epoch != _accountEpoch) return;
-      AppConfig.debugPrint(
-        'TaskProvider: loaded progress from backend (${progressData.length} entries)',
-      );
-
-      for (final entry in progressData.entries) {
-        if (definitionFor(entry.key) == null) {
-          AppConfig.debugPrint(
-            'TaskProvider: skipping unknown achievement id from backend: ${entry.key}',
-          );
-          continue;
-        }
-        _setAchievementProgress(
-          achievementId: entry.key,
-          currentProgress: entry.value,
-        );
-      }
-
-      _recalculateTaskProgress();
-      _checkForUnlockedTasks();
-      _error = null;
-    } catch (e) {
-      AppConfig.debugPrint('TaskProvider: loadProgressFromBackend failed: $e');
-      if (epoch == _accountEpoch) {
-        _error = 'Failed to load progress: $e';
-        if (_taskProgress.isEmpty || _achievementProgress.isEmpty) {
-          initializeProgress();
-        }
-      }
-    } finally {
-      // A stale load must not clear the loading flag of a newer one.
-      if (epoch == _accountEpoch) {
-        _isLoading = false;
-        notifyListeners();
-      }
     }
   }
 
@@ -446,6 +386,7 @@ class TaskProvider extends ChangeNotifier {
       _setAchievementProgress(
         achievementId: progress.achievementCode,
         currentProgress: progress.currentProgress,
+        completedAt: progress.completedAt,
       );
     }
     for (final unlocked in result.unlocked) {
@@ -453,6 +394,7 @@ class TaskProvider extends ChangeNotifier {
       _setAchievementProgress(
         achievementId: unlocked.code,
         currentProgress: required,
+        completedAt: unlocked.unlockedAt,
       );
     }
     if (result.totalKub8Earned > 0) {
@@ -480,13 +422,15 @@ class TaskProvider extends ChangeNotifier {
             break;
           }
         }
-        final unlocked = summary.unlocked.any((item) => item.code == def.code);
+        final record =
+            summary.unlocked.where((item) => item.code == def.code).firstOrNull;
+        final unlocked = record != null;
         return AchievementProgress(
           achievementId: def.code,
           currentProgress:
               progress?.currentProgress ?? (unlocked ? def.requiredCount : 0),
           isCompleted: progress?.isCompleted == true || unlocked,
-          completedDate: progress?.completedAt,
+          completedDate: progress?.completedAt ?? record?.unlockedAt,
         );
       }));
     _totalKub8Earned = summary.totalKub8Earned;
