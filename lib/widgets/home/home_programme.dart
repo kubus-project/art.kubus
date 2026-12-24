@@ -108,40 +108,34 @@ bool homeEventIncludesInstant(KubusEvent event, DateTime instant) {
   final today = _localDay(instant.toLocal());
   final startDay = _localDay(startWall);
   if (today.isBefore(startDay)) return false;
+  // A clock time in no known zone is not an instant: the reader's own clock is
+  // held against the clock the event states.
+  final knownStart = event.startInstant;
+  final start = knownStart ?? _localClock(startWall);
+  final now = knownStart == null ? instant.toLocal() : instant.toUtc();
 
   final endSchedule = event.endSchedule;
   final endWall = event.endWall;
   if (endSchedule == null || endWall == null) {
     if (!startSchedule.hasTime) return today.isAtSameMomentAs(startDay);
-    final start = event.startInstant;
-    return start != null &&
-        !instant.toUtc().isBefore(start) &&
-        instant.toUtc().isBefore(start.add(kProgrammeEventAssumedDuration));
+    return !now.isBefore(start) &&
+        now.isBefore(start.add(kProgrammeEventAssumedDuration));
   }
-  if (startSchedule.hasTime) {
-    final start = event.startInstant;
-    if (start == null || instant.toUtc().isBefore(start)) return false;
-  }
+  if (startSchedule.hasTime && now.isBefore(start)) return false;
 
   final endDay = _localDay(endWall);
   if (today.isAfter(endDay)) return false;
   if (endSchedule.hasTime && today.isAtSameMomentAs(endDay)) {
-    final now = instant.toLocal();
-    final end = DateTime(
-      endWall.year,
-      endWall.month,
-      endWall.day,
-      endWall.hour,
-      endWall.minute,
-      endWall.second,
-    );
-    return now.isBefore(end);
+    return instant.toLocal().isBefore(_localClock(endWall));
   }
   return true;
 }
 
 DateTime _localDay(DateTime value) =>
     DateTime(value.year, value.month, value.day);
+
+DateTime _localClock(DateTime wall) => DateTime(
+    wall.year, wall.month, wall.day, wall.hour, wall.minute, wall.second);
 
 bool _eventIncludesInstant(
     KubusEvent event, DateTime instant, tz.Location zone) {

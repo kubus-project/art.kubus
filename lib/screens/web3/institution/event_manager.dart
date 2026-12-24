@@ -1317,7 +1317,7 @@ class _EventManagerState extends State<EventManager> {
           ? DateUtils.dateOnly(
               EventScheduleTime.wall(
                     now.toUtc(),
-                    timeZone: event.timeZone,
+                    timeZone: event.hasUnknownZone ? null : event.timeZone,
                   ) ??
                   now.toLocal(),
             )
@@ -1382,7 +1382,7 @@ class _EventManagerState extends State<EventManager> {
     final schedule = event.startSchedule;
     final referenceWall = EventScheduleTime.wall(
           now.toUtc(),
-          timeZone: event.timeZone,
+          timeZone: event.hasUnknownZone ? null : event.timeZone,
         ) ??
         now.toLocal();
     final remaining = event.startInstant != null
@@ -1469,7 +1469,7 @@ bool _eventIsUpcoming(KubusEvent event) {
   if (!schedule.hasTime) {
     final today = EventScheduleTime.wall(
           now.toUtc(),
-          timeZone: event.timeZone,
+          timeZone: event.hasUnknownZone ? null : event.timeZone,
         ) ??
         now.toLocal();
     return DateUtils.dateOnly(today.copyWith(isUtc: false))
@@ -1479,7 +1479,7 @@ bool _eventIsUpcoming(KubusEvent event) {
   if (startInstant != null) return now.isBefore(startInstant);
   final nowWall = EventScheduleTime.wall(
         now.toUtc(),
-        timeZone: event.timeZone,
+        timeZone: event.hasUnknownZone ? null : event.timeZone,
       ) ??
       now.toLocal();
   return nowWall.isBefore(startWall);

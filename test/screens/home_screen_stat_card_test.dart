@@ -394,6 +394,32 @@ void main() {
       isFalse,
     );
   });
+  test('an event that names no zone runs by the clock it states', () {
+    KubusEvent event({String? endsAt, String? zone}) => KubusEvent.fromJson({
+          'id': 'floating',
+          'status': 'published',
+          'title': 'Floating',
+          'startsAt': '2026-06-10T10:00:00',
+          if (endsAt != null) 'endsAt': endsAt,
+          if (zone != null) 'timeZone': zone,
+        });
+    bool on(KubusEvent event, int hour, int minute) =>
+        homeEventIncludesInstant(event, DateTime(2026, 6, 10, hour, minute));
+
+    for (final zone in [null, 'Mars/Nope']) {
+      final ended = event(endsAt: '2026-06-10T12:00:00', zone: zone);
+      expect(on(ended, 9, 59), isFalse);
+      expect(on(ended, 10, 0), isTrue);
+      expect(on(ended, 11, 59), isTrue);
+      expect(on(ended, 12, 0), isFalse);
+
+      final open = event(zone: zone);
+      expect(on(open, 9, 59), isFalse);
+      expect(on(open, 10, 0), isTrue);
+      expect(on(open, 12, 59), isTrue);
+      expect(on(open, 13, 0), isFalse);
+    }
+  });
   test('unresolved-zone event stays on its stated date across viewer days', () {
     KubusEvent eventOn(String date) => KubusEvent.fromJson({
           'id': 'unresolved',
