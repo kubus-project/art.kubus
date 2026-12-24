@@ -637,6 +637,28 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
             ),
           ),
 
+        // What the post would carry besides its words and pictures. Shown
+        // here too, so nothing is posted unseen.
+        if (hub.draft.targetGroup != null ||
+            communityDraftSubjectRef(hub.draft) != null ||
+            _composerPlace != null)
+          Padding(
+            key: const Key('desktop-inline-attachments'),
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: KubusSpace.s8,
+              children: [
+                if (hub.draft.targetGroup != null)
+                  _buildGroupAttachmentCard(themeProvider, hub),
+                if (communityDraftSubjectRef(hub.draft) != null)
+                  _buildSubjectAttachmentCard(themeProvider, hub),
+                if (_composerPlace != null)
+                  _buildLocationAttachmentCard(themeProvider, hub),
+              ],
+            ),
+          ),
+
         // Selected media tray
         if (_composerMedia.isNotEmpty || _composerMedia.publishError != null)
           Padding(

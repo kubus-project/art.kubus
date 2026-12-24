@@ -21,6 +21,7 @@ import '../../widgets/inline_loading.dart';
 import '../../widgets/kubus_snackbar.dart';
 import '../desktop/desktop_shell_scope.dart';
 import 'exhibition_workspace_role.dart';
+import '../../widgets/navigation/kubus_island.dart';
 
 /// The account's hosted and collaborating exhibitions share one Shows workspace.
 /// Can be embedded as a tab in Institution Hub or Artist Studio.
@@ -329,8 +330,9 @@ class _ShowsHeading extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
-    final canGoBack = (DesktopShellScope.of(context)?.canPop ?? false) ||
-        Navigator.canPop(context);
+    final canGoBack = !KubusIslandScope.railHasBackOf(context) &&
+        ((DesktopShellScope.of(context)?.canPop ?? false) ||
+            Navigator.canPop(context));
     final controls = Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [

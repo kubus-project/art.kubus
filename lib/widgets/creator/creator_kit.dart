@@ -10,6 +10,7 @@ import '../collaboration_panel.dart';
 import '../glass_components.dart';
 import '../common/subject_options_sheet.dart';
 import '../forms/kubus_form.dart';
+import '../navigation/kubus_island.dart';
 
 /// Shared building blocks for all creator / editor / manager screens.
 ///
@@ -216,12 +217,15 @@ class CreatorScaffold extends StatelessWidget {
             ? AppBar(
                 backgroundColor: Colors.transparent,
                 elevation: 0,
-                leading: onBack != null
-                    ? IconButton(
-                        icon: const Icon(Icons.arrow_back),
-                        onPressed: onBack,
-                      )
-                    : null,
+                automaticallyImplyLeading:
+                    !KubusIslandScope.railHasBackOf(context),
+                leading:
+                    onBack != null && !KubusIslandScope.railHasBackOf(context)
+                        ? IconButton(
+                            icon: const Icon(Icons.arrow_back),
+                            onPressed: onBack,
+                          )
+                        : null,
                 title: Text(
                   title,
                   style: KubusTextStyles.detailScreenTitle,
@@ -1385,15 +1389,18 @@ class DesktopCreatorShell extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                if (onBack != null)
-                  IconButton(
-                    tooltip: backTooltip,
-                    onPressed: onBack,
-                    icon: Icon(Icons.arrow_back, color: roles.foreground),
-                  )
-                else
-                  const SizedBox(width: KubusHeaderMetrics.actionHitArea),
-                const SizedBox(width: KubusSpacing.sm),
+                // With the Back on the rail the title starts on the edge.
+                if (!KubusIslandScope.railHasBackOf(context)) ...[
+                  if (onBack != null)
+                    IconButton(
+                      tooltip: backTooltip,
+                      onPressed: onBack,
+                      icon: Icon(Icons.arrow_back, color: roles.foreground),
+                    )
+                  else
+                    const SizedBox(width: KubusHeaderMetrics.actionHitArea),
+                  const SizedBox(width: KubusSpacing.sm),
+                ],
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

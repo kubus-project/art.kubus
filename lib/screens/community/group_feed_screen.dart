@@ -210,7 +210,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
       child: ListView(
         padding: const EdgeInsets.all(KubusSpace.s21),
         children: [
-          if (!_embedded)
+          if (!_embedded && !KubusIslandScope.railHasBackOf(context))
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: _groupFeedIconButton(
@@ -412,7 +412,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        if (!_embedded)
+        if (!_embedded && !KubusIslandScope.railHasBackOf(context))
           _groupFeedIconButton(
             glyph: KubusGlyph.back,
             label: l10n.commonBack,

@@ -31,6 +31,7 @@ import '../../../widgets/states/kubus_product_states.dart';
 import '../../../widgets/kubus_button.dart';
 import '../../../widgets/dao/dao_metric_strip.dart';
 import '../../../widgets/dao/dao_proposal_status.dart';
+import '../../../widgets/navigation/kubus_island.dart';
 
 class GovernanceHub extends StatelessWidget {
   final ValueNotifier<int>? selectedIndexNotifier;
@@ -245,6 +246,9 @@ class _GovernanceWorkspaceState extends State<GovernanceWorkspace>
       appBar: widget.embedded
           ? null
           : AppBar(
+              // The rail of the desktop shell has the one Back (R65).
+              automaticallyImplyLeading:
+                  !KubusIslandScope.railHasBackOf(context),
               backgroundColor: Colors.transparent,
               surfaceTintColor: Colors.transparent,
               elevation: 0,

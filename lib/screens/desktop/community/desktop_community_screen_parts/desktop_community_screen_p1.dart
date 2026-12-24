@@ -681,8 +681,10 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(children: [
-              _feedIcon(KubusGlyph.back, l.desktopCommunityBackToFeedTooltip,
-                  _popPane),
+              // Inside the shell the rail has the one Back (R65).
+              if (!KubusIslandScope.railHasBackOf(context))
+                _feedIcon(KubusGlyph.back, l.desktopCommunityBackToFeedTooltip,
+                    _popPane),
               Expanded(child: Text('#$tag', style: type.subheading)),
               if (count is num && count > 0)
                 Flexible(

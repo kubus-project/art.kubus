@@ -9,6 +9,7 @@ import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/common/kubus_pressable.dart';
 import '../../widgets/common/kubus_square_title.dart';
 import '../../widgets/navigation/kubus_place.dart';
+import '../../widgets/navigation/kubus_island.dart';
 
 /// The "Oops." page (R60) for this lane only: the shared
 /// PublicEntityNotFoundBody takes its place at the merge.
@@ -53,7 +54,9 @@ class PreparedScanGone extends StatelessWidget {
           children: <Widget>[
             _action(context, l.commonOpenMap,
                 () => unawaited(openPlaceOnPhone(context, KubusPlace.map))),
-            if (Navigator.of(context).canPop())
+            // Beside the rail its Back leaves this page (R65).
+            if (!KubusIslandScope.railHasBackOf(context) &&
+                Navigator.of(context).canPop())
               _action(context, l.commonBack,
                   () => unawaited(Navigator.of(context).maybePop())),
           ],
@@ -73,7 +76,8 @@ class PreparedScanGone extends StatelessWidget {
                 SizedBox(width: grid.x(0)),
                 SizedBox(width: grid.span(4), child: title),
                 SizedBox(width: grid.x(4) - grid.x(0) - grid.span(4)),
-                SizedBox(width: grid.span(8), child: words),
+                // The grid counts the window; beside the rail the page has less.
+                Flexible(child: SizedBox(width: grid.span(8), child: words)),
               ],
             )
           : Column(

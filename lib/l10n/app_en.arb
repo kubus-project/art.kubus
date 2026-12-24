@@ -10014,6 +10014,10 @@
   "userProfileLoadFailedBody": "Check the connection and try again.",
   "creatorLeaveTitle": "Leave without saving?",
   "creatorLeaveBody": "What you typed here will be lost.",
+  "communityComposerLeaveBody": "What you attached and the place will be removed. Your words stay.",
+  "@communityComposerLeaveBody": {
+    "description": "Body of the leave question of the desktop Community composer."
+  },
   "creatorKeepEditing": "Keep editing",
   "creatorLeave": "Leave",
   "creatorStillSaving": "Still publishing. Wait a moment.",

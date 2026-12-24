@@ -18,6 +18,7 @@ import '../utils/kubus_color_roles.dart';
 import '../widgets/inline_loading.dart';
 import '../widgets/kubus_snackbar.dart';
 import '../widgets/legal_document_link_action.dart';
+import '../widgets/navigation/kubus_island.dart';
 
 /// Sections of the shared Help & support destination. Mobile settings, desktop
 /// settings and the profile all open [SupportCenterScreen]; [initialSection]
@@ -1122,7 +1123,11 @@ class _SupportCenterScreenState extends State<SupportCenterScreen> {
       SupportSection.requests: l10n.supportCenterSectionRequests,
     };
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.supportCenterTitle)),
+      appBar: AppBar(
+        // The rail of the desktop shell has the one Back (R65).
+        automaticallyImplyLeading: !KubusIslandScope.railHasBackOf(context),
+        title: Text(l10n.supportCenterTitle),
+      ),
       body: Listener(
         onPointerDown: _onPointerDown,
         child: SafeArea(

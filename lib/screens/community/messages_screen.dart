@@ -35,6 +35,7 @@ import '../../utils/media_url_resolver.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../widgets/glass_components.dart';
 import '../../widgets/identity/kubus_identity_avatar.dart';
+import '../../widgets/navigation/kubus_island.dart';
 
 class MessagesScreen extends StatefulWidget with DesktopPageHead {
   const MessagesScreen({super.key, this.initialConversationId});
@@ -495,7 +496,8 @@ class _MessagesScreenState extends State<MessagesScreen> {
               maxWidth: 318,
             ),
           ),
-          if (DesktopPagePresentation.maybeOf(context) == null)
+          if (DesktopPagePresentation.maybeOf(context) == null &&
+              !KubusIslandScope.railHasBackOf(context))
             Positioned(
               left: 0,
               top: 0,

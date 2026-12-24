@@ -114,12 +114,17 @@ class DesktopShellFrame extends StatelessWidget {
 
   static const maxWidth = 1440.0;
 
-  // A pushed detail may be wrapped in both the entry key and a sub-screen.
-  // Its Back occupies the existing upright square, never another layer below it.
+  /// The page behind the wrappers the shell and its sub-screen put around it.
+  static Widget? hostedPage(Widget? screen) => switch (screen) {
+        KeyedSubtree(:final child) => hostedPage(child),
+        PageStorage(:final child) => hostedPage(child),
+        DesktopSubScreen(:final child) => hostedPage(child),
+        _ => screen,
+      };
+
+  /// A full-bleed page takes the whole window, not the centred column.
   static bool usesRailBack(Widget? screen) {
-    var entry = screen is KeyedSubtree ? screen.child : screen;
-    if (entry is PageStorage) entry = entry.child;
-    final page = entry is DesktopSubScreen ? entry.child : entry;
+    final page = hostedPage(screen);
     return page is KubusIslandAware &&
         page is DesktopPageHead &&
         page.ownsDesktopBack;
@@ -244,6 +249,15 @@ class _DesktopShellState extends State<DesktopShell> {
   /// When empty, shows the route-based screen from _buildCurrentScreen
   final List<_DesktopShellEntry> _screenStack = [];
   final Map<Object, bool Function()> _backHandlers = {};
+  // The step a main place shows, taken back by the rail's Back.
+  ({Object owner, VoidCallback back})? _routeStep;
+  // What a page asks before the shell takes it away, and whether the person
+  // has just agreed to that.
+  ({Object owner, Future<bool>? Function() ask})? _departure;
+  bool _departureAgreed = false;
+  // The one question standing about a departure, and everything that waits for
+  // its answer, in the order it came.
+  ({List<VoidCallback> actions, bool Function() stands})? _asked;
   // A route-local entry lets platform Back remove one shell page while the
   // desktop route itself remains active.
   final List<LocalHistoryEntry> _history = [];
@@ -251,13 +265,65 @@ class _DesktopShellState extends State<DesktopShell> {
   /// Asks the page before it is replaced. [then] is what the person pressed;
   /// it runs if they answer "Leave".
   bool _pageRefusesDeparture([VoidCallback? then]) {
+    if (_departureAgreed) return false;
+    if (then != null && _heldPageAsks(then)) return true;
     if (_screenStack.isEmpty) return false;
     final route = ModalRoute.of(context);
     if (route?.popDisposition != RoutePopDisposition.doNotPop) return false;
-    CreatorUnsavedGuard.afterLeave = then;
+    if (then != null) {
+      final actions = [then];
+      _asked = (actions: actions, stands: () => CreatorUnsavedGuard.isAsking);
+      CreatorUnsavedGuard.afterLeave = () => _goOn(actions);
+    }
     route!.onPopInvokedWithResult(false, null);
     CreatorUnsavedGuard.afterLeave = null;
     return true;
+  }
+
+  /// Whether the hosted page wants a say first; [then] runs if it lets go.
+  bool _heldPageAsks(VoidCallback then) {
+    if (_departureAgreed) return false;
+    final asked = _asked;
+    if (asked != null && asked.stands()) {
+      asked.actions.add(then);
+      return true;
+    }
+    final answer = _departure?.ask();
+    if (answer == null) return false;
+    final actions = [then];
+    var open = true;
+    _asked = (actions: actions, stands: () => open);
+    unawaited(answer.then((leave) {
+      open = false;
+      if (leave) _goOn(actions);
+    }));
+    return true;
+  }
+
+  void _goOn(List<VoidCallback> actions) {
+    if (!mounted) return;
+    _departureAgreed = true;
+    try {
+      for (final action in actions) {
+        action();
+      }
+    } finally {
+      _departureAgreed = false;
+    }
+  }
+
+  void _holdDeparture(Object owner, Future<bool>? Function()? ask) {
+    if (ask != null) {
+      _departure = (owner: owner, ask: ask);
+    } else if (identical(_departure?.owner, owner)) {
+      _departure = null;
+    }
+  }
+
+  /// A page opened over the present one from anywhere, such as a shared link.
+  void _openScreen(Widget screen) {
+    if (_heldPageAsks(() => _pushScreenToStack(screen))) return;
+    _pushScreenToStack(screen);
   }
 
   void _clearScreens() {
@@ -266,6 +332,15 @@ class _DesktopShellState extends State<DesktopShell> {
     }
     _screenStack.clear();
     _backHandlers.clear();
+  }
+
+  void _setRailStep(Object owner, VoidCallback? step) {
+    if (!mounted) return;
+    if (step != null) {
+      setState(() => _routeStep = (owner: owner, back: step));
+    } else if (identical(_routeStep?.owner, owner)) {
+      setState(() => _routeStep = null);
+    }
   }
 
   void _setBackHandler(Object identity, bool Function()? handler) {
@@ -475,9 +550,13 @@ class _DesktopShellState extends State<DesktopShell> {
   bool _navigateToRoute(String route) {
     if (!AppConfig.allowsDestination(route)) return false;
     if (!Web3EntryGate.canOpenRoute(route)) return false;
-    if (_pageRefusesDeparture(() {
-      if (mounted) _navigateToRoute(route);
-    })) {
+    final stays = _screenStack.isEmpty &&
+        route == _activeRoute &&
+        !(_asked?.stands() ?? false);
+    if (!stays &&
+        _pageRefusesDeparture(() {
+          if (mounted) _navigateToRoute(route);
+        })) {
       return false;
     }
     final targetRoute = route;
@@ -579,9 +658,11 @@ class _DesktopShellState extends State<DesktopShell> {
 
   void _goToPlace(KubusPlace place) {
     if (!AppConfig.allowsDestination(place.route ?? place.name)) return;
-    if (_pageRefusesDeparture(() {
-      if (mounted) _goToPlace(place);
-    })) {
+    final stays = _screenStack.isEmpty && place.route == _activeRoute;
+    if (!stays &&
+        _pageRefusesDeparture(() {
+          if (mounted) _goToPlace(place);
+        })) {
       return;
     }
     final isSignedIn = context.read<ProfileProvider>().isSignedIn;
@@ -659,9 +740,7 @@ class _DesktopShellState extends State<DesktopShell> {
     if (_screenStack.lastOrNull?.screen is DesktopSettingsScreen) {
       return {KubusPlace.settings};
     }
-    var top = _screenStack.lastOrNull?.screen;
-    if (top is KeyedSubtree) top = top.child;
-    if (top is DesktopSubScreen) top = top.child;
+    final top = DesktopShellFrame.hostedPage(_screenStack.lastOrNull?.screen);
     final ownPlace = top is DesktopPageHead ? top.desktopPlace : null;
     if (ownPlace != null) return {ownPlace};
     final onProfile = desktopProfileIndex(
@@ -920,7 +999,8 @@ class _DesktopShellState extends State<DesktopShell> {
       child: TutorialOverlayScope(
         controller: _tutorialOverlayController,
         child: DesktopShellScope(
-          pushScreen: _pushScreenToStack,
+          pushScreen: _openScreen,
+          holdDeparture: _holdDeparture,
           replaceScreen: _replaceScreenInStack,
           pushScreenReturningIdentity: (screen) {
             _pushScreenToStack(screen);
@@ -992,7 +1072,8 @@ class _DesktopShellState extends State<DesktopShell> {
                         ),
                       ),
                       DesktopShellFrame(
-                        fullWidth: mainScreen is DesktopMapScreen ||
+                        fullWidth: DesktopShellFrame.hostedPage(mainScreen)
+                                is DesktopMapScreen ||
                             DesktopShellFrame.usesRailBack(mainScreen),
                         messengerPadding: messengerPadding,
                         island: _ordered(
@@ -1001,19 +1082,13 @@ class _DesktopShellState extends State<DesktopShell> {
                             selected: _selectedPlaces(),
                             onPressed: _onPlacePressed,
                             onOpen: () => unawaited(_openPlaces()),
-                            onBack: _screenStack.lastOrNull?.screen
-                                        is KubusIslandAware ||
-                                    DesktopShellFrame.usesRailBack(mainScreen)
-                                ? () {
-                                    if (_backHandlers[_screenStack.lastOrNull]
-                                            ?.call() !=
-                                        true) {
-                                      if (!_pageRefusesDeparture()) {
-                                        _popScreenFromStack();
-                                      }
-                                    }
-                                  }
-                                : null,
+                            // The one Back of every pushed page (R65): the
+                            // page's own step, then its unsaved question, then
+                            // the page is left.
+                            // On a main place it takes the page's step back.
+                            onBack: _screenStack.isEmpty
+                                ? _routeStep?.back
+                                : _railBack,
                           ),
                         ),
                         child: _ordered(
@@ -1040,7 +1115,14 @@ class _DesktopShellState extends State<DesktopShell> {
                                             current: showingHome
                                                 ? null
                                                 : _clearOfIsland(
-                                                    context, mainScreen),
+                                                    context, mainScreen,
+                                                    railHasBack: _screenStack
+                                                            .isNotEmpty ||
+                                                        _routeStep != null,
+                                                    setRailStep:
+                                                        _screenStack.isEmpty
+                                                            ? _setRailStep
+                                                            : null),
                                           ),
                                         ),
 
@@ -1139,6 +1221,13 @@ class _DesktopShellState extends State<DesktopShell> {
     );
   }
 
+  void _railBack() {
+    if (_backHandlers[_screenStack.lastOrNull]?.call() != true &&
+        !_pageRefusesDeparture()) {
+      _popScreenFromStack();
+    }
+  }
+
   /// The keyboard and a screen reader reach the island before the page.
   Widget _ordered(int order, Widget child) => FocusTraversalOrder(
         order: NumericFocusOrder(order.toDouble()),
@@ -1150,13 +1239,16 @@ class _DesktopShellState extends State<DesktopShell> {
         ),
       );
 
-  Widget _clearOfIsland(BuildContext context, Widget screen) {
+  Widget _clearOfIsland(BuildContext context, Widget screen,
+      {bool railHasBack = false,
+      void Function(Object, VoidCallback?)? setRailStep}) {
     final inset =
         KubusIslandMetrics.uprightInset(MediaQuery.sizeOf(context).width);
-    final aware =
-        screen is KubusIslandAware || DesktopShellFrame.usesRailBack(screen);
+    final aware = DesktopShellFrame.hostedPage(screen) is KubusIslandAware;
     return KubusIslandScope(
       uprightInset: aware ? inset : 0,
+      railHasBack: railHasBack,
+      setRailStep: setRailStep,
       openPlaces: () => unawaited(_openPlaces()),
       child: Padding(
         padding: EdgeInsets.only(left: aware ? 0 : inset),

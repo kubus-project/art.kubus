@@ -323,6 +323,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
 
     final l10n = AppLocalizations.of(context)!;
     final interactions = context.read<CommunityInteractionsProvider>();
+    _postingBackMessageShown = false;
     _applyState(() => _isPosting = true);
 
     try {
@@ -336,6 +337,15 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
       );
 
       final draft = hub.draft;
+      final draftRevision = hub.draftRevision;
+      var submittedDraftCleared = false;
+      // At once, as the page may be gone by now and its composer with it: the
+      // words are sent, not a draft any more.
+      void clearSubmittedDraft() {
+        if (!fence.isCurrent) return;
+        submittedDraftCleared = hub.resetDraftIfRevision(draftRevision);
+      }
+
       final location = draft.location;
       final locationName =
           _selectedLocation ?? draft.locationLabel ?? location?.name;
@@ -375,9 +385,10 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
             if (groupPost == null) {
               throw Exception('Group post creation failed');
             }
+            clearSubmittedDraft();
             return groupPost;
           }
-          return interactions.createCommunityPost(
+          final post = await interactions.createCommunityPost(
             content: content,
             idempotencyKey: _composerMedia.submissionKey,
             mediaUrls: mediaUrls.isEmpty ? null : mediaUrls,
@@ -394,6 +405,8 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
             locationLat: location?.lat,
             locationLng: location?.lng,
           );
+          clearSubmittedDraft();
+          return post;
         },
       );
       if (!fence.isCurrent) throw const CommunitySessionChanged();
@@ -427,15 +440,16 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
 
       if (mounted) {
         // Clear composer state
-        _composeController.clear();
-        _composerMedia.clear();
-        _selectedLocation = null;
-        _selectedCategory = 'post';
-        hub.resetDraft();
+        if (submittedDraftCleared) {
+          _composeController.clear();
+          _composerMedia.clear();
+          _selectedLocation = null;
+          _selectedCategory = 'post';
+        }
 
         _applyState(() {
           _isPosting = false;
-          _isComposerExpanded = false;
+          if (submittedDraftCleared) _isComposerExpanded = false;
         });
 
         // A publication during the first read replaces that read from scratch.
@@ -778,6 +792,70 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                 : Row(children: [Expanded(child: person), follow]));
   }
 
+  /// The place a post would carry, typed here or held by the shared draft.
+  String? get _composerPlace {
+    final draft = context.read<CommunityHubProvider>().draft;
+    return _selectedLocation ?? draft.locationLabel ?? draft.location?.name;
+  }
+
+  /// Every way out of the composer. The words stay for the next time; pictures
+  /// and a place are dropped, so they are asked about first. False when the
+  /// person stays. Whoever asks while the question stands gets its answer.
+  Future<bool> _closeComposer() =>
+      _closing ??= _askAndClose().whenComplete(() => _closing = null);
+
+  Future<bool> _askAndClose() async {
+    if (_isPosting) {
+      _showCreatorStillSaving();
+      return false;
+    }
+    if ((_composerMedia.isNotEmpty || _composerPlace != null) &&
+        !await CreatorUnsavedGuard.askToLeave(context,
+            body: AppLocalizations.of(context)!.communityComposerLeaveBody)) {
+      return false;
+    }
+    // Gone meanwhile: nothing is left to close, and the answer stands.
+    if (!mounted) return true;
+    if (_isPosting) {
+      _showCreatorStillSaving();
+      return false;
+    }
+    final hub = context.read<CommunityHubProvider>();
+    _applyState(() {
+      _showComposeDialog = false;
+      _composerMedia.clear();
+      _selectedLocation = null;
+    });
+    if (hub.draft.locationLabel != null || hub.draft.location != null) {
+      hub.setDraftLocation(null);
+    }
+    return true;
+  }
+
+  /// Asked by the shell before it takes this page away. Null when neither
+  /// composer has anything to say about it.
+  Future<bool>? _askBeforeDeparture() {
+    if (!mounted) return null;
+    final open = _showComposeDialog || _isComposerExpanded;
+    if (open && _isPosting) {
+      _showCreatorStillSaving();
+      return Future.value(false);
+    }
+    if (_composerMedia.isNotEmpty || (open && _composerPlace != null)) {
+      return _closeComposer();
+    }
+    // Words alone are kept, so the covering composer lets the person go.
+    return _showComposeDialog ? Future.value(true) : null;
+  }
+
+  void _showCreatorStillSaving() {
+    if (!mounted || _postingBackMessageShown) return;
+    _postingBackMessageShown = true;
+    ScaffoldMessenger.of(context).showKubusSnackBar(
+      SnackBar(content: Text(AppLocalizations.of(context)!.creatorStillSaving)),
+    );
+  }
+
   Widget _buildComposeDialog(ThemeProvider themeProvider) {
     final profileProvider = Provider.of<ProfileProvider>(context);
     final user = profileProvider.currentUser;
@@ -787,14 +865,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
     final onPrimary = Theme.of(context).colorScheme.onPrimary;
 
     return GestureDetector(
-      onTap: () {
-        if (_isPosting) return;
-        _applyState(() {
-          _showComposeDialog = false;
-          _composerMedia.clear();
-          _selectedLocation = null;
-        });
-      },
+      onTap: _closeComposer,
       child: Container(
         color: Colors.black.withValues(alpha: 0.5),
         child: Center(
@@ -826,14 +897,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                   ),
                 ),
                 leading: IconButton(
-                  onPressed: () {
-                    if (_isPosting) return;
-                    _applyState(() {
-                      _showComposeDialog = false;
-                      _composerMedia.clear();
-                      _selectedLocation = null;
-                    });
-                  },
+                  onPressed: _closeComposer,
                   color: Theme.of(context).colorScheme.onSurface,
                   icon: const Icon(Icons.close),
                   tooltip: AppLocalizations.of(context)!.commonClose,

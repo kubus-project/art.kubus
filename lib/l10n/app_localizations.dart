@@ -36903,6 +36903,12 @@ abstract class AppLocalizations {
   /// **'What you typed here will be lost.'**
   String get creatorLeaveBody;
 
+  /// Body of the leave question of the desktop Community composer.
+  ///
+  /// In en, this message translates to:
+  /// **'What you attached and the place will be removed. Your words stay.'**
+  String get communityComposerLeaveBody;
+
   /// No description provided for @creatorKeepEditing.
   ///
   /// In en, this message translates to:

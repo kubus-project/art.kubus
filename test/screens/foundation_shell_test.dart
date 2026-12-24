@@ -392,8 +392,10 @@ void main() {
     await advance(t);
     await t.sendKeyEvent(LogicalKeyboardKey.tab);
     await advance(t);
+    // A pushed page has the rail's Back where the family square is (R65).
     expect(FocusManager.instance.primaryFocus!.rect.center,
-        t.getCenter(key('family_square')));
+        t.getCenter(find.byTooltip('Back')));
+    expect(key('family_square'), findsNothing);
     t.view.physicalSize = const Size(1024, 700);
     t.view.viewInsets = const FakeViewPadding(bottom: 360);
     await advance(t);

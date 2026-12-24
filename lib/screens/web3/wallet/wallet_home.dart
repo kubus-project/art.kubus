@@ -28,6 +28,7 @@ import '../../../utils/wallet_presentation_state.dart';
 import '../../../widgets/wallet/kubus_token_identity.dart';
 import '../../../widgets/wallet/kubus_wallet_shell.dart';
 import '../../../widgets/wallet/wallet_action_controller.dart';
+import '../../../widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/utils/wallet_reconnect_action.dart';
 
@@ -93,6 +94,9 @@ class _WalletHomeState extends State<WalletHome> {
           return Scaffold(
             backgroundColor: Colors.transparent,
             appBar: AppBar(
+              // The rail of the desktop shell has the one Back (R65).
+              automaticallyImplyLeading:
+                  !KubusIslandScope.railHasBackOf(context),
               backgroundColor: Colors.transparent,
               surfaceTintColor: Colors.transparent,
               elevation: 0,
@@ -141,6 +145,9 @@ class _WalletHomeState extends State<WalletHome> {
           return Scaffold(
             backgroundColor: Colors.transparent,
             appBar: AppBar(
+              // The rail of the desktop shell has the one Back (R65).
+              automaticallyImplyLeading:
+                  !KubusIslandScope.railHasBackOf(context),
               backgroundColor: Colors.transparent,
               surfaceTintColor: Colors.transparent,
               elevation: 0,
@@ -219,6 +226,9 @@ class _WalletHomeState extends State<WalletHome> {
             return Scaffold(
               backgroundColor: Colors.transparent,
               appBar: AppBar(
+                // The rail of the desktop shell has the one Back (R65).
+                automaticallyImplyLeading:
+                    !KubusIslandScope.railHasBackOf(context),
                 backgroundColor: Colors.transparent,
                 surfaceTintColor: Colors.transparent,
                 elevation: 0,

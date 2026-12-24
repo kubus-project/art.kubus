@@ -15,6 +15,7 @@ import '../../widgets/common/kubus_labs_adornment.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/kubus_kit.dart';
 import '../../widgets/node/node_ui.dart';
+import '../../widgets/navigation/kubus_island.dart';
 import 'my_nodes_screen.dart';
 
 /// The kubus Node experience inside art.kubus.
@@ -72,6 +73,9 @@ class _KubusNodeScreenState extends State<KubusNodeScreen> {
       appBar: widget.embedded
           ? null
           : AppBar(
+              // The rail of the desktop shell has the one Back (R65).
+              automaticallyImplyLeading:
+                  !KubusIslandScope.railHasBackOf(context),
               title: KubusFamilyBrandText(_l10n.kubusNodeEntryTitle),
               actions: [if (node.isPaired) _refreshButton()],
             ),

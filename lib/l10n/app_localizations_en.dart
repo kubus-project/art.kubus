@@ -21492,6 +21492,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get creatorLeaveBody => 'What you typed here will be lost.';
 
   @override
+  String get communityComposerLeaveBody =>
+      'What you attached and the place will be removed. Your words stay.';
+
+  @override
   String get creatorKeepEditing => 'Keep editing';
 
   @override

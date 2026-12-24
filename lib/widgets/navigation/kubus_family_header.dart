@@ -12,6 +12,7 @@ import '../common/kubus_offset_block.dart';
 import '../common/kubus_pressable.dart';
 import '../map_overlay_blocker.dart';
 import 'kubus_island_panel.dart';
+import 'kubus_island.dart';
 
 /// Pulls the family header down over the current screen. Escape, Back, a press
 /// under it, its handle and a push upwards close it.
@@ -352,6 +353,8 @@ class KubusBackSquare extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Inside the desktop shell the rail has the one Back (R65).
+    if (KubusIslandScope.railHasBackOf(context)) return const SizedBox.shrink();
     final label = AppLocalizations.of(context)?.commonBack ??
         MaterialLocalizations.of(context).backButtonTooltip;
     final face = SizedBox.fromSize(

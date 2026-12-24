@@ -71,6 +71,7 @@ import 'package:art_kubus/widgets/report_content_dialog.dart';
 import 'package:art_kubus/services/content_report_service.dart';
 import '../../../widgets/profile/profile_achievements_preview_section.dart';
 import '../../../widgets/public_entity_takeover_ready.dart';
+import '../../../widgets/navigation/kubus_island.dart';
 
 const double _kProfileOverlayMaxWidth = 920.0;
 
@@ -787,16 +788,17 @@ class _UserProfileScreenState extends State<UserProfileScreen>
     );
     return Row(
       children: [
-        ProfileUtilityActions(
-          alignment: WrapAlignment.start,
-          actions: [
-            ProfileUtilityAction(
-              icon: Icons.arrow_back,
-              tooltip: l10n.commonBack,
-              onPressed: _handleBack,
-            ),
-          ],
-        ),
+        if (!KubusIslandScope.railHasBackOf(context))
+          ProfileUtilityActions(
+            alignment: WrapAlignment.start,
+            actions: [
+              ProfileUtilityAction(
+                icon: Icons.arrow_back,
+                tooltip: l10n.commonBack,
+                onPressed: _handleBack,
+              ),
+            ],
+          ),
         const Spacer(),
         ProfileUtilityActions(
           actions: isPublicEntityView
@@ -1007,8 +1009,9 @@ class _UserProfileScreenState extends State<UserProfileScreen>
   Widget _unreadyPage(Widget body) {
     final overlay = DesktopProfilePresentationScope.maybeOf(context) ==
         DesktopProfilePresentation.communityOverlay;
-    final pushed = (DesktopShellScope.of(context)?.canPop ?? false) ||
-        (ModalRoute.of(context)?.canPop ?? false);
+    final pushed = !KubusIslandScope.railHasBackOf(context) &&
+        ((DesktopShellScope.of(context)?.canPop ?? false) ||
+            (ModalRoute.of(context)?.canPop ?? false));
     return _holdProfileUrl(Scaffold(
       backgroundColor:
           overlay ? Colors.transparent : KubusFamilyColors.of(context).ground,

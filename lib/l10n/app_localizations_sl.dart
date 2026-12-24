@@ -21722,6 +21722,10 @@ class AppLocalizationsSl extends AppLocalizations {
   String get creatorLeaveBody => 'Vneseno besedilo se bo izgubilo.';
 
   @override
+  String get communityComposerLeaveBody =>
+      'Priponke in kraj bodo odstranjeni. Tvoje besedilo ostane.';
+
+  @override
   String get creatorKeepEditing => 'Nadaljuj z urejanjem';
 
   @override

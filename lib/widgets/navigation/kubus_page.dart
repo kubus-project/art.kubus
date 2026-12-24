@@ -114,6 +114,7 @@ class KubusPage extends StatefulWidget {
         (onBack ?? () => unawaited(Navigator.of(context).maybePop()))();
     // The shell draws Back for a page inside it.
     final ownBack = !isTab &&
+        !KubusIslandScope.railHasBackOf(context) &&
         appBar == null &&
         uprightInset == 0 &&
         (onBack != null ||

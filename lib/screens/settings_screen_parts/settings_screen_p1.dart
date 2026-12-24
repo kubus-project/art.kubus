@@ -109,9 +109,12 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
                     Semantics(
                       liveRegion: true,
                       label: l10n.settingsPreferenceSaving,
-                      child: const InlineLoading(
-                        height: 2,
-                        borderRadius: BorderRadius.all(Radius.circular(2)),
+                      // The line would say "Loading" beside this.
+                      child: const ExcludeSemantics(
+                        child: InlineLoading(
+                          height: 2,
+                          borderRadius: BorderRadius.all(Radius.circular(2)),
+                        ),
                       ),
                     ),
                   ],
