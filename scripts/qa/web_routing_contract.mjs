@@ -125,6 +125,16 @@ await expectGatewayHandoff('/artworks/contract-probe');
 // The oldest marker query alias remains a one-hop locale-aware redirect.
 await expectRedirect('/map?marker=contract-probe', 308, '/en/map/contract-probe');
 
+// Old short record addresses inside the app namespace leave for their public page; the long ones, which the public
+// pages' "Open in art.kubus" control uses, still open the app.
+await expectRedirect('/app/en/a/contract-probe', 301, '/en/artworks/contract-probe');
+await expectRedirect('/app/sl/a/contract-probe', 301, '/sl/umetnine/contract-probe');
+await expectRedirect('/app/en/m/contract-probe', 301, '/en/map/contract-probe');
+await expectRedirect('/app/sl/m/contract-probe', 301, '/sl/zemljevid/contract-probe');
+await expectRedirect('/app/a/contract-probe', 301, '/a/contract-probe');
+await expectAppShell('/app/en/artworks/contract-probe');
+await expectAppShell('/app/sl/umetnine/contract-probe');
+
 // --- Digital Asset Links ------------------------------------------------------
 // Android verifies App Links against this exact path. It must be a real static
 // file: 200, JSON, no redirect, and never the Flutter shell or the 404 document.
