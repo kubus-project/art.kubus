@@ -37,7 +37,7 @@ Widget _action(BuildContext context, String id, KubusGlyph glyph, String label,
                           .copyWith(color: ink, width: 2))
                   : null),
           padding: EdgeInsets.symmetric(
-              horizontal: compose
+              horizontal: compose || outline
                   ? 13
                   : solid
                       ? 8

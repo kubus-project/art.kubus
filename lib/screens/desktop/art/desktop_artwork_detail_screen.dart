@@ -15,6 +15,9 @@ class DesktopArtworkDetailScreen extends StatelessWidget
   final String? publicEntityId;
   String get publicEntryId => publicEntityId ?? artworkId;
 
+  /// The reader came from the map, so a find can lead back to it.
+  final bool openedFromMap;
+
   const DesktopArtworkDetailScreen({
     super.key,
     required this.artworkId,
@@ -22,6 +25,7 @@ class DesktopArtworkDetailScreen extends StatelessWidget
     this.attendanceMarkerId,
     this.publicEntityType = ShareEntityType.artwork,
     this.publicEntityId,
+    this.openedFromMap = false,
   });
 
   @override
@@ -36,5 +40,6 @@ class DesktopArtworkDetailScreen extends StatelessWidget
         attendanceMarkerId: attendanceMarkerId,
         publicEntityType: publicEntityType,
         publicEntryId: publicEntryId,
+        openedFromMap: openedFromMap,
       );
 }

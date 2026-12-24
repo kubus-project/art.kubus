@@ -9781,6 +9781,49 @@
       }
     }
   },
+  "foundTitle": "Najdeno",
+  "@foundTitle": {
+    "description": "Found page after a confirmed visit."
+  },
+  "foundCount": "{count, plural, one{najdeno delo} two{najdeni deli} few{najdena dela} other{najdenih del}}",
+  "@foundCount": {
+    "description": "Found page after a confirmed visit.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "foundRecorded": "Obisk zabeležen, {date}",
+  "@foundRecorded": {
+    "description": "Found page after a confirmed visit.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "foundNewBadge": "Nova značka",
+  "@foundNewBadge": {
+    "description": "Found page after a confirmed visit."
+  },
+  "foundStep": "{step, select, s1{Tvoja prva najdba} s5{Tvoja peta najdba} s10{Tvoja deseta najdba} s50{Tvoja petdeseta najdba} s100{Tvoja stota najdba} s1000{Tvoja tisoča najdba} other{}}",
+  "@foundStep": {
+    "description": "Found page after a confirmed visit.",
+    "placeholders": {
+      "step": {
+        "type": "String"
+      }
+    }
+  },
+  "foundBackToWork": "Nazaj k umetnini",
+  "@foundBackToWork": {
+    "description": "Found page after a confirmed visit."
+  },
+  "foundBackToMap": "Nazaj na zemljevid",
+  "@foundBackToMap": {
+    "description": "Found page after a confirmed visit."
+  },
   "hubTitle": "Središče",
   "@hubTitle": {"description": "Institution Hub page."},
   "hubApprovedInstitution": "Potrjena ustanova",

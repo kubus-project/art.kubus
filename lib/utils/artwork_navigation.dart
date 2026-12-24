@@ -27,6 +27,7 @@ Future<void> openArtwork(
     return;
   }
   final publicEntryId = id;
+  final fromMap = source?.contains('map') ?? false;
 
   if (publicEntityType == ShareEntityType.nft) {
     try {
@@ -70,6 +71,7 @@ Future<void> openArtwork(
           child: DesktopArtworkDetailScreen(
             artworkId: id,
             attendanceMarkerId: attendanceMarkerId,
+            openedFromMap: fromMap,
             publicEntityType: publicEntityType,
             publicEntityId: publicEntryId,
           ),
@@ -82,6 +84,7 @@ Future<void> openArtwork(
       artworkId: id,
       showAppBar: true,
       attendanceMarkerId: attendanceMarkerId,
+      openedFromMap: fromMap,
       publicEntityType: publicEntityType,
       publicEntityId: publicEntryId,
     );
@@ -101,6 +104,7 @@ Future<void> openArtwork(
     builder: (_) => ArtDetailScreen(
       artworkId: id,
       attendanceMarkerId: attendanceMarkerId,
+      openedFromMap: fromMap,
       publicEntityType: publicEntityType,
       publicEntityId: publicEntryId,
     ),
