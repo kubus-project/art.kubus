@@ -14,6 +14,7 @@ class KubusFlatLink extends StatelessWidget {
     this.icon,
     this.padding = const EdgeInsets.only(right: KubusSpacing.md),
     this.color,
+    this.alignment,
   });
 
   final VoidCallback? onPressed;
@@ -28,6 +29,9 @@ class KubusFlatLink extends StatelessWidget {
   /// colour cannot be read.
   final Color? color;
 
+  /// Where the label stands inside its target; at its start when null.
+  final AlignmentGeometry? alignment;
+
   @override
   Widget build(BuildContext context) {
     final roles = KubusColorRoles.of(context);
@@ -37,7 +41,7 @@ class KubusFlatLink extends StatelessWidget {
       minimumSize: const Size(48, 48),
       padding: padding,
       // A label narrower than the 48 px target still starts at the edge.
-      alignment: AlignmentDirectional.centerStart,
+      alignment: alignment ?? AlignmentDirectional.centerStart,
       shape: const RoundedRectangleBorder(),
       textStyle: KubusTypography.content(
         fontSize: 15,

@@ -3788,10 +3788,10 @@ class AppLocalizationsSl extends AppLocalizations {
   String get settingsSupportDialogBody => 'Potrebuješ pomoč? Izberi možnost:';
 
   @override
-  String get settingsOpeningFaqToast => 'Odpiram FAQ…';
+  String get settingsOpeningFaqToast => 'Odpiram pomoč…';
 
   @override
-  String get settingsViewFaqButton => 'Ogled FAQ';
+  String get settingsViewFaqButton => 'Odpri pomoč';
 
   @override
   String get settingsOpeningEmailClientToast => 'Odpiram e-poštni odjemalec…';
@@ -18890,22 +18890,16 @@ class AppLocalizationsSl extends AppLocalizations {
   String get communityComposerCheckFeed => 'Preveri vir objav';
 
   @override
-  String get supportCenterTitle => 'Pomoč in podpora';
+  String get supportCenterSectionFaq => 'Vprašanja';
 
   @override
-  String get supportCenterSectionsLabel => 'Razdelki pomoči';
+  String get supportCenterSectionContact => 'Piši nam';
 
   @override
-  String get supportCenterSectionFaq => 'Pogosta vprašanja';
+  String get supportCenterSectionBug => 'Prijavi težavo';
 
   @override
-  String get supportCenterSectionContact => 'Kontakt s podporo';
-
-  @override
-  String get supportCenterSectionBug => 'Prijava napake';
-
-  @override
-  String get supportCenterSectionRequests => 'Moji zahtevki';
+  String get supportCenterSectionRequests => 'Tvoji zahtevki';
 
   @override
   String get supportFaqQuestion1 => 'Kaj je art.kubus?';
@@ -18919,7 +18913,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get supportFaqAnswer2 =>
-      'Da. Javno vsebino lahko raziskujete brez računa. Dejanja, ki spreminjajo vsebino, zahtevajo prijavo.';
+      'Da. Javno vsebino lahko raziskuješ brez računa. Dejanja, ki spreminjajo vsebino, zahtevajo prijavo.';
 
   @override
   String get supportFaqQuestion3 => 'Ali potrebujem denarnico?';
@@ -18933,14 +18927,14 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get supportFaqAnswer4 =>
-      'Izberi Prijava napake in opiši korake, s katerimi jo lahko ponoviš. Prijavo lahko spremljaš v razdelku Moji zahtevki.';
+      'Izberi Prijavi težavo in opiši korake, s katerimi jo lahko ponoviš. Prijavo lahko spremljaš pod Tvoji zahtevki.';
 
   @override
   String get supportFaqQuestion5 => 'Kje so odgovori podpore?';
 
   @override
   String get supportFaqAnswer5 =>
-      'Odpri razdelek Moji zahtevki in izberi zahtevek. Tam lahko prebereš odgovore in odgovoriš.';
+      'Odpri Tvoji zahtevki in izberi zahtevek. Tam lahko prebereš odgovore in odgovoriš.';
 
   @override
   String get supportFaqQuestion6 =>
@@ -18948,7 +18942,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get supportFaqAnswer6 =>
-      'Pišite na support@kubus.site ali uporabite gumb za prijavo pri objavi ali profilu in izberite Avtorske ali druge pravice. Navedite, za kakšno delo gre, katero pravico imate in kje je prikazano. Brezplačno je in ne zahteva sodnega postopka. Kaj sledi, opisujejo Pogoji uporabe.';
+      'Piši na support@kubus.site ali uporabi gumb za prijavo pri objavi ali profilu in izberi Avtorske ali druge pravice. Navedi, za kakšno delo gre, katero pravico imaš in kje je prikazano. Brezplačno je in ne zahteva sodnega postopka. Kaj sledi, opisujejo Pogoji uporabe.';
 
   @override
   String get supportFormSubjectLabel => 'Zadeva';
@@ -18994,8 +18988,9 @@ class AppLocalizationsSl extends AppLocalizations {
   String get supportBugPlatformLabel => 'Vključi platformo naprave';
 
   @override
-  String get supportBugPlatformHint =>
-      'Neobvezno. Ne zbiramo dnevnikov, poverilnic ali osebnih podatkov.';
+  String supportBugPlatformHint(String platform) {
+    return 'Neobvezno. V prijavo doda to vrstico: Platform (consented): $platform';
+  }
 
   @override
   String get supportRequestSentToast => 'Zahtevek je poslan podpori.';
@@ -19008,9 +19003,6 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get supportRequestsRefresh => 'Osveži';
-
-  @override
-  String get supportRequestsBack => 'Nazaj na vse zahtevke';
 
   @override
   String supportRequestUpdatedOn(Object date) {
@@ -19057,10 +19049,10 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get supportClosedHint =>
-      'Zaprte zahtevke lahko samo preberete. Če še potrebujete pomoč, pošljite nov zahtevek.';
+      'Zaprte zahtevke lahko samo prebereš. Če še potrebuješ pomoč, pošlji nov zahtevek.';
 
   @override
-  String get supportClosedNewRequest => 'Pošlji nov zahtevek';
+  String get supportClosedNewRequest => 'Napiši novega';
 
   @override
   String get supportErrorLoadRequests =>
@@ -19078,12 +19070,20 @@ class AppLocalizationsSl extends AppLocalizations {
   String get supportErrorInvalid => 'Preveri označena polja in poskusi znova.';
 
   @override
+  String get supportErrorNotSent =>
+      'Tega ni bilo mogoče poslati v tej obliki. Popravi in poskusi znova.';
+
+  @override
   String get supportErrorRateLimited =>
       'Preveč zahtev. Poskusi znova čez približno uro.';
 
   @override
   String get supportErrorClosedReply =>
       'Zahtevek je zaprt, zato nanj ni mogoče odgovoriti.';
+
+  @override
+  String get supportReplySentNotRefreshed =>
+      'Tvoj odgovor je poslan, pogovora pa ni bilo mogoče osvežiti.';
 
   @override
   String get supportErrorGeneric =>
@@ -19094,14 +19094,14 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get supportUnavailable =>
-      'Zahtevki za podporo trenutno niso na voljo. FAQ je še vedno odprt.';
+      'Zahtevki za podporo trenutno niso na voljo. Vprašanja so še vedno odprta.';
 
   @override
   String get supportSignInTitle => 'Prijavi se za stik s podporo';
 
   @override
   String get supportSignInBody =>
-      'Zahtevki za podporo so povezani z vašim računom. FAQ lahko preberete tudi brez prijave.';
+      'Zahtevki za podporo so povezani s tvojim računom. Vprašanja lahko bereš tudi brez prijave.';
 
   @override
   String get supportSignInAction => 'Prijava';
@@ -19111,7 +19111,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get supportSignInRequired =>
-      'Za pošiljanje zahtevkov in ogled zgodovine se prijavite.';
+      'Za pošiljanje zahtevkov in ogled zgodovine se prijavi.';
 
   @override
   String get supportErrorAccountIdentity =>
@@ -19689,21 +19689,20 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get accountClosureStatusUnavailable =>
-      'Stanja ni bilo mogoče potrditi. Poskusite pozneje ali preverite potrdilo. To ne pomeni, da je postopek zaključen.';
+      'Stanja ni bilo mogoče potrditi. Poskusi pozneje ali preveri potrdilo. To ne pomeni, da je postopek zaključen.';
 
   @override
-  String get accountClosureCopyReceipt => 'Kopiraj zasebno potrdilo za vpogled';
+  String get accountClosureCopyReceipt => 'Kopiraj potrdilo';
 
   @override
   String get accountClosureReceiptPrivacy =>
-      'Potrdilo hranite zasebno. Vsakdo, ki ga ima, lahko preveri stanje zaprtja. V brskalniku shranite kopijo pred zaprtjem ali ponovnim nalaganjem strani; brskalnik ga hrani samo v pomnilniku.';
+      'Potrdilo hrani zasebno. Vsakdo, ki ga ima, lahko preveri stanje zaprtja. V brskalniku shrani kopijo pred zaprtjem ali ponovnim nalaganjem strani; brskalnik ga hrani samo v pomnilniku.';
 
   @override
   String get accountClosureRefresh => 'Preveri stanje';
 
   @override
-  String get accountClosurePasteReceipt =>
-      'Prilepi zasebno potrdilo za vpogled';
+  String get accountClosurePasteReceipt => 'Imaš potrdilo? Prilepi ga sem';
 
   @override
   String get accountClosureContinue => 'Nadaljuj na pozdravni zaslon';
@@ -19850,7 +19849,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get moderationNoteHint => 'Povej nam, zakaj';
 
   @override
-  String get moderationNoteRequired => 'Pojasnite svojo pritožbo.';
+  String get moderationNoteRequired => 'Pojasni svojo pritožbo.';
 
   @override
   String get moderationActionSent => 'Poslano.';
@@ -22239,6 +22238,51 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get pushChannelStakingDescription =>
       'Spremembe pri tvojih zastavljenih žetonih.';
+
+  @override
+  String get helpTitle => 'Pomoč';
+
+  @override
+  String get helpWriteTitle => 'Piši';
+
+  @override
+  String get helpFixTitle => 'Popravi';
+
+  @override
+  String get helpRepliesTitle => 'Odgovori';
+
+  @override
+  String get helpAddDetails => 'Dodaj podrobnosti';
+
+  @override
+  String get reportsTitle => 'Prijave';
+
+  @override
+  String get reportsNothing =>
+      'Nobena odločitev se te ne tiče in nobene tvoje prijave še ni.';
+
+  @override
+  String get reportsSent => 'Poslano';
+
+  @override
+  String get reportsDiscardTitle => 'Zapustiš brez pošiljanja?';
+
+  @override
+  String get reportsDiscardBody => 'Vneseno besedilo se bo izgubilo.';
+
+  @override
+  String get reportsDiscardLeave => 'Zapusti';
+
+  @override
+  String reportsCharactersLeft(int count) {
+    return 'Preostali znaki: $count';
+  }
+
+  @override
+  String get accountClosureCheckReceipt => 'Preveri to potrdilo';
+
+  @override
+  String get closureTitle => 'Zaprtje';
 
   @override
   String get badgesTitle => 'Značke';

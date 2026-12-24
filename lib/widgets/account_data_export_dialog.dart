@@ -5,9 +5,10 @@ import '../screens/support_center_screen.dart';
 import '../services/account_data_export_service.dart';
 import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
-import '../utils/design_tokens.dart';
 import 'glass_components.dart';
 import 'inline_loading.dart';
+import 'support/support_parts.dart';
+import 'common/kubus_flat_link.dart';
 
 enum _ExportChoice { contactSupport }
 
@@ -119,81 +120,61 @@ class _AccountDataExportDialogState extends State<_AccountDataExportDialog> {
 
     return KubusAlertDialog(
       shape: const RoundedRectangleBorder(),
-      size: KubusDialogSize.compact,
       backgroundColor: scheme.surface,
-      title: Text(
-        l10n.settingsExportDataDialogTitle,
-        style: KubusTypography.inter(
-          color: scheme.onSurface,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
+      size: KubusDialogSize.compact,
+      title: Text(l10n.settingsExportDataDialogTitle),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            l10n.settingsExportDataDialogBody,
-            style: KubusTypography.inter(color: scheme.onSurface),
-          ),
+          Text(l10n.settingsExportDataDialogBody),
           if (status != null) ...[
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                if (_busy) ...[
-                  const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: InlineLoading(tileSize: 6),
-                  ),
-                  const SizedBox(width: 12),
-                ],
-                Expanded(
-                  child: Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      status,
-                      style: KubusTypography.inter(
-                        color: _outcome == null || saved
-                            ? scheme.onSurface
-                            : scheme.error,
-                      ),
+            const SizedBox(height: 13),
+            // What went wrong is the shared inline error (R68).
+            if (_outcome != null && !saved)
+              SupportError(status)
+            else
+              Row(
+                children: [
+                  if (_busy) ...[
+                    const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: InlineLoading(tileSize: 6),
                     ),
+                    const SizedBox(width: 13),
+                  ],
+                  Expanded(
+                    child: Semantics(liveRegion: true, child: Text(status)),
                   ),
-                ),
-              ],
-            ),
+                ],
+              ),
           ],
         ],
       ),
       actions: saved
           ? [
-              TextButton(
+              KubusFlatLink(
+                label: l10n.commonClose,
                 onPressed: () => Navigator.of(context).pop(),
-                child: Text(l10n.commonClose),
               ),
             ]
           : [
-              TextButton(
+              KubusFlatLink(
+                label: l10n.commonCancel,
                 onPressed: _busy ? null : () => Navigator.of(context).pop(),
-                child: Text(
-                  l10n.commonCancel,
-                  style: KubusTypography.inter(color: scheme.outline),
-                ),
               ),
-              TextButton(
+              KubusFlatLink(
+                label: l10n.settingsExportButton,
                 onPressed: _busy
                     ? null
                     : () =>
                         Navigator.of(context).pop(_ExportChoice.contactSupport),
-                child: Text(l10n.settingsExportButton),
               ),
               ElevatedButton(
                 key: _downloadKey,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: scheme.primary,
-                  foregroundColor: scheme.onPrimary,
-                ),
+                style: supportInkStyle(context)
+                    .copyWith(elevation: const WidgetStatePropertyAll(0)),
                 onPressed: _busy ? null : _download,
                 child: Text(l10n.settingsExportDownloadButton),
               ),

@@ -51,7 +51,15 @@ class KubusPage extends StatefulWidget {
     this.appBar,
     this.holdSide = false,
     this.island = true,
+    this.titleMaxWidth,
+    this.evenStair = false,
   });
+
+  /// See [KubusSquareTitle.evenStair].
+  final bool evenStair;
+
+  /// A narrower title than its columns allow, where content hangs beside it.
+  final double? titleMaxWidth;
 
   /// A detail page can lead with media instead of a square word. The title
   /// labels that media and the slivers carry the object's full display name.
@@ -291,6 +299,8 @@ class KubusPage extends StatefulWidget {
     final hang = grid.isDesktop ? KubusSpace.s13 - 1 : 0.0;
     final heading = KubusSquareTitle(
       title: title,
+      maxWidth: titleMaxWidth,
+      evenStair: evenStair,
       slant: rising ? KubusSlant.rising : KubusSlant.falling,
       gutter: grid.isDesktop ? hang : grid.gutter,
       overLowEnd:
