@@ -57,6 +57,21 @@ void main() {
     });
   }
 
+  for (final (stored, instant) in [
+    ('2027-05-01T16:00:00.000Z', DateTime.utc(2027, 5, 1, 17, 30)),
+    ('2027-05-01T16:00:00', DateTime.utc(2027, 5, 1, 17, 30)),
+    ('2027-05-01T16:00:00+02:00', DateTime.utc(2027, 5, 1, 15, 30)),
+    ('2027-05-01T16:00:00-0330', DateTime.utc(2027, 5, 1, 21)),
+    ('2027-05-01', DateTime.utc(2027, 5, 1, 17, 30)),
+  ]) {
+    test('a clock chosen beside $stored in an unknown zone', () {
+      expect(
+          EventScheduleTime.civil(DateTime(2027, 5), hour: 17, minute: 30)
+              .instantBesideStated(stored),
+          instant);
+    });
+  }
+
   test('an event and an exhibition carry the same rule', () {
     final event = KubusEvent.fromJson(
         {'id': 'e', 'title': 't', 'startsAt': '2027-05-01T22:30:00.000Z'});

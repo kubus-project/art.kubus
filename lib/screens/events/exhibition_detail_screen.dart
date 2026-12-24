@@ -2052,7 +2052,7 @@ class _ProgramEventCard extends StatelessWidget {
     final type = KubusFamilyType.of(context);
     final colors = KubusFamilyColors.of(context);
     final schedule = event.startSchedule;
-    final date = schedule?.forDisplay(event.scheduleLocation);
+    final date = event.startWall;
     final location = (event.locationName ?? '').trim();
     final statusLabel = switch (event.status?.trim().toLowerCase()) {
       'published' => l10n.commonPublished,

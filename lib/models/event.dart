@@ -192,6 +192,19 @@ class EventScheduleTime {
         : null;
   }
 
+  /// The instant this chosen clock names where the zone is named but unknown
+  /// here: in the offset that [raw], the stored value, was written with, UTC
+  /// without one. [shown] then shows the chosen clock again.
+  DateTime instantBesideStated(Object? raw) {
+    if (isInstant) return value;
+    final offset = RegExp(r'[Tt ]\d{2}.*([+-])(\d{2}):?(\d{2})?$')
+        .firstMatch(raw is String ? raw.trim() : '');
+    if (offset == null) return value;
+    final ahead = Duration(
+        hours: int.parse(offset[2]!), minutes: int.parse(offset[3] ?? '0'));
+    return offset[1] == '-' ? value.add(ahead) : value.subtract(ahead);
+  }
+
   /// UTC when a zone or offset was supplied, otherwise the floating clock.
   /// A gap has no matching offset; a fold has more than one.
   DateTime? resolve(tz.Location? zone) {
@@ -467,6 +480,10 @@ class KubusEvent {
     final iso = parsed.toIso8601String();
     return hasTime ? iso : iso.split('T').first;
   }
+
+  /// The event names a zone that is not known here.
+  bool get hasUnknownZone =>
+      scheduleLocation == null && (timeZone?.trim().isNotEmpty ?? false);
 
   tz.Location? get scheduleLocation {
     return EventScheduleTime.location(timeZone);

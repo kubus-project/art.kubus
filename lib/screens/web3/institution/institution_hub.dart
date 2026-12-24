@@ -1265,7 +1265,7 @@ class _InstitutionHubState extends State<InstitutionHub> {
           : EventScheduleTime.parse(instant);
 
   static String _eventTime(KubusEvent event, String locale, DateTime now) {
-    final start = event.startSchedule?.forDisplay(event.scheduleLocation);
+    final start = event.startWall;
     if (start == null) return '';
     // A day of another month says which one.
     final day = (start.year == now.year && start.month == now.month

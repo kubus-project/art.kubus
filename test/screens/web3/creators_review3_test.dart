@@ -270,6 +270,27 @@ void main() {
     await expectPublicPage(tester, '6:00 PM\u20138:00 PM');
   });
 
+  testWidgets('a zone unknown here: form and page show the same clock',
+      (tester) async {
+    stored = {
+      ...creatorStoredEvent,
+      'startsAt': '2027-05-01T16:00:00.000Z',
+      'endsAt': '2027-05-01T18:00:00.000Z',
+      'timeZone': 'Europe/Nowhere',
+    };
+    await open(tester, EventCreator(initialEvent: KubusEvent.fromJson(stored)));
+    await next(tester);
+    expect(clock(tester, 0), '4:00 PM');
+    expect(clock(tester, 1), '6:00 PM');
+    await choose<TimeOfDay>(tester, 0, const TimeOfDay(hour: 17, minute: 30));
+    await next(tester);
+    await next(tester);
+    await publish(tester);
+    expect(writes.single['startsAt'], '2027-05-01T17:30:00.000Z');
+    expect(writes.single, isNot(contains('endsAt')));
+    await expectPublicPage(tester, '5:30 PM\u20136:00 PM');
+  });
+
   testWidgets('a missing time is named, and none is filled in', (tester) async {
     await toSchedule(tester);
     await next(tester);

@@ -306,6 +306,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
       if (bytes == null || bytes.isEmpty) return;
 
       setState(() {
+        _badgeTouched = true;
         _poapConfig.iconBytes = bytes;
         _poapConfig.iconFileName = name.isNotEmpty ? name : 'poap_icon.png';
       });

@@ -121,11 +121,21 @@ class _EventCreatorState extends State<EventCreator> {
   KubusEvent? get _editing => _createdEvent ?? widget.initialEvent;
   bool get _isEditing => _editing != null;
 
-  /// The clock the form shows for a stored time, the same one its page shows:
-  /// in the venue's zone or, without one, on this device.
+  /// The clock the form shows for a stored time, the same one its page shows.
   static DateTime? _clockOf(KubusEvent event, bool start) =>
-      (start ? event.startSchedule : event.endSchedule)
-          ?.forDisplay(event.scheduleLocation);
+      start ? event.startWall : event.endWall;
+
+  /// The instant a clock of this form names, so that its page shows that clock
+  /// again. In a zone unknown here the page shows the stored value as written.
+  static DateTime? _instantOf(
+      EventScheduleTime? clock, KubusEvent? event, bool start) {
+    if (clock == null || event == null || !event.hasUnknownZone) {
+      return clock?.instantIn(event?.scheduleLocation);
+    }
+    final written = [event.startsAtRaw, event.endsAtRaw];
+    return clock.instantBesideStated(
+        (start ? written : written.reversed).nonNulls.firstOrNull);
+  }
 
   bool _isUnchanged(bool start) {
     final initial = _editing;
@@ -577,7 +587,6 @@ class _EventCreatorState extends State<EventCreator> {
     final missing = _missingSchedule(l10n);
     if (missing != null) return invalid(missing);
     final initial = _editing;
-    final zone = initial?.scheduleLocation;
     final updates = <String, String>{};
     final clocks = <DateTime?>[];
     var hasCivilDay = false;
@@ -591,7 +600,8 @@ class _EventCreatorState extends State<EventCreator> {
       if (_isUnchanged(start)) {
         final civilDay = _isCivilDay(start);
         hasCivilDay |= civilDay;
-        clocks.add(civilDay ? original?.value : original?.instantIn(zone));
+        clocks.add(
+            civilDay ? original?.value : _instantOf(original, initial, start));
         continue;
       }
       // Only an end may be left out, and only where none is stored.
@@ -608,9 +618,10 @@ class _EventCreatorState extends State<EventCreator> {
       }
       // What was chosen is a clock; what is sent is the instant it names, so
       // that every page shows that clock again.
-      final instant =
-          EventScheduleTime.civil(date, hour: time.hour, minute: time.minute)
-              .instantIn(zone);
+      final instant = _instantOf(
+          EventScheduleTime.civil(date, hour: time.hour, minute: time.minute),
+          initial,
+          start);
       if (instant == null) {
         return invalid(l10n.eventCreatorUnresolvedVenueTime);
       }
