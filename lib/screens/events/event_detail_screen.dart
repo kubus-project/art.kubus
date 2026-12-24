@@ -65,6 +65,7 @@ import '../../widgets/public_entity_takeover_ready.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../widgets/glass_components.dart';
 import '../../widgets/kubus_snackbar.dart';
+import '../../widgets/profile/family_page_measure.dart';
 import '../../utils/design_tokens.dart';
 import '../../providers/activation_prompt_provider.dart';
 
@@ -228,7 +229,11 @@ class _EventDetailScreenState extends State<EventDetailScreen>
     final role = (event.myRole ?? '').trim().toLowerCase();
     final canPublish =
         role == 'owner' || role == 'admin' || role == 'publisher';
-    return canPublish && event.isPublished && event.id.trim().isNotEmpty;
+    // Paid promotion is bought outside the store's billing: web only.
+    return AppConfig.web3Enabled &&
+        canPublish &&
+        event.isPublished &&
+        event.id.trim().isNotEmpty;
   }
 
   Future<void> _openPromotionFlow(KubusEvent event) async {
@@ -310,7 +315,12 @@ class _EventDetailScreenState extends State<EventDetailScreen>
     final messenger = ScaffoldMessenger.of(context);
     final events = context.read<EventsProvider>();
     final current = events.poapStatusFor(widget.eventId);
-    if (current == null || current.claimed || events.isPoapClaiming) return;
+    if (!AppConfig.web3Enabled ||
+        current == null ||
+        current.claimed ||
+        events.isPoapClaiming) {
+      return;
+    }
 
     // What comes back belongs to the account that asked.
     final asked = accountChanges;
@@ -579,7 +589,7 @@ class _EventDetailScreenState extends State<EventDetailScreen>
                     loadedEvent == null)
             ? PublicEntityOutcome.notFound
             : PublicEntityOutcome.failed,
-        child: unavailablePage,
+        child: FamilyPageMeasure(child: unavailablePage),
       );
     }
     final event = exactEvent ??
@@ -900,7 +910,7 @@ class _EventDetailScreenState extends State<EventDetailScreen>
       type: ShareEntityType.event,
       entityId: exactEvent?.id ?? widget.eventId,
       signalReady: exactEvent != null,
-      child: keepPlace(content),
+      child: FamilyPageMeasure(child: keepPlace(content)),
     );
   }
 }

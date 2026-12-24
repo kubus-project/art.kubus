@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
+import '../config/config.dart';
 import '../models/event.dart';
 import '../models/exhibition.dart';
 import '../services/account_identity.dart';
@@ -11,6 +12,8 @@ import '../services/profile_package_mutation_tracker.dart';
 import '../services/public_entity_load_outcome.dart';
 import '../services/telemetry/contribution_type.dart';
 import '../services/telemetry/telemetry_service.dart';
+
+enum ManagedEventsState { idle, loading, ready, failed }
 
 class EventsProvider extends ChangeNotifier {
   final BackendApiService _api;
@@ -44,6 +47,10 @@ class EventsProvider extends ChangeNotifier {
   void clearAccountScopedState() {
     _accountEpoch += 1;
     _listedIds.clear();
+    _managedIds.clear();
+    _managedCreated.clear();
+    _managedState = ManagedEventsState.idle;
+    _managedError = null;
     _programmes.clear();
     _byId.clear();
     _eventOrders.clear();
@@ -70,6 +77,15 @@ class EventsProvider extends ChangeNotifier {
   }
 
   final Set<String> _listedIds = <String>{};
+
+  // The signed-in account's own events, apart from the public list.
+  final Set<String> _managedIds = <String>{};
+  // Id to sequence of a confirmed create, so a read sent before it keeps it.
+  final Map<String, int> _managedCreated = <String, int>{};
+  ManagedEventsState _managedState = ManagedEventsState.idle;
+  Object? _managedError;
+  int _managedRequest = 0;
+  static const int _managedPageSize = 100;
   final Map<String, _InstitutionProgramme> _programmes = {};
   final Map<String, KubusEvent> _byId = <String, KubusEvent>{};
 
@@ -97,6 +113,19 @@ class EventsProvider extends ChangeNotifier {
 
   List<KubusEvent> get events =>
       List.unmodifiable(_listedIds.map((id) => _byId[id]!));
+
+  /// The events the account hosts or may edit, drafts included. After a failed
+  /// read the earlier rows stay.
+  List<KubusEvent> get managedEvents => List.unmodifiable([
+        for (final id in _managedIds)
+          if (_byId[id] case final event?) event,
+      ]);
+  ManagedEventsState get managedState => _managedState;
+
+  /// Why the last [loadManaged] failed. A [BackendApiRequestException] with
+  /// status 401 means there is no usable session.
+  Object? get managedError => _managedError;
+
   KubusEvent? get selectedEvent => _byId[_selectedId];
   KubusEvent? eventById(String id) => _byId[id.trim()];
 
@@ -286,6 +315,60 @@ class EventsProvider extends ChangeNotifier {
     }
   }
 
+  /// Reads every page of the account's own events. [accountId] is the
+  /// signed-in account (`ProfileProvider.currentUser?.accountId`), used only
+  /// when the server does not know `mine` yet.
+  Future<void> loadManaged({required String? accountId}) async {
+    final epoch = _accountEpoch;
+    final request = ++_requestSequence;
+    _managedRequest = request;
+    bool stale() => epoch != _accountEpoch || request != _managedRequest;
+    _managedState = ManagedEventsState.loading;
+    _managedError = null;
+    notifyListeners();
+    try {
+      final owner = (accountId ?? '').trim();
+      final rows = <Map<String, dynamic>>[];
+      String? hostUserId;
+      var offset = 0;
+      while (true) {
+        final page = await _api.listManagedEvents(
+          hostUserId: hostUserId,
+          limit: _managedPageSize,
+          offset: offset,
+        );
+        if (stale()) return;
+        if (hostUserId == null && !page.confirmedMine) {
+          // That answer is the public list: none of it is kept.
+          if (owner.isEmpty) {
+            throw StateError('The server cannot list this account\'s events');
+          }
+          hostUserId = owner;
+          rows.clear();
+          offset = 0;
+          continue;
+        }
+        rows.addAll(page.events);
+        if (page.events.length < _managedPageSize) break;
+        offset += page.events.length;
+      }
+      final next = rows.map(KubusEvent.fromJson).toList();
+      _managedIds.clear();
+      for (final event in next) {
+        if (_cacheSummary(event, request)) _managedIds.add(event.id);
+      }
+      _managedCreated.forEach((id, createdAt) {
+        if (createdAt > request) _managedIds.add(id);
+      });
+      _managedState = ManagedEventsState.ready;
+    } catch (e) {
+      if (stale()) return;
+      _managedState = ManagedEventsState.failed;
+      _managedError = e;
+    }
+    notifyListeners();
+  }
+
   Future<KubusEvent?> fetchEvent(String id, {bool force = false}) async {
     // A list-cache entry is not a substitute for the detail payload: only skip
     // the request when this id was already loaded from the detail endpoint.
@@ -364,6 +447,8 @@ class EventsProvider extends ChangeNotifier {
         }
         _cacheDetail(created, _EventSource.write, request,
             committedAt: ++_requestSequence);
+        _managedIds.add(created.id);
+        _managedCreated[created.id] = _requestSequence;
         _selectedId = created.id;
         ProfilePackageMutationTracker.eventChanged(
           created,
@@ -584,6 +669,7 @@ class EventsProvider extends ChangeNotifier {
     String? claimProofToken,
     String? proofSource,
   }) async {
+    if (!AppConfig.web3Enabled) return null;
     final epoch = _accountEpoch;
     _setFlag(_Flag.poapClaiming, true);
     try {
@@ -665,6 +751,8 @@ class EventsProvider extends ChangeNotifier {
   void _forgetEvent(String id) {
     _eventOrders[id] = _EventOrder(removedAt: ++_requestSequence);
     _listedIds.remove(id);
+    _managedIds.remove(id);
+    _managedCreated.remove(id);
     _byId.remove(id);
     _detailHydratedIds.remove(id);
     for (final programme in _programmes.values) {

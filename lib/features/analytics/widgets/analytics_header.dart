@@ -4,6 +4,7 @@ import '../../../l10n/app_localizations.dart';
 import '../../../utils/design_tokens.dart';
 import '../analytics_metric_colors.dart';
 import '../analytics_presets.dart';
+import '../../../widgets/navigation/kubus_island.dart';
 
 class AnalyticsHeader extends StatelessWidget {
   const AnalyticsHeader({
@@ -123,6 +124,7 @@ class AnalyticsHeader extends StatelessWidget {
       ],
     );
 
+    final onBack = KubusIslandScope.railHasBackOf(context) ? null : this.onBack;
     final titleWithBack = onBack == null
         ? titleBlock
         : Row(

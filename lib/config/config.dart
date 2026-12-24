@@ -190,6 +190,11 @@ class AppConfig {
   /// Map: allow public/street art marker type submissions.
   static const bool enableStreetArtMarkers = true;
 
+  /// Whether this build can save a map place or claim one. The server takes
+  /// marker writes and claims from wallet-signed sessions only, and a store
+  /// build has no signer, so those controls are not drawn there.
+  static const bool markerWritesEnabled = web3Enabled;
+
   /// Claims: allow verified artist ownership-claim workflow UI/APIs.
   static const bool enableStreetArtClaims = true;
 

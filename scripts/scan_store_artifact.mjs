@@ -156,6 +156,7 @@ function findPatternHits(text, entry, kind, baseOffset, offsetForIndex, hits, { 
   for (const candidate of FORBIDDEN_STORE_ARTIFACT_PATTERNS) {
     if (candidate.kind === 'plist_query_scheme' || candidate.kind === 'android_manifest_scheme_host') continue;
     if (candidate.nameOnly && !namesOnly) continue;
+    if (candidate.kind === 'android_manifest_literal' && !kind.startsWith('android_manifest')) continue;
     if (candidate.kind === 'regex') {
       const expression = new RegExp(candidate.pattern, 'ig');
       for (const match of text.matchAll(expression)) {
@@ -241,6 +242,7 @@ function scanRawBytes(bytes, entry, kind, hits, baseOffset = 0) {
   for (const candidate of FORBIDDEN_STORE_ARTIFACT_PATTERNS) {
     if (candidate.kind === 'plist_query_scheme' ||
         candidate.kind === 'android_manifest_scheme_host' ||
+        candidate.kind === 'android_manifest_literal' ||
         candidate.nameOnly) {
       continue;
     }
@@ -669,6 +671,13 @@ function scanArchive(archiveBytes, artifactPath, {
           const pair = 'AAB protobuf manifest contains both artkubus and walletconnect strings';
           hits.push(makeHit('artkubus://walletconnect', name, 'android_manifest_scheme_host', 0,
             pair, 0, pair.length));
+        }
+        for (const { pattern } of FORBIDDEN_STORE_ARTIFACT_PATTERNS
+          .filter((candidate) => candidate.kind === 'android_manifest_literal')) {
+          if (containsBytesLiteral(data, pattern.toLowerCase())) {
+            hits.push(makeHit(pattern, name, 'android_aab_protobuf_manifest', 0,
+              pattern, 0, pattern.length));
+          }
         }
       } else {
         scanAndroidManifest(data, name, hits);

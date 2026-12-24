@@ -626,8 +626,8 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
     );
   }
 
-  void _showARAttachmentInfo() {
-    showKubusDialog(
+  Future<void> _showARAttachmentInfo() {
+    return showKubusDialog<void>(
       context: context,
       builder: (context) {
         final l10n = AppLocalizations.of(context)!;
@@ -767,6 +767,7 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
       );
       return;
     }
+    _postingBackMessageShown = false;
     _applyState(() => _isPosting = true);
 
     try {
@@ -781,6 +782,8 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
       );
 
       final draft = hub.draft;
+      final draftRevision = hub.draftRevision;
+      var submittedDraftCleared = false;
       final location = draft.location;
       final locationName =
           _selectedLocation ?? draft.locationLabel ?? location?.name;
@@ -835,19 +838,25 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
               locationLng: location?.lng,
             );
           }
+          // As in the inline composer: the words are sent, whether the page is
+          // still there or not.
+          if (fence.isCurrent) {
+            submittedDraftCleared = hub.resetDraftIfRevision(draftRevision);
+          }
         },
       );
 
       if (!fence.isCurrent) throw const CommunitySessionChanged();
       if (mounted && fence.isCurrent) {
         _applyState(() {
-          _showComposeDialog = false;
           _isPosting = false;
-          _composeController.clear();
-          _composerMedia.clear();
-          _selectedLocation = null;
+          if (submittedDraftCleared) {
+            _showComposeDialog = false;
+            _composeController.clear();
+            _composerMedia.clear();
+            _selectedLocation = null;
+          }
         });
-        hub.resetDraft();
 
         ScaffoldMessenger.of(context).showKubusSnackBar(
           SnackBar(

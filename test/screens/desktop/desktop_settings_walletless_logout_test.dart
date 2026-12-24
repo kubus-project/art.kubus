@@ -36,6 +36,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../support/account_session_fixture.dart';
 import '../../support/qa_platform_provider.dart';
+import '../../support/semantics_tree.dart';
 
 /// A wallet account: the wallet identity is on this device.
 class _WalletAccountWallet extends WalletProvider {
@@ -475,6 +476,15 @@ void main() {
     await tester.tap(find.text(l10n.desktopSettingsDisconnectButton));
     await tester.pump();
     await wallet.disconnectStarted.future;
+
+    // One spoken thing while it runs: what is being done, not also "Loading".
+    final semantics = tester.ensureSemantics();
+    await tester.pump(const Duration(milliseconds: 300));
+    final spoken = [for (final node in spokenNodes(tester)) node.label];
+    expect(spoken.where((s) => s.contains(l10n.settingsPreferenceSaving)),
+        hasLength(1));
+    expect(spoken, isNot(contains(l10n.commonLoading)));
+    semantics.dispose();
 
     final confirm = find.widgetWithText(
       ElevatedButton,

@@ -367,12 +367,28 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
 
   void _openComposeDialog() {
     _applyState(() => _showComposeDialog = true);
+    _focusComposer();
   }
 
-  /// The art drop composer also explains how the AR attachment works.
+  /// Escape is heard from inside the composer only.
+  void _focusComposer() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _showComposeDialog && !_arInfoOpen) {
+        _composerFocus.requestFocus();
+      }
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  /// The art drop composer also explains how the AR attachment works, and
+  /// takes the focus only once that explanation is closed.
   void _openArtDropComposer() {
+    _arInfoOpen = true;
     _openComposeDialog();
-    _showARAttachmentInfo();
+    unawaited(_showARAttachmentInfo().whenComplete(() {
+      _arInfoOpen = false;
+      if (mounted) _focusComposer();
+    }));
   }
 
   Widget _buildGroupsTab(ThemeProvider themeProvider) {

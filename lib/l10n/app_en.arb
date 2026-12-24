@@ -4037,56 +4037,47 @@
   "commonRemove": "Remove",
   "commonNow": "Now",
   "commonNotAvailableShort": "N/A",
-  "eventManagerTitle": "Event Manager",
-  "eventManagerSubtitle": "Browse public events. Edit or delete the ones you can manage.",
-  "eventManagerStatTotalEvents": "Total events",
-  "eventManagerStatActiveNow": "Active now",
-  "eventManagerStatRegistrations": "Registrations",
-  "eventManagerEmptyTitle": "No events found",
-  "eventManagerEmptyDescription": "Create your first event to get started",
-  "eventManagerOccupancyLabel": "Occupancy: {current}/{capacity}",
-  "@eventManagerOccupancyLabel": {
+  "eventManagerWord": "Manage",
+  "eventManagerTitle": "Event manager",
+  "eventManagerCountEvents": "{n, plural, one{{n} event} other{{n} events}}",
+  "@eventManagerCountEvents": {
     "placeholders": {
-      "current": {},
-      "capacity": {}
-    }
-  },
-  "eventManagerAttendeesLabel": "Attendees: {count}",
-  "@eventManagerAttendeesLabel": {
-    "placeholders": {
-      "count": {}
-    }
-  },
-  "eventManagerStatusUpcoming": "UPCOMING",
-  "eventManagerStatusActive": "ACTIVE",
-  "eventManagerStatusCompleted": "COMPLETED",
-  "eventManagerFilterAll": "All",
-  "eventManagerFilterUpcoming": "Upcoming",
-  "eventManagerFilterActive": "Active",
-  "eventManagerFilterCompleted": "Completed",
-  "eventManagerOptionsSubtitle": "Choose what to do with this event",
-  "eventManagerCapacityAlert": "\"{title}\" capacity at {percent}%",
-  "@eventManagerCapacityAlert": {
-    "placeholders": {
-      "title": {},
-      "percent": {}
-    }
-  },
-  "eventManagerStartsSoonAlert": "\"{title}\" starts in {hours}h",
-  "@eventManagerStartsSoonAlert": {
-    "placeholders": {
-      "title": {},
-      "hours": {
+      "n": {
         "type": "int"
       }
     }
   },
-  "eventManagerSoonLabel": "Soon",
-  "eventManagerNoAlerts": "No alerts right now.",
-  "eventManagerSearchTitle": "Search Events",
+  "eventManagerCountEventsLabel": "Events",
+  "eventManagerCountOnNow": "On now",
+  "eventManagerStartingSoon": "Starting soon",
+  "eventManagerDraft": "Draft",
+  "eventManagerNoDate": "No date",
+  "eventManagerNothingFound": "Nothing found.",
+  "eventManagerMoreActions": "More: {actions}",
+  "@eventManagerMoreActions": {
+    "placeholders": {
+      "actions": {}
+    }
+  },
+  "eventManagerEmptyTitle": "Nothing here.",
+  "eventManagerEmptyDescription": "You have no events yet.",
+  "eventManagerFilterAll": "All",
+  "eventManagerFilterUpcoming": "Upcoming",
+  "eventManagerFilterActive": "On now",
+  "eventManagerFilterCompleted": "Done",
+  "eventManagerOptionsSubtitle": "Choose what to do with this event",
+  "eventManagerStartsSoonAlert": "“{title}” starts in {time}",
+  "@eventManagerStartsSoonAlert": {
+    "placeholders": {
+      "title": {},
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "eventManagerSearchHint": "Enter event name or keyword...",
   "eventManagerDeleteTitle": "Delete Event",
-  "eventManagerDeleteBody": "Are you sure you want to delete \"{title}\"? This action cannot be undone.",
+  "eventManagerDeleteBody": "Delete \"{title}\"? This cannot be undone.",
   "@eventManagerDeleteBody": {
     "placeholders": {
       "title": {}
@@ -6250,7 +6241,7 @@
   "profileArtistHighlightsSubtitle": "Keep your artworks and collections front and center.",
   "profileArtistArtworksEmptyLabel": "Upload your first artwork to showcase it here.",
   "profileArtistCollectionsEmptyLabel": "Create a collection to curate your story.",
-  "profileInstitutionHighlightsSubtitle": "Promote upcoming programs and featured collections.",
+  "profileInstitutionHighlightsSubtitle": "Show upcoming events and chosen collections.",
   "profileInstitutionEventsEmptyLabel": "Share your next exhibition or gathering here.",
   "profileInstitutionCollectionsEmptyLabel": "Curate institutional collections to highlight.",
   "profileShowcaseEmptyTitle": "No {title}",
@@ -6836,7 +6827,7 @@
   "exhibitionDetailProgramCreateEvent": "Create event",
   "exhibitionDetailProgramManage": "Manage program",
   "exhibitionDetailProgramRemoveEvent": "Remove from program",
-  "exhibitionDetailPoapNoneConfiguredOwnerHint": "No POAP badge is configured yet. Enable one in the exhibition editor.",
+  "exhibitionDetailPoapNoneConfiguredOwnerHint": "No attendance record is set up yet. Turn one on in the exhibition editor.",
   "eventRelationTypeOpening": "Opening",
   "eventRelationTypeArtistTalk": "Artist talk",
   "eventRelationTypeGuidedTour": "Guided tour",
@@ -6852,15 +6843,15 @@
   "eventDetailCreateExhibition": "Create exhibition",
   "eventDetailManageLinks": "Manage links",
   "eventDetailUnlinkExhibition": "Unlink exhibition",
-  "eventDetailPoapTitle": "Event POAP",
+  "eventDetailPoapTitle": "Attendance record",
   "eventDetailPoapDescription": "Proof-of-attendance badge for this event.",
   "eventDetailPoapEligibilityNotPublished": "Event not published",
-  "eventDetailPoapEligibilityNotPublishedHint": "The event POAP can be claimed once the event is published.",
+  "eventDetailPoapEligibilityNotPublishedHint": "The attendance record can be saved once the event is published.",
   "eventDetailPoapScanProofRequired": "Scan proof required",
   "eventDetailPoapScanProofRequiredHint": "Scan the QR code at the event to claim this badge.",
   "eventDetailPoapCheckInFirstHint": "Check in at the event location to claim this badge.",
-  "eventDetailPoapClaimFailedToast": "Could not claim the event POAP. Please try again.",
-  "eventDetailPoapClaimSuccessToast": "Event POAP claimed!",
+  "eventDetailPoapClaimFailedToast": "Could not save the attendance record. Please try again.",
+  "eventDetailPoapClaimSuccessToast": "Attendance record saved.",
   "creatorPoapSectionTitle": "Attendance badge",
   "creatorPoapSectionSubtitle": "Reward attendees with an attendance badge.",
   "creatorPoapEnableTitle": "Enable attendance badge",
@@ -8491,6 +8482,8 @@
   "institutionClaimClosedTitle": "Claiming is not open yet",
   "institutionClaimClosedMessage": "Requests to claim imported profiles are not open yet. Check back soon.",
   "institutionDetailAccountProfileAction": "Open account profile",
+  "venueFollowAccount": "Follow account",
+  "venueUnfollowAccount": "Unfollow account",
   "settingsExportDownloadButton": "Download",
   "settingsExportPreparing": "Preparing your data…",
   "settingsExportReady": "Your data file is ready.",
@@ -8684,7 +8677,7 @@
   "gallerySectionActivity": "Activity",
   "gallerySectionRecognition": "Recognition",
   "gallerySectionProgram": "Programme",
-  "gallerySectionPoap": "Attendance collectible",
+  "gallerySectionPoap": "Attendance record",
   "gallerySectionVisit": "Visit",
   "gallerySectionEvents": "Events",
   "gallerySectionCredits": "Credits",
@@ -10130,6 +10123,10 @@
   "userProfileLoadFailedBody": "Check the connection and try again.",
   "creatorLeaveTitle": "Leave without saving?",
   "creatorLeaveBody": "What you typed here will be lost.",
+  "communityComposerLeaveBody": "What you attached and the place will be removed. Your words stay.",
+  "@communityComposerLeaveBody": {
+    "description": "Body of the leave question of the desktop Community composer."
+  },
   "creatorKeepEditing": "Keep editing",
   "creatorLeave": "Leave",
   "creatorStillSaving": "Still publishing. Wait a moment.",
@@ -10950,6 +10947,49 @@
         "type": "String"
       }
     }
+  },
+  "foundTitle": "Found",
+  "@foundTitle": {
+    "description": "Found page after a confirmed visit."
+  },
+  "foundCount": "{count, plural, one{work found} other{works found}}",
+  "@foundCount": {
+    "description": "Found page after a confirmed visit.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "foundRecorded": "Visit recorded, {date}",
+  "@foundRecorded": {
+    "description": "Found page after a confirmed visit.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "foundNewBadge": "New badge",
+  "@foundNewBadge": {
+    "description": "Found page after a confirmed visit."
+  },
+  "foundStep": "{step, select, s1{Your first find} s5{Your fifth find} s10{Your tenth find} s50{Your fiftieth find} s100{Your hundredth find} s1000{Your thousandth find} other{}}",
+  "@foundStep": {
+    "description": "Found page after a confirmed visit.",
+    "placeholders": {
+      "step": {
+        "type": "String"
+      }
+    }
+  },
+  "foundBackToWork": "Back to the work",
+  "@foundBackToWork": {
+    "description": "Found page after a confirmed visit."
+  },
+  "foundBackToMap": "Back to the map",
+  "@foundBackToMap": {
+    "description": "Found page after a confirmed visit."
   },
   "hubTitle": "Hub",
   "@hubTitle": {"description": "Institution Hub page."},

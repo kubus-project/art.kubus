@@ -62,6 +62,7 @@ import '../../utils/map_performance_debug.dart';
 import '../../utils/map_marker_helper.dart';
 import '../../utils/art_marker_list_diff.dart';
 import '../../utils/debouncer.dart';
+import '../../utils/poap_eligibility.dart';
 import '../../utils/presence_marker_visit.dart';
 import '../../utils/map_viewport_utils.dart';
 import '../../utils/geo_bounds.dart';
@@ -3468,6 +3469,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
             unawaited(_markerInteractionController.handleMapClick(point));
           },
           onMapLongClick: (_, point) {
+            if (!AppConfig.markerWritesEnabled) return;
             if (_isCreateMarkerPanelOpen) {
               setState(() {
                 _pendingMarkerLocation = point;
@@ -4167,9 +4169,10 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
             : l10n.exhibitionDetailPoapDescription,
         code: eventId,
         iconUrl: artwork.poapImageUrl ?? poapMeta['imageUrl']?.toString(),
-        rewardLabel: rewardAmount != null && rewardAmount > 0
-            ? l10n.recentActivityKub8AmountDescription(rewardAmount)
-            : null,
+        rewardLabel:
+            AppConfig.web3Enabled && rewardAmount != null && rewardAmount > 0
+                ? l10n.recentActivityKub8AmountDescription(rewardAmount)
+                : null,
         stateLabel: l10n.exhibitionDetailPoapNotClaimedStatus,
         eligibilityLabel: l10n.exhibitionDetailPoapEligibilityVisitRequired,
         eligibilityHint: l10n.exhibitionDetailPoapAttendanceHint,
@@ -4399,7 +4402,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                   code: poap.poap.code,
                   iconUrl: poap.poap.iconUrl,
                   rarityLabel: poap.poap.rarity,
-                  rewardLabel: poap.poap.rewardKub8 > 0
+                  rewardLabel: AppConfig.web3Enabled && poap.poap.rewardKub8 > 0
                       ? l10n.recentActivityKub8AmountDescription(
                           poap.poap.rewardKub8)
                       : null,
@@ -4411,7 +4414,10 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                   signedOutHint: null,
                   contextItems: buildPoapContextItems(),
                   isClaimed: poap.claimed,
-                  canClaim: !poap.claimed && poap.canClaim,
+                  canClaim: PoapEligibility.canClaimReward(
+                    claimed: poap.claimed,
+                    eligible: poap.canClaim,
+                  ),
                   isClaiming: _isClaimingSelectedExhibitionPoap,
                   onClaim: () =>
                       unawaited(_claimSelectedExhibitionPoap(exhibition.id)),
@@ -4804,6 +4810,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
           onCenterOnMe: _recenterOnUser,
           centerOnMeActive: _autoFollow,
           centerOnMeTooltip: l10n.mapCenterOnMeTooltip,
+          showCreate: AppConfig.markerWritesEnabled,
           onCreateMarker: () {
             if (_isCreateMarkerPanelOpen) {
               _handleMarkerFormCancel();
@@ -5114,7 +5121,10 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
             shellScope.pushScreen(
               DesktopSubScreen(
                 title: hydrated.title,
-                child: DesktopArtworkDetailScreen(artworkId: hydrated.id),
+                child: DesktopArtworkDetailScreen(
+                  artworkId: hydrated.id,
+                  openedFromMap: true,
+                ),
               ),
             );
           } else {
@@ -7043,6 +7053,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   }
 
   Future<void> _startMarkerCreationFlow({LatLng? position}) async {
+    if (!AppConfig.markerWritesEnabled) return;
     final l10n = AppLocalizations.of(context)!;
     final authenticated = await const ContextualAuthGate().ensureAuthenticated(
       requirements: ProtectedActionRequirements.participant,

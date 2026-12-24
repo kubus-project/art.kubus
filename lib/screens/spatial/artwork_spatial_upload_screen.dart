@@ -404,11 +404,8 @@ class _ArtworkSpatialUploadScreenState extends State<ArtworkSpatialUploadScreen>
                         Text(draft.fileName,
                             style: Theme.of(context).textTheme.titleMedium),
                         const SizedBox(height: KubusSpacing.sm),
-                        Semantics(
-                          value: '${(progress! * 100).floor()}%',
-                          child: InlineLoading(
-                              height: 4, progress: progress, animate: false),
-                        ),
+                        InlineLoading(
+                            height: 4, progress: progress, animate: false),
                       ],
                       if (status != null) ...[
                         const SizedBox(height: KubusSpacing.sm),

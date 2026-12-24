@@ -39,7 +39,8 @@ DateTime _homeScheduleEndDate(
   if (endSchedule == null) return start;
   final end = homeScheduleDate(event, endSchedule, end: true);
   var endDate = _day(end);
-  if (endDate.isAfter(start) &&
+  if (endSchedule.hasTime &&
+      endDate.isAfter(start) &&
       end.hour == 0 &&
       end.minute == 0 &&
       end.second == 0 &&
@@ -56,7 +57,7 @@ Set<HomeGroup> homeEventGroups(KubusEvent event, DateTime instant) {
   final start = event.startSchedule;
   if (!homeScheduled(event) || start == null) return {};
   // Without a resolved event zone, compare the stated wall date with the
-  // viewer's local calendar date. This date-only path never implies On now.
+  // viewer's local calendar date.
   if (zone == null) {
     final today = _readerDay(instant);
     final statedStart = _day(homeScheduleDate(event, start));
@@ -70,6 +71,7 @@ Set<HomeGroup> homeEventGroups(KubusEvent event, DateTime instant) {
     if (statedStart.isAfter(sunday)) return {};
     return {
       HomeGroup.week,
+      if (homeEventIncludesInstant(event, instant)) HomeGroup.now,
       if (statedEnd.isAfter(statedStart)) ...[
         if (!statedStart.isBefore(monday)) HomeGroup.opening,
         if (!statedEnd.isAfter(sunday)) HomeGroup.closing,
@@ -94,6 +96,47 @@ Set<HomeGroup> homeEventGroups(KubusEvent event, DateTime instant) {
   };
 }
 
+/// Whether [event] includes [instant], using the same schedule rules as the
+/// home programme for events with and without a named time zone.
+bool homeEventIncludesInstant(KubusEvent event, DateTime instant) {
+  final zone = event.scheduleLocation;
+  if (zone != null) return _eventIncludesInstant(event, instant, zone);
+
+  final startSchedule = event.startSchedule;
+  final startWall = event.startWall;
+  if (startSchedule == null || startWall == null) return false;
+  final today = _localDay(instant.toLocal());
+  final startDay = _localDay(startWall);
+  if (today.isBefore(startDay)) return false;
+  // A clock time in no known zone is not an instant: the reader's own clock is
+  // held against the clock the event states.
+  final knownStart = event.startInstant;
+  final start = knownStart ?? _localClock(startWall);
+  final now = knownStart == null ? instant.toLocal() : instant.toUtc();
+
+  final endSchedule = event.endSchedule;
+  final endWall = event.endWall;
+  if (endSchedule == null || endWall == null) {
+    if (!startSchedule.hasTime) return today.isAtSameMomentAs(startDay);
+    return !now.isBefore(start) &&
+        now.isBefore(start.add(kProgrammeEventAssumedDuration));
+  }
+  if (startSchedule.hasTime && now.isBefore(start)) return false;
+
+  final endDay = _localDay(endWall);
+  if (today.isAfter(endDay)) return false;
+  if (endSchedule.hasTime && today.isAtSameMomentAs(endDay)) {
+    return instant.toLocal().isBefore(_localClock(endWall));
+  }
+  return true;
+}
+
+DateTime _localDay(DateTime value) =>
+    DateTime(value.year, value.month, value.day);
+
+DateTime _localClock(DateTime wall) => DateTime(
+    wall.year, wall.month, wall.day, wall.hour, wall.minute, wall.second);
+
 bool _eventIncludesInstant(
     KubusEvent event, DateTime instant, tz.Location zone) {
   final startSchedule = event.startSchedule;
@@ -101,19 +144,21 @@ bool _eventIncludesInstant(
   if (startSchedule == null) return false;
   final start = event.startInstant ?? startSchedule.resolve(zone);
   if (endSchedule == null) {
-    if (start == null || !startSchedule.hasTime) return false;
+    if (start == null) return false;
     final at = instant.toUtc();
+    if (!startSchedule.hasTime) {
+      final today = _day(tz.TZDateTime.from(at, zone));
+      final startDay = _day(homeScheduleDate(event, startSchedule));
+      return today == startDay;
+    }
     return !at.isBefore(start) &&
         at.isBefore(start.add(kProgrammeEventAssumedDuration));
   }
   var end = event.endInstant ?? endSchedule.resolve(zone);
   if (start == null || end == null) return false;
 
-  // A date-only event ending on its start date covers that local calendar day.
-  // For a later end date, midnight remains the exclusive boundary.
-  if (!endSchedule.hasTime &&
-      _day(homeScheduleDate(event, endSchedule, end: true)) ==
-          _day(homeScheduleDate(event, startSchedule))) {
+  // A date-only end includes its whole stated civil day.
+  if (!endSchedule.hasTime) {
     end = EventScheduleTime.civil(
             endSchedule.value.add(const Duration(days: 1)),
             hour: 0,

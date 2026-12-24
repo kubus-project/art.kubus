@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../l10n/app_localizations.dart';
+import '../utils/kubus_color_roles.dart';
 import 'isometric_pulse.dart';
 
 /// InlineLoading wraps the IsometricPulse indicator and provides a single
@@ -55,6 +57,12 @@ class InlineLoading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // A very flat box across its parent is a loading line. The tile drawing
+    // covers only a short stretch of it.
+    if (!expand && width == null && height != null && height! <= 8) {
+      return _line(context, height!);
+    }
+
     // When the caller supplies both dimensions the incoming constraints are
     // irrelevant — skip the LayoutBuilder entirely. This matters under
     // intrinsic-measuring parents (SliverFillRemaining(hasScrollBody: false),
@@ -126,6 +134,29 @@ class InlineLoading extends StatelessWidget {
         child: inner,
       );
     });
+  }
+
+  /// Square ends, the whole width; still and full with reduced motion.
+  Widget _line(BuildContext context, double thickness) {
+    final label = semanticLabel ??
+        AppLocalizations.of(context)?.commonLoading ??
+        'Loading';
+    final still = MediaQuery.disableAnimationsOf(context);
+    final value = progress ?? (still || !animate ? 1.0 : null);
+    return Semantics(
+      container: true,
+      label: label,
+      value: progress == null ? null : '${(progress! * 100).floor()}%',
+      child: ExcludeSemantics(
+        child: LinearProgressIndicator(
+          value: value,
+          minHeight: thickness,
+          borderRadius: BorderRadius.zero,
+          color: color ?? Theme.of(context).colorScheme.primary,
+          backgroundColor: KubusColorRoles.of(context).rule,
+        ),
+      ),
+    );
   }
 
   /// Constraint-independent path used when both dimensions are explicit.

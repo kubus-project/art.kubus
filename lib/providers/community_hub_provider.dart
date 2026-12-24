@@ -409,6 +409,8 @@ class CommunityHubProvider extends CommunitySession {
     if (isDisposed) return;
     _deletedPostIds.clear();
     _draft = const CommunityPostDraft();
+    _draftRevision++;
+    draftBody = '';
     _pendingCommentDraftPostId = null;
     _pendingCommentDraft = null;
     _pendingCommentDraftAt = null;
@@ -737,7 +739,21 @@ class CommunityHubProvider extends CommunitySession {
 
   // ---------- Composer draft state ----------
   CommunityPostDraft _draft = const CommunityPostDraft();
+  int _draftRevision = 0;
+  String _draftBody = '';
+
+  /// The words typed in a composer, kept while its page is away. Not notified:
+  /// the composer is the only reader.
+  String get draftBody => _draftBody;
+
+  set draftBody(String value) {
+    if (_draftBody == value) return;
+    _draftBody = value;
+    _draftRevision++;
+  }
+
   CommunityPostDraft get draft => _draft;
+  int get draftRevision => _draftRevision;
 
   int _composerOpenNonce = 0;
   int get composerOpenNonce => _composerOpenNonce;
@@ -745,7 +761,21 @@ class CommunityHubProvider extends CommunitySession {
   void resetDraft() {
     if (isDisposed) return;
     _draft = const CommunityPostDraft();
+    _draftBody = '';
+    _draftRevision++;
     notifyListeners();
+  }
+
+  /// Clears only the draft that was submitted at [revision].
+  bool resetDraftIfRevision(int revision) {
+    if (isDisposed || revision != _draftRevision) return false;
+    resetDraft();
+    return true;
+  }
+
+  void _replaceDraft(CommunityPostDraft next) {
+    _draft = next;
+    _draftRevision++;
   }
 
   void bindSubjectProvider(CommunitySubjectProvider? provider) {
@@ -758,19 +788,21 @@ class CommunityHubProvider extends CommunitySession {
     if (isDisposed) return;
     if (category.trim().isEmpty) return;
     if (_draft.category == category) return;
-    _draft = _draft.copyWith(category: category);
+    _replaceDraft(_draft.copyWith(category: category));
     notifyListeners();
   }
 
   void setDraftGroup(CommunityGroupSummary? group) {
     if (isDisposed) return;
-    _draft = _draft.copyWith(targetGroup: group, clearGroup: group == null);
+    _replaceDraft(
+        _draft.copyWith(targetGroup: group, clearGroup: group == null));
     notifyListeners();
   }
 
   void setDraftArtwork(CommunityArtworkReference? artwork) {
     if (isDisposed) return;
-    _draft = _draft.copyWith(artwork: artwork, clearArtwork: artwork == null);
+    _replaceDraft(
+        _draft.copyWith(artwork: artwork, clearArtwork: artwork == null));
     notifyListeners();
   }
 
@@ -780,7 +812,7 @@ class CommunityHubProvider extends CommunitySession {
     final nextId = id?.trim();
     if ((nextType == null || nextType.isEmpty) ||
         (nextId == null || nextId.isEmpty)) {
-      _draft = _draft.copyWith(clearSubject: true);
+      _replaceDraft(_draft.copyWith(clearSubject: true));
       notifyListeners();
       return;
     }
@@ -793,12 +825,12 @@ class CommunityHubProvider extends CommunitySession {
     } else {
       subjects[existingIndex] = ref;
     }
-    _draft = _draft.copyWith(
+    _replaceDraft(_draft.copyWith(
       subjectType: _draft.subjectType ?? nextType,
       subjectId: _draft.subjectId ?? nextId,
       subjects: subjects,
       clearSubject: false,
-    );
+    ));
     notifyListeners();
   }
 
@@ -806,23 +838,23 @@ class CommunityHubProvider extends CommunitySession {
     if (isDisposed) return;
     final subjects =
         _draft.subjects.where((subject) => subject.key != ref.key).toList();
-    _draft = _draft.copyWith(
+    _replaceDraft(_draft.copyWith(
       subjectType: subjects.isEmpty ? null : subjects.first.normalizedType,
       subjectId: subjects.isEmpty ? null : subjects.first.id,
       subjects: subjects,
       clearSubject: subjects.isEmpty,
-    );
+    ));
     notifyListeners();
   }
 
   void setDraftLocation(CommunityLocation? location, {String? label}) {
     if (isDisposed) return;
-    _draft = _draft.copyWith(
+    _replaceDraft(_draft.copyWith(
       location: location,
       clearLocation: location == null,
       locationLabel: label,
       clearLocationLabel: label == null,
-    );
+    ));
     notifyListeners();
   }
 
@@ -832,14 +864,14 @@ class CommunityHubProvider extends CommunitySession {
     if (normalized.isEmpty) return;
     if (_draft.tags.contains(normalized)) return;
     final updated = [..._draft.tags, normalized];
-    _draft = _draft.copyWith(tags: updated);
+    _replaceDraft(_draft.copyWith(tags: updated));
     notifyListeners();
   }
 
   void removeTag(String tag) {
     if (isDisposed) return;
     final updated = _draft.tags.where((t) => t != tag).toList();
-    _draft = _draft.copyWith(tags: updated);
+    _replaceDraft(_draft.copyWith(tags: updated));
     notifyListeners();
   }
 
@@ -849,14 +881,14 @@ class CommunityHubProvider extends CommunitySession {
     if (normalized.isEmpty) return;
     if (_draft.mentions.contains(normalized)) return;
     final updated = [..._draft.mentions, normalized];
-    _draft = _draft.copyWith(mentions: updated);
+    _replaceDraft(_draft.copyWith(mentions: updated));
     notifyListeners();
   }
 
   void removeMention(String handle) {
     if (isDisposed) return;
     final updated = _draft.mentions.where((m) => m != handle).toList();
-    _draft = _draft.copyWith(mentions: updated);
+    _replaceDraft(_draft.copyWith(mentions: updated));
     notifyListeners();
   }
 
@@ -934,13 +966,15 @@ class CommunityHubProvider extends CommunitySession {
     if (isDisposed) return;
     final nextCategory = presetCategory?.trim();
     if (nextCategory != null && nextCategory.isNotEmpty) {
-      _draft = _draft.copyWith(category: nextCategory);
+      _replaceDraft(_draft.copyWith(category: nextCategory));
     }
     if (presetGroup != null) {
-      _draft = _draft.copyWith(targetGroup: presetGroup, clearGroup: false);
+      _replaceDraft(
+          _draft.copyWith(targetGroup: presetGroup, clearGroup: false));
     }
     if (presetArtwork != null) {
-      _draft = _draft.copyWith(artwork: presetArtwork, clearArtwork: false);
+      _replaceDraft(
+          _draft.copyWith(artwork: presetArtwork, clearArtwork: false));
     }
     final nextSubjectType = subjectType?.trim();
     final nextSubjectId = subjectId?.trim();
@@ -948,14 +982,14 @@ class CommunityHubProvider extends CommunitySession {
         nextSubjectType.isNotEmpty &&
         nextSubjectId != null &&
         nextSubjectId.isNotEmpty) {
-      _draft = _draft.copyWith(
+      _replaceDraft(_draft.copyWith(
         subjectType: nextSubjectType,
         subjectId: nextSubjectId,
         subjects: <CommunitySubjectRef>[
           CommunitySubjectRef(type: nextSubjectType, id: nextSubjectId),
         ],
         clearSubject: false,
-      );
+      ));
     }
 
     _composerOpenNonce++;

@@ -55,6 +55,10 @@ class KubusPage extends StatefulWidget {
     this.evenStair = false,
     this.splitFrom,
     this.shellMenu = false,
+    this.slant,
+    this.titleFocusNode,
+    this.stopColor,
+    this.familyHandle = true,
   });
 
   /// See [KubusSquareTitle.evenStair].
@@ -68,6 +72,18 @@ class KubusPage extends StatefulWidget {
 
   /// From this width the title column stands beside content below desktop.
   final double? splitFrom;
+
+  /// The phone's handle to the family over the page. The open island lists the
+  /// family too, so a page drawn without the handle loses nothing.
+  final bool familyHandle;
+
+  /// A pushed page whose word falls all the same; Back then stands over it.
+  final KubusSlant? slant;
+
+  final FocusNode? titleFocusNode;
+
+  /// The title's stop, for the one moment it blinks.
+  final Color? stopColor;
 
   /// A detail page can lead with media instead of a square word. The title
   /// labels that media and the slivers carry the object's full display name.
@@ -161,6 +177,7 @@ class KubusPage extends StatefulWidget {
     // The shell draws Back for a page inside it.
     final ownBack = !isTab &&
         !shellMenu &&
+        !KubusIslandScope.railHasBackOf(context) &&
         appBar == null &&
         uprightInset == 0 &&
         (onBack != null ||
@@ -225,7 +242,7 @@ class KubusPage extends StatefulWidget {
     );
     // A picture starts at the top edge, so there is no room above it for the
     // family's handle.
-    if (phoneIsland && !isTab && cover == null) {
+    if (phoneIsland && !isTab && cover == null && familyHandle) {
       page = KubusFamilyPull(map: place == KubusPlace.map, child: page);
     }
 
@@ -320,7 +337,7 @@ class KubusPage extends StatefulWidget {
         ),
       );
     }
-    final rising = !isTab;
+    final rising = slant != null ? slant == KubusSlant.rising : !isTab;
     // On desktop a 48 px target over the word starts 12 px before it, so that
     // its drawing stands on the word's edge (R42.2).
     final split =
@@ -344,7 +361,16 @@ class KubusPage extends StatefulWidget {
       contentGap: contentGap,
       beside: beside,
       stair: stair,
+      headingFocusNode: titleFocusNode,
+      stopColor: stopColor,
     );
+    // Over a falling word the corner is the count's; Back has its own line.
+    final backOver = back != null && !rising && !grid.isDesktop
+        ? Padding(
+            padding: EdgeInsets.only(left: grid.gutter - KubusSpace.s13),
+            child: Align(alignment: Alignment.centerLeft, child: back),
+          )
+        : null;
     final content = SliverPadding(
       padding: EdgeInsets.only(left: split ? 0 : readingX, right: grid.gutter),
       sliver: SliverMainAxisGroup(key: contentKey, slivers: slivers),
@@ -422,6 +448,7 @@ class KubusPage extends StatefulWidget {
       controller: controller,
       slivers: [
         SliverToBoxAdapter(child: SizedBox(height: top)),
+        if (backOver != null) SliverToBoxAdapter(child: backOver),
         SliverToBoxAdapter(child: heading),
         if (side.isNotEmpty)
           SliverPadding(

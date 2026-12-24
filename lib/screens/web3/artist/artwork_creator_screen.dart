@@ -100,6 +100,13 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
   bool _needsCover = false;
   bool _inviting = false;
 
+  /// The attendance choice that counts in this build: a rewarded badge needs
+  /// web3, so a draft that asks for one goes on without a badge here.
+  ArtworkPoapMode _attendanceMode(ArtworkDraftState draft) =>
+      !AppConfig.web3Enabled && draft.poapMode == ArtworkPoapMode.kubusPoap
+          ? ArtworkPoapMode.none
+          : draft.poapMode;
+
   @override
   void initState() {
     super.initState();
@@ -235,7 +242,7 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
     ArtworkDraftsProvider drafts,
     ArtworkDraftState draft,
   ) {
-    final mode = draft.poapMode;
+    final mode = _attendanceMode(draft);
     if (mode == ArtworkPoapMode.none) {
       _feeFuture = null;
       _lastFeeMode = mode;
@@ -1255,7 +1262,7 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
       ),
       _reviewRow(
         l10n.artworkCreatorAttendanceRecordsTitle,
-        switch (draft.poapMode) {
+        switch (_attendanceMode(draft)) {
           ArtworkPoapMode.none => l10n.artworkCreatorAttendanceShortNone,
           ArtworkPoapMode.existingPoap =>
             l10n.artworkCreatorAttendanceShortExisting,
@@ -1432,10 +1439,11 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
           label: l10n.artworkCreatorAttendanceRecordsTitle,
           options: [
             for (final mode in ArtworkPoapMode.values)
-              (mode, _attendanceTitle(l10n, mode)),
+              if (AppConfig.web3Enabled || mode != ArtworkPoapMode.kubusPoap)
+                (mode, _attendanceTitle(l10n, mode)),
           ],
-          selected: draft.poapMode,
-          help: switch (draft.poapMode) {
+          selected: _attendanceMode(draft),
+          help: switch (_attendanceMode(draft)) {
             ArtworkPoapMode.none =>
               l10n.artworkCreatorAttendanceNoneDescription,
             ArtworkPoapMode.existingPoap =>
@@ -1450,7 +1458,7 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
                     poapMode: mode,
                   ),
         ),
-        if (draft.poapMode == ArtworkPoapMode.existingPoap) ...[
+        if (_attendanceMode(draft) == ArtworkPoapMode.existingPoap) ...[
           gap,
           field(
             _poapEventIdController,
@@ -1473,23 +1481,20 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
             hint: l10n.artworkCreatorAttendanceRecordLinkHint,
           ),
         ],
-        if (draft.poapMode == ArtworkPoapMode.kubusPoap) ...[
-          // The amount is in KUB8, which the store build does not know.
-          if (AppConfig.web3Enabled) ...[
-            gap,
-            field(
-              _poapRewardAmountController,
-              l10n.artworkCreatorAttendanceRecognitionAmountLabel,
-              (v) => number(
-                v,
-                (n) => drafts.updateOptionalFeatures(
-                  draftId: widget.draftId,
-                  poapRewardAmount: n,
-                ),
+        if (_attendanceMode(draft) == ArtworkPoapMode.kubusPoap) ...[
+          gap,
+          field(
+            _poapRewardAmountController,
+            l10n.artworkCreatorAttendanceRecognitionAmountLabel,
+            (v) => number(
+              v,
+              (n) => drafts.updateOptionalFeatures(
+                draftId: widget.draftId,
+                poapRewardAmount: n,
               ),
-              keyboardType: TextInputType.number,
             ),
-          ],
+            keyboardType: TextInputType.number,
+          ),
           gap,
           field(
             _poapClaimDaysController,
@@ -1602,7 +1607,9 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
     ArtworkDraftsProvider drafts,
     ArtworkDraftState draft,
   ) {
-    if (draft.poapMode == ArtworkPoapMode.none) return const SizedBox.shrink();
+    if (_attendanceMode(draft) == ArtworkPoapMode.none) {
+      return const SizedBox.shrink();
+    }
 
     _updateFeeEstimateIfNeeded(drafts, draft);
     final future = _feeFuture;
@@ -1691,7 +1698,8 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
             ? null
             : Image.memory(draft.coverBytes!, fit: BoxFit.cover),
       ),
-      if (created.poapMode == ArtworkPoapMode.kubusPoap &&
+      if (AppConfig.web3Enabled &&
+          created.poapMode == ArtworkPoapMode.kubusPoap &&
           claimUrl.isNotEmpty) ...[
         const SizedBox(height: KubusSpace.s21),
         CreatorLabel(l10n.artworkCreatorClaimLink),

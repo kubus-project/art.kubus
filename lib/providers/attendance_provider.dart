@@ -100,7 +100,12 @@ class AttendanceConfirmDto {
     this.poap,
     this.kub8,
     this.subject,
+    this.achievementProgress = const <Map<String, dynamic>>[],
   });
+
+  /// The server's progress rows for the finds counted by this confirm; empty
+  /// when it counted none.
+  final List<Map<String, dynamic>> achievementProgress;
 
   factory AttendanceConfirmDto.fromApi(Map<String, dynamic> json) {
     final data = (json['data'] is Map)
@@ -186,6 +191,11 @@ class AttendanceConfirmDto {
           ? List<dynamic>.from(data['achievementsUnlocked'] as List)
           : const <dynamic>[],
       attestations: parsedAttestations,
+      achievementProgress: [
+        if (data['achievementResult'] case {'progress': final List rows})
+          for (final row in rows.whereType<Map>())
+            Map<String, dynamic>.from(row),
+      ],
       poap: (data['poap'] is Map)
           ? Map<String, dynamic>.from(data['poap'] as Map)
           : null,

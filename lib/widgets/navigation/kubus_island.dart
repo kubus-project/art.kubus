@@ -95,6 +95,8 @@ class KubusIslandScope extends InheritedWidget {
     super.key,
     required this.uprightInset,
     required this.openPlaces,
+    this.railHasBack = false,
+    this.setRailStep,
     required super.child,
   });
 
@@ -104,12 +106,24 @@ class KubusIslandScope extends InheritedWidget {
   /// Opens the island.
   final VoidCallback openPlaces;
 
+  /// The rail carries the one Back of the page inside, so the page, its strip,
+  /// its cover and its states draw none (R65).
+  final bool railHasBack;
+
+  /// For the page of a main place, which has no rail Back of its own: while it
+  /// shows a step (a pane), the rail's Back takes that step back. A null step
+  /// takes it away again; [owner] keeps one page from clearing another's.
+  final void Function(Object owner, VoidCallback? step)? setRailStep;
+
+  static bool railHasBackOf(BuildContext context) =>
+      maybeOf(context)?.railHasBack ?? false;
+
   static KubusIslandScope? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<KubusIslandScope>();
 
   @override
   bool updateShouldNotify(KubusIslandScope old) =>
-      old.uprightInset != uprightInset;
+      old.uprightInset != uprightInset || old.railHasBack != railHasBack;
 }
 
 /// The upright island highlights the current icon. Only the phone pairs it

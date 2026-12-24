@@ -9714,80 +9714,72 @@ class AppLocalizationsSl extends AppLocalizations {
   String get commonNotAvailableShort => 'N/A';
 
   @override
-  String get eventManagerTitle => 'Upravitelj dogodkov';
+  String get eventManagerWord => 'Upravljaj';
 
   @override
-  String get eventManagerSubtitle =>
-      'Oglej si javne dogodke. Uredi ali izbriši le tiste, za katere imaš dovoljenje.';
+  String get eventManagerTitle => 'Upravljanje dogodkov';
 
   @override
-  String get eventManagerStatTotalEvents => 'Skupaj dogodkov';
-
-  @override
-  String get eventManagerStatActiveNow => 'Aktivni zdaj';
-
-  @override
-  String get eventManagerStatRegistrations => 'Prijave';
-
-  @override
-  String get eventManagerEmptyTitle => 'Ni najdenih dogodkov';
-
-  @override
-  String get eventManagerEmptyDescription =>
-      'Ustvari svoj prvi dogodek za začetek';
-
-  @override
-  String eventManagerOccupancyLabel(Object current, Object capacity) {
-    return 'Zasedenost: $current/$capacity';
+  String eventManagerCountEvents(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n dogodkov',
+      few: '$n dogodki',
+      two: '$n dogodka',
+      one: '$n dogodek',
+    );
+    return '$_temp0';
   }
 
   @override
-  String eventManagerAttendeesLabel(Object count) {
-    return 'Udeleženci: $count';
+  String get eventManagerCountEventsLabel => 'Dogodki';
+
+  @override
+  String get eventManagerCountOnNow => 'V teku';
+
+  @override
+  String get eventManagerStartingSoon => 'Kmalu se začne';
+
+  @override
+  String get eventManagerDraft => 'Osnutek';
+
+  @override
+  String get eventManagerNoDate => 'Brez datuma';
+
+  @override
+  String get eventManagerNothingFound => 'Ni zadetkov.';
+
+  @override
+  String eventManagerMoreActions(Object actions) {
+    return 'Več: $actions';
   }
 
   @override
-  String get eventManagerStatusUpcoming => 'PRIHAJA';
+  String get eventManagerEmptyTitle => 'Za zdaj ni dogodkov.';
 
   @override
-  String get eventManagerStatusActive => 'AKTIVNO';
-
-  @override
-  String get eventManagerStatusCompleted => 'ZAKLJUČENO';
+  String get eventManagerEmptyDescription => 'Nimaš še nobenega dogodka.';
 
   @override
   String get eventManagerFilterAll => 'Vsi';
 
   @override
-  String get eventManagerFilterUpcoming => 'Prihajajoči';
+  String get eventManagerFilterUpcoming => 'Prihodnji';
 
   @override
-  String get eventManagerFilterActive => 'Aktivni';
+  String get eventManagerFilterActive => 'Zdaj';
 
   @override
-  String get eventManagerFilterCompleted => 'Zaključeni';
+  String get eventManagerFilterCompleted => 'Končani';
 
   @override
   String get eventManagerOptionsSubtitle => 'Izberi dejanje za ta dogodek';
 
   @override
-  String eventManagerCapacityAlert(Object title, Object percent) {
-    return '\"$title\" ima zasedenost $percent%';
+  String eventManagerStartsSoonAlert(Object title, String time) {
+    return '„$title“ se začne čez $time';
   }
-
-  @override
-  String eventManagerStartsSoonAlert(Object title, int hours) {
-    return '\"$title\" se začne čez ${hours}h';
-  }
-
-  @override
-  String get eventManagerSoonLabel => 'Kmalu';
-
-  @override
-  String get eventManagerNoAlerts => 'Trenutno ni opozoril.';
-
-  @override
-  String get eventManagerSearchTitle => 'Išči dogodke';
 
   @override
   String get eventManagerSearchHint =>
@@ -9798,7 +9790,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String eventManagerDeleteBody(Object title) {
-    return 'Ali si prepričan/a, da želiš izbrisati \"$title\"? Tega dejanja ni mogoče razveljaviti.';
+    return 'Izbrišeš \"$title\"? Tega ne moreš razveljaviti.';
   }
 
   @override
@@ -14808,7 +14800,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get profileInstitutionHighlightsSubtitle =>
-      'Promoviraj prihajajoče programe in izpostavljene zbirke.';
+      'Pokaži prihajajoče dogodke in izbrane zbirke.';
 
   @override
   String get profileInstitutionEventsEmptyLabel =>
@@ -16142,7 +16134,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get exhibitionDetailPoapNoneConfiguredOwnerHint =>
-      'Značka POAP še ni nastavljena. Omogoči jo v urejevalniku razstave.';
+      'Zapis prisotnosti še ni nastavljen. Vklopi ga v urejevalniku razstave.';
 
   @override
   String get eventRelationTypeOpening => 'Otvoritev';
@@ -16190,7 +16182,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get eventDetailUnlinkExhibition => 'Odstrani povezavo z razstavo';
 
   @override
-  String get eventDetailPoapTitle => 'POAP dogodka';
+  String get eventDetailPoapTitle => 'Zapis prisotnosti';
 
   @override
   String get eventDetailPoapDescription => 'Značka prisotnosti za ta dogodek.';
@@ -16200,7 +16192,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get eventDetailPoapEligibilityNotPublishedHint =>
-      'Značko POAP dogodka bo mogoče prevzeti, ko bo dogodek objavljen.';
+      'Zapis prisotnosti bo mogoče shraniti, ko bo dogodek objavljen.';
 
   @override
   String get eventDetailPoapScanProofRequired =>
@@ -16216,11 +16208,11 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get eventDetailPoapClaimFailedToast =>
-      'Značke POAP dogodka ni bilo mogoče prevzeti. Poskusi znova.';
+      'Zapisa prisotnosti ni bilo mogoče shraniti. Poskusi znova.';
 
   @override
   String get eventDetailPoapClaimSuccessToast =>
-      'Značka POAP dogodka prevzeta!';
+      'Zapis prisotnosti je shranjen.';
 
   @override
   String get creatorPoapSectionTitle => 'Značka prisotnosti';
@@ -19695,6 +19687,12 @@ class AppLocalizationsSl extends AppLocalizations {
   String get institutionDetailAccountProfileAction => 'Odpri profil računa';
 
   @override
+  String get venueFollowAccount => 'Sledi računu';
+
+  @override
+  String get venueUnfollowAccount => 'Nehaj slediti računu';
+
+  @override
   String get settingsExportDownloadButton => 'Prenesi';
 
   @override
@@ -20310,7 +20308,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get gallerySectionProgram => 'Program';
 
   @override
-  String get gallerySectionPoap => 'Zbirateljski predmet za udeležbo';
+  String get gallerySectionPoap => 'Zapis prisotnosti';
 
   @override
   String get gallerySectionVisit => 'Obisk';
@@ -22004,6 +22002,10 @@ class AppLocalizationsSl extends AppLocalizations {
   String get creatorLeaveBody => 'Vneseno besedilo se bo izgubilo.';
 
   @override
+  String get communityComposerLeaveBody =>
+      'Priponke in kraj bodo odstranjeni. Tvoje besedilo ostane.';
+
+  @override
   String get creatorKeepEditing => 'Nadaljuj z urejanjem';
 
   @override
@@ -23163,6 +23165,53 @@ class AppLocalizationsSl extends AppLocalizations {
   String badgeUnlockedToast(String title, String extra) {
     return 'Nova značka\n$title$extra';
   }
+
+  @override
+  String get foundTitle => 'Najdeno';
+
+  @override
+  String foundCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'najdenih del',
+      few: 'najdena dela',
+      two: 'najdeni deli',
+      one: 'najdeno delo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String foundRecorded(String date) {
+    return 'Obisk zabeležen, $date';
+  }
+
+  @override
+  String get foundNewBadge => 'Nova značka';
+
+  @override
+  String foundStep(String step) {
+    String _temp0 = intl.Intl.selectLogic(
+      step,
+      {
+        's1': 'Tvoja prva najdba',
+        's5': 'Tvoja peta najdba',
+        's10': 'Tvoja deseta najdba',
+        's50': 'Tvoja petdeseta najdba',
+        's100': 'Tvoja stota najdba',
+        's1000': 'Tvoja tisoča najdba',
+        'other': '',
+      },
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get foundBackToWork => 'Nazaj k umetnini';
+
+  @override
+  String get foundBackToMap => 'Nazaj na zemljevid';
 
   @override
   String get hubTitle => 'Središče';

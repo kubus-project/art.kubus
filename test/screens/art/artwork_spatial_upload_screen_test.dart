@@ -18,6 +18,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../helpers/secure_storage_absent.dart';
 import '../../support/account_session_fixture.dart';
 import '../../support/held_session_credential_store.dart';
+import '../../support/semantics_tree.dart';
 
 void main() {
   final api = BackendApiService();
@@ -129,6 +130,19 @@ void main() {
         tester, () => chunkRequests == 1 && complete.evaluate().isNotEmpty);
     expect(chunkRequests, 1);
     expect(complete, findsOneWidget);
+  });
+
+  testWidgets('the draft percentage is spoken once', (tester) async {
+    api.setHttpClient(MockClient((request) async => draft(4)));
+    final semantics = tester.ensureSemantics();
+    await mountPage(tester, screen());
+    expect([
+      for (final node in spokenNodes(tester))
+        if (node.value.contains('%') || node.label.contains('%')) node.value,
+    ], [
+      '50%'
+    ]);
+    semantics.dispose();
   });
 
   testWidgets('a token refresh for the same account does not stop the upload',

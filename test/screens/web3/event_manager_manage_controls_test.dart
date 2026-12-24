@@ -3,8 +3,10 @@ import 'dart:convert';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/events_provider.dart';
 import 'package:art_kubus/screens/web3/institution/event_manager.dart';
+import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -54,15 +56,14 @@ Future<void> _pump(
     return http.Response(
       jsonEncode({
         'success': true,
-        'data': {'events': events},
+        'data': {'events': events, 'mine': true},
       }),
       200,
       headers: const {'content-type': 'application/json'},
     );
   }));
   final provider = EventsProvider();
-  await provider.loadEvents(refresh: true);
-  expect(provider.events, hasLength(events.length));
+  addTearDown(provider.dispose);
 
   // A failing expect under the harness's error collector hangs the test, so
   // the handler is put back before any assertion runs.
@@ -80,11 +81,12 @@ Future<void> _pump(
   expect(errors, isEmpty);
 }
 
-/// Opens the options sheet of the [index]th card (the "more" button).
-Future<void> _openOptions(WidgetTester tester, int index) async {
-  await tester.tap(find.byTooltip('More').at(index));
+/// Opens the options panel for an event row.
+Future<void> _openOptions(WidgetTester tester, String eventId) async {
+  await tester.tap(find.byKey(Key('event-manager-more-$eventId')));
   await tester.pump();
   await tester.pump(const Duration(seconds: 1));
+  expect(find.byType(LiquidGlassPanel), findsNothing);
 }
 
 void main() {
@@ -103,26 +105,34 @@ void main() {
 
   for (final (name, startsIn, label) in [
     ('next month', const Duration(days: 30), 'Upcoming'),
-    ('an hour ago', const Duration(hours: -1), 'Active'),
-    ('last week', const Duration(days: -7), 'Completed'),
+    ('an hour ago', const Duration(hours: -1), 'On now'),
+    ('last week', const Duration(days: -7), 'Done'),
   ]) {
     testWidgets('an event without an end that starts $name is $label',
         (tester) async {
-      await _pump(tester, events: [open('Night walk', startsIn)]);
-      // The card's status badge is written in capitals.
-      for (final other in ['Upcoming', 'Active', 'Completed']) {
-        expect(find.text(other.toUpperCase()),
-            other == label ? findsOneWidget : findsNothing,
-            reason: other);
-      }
-      // "Active now" counts it only while it is on.
-      expect(find.text('0'),
-          label == 'Active' ? findsOneWidget : findsNWidgets(2));
+      await _pump(
+        tester,
+        signedInProfile: _profile(),
+        events: [open('Night walk', startsIn)],
+      );
+      await tester.tap(find.text('All').first);
+      await tester.pump();
+      final status = tester.widget<Text>(
+        find.byKey(const Key('event-manager-status-Night walk')),
+      );
+      expect(status.data, label);
+      final count = tester.widget<Text>(
+        find.byKey(const Key('event-manager-count-on-now')),
+      );
+      expect(count.data, label == 'On now' ? '1' : '0');
     });
   }
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    BackendApiService().resetCredentialStoreForTesting(
+      store: AuthCredentialStore(web: true),
+    );
   });
 
   tearDown(() {
@@ -134,7 +144,7 @@ void main() {
     await _pump(
       tester,
       signedInProfile: _profile(),
-      // The public list is unauthenticated, so the server sends no myRole.
+      // The managed response sends no myRole for the hosted event.
       events: [
         _event('e-own', 'Own opening', hostId: _ownAccount),
         _event('e-other', 'Other opening', hostId: _otherAccount),
@@ -143,12 +153,34 @@ void main() {
 
     expect(find.text('Own opening'), findsOneWidget);
     expect(find.text('Other opening'), findsOneWidget);
-    expect(find.byTooltip('Edit'), findsOneWidget);
-
-    final editTop = tester.getTopLeft(find.byTooltip('Edit')).dy;
+    await tester.tap(find.byKey(const Key('event-manager-more-e-own')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Edit'), findsOneWidget);
+    expect(find.text('Delete'), findsOneWidget);
+    final more = tester.widget<IconButton>(
+      find.byKey(const Key('event-manager-more-e-own')),
+    );
     expect(
-        editTop, greaterThan(tester.getTopLeft(find.text('Own opening')).dy));
-    expect(editTop, lessThan(tester.getTopLeft(find.text('Other opening')).dy));
+      more.tooltip,
+      'More: Edit, View details, Share, Create exhibition for this event, Delete',
+    );
+    final actionY = [
+      'Edit',
+      'View details',
+      'Share',
+      'Create exhibition for this event',
+      'Delete',
+    ].map((label) => tester.getTopLeft(find.text(label)).dy).toList();
+    expect(actionY, orderedEquals([...actionY]..sort()));
+
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.byKey(const Key('event-manager-more-e-other')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Edit'), findsNothing);
+    expect(find.text('Delete'), findsNothing);
   });
 
   testWidgets('delete is offered only for the event the account hosts',
@@ -162,15 +194,21 @@ void main() {
       ],
     );
 
-    await _openOptions(tester, 1);
+    await _openOptions(tester, 'e-other');
     expect(find.text('Delete'), findsNothing);
     expect(find.text('Edit'), findsNothing);
 
     await tester.tapAt(const Offset(10, 10));
     await tester.pump(const Duration(seconds: 1));
 
-    await _openOptions(tester, 0);
+    await _openOptions(tester, 'e-own');
     expect(find.text('Delete'), findsOneWidget);
+    await tester.tap(find.text('Delete'));
+    await tester.pump();
+    expect(find.text('Delete Event'), findsOneWidget);
+    expect(find.byType(LiquidGlassPanel), findsNothing);
+    await tester.tap(find.text('Cancel'));
+    await tester.pump();
   });
 
   testWidgets('a signed-out visitor can edit or delete nothing',
@@ -183,10 +221,9 @@ void main() {
       ],
     );
 
-    expect(find.text('Own opening'), findsOneWidget);
-    expect(find.byTooltip('Edit'), findsNothing);
-
-    await _openOptions(tester, 0);
+    expect(find.text('Own opening'), findsNothing);
+    expect(find.byTooltip('More'), findsNothing);
+    expect(find.text('Edit'), findsNothing);
     expect(find.text('Delete'), findsNothing);
   });
 
@@ -203,8 +240,14 @@ void main() {
       ],
     );
 
-    expect(find.byTooltip('Edit'), findsOneWidget);
-    await _openOptions(tester, 0);
+    await _openOptions(tester, 'e-editor');
+    expect(find.text('Edit'), findsOneWidget);
     expect(find.text('Delete'), findsOneWidget);
+
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pump(const Duration(seconds: 1));
+    await _openOptions(tester, 'e-viewer');
+    expect(find.text('Edit'), findsNothing);
+    expect(find.text('Delete'), findsNothing);
   });
 }

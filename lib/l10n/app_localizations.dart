@@ -16585,77 +16585,77 @@ abstract class AppLocalizations {
   /// **'N/A'**
   String get commonNotAvailableShort;
 
+  /// No description provided for @eventManagerWord.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage'**
+  String get eventManagerWord;
+
   /// No description provided for @eventManagerTitle.
   ///
   /// In en, this message translates to:
-  /// **'Event Manager'**
+  /// **'Event manager'**
   String get eventManagerTitle;
 
-  /// No description provided for @eventManagerSubtitle.
+  /// No description provided for @eventManagerCountEvents.
   ///
   /// In en, this message translates to:
-  /// **'Browse public events. Edit or delete the ones you can manage.'**
-  String get eventManagerSubtitle;
+  /// **'{n, plural, one{{n} event} other{{n} events}}'**
+  String eventManagerCountEvents(int n);
 
-  /// No description provided for @eventManagerStatTotalEvents.
+  /// No description provided for @eventManagerCountEventsLabel.
   ///
   /// In en, this message translates to:
-  /// **'Total events'**
-  String get eventManagerStatTotalEvents;
+  /// **'Events'**
+  String get eventManagerCountEventsLabel;
 
-  /// No description provided for @eventManagerStatActiveNow.
+  /// No description provided for @eventManagerCountOnNow.
   ///
   /// In en, this message translates to:
-  /// **'Active now'**
-  String get eventManagerStatActiveNow;
+  /// **'On now'**
+  String get eventManagerCountOnNow;
 
-  /// No description provided for @eventManagerStatRegistrations.
+  /// No description provided for @eventManagerStartingSoon.
   ///
   /// In en, this message translates to:
-  /// **'Registrations'**
-  String get eventManagerStatRegistrations;
+  /// **'Starting soon'**
+  String get eventManagerStartingSoon;
+
+  /// No description provided for @eventManagerDraft.
+  ///
+  /// In en, this message translates to:
+  /// **'Draft'**
+  String get eventManagerDraft;
+
+  /// No description provided for @eventManagerNoDate.
+  ///
+  /// In en, this message translates to:
+  /// **'No date'**
+  String get eventManagerNoDate;
+
+  /// No description provided for @eventManagerNothingFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing found.'**
+  String get eventManagerNothingFound;
+
+  /// No description provided for @eventManagerMoreActions.
+  ///
+  /// In en, this message translates to:
+  /// **'More: {actions}'**
+  String eventManagerMoreActions(Object actions);
 
   /// No description provided for @eventManagerEmptyTitle.
   ///
   /// In en, this message translates to:
-  /// **'No events found'**
+  /// **'Nothing here.'**
   String get eventManagerEmptyTitle;
 
   /// No description provided for @eventManagerEmptyDescription.
   ///
   /// In en, this message translates to:
-  /// **'Create your first event to get started'**
+  /// **'You have no events yet.'**
   String get eventManagerEmptyDescription;
-
-  /// No description provided for @eventManagerOccupancyLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Occupancy: {current}/{capacity}'**
-  String eventManagerOccupancyLabel(Object current, Object capacity);
-
-  /// No description provided for @eventManagerAttendeesLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Attendees: {count}'**
-  String eventManagerAttendeesLabel(Object count);
-
-  /// No description provided for @eventManagerStatusUpcoming.
-  ///
-  /// In en, this message translates to:
-  /// **'UPCOMING'**
-  String get eventManagerStatusUpcoming;
-
-  /// No description provided for @eventManagerStatusActive.
-  ///
-  /// In en, this message translates to:
-  /// **'ACTIVE'**
-  String get eventManagerStatusActive;
-
-  /// No description provided for @eventManagerStatusCompleted.
-  ///
-  /// In en, this message translates to:
-  /// **'COMPLETED'**
-  String get eventManagerStatusCompleted;
 
   /// No description provided for @eventManagerFilterAll.
   ///
@@ -16672,13 +16672,13 @@ abstract class AppLocalizations {
   /// No description provided for @eventManagerFilterActive.
   ///
   /// In en, this message translates to:
-  /// **'Active'**
+  /// **'On now'**
   String get eventManagerFilterActive;
 
   /// No description provided for @eventManagerFilterCompleted.
   ///
   /// In en, this message translates to:
-  /// **'Completed'**
+  /// **'Done'**
   String get eventManagerFilterCompleted;
 
   /// No description provided for @eventManagerOptionsSubtitle.
@@ -16687,35 +16687,11 @@ abstract class AppLocalizations {
   /// **'Choose what to do with this event'**
   String get eventManagerOptionsSubtitle;
 
-  /// No description provided for @eventManagerCapacityAlert.
-  ///
-  /// In en, this message translates to:
-  /// **'\"{title}\" capacity at {percent}%'**
-  String eventManagerCapacityAlert(Object title, Object percent);
-
   /// No description provided for @eventManagerStartsSoonAlert.
   ///
   /// In en, this message translates to:
-  /// **'\"{title}\" starts in {hours}h'**
-  String eventManagerStartsSoonAlert(Object title, int hours);
-
-  /// No description provided for @eventManagerSoonLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Soon'**
-  String get eventManagerSoonLabel;
-
-  /// No description provided for @eventManagerNoAlerts.
-  ///
-  /// In en, this message translates to:
-  /// **'No alerts right now.'**
-  String get eventManagerNoAlerts;
-
-  /// No description provided for @eventManagerSearchTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Search Events'**
-  String get eventManagerSearchTitle;
+  /// **'“{title}” starts in {time}'**
+  String eventManagerStartsSoonAlert(Object title, String time);
 
   /// No description provided for @eventManagerSearchHint.
   ///
@@ -16732,7 +16708,7 @@ abstract class AppLocalizations {
   /// No description provided for @eventManagerDeleteBody.
   ///
   /// In en, this message translates to:
-  /// **'Are you sure you want to delete \"{title}\"? This action cannot be undone.'**
+  /// **'Delete \"{title}\"? This cannot be undone.'**
   String eventManagerDeleteBody(Object title);
 
   /// No description provided for @eventManagerDeletedToast.
@@ -25256,7 +25232,7 @@ abstract class AppLocalizations {
   /// No description provided for @profileInstitutionHighlightsSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Promote upcoming programs and featured collections.'**
+  /// **'Show upcoming events and chosen collections.'**
   String get profileInstitutionHighlightsSubtitle;
 
   /// No description provided for @profileInstitutionEventsEmptyLabel.
@@ -27472,7 +27448,7 @@ abstract class AppLocalizations {
   /// No description provided for @exhibitionDetailPoapNoneConfiguredOwnerHint.
   ///
   /// In en, this message translates to:
-  /// **'No POAP badge is configured yet. Enable one in the exhibition editor.'**
+  /// **'No attendance record is set up yet. Turn one on in the exhibition editor.'**
   String get exhibitionDetailPoapNoneConfiguredOwnerHint;
 
   /// No description provided for @eventRelationTypeOpening.
@@ -27568,7 +27544,7 @@ abstract class AppLocalizations {
   /// No description provided for @eventDetailPoapTitle.
   ///
   /// In en, this message translates to:
-  /// **'Event POAP'**
+  /// **'Attendance record'**
   String get eventDetailPoapTitle;
 
   /// No description provided for @eventDetailPoapDescription.
@@ -27586,7 +27562,7 @@ abstract class AppLocalizations {
   /// No description provided for @eventDetailPoapEligibilityNotPublishedHint.
   ///
   /// In en, this message translates to:
-  /// **'The event POAP can be claimed once the event is published.'**
+  /// **'The attendance record can be saved once the event is published.'**
   String get eventDetailPoapEligibilityNotPublishedHint;
 
   /// No description provided for @eventDetailPoapScanProofRequired.
@@ -27610,13 +27586,13 @@ abstract class AppLocalizations {
   /// No description provided for @eventDetailPoapClaimFailedToast.
   ///
   /// In en, this message translates to:
-  /// **'Could not claim the event POAP. Please try again.'**
+  /// **'Could not save the attendance record. Please try again.'**
   String get eventDetailPoapClaimFailedToast;
 
   /// No description provided for @eventDetailPoapClaimSuccessToast.
   ///
   /// In en, this message translates to:
-  /// **'Event POAP claimed!'**
+  /// **'Attendance record saved.'**
   String get eventDetailPoapClaimSuccessToast;
 
   /// No description provided for @creatorPoapSectionTitle.
@@ -33465,6 +33441,18 @@ abstract class AppLocalizations {
   /// **'Open account profile'**
   String get institutionDetailAccountProfileAction;
 
+  /// No description provided for @venueFollowAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow account'**
+  String get venueFollowAccount;
+
+  /// No description provided for @venueUnfollowAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Unfollow account'**
+  String get venueUnfollowAccount;
+
   /// No description provided for @settingsExportDownloadButton.
   ///
   /// In en, this message translates to:
@@ -34590,7 +34578,7 @@ abstract class AppLocalizations {
   /// No description provided for @gallerySectionPoap.
   ///
   /// In en, this message translates to:
-  /// **'Attendance collectible'**
+  /// **'Attendance record'**
   String get gallerySectionPoap;
 
   /// No description provided for @gallerySectionVisit.
@@ -37335,6 +37323,12 @@ abstract class AppLocalizations {
   /// **'What you typed here will be lost.'**
   String get creatorLeaveBody;
 
+  /// Body of the leave question of the desktop Community composer.
+  ///
+  /// In en, this message translates to:
+  /// **'What you attached and the place will be removed. Your words stay.'**
+  String get communityComposerLeaveBody;
+
   /// No description provided for @creatorKeepEditing.
   ///
   /// In en, this message translates to:
@@ -38924,6 +38918,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Badge unlocked\n{title}{extra}'**
   String badgeUnlockedToast(String title, String extra);
+
+  /// Found page after a confirmed visit.
+  ///
+  /// In en, this message translates to:
+  /// **'Found'**
+  String get foundTitle;
+
+  /// Found page after a confirmed visit.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{work found} other{works found}}'**
+  String foundCount(int count);
+
+  /// Found page after a confirmed visit.
+  ///
+  /// In en, this message translates to:
+  /// **'Visit recorded, {date}'**
+  String foundRecorded(String date);
+
+  /// Found page after a confirmed visit.
+  ///
+  /// In en, this message translates to:
+  /// **'New badge'**
+  String get foundNewBadge;
+
+  /// Found page after a confirmed visit.
+  ///
+  /// In en, this message translates to:
+  /// **'{step, select, s1{Your first find} s5{Your fifth find} s10{Your tenth find} s50{Your fiftieth find} s100{Your hundredth find} s1000{Your thousandth find} other{}}'**
+  String foundStep(String step);
+
+  /// Found page after a confirmed visit.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to the work'**
+  String get foundBackToWork;
+
+  /// Found page after a confirmed visit.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to the map'**
+  String get foundBackToMap;
 
   /// Institution Hub page.
   ///

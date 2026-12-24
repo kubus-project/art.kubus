@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../community/messages_screen.dart';
 import '../../../widgets/inline_loading.dart';
 import '../../../widgets/home/home_following_section.dart';
@@ -64,6 +65,7 @@ import '../../../widgets/community/community_composer_controls.dart';
 import '../../../widgets/community/community_composer_media_tray.dart';
 import '../../../community/community_timeline.dart';
 import '../../../community/community_feed_owner_selection.dart';
+import '../../../widgets/creator/flat/unsaved_guard.dart';
 import '../../../providers/community_session.dart';
 import '../../../community/community_composer_media.dart';
 import '../../../community/community_post_text_limits.dart';
@@ -161,8 +163,12 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
   final BackendApiService _backendApi = BackendApiService();
   final PublicActionOutboxService _followOutbox = PublicActionOutboxService();
   bool _showComposeDialog = false;
+  final _composerFocus = FocusScopeNode();
+  // The art drop explanation lies over the composer and keeps the focus.
+  bool _arInfoOpen = false;
   bool _isComposerExpanded = false;
   bool _isPosting = false;
+  bool _postingBackMessageShown = false;
   int _lastHandledComposerOpenNonce = 0;
   final TextEditingController _composeController = TextEditingController();
   final CommunityComposerMediaController _composerMedia =
@@ -182,6 +188,9 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
   bool _isLoadingSuggestions = false;
   String? _suggestionsError;
   final List<_PaneRoute> _paneStack = [];
+  // Hands the pane step to the rail while this page is a main place.
+  void Function(Object, VoidCallback?)? _setRailStep;
+  bool _railStepShown = false;
   final Map<String, _TagFeedState> _tagFeeds = {};
   String _discoverSortMode = 'hybrid';
   String _followingSortMode = 'hybrid';
@@ -220,9 +229,51 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
       <String, TextEditingController>{};
   final Map<String, String?> _inlineReplyToCommentIds = <String, String?>{};
 
+  // Hands the shell the question to ask before it takes this page away.
+  void Function(Object, Future<bool>? Function()?)? _holdDeparture;
+
+  // The leave question while it stands.
+  Future<bool>? _closing;
+
+  // The one step back, for the rail and the system alike: it closes what shows.
+  // The composer lies over everything.
+  void _stepBack() {
+    if (_isPosting) {
+      _showCreatorStillSaving();
+    } else if (_showComposeDialog) {
+      unawaited(_closeComposer());
+    } else if (_paneStack.isNotEmpty) {
+      _popPane();
+    } else if (_composerMedia.isNotEmpty) {
+      unawaited(_leaveWithPictures());
+    }
+  }
+
+  // Back on a pushed page takes the inline composer's pictures with it.
+  Future<void> _leaveWithPictures() async {
+    if (!await _closeComposer() || !mounted) return;
+    // The next frame lets the pop through.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) popDesktopShellAware(context);
+    });
+  }
+
+  void _syncRailStep() {
+    if (_setRailStep == null || _paneStack.isNotEmpty == _railStepShown) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _paneStack.isNotEmpty == _railStepShown) return;
+      _railStepShown = _paneStack.isNotEmpty;
+      _setRailStep!(this, _railStepShown ? _stepBack : null);
+    });
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final report = KubusIslandScope.maybeOf(context)?.setRailStep;
+    if (report != null) _setRailStep = report;
+    _holdDeparture = DesktopShellScope.of(context)?.holdDeparture;
+    _holdDeparture?.call(this, _askBeforeDeparture);
     final profile = Provider.of<ProfileProvider>(context);
     final isSignedIn = profile.isSignedIn;
     final hydrationSettled = _feedOwnerSelection.settleHydration(
@@ -267,6 +318,9 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
     final groupHub = context.read<CommunityHubProvider>();
     _groupSearchController =
         TextEditingController(text: groupHub.requestedGroupSearchQuery);
+    _composeController.text = groupHub.draftBody;
+    _composeController
+        .addListener(() => groupHub.draftBody = _composeController.text);
     _stopGroupResetListener = groupHub.listenForAccountReset(() {
       _discover.reset();
       _following.reset();
@@ -358,6 +412,13 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
 
   @override
   void dispose() {
+    _holdDeparture?.call(this, null);
+    if (_railStepShown) {
+      final report = _setRailStep;
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => report?.call(this, null));
+    }
+    _composerFocus.dispose();
     _sidebarStartup?.cancel();
     _likeSettlements.detach();
     _appRefreshProvider?.removeListener(_onAppRefreshTriggered);
@@ -391,14 +452,20 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
     _maybeHandleComposerOpenRequest(hub);
     final themeProvider = Provider.of<ThemeProvider>(context);
     hub.showDirectory();
+    _syncRailStep();
 
     final screen = DesktopProfilePresentationScope(
       presentation: DesktopProfilePresentation.communityOverlay,
       child: PopScope(
-        canPop: _paneStack.isEmpty,
+        // A pushed page also holds its place while the inline composer has
+        // pictures: they go with the page, a place stays in the shared draft.
+        canPop: !_isPosting &&
+            _paneStack.isEmpty &&
+            !_showComposeDialog &&
+            !(_composerMedia.isNotEmpty &&
+                (DesktopShellScope.of(context)?.canPop ?? false)),
         onPopInvokedWithResult: (didPop, result) {
-          if (didPop) return;
-          if (_paneStack.isNotEmpty) _popPane();
+          if (!didPop) _stepBack();
         },
         child: Scaffold(
           backgroundColor: KubusFamilyColors.of(context).ground,
@@ -427,7 +494,15 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
                   ),
 
                 // Compose dialog
-                if (_showComposeDialog) _buildComposeDialog(themeProvider),
+                if (_showComposeDialog)
+                  CallbackShortcuts(
+                      bindings: {
+                        const SingleActivator(LogicalKeyboardKey.escape):
+                            _stepBack,
+                      },
+                      child: FocusScope(
+                          node: _composerFocus,
+                          child: _buildComposeDialog(themeProvider))),
               ],
             ),
           ),

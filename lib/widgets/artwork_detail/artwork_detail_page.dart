@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
@@ -28,6 +29,7 @@ import '../../providers/public_entity_takeover_provider.dart';
 import '../../providers/saved_items_provider.dart';
 import '../../providers/task_provider.dart';
 import '../../providers/wallet_provider.dart';
+import '../../screens/art/found_screen.dart';
 import '../../screens/desktop/desktop_shell_scope.dart';
 import '../../screens/web3/artist/artwork_ar_manager_screen.dart';
 import '../../services/backend_api_service.dart';
@@ -76,6 +78,7 @@ import '../navigation/kubus_family_header.dart';
 import '../navigation/kubus_island.dart';
 import '../navigation/kubus_island_mount.dart';
 import '../navigation/kubus_place.dart';
+import '../profile/family_page_measure.dart';
 import '../public_entity_takeover_ready.dart';
 import '../spatial/artwork_spatial_archive_section.dart';
 import '../spatial/prepared_scan_line.dart';
@@ -136,7 +139,8 @@ class ArtworkDetailPage extends StatefulWidget {
       required this.desktop,
       required this.publicEntityType,
       required this.publicEntryId,
-      this.attendanceMarkerId});
+      this.attendanceMarkerId,
+      this.openedFromMap = false});
 
   @visibleForTesting
   static void Function(String artworkId)? artworkViewedRecorderForTesting;
@@ -144,7 +148,7 @@ class ArtworkDetailPage extends StatefulWidget {
   final String artworkId, publicEntryId;
   final String? attendanceMarkerId;
   final ShareEntityType publicEntityType;
-  final bool desktop;
+  final bool desktop, openedFromMap;
   @override
   State<ArtworkDetailPage> createState() => _ArtworkDetailState();
 }
@@ -158,6 +162,7 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
   bool _expandedTeam = false, _writing = false, _sending = false;
   final Map<String, Object> _pendingArtworkSaveTokens = <String, Object>{};
   final Map<String, Object> _pendingAttendanceTokens = <String, Object>{};
+  final _visitFocus = FocusNode(debugLabel: 'work-visit');
   ModalRoute<void>? _editorSheet;
   StateSetter? _refreshEditor;
   String? _submitFailure;
@@ -478,6 +483,7 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
   void dispose() {
     _commentController.dispose();
     _scrollController.dispose();
+    _visitFocus.dispose();
     super.dispose();
   }
 
@@ -587,14 +593,18 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
       final isOwner = profileProvider.isCurrentAccount(artwork?.walletAddress);
 
       final host = DesktopPagePresentation.maybeOf(context);
-      Widget frame(Widget Function(KubusGrid grid) content,
+      Widget frame(Widget Function(KubusGrid grid, double outer) content,
               {VoidCallback? options}) =>
           Scaffold(
               backgroundColor: KubusFamilyColors.of(context).ground,
               body: SafeArea(
                   bottom: false,
                   child: LayoutBuilder(builder: (context, box) {
-                    final grid = KubusGrid.forWidth(box.maxWidth);
+                    // On a very wide window the page keeps the 1440 grid,
+                    // centred; only a photograph reaches the window's edge.
+                    final grid = KubusGrid.forWidth(
+                        math.min(box.maxWidth, FamilyPageMeasure.maxWidth));
+                    final outer = (box.maxWidth - grid.width) / 2;
                     final inset = grid.gutter;
                     final back = host?.onBack ??
                         (host == null && Navigator.canPop(context)
@@ -622,13 +632,14 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
                               slivers: [
                                 SliverToBoxAdapter(
                                     child: moreInHead == null
-                                        ? content(grid)
+                                        ? content(grid, outer)
                                         : KubusReadingOrder(
                                             child: Stack(children: [
                                             KubusReadingOrderPart(
-                                                order: 1, child: content(grid)),
+                                                order: 1,
+                                                child: content(grid, outer)),
                                             Positioned(
-                                                right: inset,
+                                                right: outer + inset,
                                                 top: inset,
                                                 child: KubusReadingOrderPart(
                                                     order: 0,
@@ -666,9 +677,11 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
           !_isArtworkReadyForView(artwork, widget.artworkId)) {
         final failed = _artworkError != null;
         return _holdEntryUrl(
-            frame((g) => Padding(
+            frame((g, outer) => Padding(
                 padding: EdgeInsets.only(
-                    top: 144, left: g.readingX, right: g.gutter),
+                    top: 144,
+                    left: outer + g.readingX,
+                    right: outer + g.gutter),
                 child: Semantics(
                     liveRegion: true,
                     child: _stack([
@@ -715,9 +728,10 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
           child: DocumentTitle(
               title: artworkDocumentTitle(artwork.title, artwork.artist),
               child: frame(
-                  (grid) => _composition(
+                  (grid, outer) => _composition(
                       artwork,
                       grid,
+                      outer,
                       links,
                       isOwner,
                       isSignedIn,

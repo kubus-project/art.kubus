@@ -5070,9 +5070,12 @@ void main() {
           of: find.byKey(const Key('desktop-feed-rail')),
           matching: find.text('#tram')));
       await _letFeedLoad(tester);
-      await tester.tap(find.byTooltip(l.desktopCommunityBackToFeedTooltip));
+      // Inside the shell the rail has the one Back (R65): it closes the pane.
+      expect(find.byTooltip(l.desktopCommunityBackToFeedTooltip), findsNothing);
+      await tester.tap(find.byTooltip(l.commonBack));
       await _letFeedLoad(tester);
       expect(find.byKey(const ValueKey('tag-pane-tram')), findsNothing);
+      expect(find.byTooltip(l.commonBack), findsNothing);
       expect(find.byType(CommunityPostCard), findsOneWidget);
       expect(errors, isEmpty);
       await _closeFeed(tester);

@@ -485,10 +485,10 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
 
   Future<CommunityPost> _submitCommunityPost({
     required CommunityHubProvider hub,
+    required CommunityPostDraft draft,
     required String content,
     required List<String> mediaUrls,
   }) async {
-    final draft = hub.draft;
     final location = draft.location;
     final locationLabel = draft.locationLabel ?? location?.name;
     final artworkId = draft.artwork?.id;
@@ -548,6 +548,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
     required BuildContext sheetContext,
     required StateSetter setModalState,
     required CommunityHubProvider hub,
+    required VoidCallback onPublished,
   }) async {
     if (_composerSubmitting) return;
     final fence = CommunitySessionFence(hub);
@@ -557,6 +558,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
         sheetContext: sheetContext,
         setModalState: setModalState,
         hub: hub,
+        onPublished: onPublished,
       );
     } finally {
       if (fence.isCurrent) _composerSubmitting = false;
@@ -567,6 +569,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
     required BuildContext sheetContext,
     required StateSetter setModalState,
     required CommunityHubProvider hub,
+    required VoidCallback onPublished,
   }) async {
     final fence = CommunitySessionFence(hub);
     final messenger = ScaffoldMessenger.of(sheetContext);
@@ -574,7 +577,8 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
     final l10n = AppLocalizations.of(sheetContext)!;
     final appModeProvider =
         Provider.of<AppModeProvider?>(sheetContext, listen: false);
-    final content = _newPostController.text.trim();
+    final submittedBody = _newPostController.text;
+    final content = submittedBody.trim();
     if (content.isEmpty && !_hasSelectedMedia) {
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.communityComposerAddContentToast)),
@@ -595,6 +599,11 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
       return;
     }
 
+    final submissionDraft = hub.draft;
+    final submissionDraftRevision = hub.draftRevision;
+    final groupName = submissionDraft.targetGroup?.name;
+    final isGroupPost = submissionDraft.targetGroup != null;
+
     if (!await _ensurePostingIdentity(sheetContext, hub) || !fence.isCurrent) {
       return;
     }
@@ -613,11 +622,9 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
 
     setModalState(() => _isPostingNew = true);
     var loadingCleared = false;
+    var submittedDraftCleared = false;
 
     try {
-      final groupName = hub.draft.targetGroup?.name;
-      final isGroupPost = hub.draft.targetGroup != null;
-
       final api = BackendApiService();
       final createdPost = await _composerMedia.publish<CommunityPost>(
         upload: (item, isCurrentSession) => uploadCommunityComposerMediaItem(
@@ -625,17 +632,26 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
           item,
           isCurrentSession: isCurrentSession,
         ),
-        submit: (mediaUrls) => _submitCommunityPost(
-          hub: hub,
-          content: content.isEmpty
-              ? communityComposerMediaFallbackCaption(
-                  l10n,
-                  hasImages: _composerMedia.hasImages,
-                  hasVideos: _composerMedia.hasVideos,
-                )
-              : content,
-          mediaUrls: mediaUrls,
-        ),
+        submit: (mediaUrls) async {
+          final created = await _submitCommunityPost(
+            hub: hub,
+            draft: submissionDraft,
+            content: content.isEmpty
+                ? communityComposerMediaFallbackCaption(
+                    l10n,
+                    hasImages: _composerMedia.hasImages,
+                    hasVideos: _composerMedia.hasVideos,
+                  )
+                : content,
+            mediaUrls: mediaUrls,
+          );
+          // The words are sent, whether the page is still there or not.
+          if (fence.isCurrent) {
+            submittedDraftCleared =
+                hub.resetDraftIfRevision(submissionDraftRevision);
+          }
+          return created;
+        },
       );
 
       if (!fence.isCurrent) throw const CommunitySessionChanged();
@@ -643,8 +659,14 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
       loadingCleared = true;
       if (!mounted) return;
 
-      _handlePostSuccess(createdPost, isGroupPost: isGroupPost);
-      navigator.pop();
+      _handlePostSuccess(
+        createdPost,
+        isGroupPost: isGroupPost,
+        draft: submissionDraft,
+        submittedDraftCleared: submittedDraftCleared,
+      );
+      onPublished();
+      if (submittedDraftCleared) navigator.pop();
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(
@@ -719,12 +741,14 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
     return resolved;
   }
 
-  void _handlePostSuccess(CommunityPost createdPost,
-      {required bool isGroupPost}) {
-    final hub = Provider.of<CommunityHubProvider>(context, listen: false);
+  void _handlePostSuccess(
+    CommunityPost createdPost, {
+    required bool isGroupPost,
+    required CommunityPostDraft draft,
+    required bool submittedDraftCleared,
+  }) {
     final subjectProvider =
         Provider.of<CommunitySubjectProvider>(context, listen: false);
-    final draft = hub.draft;
     final resolvedPost = _mergeDraftSubject(createdPost, draft);
     final achievementResult = resolvedPost.achievementResult;
     if (achievementResult != null) {
@@ -737,13 +761,10 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
         ),
       );
     }
-    hub.resetDraft();
     if (!mounted) return;
     subjectProvider.primeFromPosts([resolvedPost]);
     final restartFirstLoad = !isGroupPost && _timeline.loading;
     _applyState(() {
-      _newPostController.clear();
-      _composerMedia.clear();
       if (restartFirstLoad) {
         _timeline.reset();
       } else if (!isGroupPost) {
@@ -757,6 +778,10 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
         } else {
           _discoverFeedPosts = updated;
         }
+      }
+      if (submittedDraftCleared) {
+        _newPostController.clear();
+        _composerMedia.clear();
       }
     });
     if (restartFirstLoad) unawaited(_loadCommunityData());

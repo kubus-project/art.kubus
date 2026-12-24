@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/screens/events/exhibition_list_screen.dart';
 import 'package:art_kubus/screens/web3/institution/event_manager.dart';
@@ -8,6 +9,7 @@ import 'package:art_kubus/screens/web3/institution/institution_hub.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/widgets/common/kubus_cube.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:art_kubus/widgets/verification/institution_verification_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -48,6 +50,10 @@ Map<String, Object?> _asked(
       if (reason != null) 'decisionReason': reason,
     };
 
+/// The server takes marker writes from a signing wallet only, so a store build
+/// does not offer their management.
+final _markers = AppConfig.markerWritesEnabled ? findsOneWidget : findsNothing;
+
 void main() {
   installEmptySecureStorage();
   setUpAll(QaFontLoader.ensureLoaded);
@@ -73,10 +79,11 @@ void main() {
     ]) {
       expect(find.text(label), findsOneWidget, reason: label);
     }
-    expect(find.text(l10n.hubMarkers), findsOneWidget);
-    expect(find.text('6'), findsOneWidget);
+    expect(find.text(l10n.hubMarkers), _markers);
+    expect(find.text('6'), _markers);
     expect(find.text(l10n.commonNotifications), findsOneWidget);
-    expect(find.text(l10n.hubPromote('Cukrarna')), findsOneWidget);
+    expect(find.text(l10n.hubPromote('Cukrarna')),
+        AppConfig.web3Enabled ? findsOneWidget : findsNothing);
     for (final key in ['hub-help', 'hub-invites', 'hub-settings']) {
       expect(_key(key), findsOneWidget, reason: key);
     }
@@ -94,6 +101,7 @@ void main() {
       await pumpHub(tester, verification: await memberOf([cukrarna]));
       await _open(tester, _key(cube));
       expect(find.byType(page), findsOneWidget, reason: cube);
+      expect(find.byType(KubusPhoneIsland), findsOneWidget, reason: cube);
       await tester.pumpWidget(const SizedBox());
     }
   });
@@ -117,7 +125,7 @@ void main() {
       for (final key in ['hub-help', 'hub-invites', 'hub-settings']) {
         expect(_key(key), findsOneWidget, reason: key);
       }
-      expect(find.text(l10n.hubMarkers), findsOneWidget);
+      expect(find.text(l10n.hubMarkers), _markers);
       expect(find.text(l10n.commonNotifications), findsOneWidget);
       // The desktop boards: three cubes and a link from 1024; below it the
       // fourth cube. The manager stands beside the page where there is room.
@@ -143,7 +151,7 @@ void main() {
       );
       final l10n = _l10n(tester);
       expect(find.text(l10n.hubPromote('Cukrarna')), findsNothing);
-      expect(find.text(l10n.hubMarkers), findsOneWidget);
+      expect(find.text(l10n.hubMarkers), _markers);
     });
   }
 
@@ -208,7 +216,7 @@ void main() {
     expect(find.text(l10n.hubAskPage), findsOneWidget);
     expect(find.text(l10n.hubEditorChecks), findsOneWidget);
     expect(find.text(l10n.hubCubeEvents), findsNothing);
-    expect(find.text(l10n.hubMarkers), findsOneWidget);
+    expect(find.text(l10n.hubMarkers), _markers);
     expect(_key('hub-invites'), findsOneWidget);
   });
 
@@ -484,7 +492,9 @@ void main() {
   testWidgets('the selector stands on the page\'s own steps', (tester) async {
     await pumpHub(tester, verification: await memberOf([cukrarna, museum]));
     final field = tester.getRect(_key('institution-selector'));
-    final heading = tester.getRect(_key('entry:hub-markers'));
+    final heading = tester.getRect(_key(AppConfig.markerWritesEnabled
+        ? 'entry:hub-markers'
+        : 'entry:hub-notifications'));
     expect(field.left, heading.left);
     expect(field.right, heading.right);
     expect(tester.getSize(find.byType(InstitutionSelector)), field.size);

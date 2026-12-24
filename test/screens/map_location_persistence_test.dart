@@ -4,8 +4,10 @@ import 'package:art_kubus/features/map/navigation/walking_navigation_models.dart
 import 'package:art_kubus/features/map/controller/map_target_coordinator.dart';
 import 'package:art_kubus/features/map/shared/map_initial_viewport.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/providers/activation_prompt_provider.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
+import 'package:art_kubus/providers/attendance_provider.dart';
 import 'package:art_kubus/providers/events_provider.dart';
 import 'package:art_kubus/providers/exhibitions_provider.dart';
 import 'package:art_kubus/providers/main_tab_provider.dart';
@@ -147,6 +149,7 @@ Widget _wrap(Widget child) => MultiProvider(
         ChangeNotifierProvider(create: (_) => ActivationPromptProvider()),
         ChangeNotifierProvider(create: (_) => MarkerManagementProvider()),
         ChangeNotifierProvider(create: (_) => PresenceProvider()),
+        ChangeNotifierProvider(create: (_) => AttendanceProvider()),
         ChangeNotifierProvider(create: (_) => SavedItemsProvider()),
         Provider<TileProviders>(
           create: (context) => TileProviders(context.read<ThemeProvider>()),
@@ -469,5 +472,54 @@ void main() {
       reason: 'without a live fix, locale framing remains eligible',
     );
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+      'at a work the phone map says so when it is chosen, and keeps saying so',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final location = _FixedLocation(
+      WalkingLocationAccessResult(
+        WalkingLocationAccessStatus.available,
+        fix: WalkingLocationFix(
+          position: _liveFixPosition,
+          accuracyMeters: 8,
+          timestamp: DateTime.now(),
+        ),
+      ),
+    );
+    await _mount(tester, location);
+    final dynamic state = tester.state(find.byType(MapScreen));
+    await state.debugGetLocationForTest();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(state.debugCurrentPositionForTest, _liveFixPosition);
+
+    final marker = ArtMarker(
+      id: 'near-marker',
+      name: 'Invented mosaic',
+      description: '',
+      position: _liveFixPosition,
+      type: ArtMarkerType.artwork,
+      createdAt: DateTime.utc(2026),
+      createdBy: 'invented',
+    );
+    state.debugSetLoadedMarkersForTest(<ArtMarker>[marker]);
+    await tester.pump();
+    final attendance =
+        tester.element(find.byType(MapScreen)).read<AttendanceProvider>();
+    expect(attendance.stateFor(marker.id).canAttemptConfirm, isFalse);
+
+    state.debugSelectMarkerForTest(marker);
+    await tester.pump();
+    expect(attendance.stateFor(marker.id).canAttemptConfirm, isTrue,
+        reason: 'the page opened from the card offers the visit at once');
+
+    state.debugCheckProximityForTest();
+    final first = attendance.proximityFor(marker.id);
+    state.debugCheckProximityForTest();
+    expect(attendance.proximityFor(marker.id), isNot(same(first)),
+        reason: 'the notice comes once, nearness is refreshed every time');
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
   });
 }

@@ -29,6 +29,7 @@ class KubusMapControls extends StatelessWidget {
     this.isometricViewTooltipWhenActive,
     this.isometricViewTooltipWhenInactive,
     this.showZoomControls = true,
+    this.showCreate = true,
     this.showSecondaryTools = false,
     this.onOpenSecondaryTools,
     this.secondaryToolsKey,
@@ -67,6 +68,7 @@ class KubusMapControls extends StatelessWidget {
   final String? isometricViewTooltipWhenInactive;
 
   final bool showZoomControls;
+  final bool showCreate;
   final bool showSecondaryTools;
   final VoidCallback? onOpenSecondaryTools;
   final Key? secondaryToolsKey;
@@ -106,6 +108,7 @@ class KubusMapControls extends StatelessWidget {
       isometricViewTooltipWhenActive: isometricViewTooltipWhenActive,
       isometricViewTooltipWhenInactive: isometricViewTooltipWhenInactive,
       showZoomControls: showZoomControls,
+      showCreate: showCreate,
       showSecondaryTools: showSecondaryTools,
       onOpenSecondaryTools: onOpenSecondaryTools,
       secondaryToolsKey: secondaryToolsKey,

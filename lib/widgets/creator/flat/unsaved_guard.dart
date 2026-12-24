@@ -100,6 +100,37 @@ class CreatorUnsavedGuard extends StatefulWidget {
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
+  /// Whether a guard's question is on the screen.
+  static bool get isAsking => _mounted.any((guard) => guard._asking);
+
+  /// The leave question itself, for input that no route holds, such as a
+  /// composer lying over its page. [body] says what would be lost, where that
+  /// is not the typed input.
+  static Future<bool> askToLeave(BuildContext context, {String? body}) async {
+    final l10n = AppLocalizations.of(context)!;
+    final leave = await showKubusDialog<bool>(
+      context: context,
+      builder: (dialogContext) => KubusAlertDialog(
+        title: Text(l10n.creatorLeaveTitle),
+        content: Text(body ?? l10n.creatorLeaveBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.creatorKeepEditing),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: KubusColorRoles.of(context).destructive,
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(l10n.creatorLeave),
+          ),
+        ],
+      ),
+    );
+    return leave == true;
+  }
+
   /// Asks before the browser's own Back or Forward replaces every page, which
   /// no [PopScope] hears about. Null when nothing would be lost; otherwise
   /// whether the person leaves.
@@ -181,28 +212,9 @@ class _CreatorUnsavedGuardState extends State<CreatorUnsavedGuard> {
     }
     if (_asking) return false;
     _asking = true;
-    final leave = await showKubusDialog<bool>(
-      context: context,
-      builder: (dialogContext) => KubusAlertDialog(
-        title: Text(l10n.creatorLeaveTitle),
-        content: Text(l10n.creatorLeaveBody),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(l10n.creatorKeepEditing),
-          ),
-          TextButton(
-            style: TextButton.styleFrom(
-              foregroundColor: KubusColorRoles.of(context).destructive,
-            ),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(l10n.creatorLeave),
-          ),
-        ],
-      ),
-    );
+    final leave = await CreatorUnsavedGuard.askToLeave(context);
     _asking = false;
-    return leave == true;
+    return leave;
   }
 
   Future<void> _refused() async {

@@ -7,6 +7,8 @@ import '../../services/backend_api_service.dart';
 import '../../services/contextual_auth_gate.dart';
 import '../../providers/institution_provider.dart';
 import '../common/kubus_icon.dart';
+import '../common/kubus_square_button.dart';
+import '../common/programme_load_failure.dart';
 
 /// Venue subscriptions never use the linked account's follow or saved status.
 class InstitutionFollowButton extends StatelessWidget {
@@ -23,9 +25,9 @@ class InstitutionFollowButton extends StatelessWidget {
     final api = BackendApiService();
     final account = profile.currentUser?.accountId?.trim() ?? '';
     if (!profile.isSignedIn) {
-      return TextButton.icon(
-        icon: const KubusIcon(KubusGlyph.institution, size: 20),
-        label: Text(l10n.institutionFollowVenue),
+      return KubusSquareButton(
+        icon: KubusGlyph.institution,
+        label: l10n.institutionFollowVenue,
         onPressed: () async {
           // A generic pending follow is a user follow and must not be replayed
           // against this venue. Return here for the signed-in choice.
@@ -54,25 +56,24 @@ class InstitutionFollowButton extends StatelessWidget {
       });
     }
     if (state == VenueFollowState.failed) {
-      return TextButton(
-          onPressed: () => provider.refreshVenueFollow(account, institutionId),
-          child: Text(
-              '${l10n.institutionFollowVenue} \u00b7 ${l10n.commonRetry}'));
+      return ProgrammeLoadFailure(
+          message: l10n.stateReadFailedTitle,
+          onRetry: () => provider.refreshVenueFollow(account, institutionId));
     }
     final following = state == VenueFollowState.followed;
     final busy = state == null || state == VenueFollowState.loading;
-    return TextButton.icon(
+    return KubusSquareButton(
+      outlined: following,
       onPressed: busy
           ? null
           : () => provider.refreshVenueFollow(account, institutionId,
               following: !following),
-      icon: KubusIcon(following ? KubusGlyph.check : KubusGlyph.institution,
-          size: 20),
-      label: Text(busy
+      icon: following ? KubusGlyph.check : KubusGlyph.institution,
+      label: busy
           ? l10n.commonLoading
           : following
               ? l10n.institutionUnfollowVenue
-              : l10n.institutionFollowVenue),
+              : l10n.institutionFollowVenue,
     );
   }
 }

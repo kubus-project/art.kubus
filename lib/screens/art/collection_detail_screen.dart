@@ -26,6 +26,7 @@ import '../../widgets/common/subject_options_sheet.dart';
 import '../../widgets/collaboration_panel.dart';
 import '../../widgets/detail/detail_shell_components.dart';
 import '../../widgets/detail/subject_action_group.dart';
+import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/public_entity_not_found_body.dart';
 import '../../widgets/public_entity_takeover_ready.dart';
 import '../../widgets/navigation/kubus_phone_detail_frame.dart';
@@ -424,10 +425,13 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
                 ],
                 flexibleSpace: FlexibleSpaceBar(
                   // The title stays pinned beside the square as the cover folds.
+                  // With the Back on the rail it starts on the page's edge.
                   titlePadding: presentation?.owner == DesktopHeadOwner.page &&
                           presentation?.onBack != null
-                      ? const EdgeInsetsDirectional.only(
-                          start: DesktopSubScreen.titleInset,
+                      ? EdgeInsetsDirectional.only(
+                          start: KubusIslandScope.railHasBackOf(context)
+                              ? DetailSpacing.lg
+                              : DesktopSubScreen.titleInset,
                           bottom: DetailSpacing.lg,
                         )
                       : null,

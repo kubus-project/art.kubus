@@ -74,6 +74,7 @@ import '../../config/config.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../widgets/promotion/promotion_builder_sheet.dart';
 import '../../widgets/common/subject_options_sheet.dart';
+import '../../widgets/profile/family_page_measure.dart';
 import '../../widgets/public_entity_takeover_ready.dart';
 import '../../services/telemetry/telemetry_service.dart';
 import '../../providers/activation_prompt_provider.dart';
@@ -294,7 +295,9 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
   }
 
   bool _canPromoteExhibition(Exhibition exhibition) {
-    return exhibition.canPublish &&
+    // Paid promotion is bought outside the store's billing: web only.
+    return AppConfig.web3Enabled &&
+        exhibition.canPublish &&
         exhibition.isPublished &&
         exhibition.id.trim().isNotEmpty;
   }
@@ -534,7 +537,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
   }
 
   Future<void> _claimExhibitionPoap() async {
-    if (_isClaimingPoap) return;
+    if (!AppConfig.web3Enabled || _isClaimingPoap) return;
 
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
@@ -1024,7 +1027,9 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
         force: true,
       );
       if (!mounted || left()) return;
-      if (refreshedPoap?.claimed != true && refreshedPoap?.canClaim == true) {
+      if (AppConfig.web3Enabled &&
+          refreshedPoap?.claimed != true &&
+          refreshedPoap?.canClaim == true) {
         unawaited(_claimExhibitionPoap());
       }
     } on BackendApiRequestException catch (e) {
@@ -1107,7 +1112,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
         outcome: _unavailableReason == UnavailableEntityReason.notFound
             ? PublicEntityOutcome.notFound
             : PublicEntityOutcome.failed,
-        child: unavailablePage,
+        child: FamilyPageMeasure(child: unavailablePage),
       );
     }
     final ex = exactExhibition ??
@@ -1386,7 +1391,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
       type: ShareEntityType.exhibition,
       entityId: exactExhibition?.id ?? widget.exhibitionId,
       signalReady: exactExhibition != null,
-      child: keepPlace(content),
+      child: FamilyPageMeasure(child: keepPlace(content)),
     );
   }
 }

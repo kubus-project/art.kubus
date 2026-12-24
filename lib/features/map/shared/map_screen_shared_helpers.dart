@@ -947,7 +947,8 @@ class KubusMarkerOverlayHelpers {
   }
 
   static bool canOpenStreetArtClaims(ArtMarker marker) {
-    return AppConfig.isFeatureEnabled('streetArtClaims') &&
+    return AppConfig.markerWritesEnabled &&
+        AppConfig.isFeatureEnabled('streetArtClaims') &&
         marker.type == ArtMarkerType.streetArt &&
         marker.isPublic;
   }

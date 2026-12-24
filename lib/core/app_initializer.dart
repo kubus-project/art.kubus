@@ -110,10 +110,10 @@ class _AppInitializerState extends State<AppInitializer> {
   void _replaceWithShell(NavigatorState navigator, String route) {
     AppStartupGate.markShellEntered();
     final launchUri = widget.initialUri ?? (kIsWeb ? Uri.base : null);
-    final mapEntryUri =
-        route == ShellRoutes.map && launchUri?.path == ShellRoutes.map
-            ? launchUri
-            : null;
+    final mapEntryUri = route == ShellRoutes.map &&
+            MapEntryCamera.isMapPath(launchUri?.path ?? '')
+        ? launchUri
+        : null;
     if (mapEntryUri == null) {
       navigator.pushReplacementNamed(route);
       return;

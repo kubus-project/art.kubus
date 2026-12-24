@@ -79,12 +79,33 @@ class ShellRoutes {
     // Analytics is a cold entry only after AppInitializer has hydrated the
     // existing provider tree. Query values are deliberately inert here.
     if (uri.path == analytics) return true;
-    if (!initializerWrapped.contains(uri.path)) return false;
+    if (!initializerWrapped.contains(uri.path) &&
+        _localizedShellRoute(uri) == null) {
+      return false;
+    }
     // Map camera parameters are a public launch target, not incidental query
     // state. Keep the complete URI through initialization so the shell can
     // seed the existing map screen with this camera.
-    if (uri.path == map && MapEntryCamera.fromUri(uri) != null) return true;
+    if (MapEntryCamera.fromUri(uri) != null) return true;
     return uri.queryParameters.keys.every(_isBenignLaunchParameter);
+  }
+
+  /// The shell entry [uri] opens: `/en/map` and `/sl/zemljevid` are the map as
+  /// much as `/map` is, and start with the same stored session.
+  static String shellRouteOf(Uri uri) => _localizedShellRoute(uri) ?? uri.path;
+
+  static String? _localizedShellRoute(Uri uri) {
+    final parts = uri.pathSegments.where((part) => part.isNotEmpty).toList();
+    if (parts.length != 2 || (parts.first != 'en' && parts.first != 'sl')) {
+      return null;
+    }
+    final destination = AppDestination.resolve(uri);
+    if (destination.id != null || destination.target != null) return null;
+    return switch (destination.kind) {
+      AppDestination.marker => map,
+      AppDestination.post => community,
+      _ => null,
+    };
   }
 
   static bool _isBenignLaunchParameter(String rawKey) {

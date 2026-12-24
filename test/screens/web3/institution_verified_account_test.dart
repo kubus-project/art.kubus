@@ -10,9 +10,8 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/services/public_action_outbox_service.dart';
-import 'package:art_kubus/utils/design_tokens.dart';
-import 'package:art_kubus/widgets/kubus_button.dart';
-import 'package:art_kubus/widgets/profile/profile_identity_hero.dart';
+import 'package:art_kubus/widgets/common/kubus_square_button.dart';
+import 'package:art_kubus/widgets/institution/venue_opening.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -24,6 +23,7 @@ import '../../support/account_session_fixture.dart';
 import '../../support/held_session_credential_store.dart';
 import '../../support/product_surface_harness.dart';
 import '../../support/product_v5_qa_fixtures.dart';
+import '../../support/venue_photo.dart';
 import '../../helpers/secure_storage_absent.dart';
 
 const _validAuthToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.'
@@ -221,8 +221,8 @@ void main() {
     expect(errors, isEmpty);
 
     expect(find.textContaining('@'), findsNothing);
-    expect(find.text('Follow'), findsNothing);
-    expect(find.text('Following'), findsNothing);
+    expect(find.text('Follow account'), findsNothing);
+    expect(find.text('Unfollow account'), findsNothing);
     expect(find.text('Message'), findsNothing);
     expect(find.byKey(_accountButtonKey), findsNothing);
     expect(
@@ -230,11 +230,12 @@ void main() {
       isEmpty,
       reason: 'an unlinked venue never asks about a follow relation',
     );
-    expect(find.byType(ProfileIdentityHero), findsOneWidget);
+    expect(find.byType(VenueCover), findsOneWidget);
+    expect(find.byType(VenueAccountBand), findsNothing);
   });
 
   testWidgets(
-      'a verified account shows its @handle in the shared hero with Follow',
+      'a verified account shows its @handle in the account band with Follow',
       (tester) async {
     final backend = _AccountBackend(
       institution: _institution(verifiedAccountProfile: _verifiedAccount()),
@@ -243,15 +244,17 @@ void main() {
     expect(errors, isEmpty);
 
     expect(find.text('@citymuseum'), findsOneWidget);
-    expect(find.text('Follow'), findsOneWidget);
+    expect(find.text('Follow account'), findsOneWidget);
     expect(find.text('Message'), findsNothing);
     expect(find.byKey(_accountButtonKey), findsOneWidget);
-    final hero = tester.widget<ProfileIdentityHero>(
-      find.byType(ProfileIdentityHero),
-    );
-    expect(hero.handle, 'citymuseum');
-    expect(hero.actions, isNotNull);
-    expect(hero.isInstitution, isTrue);
+    final band = tester.widget<VenueAccountBand>(find.byType(VenueAccountBand));
+    expect(band.handle, '@citymuseum');
+    expect(band.onFollow, isNotNull);
+    // Packet 3.1: the venue keeps its own opening; the account is a band in it.
+    expect(
+        find.byWidgetPredicate((w) =>
+            w.key.toString().contains('assets/profile_covers/institution-')),
+        findsOneWidget);
     expect(
       backend.requests,
       contains('GET $_statusPath'),
@@ -267,8 +270,8 @@ void main() {
     );
     final errors = await _pump(tester, backend: backend);
     expect(errors, isEmpty);
-    expect(find.text('Following'), findsOneWidget);
-    expect(find.text('Follow'), findsNothing);
+    expect(find.text('Unfollow account'), findsOneWidget);
+    expect(find.text('Follow account'), findsNothing);
   });
 
   testWidgets('a viewer identity change clears the linked account follow state',
@@ -278,12 +281,12 @@ void main() {
       following: true,
     );
     await _pump(tester, backend: backend);
-    expect(find.text('Following'), findsOneWidget);
+    expect(find.text('Unfollow account'), findsOneWidget);
 
     AccountIdentity.notifyListenersChanged();
     await tester.pump();
 
-    expect(find.text('Follow'), findsOneWidget,
+    expect(find.text('Follow account'), findsOneWidget,
         reason:
             'the previous viewer follow state is cleared on identity change');
   });
@@ -304,7 +307,7 @@ void main() {
       following: true,
     );
     expect(await _pump(tester, backend: backend), isEmpty);
-    expect(find.text('Following'), findsOneWidget);
+    expect(find.text('Unfollow account'), findsOneWidget);
     int reads() =>
         backend.requests.where((r) => r == 'GET $_statusPath').length;
     final initialReads = reads();
@@ -313,7 +316,7 @@ void main() {
     await store.entered.future;
     await tester.pump();
     expect(api.hasPendingAccountSwitch, isTrue);
-    expect(find.text('Following'), findsNothing);
+    expect(find.text('Unfollow account'), findsNothing);
     expect(reads(), initialReads);
 
     final restored = api.setAuthToken(
@@ -326,8 +329,8 @@ void main() {
     expect(api.authAccountKey, 'account-a');
     expect(api.hasPendingAccountSwitch, isFalse);
     expect(reads(), initialReads + 1);
-    expect(find.text('Following'), findsOneWidget);
-    expect(find.text('Follow'), findsNothing);
+    expect(find.text('Unfollow account'), findsOneWidget);
+    expect(find.text('Follow account'), findsNothing);
     expect(backend.mutations, isEmpty);
   });
 
@@ -375,9 +378,9 @@ void main() {
       );
       expect(errors, isEmpty);
       expect(outbox.canQueueSignedActions, isFalse);
-      KubusButton button(String text) =>
-          tester.widget<KubusButton>(find.widgetWithText(KubusButton, text));
-      expect(button('Follow').onPressed, isNull);
+      KubusSquareButton button(String text) => tester.widget<KubusSquareButton>(
+          find.widgetWithText(KubusSquareButton, text));
+      expect(button('Follow account').onPressed, isNull);
       expect(button('Message').onPressed, isNotNull);
       expect(backend.mutations, isEmpty);
 
@@ -385,7 +388,7 @@ void main() {
       await tester.runAsync(() => prefs.remove(key));
       outbox.notifyListeners();
       await tester.pumpAndSettle();
-      expect(button('Following').onPressed, isNotNull);
+      expect(button('Unfollow account').onPressed, isNotNull);
       expect(button('Message').onPressed, isNotNull);
       expect(
           backend.requests.where((r) => r == 'GET $_statusPath'), hasLength(2));
@@ -401,19 +404,26 @@ void main() {
     final errors = await _pump(tester, backend: backend);
     expect(errors, isEmpty);
 
-    await tester.tap(find.text('Follow'));
+    await tester.ensureVisible(find.text('Follow account'));
+    await tester.pump();
+    await tester.tap(find.text('Follow account'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
     expect(backend.mutations, ['POST $_followPath']);
-    expect(find.text('Following'), findsOneWidget);
+    expect(find.text('Unfollow account'), findsOneWidget);
+    // The confirmation toast lies over the foot of the page for two seconds.
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Following'));
+    await tester.ensureVisible(find.text('Unfollow account'));
+    await tester.pump();
+    await tester.tap(find.text('Unfollow account'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
     expect(backend.mutations, ['POST $_followPath', 'DELETE $_followPath']);
-    expect(find.text('Follow'), findsOneWidget);
+    expect(find.text('Follow account'), findsOneWidget);
   });
 
   testWidgets(
@@ -431,7 +441,7 @@ void main() {
       expect(find.text('Message'), findsNothing,
           reason:
               'the conversation API is wallet-keyed; this account carries no wallet');
-      expect(find.text('Follow'), findsOneWidget,
+      expect(find.text('Follow account'), findsOneWidget,
           reason: 'allowMessages=$allowMessages');
       await tester.pumpWidget(const SizedBox.shrink());
     }
@@ -449,7 +459,7 @@ void main() {
         await _pump(tester, backend: backend, signedInProfile: qaOwner());
     expect(errors, isEmpty);
     expect(find.text('Message'), findsOneWidget);
-    expect(find.text('Follow'), findsOneWidget);
+    expect(find.text('Follow account'), findsOneWidget);
 
     // The signed-in wallet binds asynchronously, through real platform I/O that
     // fake time does not advance; a conversation started before it settles is
@@ -457,6 +467,8 @@ void main() {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 300)),
     );
+    await tester.pump();
+    await tester.ensureVisible(find.text('Message'));
     await tester.pump();
     await tester.tap(find.text('Message'));
     await _driveMessaging(tester);
@@ -538,7 +550,7 @@ void main() {
         await _pump(tester, backend: backend, signedInProfile: qaOwner());
     expect(errors, isEmpty);
     expect(find.text('Message'), findsNothing);
-    expect(find.text('Follow'), findsOneWidget);
+    expect(find.text('Follow account'), findsOneWidget);
   });
 
   testWidgets(
@@ -556,12 +568,14 @@ void main() {
         await _pump(tester, backend: backend, signedInProfile: qaOwner());
     expect(errors, isEmpty);
     expect(find.text('Message'), findsOneWidget);
-    expect(find.text('Follow'), findsNothing,
+    expect(find.text('Follow account'), findsNothing,
         reason: 'there is no users.id to follow by');
 
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 300)),
     );
+    await tester.pump();
+    await tester.ensureVisible(find.text('Message'));
     await tester.pump();
     await tester.tap(find.text('Message'));
     await _driveMessaging(tester);
@@ -580,6 +594,8 @@ void main() {
     expect(errors, isEmpty);
     expect(find.text('Message'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Message'));
+    await tester.pump();
     await tester.tap(find.text('Message'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -598,7 +614,9 @@ void main() {
         await _pump(tester, backend: backend, pendingActions: pending);
     expect(errors, isEmpty);
 
-    await tester.tap(find.text('Follow'));
+    await tester.ensureVisible(find.text('Follow account'));
+    await tester.pump();
+    await tester.tap(find.text('Follow account'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
@@ -611,8 +629,7 @@ void main() {
     expect(backend.mutations, isEmpty);
   });
 
-  testWidgets(
-      'without a linked account the credit button stays at the cover bottom-right',
+  testWidgets('without a linked account the credit stands under the cover',
       (tester) async {
     final payload = _institution()
       ..['coverImageUrl'] = 'https://example.test/cover.jpg'
@@ -621,21 +638,18 @@ void main() {
         'licenseUrl': 'https://creativecommons.org/licenses/by-sa/4.0/',
       };
     final backend = _AccountBackend(institution: payload);
+    await serveVenuePhoto(tester);
     final errors = await _pump(tester, backend: backend);
+    await settleVenuePhoto(tester);
     expect(errors, isEmpty);
 
-    final cover = tester.getRect(
-      find.byKey(const ValueKey('profile-identity-hero-cover')),
-    );
-    final credit = tester.getRect(
-      find.byKey(const ValueKey('institution-cover-credit-button')),
-    );
-    expect(
-      credit.top - cover.top,
-      ProfileIdentityHero.coverHeightWithImage - 44 - KubusSpacing.sm,
-      reason: 'the accepted position: the photo\'s bottom-right corner',
-    );
-    expect(cover.right - credit.right, KubusSpacing.sm);
+    final cover =
+        tester.getRect(find.byKey(const ValueKey('venue-cover-photo')));
+    expect(find.byKey(const ValueKey('institution-cover-credit-button')),
+        findsNothing);
+    final credit =
+        tester.getRect(find.byKey(const ValueKey('institution-image-credits')));
+    expect(credit.top, greaterThanOrEqualTo(cover.bottom));
   });
 
   testWidgets('a blank username never becomes a fake handle', (tester) async {
@@ -684,7 +698,7 @@ void main() {
     expect(errors, isEmpty);
     expect(find.text('@citymuseum'), findsOneWidget);
     expect(find.byKey(_accountButtonKey), findsOneWidget);
-    expect(find.text('Follow'), findsNothing);
+    expect(find.text('Follow account'), findsNothing);
     expect(find.text('Message'), findsNothing);
     expect(
       backend.requests.where((r) => r.contains('/follow/account')),
@@ -693,7 +707,7 @@ void main() {
   });
 
   testWidgets(
-      'the cover credit button never overlaps the Follow action at phone, tablet or desktop width',
+      'the cover credit never overlaps the Follow action at phone, tablet or desktop width',
       (tester) async {
     final payload = _institution(verifiedAccountProfile: _verifiedAccount())
       ..['coverImageUrl'] = 'https://example.test/cover.jpg'
@@ -702,27 +716,23 @@ void main() {
         'licenseUrl': 'https://creativecommons.org/licenses/by-sa/4.0/',
       };
     final backend = _AccountBackend(institution: payload);
-    const credit = ValueKey('institution-cover-credit-button');
     for (final size in const [
       Size(390, 844),
       Size(820, 1180),
       Size(1440, 900),
     ]) {
+      await serveVenuePhoto(tester);
       final errors = await _pump(tester, backend: backend, size: size);
+      await settleVenuePhoto(tester);
       expect(errors, isEmpty, reason: '$size');
-      final coverRect = tester.getRect(
-        find.byKey(const ValueKey('profile-identity-hero-cover')),
-      );
-      final creditRect = tester.getRect(find.byKey(credit));
-      final followRect = tester.getRect(find
-          .ancestor(
-            of: find.text('Follow'),
-            matching: find.byType(KubusButton),
-          )
-          .first);
+      final creditRect = tester
+          .getRect(find.byKey(const ValueKey('institution-image-credits')));
+      final followRect = tester
+          .getRect(find.byKey(const ValueKey('institution-account-follow')));
       expect(creditRect.overlaps(followRect), isFalse, reason: '$size');
-      // With a Follow row the button moves to the cover's top corner.
-      expect(creditRect.top - coverRect.top, KubusSpacing.sm, reason: '$size');
+      expect(find.byKey(const ValueKey('institution-cover-credit-button')),
+          findsNothing,
+          reason: '$size');
       await tester.pumpWidget(const SizedBox.shrink());
     }
   });
@@ -735,9 +745,11 @@ void main() {
     );
     final errors = await _pump(tester, backend: backend);
     expect(errors, isEmpty);
-    expect(find.text('Follow'), findsOneWidget);
+    expect(find.text('Follow account'), findsOneWidget);
 
-    await tester.tap(find.text('Follow'));
+    await tester.ensureVisible(find.text('Follow account'));
+    await tester.pump();
+    await tester.tap(find.text('Follow account'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(backend.mutations, isEmpty);
@@ -762,7 +774,7 @@ void main() {
       expect(errors, isEmpty);
       expect(find.text('@$_longHandle'), findsOneWidget);
       expect(find.textContaining('Metelkova'), findsWidgets);
-      expect(find.text('Follow'), findsOneWidget);
+      expect(find.text('Follow account'), findsOneWidget);
     });
   }
 
@@ -847,11 +859,11 @@ void main() {
     writes.clear();
     // Mid-screen, clear of the app bar that covers the top edge.
     await Scrollable.ensureVisible(
-      tester.element(find.text('Follow')),
+      tester.element(find.text('Follow account')),
       alignment: 0.5,
     );
     await tester.pump();
-    await tester.tap(find.text('Follow'));
+    await tester.tap(find.text('Follow account'));
     await settle();
     expect(follows(), ['POST $_followPath']);
     expect(find.text('Unfollow venue'), findsOneWidget,
