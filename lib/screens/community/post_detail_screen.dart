@@ -20,7 +20,8 @@ import '../../community/community_post_text_limits.dart';
 import '../../widgets/identity/kubus_identity_avatar.dart';
 import '../../widgets/common/keyboard_inset_padding.dart';
 import '../../widgets/common/kubus_square_title.dart';
-import '../../widgets/navigation/kubus_island.dart' show KubusIslandMetrics;
+import '../../widgets/navigation/kubus_island.dart'
+    show KubusIslandMetrics, KubusIslandScope;
 import '../../models/pending_action_intent.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/public_entity_load_outcome.dart';
@@ -2087,11 +2088,13 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     final phoneLayout =
         widget.desktopHeadOwner(availableWidth) == DesktopHeadOwner.shell;
     final showPost = !_loading && _error == null && !_privateGroupClosed;
-    final inlineBack = phoneLayout && showPost && !hostedInDesktopSubScreen;
+    final railBack = KubusIslandScope.railHasBackOf(context);
+    final inlineBack =
+        phoneLayout && showPost && !hostedInDesktopSubScreen && !railBack;
     final content = Scaffold(
       backgroundColor: Colors.transparent,
       extendBodyBehindAppBar: true,
-      appBar: hostedInDesktopSubScreen || inlineBack
+      appBar: hostedInDesktopSubScreen || inlineBack || railBack
           ? null
           : AppBar(
               backgroundColor: Colors.transparent,

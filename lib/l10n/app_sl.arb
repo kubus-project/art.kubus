@@ -9039,6 +9039,7 @@
   "userProfileLoadFailedBody": "Preveri povezavo in poskusi znova.",
   "creatorLeaveTitle": "Zapreš brez shranjevanja?",
   "creatorLeaveBody": "Vneseno besedilo se bo izgubilo.",
+  "communityComposerLeaveBody": "Priponke in kraj bodo odstranjeni. Tvoje besedilo ostane.",
   "creatorKeepEditing": "Nadaljuj z urejanjem",
   "creatorLeave": "Zapusti",
   "creatorStillSaving": "Še objavljam. Počakaj trenutek.",

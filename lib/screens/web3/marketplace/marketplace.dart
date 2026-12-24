@@ -32,6 +32,7 @@ import '../../../widgets/marketplace/marketplace_listing_card.dart';
 import '../../../widgets/states/kubus_product_states.dart';
 import '../../../widgets/common/kubus_cached_image.dart';
 import '../../../widgets/kubus_button.dart';
+import '../../../widgets/navigation/kubus_island.dart';
 
 class Marketplace extends StatefulWidget {
   const Marketplace({super.key});
@@ -105,6 +106,8 @@ class _MarketplaceState extends State<Marketplace>
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        // The rail of the desktop shell has the one Back (R65).
+        automaticallyImplyLeading: !KubusIslandScope.railHasBackOf(context),
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         elevation: 0,

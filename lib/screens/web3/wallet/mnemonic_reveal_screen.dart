@@ -11,6 +11,7 @@ import 'package:provider/provider.dart';
 
 import '../../../providers/security_gate_provider.dart';
 import '../../../providers/wallet_provider.dart';
+import '../../../widgets/navigation/kubus_island.dart';
 
 /// Full-screen recovery phrase reveal used from wallet settings/security.
 ///
@@ -33,7 +34,7 @@ class MnemonicRevealScreen extends StatelessWidget {
         // Hosted in the desktop shell's own stack (onShellExit set): Back pops
         // that stack instead of an outer route.
         automaticallyImplyLeading: onShellExit == null,
-        leading: onShellExit == null
+        leading: onShellExit == null || KubusIslandScope.railHasBackOf(context)
             ? null
             : IconButton(
                 icon: const Icon(Icons.arrow_back),

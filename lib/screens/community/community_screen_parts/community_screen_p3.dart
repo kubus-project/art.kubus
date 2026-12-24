@@ -108,7 +108,7 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
       hub.setDraftGroup(presetGroup);
     }
 
-    _newPostController.clear();
+    _newPostController.text = hub.draftBody;
     _composerMedia.clear();
 
     // Dispose old controllers if they exist and create fresh ones
@@ -119,6 +119,7 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
     final tagController = _composerTagController!;
     final mentionController = _composerMentionController!;
 
+    var postPublished = false;
     final composerFence = CommunitySessionFence(hub);
     final sheetFuture = showModalBottomSheet(
       context: context,
@@ -223,6 +224,9 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
                                         sheetContext: sheetContext,
                                         setModalState: setModalState,
                                         hub: provider,
+                                        onPublished: () {
+                                          postPublished = true;
+                                        },
                                       ),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: themeProvider.accentColor,
@@ -283,7 +287,7 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
       if (!composerFence.isCurrent) return;
       // Don't dispose controllers here - they're class-level and will be
       // disposed when a new composer opens or in State.dispose()
-      hub.resetDraft();
+      if (!postPublished) hub.resetDraft();
       if (mounted) {
         _applyState(() {
           _isPostingNew = false;
@@ -361,6 +365,8 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
       borderRadius: BorderRadius.circular(KubusRadius.lg),
       child: TextField(
         controller: _newPostController,
+        onChanged: (value) =>
+            context.read<CommunityHubProvider>().draftBody = value,
         minLines: 3,
         maxLines: null,
         decoration: InputDecoration(

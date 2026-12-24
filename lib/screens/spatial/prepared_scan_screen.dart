@@ -25,6 +25,7 @@ import '../../widgets/spatial/walk/walk_stage.dart';
 import '../../widgets/spatial/walk/walk_viewport.dart';
 import '../desktop/desktop_shell.dart';
 import 'prepared_scan_gone.dart';
+import '../../widgets/navigation/kubus_island.dart';
 
 const double _stageWidth = 560;
 const int _noteLength = 500;
@@ -143,7 +144,8 @@ class _PreparedScanScreenState extends State<PreparedScanScreen> {
                     SizedBox(width: grid.x(0)),
                     SizedBox(width: grid.span(4), child: head),
                     SizedBox(width: grid.x(4) - grid.x(0) - grid.span(4)),
-                    SizedBox(width: grid.span(8), child: body),
+                    // The grid counts the window; beside the rail there is less.
+                    Flexible(child: SizedBox(width: grid.span(8), child: body)),
                   ],
                 )
               : Column(
@@ -553,7 +555,9 @@ class _HeadState extends State<_Head> with SingleTickerProviderStateMixin {
             key: const Key('scan-answer-back'),
             // The head every page has (KubusPage): the plain arrow on a
             // phone, the square on a desktop.
-            child: KubusGrid.of(context).isDesktop
+            // The square draws nothing where the rail has Back.
+            child: KubusGrid.of(context).isDesktop ||
+                    KubusIslandScope.railHasBackOf(context)
                 ? KubusBackSquare(onPressed: _back)
                 : IconButton(
                     key: const Key('page_back'),

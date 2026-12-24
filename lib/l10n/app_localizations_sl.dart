@@ -22010,6 +22010,10 @@ class AppLocalizationsSl extends AppLocalizations {
   String get creatorLeaveBody => 'Vneseno besedilo se bo izgubilo.';
 
   @override
+  String get communityComposerLeaveBody =>
+      'Priponke in kraj bodo odstranjeni. Tvoje besedilo ostane.';
+
+  @override
   String get creatorKeepEditing => 'Nadaljuj z urejanjem';
 
   @override
@@ -23169,6 +23173,53 @@ class AppLocalizationsSl extends AppLocalizations {
   String badgeUnlockedToast(String title, String extra) {
     return 'Nova značka\n$title$extra';
   }
+
+  @override
+  String get foundTitle => 'Najdeno';
+
+  @override
+  String foundCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'najdenih del',
+      few: 'najdena dela',
+      two: 'najdeni deli',
+      one: 'najdeno delo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String foundRecorded(String date) {
+    return 'Obisk zabeležen, $date';
+  }
+
+  @override
+  String get foundNewBadge => 'Nova značka';
+
+  @override
+  String foundStep(String step) {
+    String _temp0 = intl.Intl.selectLogic(
+      step,
+      {
+        's1': 'Tvoja prva najdba',
+        's5': 'Tvoja peta najdba',
+        's10': 'Tvoja deseta najdba',
+        's50': 'Tvoja petdeseta najdba',
+        's100': 'Tvoja stota najdba',
+        's1000': 'Tvoja tisoča najdba',
+        'other': '',
+      },
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get foundBackToWork => 'Nazaj k umetnini';
+
+  @override
+  String get foundBackToMap => 'Nazaj na zemljevid';
 
   @override
   String get hubTitle => 'Središče';

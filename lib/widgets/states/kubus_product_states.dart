@@ -12,6 +12,7 @@ export '../../utils/kubus_failure.dart'
 import '../isometric_pulse.dart';
 import '../inline_loading.dart';
 import '../kubus_button.dart';
+import '../navigation/kubus_island.dart';
 
 /// PRODUCT v5 loading and error states.
 ///
@@ -153,6 +154,8 @@ class KubusStateView extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final roles = KubusColorRoles.of(context);
+    // The rail's Back already leaves the page (R65).
+    final onBack = KubusIslandScope.railHasBackOf(context) ? null : this.onBack;
     if (reading) return _buildReading(context, l10n);
     final copy = KubusFailureCopy.of(l10n, kind);
     final resolvedTitle = title ?? copy.title;
@@ -272,7 +275,8 @@ class KubusStateView extends StatelessWidget {
   Widget _buildReading(BuildContext context, AppLocalizations l10n) {
     final colors = KubusFamilyColors.of(context);
     final type = KubusFamilyType.of(context);
-    final action = onRetry ?? onBack;
+    final action =
+        onRetry ?? (KubusIslandScope.railHasBackOf(context) ? null : onBack);
     return KubusReadingColumn(
       child: Semantics(
         container: true,

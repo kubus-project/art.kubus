@@ -249,6 +249,8 @@ class UpdatesLayout extends StatelessWidget {
     final grid = KubusGrid.of(context);
     final wide = grid.isDesktop;
     final l = AppLocalizations.of(context)!;
+    // Beside the rail there is no Back to draw, at any width.
+    final noBack = wide || KubusIslandScope.railHasBackOf(context);
     final underHighInset = wide
         ? grid.x(1) - grid.gutter
         : grid.isPhone
@@ -261,8 +263,8 @@ class UpdatesLayout extends StatelessWidget {
         title: l.homeBoardUpdates,
         gutter: wide ? homeNoSpacing : grid.gutter,
         overLowEnd:
-            wide ? settings : HomeSquare(KubusGlyph.back, l.commonBack, back),
-        besideHighEnd: wide ? null : settings,
+            noBack ? settings : HomeSquare(KubusGlyph.back, l.commonBack, back),
+        besideHighEnd: noBack ? null : settings,
         underHighInset: underHighInset,
         underHighEnd: mark == null
             ? null

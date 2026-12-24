@@ -35,6 +35,7 @@ import 'widgets/analytics_overview_grid.dart';
 import 'widgets/analytics_shell_scaffold.dart';
 import 'widgets/analytics_state_widgets.dart';
 import 'widgets/analytics_trend_panel.dart';
+import '../../widgets/navigation/kubus_island.dart';
 
 @visibleForTesting
 void handleAnalyticsBack(BuildContext context, {required bool hasAuthSession}) {
@@ -100,19 +101,20 @@ class AnalyticsStandaloneStatePage extends StatelessWidget {
       body: SafeArea(
         child: Column(
           children: [
-            Align(
-              alignment: Alignment.centerLeft,
-              child: IconButton(
-                key: const ValueKey<String>('analytics_standalone_back'),
-                onPressed: onBack,
-                tooltip: l10n.commonBack,
-                constraints: const BoxConstraints.tightFor(
-                  width: KubusSizes.iconActionSize,
-                  height: KubusSizes.iconActionSize,
+            if (!KubusIslandScope.railHasBackOf(context))
+              Align(
+                alignment: Alignment.centerLeft,
+                child: IconButton(
+                  key: const ValueKey<String>('analytics_standalone_back'),
+                  onPressed: onBack,
+                  tooltip: l10n.commonBack,
+                  constraints: const BoxConstraints.tightFor(
+                    width: KubusSizes.iconActionSize,
+                    height: KubusSizes.iconActionSize,
+                  ),
+                  icon: const Icon(Icons.arrow_back),
                 ),
-                icon: const Icon(Icons.arrow_back),
               ),
-            ),
             Expanded(child: child),
           ],
         ),

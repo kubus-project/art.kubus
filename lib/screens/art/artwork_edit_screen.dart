@@ -41,6 +41,7 @@ import '../desktop/desktop_shell.dart';
 import '../spatial/artwork_spatial_upload_screen.dart';
 import '../web3/artist/artwork_ar_manager_screen.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
+import '../../widgets/navigation/kubus_island.dart';
 
 /// Who owns this editor's screen chrome — the back affordance, the screen
 /// title and the top-level actions.
@@ -1413,17 +1414,18 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
         color: scheme.surface,
         child: Column(
           children: [
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: Padding(
-                padding: const EdgeInsets.all(DetailSpacing.sm),
-                child: IconButton(
-                  onPressed: shellScope?.popScreen,
-                  icon: const Icon(Icons.arrow_back),
-                  tooltip: l10n.commonBack,
+            if (!KubusIslandScope.railHasBackOf(context))
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Padding(
+                  padding: const EdgeInsets.all(DetailSpacing.sm),
+                  child: IconButton(
+                    onPressed: shellScope?.popScreen,
+                    icon: const Icon(Icons.arrow_back),
+                    tooltip: l10n.commonBack,
+                  ),
                 ),
               ),
-            ),
             Expanded(child: content),
           ],
         ),

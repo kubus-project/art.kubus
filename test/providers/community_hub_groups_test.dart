@@ -102,6 +102,25 @@ void main() {
       ..setPreferredWalletAddress(null, persist: false);
   });
 
+  test('a late post response cannot clear a newer composer draft', () {
+    final hub = CommunityHubProvider();
+    addTearDown(hub.dispose);
+
+    hub.setDraftCategory('post');
+    final submittedRevision = hub.draftRevision;
+
+    hub.draftBody = 'Next post';
+    hub.setDraftSubject(type: 'artwork', id: 'next-artwork');
+
+    expect(hub.resetDraftIfRevision(submittedRevision), isFalse);
+    expect(hub.draftBody, 'Next post');
+    expect(hub.draft.subjectId, 'next-artwork');
+
+    expect(hub.resetDraftIfRevision(hub.draftRevision), isTrue);
+    expect(hub.draftBody, isEmpty);
+    expect(hub.draft.subjectId, isNull);
+  });
+
   test('stale group membership calls report account cancellation', () async {
     for (final operation in ['join', 'leave']) {
       AccountIdentity.setAccountKey(_accountA);

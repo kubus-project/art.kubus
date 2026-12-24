@@ -275,6 +275,11 @@ class DesktopShellScope extends InheritedWidget {
   final void Function(Object identity, bool Function()? handler)?
       onBackHandlerChanged;
 
+  /// A page with something to lose hands over the question to ask before the
+  /// shell takes it away. The answer is null while there is nothing to ask.
+  final void Function(Object owner, Future<bool>? Function()? ask)?
+      holdDeparture;
+
   /// A completed request may dismiss only the page that started it.
   final bool Function(Widget screen)? isCurrentScreen;
 
@@ -302,6 +307,7 @@ class DesktopShellScope extends InheritedWidget {
     this.currentScreenIdentity,
     this.removeScreen,
     this.onBackHandlerChanged,
+    this.holdDeparture,
     this.isCurrentScreen,
     this.backHandlerCountForTesting = 0,
     required this.popScreen,
@@ -543,7 +549,8 @@ class _DesktopSubScreenState extends State<DesktopSubScreen> {
     const trailing = KubusHeaderMetrics.appBarHorizontalPadding * 2;
     final ownBack =
         pageContent is DesktopPageHead && pageContent.ownsDesktopBack;
-    final back = canPop && !ownBack
+    final scope = KubusIslandScope.maybeOf(context);
+    final back = canPop && !ownBack && !(scope?.railHasBack ?? false)
         ? KubusBackSquare(
             onPressed: _back,
             size: const Size.square(KubusHeaderMetrics.actionHitArea),
@@ -551,16 +558,21 @@ class _DesktopSubScreenState extends State<DesktopSubScreen> {
           )
         : null;
     final actions = [...?widget.actions];
+    // A page that reaches the left edge leaves the rail's room to its head too.
     final padding = EdgeInsetsDirectional.only(
-      start: canPop ? inset : trailing,
+      start: (back != null ? inset : trailing) + (scope?.uprightInset ?? 0),
       end: trailing,
     );
     final strip = owner == DesktopHeadOwner.shell;
+    // With the Back on the rail, the strip title reads on the arrow's line.
+    final toRailLine = strip && (scope?.railHasBack ?? false)
+        ? KubusFamilySquare.top + (KubusFamilySquare.size.height - height) / 2
+        : 0.0;
     final overlay = !strip &&
         pageContent is DesktopPageHead &&
         pageContent.desktopBackOverCover;
     final controls = SizedBox(
-      height: height,
+      height: height + toRailLine,
       child: strip
           ? ColoredBox(
               color: roles.ground,
@@ -575,7 +587,7 @@ class _DesktopSubScreenState extends State<DesktopSubScreen> {
                 leading: back,
                 leadingGap: DesktopSubScreen._leadingGap,
                 actions: actions,
-                padding: padding,
+                padding: padding.add(EdgeInsets.only(top: toRailLine)),
               ),
             )
           : Padding(

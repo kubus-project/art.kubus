@@ -30,6 +30,7 @@ import '../../widgets/creator/creator_poap_section.dart';
 import '../../widgets/creator/flat/unsaved_guard.dart';
 import 'exhibition_detail_screen.dart' show localizedEventRelationTypeLabel;
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
+import '../../widgets/navigation/kubus_island.dart';
 
 class ExhibitionCreatorScreen extends StatefulWidget {
   /// When `true` the screen omits its own Scaffold / AppBar because the
@@ -988,14 +989,17 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
     final next = _step.index < _CreatorStep.values.length - 1
         ? _CreatorStep.values[_step.index + 1]
         : null;
-    final back = OutlinedButton(
-        onPressed: _submitting ? null : _back,
-        style: OutlinedButton.styleFrom(
-            shape: const RoundedRectangleBorder(),
-            minimumSize: Size(wide ? 160 : 0, 55),
-            side: BorderSide(color: scheme.onSurface, width: 2),
-            foregroundColor: scheme.onSurface),
-        child: Text(l10n.commonBack));
+    // Beside the rail its Back takes this step too (the PopScope below).
+    final back = KubusIslandScope.railHasBackOf(context)
+        ? const SizedBox.shrink()
+        : OutlinedButton(
+            onPressed: _submitting ? null : _back,
+            style: OutlinedButton.styleFrom(
+                shape: const RoundedRectangleBorder(),
+                minimumSize: Size(wide ? 160 : 0, 55),
+                side: BorderSide(color: scheme.onSurface, width: 2),
+                foregroundColor: scheme.onSurface),
+            child: Text(l10n.commonBack));
     final forward = FilledButton(
         key: const ValueKey('show-creator-next'),
         onPressed: _submitting
@@ -1087,7 +1091,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
             final controls = Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  if (!wide)
+                  if (!wide && !KubusIslandScope.railHasBackOf(context))
                     IconButton(
                         tooltip: l10n.commonBack,
                         onPressed: _submitting ? null : _back,
