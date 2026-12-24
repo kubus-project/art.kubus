@@ -10,10 +10,9 @@ import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
-import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/widgets/avatar_widget.dart';
 import 'package:art_kubus/widgets/profile/profile_cover_field.dart';
-import 'package:art_kubus/widgets/profile/profile_identity_hero.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,14 +26,14 @@ import 'package:url_launcher_platform_interface/url_launcher_platform_interface.
 
 import '../../support/product_surface_harness.dart';
 import '../../support/product_v5_qa_fixtures.dart';
+import '../../support/venue_photo.dart';
 
 const _validAuthToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.'
     'eyJleHAiOjQ3MzM4NTYwMDAsIndhbGxldEFkZHJlc3MiOiJXYWxsZXRUZXN0MTExMTExMTExMTExMTExMTExMTExMTExMTExMSJ9.'
     'signature';
 
-// The shared ProfileIdentityHero owns the cover; the institution screen does
-// not key its own cover widget.
-const _coverKey = ValueKey('profile-identity-hero-cover');
+// Packet 3.1: a venue without a loaded photograph opens on its drawing.
+const _coverKey = ValueKey('venue-cover-drawing');
 const _avatarKey = ValueKey('institution-profile-image');
 const _mapKey = ValueKey('institution-open-on-map');
 final List<String> _requestedPaths = <String>[];
@@ -231,6 +230,7 @@ void main() {
     tester,
   ) async {
     final handle = tester.ensureSemantics();
+    await serveVenuePhoto(tester);
     final errors = await _pump(
       tester,
       institution: _payload(
@@ -242,6 +242,7 @@ void main() {
         },
       ),
     );
+    await settleVenuePhoto(tester);
     expect(errors, isEmpty);
     expect(find.text('Cover photo: Synthetic photographer'), findsOneWidget);
     expect(find.text('CC BY-SA 4.0'), findsOneWidget);
@@ -264,6 +265,7 @@ void main() {
   testWidgets(
     'credit without a known licence URL still offers a licence link',
     (tester) async {
+      await serveVenuePhoto(tester);
       final errors = await _pump(
         tester,
         institution: _payload(
@@ -274,6 +276,7 @@ void main() {
           },
         ),
       );
+      await settleVenuePhoto(tester);
       expect(errors, isEmpty);
       expect(find.text('Cover photo: Archive'), findsOneWidget);
       expect(find.text('Licence'), findsOneWidget);
@@ -281,9 +284,32 @@ void main() {
     },
   );
 
-  testWidgets('wide venue cover scales with the column and anchors its credit',
+  testWidgets('wide venue cover scales with the column and keeps its credit',
       (tester) async {
     final errors = await _pump(
+      tester,
+      size: const Size(1440, 900),
+      institution: _payload(
+        coverImageUrl: 'https://example.test/never.jpg',
+        coverAttribution: {'credit': 'Synthetic photographer'},
+      ),
+    );
+    expect(errors, isEmpty);
+    final cover = tester.getRect(find.byKey(_coverKey));
+    // R50, R51: on the desktop the drawing has the left column, on the title
+    // line, and the head reads beside it.
+    expect(cover.left, closeTo(155, 1));
+    expect(
+        cover.right,
+        lessThan(
+            tester.getTopLeft(find.byKey(const ValueKey('venue-name'))).dx));
+    expect(cover.height, closeTo(cover.width / 2, 0.1));
+    // No credit for a photograph that is not shown.
+    expect(find.textContaining('Cover photo'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await serveVenuePhoto(tester);
+    await _pump(
       tester,
       size: const Size(1440, 900),
       institution: _payload(
@@ -291,45 +317,40 @@ void main() {
         coverAttribution: {'credit': 'Synthetic photographer'},
       ),
     );
-    expect(errors, isEmpty);
-    final cover = tester.getRect(find.byKey(_coverKey));
-    expect(
-        cover.left, greaterThan(tester.getRect(find.byKey(_avatarKey)).right));
-    expect(cover.width, greaterThan(550));
-    expect(cover.height, closeTo(cover.width / 1.55, 0.1));
-    final button = tester
-        .getRect(find.byKey(const ValueKey('institution-cover-credit-button')));
-    expect(cover.bottom - button.bottom, KubusSpacing.sm);
-    expect(cover.right - button.right, KubusSpacing.sm);
+    await settleVenuePhoto(tester);
+    final photo =
+        tester.getRect(find.byKey(const ValueKey('venue-cover-photo')));
+    expect(photo.left, 0);
+    // R48.3: the credit stands once under the picture, with no button over it.
+    expect(find.byKey(const ValueKey('institution-cover-credit-button')),
+        findsNothing);
     expect(find.text('Cover photo: Synthetic photographer'), findsOneWidget);
+    expect(
+        tester.getTopLeft(find.text('Cover photo: Synthetic photographer')).dy,
+        greaterThanOrEqualTo(photo.bottom));
   });
 
-  testWidgets('84 dp venue portrait sits below the full authored cover', (
+  testWidgets('the logo mark stands below the full drawn cover', (
     tester,
   ) async {
     final errors = await _pump(
       tester,
       institution: _payload(
-        coverImageUrl: 'https://example.test/cover.jpg',
+        coverImageUrl: 'https://example.test/unread.jpg',
         logoUrl: 'https://example.test/logo.jpg',
       ),
     );
     expect(errors, isEmpty);
-    final avatar = tester.getRect(find.byKey(_avatarKey));
+    // Packet 3.1: without a manager picture the logo is the venue's portrait;
+    // there is no generated one.
+    expect(find.byKey(_avatarKey), findsNothing);
+    final mark =
+        tester.getRect(find.byKey(const ValueKey('institution-logo-mark')));
     final cover = tester.getRect(find.byKey(_coverKey));
-    // The hero's avatar is the 42 dp radius mark, bare: no frame or padding.
-    expect(avatar.size, const Size(84, 84));
-    expect(cover.height, ProfileIdentityHero.coverHeightWithImage);
-    expect(avatar.top - cover.bottom, KubusSpacing.md);
-    final photo = tester.widget<KubusCachedImage>(
-      find.descendant(
-          of: find.byKey(_coverKey), matching: find.byType(KubusCachedImage)),
-    );
-    expect(photo.fit, BoxFit.contain);
-    final venue = tester.widget<AvatarWidget>(find.byKey(_avatarKey));
-    expect(venue.avatarUrl, isNull);
-    expect(venue.isInstitution, isTrue);
-    expect(venue.subjectId, isNotEmpty);
+    expect(mark.size, const Size(55, 55));
+    expect(cover.width, 390);
+    expect(cover.height, closeTo(195, 0.1));
+    expect(mark.top, greaterThan(cover.bottom));
     // The separate logo retains its proportions.
     final image = tester.widget<KubusCachedImage>(
       find.descendant(
@@ -367,22 +388,20 @@ void main() {
       ),
     );
     expect(errors, isEmpty);
-    // The avatar slot stays for the identity row; it carries no second copy
-    // of the cover file, so it falls back to the neutral mark.
-    final avatar = tester.widget<AvatarWidget>(find.byKey(_avatarKey));
-    expect(avatar.avatarUrl, isNull);
+    // Neither a mark nor a portrait repeats the cover file (packet 3.1).
+    expect(find.byKey(const ValueKey('institution-logo-mark')), findsNothing);
+    expect(find.byKey(_avatarKey), findsNothing);
   });
 
-  testWidgets('without images the hero falls back without a broken icon', (
+  testWidgets('without images the drawing stands without a broken icon', (
     tester,
   ) async {
     final errors = await _pump(tester, institution: _payload());
     expect(errors, isEmpty);
     expect(find.byKey(_coverKey), findsOneWidget);
-    final avatar = tester.widget<AvatarWidget>(find.byKey(_avatarKey));
-    expect(avatar.avatarUrl, isNull);
+    expect(find.byType(AvatarWidget), findsNothing);
     expect(find.byIcon(Icons.image_outlined), findsNothing);
-    // With no approved cover the hero paints its authored role field, not an
+    // With no approved cover the page paints its authored role field, not an
     // icon, so the cover is a designed surface rather than a broken image.
     expect(find.byType(ProfileCoverField), findsOneWidget);
     expect(
@@ -456,7 +475,10 @@ void main() {
         find.byKey(const ValueKey('institution-visit-section')),
         findsOneWidget,
       );
-      expect(find.text('Visit'), findsOneWidget);
+      expect(
+          find.byWidgetPredicate(
+              (w) => w is KubusSquareTitle && w.title == 'Visit'),
+          findsOneWidget);
       expect(find.text('Opening hours'), findsOneWidget);
       expect(find.text('Tue-Sun 10:00-18:00'), findsOneWidget);
       expect(find.text('Free and paid'), findsOneWidget);
@@ -750,17 +772,17 @@ void main() {
     expect(errors, isEmpty);
     await statusReadStarted.future;
 
-    final follow = find.text('Follow');
+    final follow = find.text('Follow account');
     expect(follow, findsOneWidget);
     await tester.ensureVisible(follow);
     await tester.tap(follow);
     await tester.pumpAndSettle();
-    expect(find.text('Following'), findsOneWidget);
+    expect(find.text('Unfollow account'), findsOneWidget);
 
     releaseStatusRead.complete();
     await tester.pumpAndSettle();
-    expect(find.text('Following'), findsOneWidget);
-    expect(find.text('Follow'), findsNothing);
+    expect(find.text('Unfollow account'), findsOneWidget);
+    expect(find.text('Follow account'), findsNothing);
   });
 
   testWidgets('institution follow state reloads after a direct account switch',
@@ -821,14 +843,14 @@ void main() {
     expect(errors, isEmpty);
     await initialReadStarted.future;
     await tester.pumpAndSettle();
-    expect(find.text('Follow'), findsOneWidget);
+    expect(find.text('Follow account'), findsOneWidget);
 
     AccountIdentity.setAccountKey('account-b');
     await AccountIdentity.notifyChanged();
     await switchedReadStarted.future;
     await tester.pumpAndSettle();
-    expect(find.text('Following'), findsOneWidget);
-    expect(find.text('Follow'), findsNothing);
+    expect(find.text('Unfollow account'), findsOneWidget);
+    expect(find.text('Follow account'), findsNothing);
   });
 
   testWidgets('no credit appears when no shown fact came from OpenStreetMap', (

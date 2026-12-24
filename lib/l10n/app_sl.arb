@@ -8235,6 +8235,8 @@
   "institutionClaimClosedTitle": "Prevzem še ni odprt",
   "institutionClaimClosedMessage": "Zahtevki za prevzem uvoženih profilov še niso odprti. Kmalu preveri znova.",
   "institutionDetailAccountProfileAction": "Odpri profil računa",
+  "venueFollowAccount": "Sledi računu",
+  "venueUnfollowAccount": "Nehaj slediti računu",
   "settingsExportDownloadButton": "Prenesi",
   "settingsExportPreparing": "Pripravljam tvoje podatke …",
   "settingsExportReady": "Datoteka s tvojimi podatki je pripravljena.",

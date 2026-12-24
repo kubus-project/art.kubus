@@ -8491,6 +8491,8 @@
   "institutionClaimClosedTitle": "Claiming is not open yet",
   "institutionClaimClosedMessage": "Requests to claim imported profiles are not open yet. Check back soon.",
   "institutionDetailAccountProfileAction": "Open account profile",
+  "venueFollowAccount": "Follow account",
+  "venueUnfollowAccount": "Unfollow account",
   "settingsExportDownloadButton": "Download",
   "settingsExportPreparing": "Preparing your data…",
   "settingsExportReady": "Your data file is ready.",

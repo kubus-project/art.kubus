@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../inline_loading.dart';
+import 'kubus_icon.dart';
 
 /// The family's square action: solid ink, or an outline in 2 px ink. No
 /// radius, at least 48 px high, its label wrapping when the room is narrow.
@@ -13,6 +14,7 @@ class KubusSquareButton extends StatelessWidget {
     required this.onPressed,
     this.outlined = false,
     this.isLoading = false,
+    this.icon,
   });
 
   final String label;
@@ -21,6 +23,9 @@ class KubusSquareButton extends StatelessWidget {
 
   /// Keeps the button's width and blocks a second press.
   final bool isLoading;
+
+  /// A small mark before the label.
+  final KubusGlyph? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -72,16 +77,7 @@ class KubusSquareButton extends StatelessWidget {
           maintainAnimation: true,
           maintainState: true,
           maintainSemantics: true,
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: KubusTypography.content(
-              fontSize: 17,
-              height: 21 / 17,
-              fontWeight: FontWeight.w800,
-              color: foreground,
-            ),
-          ),
+          child: _labelled(foreground),
         ),
         if (isLoading)
           SizedBox(
@@ -95,5 +91,28 @@ class KubusSquareButton extends StatelessWidget {
     return outlined
         ? OutlinedButton(onPressed: action, style: style, child: child)
         : FilledButton(onPressed: action, style: style, child: child);
+  }
+
+  Widget _labelled(Color foreground) {
+    final text = Text(
+      label,
+      textAlign: TextAlign.center,
+      style: KubusTypography.content(
+        fontSize: 17,
+        height: 21 / 17,
+        fontWeight: FontWeight.w800,
+        color: foreground,
+      ),
+    );
+    final glyph = icon;
+    if (glyph == null) return text;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        KubusIcon(glyph, size: 20, color: foreground),
+        const SizedBox(width: KubusSpace.s8),
+        Flexible(child: text),
+      ],
+    );
   }
 }

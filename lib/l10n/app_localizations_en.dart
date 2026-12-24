@@ -19471,6 +19471,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get institutionDetailAccountProfileAction => 'Open account profile';
 
   @override
+  String get venueFollowAccount => 'Follow account';
+
+  @override
+  String get venueUnfollowAccount => 'Unfollow account';
+
+  @override
   String get settingsExportDownloadButton => 'Download';
 
   @override

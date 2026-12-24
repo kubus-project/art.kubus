@@ -19695,6 +19695,12 @@ class AppLocalizationsSl extends AppLocalizations {
   String get institutionDetailAccountProfileAction => 'Odpri profil računa';
 
   @override
+  String get venueFollowAccount => 'Sledi računu';
+
+  @override
+  String get venueUnfollowAccount => 'Nehaj slediti računu';
+
+  @override
   String get settingsExportDownloadButton => 'Prenesi';
 
   @override

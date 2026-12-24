@@ -16,6 +16,7 @@ import '../../utils/artwork_media_resolver.dart';
 import '../../utils/artwork_navigation.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../common/artwork_wall.dart';
 import '../common/kubus_cached_image.dart';
 import '../common/kubus_square_title.dart';
 import '../common/programme_load_failure.dart';
@@ -32,11 +33,15 @@ class _GalleryMedia {
   PublishedGallery? _published;
   DraftGallery? _draft;
 
+  /// Works whose read failed, as against works the public may not see.
+  final failed = <String>{};
+
   void bindSnapshot(PublishedGallery? published, DraftGallery? draft) {
     if (identical(published, _published) && identical(draft, _draft)) return;
     _published = published;
     _draft = draft;
     _requests.clear();
+    failed.clear();
   }
 
   Future<ArtworkCurrentMediaDetail?> load(String id) {
@@ -54,7 +59,10 @@ class _GalleryMedia {
               epoch == _api.authSessionEpoch && data.publicMediaAllowed
                   ? data
                   : null);
-        } catch (_) {
+        } catch (error) {
+          final refused = error is BackendApiRequestException &&
+              const {401, 403, 404, 410}.contains(error.statusCode);
+          if (!refused && epoch == _api.authSessionEpoch) failed.add(id);
           result.complete(null);
         }
       });
@@ -180,7 +188,12 @@ class GalleryPanel extends StatelessWidget {
     required this.fallback,
     this.hideWhenEmpty = false,
     this.exhibitionDetail = false,
+    this.worksWall = false,
   });
+
+  /// The page's "Works." and, for a gallery nobody has curated, the family's
+  /// one wall.
+  final bool worksWall;
 
   /// Use the exhibition's Works heading and wall without changing curation.
   final bool exhibitionDetail;
@@ -216,53 +229,158 @@ class GalleryPanel extends StatelessWidget {
       return fallback;
     }
     final l10n = AppLocalizations.of(context)!;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (hideWhenEmpty) const SizedBox(height: KubusSpacing.lg),
-        if (exhibitionDetail)
-          KubusSquareTitle(
-            title: l10n.exhibitionCreatorWorksStep,
-            headingLevel: 2,
-            slant: KubusSlant.falling,
-            beside: editor == null
-                ? null
-                : GalleryCurateButton(controller: controller),
-          )
-        else
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: KubusSpacing.md,
-            children: [
-              Semantics(
-                header: true,
-                child: Text(l10n.galleryTitle,
-                    style: Theme.of(context).textTheme.titleLarge),
-              ),
-              if (editor != null) GalleryCurateButton(controller: controller),
-            ],
-          ),
-        if (!exhibitionDetail) const SizedBox(height: KubusSpacing.md),
-        if (published != null)
-          _GalleryGrid(
-            key: ObjectKey(published),
-            exhibitionDetail: exhibitionDetail,
-            layout: published.layout,
-            artworkIds: published.artworkIds,
-            media: media,
-          )
-        else if (controller.busy)
-          const InlineLoading(width: 96, height: 4)
-        else if (error != null && exhibitionDetail)
-          ProgrammeLoadFailure(
-            message: l10n.programmeWorksLoadFailed,
-            onRetry: () => unawaited(controller.reload()),
-          )
-        else if (error != null)
-          Text(l10n.galleryUnavailable),
-      ],
+    // A visitor's "Works." never stands over nothing: not while the gallery
+    // loads, and not where every work is hidden or denied.
+    final forVisitor = worksWall && hideWhenEmpty && editor == null;
+    if (forVisitor && published == null && controller.busy) return fallback;
+    // The venue's works that could not be read say so once, with Retry (R69).
+    final failure = Semantics(
+      liveRegion: true,
+      child: ProgrammeLoadFailure(
+        message: l10n.stateReadFailedTitle,
+        onRetry: () => unawaited(controller.reload()),
+      ),
     );
+    Widget section({bool unread = false}) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (hideWhenEmpty)
+              SizedBox(height: worksWall ? KubusSpace.s55 : KubusSpacing.lg),
+            if (exhibitionDetail || worksWall)
+              KubusSquareTitle(
+                title: l10n.exhibitionCreatorWorksStep,
+                headingLevel: 2,
+                slant: KubusSlant.falling,
+                beside: editor == null
+                    ? null
+                    : GalleryCurateButton(controller: controller),
+              )
+            else
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: KubusSpacing.md,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(l10n.galleryTitle,
+                        style: Theme.of(context).textTheme.titleLarge),
+                  ),
+                  if (editor != null)
+                    GalleryCurateButton(controller: controller),
+                ],
+              ),
+            if (!exhibitionDetail && !worksWall)
+              const SizedBox(height: KubusSpacing.md),
+            if (unread)
+              failure
+            else if (published != null && worksWall && !forVisitor)
+              _WhenAnyPublic(
+                key: ObjectKey(published),
+                artworkIds: published.artworkIds,
+                media: media,
+                fallback: _works(published, media),
+                failed: failure,
+                child: _works(published, media),
+              )
+            else if (published != null)
+              _works(published, media)
+            else if (controller.busy)
+              const InlineLoading(width: 96, height: 4)
+            else if (error != null && worksWall)
+              failure
+            else if (error != null && exhibitionDetail)
+              ProgrammeLoadFailure(
+                message: l10n.programmeWorksLoadFailed,
+                onRetry: () => unawaited(controller.reload()),
+              )
+            else if (error != null)
+              Text(l10n.galleryUnavailable),
+          ],
+        );
+    if (!forVisitor || published == null) return section();
+    return _WhenAnyPublic(
+      key: ObjectKey(published),
+      artworkIds: published.artworkIds,
+      media: media,
+      fallback: fallback,
+      failed: section(unread: true),
+      child: section(),
+    );
+  }
+
+  /// The uncurated venue gallery is the family's one wall; else the grid.
+  Widget _works(PublishedGallery published, _GalleryMedia media) => worksWall &&
+          published.automatic &&
+          published.layout.mode == GalleryMode.wall &&
+          published.artworkIds.isNotEmpty
+      ? _AutomaticWall(
+          key: ObjectKey(published),
+          layout: published.layout,
+          artworkIds: published.artworkIds,
+          media: media,
+        )
+      : _GalleryGrid(
+          key: ObjectKey(published),
+          exhibitionDetail: exhibitionDetail,
+          layout: published.layout,
+          artworkIds: published.artworkIds,
+          media: media,
+        );
+}
+
+/// [child] once one of the works may be shown to the public; [failed] when
+/// none may and a read did not answer; else [fallback].
+class _WhenAnyPublic extends StatefulWidget {
+  const _WhenAnyPublic(
+      {super.key,
+      required this.artworkIds,
+      required this.media,
+      required this.fallback,
+      required this.failed,
+      required this.child});
+
+  final List<String> artworkIds;
+  final _GalleryMedia media;
+  final Widget fallback;
+  final Widget failed;
+  final Widget child;
+
+  @override
+  State<_WhenAnyPublic> createState() => _WhenAnyPublicState();
+}
+
+class _WhenAnyPublicState extends State<_WhenAnyPublic> {
+  bool _any = false;
+  bool _unread = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_look());
+  }
+
+  Future<void> _look() async {
+    for (final id in widget.artworkIds) {
+      final detail = await widget.media.load(id);
+      if (!mounted) return;
+      if (detail != null && detail.publicMediaAllowed) {
+        setState(() => _any = true);
+        return;
+      }
+    }
+    if (widget.artworkIds.any(widget.media.failed.contains)) {
+      setState(() => _unread = true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (BackendApiService().authSessionEpoch != widget.media.epoch) {
+      return widget.fallback;
+    }
+    if (_any) return widget.child;
+    return _unread ? widget.failed : widget.fallback;
   }
 }
 
@@ -419,6 +537,72 @@ class _GalleryGridState extends State<_GalleryGrid> {
         runSpacing: KubusSpacing.md,
         children: cards,
       );
+}
+
+/// The uncurated gallery on the family's wall. A work the public may not see is
+/// left out, never drawn as a gap.
+class _AutomaticWall extends StatefulWidget {
+  const _AutomaticWall(
+      {super.key,
+      required this.layout,
+      required this.artworkIds,
+      required this.media});
+
+  final GalleryLayout layout;
+  final List<String> artworkIds;
+  final _GalleryMedia media;
+
+  @override
+  State<_AutomaticWall> createState() => _AutomaticWallState();
+}
+
+class _AutomaticWallState extends State<_AutomaticWall> {
+  static const int _page = 12;
+
+  final _api = BackendApiService();
+  final Map<String, ArtworkCurrentMediaDetail?> _read = {};
+  final Set<String> _asked = {};
+  int _limit = _page;
+
+  void _ask(String id) {
+    if (!_asked.add(id)) return;
+    widget.media.load(id).then((detail) {
+      if (mounted) setState(() => _read[id] = detail);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ids = <String>{
+      ...widget.layout.artworkOrder.where(widget.artworkIds.contains),
+      ...widget.artworkIds,
+    };
+    final sameSession = _api.authSessionEpoch == widget.media.epoch;
+    final items = <ArtworkWallItem>[];
+    for (final id in ids) {
+      final detail = _read[id];
+      final denied = !sameSession ||
+          _read.containsKey(id) &&
+              (detail == null || !detail.publicMediaAllowed);
+      if (denied) continue;
+      if (items.length < _limit) _ask(id);
+      final artwork = detail?.artwork;
+      items.add(artwork == null
+          ? ArtworkWallItem(id: id, state: ArtworkWallState.pending)
+          : ArtworkWallItem(
+              id: id,
+              title: artwork.title,
+              credit: artwork.artist,
+              imageUrl: ArtworkMediaResolver.resolveCover(artwork: artwork),
+              onOpen: () => openArtwork(context, artwork.id),
+            ));
+    }
+    return ArtworkWall(
+      items: items,
+      pageSize: _page,
+      onShowMore: (shown) => setState(() => _limit = shown),
+    );
+  }
 }
 
 class _GalleryTile extends StatefulWidget {

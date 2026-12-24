@@ -9,6 +9,7 @@ import 'package:art_kubus/services/share/share_deep_link_parser.dart';
 import 'package:art_kubus/services/share/share_types.dart';
 import 'package:art_kubus/utils/institution_navigation.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
+import 'package:art_kubus/widgets/profile/profile_gone_body.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -203,8 +204,8 @@ void main() {
     expect(errors, isEmpty);
 
     expect(find.text('Kubus Gallery'), findsNothing);
-    expect(find.text('Institution not found'), findsNothing);
-    expect(find.text('Unable to load institution'), findsWidgets);
+    expect(find.byType(ProfileGoneBody), findsNothing);
+    expect(find.text('This did not load.'), findsWidgets);
     expect(find.text('Retry'), findsWidgets);
     expect(takeover.isFailed, isTrue);
     expect(takeover.isResolvedNotFound, isFalse);

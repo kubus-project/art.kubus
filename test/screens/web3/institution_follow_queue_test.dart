@@ -9,7 +9,8 @@ import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/services/public_action_outbox_service.dart';
 import 'package:art_kubus/services/public_fallback_service.dart';
 import 'package:art_kubus/services/solana_wallet_service.dart';
-import 'package:art_kubus/widgets/kubus_button.dart';
+import 'package:art_kubus/widgets/common/kubus_square_button.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -206,24 +207,26 @@ void main() {
         });
         await _waitForAsync(tester);
 
-        final followButton = find
-            .byWidgetPredicate((w) => w is KubusButton && w.label == 'Follow');
-        final messageButton = find.widgetWithText(KubusButton, 'Message');
+        final followButton = find.byWidgetPredicate(
+            (w) => w is KubusSquareButton && w.label == 'Follow account');
+        final messageButton = find.widgetWithText(KubusSquareButton, 'Message');
         for (var attempt = 0;
             attempt < 20 &&
                 (followButton.evaluate().isEmpty ||
-                    tester.widget<KubusButton>(followButton).onPressed != null);
+                    tester.widget<KubusSquareButton>(followButton).onPressed !=
+                        null);
             attempt += 1) {
           await _waitForAsync(tester);
         }
         expect(followButton, findsOneWidget);
         expect(messageButton, findsOneWidget);
         expect(
-          tester.widget<KubusButton>(followButton).onPressed,
+          tester.widget<KubusSquareButton>(followButton).onPressed,
           isNull,
           reason: 'a restored queued follow starts locked without a tap',
         );
-        expect(tester.widget<KubusButton>(messageButton).onPressed, isNotNull);
+        expect(tester.widget<KubusSquareButton>(messageButton).onPressed,
+            isNotNull);
 
         await tester.runAsync(() async {
           await preferences.remove(_queueKey);
@@ -233,19 +236,21 @@ void main() {
         await tester.pump();
         expect(statusReads, 2);
         expect(
-          tester.widget<KubusButton>(followButton).onPressed,
+          tester.widget<KubusSquareButton>(followButton).onPressed,
           isNull,
           reason: 'Follow stays locked until the authoritative read answers',
         );
-        expect(tester.widget<KubusButton>(messageButton).onPressed, isNotNull);
+        expect(tester.widget<KubusSquareButton>(messageButton).onPressed,
+            isNotNull);
 
         drainStatusResponse.complete(_json(<String, Object?>{
           'success': true,
           'isFollowing': true,
         }));
         await _waitForAsync(tester);
-        expect(find.text('Following'), findsOneWidget);
-        expect(find.widgetWithText(KubusButton, 'Follow'), findsNothing);
+        expect(find.text('Unfollow account'), findsOneWidget);
+        expect(find.widgetWithText(KubusSquareButton, 'Follow account'),
+            findsNothing);
         expect(statusReads, 2);
       },
     );
@@ -299,12 +304,13 @@ void main() {
         );
         expect(errors, isEmpty);
         await waitForSignal(tester, firstRead, 'firstRead');
-        final followButton = find
-            .byWidgetPredicate((w) => w is KubusButton && w.label == 'Follow');
+        final followButton = find.byWidgetPredicate(
+            (w) => w is KubusSquareButton && w.label == 'Follow account');
         for (var i = 0;
             i < 20 &&
                 (followButton.evaluate().isEmpty ||
-                    tester.widget<KubusButton>(followButton).onPressed != null);
+                    tester.widget<KubusSquareButton>(followButton).onPressed !=
+                        null);
             i++) {
           await _waitForAsync(tester);
         }
@@ -317,7 +323,7 @@ void main() {
         await _waitForAsync(tester);
         await _waitForAsync(tester);
         expect(
-          tester.widget<KubusButton>(followButton).onPressed,
+          tester.widget<KubusSquareButton>(followButton).onPressed,
           isNull,
           reason: 'the follow was sent, so Follow must not be offered again '
               'while nobody knows the real state',
@@ -326,11 +332,11 @@ void main() {
         serverAnswers = true;
         // The outbox reports from real time, so the retry waits in real time.
         for (var i = 0;
-            i < 150 && find.text('Following').evaluate().isEmpty;
+            i < 150 && find.text('Unfollow account').evaluate().isEmpty;
             i++) {
           await _waitForAsync(tester);
         }
-        expect(find.text('Following'), findsOneWidget);
+        expect(find.text('Unfollow account'), findsOneWidget);
         expect(followButton, findsNothing);
       },
     );
@@ -389,11 +395,13 @@ void main() {
         });
       }));
 
+      final prior = FlutterError.onError;
       final errors = await pumpProductSurface(
         tester,
         signedInProfile: qaOwner(),
         child: const InstitutionDetailScreen(institutionId: _institutionId),
       );
+      FlutterError.onError = prior;
       expect(errors, isEmpty);
       await waitForSignal(tester, initialStatusArrived, 'initialStatusArrived');
       await _waitForAsync(tester);
@@ -408,13 +416,15 @@ void main() {
         );
       });
 
-      final followButton = find
-          .byWidgetPredicate((w) => w is KubusButton && w.label == 'Follow');
-      final messageButton = find.widgetWithText(KubusButton, 'Message');
+      final followButton = find.byWidgetPredicate(
+          (w) => w is KubusSquareButton && w.label == 'Follow account');
+      final messageButton = find.widgetWithText(KubusSquareButton, 'Message');
       expect(followButton, findsOneWidget);
       expect(messageButton, findsOneWidget);
-      expect(tester.widget<KubusButton>(followButton).onPressed, isNotNull);
-      expect(tester.widget<KubusButton>(messageButton).onPressed, isNotNull);
+      expect(
+          tester.widget<KubusSquareButton>(followButton).onPressed, isNotNull);
+      expect(
+          tester.widget<KubusSquareButton>(messageButton).onPressed, isNotNull);
 
       for (var index = 0;
           index < AppConfig.backendOutageFailureThreshold;
@@ -422,17 +432,19 @@ void main() {
         PublicFallbackService().recordBackendFailure();
       }
 
-      await tester.tap(find.text('Follow'));
+      await tester.ensureVisible(find.text('Follow account'));
+      await tester.pump();
+      await tester.tap(find.text('Follow account'));
       await tester.pump();
       await waitForSignal(tester, signingStarted, 'signingStarted');
 
       expect(
-        tester.widget<KubusButton>(followButton).onPressed,
+        tester.widget<KubusSquareButton>(followButton).onPressed,
         isNull,
         reason: 'the follow is locked while its signature is being prepared',
       );
       expect(
-        tester.widget<KubusButton>(messageButton).onPressed,
+        tester.widget<KubusSquareButton>(messageButton).onPressed,
         isNull,
         reason: 'Message waits while the follow is being signed',
       );
@@ -461,12 +473,12 @@ void main() {
       await _waitForAsync(tester);
       expect(statusReads, 1);
       expect(
-        tester.widget<KubusButton>(followButton).onPressed,
+        tester.widget<KubusSquareButton>(followButton).onPressed,
         isNull,
         reason: 'the signing request keeps Follow locked during the drain',
       );
       expect(
-        tester.widget<KubusButton>(messageButton).onPressed,
+        tester.widget<KubusSquareButton>(messageButton).onPressed,
         isNull,
         reason: 'Message still waits for the open signing request',
       );
@@ -494,12 +506,12 @@ void main() {
       expect(followButton, findsOneWidget);
       expect(messageButton, findsOneWidget);
       expect(
-        tester.widget<KubusButton>(followButton).onPressed,
+        tester.widget<KubusSquareButton>(followButton).onPressed,
         isNull,
         reason: 'the queued follow keeps the action locked after the request',
       );
       expect(
-        tester.widget<KubusButton>(messageButton).onPressed,
+        tester.widget<KubusSquareButton>(messageButton).onPressed,
         isNotNull,
         reason: 'a pending follow must leave Message available',
       );
@@ -512,19 +524,21 @@ void main() {
       await tester.pump();
       expect(statusReads, 2);
       expect(
-        tester.widget<KubusButton>(followButton).onPressed,
+        tester.widget<KubusSquareButton>(followButton).onPressed,
         isNull,
         reason: 'Follow stays locked until the authoritative read answers',
       );
-      expect(tester.widget<KubusButton>(messageButton).onPressed, isNotNull);
+      expect(
+          tester.widget<KubusSquareButton>(messageButton).onPressed, isNotNull);
 
       drainStatusResponse.complete(_json(<String, Object?>{
         'success': true,
         'isFollowing': true,
       }));
       await _waitForAsync(tester);
-      expect(find.text('Following'), findsOneWidget);
-      expect(find.widgetWithText(KubusButton, 'Follow'), findsNothing);
+      expect(find.text('Unfollow account'), findsOneWidget);
+      expect(find.widgetWithText(KubusSquareButton, 'Follow account'),
+          findsNothing);
       expect(statusReads, 2);
       await outbox.resetForTesting();
       await PublicFallbackService().resetForTesting();

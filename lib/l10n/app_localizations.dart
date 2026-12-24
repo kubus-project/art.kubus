@@ -33465,6 +33465,18 @@ abstract class AppLocalizations {
   /// **'Open account profile'**
   String get institutionDetailAccountProfileAction;
 
+  /// No description provided for @venueFollowAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow account'**
+  String get venueFollowAccount;
+
+  /// No description provided for @venueUnfollowAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Unfollow account'**
+  String get venueUnfollowAccount;
+
   /// No description provided for @settingsExportDownloadButton.
   ///
   /// In en, this message translates to:

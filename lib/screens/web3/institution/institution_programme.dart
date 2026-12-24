@@ -1,40 +1,101 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import 'package:timezone/timezone.dart' as tz;
 
+import '../../../features/map/nearby/public_programme_flags.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../models/event.dart';
+import '../../../models/public_venue_projection.dart';
 import '../../../providers/events_provider.dart';
+import '../../../services/backend_api_service.dart';
 import '../../../utils/creator_shell_navigation.dart';
+import '../../../utils/kubus_entity_semantics.dart';
 import '../../../utils/kubus_family_tokens.dart';
+import '../../../utils/programme_clock.dart';
+import '../../../utils/programme_schedule.dart';
 import '../../../widgets/common/kubus_icon.dart';
+import '../../../widgets/common/programme_cover_fallback.dart';
+import '../../../widgets/common/programme_load_failure.dart';
+import '../../../widgets/common/programme_relation_row.dart';
+import '../../../widgets/common/programme_source_credit.dart';
+import '../../../widgets/institution/venue_opening.dart';
 import '../../../widgets/inline_loading.dart';
 
-class InstitutionProgramme extends StatefulWidget {
-  const InstitutionProgramme({super.key, required this.institutionId});
+/// The venue's programme: what is on now, and what is coming up. Shows come
+/// from the public venue read, events from the venue's paged list; a part with
+/// nothing to say takes no room, and a failed read says so once.
+class VenueProgramme extends StatefulWidget {
+  const VenueProgramme({
+    super.key,
+    required this.institutionId,
+    this.shows = true,
+    this.events = true,
+  });
 
   final String institutionId;
+  final bool shows;
+  final bool events;
 
   @override
-  State<InstitutionProgramme> createState() => _InstitutionProgrammeState();
+  State<VenueProgramme> createState() => _VenueProgrammeState();
 }
 
-class _InstitutionProgrammeState extends State<InstitutionProgramme> {
+class _VenueProgrammeState extends State<VenueProgramme> {
+  List<PublicVenueItemProjection> _shows = const [];
+  bool _showsFailed = false;
+  bool _showsLoading = false;
+  int _revision = 0;
+
   @override
   void initState() {
     super.initState();
-    _refresh();
+    _loadShows();
+    _loadEvents();
   }
 
   @override
-  void didUpdateWidget(InstitutionProgramme oldWidget) {
+  void didUpdateWidget(VenueProgramme oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.institutionId != oldWidget.institutionId) _refresh();
+    if (widget.institutionId == oldWidget.institutionId) return;
+    _shows = const [];
+    _showsFailed = false;
+    _loadShows();
+    _loadEvents();
   }
 
-  void _refresh() {
+  void _loadShows() {
+    if (!widget.shows) return;
+    final revision = ++_revision;
+    final id = widget.institutionId;
+    _showsLoading = true;
+    _showsFailed = false;
+    unawaited(() async {
+      try {
+        final venue = await BackendApiService()
+            .getPublicVenueProjection(id, throwOnFailure: true);
+        if (!mounted || revision != _revision) return;
+        setState(() {
+          _showsLoading = false;
+          _shows = venue == null || venue.institutionId != id
+              ? const []
+              : venue.items;
+        });
+      } catch (_) {
+        if (!mounted || revision != _revision) return;
+        setState(() {
+          _showsLoading = false;
+          _showsFailed = true;
+        });
+      }
+    }());
+  }
+
+  void _loadEvents() {
+    if (!widget.events) return;
     final id = widget.institutionId;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && widget.institutionId == id) {
@@ -46,9 +107,9 @@ class _InstitutionProgrammeState extends State<InstitutionProgramme> {
   @override
   Widget build(BuildContext context) {
     final institutionId = widget.institutionId;
-    final provider = context.watch<EventsProvider>();
-    final programme = provider.institutionProgramme(institutionId);
-    if (programme == null) {
+    final provider = widget.events ? context.watch<EventsProvider>() : null;
+    final programme = provider?.institutionProgramme(institutionId);
+    if (provider != null && programme == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted &&
             widget.institutionId == institutionId &&
@@ -58,129 +119,336 @@ class _InstitutionProgrammeState extends State<InstitutionProgramme> {
         }
       });
     }
-    if (programme?.state == ProgrammeLoadState.unavailable) {
-      return const SizedBox.shrink();
-    }
-    final events = programme?.events ?? const <KubusEvent>[];
-    if (programme?.state == ProgrammeLoadState.ready &&
-        events.isEmpty &&
-        programme?.nextOffset == null) {
-      return const SizedBox.shrink();
-    }
-    void requestNext() => provider.loadInstitutionProgramme(institutionId,
-        offset: programme?.nextOffset ?? 0);
+    final state = programme?.state;
+    final eventsShown =
+        provider != null && state != ProgrammeLoadState.unavailable;
+    final events = eventsShown
+        ? programme?.events ?? const <KubusEvent>[]
+        : const <KubusEvent>[];
+    final now = DateTime.now();
+    final listed = _shows.where((item) => _isListed(item, now)).toList();
+    final onNow = listed.where((item) => _hasOpened(item, now)).toList();
+    final later = listed.where((item) => !_hasOpened(item, now)).toList();
+    final eventsFailed = eventsShown && state == ProgrammeLoadState.failed;
+    final failed = _showsFailed || eventsFailed;
+    final loading = _showsLoading ||
+        eventsShown &&
+            (programme == null || state == ProgrammeLoadState.loading);
+    final nextOffset = eventsShown ? programme?.nextOffset : null;
+    final more = nextOffset != null &&
+        state != ProgrammeLoadState.loading &&
+        !eventsFailed;
     final l10n = AppLocalizations.of(context)!;
-    final localeName = Localizations.localeOf(context).toString();
-    final weekday = DateFormat.E(localeName);
-    final monthDay = DateFormat.MMMd(localeName);
-    final type = KubusFamilyType.of(context);
+    final liveEvents = <KubusEvent>[];
+    final nextEvents = <KubusEvent>[];
+    for (final event in events) {
+      final on = _eventIsOn(event, now);
+      if (on != null) (on ? liveEvents : nextEvents).add(event);
+    }
+    final current = [
+      for (final show in onNow)
+        _showRow(context, show, showKind: liveEvents.isNotEmpty),
+      for (final event in liveEvents)
+        _eventRow(context, event, showKind: onNow.isNotEmpty, onNow: true),
+    ];
+    final coming = [
+      for (final show in later)
+        _showRow(context, show, showKind: nextEvents.isNotEmpty),
+      for (final event in nextEvents)
+        _eventRow(context, event, showKind: later.isNotEmpty),
+      if (more)
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton(
+            style: _textEdge(context),
+            onPressed: () => provider!
+                .loadInstitutionProgramme(institutionId, offset: nextOffset),
+            child: Text(l10n.savedItemsLoadMoreButton),
+          ),
+        ),
+    ];
+    if (current.isEmpty && coming.isEmpty && !failed && !loading) {
+      return const SizedBox.shrink();
+    }
+
+    final groups = <Widget>[
+      if (current.isNotEmpty) _group(context, l10n.homeBoardNow, current),
+      if (coming.isNotEmpty)
+        _group(context, l10n.desktopCommunityComingUp, coming),
+    ];
+
+    void retry() {
+      if (_showsFailed) setState(_loadShows);
+      if (eventsFailed) {
+        unawaited(provider.loadInstitutionProgramme(institutionId,
+            offset: programme?.nextOffset ?? 0));
+      }
+    }
+
     return Padding(
-      padding: const EdgeInsets.only(bottom: KubusSpace.s21),
+      key: const ValueKey<String>('venue-programme'),
+      padding: const EdgeInsets.only(top: KubusSpace.s55),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            l10n.profileUpcomingEventsTitle,
-            style: type.heading,
-          ),
-          const SizedBox(height: KubusSpace.s8),
-          for (final event in events)
-            Padding(
-              padding: const EdgeInsets.only(bottom: KubusSpace.s8),
-              child: Semantics(
-                button: true,
-                label: event.title,
-                child: InkWell(
-                  key: ValueKey('institution-programme-event-${event.id}'),
-                  onTap: () => unawaited(
-                    CreatorShellNavigation.openEventDetailWorkspace(
-                      context,
-                      eventId: event.id,
-                      initialEvent: event,
-                      programmePresentation: true,
-                    ),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: KubusSpace.s8,
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        SizedBox(
-                          width: 68,
-                          child: switch (event.startWall) {
-                            final date? => Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    weekday.format(date),
-                                    style: type.small,
-                                  ),
-                                  Text(
-                                    monthDay.format(date),
-                                    style: type.smallStrong,
-                                  ),
-                                ],
-                              ),
-                            null => const KubusIcon(KubusGlyph.event),
-                          },
-                        ),
-                        const SizedBox(width: KubusSpace.s13),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                event.title,
-                                style: type.rowTitle,
-                              ),
-                              if ((event.venue?.name ??
-                                      event.locationName?.trim())
-                                  case final location? when location.isNotEmpty)
-                                Padding(
-                                  padding: const EdgeInsets.only(
-                                    top: KubusSpace.s8,
-                                  ),
-                                  child: Text(
-                                    location,
-                                    style: type.small,
-                                  ),
-                                ),
-                              if (l10n.eventScheduleStatus(
-                                      event.scheduleStatus ?? '')
-                                  case final label when label.isNotEmpty)
-                                Padding(
-                                  padding: const EdgeInsets.only(
-                                    top: KubusSpace.s8,
-                                  ),
-                                  child: Text(
-                                    label,
-                                    style: type.small,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                        const KubusIcon.arrow(AxisDirection.right, size: 20),
-                      ],
-                    ),
-                  ),
-                ),
+          if (groups.isNotEmpty)
+            LayoutBuilder(builder: (context, constraints) {
+              final scale = MediaQuery.textScalerOf(context).scale(1);
+              final beside =
+                  groups.length == 2 && constraints.maxWidth >= 720 * scale;
+              if (!beside) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < groups.length; i++) ...[
+                      if (i > 0) const SizedBox(height: KubusSpace.s34),
+                      groups[i],
+                    ],
+                  ],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: groups[0]),
+                  const SizedBox(width: KubusSpace.s21),
+                  Expanded(child: groups[1]),
+                ],
+              );
+            }),
+          if (loading) ...[
+            const SizedBox(height: KubusSpace.s13),
+            const InlineLoading(expand: false),
+          ],
+          if (failed)
+            Semantics(
+              liveRegion: true,
+              child: ProgrammeLoadFailure(
+                message: l10n.stateReadFailedTitle,
+                onRetry: retry,
               ),
             ),
-          if (programme == null ||
-              programme.state == ProgrammeLoadState.loading)
-            const InlineLoading(expand: false)
-          else if (programme.state == ProgrammeLoadState.failed)
-            TextButton(onPressed: requestNext, child: Text(l10n.commonRetry))
-          else if (programme.nextOffset != null)
-            TextButton(
-              onPressed: requestNext,
-              child: Text(l10n.savedItemsLoadMoreButton),
-            )
         ],
       ),
     );
   }
+
+  Widget _group(BuildContext context, String title, List<Widget> rows) {
+    final type = KubusFamilyType.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          header: true,
+          headingLevel: 2,
+          child: Text(title, style: type.subheading),
+        ),
+        for (final row in rows) ...[
+          const SizedBox(height: KubusSpace.s21),
+          row,
+        ],
+      ],
+    );
+  }
+
+  Widget _showRow(
+    BuildContext context,
+    PublicVenueItemProjection show, {
+    bool showKind = false,
+  }) {
+    final dates = MaterialLocalizations.of(context);
+    final start = show.startsOn ??
+        EventScheduleTime.wall(show.startsAt, timeZone: show.timeZone)!;
+    final end = show.endsOn ??
+        EventScheduleTime.wall(show.endsAt, timeZone: show.timeZone);
+    final range = [
+      dates.formatShortDate(start),
+      if (end != null && !DateUtils.isSameDay(start, end))
+        dates.formatShortDate(end),
+    ].join(' \u2013 ');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ProgrammeRelationRow(
+          leading: SizedBox.square(
+            dimension: ProgrammeRelationRow.leadingWidth,
+            child: ProgrammeCoverFallback(
+              kind: ProgrammeCoverKind.exhibition,
+              recordId: show.id,
+            ),
+          ),
+          title: show.title,
+          kind: KubusEntityKind.exhibition,
+          lines: [range],
+          showKind: showKind,
+          onOpen: () => CreatorShellNavigation.openExhibitionDetailWorkspace(
+            context,
+            exhibitionId: show.id,
+            titleOverride: show.title,
+          ),
+        ),
+        ProgrammeSourceCredit(credit: show.sourceAttribution),
+      ],
+    );
+  }
+
+  Widget _eventRow(
+    BuildContext context,
+    KubusEvent event, {
+    bool showKind = false,
+    bool onNow = false,
+  }) {
+    final l10n = AppLocalizations.of(context)!;
+    final localeName = Localizations.localeOf(context).toString();
+    final type = KubusFamilyType.of(context);
+    final material = MaterialLocalizations.of(context);
+    final use24Hours = programmeUses24HourClock(
+      isBrowser: kIsWeb,
+      devicePreference: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
+    final schedule = ProgrammeScheduleProjection.forEvent(
+      event,
+      locale: l10n.localeName,
+      now: DateTime.now(),
+      use24HourFormat: use24Hours,
+      formatTime: (value, {required use24HourFormat}) =>
+          material.formatTimeOfDay(
+        TimeOfDay.fromDateTime(value),
+        alwaysUse24HourFormat: use24HourFormat,
+      ),
+      words: ProgrammeRangeWords.of(l10n),
+      formatZone: l10n.eventDetailScheduleTimeZone,
+    );
+    final start = schedule.start;
+    final date = start?.displayValue;
+    final time = start?.hasTime == true && !onNow ? start?.timeLabel : null;
+    final place = event.venue?.name ?? event.locationName?.trim() ?? '';
+    // R48.5: nothing is written for an ordinary future event.
+    final status = event.scheduleStatus == 'scheduled'
+        ? ''
+        : l10n.eventScheduleStatus(event.scheduleStatus ?? '');
+    final lines = [
+      if (showKind && place.isEmpty) l10n.mapMarkerSubjectTypeEvent,
+      if (time != null || place.isNotEmpty)
+        [if (time != null) time, if (place.isNotEmpty) place].join(' \u00b7 '),
+      if (status.isNotEmpty) status,
+    ];
+    return ProgrammeRelationRow(
+      key: ValueKey('institution-programme-event-${event.id}'),
+      leading: date == null
+          ? const KubusIcon(KubusGlyph.event)
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(DateFormat.E(localeName).format(date), style: type.small),
+                Text(DateFormat.MMMd(localeName).format(date),
+                    style: type.smallStrong),
+              ],
+            ),
+      title: event.title,
+      spokenDate: date == null
+          ? null
+          : '${DateFormat.E(localeName).format(date)} '
+              '${DateFormat.MMMd(localeName).format(date)}',
+      kind: KubusEntityKind.event,
+      lines: lines.isEmpty ? [l10n.mapMarkerSubjectTypeEvent] : lines,
+      showKind: showKind,
+      onOpen: () => unawaited(
+        CreatorShellNavigation.openEventDetailWorkspace(
+          context,
+          eventId: event.id,
+          initialEvent: event,
+          programmePresentation: true,
+        ),
+      ),
+    );
+  }
+}
+
+/// A text action whose words start where the page's text starts.
+ButtonStyle _textEdge(BuildContext context) => TextButton.styleFrom(
+      padding: EdgeInsets.zero,
+      minimumSize: const Size(48, 48),
+      alignment: AlignmentDirectional.centerStart,
+      textStyle: venueCreditStyle(context)
+          .copyWith(decoration: TextDecoration.underline),
+      foregroundColor: KubusFamilyColors.of(context).active,
+    );
+
+/// Whether an event is on now (true), still to come (false) or over (null).
+/// Without an end it is over three hours after its start (R70); that assumed
+/// end decides the group and is never shown. A date without a clock time keeps
+/// its whole day.
+bool? _eventIsOn(KubusEvent event, DateTime now) {
+  final start = event.startSchedule;
+  if (start == null) return false;
+  final status = event.scheduleStatus;
+  final going = status == null || kProgrammeCountableStatuses.contains(status);
+  // A postponed event's old date no longer says when it is.
+  if (!going && status != 'cancelled') return false;
+  final end = event.endSchedule;
+  final from = _instantOf(event, start);
+  final DateTime? until;
+  if (end != null && end.hasTime) {
+    until = _instantOf(event, end);
+  } else if (end != null || !start.hasTime) {
+    final next = (end ?? start).value.add(const Duration(days: 1));
+    until =
+        _instantOf(event, EventScheduleTime.civil(next, hour: 0, minute: 0));
+  } else {
+    until = from?.add(kProgrammeEventAssumedDuration);
+  }
+  if (from == null || until == null) return false;
+  if (!until.isAfter(now)) return null;
+  return going && !from.isAfter(now);
+}
+
+/// A schedule value as a moment: in the event's zone, else on this device's
+/// clock.
+DateTime? _instantOf(KubusEvent event, EventScheduleTime time) {
+  if (time.isInstant) return time.value;
+  final zone = event.scheduleLocation;
+  if (zone != null) return time.resolve(zone);
+  final at = time.value;
+  return DateTime(at.year, at.month, at.day, at.hour, at.minute, at.second);
+}
+
+/// The events part of the programme alone.
+class InstitutionProgramme extends StatelessWidget {
+  const InstitutionProgramme({super.key, required this.institutionId});
+
+  final String institutionId;
+
+  @override
+  Widget build(BuildContext context) =>
+      VenueProgramme(institutionId: institutionId, shows: false);
+}
+
+bool _isListed(PublicVenueItemProjection item, DateTime now) {
+  if (item.type != 'exhibition' ||
+      !kProgrammeCountableStatuses.contains(item.scheduleStatus)) {
+    return false;
+  }
+  final start = item.startsOn ?? item.startsAt;
+  if (start == null) return false;
+  final end = item.endsOn ?? item.endsAt ?? start;
+  if (end.isBefore(start)) return false;
+  // An official closing day includes the whole day in the venue's time zone.
+  if (item.endsOn != null || (item.endsAt == null && item.startsOn != null)) {
+    return !end.isBefore(_today(item, now));
+  }
+  return !end.isBefore(now);
+}
+
+/// Whether a listed show has opened, in the venue's own day.
+bool _hasOpened(PublicVenueItemProjection item, DateTime now) {
+  final day = item.startsOn;
+  if (day != null) return !day.isAfter(_today(item, now));
+  return !item.startsAt!.isAfter(now);
+}
+
+DateTime _today(PublicVenueItemProjection item, DateTime now) {
+  final zone = EventScheduleTime.location(item.timeZone);
+  final today = zone == null ? now : tz.TZDateTime.from(now, zone);
+  return DateTime.utc(today.year, today.month, today.day);
 }

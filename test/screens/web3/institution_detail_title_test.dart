@@ -14,6 +14,7 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/product_surface_harness.dart';
+import '../../support/profile_image_http_fixture.dart';
 
 const _validAuthToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.'
     'eyJleHAiOjQ3MzM4NTYwMDAsIndhbGxldEFkZHJlc3MiOiJXYWxsZXRUZXN0MTExMTExMTExMTExMTExMTExMTExMTExMTExMSJ9.'
@@ -112,8 +113,8 @@ void main() {
     expect(renderErrors, isEmpty);
 
     expect(find.text(_institutionName), findsOneWidget);
-    expect(tester.widget<AppBar>(find.byType(AppBar)).title, isNull);
-    expect(find.byType(AppBar), findsOneWidget);
+    // Packet 3.1: the page draws its own island, so no app bar titles it twice.
+    expect(find.byType(AppBar), findsNothing);
   });
 
   testWidgets('cover and profile images retain separate roles', (tester) async {
@@ -145,14 +146,27 @@ void main() {
       }
       return _json({'success': true, 'data': <String, Object?>{}});
     }));
+    final pictures = ProfileImageHttpFixture();
+    await tester.runAsync(() async {
+      final bytes = await pictures.imageBytes(width: 960, height: 720);
+      pictures.registerImage('cover.jpg', bytes);
+      pictures.registerImage('logo.jpg', bytes);
+      pictures.registerImage('proxy', bytes);
+    });
+    debugNetworkImageHttpClientProvider = () => pictures.createHttpClient(null);
     await _pump(
       tester,
       size: const Size(390, 844),
       child: const InstitutionDetailScreen(institutionId: 'inst-1'),
     );
-    await tester.pump();
+    for (var i = 0; i < 8; i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    debugNetworkImageHttpClientProvider = null;
     final cover = tester.widget<KubusCachedImage>(find.descendant(
-      of: find.byKey(const ValueKey('profile-identity-hero-cover')),
+      of: find.byKey(const ValueKey('venue-cover-photo')),
       matching: find.byType(KubusCachedImage),
     ));
     // A credited logo lives outside the profile picture.
@@ -194,19 +208,16 @@ void main() {
         size: const Size(390, 844),
         child: const InstitutionDetailScreen(institutionId: 'inst-1'));
     await tester.pump();
-    // The hero is the neutral fallback, never the logo file.
-    final hero = find.byKey(const ValueKey('profile-identity-hero-cover'));
+    // The opening is the drawing, never the logo file.
+    final hero = find.byKey(const ValueKey('venue-cover-drawing'));
     expect(hero, findsOneWidget);
     expect(
       find.descendant(of: hero, matching: find.byType(KubusCachedImage)),
       findsNothing,
     );
+    // Packet 3.1: the logo is the portrait; none is generated beside it.
     expect(
-        find.descendant(
-          of: find.byKey(const ValueKey('institution-profile-image')),
-          matching: find.byKey(const ValueKey('default-portrait')),
-        ),
-        findsOneWidget);
+        find.byKey(const ValueKey('institution-profile-image')), findsNothing);
     final avatar = tester.widget<KubusCachedImage>(find.descendant(
       of: find.byKey(const ValueKey('institution-logo-mark')),
       matching: find.byType(KubusCachedImage),

@@ -6,7 +6,8 @@ import 'package:art_kubus/screens/web3/institution/institution_detail_screen.dar
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
-import 'package:art_kubus/widgets/kubus_button.dart';
+import 'package:art_kubus/widgets/common/kubus_square_button.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -111,16 +112,20 @@ void main() {
     final profileProvider = ProfileProvider();
     addTearDown(profileProvider.dispose);
     final viewerA = qaOwner();
+    final prior = FlutterError.onError;
     final errors = await pumpProductSurface(
       tester,
       profileProvider: profileProvider,
       signedInProfile: viewerA,
       child: const InstitutionDetailScreen(institutionId: _institutionId),
     );
+    FlutterError.onError = prior;
     expect(errors, isEmpty);
-    expect(find.text('Follow'), findsOneWidget);
+    expect(find.text('Follow account'), findsOneWidget);
 
-    await tester.tap(find.text('Follow'));
+    await tester.ensureVisible(find.text('Follow account'));
+    await tester.pump();
+    await tester.tap(find.text('Follow account'));
     await tester.pump();
     await tester.runAsync(
       () => firstRequestArrived.future.timeout(const Duration(seconds: 5)),
@@ -141,10 +146,12 @@ void main() {
     await AccountIdentity.notifyChanged();
     await tester.pump();
     await tester.pump();
-    expect(find.text('Follow'), findsOneWidget,
+    expect(find.text('Follow account'), findsOneWidget,
         reason: 'viewer B has a separate follow relation');
 
-    await tester.tap(find.text('Follow'));
+    await tester.ensureVisible(find.text('Follow account'));
+    await tester.pump();
+    await tester.tap(find.text('Follow account'));
     await tester.pump();
     await tester.runAsync(
       () => secondRequestArrived.future.timeout(const Duration(seconds: 5)),
@@ -152,7 +159,10 @@ void main() {
     await tester.pump();
     expect(followRequests, 2);
     expect(
-      tester.widget<KubusButton>(find.byType(KubusButton)).onPressed,
+      tester
+          .widget<KubusSquareButton>(
+              find.byKey(const ValueKey('institution-account-follow')))
+          .onPressed,
       isNull,
       reason: 'viewer B owns the active follow request',
     );
@@ -167,8 +177,11 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    final followButton = find.byType(KubusButton);
-    expect(tester.widget<KubusButton>(followButton).onPressed, isNull);
+    final followButton =
+        find.byKey(const ValueKey('institution-account-follow'));
+    expect(tester.widget<KubusSquareButton>(followButton).onPressed, isNull);
+    await tester.ensureVisible(followButton);
+    await tester.pump();
     await tester.tap(followButton);
     await tester.pump();
     expect(followRequests, 2,

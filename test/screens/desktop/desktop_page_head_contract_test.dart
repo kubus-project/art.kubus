@@ -603,16 +603,18 @@ const _pictures = {
 
 const _covers = {'collection'};
 
-/// The pages whose Back stands on the rail: the three pages that open with a
-/// picture (artwork, event, exhibition), the page about AR, Settings and Badges
-/// (the family page frame, whose Back is the island's square: R11), and the
-/// inbox, which draws its own family title across the whole window (step 2).
+/// The pages whose Back stands on the rail: the four pages that open with a
+/// picture (artwork, event, exhibition and, from the 0.8.10 venue page, the
+/// institution; R51.10, R65), the page about AR, Settings and Badges (the
+/// family page frame, whose Back is the island's square: R11), and the inbox,
+/// which draws its own family title across the whole window (step 2).
 bool _railBack(Widget page) =>
     page is MessagesScreen ||
     page is ArtDetailScreen ||
     page is DesktopArtworkDetailScreen ||
     page is EventDetailScreen ||
     page is ExhibitionDetailScreen ||
+    page is InstitutionDetailScreen ||
     page is DownloadAppScreen ||
     page is AchievementsPage ||
     page is DesktopSettingsScreen;
@@ -694,8 +696,8 @@ Future<void> _capture(WidgetTester tester, String name) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test(
-      'the keyed sub-screen uses the rail Back only for artwork, Settings and '
-      'Messages', () {
+      'the keyed sub-screen uses the rail Back only for picture pages, '
+      'Settings, Badges and Messages', () {
     for (final sample in _cases()) {
       final hosted = KeyedSubtree(
           key: ObjectKey(sample),
