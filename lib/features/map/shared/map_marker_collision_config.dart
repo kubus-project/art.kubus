@@ -79,6 +79,9 @@ abstract final class MapMarkerCollisionConfig {
   /// full entry so rapid zooming across grid levels stays calm.
   static const int entryRegroupDurationMs = 170;
 
+  /// Begin retaining counted stacks as individual markers grow at street size.
+  static const double crowdingStackMinZoom = 14.5;
+
   /// Debounce for viewport visibility checks while moving/zooming.
   static const int viewportVisibilityDebounceMs = 120;
 
@@ -101,9 +104,6 @@ abstract final class MapMarkerCollisionConfig {
   /// frame. Identical payloads are additionally suppressed by MapLayersManager.
   static const int entrySyncThrottleMs = 48;
 
-  static const double hitboxSymbolFraction = 0.8;
-  static const double _markerHitboxBaseSizePx =
-      MapMarkerStyleConfig.symbolBaseSizePx * hitboxSymbolFraction;
   static const List<double> _floorZoomStops = <double>[3, 12, 15, 24];
   static const List<double> _webMarkerHitboxFloors = <double>[28, 34, 40, 56];
   static const List<double> _webClusterHitboxFloors = <double>[44, 52, 62, 74];
@@ -128,24 +128,25 @@ abstract final class MapMarkerCollisionConfig {
         const <double>[14, 17, 20, 28],
       );
 
-  /// Hit size is at least the existing per-platform target and grows with the
-  /// exact shared marker stops. Clusters keep their current target geometry.
+  /// Hit size keeps its platform floor and follows the painted marker square
+  /// once that square grows beyond the floor.
   static double hitboxSizeForZoom(
     double zoom, {
     required bool web,
     bool cluster = false,
+    bool institution = false,
   }) {
     final floorSizePx = _interpolateStops(
       zoom,
       _floorZoomStops,
       _hitboxFloors(web: web, cluster: cluster),
     );
-    if (cluster) return floorSizePx;
-    final scaledSizePx = _markerHitboxBaseSizePx *
-        MapMarkerStyleConfig.symbolScale(zoom)
-            .clamp(0.0, MapMarkerStyleConfig.maxSymbolScale)
-            .toDouble();
-    return math.max(floorSizePx, scaledSizePx);
+    final drawnSizePx = MapMarkerStyleConfig.symbolSquareWidthPx(
+      zoom,
+      institution: !cluster && institution,
+      pitched: true,
+    );
+    return math.max(floorSizePx, drawnSizePx);
   }
 
   /// MapLibre icon-size expression for the shared transparent hitbox sprite.
@@ -159,14 +160,18 @@ abstract final class MapMarkerCollisionConfig {
   /// Screen-space target rectangle matching the bottom-anchored marker symbol.
   static ui.Rect hitboxRectForProjectedPoint(
       math.Point<double> point, double zoom,
-      {required bool web}) {
+      {required bool web, bool institution = false}) {
     // MapLibre symbol sizes interpolate continuously at the real zoom between
     // covering tile-zoom stops; see evaluateSizeForZoom in symbol_size.ts
     // (v5.24.0):
     // https://github.com/maplibre/maplibre-gl-js/blob/v5.24.0/src/symbol/symbol_size.ts
     // The shared icon anchor is constant at the bottom, matching the marker
     // and cube symbols at every zoom.
-    final size = hitboxSizeForZoom(zoom, web: web);
+    final size = hitboxSizeForZoom(
+      zoom,
+      web: web,
+      institution: institution,
+    );
     final top = point.y - size;
     return ui.Rect.fromLTWH(point.x - (size / 2), top, size, size);
   }
@@ -184,14 +189,40 @@ abstract final class MapMarkerCollisionConfig {
       <Object>['zoom'],
       for (final zoom in stops) ...[
         zoom,
-        <Object>[
+        _hitboxCircleOffsetAtZoom(zoom, web: web, cluster: cluster),
+      ],
+    ];
+  }
+
+  static Object _hitboxCircleOffsetAtZoom(
+    double zoom, {
+    required bool web,
+    required bool cluster,
+  }) {
+    Object offset(bool institution) => <Object>[
           'literal',
           <double>[
             0,
-            -hitboxSizeForZoom(zoom, web: web, cluster: cluster) / 2,
+            -hitboxSizeForZoom(
+                  zoom,
+                  web: web,
+                  cluster: cluster,
+                  institution: institution,
+                ) /
+                2,
           ],
-        ],
+        ];
+
+    if (cluster) return offset(false);
+    return <Object>[
+      'case',
+      <Object>[
+        '==',
+        <Object>['get', 'symbolClass'],
+        'institution'
       ],
+      offset(true),
+      offset(false),
     ];
   }
 
@@ -210,7 +241,21 @@ abstract final class MapMarkerCollisionConfig {
           'case',
           KubusMarkerLod.isCluster,
           hitboxSizeForZoom(zoom, web: web, cluster: true) / divisor,
-          hitboxSizeForZoom(zoom, web: web) / divisor,
+          <Object>[
+            'case',
+            <Object>[
+              '==',
+              <Object>['get', 'symbolClass'],
+              'institution'
+            ],
+            hitboxSizeForZoom(
+                  zoom,
+                  web: web,
+                  institution: true,
+                ) /
+                divisor,
+            hitboxSizeForZoom(zoom, web: web) / divisor,
+          ],
         ],
       ],
     ];
@@ -224,39 +269,47 @@ abstract final class MapMarkerCollisionConfig {
       ..sort();
 
     final crossings = <double>[];
-    for (var index = 1; index < stops.length; index++) {
-      final fromZoom = stops[index - 1];
-      final toZoom = stops[index];
-      final fromDifference = _scaledMarkerSize(fromZoom) -
-          _interpolateStops(
-            fromZoom,
-            _floorZoomStops,
-            _hitboxFloors(web: web, cluster: false),
+    for (final institution in [false, true]) {
+      for (var index = 1; index < stops.length; index++) {
+        final fromZoom = stops[index - 1];
+        final toZoom = stops[index];
+        final fromDifference =
+            _scaledMarkerSize(fromZoom, institution: institution) -
+                _interpolateStops(
+                  fromZoom,
+                  _floorZoomStops,
+                  _hitboxFloors(web: web, cluster: false),
+                );
+        final toDifference =
+            _scaledMarkerSize(toZoom, institution: institution) -
+                _interpolateStops(
+                  toZoom,
+                  _floorZoomStops,
+                  _hitboxFloors(web: web, cluster: false),
+                );
+        if ((fromDifference < 0 && toDifference > 0) ||
+            (fromDifference > 0 && toDifference < 0)) {
+          crossings.add(
+            fromZoom +
+                ((-fromDifference) *
+                    (toZoom - fromZoom) /
+                    (toDifference - fromDifference)),
           );
-      final toDifference = _scaledMarkerSize(toZoom) -
-          _interpolateStops(
-            toZoom,
-            _floorZoomStops,
-            _hitboxFloors(web: web, cluster: false),
-          );
-      if ((fromDifference < 0 && toDifference > 0) ||
-          (fromDifference > 0 && toDifference < 0)) {
-        crossings.add(
-          fromZoom +
-              ((-fromDifference) *
-                  (toZoom - fromZoom) /
-                  (toDifference - fromDifference)),
-        );
+        }
       }
     }
     return <double>[...stops, ...crossings]..sort();
   }
 
-  static double _scaledMarkerSize(double zoom) =>
-      _markerHitboxBaseSizePx *
-      MapMarkerStyleConfig.symbolScale(zoom)
-          .clamp(0.0, MapMarkerStyleConfig.maxSymbolScale)
-          .toDouble();
+  static double _scaledMarkerSize(
+    double zoom, {
+    required bool institution,
+  }) =>
+      MapMarkerStyleConfig.symbolSquareWidthPx(
+        zoom,
+        institution: institution,
+        pitched: true,
+      );
 
   static List<double> _hitboxFloors({
     required bool web,

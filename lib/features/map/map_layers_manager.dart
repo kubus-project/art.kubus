@@ -439,6 +439,7 @@ class KubusMarkerLayerStyler {
           ? MapMarkerStyleConfig.coverRasterPixelRatio(state.rasterPixelRatio)
           : state.rasterPixelRatio,
       multiplier: entryScale,
+      largeImageScaleProperty: cover ? 'coverRasterScale' : 'iconRasterScale',
     );
   }
 
@@ -1799,6 +1800,7 @@ class MapLayersManager {
         iconSize: MapMarkerStyleConfig.iconSizeExpression(
           rasterPixelRatio: MapMarkerStyleConfig.coverRasterPixelRatio(
               symbolRasterPixelRatio),
+          largeImageScaleProperty: 'coverRasterScale',
           multiplier: const <Object>[
             'coalesce',
             <Object>['get', 'entryScale'],

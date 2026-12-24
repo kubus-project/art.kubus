@@ -75,6 +75,9 @@ class TaskProvider extends ChangeNotifier {
   @override
   void dispose() {
     AccountIdentity.removeListener(_handleAccountIdentityChanged);
+    // Drop any achievement read that is still in flight before its finally
+    // block can notify listeners after this provider has been disposed.
+    _accountEpoch += 1;
     super.dispose();
   }
 

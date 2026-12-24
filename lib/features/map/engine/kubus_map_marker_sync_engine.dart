@@ -179,11 +179,11 @@ class KubusMapMarkerSyncEngine {
   bool _disposed = false;
   int _topologyStyleEpoch = -1;
 
-  // Cover icons registered per style epoch. MapLibre has no image removal (and
-  // the web plugin ignores a re-added name), so the total is capped instead:
-  // once the pool is spent, further markers simply keep their canonical badge
-  // until the next style reload clears the images.
-  int _coverImagesRegistered = 0;
+  // MapLibre has no image removal, so both append-only image pools share one
+  // style-epoch budget. A replacement budget object keeps stale completions
+  // from charging the newly loaded style.
+  KubusMarkerImageRegistrationBudget _registrationBudget =
+      KubusMarkerImageRegistrationBudget();
   final Map<String, int> _coverRevealStarted = {};
 
   /// The markers the latest plan wants a cover for. A cover that finishes
@@ -194,7 +194,14 @@ class KubusMapMarkerSyncEngine {
   final KubusCoverUrlCache _coverUrls = KubusCoverUrlCache();
 
   /// Cover images registered in the current style epoch (debug / evidence).
-  int get coverImagesRegistered => _coverImagesRegistered;
+  int get coverImagesRegistered => _registrationBudget.coverImageCount;
+  int get coverImagePixelBytesRegistered =>
+      _registrationBudget.coverPixelBytesRegistered;
+  int get streetImagesRegistered => _registrationBudget.streetImageCount;
+  int get streetImagePixelBytesRegistered =>
+      _registrationBudget.streetPixelBytesRegistered;
+  int get registeredImagePixelBytes =>
+      _registrationBudget.totalPixelBytesRegistered;
 
   void dispose() {
     _disposed = true;
@@ -266,6 +273,9 @@ class KubusMapMarkerSyncEngine {
       final topologyZoom = host.clusterTopologyZoom;
       final useClustering = topologyZoom < host.clusterMaxZoom &&
           !host.kubusMapController.hasExpandedSameLocation;
+      final useCrowding =
+          topologyZoom >= MapMarkerCollisionConfig.crowdingStackMinZoom &&
+              !host.kubusMapController.hasExpandedSameLocation;
       final renderedMarkers = host.kubusMapController.buildRenderedMarkers();
       final visibleMarkers = renderedMarkers
           .map((m) => modelRecord(m.marker))
@@ -285,12 +295,18 @@ class KubusMapMarkerSyncEngine {
       // every level so it can never be absorbed into a count badge.
       final needsArtwork = KubusMarkerLod.needsMarkerArtwork(zoom);
       final selectedId = host.kubusMapController.selectedMarkerId;
+      final measuredViewportMarkerIds =
+          mapController.streetImageVisibleMarkerIds;
+      final streetImageMarkerIds = <String>{
+        if (measuredViewportMarkerIds != null) ...measuredViewportMarkerIds,
+        if (measuredViewportMarkerIds != null && selectedId != null) selectedId,
+      };
       final pinned = <String>{
         if (selectedId != null && selectedId.isNotEmpty) selectedId,
       };
       if (_coverEpoch != styleEpoch) {
         _coverEpoch = styleEpoch;
-        _coverImagesRegistered = 0;
+        _registrationBudget = KubusMarkerImageRegistrationBudget();
         _coverRevealStarted.clear();
         _pendingCoverKeys.clear();
       }
@@ -354,7 +370,10 @@ class KubusMapMarkerSyncEngine {
         roles: roles,
         isDark: isDark,
         useClustering: needsArtwork && useClustering,
+        useCrowding: needsArtwork && useCrowding,
         zoom: topologyZoom,
+        drawnZoom: zoom,
+        streetImageMarkerIds: streetImageMarkerIds,
         pinnedMarkerIds: pinned,
         controller: controller,
         shouldAbort: () => !isFresh(),
@@ -372,6 +391,7 @@ class KubusMapMarkerSyncEngine {
       final features = await kubusBuildMarkerFeatureList(
         markers: geoMarkers,
         useClustering: useClustering,
+        useCrowding: useCrowding,
         zoom: topologyZoom,
         clusterGridLevelForZoom: host.clusterGridLevelForZoom,
         sortClustersBySizeDesc: host.sortClustersBySizeDesc,
@@ -431,6 +451,7 @@ class KubusMapMarkerSyncEngine {
             scheme: scheme,
             roles: roles,
             isDark: isDark,
+            zoom: zoom,
             cover: coverPlan[marker.id],
             controller: controller,
             shouldAbort: () => !isFresh(),
@@ -456,6 +477,20 @@ class KubusMapMarkerSyncEngine {
         },
       );
       if (!isCurrentSource()) return;
+      final crowdPrefix = '${mapController.tapConfig.clusterIdPrefix}crowd:';
+      final crowdMemberIdsByFeatureId = <String, List<String>>{};
+      for (final feature in features) {
+        final properties = feature['properties'];
+        if (properties is! Map) continue;
+        final featureId = (feature['id'] ?? properties['id'])?.toString();
+        if (featureId == null || !featureId.startsWith(crowdPrefix)) continue;
+        final rawMemberIds = properties['clusterMemberIds'];
+        if (rawMemberIds is! List) continue;
+        crowdMemberIdsByFeatureId[featureId] = <String>[
+          for (final rawId in rawMemberIds) rawId.toString(),
+        ];
+      }
+      mapController.setRenderedCrowdStackMemberIds(crowdMemberIdsByFeatureId);
 
       await _publishVisualFrame(features,
           reduceMotion: reduceMotion, isCurrentSource: isCurrentSource);
@@ -638,6 +673,7 @@ class KubusMapMarkerSyncEngine {
           scheme: scheme,
           roles: roles,
           isDark: isDark,
+          zoom: zoom,
           controller: controller,
           shouldAbort: shouldAbort,
         );
@@ -724,7 +760,10 @@ class KubusMapMarkerSyncEngine {
     required KubusColorRoles roles,
     required bool isDark,
     required bool useClustering,
+    bool useCrowding = false,
     required double zoom,
+    double? drawnZoom,
+    Set<String> streetImageMarkerIds = const <String>{},
     Set<String> pinnedMarkerIds = const <String>{},
     ml.MapLibreMapController? controller,
     bool Function()? shouldAbort,
@@ -733,6 +772,7 @@ class KubusMapMarkerSyncEngine {
     if (activeController == null) return;
     final abort = shouldAbort ?? () => !host.hostMounted;
     if (abort()) return;
+    final budget = _registrationBudget;
 
     await kubusPreregisterMarkerIcons(
       pinnedMarkerIds: pinnedMarkerIds,
@@ -741,7 +781,11 @@ class KubusMapMarkerSyncEngine {
       markers: markers,
       isDark: isDark,
       useClustering: useClustering,
+      useCrowding: useCrowding,
       zoom: zoom,
+      drawnZoom: drawnZoom,
+      streetImageMarkerIds: streetImageMarkerIds,
+      registrationBudget: budget,
       clusterGridLevelForZoom: host.clusterGridLevelForZoom,
       sortClustersBySizeDesc: host.sortClustersBySizeDesc,
       scheme: scheme,
@@ -761,6 +805,7 @@ class KubusMapMarkerSyncEngine {
     required ColorScheme scheme,
     required KubusColorRoles roles,
     required bool isDark,
+    required double zoom,
     KubusMarkerCoverIcons? cover,
     ml.MapLibreMapController? controller,
     bool Function()? shouldAbort,
@@ -777,6 +822,7 @@ class KubusMapMarkerSyncEngine {
       controller: activeController,
       registeredMapImages: host.registeredMapImages,
       marker: marker,
+      zoom: zoom,
       isDark: isDark,
       scheme: scheme,
       roles: roles,
@@ -848,14 +894,33 @@ class KubusMapMarkerSyncEngine {
   /// clamps the download near it (with long-edge headroom, see
   /// [_coverDownloadWidthPx]), never archival media, and the decode targets the
   /// short side instead of upscaling.
-  int get _coverFetchWidthPx =>
-      KubusMarkerLod.coverFetchWidthPx(host.markerPixelRatio());
+  double _coverRequestPixelRatio(double zoom) =>
+      MapMarkerStyleConfig.coverFetchRasterPixelRatio(
+        host.markerPixelRatio(),
+        zoom,
+      );
+
+  int _coverFetchWidthPx(double zoom) =>
+      KubusMarkerLod.coverFetchWidthPx(_coverRequestPixelRatio(zoom));
 
   /// Long-edge width the cover URL is clamped to. Wider than the decode target
   /// so a landscape source keeps its short side (see
   /// [KubusMarkerLod.coverDownloadWidthPx]).
-  int get _coverDownloadWidthPx =>
-      KubusMarkerLod.coverDownloadWidthPx(host.markerPixelRatio());
+  int _coverDownloadWidthPx(double zoom) =>
+      KubusMarkerLod.coverDownloadWidthPx(_coverRequestPixelRatio(zoom));
+
+  double _coverRasterPixelRatio() => kIsWeb
+      ? MapMarkerStyleConfig.coverRasterPixelRatio(_iconPixelRatio)
+      : MapMarkerStyleConfig.coverRasterPixelRatio(host.markerPixelRatio());
+
+  int _coverImagePixelBytes(ArtMarker marker, double zoom) {
+    final model = MarkerModel.forMarker(marker);
+    return ArtMarkerCubeIconRenderer.modelPngPixelBytes(
+      modelKey: model.image(selected: false, cover: true, zoom: zoom),
+      marker: marker,
+      pixelRatio: _coverRasterPixelRatio(),
+    );
+  }
 
   /// The overlay and the atlas must resolve the same linked artwork medium.
   ArtMarker modelRecord(ArtMarker marker) {
@@ -886,9 +951,9 @@ class KubusMapMarkerSyncEngine {
     return id;
   }
 
-  String? _coverUrlFor(ArtMarker marker) {
+  String? _coverUrlFor(ArtMarker marker, {required int downloadWidth}) {
     if (!MarkerModel.forMarker(marker).hasPhotoPlane) return null;
-    final width = _coverDownloadWidthPx;
+    final width = downloadWidth;
     final artworkId = marker.artworkId;
     final artwork = artworkId == null || artworkId.isEmpty
         ? null
@@ -939,6 +1004,9 @@ class KubusMapMarkerSyncEngine {
     required ml.MapLibreMapController controller,
     required bool Function() shouldAbort,
   }) {
+    final targetWidth = _coverFetchWidthPx(zoom);
+    final downloadWidth = _coverDownloadWidthPx(zoom);
+    final registrationBudget = _registrationBudget;
     if (!KubusMarkerLod.allowsSelectedCover(zoom)) {
       // No cover is wanted at this zoom: drop the demand, anything still
       // queued and the pins, so abandoned close-view work cannot keep running
@@ -946,9 +1014,9 @@ class KubusMapMarkerSyncEngine {
       _wantedCoverIds = const <String>{};
       _coverLoader.cancelPendingExcept(
         const <String>[],
-        targetPx: _coverFetchWidthPx,
+        targetPx: targetWidth,
       );
-      _coverLoader.setPinned(const <String>[], targetPx: _coverFetchWidthPx);
+      _coverLoader.setPinned(const <String>[], targetPx: targetWidth);
       return const <String, KubusMarkerCoverIcons>{};
     }
     final visible = host.kubusMapController.visibleMarkerIds;
@@ -966,10 +1034,11 @@ class KubusMapMarkerSyncEngine {
     ];
     final failed = <String>{};
     for (final marker in candidates) {
-      final url = _coverUrlFor(marker);
+      final url = _coverUrlFor(marker, downloadWidth: downloadWidth);
       if (url != null && _coverLoader.hasFailed(url)) failed.add(marker.id);
     }
-    bool hasCover(ArtMarker marker) => _coverUrlFor(marker) != null;
+    bool hasCover(ArtMarker marker) =>
+        _coverUrlFor(marker, downloadWidth: downloadWidth) != null;
     // Below the display zoom only the selected marker (pinned out of
     // clustering) may show its cover; nearby covers are at most prefetched.
     final chosen = KubusMarkerLod.planCoverIds(
@@ -985,6 +1054,8 @@ class KubusMapMarkerSyncEngine {
       selectedId: selectedId,
       hasCover: hasCover,
       failed: failed,
+      targetWidth: targetWidth,
+      downloadWidth: downloadWidth,
     );
 
     final plan = <String, KubusMarkerCoverIcons>{};
@@ -1000,9 +1071,11 @@ class KubusMapMarkerSyncEngine {
     _coverLoader.cancelPendingExcept([
       for (final id in chosen)
         if (byId[id] != null)
-          if (_coverUrlFor(byId[id]!) case final url?) url,
+          if (_coverUrlFor(byId[id]!, downloadWidth: downloadWidth)
+              case final url?)
+            url,
       ...warmUrls,
-    ], targetPx: _coverFetchWidthPx);
+    ], targetPx: targetWidth);
     // Covers in the active viewport that are not drawn into the map yet keep
     // their decoded image until they are; everything else (offscreen, old
     // zoom, stale size) stays evictable. Registered covers need no decoded
@@ -1013,17 +1086,24 @@ class KubusMapMarkerSyncEngine {
             !host.registeredMapImages.contains(
               MapMarkerIconIds.markerCover(
                 markerId: '${id}_${MarkerModel.forMarker(byId[id]!).key}',
-                coverHash: (_coverUrlFor(byId[id]!) ?? '').hashCode,
+                coverHash:
+                    (_coverUrlFor(byId[id]!, downloadWidth: downloadWidth) ??
+                            '')
+                        .hashCode,
                 isDark: isDark,
                 selected: false,
                 flagKey: byId[id]!.programmeFlags.key,
               ),
             ))
-          if (_coverUrlFor(byId[id]!) case final url?) url,
-    ], targetPx: _coverFetchWidthPx);
+          if (_coverUrlFor(byId[id]!, downloadWidth: downloadWidth)
+              case final url?)
+            url,
+    ], targetPx: targetWidth);
     for (final id in chosen) {
       final marker = byId[id];
-      final url = marker == null ? null : _coverUrlFor(marker);
+      final url = marker == null
+          ? null
+          : _coverUrlFor(marker, downloadWidth: downloadWidth);
       if (marker == null || url == null) continue;
       final hash = url.hashCode;
       final base = MapMarkerIconIds.markerCover(
@@ -1041,7 +1121,9 @@ class KubusMapMarkerSyncEngine {
       }
       // A spent image pool cannot take another cover: planning it again would
       // only fetch, render and discard it on every idle.
-      if (_coverImagesRegistered >= KubusMarkerLod.maxRegisteredCoverImages) {
+      if (!registrationBudget.canReserveCover(
+        _coverImagePixelBytes(marker, zoom),
+      )) {
         continue;
       }
       _prepareCover(
@@ -1054,6 +1136,9 @@ class KubusMapMarkerSyncEngine {
         styleEpoch: styleEpoch,
         controller: controller,
         shouldAbort: shouldAbort,
+        zoom: zoom,
+        targetWidth: targetWidth,
+        registrationBudget: registrationBudget,
       );
     }
     return plan;
@@ -1074,6 +1159,8 @@ class KubusMapMarkerSyncEngine {
     required String? selectedId,
     required bool Function(ArtMarker marker) hasCover,
     required Set<String> failed,
+    required int targetWidth,
+    required int downloadWidth,
   }) {
     if (!KubusMarkerLod.allowsCoverPrefetch(zoom)) return const <String>[];
     if (KubusMarkerLod.allowsCovers(zoom)) return const <String>[];
@@ -1087,14 +1174,16 @@ class KubusMapMarkerSyncEngine {
     final byId = <String, ArtMarker>{
       for (final marker in candidates) marker.id: marker,
     };
-    final width = _coverFetchWidthPx;
+    final width = targetWidth;
     // The current viewport replaces the warm-up set: prefetches planned for an
     // earlier view that have not started yet must not delay this one.
     _coverLoader.cancelPendingPrefetches();
     final warm = <String>[];
     for (final id in ids) {
       final marker = byId[id];
-      final url = marker == null ? null : _coverUrlFor(marker);
+      final url = marker == null
+          ? null
+          : _coverUrlFor(marker, downloadWidth: downloadWidth);
       if (url == null) continue;
       warm.add(url);
       if (_coverLoader.cached(url, targetPx: width) != null) continue;
@@ -1117,13 +1206,13 @@ class KubusMapMarkerSyncEngine {
     required int styleEpoch,
     required ml.MapLibreMapController controller,
     required bool Function() shouldAbort,
+    required double zoom,
+    required int targetWidth,
+    required KubusMarkerImageRegistrationBudget registrationBudget,
   }) {
     final key = '$styleEpoch|${marker.id}|${url.hashCode}|$isDark';
     if (!_pendingCoverKeys.add(key)) return;
-    final pixelRatio = kIsWeb
-        ? MapMarkerStyleConfig.coverRasterPixelRatio(_iconPixelRatio)
-        : host.markerPixelRatio();
-    final targetWidth = _coverFetchWidthPx;
+    final pixelRatio = _coverRasterPixelRatio();
     unawaited(() async {
       ui.Image? image;
       try {
@@ -1157,33 +1246,53 @@ class KubusMapMarkerSyncEngine {
           );
           if (host.registeredMapImages.contains(id)) return false;
           if (shouldAbort()) return false;
-          if (_coverImagesRegistered >=
-              KubusMarkerLod.maxRegisteredCoverImages) {
-            return false;
-          }
-          final renderWatch = Stopwatch()..start();
-          final bytes = await ArtMarkerCubeIconRenderer.renderModelPng(
-            modelKey: model.image(selected: false, cover: true),
+          final modelKey =
+              model.image(selected: false, cover: true, zoom: zoom);
+          final pixelBytes = ArtMarkerCubeIconRenderer.modelPngPixelBytes(
+            modelKey: modelKey,
             marker: marker,
-            cover: image!,
-            scheme: scheme,
-            roles: roles,
-            isDark: isDark,
             pixelRatio: pixelRatio,
           );
-          recordKubusCoverPhase(KubusCoverPhase.renderPng, renderWatch.elapsed);
-          if (shouldAbort()) return false;
-          final addWatch = Stopwatch()..start();
-          await controller.addImage(id, bytes);
-          recordKubusCoverPhase(KubusCoverPhase.addImage, addWatch.elapsed);
-          if (shouldAbort()) return false;
-          host.registeredMapImages.add(id);
-          _coverImagesRegistered += 1;
-          recordKubusCoverGauge(
-            'registeredImages',
-            _coverImagesRegistered.toDouble(),
-          );
-          return true;
+          if (!registrationBudget.tryReserveCover(pixelBytes)) {
+            return false;
+          }
+          var registeredPixelBytes = 0;
+          try {
+            final renderWatch = Stopwatch()..start();
+            final bytes = await ArtMarkerCubeIconRenderer.renderModelPng(
+              modelKey: modelKey,
+              marker: marker,
+              cover: image!,
+              scheme: scheme,
+              roles: roles,
+              isDark: isDark,
+              pixelRatio: pixelRatio,
+            );
+            recordKubusCoverPhase(
+              KubusCoverPhase.renderPng,
+              renderWatch.elapsed,
+            );
+            if (shouldAbort()) return false;
+            final addWatch = Stopwatch()..start();
+            await controller.addImage(id, bytes);
+            recordKubusCoverPhase(KubusCoverPhase.addImage, addWatch.elapsed);
+            if (shouldAbort()) return false;
+            host.registeredMapImages.add(id);
+            registeredPixelBytes = pixelBytes;
+            return true;
+          } finally {
+            registrationBudget.completeCover(
+              reservedPixelBytes: pixelBytes,
+              registeredPixelBytes:
+                  registeredPixelBytes == 0 ? null : registeredPixelBytes,
+            );
+            if (registeredPixelBytes != 0) {
+              recordKubusCoverGauge(
+                'registeredImages',
+                registrationBudget.coverImageCount.toDouble(),
+              );
+            }
+          }
         }
 
         // One cover at a time, with a breather that widens while the camera

@@ -113,10 +113,10 @@ SpiderfyLayoutConfig _adaptiveSpiderfyLayoutConfig({
   if (count <= threshold) return base;
 
   final overflow = count - threshold;
-  final radiusBoost = (overflow *
-          MapMarkerCollisionConfig.spiderfyRadiusScalePerExtraMarker)
-      .clamp(0.0, MapMarkerCollisionConfig.spiderfyRadiusScaleMaxBoost)
-      .toDouble();
+  final radiusBoost =
+      (overflow * MapMarkerCollisionConfig.spiderfyRadiusScalePerExtraMarker)
+          .clamp(0.0, MapMarkerCollisionConfig.spiderfyRadiusScaleMaxBoost)
+          .toDouble();
   final separationBoost = (overflow *
           MapMarkerCollisionConfig.spiderfySeparationScalePerExtraMarker)
       .clamp(0.0, MapMarkerCollisionConfig.spiderfySeparationScaleMaxBoost)

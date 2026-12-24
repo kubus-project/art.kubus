@@ -340,6 +340,8 @@ void main() {
       'lib/screens/desktop/desktop_shell.dart',
       // Closes the offer of an unfinished recording when the account changes.
       'lib/screens/art/ar_screen.dart',
+      // Closes the open marker card when the account changes.
+      'lib/features/map/controller/kubus_map_controller.dart',
     };
     expect(
       filesMatching(

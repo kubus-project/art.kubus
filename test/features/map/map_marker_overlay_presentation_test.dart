@@ -78,8 +78,7 @@ void main() {
   });
 
   group('resolveMarkerOverlayPresentation', () {
-    test('uses marker title and description first for artwork-linked markers',
-        () {
+    test('uses the linked artwork title and marker description', () {
       final presentation = resolveMarkerOverlayPresentation(
         marker: _marker(
           name: 'North Entrance',
@@ -97,7 +96,7 @@ void main() {
         ),
       );
 
-      expect(presentation.title, 'North Entrance');
+      expect(presentation.title, 'Main Artwork');
       expect(presentation.description, 'Use the north plaza marker copy.');
       expect(
         presentation.linkedSubject.kind,

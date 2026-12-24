@@ -3436,13 +3436,18 @@ class _MapScreenState extends State<MapScreen>
   void _handleMarkerDeleted(String markerId) {
     try {
       if (_artMarkers.indexWhere((m) => m.id == markerId) < 0) {
+        _applyVisibleMarkers(
+          removedCrowdPagerMemberIds: <String>{markerId},
+        );
         if (_kubusMapController.hasPaintedMarker(markerId)) _syncPaintMargin();
         return;
       }
       setState(() {
         _artMarkers.removeWhere((m) => m.id == markerId);
       });
-      _applyVisibleMarkers();
+      _applyVisibleMarkers(
+        removedCrowdPagerMemberIds: <String>{markerId},
+      );
       unawaited(_syncMapMarkers(themeProvider: context.read<ThemeProvider>()));
     } catch (_) {}
   }
@@ -4389,6 +4394,7 @@ class _MapScreenState extends State<MapScreen>
     final flags = marker.programmeFlags;
     return MapMarkerExtent.forMarker(
       scale: MapMarkerStyleConfig.symbolScale(_lastZoom,
+          institution: marker.type == ArtMarkerType.institution,
           pitched: _renderCoordinator.cubeLayerVisible),
       flagged: flags.hasExhibition || flags.hasEvent,
     );
@@ -5329,6 +5335,26 @@ class _MapScreenState extends State<MapScreen>
   /// Selects a marker as a tap would. For tests.
   @visibleForTesting
   void debugSelectMarkerForTest(ArtMarker marker) => _handleMarkerTap(marker);
+
+  @visibleForTesting
+  void debugSelectMarkerStackForTest(List<ArtMarker> markers) {
+    if (markers.isEmpty) return;
+    _handleMarkerTap(markers.first, stackedMarkers: markers);
+  }
+
+  @visibleForTesting
+  void debugSelectCrowdPagerForTest(List<ArtMarker> markers) {
+    if (markers.isEmpty) return;
+    _kubusMapController.selectMarker(
+      markers.first,
+      stackedMarkers: markers,
+      preserveStackOnMarkerRefresh: true,
+    );
+  }
+
+  @visibleForTesting
+  void debugDeleteMarkerForTest(String markerId) =>
+      _handleMarkerDeleted(markerId);
 
   /// Shows the state a marker read leaves behind. For tests.
   @visibleForTesting
@@ -7200,17 +7226,28 @@ class _MapScreenState extends State<MapScreen>
   /// clusters built from the filtered set).
   void _syncPaintMargin() {
     if (!mounted || !_pollingEnabled) return;
-    if (_kubusMapController
-        .updatePaintMargin(_computeVisibleMarkers(forPaint: true))) {
+    if (_kubusMapController.updatePaintMargin(
+      _computeVisibleMarkers(forPaint: true),
+      crowdPagerCandidates: _computeVisibleMarkers(forCrowdPager: true),
+    )) {
       unawaited(_syncMapMarkers(themeProvider: context.read<ThemeProvider>()));
     }
   }
 
-  void _applyVisibleMarkers() {
-    _kubusMapController.setMarkers(_computeVisibleMarkers(forPaint: true));
+  void _applyVisibleMarkers({
+    Set<String> removedCrowdPagerMemberIds = const <String>{},
+  }) {
+    _kubusMapController.setMarkers(
+      _computeVisibleMarkers(forPaint: true),
+      crowdPagerCandidates: _computeVisibleMarkers(forCrowdPager: true),
+      removedCrowdPagerMemberIds: removedCrowdPagerMemberIds,
+    );
   }
 
-  List<ArtMarker> _computeVisibleMarkers({bool forPaint = false}) {
+  List<ArtMarker> _computeVisibleMarkers({
+    bool forPaint = false,
+    bool forCrowdPager = false,
+  }) {
     if (PublicFallbackService().isIpfsFallbackMode) {
       return const <ArtMarker>[];
     }
@@ -7224,11 +7261,18 @@ class _MapScreenState extends State<MapScreen>
     final selectedId = _kubusMapController.selectedMarkerId;
     // Pin the selection and any temporary search-navigation markers so an
     // active quick filter can never hide the marker the user just asked for.
-    final pinnedIds = <String>{
-      if (selectedId != null) selectedId,
-      if (_directTargetMarkerId != null) _directTargetMarkerId!,
-      for (final marker in _artMarkers)
-        if (marker.id.startsWith(kSearchTemporaryMarkerPrefix)) marker.id,
+    final pinnedIds = forCrowdPager
+        ? <String>{}
+        : <String>{
+            if (selectedId != null) selectedId,
+            if (_directTargetMarkerId != null) _directTargetMarkerId!,
+            for (final marker in _artMarkers)
+              if (marker.id.startsWith(kSearchTemporaryMarkerPrefix)) marker.id,
+          };
+    final pagerCandidatesById = <String, ArtMarker>{
+      for (final marker in _kubusMapController.selectedCrowdPagerRecords)
+        marker.id: marker,
+      for (final marker in _artMarkers) marker.id: marker,
     };
     final bucket = _loadedViewportZoomBucket;
     final visible = filterVisibleMapMarkers(
@@ -7245,7 +7289,9 @@ class _MapScreenState extends State<MapScreen>
                   : MapViewportUtils.markerLimitForZoomBucket(bucket),
               filtersKey: _markerQueryFiltersKey(),
             )
-          : _artMarkers,
+          : forCrowdPager
+              ? pagerCandidatesById.values.toList(growable: false)
+              : _artMarkers,
       context: KubusMapFilterContext(
         state: _filterState,
         query: _mapSearchController.state.query,
@@ -7260,7 +7306,8 @@ class _MapScreenState extends State<MapScreen>
       isArCapable: (marker) =>
           defaultMarkerIsArCapable(marker) ||
           (artworkFor(marker)?.arEnabled ?? false),
-      alwaysIncludeMarkerIds: pinnedIds.isEmpty ? null : pinnedIds,
+      alwaysIncludeMarkerIds:
+          forCrowdPager || pinnedIds.isEmpty ? null : pinnedIds,
     );
     // Flags are applied after the filters: a programme marker is left out only
     // when the institution marker that carries its flag is itself drawn.
@@ -7268,7 +7315,7 @@ class _MapScreenState extends State<MapScreen>
       visible,
       _programmeFlags,
       institutionProgrammeIds: _programmeFlagsTracker.institutionProgrammeIds,
-      keepIds: pinnedIds,
+      keepIds: forCrowdPager ? const <String>{} : pinnedIds,
     );
   }
 

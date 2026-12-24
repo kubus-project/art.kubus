@@ -198,6 +198,8 @@ flutter:
     - assets/map_filters/
     - assets/map_models/
     - assets/gang/
+    - assets/map_models/large/light/
+    - assets/map_models/large/dark/
     - assets/spatial_viewer/index.html
     - assets/spatial_viewer/viewer.bundle.js
     - assets/spatial_viewer/THIRD_PARTY_LICENSES.txt

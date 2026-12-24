@@ -679,35 +679,92 @@ class ArtMarkerCubeIconRenderer {
     ui.Image? cover,
   }) async {
     final sheet = await MarkerModelSheet.load(isDark);
+    final large =
+        modelKey.endsWith('-street') || modelKey.endsWith('-street-selected');
+    final largeEntry = large ? await sheet.largeEntry(modelKey) : null;
+    final largeImage =
+        large ? await MarkerModelSheet.loadLargeImage(isDark, modelKey) : null;
     final programme = marker?.programmeFlags;
     final flagged =
         programme != null && (programme.hasExhibition || programme.hasEvent);
-    return _renderPng(
-      width: badgePngWidth,
-      height: badgeImageHeight(flagged: flagged),
-      pixelRatio: pixelRatio,
-      paint: (canvas, size) {
-        const center = Offset(badgePngWidth / 2, badgeBodyCenterY);
-        if (flagged) {
-          canvas.translate(0, flagHeadroom);
-          final flags = _programmeFlagColors(
-              scheme: scheme!,
-              roles: roles!,
-              exhibition: programme.hasExhibition,
-              event: programme.hasEvent);
-          paintProgrammeFlags(canvas,
-              bodyBounds: Rect.fromCenter(
-                  center: center, width: badgeBodySize, height: badgeBodySize),
-              exhibitionColor: flags.exhibition,
-              eventColor: flags.event,
-              isDark: isDark);
-        }
-        sheet.paint(canvas, modelKey, cover: cover);
-        if (marker?.isPromoted ?? false) {
-          _paintPromotionStar(canvas, center, badgeBodySize);
-        }
-      },
+    try {
+      return await _renderPng(
+        maxPixelRatio: MapMarkerStyleConfig.largeImageRasterScale,
+        width: badgePngWidth,
+        height: badgeImageHeight(flagged: flagged),
+        pixelRatio:
+            large ? MapMarkerStyleConfig.largeImageRasterScale : pixelRatio,
+        paint: (canvas, size) {
+          const center = Offset(badgePngWidth / 2, badgeBodyCenterY);
+          if (flagged) {
+            canvas.translate(0, flagHeadroom);
+            final flags = _programmeFlagColors(
+                scheme: scheme!,
+                roles: roles!,
+                exhibition: programme.hasExhibition,
+                event: programme.hasEvent);
+            paintProgrammeFlags(canvas,
+                bodyBounds: Rect.fromCenter(
+                    center: center,
+                    width: badgeBodySize,
+                    height: badgeBodySize),
+                exhibitionColor: flags.exhibition,
+                eventColor: flags.event,
+                isDark: isDark);
+          }
+          sheet.paint(
+            canvas,
+            modelKey,
+            cover: cover,
+            largeImage: largeImage,
+            largeEntry: largeEntry,
+          );
+          if (marker?.isPromoted ?? false) {
+            _paintPromotionStar(canvas, center, badgeBodySize);
+          }
+        },
+      );
+    } finally {
+      largeImage?.dispose();
+    }
+  }
+
+  /// Physical RGBA size produced by [renderModelPng], using the same model,
+  /// flag-headroom and raster-ratio rules as the renderer itself.
+  static Size modelPngPixelSize({
+    required String modelKey,
+    required ArtMarker marker,
+    required double pixelRatio,
+  }) {
+    final large =
+        modelKey.endsWith('-street') || modelKey.endsWith('-street-selected');
+    final programme = marker.programmeFlags;
+    final flagged = programme.hasExhibition || programme.hasEvent;
+    final requestedRatio =
+        large ? MapMarkerStyleConfig.largeImageRasterScale : pixelRatio;
+    final ratio = _rasterPixelRatio(
+      requestedRatio,
+      MapMarkerStyleConfig.largeImageRasterScale,
     );
+    return Size(
+      (badgePngWidth * ratio).roundToDouble(),
+      (badgeImageHeight(flagged: flagged) * ratio).roundToDouble(),
+    );
+  }
+
+  /// RGBA pixel bytes allocated by [renderModelPng]. PNG compression does not
+  /// reduce the renderer's decoded image allocation held by MapLibre.
+  static int modelPngPixelBytes({
+    required String modelKey,
+    required ArtMarker marker,
+    required double pixelRatio,
+  }) {
+    final size = modelPngPixelSize(
+      modelKey: modelKey,
+      marker: marker,
+      pixelRatio: pixelRatio,
+    );
+    return size.width.toInt() * size.height.toInt() * 4;
   }
 
   static Future<Uint8List> renderMarkerPng({
@@ -1405,13 +1462,13 @@ class ArtMarkerCubeIconRenderer {
     required double height,
     required double pixelRatio,
     required void Function(Canvas canvas, Size logicalSize) paint,
+    double maxPixelRatio = 4.0,
   }) async {
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
     final logicalSize = Size(width, height);
 
-    final pr =
-        pixelRatio.isFinite ? pixelRatio.clamp(1.0, 4.0).toDouble() : 2.0;
+    final pr = _rasterPixelRatio(pixelRatio, maxPixelRatio);
     canvas.scale(pr, pr);
 
     // Clear canvas to fully transparent to prevent black box artifacts.
@@ -1446,4 +1503,9 @@ class ArtMarkerCubeIconRenderer {
     }
     return bytes.buffer.asUint8List();
   }
+
+  static double _rasterPixelRatio(double pixelRatio, double maxPixelRatio) =>
+      pixelRatio.isFinite
+          ? pixelRatio.clamp(1.0, maxPixelRatio).toDouble()
+          : 2.0;
 }

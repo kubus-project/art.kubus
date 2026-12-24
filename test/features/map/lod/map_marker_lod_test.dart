@@ -3,10 +3,15 @@ import 'dart:math' as math;
 import 'package:art_kubus/features/map/shared/map_marker_lod.dart';
 import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/models/promotion.dart';
+import 'package:art_kubus/models/programme_flags.dart';
+import 'package:art_kubus/widgets/art_marker_cube.dart';
+import 'package:art_kubus/widgets/map/marker_model.dart';
+import 'package:art_kubus/widgets/map_marker_style_config.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 
-ArtMarker _marker(String id, double lat, double lng, {bool promoted = false}) {
+ArtMarker _marker(String id, double lat, double lng,
+    {bool promoted = false, bool flagged = false}) {
   return ArtMarker(
     id: id,
     name: id,
@@ -18,6 +23,8 @@ ArtMarker _marker(String id, double lat, double lng, {bool promoted = false}) {
     promotion: promoted
         ? const PromotionMetadata(isPromoted: true)
         : PromotionMetadata.none,
+    programmeFlags:
+        flagged ? const ProgrammeFlags(events: 1) : ProgrammeFlags.none,
   );
 }
 
@@ -110,6 +117,20 @@ void main() {
   });
 
   group('cover fetch size', () {
+    test('street zoom requests a larger bounded photo cover', () {
+      final cityRatio = MapMarkerStyleConfig.coverFetchRasterPixelRatio(1, 16);
+      final streetRatio =
+          MapMarkerStyleConfig.coverFetchRasterPixelRatio(1, 17);
+      final cityWidth = KubusMarkerLod.coverFetchWidthPx(cityRatio);
+      final streetWidth = KubusMarkerLod.coverFetchWidthPx(streetRatio);
+      expect(streetWidth, greaterThan(cityWidth));
+      expect(streetWidth, 224);
+      expect(
+        MapMarkerStyleConfig.coverFetchRasterPixelRatio(1, 21),
+        3.375,
+      );
+    });
+
     test('download width gives a 16:9 source its short side, still bounded',
         () {
       for (final ratio in [1.0, 2.0, 3.0, double.nan]) {
@@ -137,6 +158,165 @@ void main() {
       expect(w3, lessThanOrEqualTo(256));
       expect(w2 % 32, 0, reason: 'snapped so caches see few sizes');
       expect(KubusMarkerLod.coverFetchWidthPx(double.nan), w1);
+    });
+  });
+
+  group('append-only image registration budget', () {
+    int modelPixelBytes(
+      ArtMarker marker, {
+      required bool selected,
+      required bool street,
+      bool cover = false,
+    }) {
+      final model = MarkerModel.forMarker(marker);
+      return ArtMarkerCubeIconRenderer.modelPngPixelBytes(
+        modelKey: model.image(
+          selected: selected,
+          cover: cover,
+          zoom: cover
+              ? MapMarkerStyleConfig.streetImageMinZoom
+              : street
+                  ? MapMarkerStyleConfig.streetImageMinZoom
+                  : 16,
+        ),
+        marker: marker,
+        pixelRatio: cover ? 2.25 : 1,
+      );
+    }
+
+    test('flagged street pairs and covers fit, then reset by epoch', () {
+      final budget = KubusMarkerImageRegistrationBudget();
+      final cover = _marker('cover', 46.05, 14.5);
+      final coverBytes = modelPixelBytes(
+        cover,
+        selected: false,
+        street: false,
+        cover: true,
+      );
+      final unflaggedStreetBytes = modelPixelBytes(
+        cover,
+        selected: false,
+        street: true,
+      );
+      final flaggedStreetBytes = modelPixelBytes(
+        _marker('flagged', 46.05, 14.5, flagged: true),
+        selected: false,
+        street: true,
+      );
+      expect(flaggedStreetBytes, greaterThan(unflaggedStreetBytes));
+      expect(coverBytes, lessThan(unflaggedStreetBytes));
+      expect(
+        modelPixelBytes(
+          _marker('flagged-cover', 46.05, 14.5, flagged: true),
+          selected: false,
+          street: false,
+          cover: true,
+        ),
+        greaterThan(coverBytes),
+      );
+      var pairsRegistered = 0;
+      for (var index = 0; index < 100; index++) {
+        final marker = _marker(
+          'street-$index',
+          46.05 + index / 10000,
+          14.5,
+          flagged: index.isOdd,
+        );
+        final pairBytes = <int>[
+          modelPixelBytes(marker, selected: false, street: true),
+          modelPixelBytes(marker, selected: true, street: true),
+        ];
+        if (!budget.tryReserveStreetPair(pairBytes)) break;
+        budget.completeStreetPair(
+          reservedPixelBytes: pairBytes,
+          registeredPixelBytes: pairBytes,
+        );
+        pairsRegistered += 1;
+      }
+
+      expect(pairsRegistered, greaterThan(0));
+      expect(
+        budget.streetPixelBytesRegistered,
+        lessThanOrEqualTo(KubusMarkerLod.maxRegisteredStreetImagePixelBytes),
+      );
+      expect(
+        budget.totalPixelBytesRegistered,
+        lessThanOrEqualTo(KubusMarkerLod.maxRegisteredStreetAndCoverPixelBytes),
+      );
+      expect(
+        budget.availableCoverPixelBytes,
+        greaterThanOrEqualTo(KubusMarkerLod.minRegisteredCoverPixelBytes),
+        reason: 'large street images cannot consume the cover reserve',
+      );
+
+      var coversRegistered = 0;
+      for (var index = 0;
+          index < KubusMarkerLod.maxRegisteredCoverImages;
+          index++) {
+        final coverMarker = _marker(
+          'cover-$index',
+          46.05 + index / 10000,
+          14.5,
+          flagged: index.isOdd,
+        );
+        final coverPixelBytes = modelPixelBytes(
+          coverMarker,
+          selected: false,
+          street: false,
+          cover: true,
+        );
+        expect(
+          budget.tryReserveCover(coverPixelBytes),
+          isTrue,
+          reason: 'street images must leave room for all 320 covers',
+        );
+        budget.completeCover(
+          reservedPixelBytes: coverPixelBytes,
+          registeredPixelBytes: coverPixelBytes,
+        );
+        coversRegistered += 1;
+      }
+      expect(
+        budget.coverImageCount,
+        coversRegistered,
+      );
+      expect(coversRegistered, KubusMarkerLod.maxRegisteredCoverImages);
+      expect(
+        budget.totalPixelBytesRegistered,
+        lessThanOrEqualTo(KubusMarkerLod.maxRegisteredStreetAndCoverPixelBytes),
+      );
+
+      budget.reset();
+      expect(budget.coverImageCount, 0);
+      expect(budget.streetImageCount, 0);
+      expect(budget.totalPixelBytesRegistered, 0);
+      expect(budget.streetPixelBytesRegistered, 0);
+      expect(budget.coverPixelBytesRegistered, 0);
+    });
+
+    test('cover image count cap applies after the byte cap', () {
+      final budget = KubusMarkerImageRegistrationBudget();
+      final marker = _marker('cover', 46.05, 14.5);
+      final bytes = modelPixelBytes(
+        marker,
+        selected: false,
+        street: false,
+        cover: true,
+      );
+      for (var index = 0;
+          index < KubusMarkerLod.maxRegisteredCoverImages;
+          index++) {
+        expect(budget.tryReserveCover(bytes), isTrue);
+        budget.completeCover(
+          reservedPixelBytes: bytes,
+          registeredPixelBytes: bytes,
+        );
+      }
+      expect(budget.tryReserveCover(bytes), isFalse);
+      expect(
+        budget.totalPixelBytesRegistered,
+        lessThanOrEqualTo(KubusMarkerLod.maxRegisteredStreetAndCoverPixelBytes),
+      );
     });
   });
 

@@ -41,10 +41,12 @@ import 'package:art_kubus/screens/desktop/desktop_map_screen.dart';
 import 'package:art_kubus/screens/map_screen.dart';
 import 'package:art_kubus/features/map/shared/map_recenter_feedback.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/map_marker_service.dart';
 import 'package:art_kubus/services/public_fallback_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/utils/geo_bounds.dart';
+import 'package:art_kubus/widgets/common/kubus_marker_overlay_card.dart';
 import 'package:art_kubus/widgets/common/kubus_pressable.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/map/controls/kubus_map_primary_controls.dart';
@@ -309,7 +311,8 @@ void main() {
       bool still = true,
       required List<Artwork> works,
       required List<ArtMarker> markers}) async {
-    final state = await mount(tester, phone: phone, still: still);
+    final state =
+        await mount(tester, phone: phone, still: still, initialZoom: 13);
     final provider = (state.context as BuildContext).read<ArtworkProvider>();
     for (final w in works) {
       provider.addOrUpdateArtwork(w);
@@ -360,8 +363,172 @@ void main() {
     await done(tester);
   });
 
+  testWidgets('the desktop card never counts a record the map has dropped',
+      (tester) async {
+    final first = marker('marker-a', artworkId: 'a');
+    final gone = marker('marker-b', artworkId: 'b', lat: 46.0571);
+    final state = await withRecords(tester,
+        phone: false,
+        works: <Artwork>[work('a'), work('b')],
+        markers: <ArtMarker>[first]);
+
+    state.debugSelectMarkerStackForTest(<ArtMarker>[first, gone]);
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump(const Duration(milliseconds: 800));
+
+    final card = tester.widget<KubusMarkerOverlayCard>(
+      find.byType(KubusMarkerOverlayCard),
+    );
+    expect(card.displayTitle, 'Work a');
+    expect(card.stackCount, 1);
+    await done(tester);
+  });
+
   for (final phone in [true, false]) {
     final name = phone ? 'phone' : 'desktop';
+
+    testWidgets('a crowd stack pager opens, pages and closes ($name)',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        final first = marker('marker-a', artworkId: 'a');
+        final second = marker('marker-b', artworkId: 'b', lat: 46.0571);
+        final state = await withRecords(tester,
+            phone: phone,
+            works: <Artwork>[work('a'), work('b')],
+            markers: <ArtMarker>[first, second]);
+
+        state.debugSelectCrowdPagerForTest(<ArtMarker>[first, second]);
+        await tester.pump(const Duration(milliseconds: 800));
+        await tester.pump(const Duration(milliseconds: 800));
+
+        final card = find.byType(KubusMarkerOverlayCard);
+        expect(card, findsOneWidget);
+        expect(
+            tester.widget<KubusMarkerOverlayCard>(card).displayTitle, 'Work a');
+        expect(tester.widget<KubusMarkerOverlayCard>(card).stackCount, 2);
+        expect(find.bySemanticsLabel(RegExp(r'1.*2')), findsWidgets,
+            reason: 'the spoken pager label includes the stack count');
+        await tester.tap(
+            find.descendant(of: card, matching: find.byTooltip('Next page')));
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(
+            tester.widget<KubusMarkerOverlayCard>(card).displayTitle, 'Work b');
+        expect(find.bySemanticsLabel(RegExp(r'2.*2')), findsWidgets);
+
+        await tester.tap(find.descendant(
+            of: card, matching: find.byTooltip('Previous page')));
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(
+            tester.widget<KubusMarkerOverlayCard>(card).displayTitle, 'Work a');
+
+        await tester
+            .tap(find.descendant(of: card, matching: find.byTooltip('Close')));
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(card, findsNothing,
+            reason: 'closing the card leaves the map stack available again');
+        await done(tester);
+      } finally {
+        semantics.dispose();
+      }
+    });
+
+    testWidgets('a viewport refresh keeps an offscreen pager member ($name)',
+        (tester) async {
+      final first = marker('marker-a', artworkId: 'a');
+      final second = marker('marker-b', artworkId: 'b', lat: 46.0571);
+      final state = await withRecords(tester,
+          phone: phone,
+          works: <Artwork>[work('a'), work('b')],
+          markers: <ArtMarker>[first, second]);
+
+      state.debugSelectCrowdPagerForTest(<ArtMarker>[first, second]);
+      state.debugSetLoadedMarkersForTest(<ArtMarker>[first]);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(
+        tester
+            .widget<KubusMarkerOverlayCard>(
+              find.byType(KubusMarkerOverlayCard),
+            )
+            .stackCount,
+        2,
+      );
+      await done(tester);
+    });
+
+    testWidgets('a filtered crowd member leaves the pager ($name)',
+        (tester) async {
+      final first = marker('marker-a', artworkId: 'a');
+      final second = marker('marker-b', artworkId: 'b', lat: 46.0571);
+      final state = await withRecords(tester,
+          phone: phone,
+          works: <Artwork>[work('a', discovered: true), work('b')],
+          markers: <ArtMarker>[first, second]);
+
+      state.debugSelectCrowdPagerForTest(<ArtMarker>[first, second]);
+      state.debugSetFilterStateForTest(
+        KubusMapFilterState.defaults()
+            .withDiscoveryStatus(KubusMapDiscoveryStatus.undiscovered),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 400));
+
+      final card = tester.widget<KubusMarkerOverlayCard>(
+        find.byType(KubusMarkerOverlayCard),
+      );
+      expect(card.displayTitle, 'Work b');
+      expect(card.stackCount, 1);
+      await done(tester);
+    });
+
+    testWidgets('a deleted crowd member leaves the pager ($name)',
+        (tester) async {
+      final first = marker('marker-a', artworkId: 'a');
+      final second = marker('marker-b', artworkId: 'b', lat: 46.0571);
+      final state = await withRecords(tester,
+          phone: phone,
+          works: <Artwork>[work('a'), work('b')],
+          markers: <ArtMarker>[first, second]);
+
+      state.debugSelectCrowdPagerForTest(<ArtMarker>[first, second]);
+      state.debugDeleteMarkerForTest(second.id);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 400));
+
+      final card = tester.widget<KubusMarkerOverlayCard>(
+        find.byType(KubusMarkerOverlayCard),
+      );
+      expect(card.displayTitle, 'Work a');
+      expect(card.stackCount, 1);
+      await done(tester);
+    });
+
+    testWidgets('an account change closes the crowd pager ($name)',
+        (tester) async {
+      final previousAccount = AccountIdentity.accountKey;
+      addTearDown(() => AccountIdentity.setAccountKey(previousAccount));
+      final first = marker('marker-a', artworkId: 'a');
+      final second = marker('marker-b', artworkId: 'b', lat: 46.0571);
+      final state = await withRecords(tester,
+          phone: phone,
+          works: <Artwork>[work('a'), work('b')],
+          markers: <ArtMarker>[first, second]);
+
+      state.debugSelectCrowdPagerForTest(<ArtMarker>[first, second]);
+      AccountIdentity.setAccountKey(
+        previousAccount == 'pager-owner-test'
+            ? 'pager-owner-test-next'
+            : 'pager-owner-test',
+      );
+      AccountIdentity.notifyListenersChanged();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.byType(KubusMarkerOverlayCard), findsNothing);
+      await done(tester);
+    });
 
     testWidgets('2: "Not yet found" lists no discovered work ($name)',
         (tester) async {
