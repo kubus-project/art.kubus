@@ -111,6 +111,20 @@
   RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$ [NC]
   RewriteRule ^(?:a|u|e|x|p|c|n|m|artwork|artworks|profile|profiles|user|users|post|posts|event|events|exhibition|exhibitions|collection|collections|nft|nfts|collectible|collectibles|marker|markers|art-marker|art-markers)/[^/]+/?$ seo-proxy.php [L,QSA]
 
+  # Old short record addresses inside the app namespace. They only open the bare
+  # app document (the home page's title and canonical), and search engines still
+  # hold hundreds of them: send each to its public page for good.
+  RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$ [NC]
+  RewriteRule ^app/en/a/([^/]+)/?$ /en/artworks/$1 [R=301,L,NE]
+  RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$ [NC]
+  RewriteRule ^app/sl/a/([^/]+)/?$ /sl/umetnine/$1 [R=301,L,NE]
+  RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$ [NC]
+  RewriteRule ^app/en/m/([^/]+)/?$ /en/map/$1 [R=301,L,NE]
+  RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$ [NC]
+  RewriteRule ^app/sl/m/([^/]+)/?$ /sl/zemljevid/$1 [R=301,L,NE]
+  RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$ [NC]
+  RewriteRule ^app/(a|m)/([^/]+)/?$ /$1/$2 [R=301,L,NE]
+
   # Explicit interactive-app namespace. Public landing pages link here, the PWA
   # manifest start_url points here, and ShareDeepLinkParser understands both
   # compact and localized paths after the /app prefix.
