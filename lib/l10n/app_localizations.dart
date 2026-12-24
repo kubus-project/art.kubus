@@ -5547,6 +5547,12 @@ abstract class AppLocalizations {
   /// **'Automatically enabled for this device'**
   String get settingsReduceEffectsAutoSubtitle;
 
+  /// No description provided for @settingsShowGang.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the gang'**
+  String get settingsShowGang;
+
   /// No description provided for @settingsThemeModeTitle.
   ///
   /// In en, this message translates to:
@@ -25504,6 +25510,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Save artworks, institutions and other items to find them here later.'**
   String get savedItemsSummarySubtitleEmpty;
+
+  /// No description provided for @savedKiwiLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Kiwi is keeping the place warm.'**
+  String get savedKiwiLine;
 
   /// No description provided for @savedItemsEmptyLibraryTitle.
   ///

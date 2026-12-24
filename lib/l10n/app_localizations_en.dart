@@ -3216,6 +3216,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Automatically enabled for this device';
 
   @override
+  String get settingsShowGang => 'Show the gang';
+
+  @override
   String get settingsThemeModeTitle => 'Theme mode';
 
   @override
@@ -14787,6 +14790,9 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get savedItemsSummarySubtitleEmpty =>
       'Save artworks, institutions and other items to find them here later.';
+
+  @override
+  String get savedKiwiLine => 'Kiwi is keeping the place warm.';
 
   @override
   String get savedItemsEmptyLibraryTitle => 'Nothing saved yet';

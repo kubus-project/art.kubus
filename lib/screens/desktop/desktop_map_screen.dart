@@ -51,6 +51,8 @@ import '../../services/map_data_controller.dart';
 import '../../services/share/share_service.dart';
 import '../../services/share/share_types.dart';
 import '../../widgets/public_entity_takeover_ready.dart';
+import '../../widgets/common/kubus_arrival.dart';
+import '../../widgets/map/marker_model.dart';
 import '../../services/map_marker_service.dart';
 import '../../services/public_fallback_service.dart';
 import '../../services/ar_service.dart';
@@ -1017,7 +1019,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
           }
           // Keep the active overlay card hydrated even when paging within an
           // existing stack selection, where the selection token does not change.
-          unawaited(_ensureLinkedArtworkLoaded(marker, allowAutoSelect: false));
+          unawaited(_ensureLinkedArtworkLoaded(marker));
 
           final userLocation = _userLocation;
           if (userLocation != null) {
@@ -3991,7 +3993,10 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       return Semantics(
         label: l10n.commonDetails,
         container: true,
-        child: _buildExhibitionDetailPanel(themeProvider, animationTheme),
+        child: Builder(
+          builder: (panel) =>
+              _buildExhibitionDetailPanel(panel, themeProvider, animationTheme),
+        ),
       );
     }
     if (showDetails && _selectedEvent != null) {
@@ -4009,7 +4014,11 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       return Semantics(
         label: l10n.commonDetails,
         container: true,
-        child: _buildArtworkDetailPanel(themeProvider, animationTheme),
+        // The panel may be redrawn without its page, so it listens for itself.
+        child: Builder(
+          builder: (panel) =>
+              _buildArtworkDetailPanel(panel, themeProvider, animationTheme),
+        ),
       );
     }
     if (showDetails && _selectedMarkerInfo != null) {
@@ -4084,6 +4093,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   }
 
   Widget _buildArtworkDetailPanel(
+    BuildContext panel,
     ThemeProvider themeProvider,
     AppAnimationTheme animationTheme,
   ) {
@@ -4092,7 +4102,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     if (selectedArtwork == null) {
       return const SizedBox.shrink();
     }
-    final hydratedArtwork = context.select<ArtworkProvider, Artwork?>(
+    final hydratedArtwork = panel.select<ArtworkProvider, Artwork?>(
       (provider) => provider.getArtworkById(selectedArtwork.id),
     );
     // Get the latest artwork from provider to ensure like/save states are updated
@@ -4114,7 +4124,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         ? null
         : shortMapKind(AppLocalizations.of(context)!, workKind);
     final l10n = AppLocalizations.of(context)!;
-    final isSignedIn = context.select<ProfileProvider, bool>(
+    final isSignedIn = panel.select<ProfileProvider, bool>(
       (provider) => provider.isSignedIn,
     );
     final coverUrl = ArtworkMediaResolver.resolveCover(
@@ -4128,17 +4138,19 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       kind: DetailPanelKind.artwork,
       presentation: PanelPresentation.sidePanel,
       margin: const EdgeInsets.only(left: 24),
-      header: DetailHeader(
-        imageUrl: coverUrl,
-        imageVersion: KubusCachedImage.versionTokenFromDate(
-          artwork.mediaVersionDate,
-        ),
-        height: 248,
-        closeTooltip: l10n.commonClose,
-        onClose: _closeDesktopMarkerDetails,
-        fallback: MapRecordDrawing(
-          type: ArtMarkerType.artwork,
-          recordId: artwork.id,
+      header: ArrivalTarget(
+        child: DetailHeader(
+          imageUrl: coverUrl,
+          imageVersion: KubusCachedImage.versionTokenFromDate(
+            artwork.mediaVersionDate,
+          ),
+          height: 248,
+          closeTooltip: l10n.commonClose,
+          onClose: _closeDesktopMarkerDetails,
+          fallback: MapRecordDrawing(
+            type: ArtMarkerType.artwork,
+            recordId: artwork.id,
+          ),
         ),
       ),
       sections: [
@@ -4411,6 +4423,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   }
 
   Widget _buildExhibitionDetailPanel(
+    BuildContext panel,
     ThemeProvider themeProvider,
     AppAnimationTheme animationTheme,
   ) {
@@ -4432,7 +4445,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       exhibition.coverUrl,
       maxWidth: MediaUrlResolver.cardMaxWidth,
     );
-    final poap = context.watch<ExhibitionsProvider>().poapStatusFor(
+    final poap = panel.watch<ExhibitionsProvider>().poapStatusFor(
           exhibition.id,
         );
 
@@ -4512,18 +4525,20 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       kind: DetailPanelKind.exhibition,
       presentation: PanelPresentation.sidePanel,
       margin: const EdgeInsets.only(left: 24),
-      header: DetailHeader(
-        imageUrl: coverUrl,
-        imageVersion: KubusCachedImage.versionTokenFromDate(
-          exhibition.updatedAt ?? exhibition.createdAt,
-        ),
-        height: 248,
-        closeTooltip: l10n.commonClose,
-        onClose: _closeDesktopMarkerDetails,
-        fallback: MapRecordDrawing(
-          type: ArtMarkerType.event,
-          exhibition: true,
-          recordId: exhibition.id,
+      header: ArrivalTarget(
+        child: DetailHeader(
+          imageUrl: coverUrl,
+          imageVersion: KubusCachedImage.versionTokenFromDate(
+            exhibition.updatedAt ?? exhibition.createdAt,
+          ),
+          height: 248,
+          closeTooltip: l10n.commonClose,
+          onClose: _closeDesktopMarkerDetails,
+          fallback: MapRecordDrawing(
+            type: ArtMarkerType.event,
+            exhibition: true,
+            recordId: exhibition.id,
+          ),
         ),
       ),
       sections: [
@@ -4671,17 +4686,19 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       kind: DetailPanelKind.event,
       presentation: PanelPresentation.sidePanel,
       margin: const EdgeInsets.only(left: 24),
-      header: DetailHeader(
-        imageUrl: coverUrl,
-        imageVersion: KubusCachedImage.versionTokenFromDate(
-          event.updatedAt ?? event.createdAt,
-        ),
-        height: 248,
-        closeTooltip: l10n.commonClose,
-        onClose: _closeDesktopMarkerDetails,
-        fallback: MapRecordDrawing(
-          type: ArtMarkerType.event,
-          recordId: event.id,
+      header: ArrivalTarget(
+        child: DetailHeader(
+          imageUrl: coverUrl,
+          imageVersion: KubusCachedImage.versionTokenFromDate(
+            event.updatedAt ?? event.createdAt,
+          ),
+          height: 248,
+          closeTooltip: l10n.commonClose,
+          onClose: _closeDesktopMarkerDetails,
+          fallback: MapRecordDrawing(
+            type: ArtMarkerType.event,
+            recordId: event.id,
+          ),
         ),
       ),
       sections: [
@@ -6893,15 +6910,20 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     }
 
     if (!_isCurrentMarkerOpenRequest(marker, requestId)) return;
-    await InstitutionNavigation.open(
-      context,
-      institutionId: institutionId,
-      profileTargetId: profileTargetId,
-      data: marker.metadata,
-      title: marker.subjectTitle?.trim().isNotEmpty == true
-          ? marker.subjectTitle!.trim()
-          : marker.name,
-    );
+    Future<void> openInstitution() => InstitutionNavigation.open(
+          context,
+          institutionId: institutionId,
+          profileTargetId: profileTargetId,
+          data: marker.metadata,
+          title: marker.subjectTitle?.trim().isNotEmpty == true
+              ? marker.subjectTitle!.trim()
+              : marker.name,
+        );
+    if (profileTargetId == null) {
+      await _openMarkerWithArrival(marker, openInstitution);
+    } else {
+      await openInstitution();
+    }
   }
 
   Future<void> _openMarkerDetail(
@@ -6920,7 +6942,10 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       return;
     }
 
-    _presentArtworkDetails(resolvedArtwork);
+    await _openMarkerWithArrival(
+      marker,
+      () => _presentArtworkDetails(resolvedArtwork),
+    );
   }
 
   Future<void> _openExhibitionFromMarker(
@@ -6995,7 +7020,10 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       return;
     }
 
-    _presentExhibitionDetails(fetched);
+    await _openMarkerWithArrival(
+      marker,
+      () => _presentExhibitionDetails(fetched),
+    );
     // POAP is optional and hydrates into the already-open side panel. A
     // missing badge must not delay or suppress exhibition details.
     unawaited(
@@ -7057,10 +7085,11 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     }
   }
 
+  /// Reads the artwork behind a marker. It never opens the panel: opening is
+  /// the caller's step, or the arrival would find the panel already there.
   Future<Artwork?> _ensureLinkedArtworkLoaded(
     ArtMarker marker, {
     Artwork? initial,
-    bool allowAutoSelect = true,
   }) async {
     if (marker.isExhibitionMarker) return initial;
     Artwork? resolvedArtwork = initial;
@@ -7091,18 +7120,41 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         artworkProvider.addOrUpdateArtwork(resolvedArtwork);
       }
       if (mounted && _kubusMapController.selectedMarkerId == marker.id) {
-        if (allowAutoSelect) {
-          if (_mapUiStateCoordinator.value.contextSurface ==
-              MapContextSurface.markerPreview) {
-            _presentArtworkDetails(resolvedArtwork);
-          }
-        } else {
-          setState(() {});
-        }
+        setState(() {});
       }
     }
 
     return resolvedArtwork;
+  }
+
+  Future<void> _openMarkerWithArrival(
+    ArtMarker marker,
+    FutureOr<Object?> Function() openDestination,
+  ) =>
+      KubusArrival.open(
+        context: context,
+        origin: _markerArrivalOrigin(),
+        drawing: _markerArrivalDrawing(marker),
+        openDestination: openDestination,
+        finishOnDestinationReturn: false,
+      );
+
+  Rect? _markerArrivalOrigin() {
+    final anchor = _selectedMarkerAnchorNotifier.value;
+    final mapContext = _mapViewKey.currentContext;
+    final renderObject = mapContext?.findRenderObject();
+    if (anchor == null || renderObject is! RenderBox || !renderObject.hasSize) {
+      return null;
+    }
+    final pin = renderObject.localToGlobal(anchor);
+    return Rect.fromLTWH(pin.dx - 28, pin.dy - 56, 56, 56);
+  }
+
+  Widget? _markerArrivalDrawing(ArtMarker marker) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final sheet = MarkerModelSheet.cached(dark);
+    if (sheet == null) return null;
+    return sheet.drawing(MarkerModel.forMarker(marker).image(selected: true));
   }
 
   Future<void> _prefetchStackArtworkData(List<ArtMarker> markers) async {

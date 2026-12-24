@@ -155,7 +155,7 @@ class _Photos {
               words: words,
               rail: rail,
               beside: beside,
-              child: picture),
+              child: ArrivalTarget(child: picture)),
       // Only the artist sees this, and only while their answer is wanted.
       note: PreparedScanLine(
           artworkId: artwork.id,

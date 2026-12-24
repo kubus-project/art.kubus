@@ -217,14 +217,23 @@ class _ArtworkCommentsExpandableCardState
     super.dispose();
   }
 
+  bool _commentsQueued = false;
+
   void _ensureCommentsLoaded({bool force = false}) {
     final artworkId = widget.artwork.id.trim();
     if (artworkId.isEmpty) return;
     if (!force && _loadedArtworkId == artworkId) return;
     _loadedArtworkId = artworkId;
-    unawaited(
-      context.read<ArtworkProvider>().loadComments(artworkId, force: force),
-    );
+    // Reading tells its listeners at once, which is not allowed while this
+    // frame is still being built. Until then the card already says it reads.
+    _commentsQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _loadedArtworkId != artworkId) return;
+      setState(() => _commentsQueued = false);
+      unawaited(
+        context.read<ArtworkProvider>().loadComments(artworkId, force: force),
+      );
+    });
   }
 
   void _openAndScrollToTop() {
@@ -252,7 +261,8 @@ class _ArtworkCommentsExpandableCardState
     final scheme = Theme.of(context).colorScheme;
     final provider = context.watch<ArtworkProvider>();
     final comments = provider.getComments(widget.artwork.id);
-    final isLoading = provider.isLoading('load_comments_${widget.artwork.id}');
+    final isLoading = _commentsQueued ||
+        provider.isLoading('load_comments_${widget.artwork.id}');
     final loadError = provider.commentLoadError(widget.artwork.id);
 
     return DetailCard(

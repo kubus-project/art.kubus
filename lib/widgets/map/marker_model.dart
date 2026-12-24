@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../models/art_marker.dart';
 import '../../utils/family_picture_variant.dart';
@@ -142,6 +143,11 @@ class MarkerModelSheet {
   final ui.Image _sheet;
   final Map<String, dynamic> _entries;
   static final _loaded = <bool, Future<MarkerModelSheet>>{};
+  static final _ready = <bool, MarkerModelSheet>{};
+
+  /// Returns a sheet already decoded for map presentation, without starting
+  /// late asset work for a decorative arrival.
+  static MarkerModelSheet? cached(bool dark) => _ready[dark];
 
   static Future<MarkerModelSheet> load(bool dark) =>
       _loaded.putIfAbsent(dark, () async {
@@ -152,12 +158,19 @@ class MarkerModelSheet {
         final codec = await ui.instantiateImageCodec(
             data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
         try {
-          return MarkerModelSheet._(
-              (await codec.getNextFrame()).image, entries);
+          final sheet =
+              MarkerModelSheet._((await codec.getNextFrame()).image, entries);
+          _ready[dark] = sheet;
+          return sheet;
         } finally {
           codec.dispose();
         }
       });
+
+  Widget drawing(String key) => CustomPaint(
+        size: const Size.square(56),
+        painter: _MarkerModelPainter(this, key),
+      );
 
   void paint(ui.Canvas canvas, String key, {ui.Image? cover}) {
     final item = _entries[key] as Map<String, dynamic>;
@@ -183,4 +196,18 @@ class MarkerModelSheet {
         cover, crop, const ui.Rect.fromLTWH(0, 0, 1, 1), paint);
     canvas.restore();
   }
+}
+
+class _MarkerModelPainter extends CustomPainter {
+  const _MarkerModelPainter(this.sheet, this.key);
+
+  final MarkerModelSheet sheet;
+  final String key;
+
+  @override
+  void paint(ui.Canvas canvas, Size size) => sheet.paint(canvas, key);
+
+  @override
+  bool shouldRepaint(_MarkerModelPainter oldDelegate) =>
+      !identical(sheet, oldDelegate.sheet) || key != oldDelegate.key;
 }

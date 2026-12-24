@@ -3241,6 +3241,9 @@ class AppLocalizationsSl extends AppLocalizations {
       'Samodejno vklopljeno za to napravo';
 
   @override
+  String get settingsShowGang => 'Pokaži druščino';
+
+  @override
   String get settingsThemeModeTitle => 'Način teme';
 
   @override
@@ -14970,6 +14973,9 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get savedItemsSummarySubtitleEmpty =>
       'Shrani umetnine, institucije in druge vsebine, da jih pozneje najdeš na enem mestu.';
+
+  @override
+  String get savedKiwiLine => '';
 
   @override
   String get savedItemsEmptyLibraryTitle => 'Tu še ni shranjenih vsebin';

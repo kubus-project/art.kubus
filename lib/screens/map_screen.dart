@@ -36,6 +36,8 @@ import '../features/map/shared/map_recenter_controller.dart';
 import '../features/map/shared/map_recenter_feedback.dart';
 import '../widgets/map/map_result_rows.dart';
 import '../widgets/map/map_holiday_snow.dart';
+import '../widgets/map/marker_model.dart';
+import '../widgets/common/kubus_arrival.dart';
 import '../providers/artwork_provider.dart';
 import '../providers/task_provider.dart';
 import '../providers/wallet_provider.dart';
@@ -6421,15 +6423,20 @@ class _MapScreenState extends State<MapScreen>
     }
 
     if (!_isCurrentMarkerOpenRequest(marker, requestId)) return;
-    await InstitutionNavigation.open(
-      context,
-      institutionId: institutionId,
-      profileTargetId: profileTargetId,
-      data: marker.metadata,
-      title: marker.subjectTitle?.trim().isNotEmpty == true
-          ? marker.subjectTitle!.trim()
-          : marker.name,
-    );
+    Future<void> openInstitution() => InstitutionNavigation.open(
+          context,
+          institutionId: institutionId,
+          profileTargetId: profileTargetId,
+          data: marker.metadata,
+          title: marker.subjectTitle?.trim().isNotEmpty == true
+              ? marker.subjectTitle!.trim()
+              : marker.name,
+        );
+    if (profileTargetId == null) {
+      await _openMarkerWithArrival(marker, openInstitution);
+    } else {
+      await openInstitution();
+    }
   }
 
   Future<void> _openExhibitionFromMarker(
@@ -6505,15 +6512,17 @@ class _MapScreenState extends State<MapScreen>
       return;
     }
 
-    navigator.push(
-      MaterialPageRoute(
-        builder: (_) => ExhibitionDetailScreen(
-          exhibitionId: resolved.id,
-          attendanceMarkerId: marker.id,
-          initialExhibition: fetched,
+    await _openMarkerWithArrival(marker, () async {
+      await navigator.push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => ExhibitionDetailScreen(
+            exhibitionId: resolved.id,
+            attendanceMarkerId: marker.id,
+            initialExhibition: fetched,
+          ),
         ),
-      ),
-    );
+      );
+    });
   }
 
   Future<void> _openMarkerDetail(
@@ -6544,12 +6553,44 @@ class _MapScreenState extends State<MapScreen>
 
     final artworkToOpen = resolvedArtwork;
     if (!mounted) return;
-    await openArtwork(
-      context,
-      artworkToOpen.id,
-      source: 'map_marker',
-      attendanceMarkerId: marker.id,
+    await _openMarkerWithArrival(
+      marker,
+      () => openArtwork(
+        context,
+        artworkToOpen.id,
+        source: 'map_marker',
+        attendanceMarkerId: marker.id,
+      ),
     );
+  }
+
+  Future<void> _openMarkerWithArrival(
+    ArtMarker marker,
+    FutureOr<void> Function() openDestination,
+  ) =>
+      KubusArrival.open(
+        context: context,
+        origin: _markerArrivalOrigin(),
+        drawing: _markerArrivalDrawing(marker),
+        openDestination: openDestination,
+      );
+
+  Rect? _markerArrivalOrigin() {
+    final anchor = _selectedMarkerAnchorNotifier.value;
+    final mapContext = _mapViewKey.currentContext;
+    final renderObject = mapContext?.findRenderObject();
+    if (anchor == null || renderObject is! RenderBox || !renderObject.hasSize) {
+      return null;
+    }
+    final pin = renderObject.localToGlobal(anchor);
+    return Rect.fromLTWH(pin.dx - 28, pin.dy - 56, 56, 56);
+  }
+
+  Widget? _markerArrivalDrawing(ArtMarker marker) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final sheet = MarkerModelSheet.cached(dark);
+    if (sheet == null) return null;
+    return sheet.drawing(MarkerModel.forMarker(marker).image(selected: true));
   }
 
   /// Opens the shared generic marker-detail surface.

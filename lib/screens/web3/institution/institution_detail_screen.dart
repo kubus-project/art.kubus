@@ -30,6 +30,7 @@ import '../../../utils/map_navigation.dart';
 import '../../../utils/profile_handle.dart';
 import '../../../utils/user_profile_navigation.dart';
 import '../../../widgets/avatar_widget.dart';
+import '../../../widgets/common/kubus_arrival.dart';
 import '../../../widgets/inline_loading.dart';
 import '../../../widgets/institution/institution_logo_mark.dart';
 import '../../../widgets/institution/institution_save_button.dart';
@@ -966,18 +967,20 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        VenueIdentity(
-          name: name,
-          kind: kind == null ? null : _kindLabel(l10n, kind),
-          disciplines: [
-            for (final discipline in institution.disciplines)
-              discipline.labelFor(locale),
-          ],
-          verified: institution.isVerified,
-          desktop: desktop,
-          portrait: portrait,
-          logo: logo,
-          trailing: share,
+        ArrivalTarget(
+          child: VenueIdentity(
+            name: name,
+            kind: kind == null ? null : _kindLabel(l10n, kind),
+            disciplines: [
+              for (final discipline in institution.disciplines)
+                discipline.labelFor(locale),
+            ],
+            verified: institution.isVerified,
+            desktop: desktop,
+            portrait: portrait,
+            logo: logo,
+            trailing: share,
+          ),
         ),
         const SizedBox(height: KubusSpace.s21),
         VenueActions(

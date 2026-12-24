@@ -290,8 +290,8 @@ void main() {
 Future<void> _untilFailedReadShows(WidgetTester tester) async {
   for (var i = 0; i < 400; i++) {
     if (find.text('This did not load.').evaluate().isNotEmpty) break;
-    await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester
+        .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
     await tester.pump(const Duration(milliseconds: 20));
   }
 }

@@ -1,5 +1,9 @@
 import 'dart:async';
 
+import 'package:art_kubus/widgets/map/panels/kubus_detail_panel.dart';
+import 'package:art_kubus/widgets/map/overlays/kubus_marker_overlay_card_wrapper.dart';
+import 'package:art_kubus/widgets/map/marker_model.dart';
+import 'package:art_kubus/widgets/common/kubus_arrival.dart';
 import 'package:art_kubus/providers/walking_navigation_provider.dart';
 import 'package:art_kubus/widgets/map/navigation/kubus_walking_navigation_panel.dart';
 import 'package:art_kubus/models/public_venue_projection.dart';
@@ -27,6 +31,7 @@ import 'package:art_kubus/providers/map_deep_link_provider.dart';
 import 'package:art_kubus/providers/marker_management_provider.dart';
 import 'package:art_kubus/providers/navigation_provider.dart';
 import 'package:art_kubus/providers/presence_provider.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/providers/task_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
@@ -160,6 +165,7 @@ Widget _wrapWithProviders({
   required Brightness brightness,
   required String locale,
   double textScale = 1,
+  bool still = true,
 }) {
   final themes = ThemeProvider();
   return MultiProvider(
@@ -169,6 +175,7 @@ Widget _wrapWithProviders({
       ChangeNotifierProvider(create: (_) => ArtworkProvider()),
       ChangeNotifierProvider(create: (_) => TaskProvider()),
       ChangeNotifierProvider(create: (_) => WalletProvider()),
+      ChangeNotifierProvider(create: (_) => ProfileProvider()),
       ChangeNotifierProvider(create: (_) => MainTabProvider()),
       ChangeNotifierProvider(create: (_) => MapDeepLinkProvider()),
       ChangeNotifierProvider(create: (_) => NavigationProvider()),
@@ -188,7 +195,7 @@ Widget _wrapWithProviders({
     child: MediaQuery(
       data: MediaQueryData(
           size: size,
-          disableAnimations: true,
+          disableAnimations: still,
           textScaler: TextScaler.linear(textScale)),
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
@@ -220,6 +227,7 @@ void main() {
       String locale = 'en',
       Size phoneSize = const Size(390, 844),
       double textScale = 1,
+      bool still = true,
       double? initialZoom,
       WalkingNavigationIntent? walking}) async {
     final size = phone ? phoneSize : const Size(1440, 900);
@@ -237,7 +245,8 @@ void main() {
         size: size,
         brightness: Brightness.light,
         locale: locale,
-        textScale: textScale));
+        textScale: textScale,
+        still: still));
     await tester.pump(const Duration(milliseconds: 500));
     return tester.state(find.byType(phone ? MapScreen : DesktopMapScreen));
   }
@@ -297,9 +306,10 @@ void main() {
 
   Future<dynamic> withRecords(WidgetTester tester,
       {required bool phone,
+      bool still = true,
       required List<Artwork> works,
       required List<ArtMarker> markers}) async {
-    final state = await mount(tester, phone: phone);
+    final state = await mount(tester, phone: phone, still: still);
     final provider = (state.context as BuildContext).read<ArtworkProvider>();
     for (final w in works) {
       provider.addOrUpdateArtwork(w);
@@ -309,6 +319,46 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     return state;
   }
+
+  testWidgets('desktop: the drawing flies into the panel of a loaded work',
+      (tester) async {
+    await tester.runAsync(() => MarkerModelSheet.load(false));
+    final only = marker('marker-a', artworkId: 'a');
+    final state = await withRecords(tester,
+        phone: false, still: false, works: [work('a')], markers: [only]);
+    state.debugSelectMarkerForTest(only);
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump(const Duration(milliseconds: 800));
+    final anchor = tester
+        .widget<KubusMarkerOverlayCardWrapper>(
+            find.byType(KubusMarkerOverlayCardWrapper))
+        .anchorListenable as ValueNotifier<Offset?>;
+    anchor.value = const Offset(700, 500);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.text('View details').last);
+    var seen = false;
+    for (var i = 0; i < 20 && !seen; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      seen = tester.any(find.byKey(KubusArrival.overlayKey));
+    }
+    expect(seen, isTrue, reason: 'the panel was opened by the flight itself');
+    final drawing = find.descendant(
+        of: find.byKey(KubusArrival.overlayKey),
+        matching: find.byType(CustomPaint));
+    var last = Offset.zero;
+    for (var i = 0; i < 80 && tester.any(drawing); i++) {
+      last = tester.getCenter(drawing.first);
+      await tester.pump(const Duration(milliseconds: 8));
+    }
+    final picture = tester.getCenter(find.byType(DetailHeader));
+    expect((last - picture).distance, lessThan(8),
+        reason: 'it lands on the picture of the panel, not on the map');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(find.byKey(KubusArrival.overlayKey), findsNothing);
+    await done(tester);
+  });
 
   for (final phone in [true, false]) {
     final name = phone ? 'phone' : 'desktop';
