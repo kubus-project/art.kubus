@@ -414,6 +414,27 @@ void main() {
       expect(await store.directory.exists(), isFalse);
     });
 
+    test('a recording whose pictures cannot be read is never swept', () async {
+      final store = await openCapture(startedAt: DateTime.utc(2020, 1, 1));
+      await store.writeSample(rgb: bytes());
+      await store.writeSample(rgb: bytes());
+      final picture = File(p.join(store.directory.path, 'rgb', '00000.jpg'));
+      await picture.delete();
+      await Directory(picture.path).create();
+
+      final removed = await SpatialCaptureStore.cleanUp(
+        root: root,
+        now: DateTime.utc(2026, 1, 1),
+      );
+
+      expect(removed, 0);
+      expect(
+        await File(p.join(store.directory.path, 'rgb', '00001.jpg')).exists(),
+        isTrue,
+        reason: 'the picture that is still whole stays on the phone',
+      );
+    });
+
     test('cleanup leaves a live capture with work alone', () async {
       final fresh = await openCapture(captureId: 'capture-live');
       await fresh.writeSample(rgb: bytes());
