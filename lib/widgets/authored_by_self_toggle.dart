@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 
+import '../screens/settings/settings_check.dart';
 import '../utils/design_tokens.dart';
+import '../utils/kubus_family_tokens.dart';
 
 /// The "I am the creator" checkbox of the artwork create and edit forms.
 ///
@@ -16,7 +18,12 @@ class AuthoredBySelfToggle extends StatelessWidget {
     required this.profileName,
     required this.onChanged,
     this.enabled = true,
+    this.flat = false,
   });
+
+  /// The creator's on/off row: words on the field's edge, the square at the
+  /// end. The edit form still has its checkbox.
+  final bool flat;
 
   final bool value;
   final String? profileName;
@@ -28,10 +35,20 @@ class AuthoredBySelfToggle extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final available = (profileName ?? '').isNotEmpty;
     final interactive = available && enabled;
-    final theme = Theme.of(context);
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
     final helper = available
         ? l10n.artworkAuthoredBySelfHelper
         : l10n.artworkAuthoredBySelfUnavailable;
+    if (flat) {
+      return SettingsCheck(
+        key: const Key('creator_self'),
+        title: l10n.artworkAuthoredBySelfLabel,
+        help: helper,
+        value: value && available,
+        onChanged: interactive ? onChanged : null,
+      );
+    }
     return Semantics(
       container: true,
       checked: value && available,
@@ -46,13 +63,15 @@ class AuthoredBySelfToggle extends StatelessWidget {
         ),
         child: InkWell(
           onTap: interactive ? () => onChanged(!value) : null,
-          borderRadius: BorderRadius.circular(KubusRadius.sm),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               ExcludeFocus(
                 child: IgnorePointer(
                   child: Checkbox(
+                    shape: const RoundedRectangleBorder(),
+                    activeColor: colors.active,
+                    checkColor: colors.ground,
                     value: value && available,
                     onChanged: interactive ? (_) {} : null,
                   ),
@@ -69,14 +88,12 @@ class AuthoredBySelfToggle extends StatelessWidget {
                     children: [
                       Text(
                         l10n.artworkAuthoredBySelfLabel,
-                        style: theme.textTheme.bodyLarge,
+                        style: type.body,
                       ),
                       const SizedBox(height: KubusSpacing.xxs),
                       Text(
                         helper,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
+                        style: type.small,
                       ),
                     ],
                   ),

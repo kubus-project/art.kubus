@@ -19,13 +19,10 @@ ProgrammeScheduleProjection _eventSchedule(
       locale: locale,
       now: now ?? DateTime.utc(2026, 6, 1),
       use24HourFormat: use24HourFormat,
-      formatTime: (value, {required use24HourFormat}) => DateFormat(
-        use24HourFormat ? 'HH:mm' : 'h:mm a',
-        locale,
-      ).format(value),
-      words: ProgrammeRangeWords.of(
-        lookupAppLocalizations(Locale(locale)),
-      ),
+      formatTime: (value, {required use24HourFormat}) =>
+          DateFormat(use24HourFormat ? 'HH:mm' : 'h:mm a', locale)
+              .format(value),
+      words: ProgrammeRangeWords.of(lookupAppLocalizations(Locale(locale))),
     );
 
 ProgrammeScheduleProjection _exhibitionSchedule(
@@ -39,13 +36,10 @@ ProgrammeScheduleProjection _exhibitionSchedule(
       locale: locale,
       now: now ?? DateTime.utc(2026, 6, 1),
       use24HourFormat: use24HourFormat,
-      formatTime: (value, {required use24HourFormat}) => DateFormat(
-        use24HourFormat ? 'HH:mm' : 'h:mm a',
-        locale,
-      ).format(value),
-      words: ProgrammeRangeWords.of(
-        lookupAppLocalizations(Locale(locale)),
-      ),
+      formatTime: (value, {required use24HourFormat}) =>
+          DateFormat(use24HourFormat ? 'HH:mm' : 'h:mm a', locale)
+              .format(value),
+      words: ProgrammeRangeWords.of(lookupAppLocalizations(Locale(locale))),
     );
 
 void main() {
@@ -55,32 +49,151 @@ void main() {
   });
 
   group('ProgrammeScheduleProjection', () {
-    test('shows both years across a civil year boundary and speaks the range',
-        () {
-      final projection = _eventSchedule(
-        const KubusEvent(
-          id: 'cross-year',
-          title: 'Cross year',
-          startsAtRaw: '2026-12-31T23:00',
-          endsAtRaw: '2027-01-02T01:00',
-          timeZone: 'Europe/Ljubljana',
-        ),
-        now: DateTime.utc(2026, 6, 1),
+    test('projects the model wall clock for every schedule shape', () {
+      final previous = EventScheduleTime.deviceZoneForTesting;
+      EventScheduleTime.deviceZoneForTesting = EventScheduleTime.location(
+        'Europe/Ljubljana',
       );
+      try {
+        final cases = <(String, KubusEvent, DateTime, DateTime)>[
+          (
+            'instant without a schedule zone',
+            KubusEvent(
+              id: 'instant-local',
+              title: 'Instant',
+              startsAt: DateTime.parse('2027-05-01T22:30:00Z'),
+              startsAtRaw: '2027-05-01T22:30:00Z',
+              endsAt: DateTime.parse('2027-05-01T23:30:00Z'),
+              endsAtRaw: '2027-05-01T23:30:00Z',
+            ),
+            DateTime.utc(2027, 5, 2, 0, 30),
+            DateTime.utc(2027, 5, 2, 1, 30),
+          ),
+          (
+            'instant in its named schedule zone',
+            KubusEvent(
+              id: 'instant-zoned',
+              title: 'Instant',
+              startsAt: DateTime.parse('2027-05-01T16:00:00Z'),
+              startsAtRaw: '2027-05-01T16:00:00Z',
+              endsAt: DateTime.parse('2027-05-01T17:00:00Z'),
+              endsAtRaw: '2027-05-01T17:00:00Z',
+              timeZone: 'Asia/Tokyo',
+            ),
+            DateTime.utc(2027, 5, 2, 1),
+            DateTime.utc(2027, 5, 2, 2),
+          ),
+          (
+            'date only without a zone',
+            const KubusEvent(
+              id: 'date-floating',
+              title: 'Date',
+              startsAtRaw: '2027-05-01',
+              startsAtHasTime: false,
+              endsAtRaw: '2027-05-02',
+              endsAtHasTime: false,
+            ),
+            DateTime.utc(2027, 5, 1),
+            DateTime.utc(2027, 5, 2),
+          ),
+          (
+            'date only with a zone',
+            const KubusEvent(
+              id: 'date-zoned',
+              title: 'Date',
+              startsAtRaw: '2027-05-01',
+              startsAtHasTime: false,
+              timeZone: 'Asia/Tokyo',
+              endsAtRaw: '2027-05-02',
+              endsAtHasTime: false,
+            ),
+            DateTime.utc(2027, 5, 1),
+            DateTime.utc(2027, 5, 2),
+          ),
+          (
+            'wall time without a zone',
+            const KubusEvent(
+              id: 'wall-floating',
+              title: 'Wall time',
+              startsAtRaw: '2027-05-01T18:00:00',
+              endsAtRaw: '2027-05-01T19:00:00',
+            ),
+            DateTime.utc(2027, 5, 1, 18),
+            DateTime.utc(2027, 5, 1, 19),
+          ),
+          (
+            'wall time with a zone',
+            const KubusEvent(
+              id: 'wall-zoned',
+              title: 'Wall time',
+              startsAtRaw: '2027-05-01T18:00:00',
+              timeZone: 'Asia/Tokyo',
+              endsAtRaw: '2027-05-01T19:00:00',
+            ),
+            DateTime.utc(2027, 5, 1, 18),
+            DateTime.utc(2027, 5, 1, 19),
+          ),
+        ];
+        for (final (name, event, expectedStart, expectedEnd) in cases) {
+          expect(
+            _eventSchedule(event).start!.displayValue,
+            expectedStart,
+            reason: name,
+          );
+          expect(
+            _eventSchedule(event).end!.displayValue,
+            expectedEnd,
+            reason: '$name end',
+          );
+        }
 
-      expect(projection.shape, ProgrammeScheduleShape.twoEndpoints);
-      expect(projection.start!.yearShown, isTrue);
-      expect(projection.end!.yearShown, isTrue);
-      expect(projection.start!.dateLabel, contains('2026'));
-      expect(projection.end!.dateLabel, contains('2027'));
-      expect(projection.spokenRange, contains(projection.start!.dateLabel));
-      expect(projection.spokenRange, contains(projection.end!.dateLabel));
-      expect(projection.spokenRange, contains(projection.start!.timeLabel!));
-      expect(projection.spokenRange, contains(projection.end!.timeLabel!));
-      expect(projection.spokenRange, contains('Europe/Ljubljana'));
-      expect(projection.spokenRange!.split('Europe/Ljubljana'), hasLength(2));
-      expect(projection.spokenRange, isNot(contains('\n')));
+        final exhibition = Exhibition(
+          id: 'wall-show',
+          title: 'Exhibition',
+          startsAtRaw: '2027-05-01T18:00:00',
+          endsAtRaw: '2027-05-02T18:00:00',
+          timeZone: 'Asia/Tokyo',
+        );
+        expect(
+          _exhibitionSchedule(exhibition).start!.displayValue,
+          exhibition.startWall,
+        );
+        expect(
+          _exhibitionSchedule(exhibition).end!.displayValue,
+          exhibition.endWall,
+        );
+      } finally {
+        EventScheduleTime.deviceZoneForTesting = previous;
+      }
     });
+    test(
+      'shows both years across a civil year boundary and speaks the range',
+      () {
+        final projection = _eventSchedule(
+          const KubusEvent(
+            id: 'cross-year',
+            title: 'Cross year',
+            startsAtRaw: '2026-12-31T23:00',
+            endsAtRaw: '2027-01-02T01:00',
+            timeZone: 'Europe/Ljubljana',
+          ),
+          now: DateTime.utc(2026, 6, 1),
+        );
+
+        expect(projection.shape, ProgrammeScheduleShape.twoEndpoints);
+        expect(projection.start!.yearShown, isTrue);
+        expect(projection.end!.yearShown, isTrue);
+        expect(projection.start!.dateLabel, contains('2026'));
+        expect(projection.end!.dateLabel, contains('2027'));
+        expect(projection.spokenRange, contains(projection.start!.dateLabel));
+        expect(projection.spokenRange, contains(projection.end!.dateLabel));
+        expect(projection.spokenRange, contains(projection.start!.timeLabel!));
+        expect(projection.spokenRange, contains(projection.end!.timeLabel!));
+        expect(projection.spokenRange, contains('Europe/Ljubljana'));
+        expect(projection.spokenRange!.split('Europe/Ljubljana'), hasLength(2));
+        expect(projection.spokenRange, isNot(contains('\n')));
+      },
+    );
 
     test('groups same-day event times while retaining a midnight boundary', () {
       final projection = _eventSchedule(
@@ -164,24 +277,27 @@ void main() {
       expect(nextDay.isEnded, isTrue);
     });
 
-    test('the last day is counted where the exhibition is, not on the device',
-        () {
-      // 00:30 on 8 June in Ljubljana is still 7 June in New York.
-      final now = DateTime.parse('2026-06-07T22:30:00Z');
-      ProgrammeScheduleProjection closingIn(String zone) => _exhibitionSchedule(
-            Exhibition(
-              id: 'zone-$zone',
-              title: 'Closing day',
-              endsOn: '2026-06-07',
-              endPrecision: 'date',
-              timeZone: zone,
-            ),
-            now: now,
-          );
+    test(
+      'the last day is counted where the exhibition is, not on the device',
+      () {
+        // 00:30 on 8 June in Ljubljana is still 7 June in New York.
+        final now = DateTime.parse('2026-06-07T22:30:00Z');
+        ProgrammeScheduleProjection closingIn(String zone) =>
+            _exhibitionSchedule(
+              Exhibition(
+                id: 'zone-$zone',
+                title: 'Closing day',
+                endsOn: '2026-06-07',
+                endPrecision: 'date',
+                timeZone: zone,
+              ),
+              now: now,
+            );
 
-      expect(closingIn('Europe/Ljubljana').isEnded, isTrue);
-      expect(closingIn('America/New_York').isEnded, isFalse);
-    });
+        expect(closingIn('Europe/Ljubljana').isEnded, isTrue);
+        expect(closingIn('America/New_York').isEnded, isFalse);
+      },
+    );
 
     test('an end without a zone has passed only once it has everywhere', () {
       bool timedEnded(String now) => _eventSchedule(
@@ -208,61 +324,75 @@ void main() {
       expect(dayEnded('2026-06-08T12:01:00Z'), isTrue);
     });
 
-    test('a moment and a clock time without a place are not compared by device',
-        () {
-      ProgrammeScheduleProjection of(String start, String end, DateTime now) =>
-          _eventSchedule(
-            KubusEvent(
-              id: 'mixed',
-              title: 'Mixed',
-              startsAt: DateTime.tryParse(start),
-              startsAtRaw: start,
-              endsAt: DateTime.tryParse(end),
-              endsAtRaw: end,
-              endsAtHasTime: end.contains('T'),
-            ),
-            now: now,
+    test(
+      'a moment and a clock time without a place are not compared by device',
+      () {
+        ProgrammeScheduleProjection of(
+          String start,
+          String end,
+          DateTime now,
+        ) =>
+            _eventSchedule(
+              KubusEvent(
+                id: 'mixed',
+                title: 'Mixed',
+                startsAt: DateTime.tryParse(start),
+                startsAtRaw: start,
+                endsAt: DateTime.tryParse(end),
+                endsAtRaw: end,
+                endsAtHasTime: end.contains('T'),
+              ),
+              now: now,
+            );
+
+        // 22:00 is after the start in every zone at least an hour behind UTC.
+        final possible = of(
+          '2026-06-07T23:00:00Z',
+          '2026-06-07T22:00',
+          DateTime.utc(2026, 6, 8, 9, 59),
+        );
+        expect(possible.hasContradictoryEndpoints, isFalse);
+        expect(possible.sameTimeZone, isFalse);
+        expect(possible.sameCivilDay, isFalse);
+        // The displayed days match on every device west of UTC, and still nothing
+        // is said about a common day; nor for a moment on the same printed date.
+        for (final (start, end) in const <(String, String)>[
+          ('2026-06-07T12:00:00Z', '2026-06-07T18:00'),
+          ('2026-06-07T12:00:00Z', '2026-06-07'),
+          ('2026-06-07T09:00', '2026-06-07T12:00:00Z'),
+        ]) {
+          final mixed = of(start, end, DateTime.utc(2026, 6));
+          expect(mixed.sameCivilDay, isFalse, reason: '$start $end');
+          expect(
+            mixed.shape,
+            ProgrammeScheduleShape.twoEndpoints,
+            reason: '$start $end',
           );
+        }
+        expect(possible.shape, ProgrammeScheduleShape.twoEndpoints);
+        expect(possible.isEnded, isFalse);
+        expect(
+          of(
+            '2026-06-07T23:00:00Z',
+            '2026-06-07T22:00',
+            DateTime.utc(2026, 6, 8, 10, 1),
+          ).isEnded,
+          isTrue,
+        );
 
-      // 22:00 is after the start in every zone at least an hour behind UTC.
-      final possible = of('2026-06-07T23:00:00Z', '2026-06-07T22:00',
-          DateTime.utc(2026, 6, 8, 9, 59));
-      expect(possible.hasContradictoryEndpoints, isFalse);
-      expect(possible.sameTimeZone, isFalse);
-      expect(possible.sameCivilDay, isFalse);
-      // The displayed days match on every device west of UTC, and still nothing
-      // is said about a common day; nor for a moment on the same printed date.
-      for (final (start, end) in const <(String, String)>[
-        ('2026-06-07T12:00:00Z', '2026-06-07T18:00'),
-        ('2026-06-07T12:00:00Z', '2026-06-07'),
-        ('2026-06-07T09:00', '2026-06-07T12:00:00Z'),
-      ]) {
-        final mixed = of(start, end, DateTime.utc(2026, 6));
-        expect(mixed.sameCivilDay, isFalse, reason: '$start $end');
-        expect(mixed.shape, ProgrammeScheduleShape.twoEndpoints,
-            reason: '$start $end');
-      }
-      expect(possible.shape, ProgrammeScheduleShape.twoEndpoints);
-      expect(possible.isEnded, isFalse);
-      expect(
-        of('2026-06-07T23:00:00Z', '2026-06-07T22:00',
-                DateTime.utc(2026, 6, 8, 10, 1))
-            .isEnded,
-        isTrue,
-      );
-
-      // Over before the start wherever it is.
-      final now = DateTime.utc(2026, 7);
-      for (final (start, end) in const <(String, String)>[
-        ('2026-06-07T23:00:00Z', '2026-06-07T10:59'),
-        ('2026-06-08T13:00:00Z', '2026-06-07'),
-        ('2026-06-07T22:00', '2026-06-07T07:59:00Z'),
-      ]) {
-        final impossible = of(start, end, now);
-        expect(impossible.hasContradictoryEndpoints, isTrue, reason: start);
-        expect(impossible.isEnded, isFalse, reason: start);
-      }
-    });
+        // Over before the start wherever it is.
+        final now = DateTime.utc(2026, 7);
+        for (final (start, end) in const <(String, String)>[
+          ('2026-06-07T23:00:00Z', '2026-06-07T10:59'),
+          ('2026-06-08T13:00:00Z', '2026-06-07'),
+          ('2026-06-07T22:00', '2026-06-07T07:59:00Z'),
+        ]) {
+          final impossible = of(start, end, now);
+          expect(impossible.hasContradictoryEndpoints, isTrue, reason: start);
+          expect(impossible.isEnded, isFalse, reason: start);
+        }
+      },
+    );
 
     test('a moment beside a dated place shares that place\'s day', () {
       final projection = _exhibitionSchedule(
@@ -283,27 +413,29 @@ void main() {
       expect(projection.hasContradictoryEndpoints, isFalse);
     });
 
-    test('a clock time the zone skips or repeats is shown but claims nothing',
-        () {
-      for (final (day, time) in [
-        ('2026-03-29', '02:30'),
-        ('2026-10-25', '02:30'),
-      ]) {
-        final projection = _eventSchedule(
-          KubusEvent(
-            id: 'clock-change-$day',
-            title: 'Clock change',
-            endsAtRaw: '${day}T$time',
-            timeZone: 'Europe/Ljubljana',
-          ),
-          now: DateTime.utc(2027),
-        );
+    test(
+      'a clock time the zone skips or repeats is shown but claims nothing',
+      () {
+        for (final (day, time) in [
+          ('2026-03-29', '02:30'),
+          ('2026-10-25', '02:30'),
+        ]) {
+          final projection = _eventSchedule(
+            KubusEvent(
+              id: 'clock-change-$day',
+              title: 'Clock change',
+              endsAtRaw: '${day}T$time',
+              timeZone: 'Europe/Ljubljana',
+            ),
+            now: DateTime.utc(2027),
+          );
 
-        expect(projection.end!.timeLabel, time);
-        expect(projection.hasReliableEnd, isFalse);
-        expect(projection.isEnded, isFalse);
-      }
-    });
+          expect(projection.end!.timeLabel, time);
+          expect(projection.hasReliableEnd, isFalse);
+          expect(projection.isEnded, isFalse);
+        }
+      },
+    );
 
     test('uses Europe Ljubljana civil display values through the DST jump', () {
       final projection = _eventSchedule(
@@ -473,25 +605,27 @@ void main() {
       );
     });
 
-    test('different endpoint zones stay in separate cells and are spoken once',
-        () {
-      final projection = _exhibitionSchedule(
-        const Exhibition(
-          id: 'different-zones',
-          title: 'Different zones',
-          startsAtRaw: '2026-06-07T09:00',
-          endsAtRaw: '2026-06-07T10:00',
-          timeZone: 'Europe/Ljubljana',
-          endTimeZone: 'Europe/London',
-        ),
-      );
+    test(
+      'different endpoint zones stay in separate cells and are spoken once',
+      () {
+        final projection = _exhibitionSchedule(
+          const Exhibition(
+            id: 'different-zones',
+            title: 'Different zones',
+            startsAtRaw: '2026-06-07T09:00',
+            endsAtRaw: '2026-06-07T10:00',
+            timeZone: 'Europe/Ljubljana',
+            endTimeZone: 'Europe/London',
+          ),
+        );
 
-      expect(projection.sameCivilDay, isTrue);
-      expect(projection.sameTimeZone, isFalse);
-      expect(projection.shape, ProgrammeScheduleShape.twoEndpoints);
-      expect(projection.spokenRange, contains('Europe/Ljubljana'));
-      expect(projection.spokenRange, contains('Europe/London'));
-    });
+        expect(projection.sameCivilDay, isTrue);
+        expect(projection.sameTimeZone, isFalse);
+        expect(projection.shape, ProgrammeScheduleShape.twoEndpoints);
+        expect(projection.spokenRange, contains('Europe/Ljubljana'));
+        expect(projection.spokenRange, contains('Europe/London'));
+      },
+    );
 
     test('supports localized 12-hour and 24-hour time preferences', () {
       const event = KubusEvent(

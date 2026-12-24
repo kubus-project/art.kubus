@@ -329,6 +329,8 @@ void main() {
       // Which badges this account has already been shown, and the change of
       // account that starts that record again.
       'lib/screens/web3/achievements/achievements_page.dart',
+      // Pages one account has typed in are closed when another signs in.
+      'lib/screens/desktop/desktop_shell.dart',
     };
     expect(
       filesMatching(

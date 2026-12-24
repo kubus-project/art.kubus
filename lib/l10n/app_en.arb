@@ -148,11 +148,11 @@
   "artworkDraftCoverUploadFailed": "Failed to upload cover image.",
   "artworkDraftGalleryUploadFailed": "Failed to upload a gallery image. Please try again.",
   "artworkDraftTitleDescriptionRequired": "Title and description are required.",
-  "artworkDraftAttendanceUnavailable": "Attendance records are currently unavailable.",
-  "artworkDraftAttendanceIdOrUrlRequired": "Please provide an attendance event ID or record URL.",
+  "artworkDraftAttendanceUnavailable": "Attendance badges are currently unavailable.",
+  "artworkDraftAttendanceIdOrUrlRequired": "Enter an attendance event ID or badge URL.",
   "artworkDraftCoordinatesRequired": "Please provide both latitude and longitude (or leave both empty).",
   "artworkDraftCoordinatesInvalid": "Location coordinates are invalid.",
-  "artworkDraftAttendanceImageUploadFailed": "Failed to upload attendance record image. Please try again.",
+  "artworkDraftAttendanceImageUploadFailed": "Failed to upload the attendance badge image. Please try again.",
   "artworkDraftPublishFailed": "Failed to publish artwork. Please try again.",
   "archiveObjectCreatedToast": "Digital edition created.",
   "archiveObjectCreateFailed": "Failed to create digital edition.",
@@ -174,7 +174,7 @@
       "tokenId": {}
     }
   },
-  "artworkCreatorAttendanceRecordUrlOptionalLabel": "Attendance record URL",
+  "artworkCreatorAttendanceRecordUrlOptionalLabel": "Attendance badge URL",
   "archiveObjectCreateFailedWithError": "Failed to create digital edition: {error}",
   "@archiveObjectCreateFailedWithError": {
     "placeholders": {
@@ -2662,7 +2662,7 @@
   "artistStudioCreateOptionArtworkTitle": "Create artwork",
   "artistStudioCreateOptionArtworkSubtitle": "Upload media, set details, and publish.",
   "artworkCreatorInviteSentSingular": "Artwork created. 1 invite sent.",
-  "artworkCreatorInviteSentPlural": "Artwork created. {count} invites sent.",
+  "artworkCreatorInviteSentPlural": "{count, plural, one{Artwork created. {count} invite sent.} other{Artwork created. {count} invites sent.}}",
   "@artworkCreatorInviteSentPlural": {
     "placeholders": {
       "count": {
@@ -2671,7 +2671,7 @@
     }
   },
   "artworkCreatorInviteFailedSingular": "Artwork created. 1 invite could not be sent.",
-  "artworkCreatorInviteFailedPlural": "Artwork created. {count} invites could not be sent.",
+  "artworkCreatorInviteFailedPlural": "{count, plural, one{Artwork created. {count} invite could not be sent.} other{Artwork created. {count} invites could not be sent.}}",
   "@artworkCreatorInviteFailedPlural": {
     "placeholders": {
       "count": {
@@ -3749,6 +3749,15 @@
   "eventCreatorReviewPriceLabel": "Price",
   "eventCreatorReviewPublicLabel": "Public",
   "eventCreatorReviewRegistrationLabel": "Registration",
+  "eventCreatorStartDateMissing": "Choose the start date.",
+  "eventCreatorStartTimeMissing": "Choose the start time.",
+  "eventCreatorEndDateMissing": "Choose the end date.",
+  "eventCreatorEndTimeMissing": "Choose the end time.",
+  "eventCreatorEndOptional": "The end can be left empty.",
+  "eventCreatorSaveSignedOut": "Your sign-in has expired. Sign in again, then save.",
+  "eventCreatorSaveNotAllowed": "This account is not allowed to save this event.",
+  "artworkDraftPublishSignedOut": "Your sign-in has expired. Sign in again, then publish.",
+  "artworkDraftPublishNotAllowed": "This account cannot publish artworks. It needs an artist profile.",
   "eventCreatorSelectStartEndDatesToast": "Please select start and end dates",
   "eventCreatorEnterCapacityToast": "Please enter event capacity",
   "eventCreatorNoInstitutionAvailableToast": "No institutions to choose from",
@@ -3761,7 +3770,7 @@
   "eventCreatorEventCreatedBody": "Your event has been created successfully.",
   "eventCreatorCreateAnotherButton": "Create another",
   "eventCreatorSaveFailedToast": "Failed to save event. Please try again.",
-  "eventCreatorShellEditTitle": "Edit Event",
+  "eventCreatorShellEditTitle": "Edit event",
   "eventCreatorShellCreateTitle": "Create New Event",
   "eventCreatorShellDraftSubtitle": "Complete the wizard here, then save to unlock collaboration.",
   "eventCreatorShellSavedSubtitle": "Event saved. Keep refining or open collaboration from the sidebar.",
@@ -6852,10 +6861,10 @@
   "eventDetailPoapCheckInFirstHint": "Check in at the event location to claim this badge.",
   "eventDetailPoapClaimFailedToast": "Could not claim the event POAP. Please try again.",
   "eventDetailPoapClaimSuccessToast": "Event POAP claimed!",
-  "creatorPoapSectionTitle": "POAP badge",
-  "creatorPoapSectionSubtitle": "Reward attendees with a proof-of-attendance badge.",
-  "creatorPoapEnableTitle": "Enable POAP badge",
-  "creatorPoapEnableSubtitle": "Visitors can claim a proof-of-attendance badge.",
+  "creatorPoapSectionTitle": "Attendance badge",
+  "creatorPoapSectionSubtitle": "Reward attendees with an attendance badge.",
+  "creatorPoapEnableTitle": "Enable attendance badge",
+  "creatorPoapEnableSubtitle": "Visitors can claim an attendance badge.",
   "creatorPoapTitleLabel": "Badge title",
   "creatorPoapDescriptionLabel": "Badge description",
   "creatorPoapIconLabel": "Badge icon",
@@ -6866,7 +6875,7 @@
   "creatorPoapProofScan": "QR / scan proof",
   "creatorPoapPreviewLabel": "Preview",
   "creatorPoapTitleRequired": "Badge title is required",
-  "creatorPoapSyncFailedWarning": "Saved, but the POAP badge could not be updated. Try again from the editor.",
+  "creatorPoapSyncFailedWarning": "Saved, but the attendance badge could not be updated. Try again from the editor.",
   "creatorRelationSyncFailedWarning": "Saved, but linking could not be completed. Try again from the editor.",
   "creatorDescriptionTooLongError": "Description is too long (maximum 10,000 characters).",
   "markerEditorSavedLinkSyncingToast": "Marker saved, syncing exhibition link…",
@@ -7630,7 +7639,7 @@
   "collectionCreatorArtworkSelected": "Selected",
   "collectionCreatorArtworkAdd": "Add",
   "walletHomeNoCollectiblesTitle": "No digital editions yet",
-  "artworkCreatorOptionalExtensionsDescription": "Publish the artwork first, then add AR or spatial layers, attendance records, or digital editions when they support the work.",
+  "artworkCreatorOptionalExtensionsDescription": "Publish the artwork first, then add AR or spatial layers, attendance badges, or digital editions when they support the work.",
   "artworkCreatorCreateDigitalEdition": "Create digital edition",
   "artworkCreatorDigitalEditionUnavailable": "Digital edition creation is currently unavailable.",
   "artworkCreatorCreateEditionSeries": "Create edition series",
@@ -7653,29 +7662,44 @@
   "artworkEditionTypeAttendanceRecord": "Attendance record",
   "artworkEditionTypeAchievement": "Badge record",
   "artworkEditionTypeLimited": "Limited digital edition",
-  "artworkCreatorAttendanceRecordsTitle": "Attendance records",
-  "artworkCreatorAttendanceNoneTitle": "No attendance record",
-  "artworkCreatorAttendanceNoneDescription": "Publish without an attendance record.",
-  "artworkCreatorAttendanceExistingTitle": "Use an existing attendance record",
-  "artworkCreatorAttendanceExistingDescription": "Add an event ID or record link from an existing attendance setup.",
+  "artworkCreatorAttendanceRecordsTitle": "Attendance badge",
+  "artworkCreatorAttendanceNoneTitle": "No attendance badge",
+  "artworkCreatorAttendanceNoneDescription": "Publish without an attendance badge.",
+  "artworkCreatorAttendanceExistingTitle": "Use an existing attendance badge",
+  "artworkCreatorAttendanceExistingDescription": "Add an event ID or badge link from an existing attendance setup.",
   "artworkCreatorAttendanceCreateTitle": "Create with art.kubus",
-  "artworkCreatorAttendanceCreateDescription": "art.kubus creates an attendance record link after publication.",
+  "artworkCreatorAttendanceCreateDescription": "art.kubus creates an attendance badge link after publication.",
   "artworkCreatorAttendanceEventIdLabel": "Attendance event ID",
   "artworkCreatorAttendanceEventIdHint": "Paste an existing event ID.",
-  "artworkCreatorAttendanceRecordLinkHint": "A link visitors can open to save the attendance record.",
+  "artworkCreatorAttendanceRecordLinkHint": "A link visitors can open to save the attendance badge.",
   "artworkCreatorAttendanceRecognitionAmountLabel": "Recognition amount (KUB8)",
   "artworkCreatorAttendanceClaimWindowLabel": "Claim window (days)",
-  "artworkCreatorAttendanceBadgeTitleLabel": "Attendance record title",
-  "artworkCreatorAttendanceBadgeDescriptionLabel": "Attendance record description",
-  "artworkCreatorAttendanceBadgeImageLabel": "Attendance record image",
+  "artworkCreatorAttendanceBadgeTitleLabel": "Attendance badge title",
+  "artworkCreatorAttendanceBadgeDescriptionLabel": "Attendance badge description",
+  "artworkCreatorAttendanceBadgeImageLabel": "Attendance badge image",
   "artworkCreatorAttendanceUsesArtworkCover": "Uses the artwork cover by default.",
   "artworkCreatorCustomImageLabel": "Custom image",
   "artworkCreatorAttendanceUseCoverInstead": "Use artwork cover instead",
-  "artworkCreatorAttendanceGeneratedAfterPublish": "The attendance record link is generated when you publish.",
+  "artworkCreatorAttendanceGeneratedAfterPublish": "The attendance badge link is generated when you publish.",
   "artworkCreatorEnableAr": "Enable AR",
   "artworkCreatorArAfterPublish": "Generate or upload a marker after publishing.",
   "artworkCreatorArUnavailable": "AR is currently unavailable on this platform.",
   "artworkCreatorManageAr": "Create or manage AR",
+  "artworkCreatorWord": "Artwork",
+  "creatorStepCount": "{step} of {total} · {name}",
+  "@creatorStepCount": {
+    "placeholders": {
+      "step": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "walletGalleryConnectTitle": "Connect your wallet",
   "walletGalleryConnectDescription": "Connect a wallet to view your digital editions.",
   "walletGalleryConnectAction": "Connect wallet",
@@ -7717,7 +7741,7 @@
   "walletGalleryStatusBurned": "Retired",
   "artworkCreatorFeeEstimateTitle": "Estimated network fees",
   "artworkCreatorFeeEstimateUnavailable": "Unavailable",
-  "artworkCreatorAttendanceImageTooSmall": "The attendance record image must be at least 256 px on its shortest side.",
+  "artworkCreatorAttendanceImageTooSmall": "The attendance badge image must be at least 256 px on its shortest side.",
   "kubusAddNodeTitle": "Add a Node",
   "kubusAddNodeIntro": "Install kubus Node on your computer and enter the code it shows.",
   "kubusAddNodeCodeLabel": "Setup code",
@@ -10085,12 +10109,137 @@
   "@settingsPageIndigo": {
     "description": "Settings page."
   },
+  "creatorStepNumber": "{step} of {total}",
+  "@creatorStepNumber": {
+    "placeholders": {
+      "step": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "creatorInstitutionsReadFailed": "Your institutions did not load.",
+  "artworkCreatorAttendanceShortNone": "None",
+  "artworkCreatorAttendanceShortExisting": "Existing badge",
+  "artworkCreatorAttendanceShortNew": "New, with art.kubus",
+  "artworkCreatorCoverStandIn": "A drawing stands here until you add a photo.",
+  "artworkCreatorOpenArtwork": "Open artwork",
+  "artworkCreatorOptionalExtensionsPlain": "Publish the artwork first, then add AR or spatial layers and attendance badges when they support the work.",
   "userProfileLoadFailedBody": "Check the connection and try again.",
   "creatorLeaveTitle": "Leave without saving?",
   "creatorLeaveBody": "What you typed here will be lost.",
   "creatorKeepEditing": "Keep editing",
   "creatorLeave": "Leave",
   "creatorStillSaving": "Still publishing. Wait a moment.",
+  "eventCreatorWord": "Event",
+  "eventCreatorStepBasicsHint": "Institution, title, about, type, category",
+  "eventCreatorStepScheduleHint": "Starts, ends, where",
+  "eventCreatorStepDetailsHint": "Capacity, price, registration link, exhibitions, attendance badge",
+  "eventCreatorStepReviewHint": "Everything once more, then save",
+  "eventCreatorNextSchedule": "Next: date and time",
+  "eventCreatorNextDetails": "Next: details",
+  "eventCreatorNextReview": "Next: review",
+  "eventCreatorStarts": "Starts",
+  "eventCreatorEnds": "Ends",
+  "eventCreatorWhere": "Where",
+  "eventCreatorCapacityHelp": "Optional. How many people can come.",
+  "eventCreatorCapacityInvalid": "Enter a whole number above zero.",
+  "eventCreatorPriceHelp": "Leave it empty if you do not know the price yet.",
+  "eventCreatorPriceInvalid": "Enter an amount, for example 12 or 12.50.",
+  "eventCreatorCurrency": "Currency",
+  "eventCreatorFreeEntry": "Free entry",
+  "eventCreatorLinkLabel": "Registration link",
+  "eventCreatorLinkHelp": "Optional. Where people sign up. It starts with https://.",
+  "eventCreatorLinkInvalid": "Use a public link that starts with https://.",
+  "eventCreatorSoFar": "So far",
+  "artworkCreatorStepBasics": "Basics",
+  "artworkCreatorStepBasicsHint": "Cover, photos, title, about, kind",
+  "artworkCreatorStepPlace": "Place",
+  "artworkCreatorStepPlaceHint": "Where it is on the map",
+  "artworkCreatorStepPublishHint": "Tags, additions, review",
+  "artworkCreatorNextPlace": "Next: place",
+  "artworkCreatorNextPublish": "Next: publish",
+  "artworkCreatorDiscard": "Discard",
+  "artworkCreatorCover": "Cover",
+  "artworkCreatorChangeCover": "Change cover",
+  "artworkCreatorMorePhotos": "More photos",
+  "artworkCreatorMoveUp": "Move up",
+  "artworkCreatorMoveDown": "Move down",
+  "artworkCreatorCoverTooSmall": "Cover image is too small. Minimum is 512px on the shortest side.",
+  "artworkCreatorCoverRatio": "Cover aspect ratio is unsupported. Use a landscape image (e.g., 16:9 or 4:3).",
+  "artworkCreatorTitleHint": "e.g. Mural at the river walk",
+  "artworkCreatorTitleRequired": "Add a title.",
+  "artworkCreatorAboutLabel": "About",
+  "artworkCreatorAboutHint": "What should people notice, feel, or learn?",
+  "artworkCreatorAboutRequired": "Add a description.",
+  "artworkCreatorKindLabel": "Kind",
+  "artworkCreatorKindDigital": "Digital art",
+  "artworkCreatorKindStreet": "Street art",
+  "artworkCreatorKindSculpture": "Sculpture",
+  "artworkCreatorKindPhotography": "Photography",
+  "artworkCreatorKindGeneral": "General",
+  "artworkCreatorKeepDraft": "Keep as draft",
+  "artworkCreatorKeepDraftHelp": "Only you see it until you publish.",
+  "artworkCreatorDraftOnlyDao": "Draft mode is enforced until DAO approval.",
+  "artworkCreatorInvite": "Invite collaborators",
+  "artworkCreatorInviteHelp": "They can edit with you.",
+  "artworkCreatorInvitesPending": "{count, plural, =0{None pending} other{{count} pending}}",
+  "@artworkCreatorInvitesPending": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "artworkCreatorAfterPublishing": "After publishing: AR marker and spatial archive.",
+  "artworkCreatorAfterPublishingWeb3": "After publishing: AR marker, spatial archive and digital edition (devnet).",
+  "artworkCreatorAfterTitle": "After publishing",
+  "artworkCreatorAfterLead": "Publish the artwork first, then add what supports it.",
+  "artworkCreatorAfterAr": "AR marker",
+  "artworkCreatorAfterArHelp": "Generate or upload one",
+  "artworkCreatorAfterSpatial": "Spatial archive",
+  "artworkCreatorAfterSpatialHelp": "Layers captured on site",
+  "artworkCreatorAfterEdition": "Digital edition",
+  "artworkCreatorAfterEditionHelp": "Devnet only · needs a wallet",
+  "artworkCreatorAddLocation": "Add location now",
+  "artworkCreatorAddLocationHelp": "You can turn this on later and pin it to the map.",
+  "artworkCreatorMapHint": "Tap the map to set the pin.",
+  "artworkCreatorPlaceName": "Place name",
+  "artworkCreatorPlaceNameHint": "e.g. River Walk, Downtown",
+  "artworkCreatorLatitude": "Latitude",
+  "artworkCreatorLongitude": "Longitude",
+  "artworkCreatorReview": "Review",
+  "artworkCreatorUntitled": "Untitled",
+  "artworkCreatorNotSet": "Not set",
+  "artworkCreatorPhotos": "Photos",
+  "artworkCreatorPhotoCount": "{count, plural, =0{None} one{1 photo} other{{count} photos}}",
+  "@artworkCreatorPhotoCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "artworkCreatorOn": "On",
+  "artworkCreatorOff": "Off",
+  "artworkCreatorTags": "Tags",
+  "artworkCreatorTagsHint": "comma-separated (e.g. community, mural, river)",
+  "artworkCreatorPublishing": "Publishing… {percent}%",
+  "@artworkCreatorPublishing": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "artworkCreatorSaveDraft": "Save draft",
+  "artworkCreatorSignInToPublish": "Sign in to publish. What you entered stays here.",
+  "artworkCreatorLive": "Your artwork is live.",
+  "artworkCreatorSavedDraft": "Saved as a draft. Only you see it.",
+  "artworkCreatorArtworkId": "Artwork ID",
+  "artworkCreatorClaimLink": "Claim link",
   "walkAroundAction": "Walk around it",
   "walkProgress": "{loaded} of {total} MB",
   "@walkProgress": {

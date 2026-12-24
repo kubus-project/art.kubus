@@ -3890,7 +3890,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                   if (artworkCreatedAt != null)
                     DetailMetaItem(
                       icon: Icons.calendar_today_outlined,
-                      label: _formatPanelDate(artworkCreatedAt),
+                      label: _formatPanelDate(artworkCreatedAt.toLocal()),
                     ),
                 ],
               ),
@@ -4198,12 +4198,10 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     // Format date range
     String? dateRange;
     if (exhibition.startsAt != null || exhibition.endsAt != null) {
-      final start = exhibition.startsAt != null
-          ? _formatExhibitionDate(exhibition.startsAt!)
-          : null;
-      final end = exhibition.endsAt != null
-          ? _formatExhibitionDate(exhibition.endsAt!)
-          : null;
+      final from = exhibition.startWall;
+      final to = exhibition.endWall;
+      final start = from != null ? _formatExhibitionDate(from) : null;
+      final end = to != null ? _formatExhibitionDate(to) : null;
       dateRange = [start, end].whereType<String>().join(' - ');
       if (dateRange.trim().isEmpty) dateRange = null;
     }
@@ -4515,9 +4513,10 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     final isDark = Theme.of(context).brightness == Brightness.dark;
     String? dateRange;
     if (event.startsAt != null || event.endsAt != null) {
-      final start =
-          event.startsAt != null ? _formatPanelDate(event.startsAt!) : null;
-      final end = event.endsAt != null ? _formatPanelDate(event.endsAt!) : null;
+      final from = event.startWall;
+      final to = event.endWall;
+      final start = from != null ? _formatPanelDate(from) : null;
+      final end = to != null ? _formatPanelDate(to) : null;
       dateRange = [start, end].whereType<String>().join(' - ');
       if (dateRange.trim().isEmpty) dateRange = null;
     }
@@ -4711,8 +4710,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     );
   }
 
-  String _formatPanelDate(DateTime dt) {
-    final d = dt.toLocal();
+  /// [d] is already the clock to show.
+  String _formatPanelDate(DateTime d) {
     final mm = d.month.toString().padLeft(2, '0');
     final dd = d.day.toString().padLeft(2, '0');
     return '${d.year}-$mm-$dd';

@@ -1,4 +1,5 @@
 import '../models/artwork.dart';
+import '../models/event.dart';
 import '../services/backend_api_service.dart';
 import 'media_url_resolver.dart';
 import 'wallet_utils.dart';
@@ -139,13 +140,19 @@ class ProfileEventShowcaseData {
   final String title;
   final String? imageUrl;
   final dynamic startDate;
+  final String? timeZone;
   final String? location;
+
+  /// The start as it is shown; see [EventScheduleTime.wall].
+  DateTime? get startWall =>
+      EventScheduleTime.wall(startDate, timeZone: timeZone);
 
   const ProfileEventShowcaseData({
     required this.id,
     required this.title,
     required this.imageUrl,
     required this.startDate,
+    this.timeZone,
     required this.location,
   });
 
@@ -173,6 +180,7 @@ class ProfileEventShowcaseData {
           data['starts_at'] ??
           data['startDate'] ??
           data['start_date'],
+      timeZone: _firstString(data, const ['timeZone', 'time_zone']),
       location: _firstNonEmptyNullable([
             data['locationName'],
             data['location_name'],

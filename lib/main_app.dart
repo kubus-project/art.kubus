@@ -30,6 +30,7 @@ import 'screens/settings_screen.dart';
 import 'screens/desktop/desktop_shell.dart';
 import 'utils/design_tokens.dart';
 import 'utils/keyboard_inset_resolver.dart';
+import 'widgets/creator/flat/unsaved_guard.dart';
 import 'widgets/common/kubus_family_brand.dart';
 import 'utils/kubus_color_roles.dart';
 import 'widgets/navigation/kubus_family_header.dart';
@@ -81,8 +82,11 @@ class _MainAppState extends State<MainApp> {
     PublicEntryNavigation.instance
       ..addListener(_handlePublicEntryNavigationChanged)
       ..routeStack.addListener(_handlePublicEntryNavigationChanged);
-    final pendingTarget =
-        Provider.of<DeepLinkProvider?>(context, listen: false)?.pending;
+    CreatorUnsavedGuard.holding.addListener(_handleCreatorHold);
+    final pendingTarget = Provider.of<DeepLinkProvider?>(
+      context,
+      listen: false,
+    )?.pending;
     final initialTarget =
         pendingTarget ?? (kIsWeb ? _currentPublicEntityTarget() : null);
     _deferInitialMapForEntityEntry = kIsWeb &&
@@ -106,8 +110,10 @@ class _MainAppState extends State<MainApp> {
 
       ShareDeepLinkTarget? target;
       try {
-        target = Provider.of<DeepLinkProvider?>(context, listen: false)
-            ?.consumePending();
+        target = Provider.of<DeepLinkProvider?>(
+          context,
+          listen: false,
+        )?.consumePending();
       } catch (_) {
         target = null;
       }
@@ -127,6 +133,11 @@ class _MainAppState extends State<MainApp> {
     });
   }
 
+  /// A saved or left creator no longer holds the layout: lay out again.
+  void _handleCreatorHold() {
+    if (mounted && !CreatorUnsavedGuard.holding.value) setState(() {});
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -137,7 +148,8 @@ class _MainAppState extends State<MainApp> {
       _tabProvider?.addListener(_handleTabProviderChanged);
     }
 
-    final isDesktopLayout = DesktopBreakpoints.isDesktop(context);
+    final isDesktopLayout = DesktopBreakpoints.isDesktop(context) ||
+        (_previousDesktopLayout == true && CreatorUnsavedGuard.isHolding);
     final wasDesktopLayout = _lastObservedDesktopLayout;
     _lastObservedDesktopLayout = isDesktopLayout;
     if (!kIsWeb || wasDesktopLayout == null) {
@@ -146,8 +158,10 @@ class _MainAppState extends State<MainApp> {
     if (wasDesktopLayout) {
       if (!isDesktopLayout && _phoneEntryDesktopHandoff != null) {
         final pendingHandoff = _phoneEntryDesktopHandoff!;
-        final deepLinks =
-            Provider.of<DeepLinkProvider?>(context, listen: false);
+        final deepLinks = Provider.of<DeepLinkProvider?>(
+          context,
+          listen: false,
+        );
         final entry = Provider.of<PublicEntityTakeoverProvider?>(
           context,
           listen: false,
@@ -265,7 +279,8 @@ class _MainAppState extends State<MainApp> {
         return;
       }
 
-      final isDesktopLayout = DesktopBreakpoints.isDesktop(context);
+      final isDesktopLayout = DesktopBreakpoints.isDesktop(context) ||
+          (_previousDesktopLayout == true && CreatorUnsavedGuard.isHolding);
       final browserUri = Uri.base;
       final entry = Provider.of<PublicEntityTakeoverProvider?>(
         context,
@@ -298,11 +313,7 @@ class _MainAppState extends State<MainApp> {
       if (entry == null) {
         return;
       }
-      final handoff = _stagePhoneEntryDesktopHandoff(
-        entry,
-        target,
-        browserUri,
-      );
+      final handoff = _stagePhoneEntryDesktopHandoff(entry, target, browserUri);
       if (handoff == null) {
         return;
       }
@@ -340,6 +351,7 @@ class _MainAppState extends State<MainApp> {
     PublicEntryNavigation.instance
       ..removeListener(_handlePublicEntryNavigationChanged)
       ..routeStack.removeListener(_handlePublicEntryNavigationChanged);
+    CreatorUnsavedGuard.holding.removeListener(_handleCreatorHold);
     _tabProvider?.removeListener(_handleTabProviderChanged);
     _tabProvider = null;
     _tutorialOverlayController.dispose();
@@ -350,7 +362,8 @@ class _MainAppState extends State<MainApp> {
   Widget build(BuildContext context) {
     // Use screen-based breakpoints (not platform) so large tablets get desktop
     // UI and mobile browsers on web stay on the phone layout.
-    final useDesktopLayout = DesktopBreakpoints.isDesktop(context);
+    final useDesktopLayout = DesktopBreakpoints.isDesktop(context) ||
+        (_previousDesktopLayout == true && CreatorUnsavedGuard.isHolding);
     final leftDesktopLayout =
         _previousDesktopLayout == true && !useDesktopLayout;
     _previousDesktopLayout = useDesktopLayout;
@@ -767,9 +780,9 @@ class _GuestAccountBody extends StatelessWidget {
     final signIn = KubusSquareButton(
       key: const Key('guest_account_sign_in'),
       label: l10n.commonSignIn,
-      onPressed: () => Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => const SignInScreen()),
-      ),
+      onPressed: () => Navigator.of(
+        context,
+      ).push(MaterialPageRoute(builder: (_) => const SignInScreen())),
     );
     final create = KubusSquareButton(
       key: const Key('guest_account_create_account'),
@@ -831,9 +844,9 @@ class _GuestAccountBody extends StatelessWidget {
           alignment: Alignment.centerLeft,
           child: TextButton(
             key: const Key('guest_account_settings'),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const SettingsScreen()),
-            ),
+            onPressed: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
             style: TextButton.styleFrom(
               minimumSize: const Size(48, 44),
               padding: EdgeInsets.zero,

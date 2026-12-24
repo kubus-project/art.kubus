@@ -7,9 +7,11 @@ import 'package:provider/provider.dart';
 import '../l10n/app_localizations.dart';
 import '../providers/artwork_drafts_provider.dart';
 import '../services/backend_api_service.dart';
-import '../utils/design_tokens.dart';
+import '../utils/kubus_family_tokens.dart';
+import 'common/kubus_icon.dart';
+import 'creator/flat/creator_fields.dart';
+import 'creator/flat/creator_list_row.dart';
 import 'identity/kubus_identity_avatar.dart';
-import 'glass_components.dart';
 
 class DraftCollaborationInvitePanel extends StatefulWidget {
   const DraftCollaborationInvitePanel({
@@ -17,15 +19,11 @@ class DraftCollaborationInvitePanel extends StatefulWidget {
     required this.draftId,
     required this.invites,
     this.enabled = true,
-    this.accentColor,
-    this.compact = false,
   });
 
   final String draftId;
   final List<DraftCollaborationInvite> invites;
   final bool enabled;
-  final Color? accentColor;
-  final bool compact;
 
   @override
   State<DraftCollaborationInvitePanel> createState() =>
@@ -141,289 +139,149 @@ class _DraftCollaborationInvitePanelState
     });
   }
 
+  List<(String, String)> _roles(AppLocalizations l10n) => [
+        ('viewer', l10n.collabRoleViewer),
+        ('curator', l10n.collabRoleCurator),
+        ('editor', l10n.collabRoleEditor),
+        ('publisher', l10n.collabRolePublisher),
+        ('admin', l10n.collabRoleAdmin),
+      ];
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final accent = widget.accentColor ?? scheme.primary;
+    final type = KubusFamilyType.of(context);
+    final drafts = context.read<ArtworkDraftsProvider>();
 
-    return LiquidGlassCard(
-      padding: const EdgeInsets.all(KubusSpacing.md),
-      margin: EdgeInsets.zero,
-      borderRadius: BorderRadius.circular(KubusRadius.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Icon(Icons.group_add_outlined, color: accent),
-              const SizedBox(width: KubusSpacing.sm),
-              Expanded(
-                child: Text(
-                  l10n.collectionSettingsCollaboration,
-                  style: KubusTextStyles.detailSectionTitle.copyWith(
-                    color: scheme.onSurface,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: KubusSpacing.xs),
-          Text(
-            l10n.collabPanelInviteHint,
-            style: KubusTextStyles.detailCaption.copyWith(
-              color: scheme.onSurface.withValues(alpha: 0.66),
-            ),
-          ),
-          const SizedBox(height: KubusSpacing.md),
-          _buildInviteControls(l10n, scheme),
-          if (widget.invites.isEmpty) ...<Widget>[
-            const SizedBox(height: KubusSpacing.md),
-            Text(
-              l10n.collabPanelNoCollaborators,
-              style: KubusTextStyles.detailCaption.copyWith(
-                color: scheme.onSurface.withValues(alpha: 0.66),
-              ),
-            ),
-          ] else ...<Widget>[
-            const SizedBox(height: KubusSpacing.md),
-            ...widget.invites.map((invite) => _buildInviteRow(invite, l10n)),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildInviteControls(AppLocalizations l10n, ColorScheme scheme) {
-    final roleDropdown = DropdownButtonFormField<String>(
-      initialValue: _role,
-      items: <DropdownMenuItem<String>>[
-        DropdownMenuItem(value: 'viewer', child: Text(l10n.collabRoleViewer)),
-        DropdownMenuItem(value: 'curator', child: Text(l10n.collabRoleCurator)),
-        DropdownMenuItem(value: 'editor', child: Text(l10n.collabRoleEditor)),
-        DropdownMenuItem(
-            value: 'publisher', child: Text(l10n.collabRolePublisher)),
-        DropdownMenuItem(value: 'admin', child: Text(l10n.collabRoleAdmin)),
-      ],
-      onChanged: widget.enabled
-          ? (value) {
-              if (value == null) return;
-              setState(() => _role = value);
-            }
-          : null,
-      decoration: InputDecoration(
-        labelText: l10n.collabRoleLabel,
-        filled: true,
-        fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.35),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(KubusRadius.md),
-          borderSide: BorderSide.none,
-        ),
-      ),
-    );
-
-    final input = Column(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        TextField(
+        Text(l10n.collabPanelInviteHint, style: type.small),
+        const SizedBox(height: KubusSpace.s13),
+        CreatorTextBox(
+          label: l10n.collabPanelUsernameOrEmailHint,
           controller: _controller,
           enabled: widget.enabled,
           onChanged: (value) {
             setState(() {});
             unawaited(_onQueryChanged(value));
           },
-          decoration: InputDecoration(
-            hintText: l10n.collabPanelUsernameOrEmailHint,
-            prefixIcon: const Icon(Icons.person_add_alt_1),
-            suffixIcon: _loadingSuggestions
-                ? const Padding(
-                    padding: EdgeInsets.all(KubusSpacing.sm),
-                    child: SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: InlineLoading(tileSize: 4),
-                    ),
-                  )
+        ),
+        if (_loadingSuggestions)
+          const Padding(
+            padding: EdgeInsets.only(top: KubusSpace.s8),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: SizedBox.square(
+                dimension: 18,
+                child: InlineLoading(tileSize: 4),
+              ),
+            ),
+          ),
+        for (final suggestion in _suggestions)
+          CreatorListRow(
+            title: suggestion.displayName ?? '@${suggestion.username}',
+            meta: '@${suggestion.username}',
+            thumb: KubusIdentityAvatar(
+              avatarUrl: suggestion.avatarUrl,
+              wallet: suggestion.username,
+              radius: 27,
+              allowFabricatedFallback: true,
+              enableProfileNavigation: false,
+            ),
+            onTap: widget.enabled
+                ? () => _addInvite(suggestion: suggestion)
                 : null,
-            filled: true,
-            fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.35),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(KubusRadius.md),
-              borderSide: BorderSide.none,
-            ),
+          ),
+        const SizedBox(height: KubusSpace.s13),
+        CreatorChoice<String>(
+          label: l10n.collabRoleLabel,
+          options: _roles(l10n),
+          selected: _role,
+          onSelected:
+              widget.enabled ? (value) => setState(() => _role = value) : null,
+        ),
+        const SizedBox(height: KubusSpace.s13),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: CreatorButton(
+            label: l10n.commonAdd,
+            icon: KubusGlyph.add,
+            filled: false,
+            onPressed: widget.enabled && _controller.text.trim().isNotEmpty
+                ? () => _addInvite()
+                : null,
           ),
         ),
-        if (_suggestions.isNotEmpty)
-          Container(
-            margin: const EdgeInsets.only(top: KubusSpacing.sm),
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerHighest.withValues(alpha: 0.25),
-              borderRadius: BorderRadius.circular(KubusRadius.md),
-              border: Border.all(
-                color: scheme.outlineVariant.withValues(alpha: 0.5),
-              ),
-            ),
-            child: ListView.separated(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: _suggestions.length,
-              separatorBuilder: (_, __) => Divider(
-                height: 1,
-                color: scheme.outlineVariant.withValues(alpha: 0.45),
-              ),
-              itemBuilder: (context, index) {
-                final suggestion = _suggestions[index];
-                return ListTile(
-                  dense: true,
-                  leading: KubusIdentityAvatar(
-                    avatarUrl: suggestion.avatarUrl,
-                    wallet: suggestion.username,
-                    radius: 16,
-                    allowFabricatedFallback: true,
-                    enableProfileNavigation: false,
-                  ),
-                  title: Text(
-                    suggestion.displayName ?? '@${suggestion.username}',
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Text('@${suggestion.username}'),
-                  onTap: widget.enabled
-                      ? () => _addInvite(suggestion: suggestion)
-                      : null,
-                );
-              },
-            ),
-          ),
-      ],
-    );
-
-    final addButton = FilledButton.icon(
-      onPressed: widget.enabled && _controller.text.trim().isNotEmpty
-          ? () => _addInvite()
-          : null,
-      icon: const Icon(Icons.add),
-      label: Text(l10n.commonAdd),
-    );
-
-    if (widget.compact) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          input,
-          const SizedBox(height: KubusSpacing.sm),
-          roleDropdown,
-          const SizedBox(height: KubusSpacing.sm),
-          addButton,
-        ],
-      );
-    }
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Expanded(child: input),
-        const SizedBox(width: KubusSpacing.sm),
-        SizedBox(width: 160, child: roleDropdown),
-        const SizedBox(width: KubusSpacing.sm),
-        Padding(
-          padding: const EdgeInsets.only(top: 2),
-          child: addButton,
-        ),
+        const SizedBox(height: KubusSpace.s13),
+        if (widget.invites.isEmpty)
+          Text(l10n.collabPanelNoCollaborators, style: type.small),
+        for (final invite in widget.invites) _inviteRow(invite, l10n, drafts),
       ],
     );
   }
 
-  Widget _buildInviteRow(
+  Widget _inviteRow(
     DraftCollaborationInvite invite,
     AppLocalizations l10n,
+    ArtworkDraftsProvider drafts,
   ) {
-    final scheme = Theme.of(context).colorScheme;
     final title =
         (invite.displayName ?? invite.username ?? invite.invitedIdentifier)
             .trim();
-    final subtitle = invite.username == null
-        ? invite.invitedIdentifier
-        : '@${invite.username}';
-    return Padding(
-      padding: const EdgeInsets.only(bottom: KubusSpacing.sm),
-      child: LiquidGlassPanel(
-        padding: const EdgeInsets.all(KubusSpacing.sm),
-        borderRadius: BorderRadius.circular(KubusRadius.md),
-        backgroundColor: scheme.surfaceContainerHighest.withValues(alpha: 0.16),
-        child: Row(
-          children: <Widget>[
-            KubusIdentityAvatar(
-              avatarUrl: invite.avatarUrl,
-              wallet: invite.username ?? invite.invitedIdentifier,
-              radius: 16,
-              allowFabricatedFallback: true,
-              enableProfileNavigation: false,
-            ),
-            const SizedBox(width: KubusSpacing.sm),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    title.isEmpty ? invite.invitedIdentifier : title,
-                    overflow: TextOverflow.ellipsis,
-                    style: KubusTextStyles.detailLabel.copyWith(
-                      color: scheme.onSurface,
-                    ),
-                  ),
-                  Text(
-                    subtitle,
-                    overflow: TextOverflow.ellipsis,
-                    style: KubusTextStyles.detailCaption.copyWith(
-                      color: scheme.onSurface.withValues(alpha: 0.66),
-                    ),
-                  ),
-                ],
+    return CreatorListRow(
+      title: title.isEmpty ? invite.invitedIdentifier : title,
+      meta: invite.username == null
+          ? invite.invitedIdentifier
+          : '@${invite.username}',
+      thumb: KubusIdentityAvatar(
+        avatarUrl: invite.avatarUrl,
+        wallet: invite.username ?? invite.invitedIdentifier,
+        radius: 27,
+        allowFabricatedFallback: true,
+        enableProfileNavigation: false,
+      ),
+      trailing: [
+        PopupMenuButton<String>(
+          tooltip: l10n.collabRoleLabel,
+          enabled: widget.enabled,
+          initialValue: invite.role,
+          onSelected: (value) => drafts.updateDraftCollaborationInviteRole(
+            draftId: widget.draftId,
+            invitedIdentifier: invite.invitedIdentifier,
+            role: value,
+          ),
+          itemBuilder: (context) => [
+            for (final (value, label) in _roles(l10n))
+              PopupMenuItem(value: value, child: Text(label)),
+          ],
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+            child: Center(
+              widthFactor: 1,
+              child: Text(
+                _roles(l10n)
+                    .firstWhere(
+                      (role) => role.$1 == invite.role,
+                      orElse: () => (invite.role, invite.role),
+                    )
+                    .$2,
+                style: KubusFamilyType.of(context).link,
               ),
             ),
-            const SizedBox(width: KubusSpacing.sm),
-            DropdownButton<String>(
-              value: invite.role,
-              underline: const SizedBox.shrink(),
-              items: <DropdownMenuItem<String>>[
-                DropdownMenuItem(
-                    value: 'viewer', child: Text(l10n.collabRoleViewer)),
-                DropdownMenuItem(
-                    value: 'curator', child: Text(l10n.collabRoleCurator)),
-                DropdownMenuItem(
-                    value: 'editor', child: Text(l10n.collabRoleEditor)),
-                DropdownMenuItem(
-                    value: 'publisher', child: Text(l10n.collabRolePublisher)),
-                DropdownMenuItem(
-                    value: 'admin', child: Text(l10n.collabRoleAdmin)),
-              ],
-              onChanged: widget.enabled
-                  ? (value) {
-                      if (value == null) return;
-                      context
-                          .read<ArtworkDraftsProvider>()
-                          .updateDraftCollaborationInviteRole(
-                            draftId: widget.draftId,
-                            invitedIdentifier: invite.invitedIdentifier,
-                            role: value,
-                          );
-                    }
-                  : null,
-            ),
-            IconButton(
-              tooltip: l10n.commonRemove,
-              onPressed: widget.enabled
-                  ? () => context
-                      .read<ArtworkDraftsProvider>()
-                      .removeDraftCollaborationInvite(
-                        draftId: widget.draftId,
-                        invitedIdentifier: invite.invitedIdentifier,
-                      )
-                  : null,
-              icon: const Icon(Icons.close),
-            ),
-          ],
+          ),
         ),
-      ),
+        IconButton(
+          tooltip: l10n.commonRemove,
+          onPressed: widget.enabled
+              ? () => drafts.removeDraftCollaborationInvite(
+                    draftId: widget.draftId,
+                    invitedIdentifier: invite.invitedIdentifier,
+                  )
+              : null,
+          icon: const KubusIcon(KubusGlyph.close),
+        ),
+      ],
     );
   }
 }

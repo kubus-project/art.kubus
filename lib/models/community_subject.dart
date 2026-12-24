@@ -83,7 +83,11 @@ String? _nullableString(Object? value) {
   );
   final schedule = EventScheduleTime.parse(raw);
   if (schedule == null) return null;
-  return (displayValue: schedule.forDisplay(null), hasTime: schedule.hasTime);
+  final zone = _nullableString(map['timeZone'] ?? map['time_zone']);
+  return (
+    displayValue: EventScheduleTime.shown(schedule, raw, zone)!,
+    hasTime: schedule.hasTime,
+  );
 }
 
 bool _isEventMap(Map<String, dynamic> map) =>

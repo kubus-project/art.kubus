@@ -183,8 +183,10 @@ class _InstitutionHubState extends State<InstitutionHub> {
   Future<void> _readVenue(String institutionId, int run) async {
     List<PublicVenueItemProjection>? read;
     try {
-      final venue = await BackendApiService()
-          .getPublicVenueProjection(institutionId, throwOnFailure: true);
+      final venue = await BackendApiService().getPublicVenueProjection(
+        institutionId,
+        throwOnFailure: true,
+      );
       read = [
         for (final item in venue?.items ?? const <PublicVenueItemProjection>[])
           if (item.type == 'exhibition' &&
@@ -289,10 +291,11 @@ class _InstitutionHubState extends State<InstitutionHub> {
 
   Future<void> _openReach() {
     final l10n = AppLocalizations.of(context)!;
+    final inShell = DesktopShellScope.of(context) != null;
     return openInShell(
       context,
       title: l10n.desktopArtistStudioQuickActionAnalyticsTitle,
-      page: const InstitutionAnalytics(),
+      page: InstitutionAnalytics(embedded: inShell),
       phonePage: const InstitutionAnalytics(embedded: false),
     );
   }
@@ -340,9 +343,9 @@ class _InstitutionHubState extends State<InstitutionHub> {
       openPlace(KubusPlace.invites);
       return;
     }
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const InvitesInboxScreen()),
-    );
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const InvitesInboxScreen()));
   }
 
   void _openHelp() {
@@ -354,9 +357,9 @@ class _InstitutionHubState extends State<InstitutionHub> {
       );
       return;
     }
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const SupportCenterScreen()),
-    );
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const SupportCenterScreen()));
   }
 
   void _openSettings() {
@@ -752,9 +755,9 @@ class _InstitutionHubState extends State<InstitutionHub> {
     if (!_withdrawing.add(requestId)) return;
     final l10n = AppLocalizations.of(context)!;
     try {
-      await context
-          .read<AccountVerificationProvider>()
-          .withdrawPresenceRequest(requestId);
+      await context.read<AccountVerificationProvider>().withdrawPresenceRequest(
+            requestId,
+          );
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showKubusSnackBar(
@@ -1233,8 +1236,12 @@ class _InstitutionHubState extends State<InstitutionHub> {
       if (instant != null) return now.isBefore(instant);
       final here = wall(zone);
       return DateTime.utc(
-              here.year, here.month, here.day, here.hour, here.minute)
-          .isBefore(time.value);
+        here.year,
+        here.month,
+        here.day,
+        here.hour,
+        here.minute,
+      ).isBefore(time.value);
     }
 
     final started = dayOnly(start)
@@ -1258,7 +1265,7 @@ class _InstitutionHubState extends State<InstitutionHub> {
           : EventScheduleTime.parse(instant);
 
   static String _eventTime(KubusEvent event, String locale, DateTime now) {
-    final start = event.startSchedule?.forDisplay(event.scheduleLocation);
+    final start = event.startWall;
     if (start == null) return '';
     // A day of another month says which one.
     final day = (start.year == now.year && start.month == now.month
@@ -1311,8 +1318,9 @@ class _InstitutionHubState extends State<InstitutionHub> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  NumberFormat.decimalPattern(l10n.localeName)
-                      .format(snapshot.counters[key]),
+                  NumberFormat.decimalPattern(
+                    l10n.localeName,
+                  ).format(snapshot.counters[key]),
                   style: type.numeral,
                 ),
                 Text(label, style: type.small),
@@ -1366,9 +1374,9 @@ class _InkAction extends StatelessWidget {
               heightFactor: 1,
               child: Text(
                 label,
-                style: KubusFamilyType.of(context)
-                    .control
-                    .copyWith(color: colors.ground),
+                style: KubusFamilyType.of(
+                  context,
+                ).control.copyWith(color: colors.ground),
               ),
             ),
           ),

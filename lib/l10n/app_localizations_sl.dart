@@ -343,11 +343,11 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get artworkDraftAttendanceUnavailable =>
-      'Zapisi prisotnosti trenutno niso na voljo.';
+      'Značke prisotnosti trenutno niso na voljo.';
 
   @override
   String get artworkDraftAttendanceIdOrUrlRequired =>
-      'Vnesi ID dogodka za zapis prisotnosti ali povezavo do zapisa.';
+      'Vnesi ID dogodka za značko prisotnosti ali povezavo do značke.';
 
   @override
   String get artworkDraftCoordinatesRequired =>
@@ -359,7 +359,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get artworkDraftAttendanceImageUploadFailed =>
-      'Slike zapisa prisotnosti ni bilo mogoče naložiti. Poskusi znova.';
+      'Slike značke prisotnosti ni bilo mogoče naložiti. Poskusi znova.';
 
   @override
   String get artworkDraftPublishFailed =>
@@ -400,7 +400,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get artworkCreatorAttendanceRecordUrlOptionalLabel =>
-      'URL zapisa prisotnosti';
+      'URL značke prisotnosti';
 
   @override
   String archiveObjectCreateFailedWithError(Object error) {
@@ -6287,7 +6287,15 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String artworkCreatorInviteSentPlural(int count) {
-    return 'Umetnina je ustvarjena. Poslanih je $count vabil.';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Umetnina je ustvarjena. Poslanih je $count vabil.',
+      few: 'Umetnina je ustvarjena. Poslana so $count vabila.',
+      two: 'Umetnina je ustvarjena. Poslani sta $count vabili.',
+      one: 'Umetnina je ustvarjena. Poslano je $count vabilo.',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -6296,7 +6304,15 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String artworkCreatorInviteFailedPlural(int count) {
-    return 'Umetnina je ustvarjena. $count vabil ni bilo mogoče poslati.';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Umetnina je ustvarjena. $count vabil ni bilo mogoče poslati.',
+      few: 'Umetnina je ustvarjena. $count vabil ni bilo mogoče poslati.',
+      two: 'Umetnina je ustvarjena. $count vabil ni bilo mogoče poslati.',
+      one: 'Umetnina je ustvarjena. $count vabila ni bilo mogoče poslati.',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -8787,7 +8803,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get eventCreatorEventTypeGalleryOpening => 'Otvoritev galerije';
 
   @override
-  String get eventCreatorEventTypeAuction => 'Aukcija';
+  String get eventCreatorEventTypeAuction => 'Dražba';
 
   @override
   String get eventCreatorEventTypeExhibition => 'Razstava';
@@ -8937,6 +8953,37 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get eventCreatorReviewRegistrationLabel => 'Prijava';
+
+  @override
+  String get eventCreatorStartDateMissing => 'Izberi začetni datum.';
+
+  @override
+  String get eventCreatorStartTimeMissing => 'Izberi začetni čas.';
+
+  @override
+  String get eventCreatorEndDateMissing => 'Izberi končni datum.';
+
+  @override
+  String get eventCreatorEndTimeMissing => 'Izberi končni čas.';
+
+  @override
+  String get eventCreatorEndOptional => 'Konec lahko ostane prazen.';
+
+  @override
+  String get eventCreatorSaveSignedOut =>
+      'Tvoja prijava je potekla. Znova se prijavi in shrani.';
+
+  @override
+  String get eventCreatorSaveNotAllowed =>
+      'Ta račun nima dovoljenja za shranjevanje tega dogodka.';
+
+  @override
+  String get artworkDraftPublishSignedOut =>
+      'Tvoja prijava je potekla. Znova se prijavi in objavi.';
+
+  @override
+  String get artworkDraftPublishNotAllowed =>
+      'Ta račun ne more objavljati umetnin. Potrebuje umetniški profil.';
 
   @override
   String get eventCreatorSelectStartEndDatesToast =>
@@ -16176,14 +16223,14 @@ class AppLocalizationsSl extends AppLocalizations {
       'Značka POAP dogodka prevzeta!';
 
   @override
-  String get creatorPoapSectionTitle => 'Značka POAP';
+  String get creatorPoapSectionTitle => 'Značka prisotnosti';
 
   @override
   String get creatorPoapSectionSubtitle =>
       'Nagradi obiskovalce z značko prisotnosti.';
 
   @override
-  String get creatorPoapEnableTitle => 'Omogoči značko POAP';
+  String get creatorPoapEnableTitle => 'Omogoči značko prisotnosti';
 
   @override
   String get creatorPoapEnableSubtitle =>
@@ -16221,7 +16268,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get creatorPoapSyncFailedWarning =>
-      'Shranjeno, vendar značke POAP ni bilo mogoče posodobiti. Poskusi znova v urejevalniku.';
+      'Shranjeno, vendar značke prisotnosti ni bilo mogoče posodobiti. Poskusi znova v urejevalniku.';
 
   @override
   String get creatorRelationSyncFailedWarning =>
@@ -18041,7 +18088,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get artworkCreatorOptionalExtensionsDescription =>
-      'Umetnino najprej objavi, nato pa po potrebi dodaj AR- ali prostorske plasti, zapise prisotnosti ali digitalne izdaje.';
+      'Umetnino najprej objavi, nato pa po potrebi dodaj AR- ali prostorske plasti, značke prisotnosti ali digitalne izdaje.';
 
   @override
   String get artworkCreatorCreateDigitalEdition => 'Ustvari digitalno izdajo';
@@ -18118,29 +18165,29 @@ class AppLocalizationsSl extends AppLocalizations {
   String get artworkEditionTypeLimited => 'Omejena digitalna izdaja';
 
   @override
-  String get artworkCreatorAttendanceRecordsTitle => 'Zapisi prisotnosti';
+  String get artworkCreatorAttendanceRecordsTitle => 'Značka prisotnosti';
 
   @override
-  String get artworkCreatorAttendanceNoneTitle => 'Brez zapisa prisotnosti';
+  String get artworkCreatorAttendanceNoneTitle => 'Brez značke prisotnosti';
 
   @override
   String get artworkCreatorAttendanceNoneDescription =>
-      'Objavi brez zapisa prisotnosti.';
+      'Objavi brez značke prisotnosti.';
 
   @override
   String get artworkCreatorAttendanceExistingTitle =>
-      'Uporabi obstoječi zapis prisotnosti';
+      'Uporabi obstoječo značko prisotnosti';
 
   @override
   String get artworkCreatorAttendanceExistingDescription =>
-      'Dodaj ID dogodka ali povezavo do zapisa iz obstoječe nastavitve prisotnosti.';
+      'Dodaj ID dogodka ali povezavo do značke iz obstoječe nastavitve prisotnosti.';
 
   @override
   String get artworkCreatorAttendanceCreateTitle => 'Ustvari z art.kubus';
 
   @override
   String get artworkCreatorAttendanceCreateDescription =>
-      'art.kubus po objavi ustvari povezavo do zapisa prisotnosti.';
+      'art.kubus po objavi ustvari povezavo do značke prisotnosti.';
 
   @override
   String get artworkCreatorAttendanceEventIdLabel => 'ID dogodka prisotnosti';
@@ -18151,7 +18198,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get artworkCreatorAttendanceRecordLinkHint =>
-      'Povezava, ki jo lahko obiskovalci odprejo in shranijo zapis prisotnosti.';
+      'Povezava, ki jo lahko obiskovalci odprejo in shranijo značko prisotnosti.';
 
   @override
   String get artworkCreatorAttendanceRecognitionAmountLabel =>
@@ -18163,15 +18210,15 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get artworkCreatorAttendanceBadgeTitleLabel =>
-      'Naslov zapisa prisotnosti';
+      'Naslov značke prisotnosti';
 
   @override
   String get artworkCreatorAttendanceBadgeDescriptionLabel =>
-      'Opis zapisa prisotnosti';
+      'Opis značke prisotnosti';
 
   @override
   String get artworkCreatorAttendanceBadgeImageLabel =>
-      'Slika zapisa prisotnosti';
+      'Slika značke prisotnosti';
 
   @override
   String get artworkCreatorAttendanceUsesArtworkCover =>
@@ -18186,7 +18233,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get artworkCreatorAttendanceGeneratedAfterPublish =>
-      'Povezava do zapisa prisotnosti se ustvari ob objavi.';
+      'Povezava do značke prisotnosti se ustvari ob objavi.';
 
   @override
   String get artworkCreatorEnableAr => 'Omogoči AR';
@@ -18201,6 +18248,14 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get artworkCreatorManageAr => 'Ustvari ali upravljaj AR';
+
+  @override
+  String get artworkCreatorWord => 'Delo';
+
+  @override
+  String creatorStepCount(int step, int total, String name) {
+    return '$step od $total · $name';
+  }
 
   @override
   String get walletGalleryConnectTitle => 'Poveži denarnico';
@@ -18310,7 +18365,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get artworkCreatorAttendanceImageTooSmall =>
-      'Slika zapisa prisotnosti mora biti na krajši stranici velika vsaj 256 px.';
+      'Slika značke prisotnosti mora biti na krajši stranici velika vsaj 256 px.';
 
   @override
   String get kubusAddNodeTitle => 'Dodaj vozlišče';
@@ -21911,6 +21966,35 @@ class AppLocalizationsSl extends AppLocalizations {
   String get settingsPageIndigo => 'Indigo';
 
   @override
+  String creatorStepNumber(int step, int total) {
+    return '$step od $total';
+  }
+
+  @override
+  String get creatorInstitutionsReadFailed =>
+      'Tvoje ustanove se niso naložile.';
+
+  @override
+  String get artworkCreatorAttendanceShortNone => 'Brez';
+
+  @override
+  String get artworkCreatorAttendanceShortExisting => 'Obstoječa značka';
+
+  @override
+  String get artworkCreatorAttendanceShortNew => 'Nova, z art.kubus';
+
+  @override
+  String get artworkCreatorCoverStandIn =>
+      'Dokler ne dodaš fotografije, tu stoji risba.';
+
+  @override
+  String get artworkCreatorOpenArtwork => 'Odpri delo';
+
+  @override
+  String get artworkCreatorOptionalExtensionsPlain =>
+      'Umetnino najprej objavi, nato pa po potrebi dodaj AR- ali prostorske plasti in značke prisotnosti.';
+
+  @override
   String get userProfileLoadFailedBody => 'Preveri povezavo in poskusi znova.';
 
   @override
@@ -21927,6 +22011,307 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get creatorStillSaving => 'Še objavljam. Počakaj trenutek.';
+
+  @override
+  String get eventCreatorWord => 'Dogodek';
+
+  @override
+  String get eventCreatorStepBasicsHint =>
+      'Ustanova, naslov, opis, vrsta, kategorija';
+
+  @override
+  String get eventCreatorStepScheduleHint => 'Začetek, konec, kraj';
+
+  @override
+  String get eventCreatorStepDetailsHint =>
+      'Število mest, cena, povezava za prijavo, razstave, značka prisotnosti';
+
+  @override
+  String get eventCreatorStepReviewHint => 'Še enkrat vse, nato shrani';
+
+  @override
+  String get eventCreatorNextSchedule => 'Naprej: datum in ura';
+
+  @override
+  String get eventCreatorNextDetails => 'Naprej: podrobnosti';
+
+  @override
+  String get eventCreatorNextReview => 'Naprej: pregled';
+
+  @override
+  String get eventCreatorStarts => 'Začetek';
+
+  @override
+  String get eventCreatorEnds => 'Konec';
+
+  @override
+  String get eventCreatorWhere => 'Kje';
+
+  @override
+  String get eventCreatorCapacityHelp => 'Po želji. Koliko ljudi lahko pride.';
+
+  @override
+  String get eventCreatorCapacityInvalid => 'Vpiši celo število, večje od nič.';
+
+  @override
+  String get eventCreatorPriceHelp => 'Če cene še ne veš, pusti prazno.';
+
+  @override
+  String get eventCreatorPriceInvalid =>
+      'Vpiši znesek, na primer 12 ali 12,50.';
+
+  @override
+  String get eventCreatorCurrency => 'Valuta';
+
+  @override
+  String get eventCreatorFreeEntry => 'Prost vstop';
+
+  @override
+  String get eventCreatorLinkLabel => 'Povezava za prijavo';
+
+  @override
+  String get eventCreatorLinkHelp =>
+      'Po želji. Tam se ljudje prijavijo. Začne se s https://.';
+
+  @override
+  String get eventCreatorLinkInvalid =>
+      'Uporabi javno povezavo, ki se začne s https://.';
+
+  @override
+  String get eventCreatorSoFar => 'Doslej';
+
+  @override
+  String get artworkCreatorStepBasics => 'Osnove';
+
+  @override
+  String get artworkCreatorStepBasicsHint =>
+      'Naslovnica, fotografije, naslov, opis, vrsta';
+
+  @override
+  String get artworkCreatorStepPlace => 'Kraj';
+
+  @override
+  String get artworkCreatorStepPlaceHint => 'Kje stoji na zemljevidu';
+
+  @override
+  String get artworkCreatorStepPublishHint =>
+      'Ključne besede, dodatki, pregled';
+
+  @override
+  String get artworkCreatorNextPlace => 'Naprej: kraj';
+
+  @override
+  String get artworkCreatorNextPublish => 'Naprej: objava';
+
+  @override
+  String get artworkCreatorDiscard => 'Zavrzi';
+
+  @override
+  String get artworkCreatorCover => 'Naslovnica';
+
+  @override
+  String get artworkCreatorChangeCover => 'Zamenjaj naslovnico';
+
+  @override
+  String get artworkCreatorMorePhotos => 'Več fotografij';
+
+  @override
+  String get artworkCreatorMoveUp => 'Premakni gor';
+
+  @override
+  String get artworkCreatorMoveDown => 'Premakni dol';
+
+  @override
+  String get artworkCreatorCoverTooSmall =>
+      'Naslovnica je premajhna. Krajša stranica naj meri vsaj 512 px.';
+
+  @override
+  String get artworkCreatorCoverRatio =>
+      'Tega razmerja stranic ne podpiramo. Izberi ležečo sliko (npr. 16:9 ali 4:3).';
+
+  @override
+  String get artworkCreatorTitleHint => 'npr. Poslikava ob nabrežju';
+
+  @override
+  String get artworkCreatorTitleRequired => 'Dodaj naslov.';
+
+  @override
+  String get artworkCreatorAboutLabel => 'Opis';
+
+  @override
+  String get artworkCreatorAboutHint =>
+      'Kaj naj ljudje opazijo, začutijo ali izvejo?';
+
+  @override
+  String get artworkCreatorAboutRequired => 'Dodaj opis.';
+
+  @override
+  String get artworkCreatorKindLabel => 'Vrsta';
+
+  @override
+  String get artworkCreatorKindDigital => 'Digitalna umetnost';
+
+  @override
+  String get artworkCreatorKindStreet => 'Ulična umetnost';
+
+  @override
+  String get artworkCreatorKindSculpture => 'Kip';
+
+  @override
+  String get artworkCreatorKindPhotography => 'Fotografija';
+
+  @override
+  String get artworkCreatorKindGeneral => 'Splošno';
+
+  @override
+  String get artworkCreatorKeepDraft => 'Shrani kot osnutek';
+
+  @override
+  String get artworkCreatorKeepDraftHelp =>
+      'Dokler ne objaviš, ga vidiš samo ti.';
+
+  @override
+  String get artworkCreatorDraftOnlyDao => 'Do potrditve DAO ostane osnutek.';
+
+  @override
+  String get artworkCreatorInvite => 'Povabi sodelavce';
+
+  @override
+  String get artworkCreatorInviteHelp => 'Lahko urejajo s tabo.';
+
+  @override
+  String artworkCreatorInvitesPending(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count čakajočih vabil',
+      few: '$count čakajoča vabila',
+      two: '$count čakajoči vabili',
+      one: '$count čakajoče vabilo',
+      zero: 'Ni čakajočih',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get artworkCreatorAfterPublishing =>
+      'Po objavi: oznaka za AR in prostorski arhiv.';
+
+  @override
+  String get artworkCreatorAfterPublishingWeb3 =>
+      'Po objavi: oznaka za AR, prostorski arhiv in digitalna izdaja (devnet).';
+
+  @override
+  String get artworkCreatorAfterTitle => 'Po objavi';
+
+  @override
+  String get artworkCreatorAfterLead =>
+      'Najprej objavi delo, nato dodaj, kar ga dopolnjuje.';
+
+  @override
+  String get artworkCreatorAfterAr => 'Oznaka za AR';
+
+  @override
+  String get artworkCreatorAfterArHelp => 'Ustvari ali naloži jo';
+
+  @override
+  String get artworkCreatorAfterSpatial => 'Prostorski arhiv';
+
+  @override
+  String get artworkCreatorAfterSpatialHelp => 'Plasti, narejene na kraju';
+
+  @override
+  String get artworkCreatorAfterEdition => 'Digitalna izdaja';
+
+  @override
+  String get artworkCreatorAfterEditionHelp =>
+      'Samo na devnetu · potrebuje denarnico';
+
+  @override
+  String get artworkCreatorAddLocation => 'Dodaj kraj zdaj';
+
+  @override
+  String get artworkCreatorAddLocationHelp =>
+      'Kraj lahko dodaš tudi pozneje in delo pripneš na zemljevid.';
+
+  @override
+  String get artworkCreatorMapHint => 'Dotakni se zemljevida in postavi točko.';
+
+  @override
+  String get artworkCreatorPlaceName => 'Ime kraja';
+
+  @override
+  String get artworkCreatorPlaceNameHint => 'npr. nabrežje v središču';
+
+  @override
+  String get artworkCreatorLatitude => 'Zemljepisna širina';
+
+  @override
+  String get artworkCreatorLongitude => 'Zemljepisna dolžina';
+
+  @override
+  String get artworkCreatorReview => 'Pregled';
+
+  @override
+  String get artworkCreatorUntitled => 'Brez naslova';
+
+  @override
+  String get artworkCreatorNotSet => 'Ni določeno';
+
+  @override
+  String get artworkCreatorPhotos => 'Fotografije';
+
+  @override
+  String artworkCreatorPhotoCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count fotografij',
+      few: '$count fotografije',
+      two: '$count fotografiji',
+      one: '$count fotografija',
+      zero: 'Brez',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get artworkCreatorOn => 'Vključeno';
+
+  @override
+  String get artworkCreatorOff => 'Izključeno';
+
+  @override
+  String get artworkCreatorTags => 'Ključne besede';
+
+  @override
+  String get artworkCreatorTagsHint =>
+      'ločene z vejico (npr. skupnost, poslikava, reka)';
+
+  @override
+  String artworkCreatorPublishing(int percent) {
+    return 'Objavljam… $percent %';
+  }
+
+  @override
+  String get artworkCreatorSaveDraft => 'Shrani osnutek';
+
+  @override
+  String get artworkCreatorSignInToPublish =>
+      'Za objavo se prijavi. Kar je vneseno, ostane tukaj.';
+
+  @override
+  String get artworkCreatorLive => 'Tvoje delo je objavljeno.';
+
+  @override
+  String get artworkCreatorSavedDraft =>
+      'Shranjeno kot osnutek. Vidiš ga samo ti.';
+
+  @override
+  String get artworkCreatorArtworkId => 'ID dela';
+
+  @override
+  String get artworkCreatorClaimLink => 'Povezava za prevzem';
 
   @override
   String get walkAroundAction => 'Sprehodi se okoli';
