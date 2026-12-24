@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
-import 'package:timezone/data/latest.dart' as tz_data;
-import 'package:timezone/timezone.dart' as tz;
 
 import '../../community/community_interactions.dart';
 import '../../community/community_post_media.dart';
 import '../../l10n/app_localizations.dart';
+import '../../models/event.dart';
 import '../../providers/home_following_provider.dart';
 import '../../providers/themeprovider.dart';
 import '../../screens/community/post_detail_screen.dart';
@@ -792,24 +791,12 @@ class _FollowedEventRow extends StatelessWidget {
   const _FollowedEventRow({super.key, required this.record});
   final FollowedInstitutionEventDto record;
 
-  DateTime? _venueLocalStart() {
-    final start = record.event.startsAt;
-    if (start == null || !record.startsAtHasTime) return start;
-    final zone = record.timeZone?.trim();
-    if (zone == null || zone.isEmpty) return null;
-    if (!tz.timeZoneDatabase.isInitialized) tz_data.initializeTimeZones();
-    try {
-      return tz.TZDateTime.from(start, tz.getLocation(zone));
-    } on tz.LocationNotFoundException {
-      return null;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final event = record.event;
-    final starts = _venueLocalStart();
+    final starts = EventScheduleTime.wall(event.startsAtRaw ?? event.startsAt,
+        timeZone: record.timeZone, hasTime: record.startsAtHasTime);
     final date = starts == null
         ? l10n.commonNotAvailable
         : MaterialLocalizations.of(context).formatShortDate(starts);

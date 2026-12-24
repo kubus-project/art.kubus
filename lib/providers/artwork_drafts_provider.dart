@@ -125,6 +125,25 @@ class ArtworkDraftState {
 
   final List<DraftCollaborationInvite> collaborationInvites =
       <DraftCollaborationInvite>[];
+
+  /// The work this draft became. Once set, the draft is never sent again.
+  Artwork? createdArtwork;
+
+  /// Something was typed, chosen or attached, so leaving would lose it.
+  bool get hasInput =>
+      title.trim().isNotEmpty ||
+      artistName.trim().isNotEmpty ||
+      authoredBySelf ||
+      description.trim().isNotEmpty ||
+      tagsCsv.trim().isNotEmpty ||
+      category != 'Digital Art' ||
+      locationEnabled ||
+      coverBytes != null ||
+      gallery.isNotEmpty ||
+      poapMode != ArtworkPoapMode.none ||
+      arEnabled ||
+      mintNftAfterPublish ||
+      collaborationInvites.isNotEmpty;
 }
 
 class ArtworkDraftsProvider extends ChangeNotifier {
@@ -154,6 +173,13 @@ class ArtworkDraftsProvider extends ChangeNotifier {
 
   ArtworkDraftState? getDraft(String draftId) => _drafts[draftId];
 
+  void clearSubmitError(String draftId) {
+    final draft = _drafts[draftId];
+    if (draft == null || draft.submitError == null) return;
+    draft.submitError = null;
+    notifyListeners();
+  }
+
   void disposeDraft(String draftId) {
     _drafts.remove(draftId);
     notifyListeners();
@@ -164,6 +190,8 @@ class ArtworkDraftsProvider extends ChangeNotifier {
     if (draft == null) return;
     if (draft.currentStep == step) return;
     draft.currentStep = step;
+    // A publish error belongs to the step it was pressed on.
+    draft.submitError = null;
     notifyListeners();
   }
 
@@ -457,6 +485,7 @@ class ArtworkDraftsProvider extends ChangeNotifier {
   }) async {
     final draft = _drafts[draftId];
     if (draft == null) return null;
+    if (draft.createdArtwork case final made?) return made;
     if (draft.isSubmitting) return null;
 
     // An empty wallet is a walletless account publishing under its session:
@@ -699,13 +728,19 @@ class ArtworkDraftsProvider extends ChangeNotifier {
       // validated fields — is not activation on its own.
       _noteContributionPublished();
 
+      draft.createdArtwork = artwork;
       draft.uploadProgress = 1;
       notifyListeners();
 
       return artwork;
     } on BackendApiRequestException catch (e) {
       AppConfig.debugPrint('ArtworkDraftsProvider: submitDraft failed: $e');
-      draft.submitError = l10n.artworkDraftPublishFailed;
+      // Trying again cannot help these two, so they are named.
+      draft.submitError = e.apiCode == 'CREATOR_CAPABILITY_REQUIRED'
+          ? l10n.artworkDraftPublishNotAllowed
+          : e.statusCode == 401
+              ? l10n.artworkDraftPublishSignedOut
+              : l10n.artworkDraftPublishFailed;
       return null;
     } catch (e) {
       if (kDebugMode) {

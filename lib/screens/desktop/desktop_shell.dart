@@ -7,6 +7,7 @@ import 'package:flutter/semantics.dart';
 import 'package:pointer_interceptor/pointer_interceptor.dart';
 import 'package:provider/provider.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import '../../widgets/creator/flat/unsaved_guard.dart';
 import '../../core/place_navigation.dart';
 import '../../config/config.dart';
 import '../../core/public_entry_navigation.dart';
@@ -240,11 +241,43 @@ class _DesktopShellState extends State<DesktopShell> {
   // desktop route itself remains active.
   final List<LocalHistoryEntry> _history = [];
 
-  bool _pageRefusesDeparture() {
-    if (_screenStack.isEmpty) return false;
+  /// Asks the page before it is replaced. [then] is what the person pressed;
+  /// it runs if they answer "Leave".
+  bool _pageRefusesDeparture([VoidCallback? then]) {
     final route = ModalRoute.of(context);
+    // With no page over the place, only a creator with something to lose may
+    // hold the person: the map and community keep Back for their own panels.
+    if (_screenStack.isEmpty && !CreatorUnsavedGuard.blocks(route)) {
+      return false;
+    }
     if (route?.popDisposition != RoutePopDisposition.doNotPop) return false;
+    CreatorUnsavedGuard.afterLeave = then;
+    // With no page of its own over the place, leaving is going on to the
+    // chosen page; popping would take the whole shell away.
+    CreatorUnsavedGuard.afterKeepsRoute = _screenStack.isEmpty;
     route!.onPopInvokedWithResult(false, null);
+    CreatorUnsavedGuard.afterLeave = null;
+    CreatorUnsavedGuard.afterKeepsRoute = false;
+    return true;
+  }
+
+  /// [route] already shows with nothing over it and holds typed input:
+  /// choosing it again leaves nothing, so there is nothing to ask.
+  bool _staysOn(String? route) =>
+      _screenStack.isEmpty &&
+      route == _activeRoute &&
+      CreatorUnsavedGuard.blocks(ModalRoute.of(context));
+
+  /// Pushes [screen] for a page of the shell, unless what stands under it
+  /// holds typed input: then the person is asked first and "Leave" opens it.
+  bool _pushOverPage(Widget screen) {
+    if (CreatorUnsavedGuard.blocks(ModalRoute.of(context)) &&
+        _pageRefusesDeparture(() {
+          if (mounted) _pushScreenToStack(screen);
+        })) {
+      return false;
+    }
+    _pushScreenToStack(screen);
     return true;
   }
 
@@ -355,6 +388,7 @@ class _DesktopShellState extends State<DesktopShell> {
     _shellScopeContext = null;
     _tutorialOverlayController.dispose();
     _clearScreens();
+    CreatorUnsavedGuard.reportShellPages(false);
     super.dispose();
   }
 
@@ -391,6 +425,11 @@ class _DesktopShellState extends State<DesktopShell> {
 
   void _openNotificationsInShell() {
     if (_screenStack.lastOrNull?.screen is HomeUpdatesScreen) return;
+    if (_pageRefusesDeparture(() {
+      if (mounted) _openNotificationsInShell();
+    })) {
+      return;
+    }
     _pushScreenToStack(const HomeUpdatesScreen());
   }
 
@@ -460,7 +499,12 @@ class _DesktopShellState extends State<DesktopShell> {
   bool _navigateToRoute(String route) {
     if (!AppConfig.allowsDestination(route)) return false;
     if (!Web3EntryGate.canOpenRoute(route)) return false;
-    if (_pageRefusesDeparture()) return false;
+    if (_staysOn(route)) return true;
+    if (_pageRefusesDeparture(() {
+      if (mounted) _navigateToRoute(route);
+    })) {
+      return false;
+    }
     final targetRoute = route;
     if (route != _activeRoute || _screenStack.isNotEmpty) {
       PublicEntryNavigation.instance.recordShellRouteNavigation(
@@ -560,7 +604,12 @@ class _DesktopShellState extends State<DesktopShell> {
 
   void _goToPlace(KubusPlace place) {
     if (!AppConfig.allowsDestination(place.route ?? place.name)) return;
-    if (place != KubusPlace.notifications && _pageRefusesDeparture()) return;
+    if (_staysOn(place.route)) return;
+    if (_pageRefusesDeparture(() {
+      if (mounted) _goToPlace(place);
+    })) {
+      return;
+    }
     final isSignedIn = context.read<ProfileProvider>().isSignedIn;
     if (place.needsAccount && !isSignedIn) {
       unawaited(signInForPlace(context, place));
@@ -815,6 +864,7 @@ class _DesktopShellState extends State<DesktopShell> {
 
   @override
   Widget build(BuildContext context) {
+    CreatorUnsavedGuard.reportShellPages(_screenStack.isNotEmpty);
     final profileProvider = Provider.of<ProfileProvider>(
       context,
       listen: false,
@@ -897,12 +947,10 @@ class _DesktopShellState extends State<DesktopShell> {
       child: TutorialOverlayScope(
         controller: _tutorialOverlayController,
         child: DesktopShellScope(
-          pushScreen: _pushScreenToStack,
+          pushScreen: _pushOverPage,
           replaceScreen: _replaceScreenInStack,
-          pushScreenReturningIdentity: (screen) {
-            _pushScreenToStack(screen);
-            return _screenStack.lastOrNull;
-          },
+          pushScreenReturningIdentity: (screen) =>
+              _pushOverPage(screen) ? _screenStack.lastOrNull : null,
           onBackHandlerChanged: _setBackHandler,
           currentScreenIdentity: _screenStack.lastOrNull,
           removeScreen: _removeScreenFromStack,

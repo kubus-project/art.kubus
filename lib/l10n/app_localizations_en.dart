@@ -337,11 +337,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get artworkDraftAttendanceUnavailable =>
-      'Attendance records are currently unavailable.';
+      'Attendance badges are currently unavailable.';
 
   @override
   String get artworkDraftAttendanceIdOrUrlRequired =>
-      'Please provide an attendance event ID or record URL.';
+      'Enter an attendance event ID or badge URL.';
 
   @override
   String get artworkDraftCoordinatesRequired =>
@@ -353,7 +353,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get artworkDraftAttendanceImageUploadFailed =>
-      'Failed to upload attendance record image. Please try again.';
+      'Failed to upload the attendance badge image. Please try again.';
 
   @override
   String get artworkDraftPublishFailed =>
@@ -391,7 +391,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get artworkCreatorAttendanceRecordUrlOptionalLabel =>
-      'Attendance record URL';
+      'Attendance badge URL';
 
   @override
   String archiveObjectCreateFailedWithError(Object error) {
@@ -6148,7 +6148,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String artworkCreatorInviteSentPlural(int count) {
-    return 'Artwork created. $count invites sent.';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Artwork created. $count invites sent.',
+      one: 'Artwork created. $count invite sent.',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -6157,7 +6163,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String artworkCreatorInviteFailedPlural(int count) {
-    return 'Artwork created. $count invites could not be sent.';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Artwork created. $count invites could not be sent.',
+      one: 'Artwork created. $count invite could not be sent.',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -8659,6 +8671,37 @@ class AppLocalizationsEn extends AppLocalizations {
   String get eventCreatorReviewRegistrationLabel => 'Registration';
 
   @override
+  String get eventCreatorStartDateMissing => 'Choose the start date.';
+
+  @override
+  String get eventCreatorStartTimeMissing => 'Choose the start time.';
+
+  @override
+  String get eventCreatorEndDateMissing => 'Choose the end date.';
+
+  @override
+  String get eventCreatorEndTimeMissing => 'Choose the end time.';
+
+  @override
+  String get eventCreatorEndOptional => 'The end can be left empty.';
+
+  @override
+  String get eventCreatorSaveSignedOut =>
+      'Your sign-in has expired. Sign in again, then save.';
+
+  @override
+  String get eventCreatorSaveNotAllowed =>
+      'This account is not allowed to save this event.';
+
+  @override
+  String get artworkDraftPublishSignedOut =>
+      'Your sign-in has expired. Sign in again, then publish.';
+
+  @override
+  String get artworkDraftPublishNotAllowed =>
+      'This account cannot publish artworks. It needs an artist profile.';
+
+  @override
   String get eventCreatorSelectStartEndDatesToast =>
       'Please select start and end dates';
 
@@ -8703,7 +8746,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Failed to save event. Please try again.';
 
   @override
-  String get eventCreatorShellEditTitle => 'Edit Event';
+  String get eventCreatorShellEditTitle => 'Edit event';
 
   @override
   String get eventCreatorShellCreateTitle => 'Create New Event';
@@ -15778,18 +15821,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get eventDetailPoapClaimSuccessToast => 'Event POAP claimed!';
 
   @override
-  String get creatorPoapSectionTitle => 'POAP badge';
+  String get creatorPoapSectionTitle => 'Attendance badge';
 
   @override
   String get creatorPoapSectionSubtitle =>
-      'Reward attendees with a proof-of-attendance badge.';
+      'Reward attendees with an attendance badge.';
 
   @override
-  String get creatorPoapEnableTitle => 'Enable POAP badge';
+  String get creatorPoapEnableTitle => 'Enable attendance badge';
 
   @override
   String get creatorPoapEnableSubtitle =>
-      'Visitors can claim a proof-of-attendance badge.';
+      'Visitors can claim an attendance badge.';
 
   @override
   String get creatorPoapTitleLabel => 'Badge title';
@@ -15823,7 +15866,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get creatorPoapSyncFailedWarning =>
-      'Saved, but the POAP badge could not be updated. Try again from the editor.';
+      'Saved, but the attendance badge could not be updated. Try again from the editor.';
 
   @override
   String get creatorRelationSyncFailedWarning =>
@@ -17626,7 +17669,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get artworkCreatorOptionalExtensionsDescription =>
-      'Publish the artwork first, then add AR or spatial layers, attendance records, or digital editions when they support the work.';
+      'Publish the artwork first, then add AR or spatial layers, attendance badges, or digital editions when they support the work.';
 
   @override
   String get artworkCreatorCreateDigitalEdition => 'Create digital edition';
@@ -17700,29 +17743,29 @@ class AppLocalizationsEn extends AppLocalizations {
   String get artworkEditionTypeLimited => 'Limited digital edition';
 
   @override
-  String get artworkCreatorAttendanceRecordsTitle => 'Attendance records';
+  String get artworkCreatorAttendanceRecordsTitle => 'Attendance badge';
 
   @override
-  String get artworkCreatorAttendanceNoneTitle => 'No attendance record';
+  String get artworkCreatorAttendanceNoneTitle => 'No attendance badge';
 
   @override
   String get artworkCreatorAttendanceNoneDescription =>
-      'Publish without an attendance record.';
+      'Publish without an attendance badge.';
 
   @override
   String get artworkCreatorAttendanceExistingTitle =>
-      'Use an existing attendance record';
+      'Use an existing attendance badge';
 
   @override
   String get artworkCreatorAttendanceExistingDescription =>
-      'Add an event ID or record link from an existing attendance setup.';
+      'Add an event ID or badge link from an existing attendance setup.';
 
   @override
   String get artworkCreatorAttendanceCreateTitle => 'Create with art.kubus';
 
   @override
   String get artworkCreatorAttendanceCreateDescription =>
-      'art.kubus creates an attendance record link after publication.';
+      'art.kubus creates an attendance badge link after publication.';
 
   @override
   String get artworkCreatorAttendanceEventIdLabel => 'Attendance event ID';
@@ -17733,7 +17776,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get artworkCreatorAttendanceRecordLinkHint =>
-      'A link visitors can open to save the attendance record.';
+      'A link visitors can open to save the attendance badge.';
 
   @override
   String get artworkCreatorAttendanceRecognitionAmountLabel =>
@@ -17744,15 +17787,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get artworkCreatorAttendanceBadgeTitleLabel =>
-      'Attendance record title';
+      'Attendance badge title';
 
   @override
   String get artworkCreatorAttendanceBadgeDescriptionLabel =>
-      'Attendance record description';
+      'Attendance badge description';
 
   @override
   String get artworkCreatorAttendanceBadgeImageLabel =>
-      'Attendance record image';
+      'Attendance badge image';
 
   @override
   String get artworkCreatorAttendanceUsesArtworkCover =>
@@ -17767,7 +17810,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get artworkCreatorAttendanceGeneratedAfterPublish =>
-      'The attendance record link is generated when you publish.';
+      'The attendance badge link is generated when you publish.';
 
   @override
   String get artworkCreatorEnableAr => 'Enable AR';
@@ -17782,6 +17825,324 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get artworkCreatorManageAr => 'Create or manage AR';
+
+  @override
+  String get artworkCreatorWord => 'Artwork';
+
+  @override
+  String creatorStepCount(int step, int total, String name) {
+    return '$step of $total · $name';
+  }
+
+  @override
+  String get creatorLeaveTitle => 'Leave without saving?';
+
+  @override
+  String get creatorLeaveBody => 'What you typed here will be lost.';
+
+  @override
+  String get creatorKeepEditing => 'Keep editing';
+
+  @override
+  String get creatorLeave => 'Leave';
+
+  @override
+  String get creatorStillSaving => 'Still publishing. Wait a moment.';
+
+  @override
+  String get eventCreatorWord => 'Event';
+
+  @override
+  String get eventCreatorStepBasicsHint =>
+      'Institution, title, about, type, category';
+
+  @override
+  String get eventCreatorStepScheduleHint => 'Starts, ends, where';
+
+  @override
+  String get eventCreatorStepDetailsHint =>
+      'Capacity, price, registration link, exhibitions, attendance badge';
+
+  @override
+  String get eventCreatorStepReviewHint => 'Everything once more, then save';
+
+  @override
+  String get eventCreatorNextSchedule => 'Next: date and time';
+
+  @override
+  String get eventCreatorNextDetails => 'Next: details';
+
+  @override
+  String get eventCreatorNextReview => 'Next: review';
+
+  @override
+  String get eventCreatorStarts => 'Starts';
+
+  @override
+  String get eventCreatorEnds => 'Ends';
+
+  @override
+  String get eventCreatorWhere => 'Where';
+
+  @override
+  String get eventCreatorCapacityHelp => 'Optional. How many people can come.';
+
+  @override
+  String get eventCreatorCapacityInvalid => 'Enter a whole number above zero.';
+
+  @override
+  String get eventCreatorPriceHelp =>
+      'Leave it empty if you do not know the price yet.';
+
+  @override
+  String get eventCreatorPriceInvalid =>
+      'Enter an amount, for example 12 or 12.50.';
+
+  @override
+  String get eventCreatorCurrency => 'Currency';
+
+  @override
+  String get eventCreatorFreeEntry => 'Free entry';
+
+  @override
+  String get eventCreatorLinkLabel => 'Registration link';
+
+  @override
+  String get eventCreatorLinkHelp =>
+      'Optional. Where people sign up. It starts with https://.';
+
+  @override
+  String get eventCreatorLinkInvalid =>
+      'Use a public link that starts with https://.';
+
+  @override
+  String get eventCreatorSoFar => 'So far';
+
+  @override
+  String get artworkCreatorStepBasics => 'Basics';
+
+  @override
+  String get artworkCreatorStepBasicsHint =>
+      'Cover, photos, title, about, kind';
+
+  @override
+  String get artworkCreatorStepPlace => 'Place';
+
+  @override
+  String get artworkCreatorStepPlaceHint => 'Where it is on the map';
+
+  @override
+  String get artworkCreatorStepPublishHint => 'Tags, additions, review';
+
+  @override
+  String get artworkCreatorNextPlace => 'Next: place';
+
+  @override
+  String get artworkCreatorNextPublish => 'Next: publish';
+
+  @override
+  String get artworkCreatorDiscard => 'Discard';
+
+  @override
+  String get artworkCreatorCover => 'Cover';
+
+  @override
+  String get artworkCreatorChangeCover => 'Change cover';
+
+  @override
+  String get artworkCreatorMorePhotos => 'More photos';
+
+  @override
+  String get artworkCreatorMoveUp => 'Move up';
+
+  @override
+  String get artworkCreatorMoveDown => 'Move down';
+
+  @override
+  String get artworkCreatorCoverTooSmall =>
+      'Cover image is too small. Minimum is 512px on the shortest side.';
+
+  @override
+  String get artworkCreatorCoverRatio =>
+      'Cover aspect ratio is unsupported. Use a landscape image (e.g., 16:9 or 4:3).';
+
+  @override
+  String get artworkCreatorTitleHint => 'e.g. Mural at the river walk';
+
+  @override
+  String get artworkCreatorTitleRequired => 'Add a title.';
+
+  @override
+  String get artworkCreatorAboutLabel => 'About';
+
+  @override
+  String get artworkCreatorAboutHint =>
+      'What should people notice, feel, or learn?';
+
+  @override
+  String get artworkCreatorAboutRequired => 'Add a description.';
+
+  @override
+  String get artworkCreatorKindLabel => 'Kind';
+
+  @override
+  String get artworkCreatorKindDigital => 'Digital art';
+
+  @override
+  String get artworkCreatorKindStreet => 'Street art';
+
+  @override
+  String get artworkCreatorKindSculpture => 'Sculpture';
+
+  @override
+  String get artworkCreatorKindPhotography => 'Photography';
+
+  @override
+  String get artworkCreatorKindGeneral => 'General';
+
+  @override
+  String get artworkCreatorKeepDraft => 'Keep as draft';
+
+  @override
+  String get artworkCreatorKeepDraftHelp =>
+      'Only you see it until you publish.';
+
+  @override
+  String get artworkCreatorDraftOnlyDao =>
+      'Draft mode is enforced until DAO approval.';
+
+  @override
+  String get artworkCreatorInvite => 'Invite collaborators';
+
+  @override
+  String get artworkCreatorInviteHelp => 'They can edit with you.';
+
+  @override
+  String artworkCreatorInvitesPending(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count pending',
+      zero: 'None pending',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get artworkCreatorAfterPublishing =>
+      'After publishing: AR marker and spatial archive.';
+
+  @override
+  String get artworkCreatorAfterPublishingWeb3 =>
+      'After publishing: AR marker, spatial archive and digital edition (devnet).';
+
+  @override
+  String get artworkCreatorAfterTitle => 'After publishing';
+
+  @override
+  String get artworkCreatorAfterLead =>
+      'Publish the artwork first, then add what supports it.';
+
+  @override
+  String get artworkCreatorAfterAr => 'AR marker';
+
+  @override
+  String get artworkCreatorAfterArHelp => 'Generate or upload one';
+
+  @override
+  String get artworkCreatorAfterSpatial => 'Spatial archive';
+
+  @override
+  String get artworkCreatorAfterSpatialHelp => 'Layers captured on site';
+
+  @override
+  String get artworkCreatorAfterEdition => 'Digital edition';
+
+  @override
+  String get artworkCreatorAfterEditionHelp => 'Devnet only · needs a wallet';
+
+  @override
+  String get artworkCreatorAddLocation => 'Add location now';
+
+  @override
+  String get artworkCreatorAddLocationHelp =>
+      'You can turn this on later and pin it to the map.';
+
+  @override
+  String get artworkCreatorMapHint => 'Tap the map to set the pin.';
+
+  @override
+  String get artworkCreatorPlaceName => 'Place name';
+
+  @override
+  String get artworkCreatorPlaceNameHint => 'e.g. River Walk, Downtown';
+
+  @override
+  String get artworkCreatorLatitude => 'Latitude';
+
+  @override
+  String get artworkCreatorLongitude => 'Longitude';
+
+  @override
+  String get artworkCreatorReview => 'Review';
+
+  @override
+  String get artworkCreatorUntitled => 'Untitled';
+
+  @override
+  String get artworkCreatorNotSet => 'Not set';
+
+  @override
+  String get artworkCreatorPhotos => 'Photos';
+
+  @override
+  String artworkCreatorPhotoCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count photos',
+      one: '1 photo',
+      zero: 'None',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get artworkCreatorOn => 'On';
+
+  @override
+  String get artworkCreatorOff => 'Off';
+
+  @override
+  String get artworkCreatorTags => 'Tags';
+
+  @override
+  String get artworkCreatorTagsHint =>
+      'comma-separated (e.g. community, mural, river)';
+
+  @override
+  String artworkCreatorPublishing(int percent) {
+    return 'Publishing… $percent%';
+  }
+
+  @override
+  String get artworkCreatorSaveDraft => 'Save draft';
+
+  @override
+  String get artworkCreatorSignInToPublish =>
+      'Sign in to publish. What you entered stays here.';
+
+  @override
+  String get artworkCreatorLive => 'Your artwork is live.';
+
+  @override
+  String get artworkCreatorSavedDraft => 'Saved as a draft. Only you see it.';
+
+  @override
+  String get artworkCreatorArtworkId => 'Artwork ID';
+
+  @override
+  String get artworkCreatorClaimLink => 'Claim link';
 
   @override
   String get walletGalleryConnectTitle => 'Connect your wallet';
@@ -17891,7 +18252,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get artworkCreatorAttendanceImageTooSmall =>
-      'The attendance record image must be at least 256 px on its shortest side.';
+      'The attendance badge image must be at least 256 px on its shortest side.';
 
   @override
   String get kubusAddNodeTitle => 'Add a Node';
@@ -21446,4 +21807,32 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsPageIndigo => 'Indigo';
+
+  @override
+  String creatorStepNumber(int step, int total) {
+    return '$step of $total';
+  }
+
+  @override
+  String get creatorInstitutionsReadFailed => 'Your institutions did not load.';
+
+  @override
+  String get artworkCreatorAttendanceShortNone => 'None';
+
+  @override
+  String get artworkCreatorAttendanceShortExisting => 'Existing badge';
+
+  @override
+  String get artworkCreatorAttendanceShortNew => 'New, with art.kubus';
+
+  @override
+  String get artworkCreatorCoverStandIn =>
+      'A drawing stands here until you add a photo.';
+
+  @override
+  String get artworkCreatorOpenArtwork => 'Open artwork';
+
+  @override
+  String get artworkCreatorOptionalExtensionsPlain =>
+      'Publish the artwork first, then add AR or spatial layers and attendance badges when they support the work.';
 }

@@ -126,6 +126,7 @@ import 'widgets/glass_components.dart';
 import 'widgets/security_gate_overlay.dart';
 import 'widgets/analytics_consent_prompt.dart';
 import 'widgets/auth/pending_action_continuation.dart';
+import 'widgets/creator/flat/unsaved_guard.dart';
 
 import 'features/map/navigation/walking_navigation_debug_harness.dart';
 import 'screens/debug/walking_route_render_harness_screen.dart';
@@ -1040,6 +1041,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
       _documentTitleObserver,
     ],
     restoreRoute: _restoreBrowserRoute,
+    confirmLeave: CreatorUnsavedGuard.confirmLeave,
     history: _webHistory,
     stepBrowserBack: stepBrowserHistoryBack,
   );

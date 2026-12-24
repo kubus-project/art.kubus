@@ -115,8 +115,10 @@ class _ShowRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final type = KubusFamilyType.of(context);
     final dates = MaterialLocalizations.of(context);
-    final start = show.startsOn ?? show.startsAt!.toLocal();
-    final end = show.endsOn ?? show.endsAt?.toLocal();
+    final start = show.startsOn ??
+        EventScheduleTime.wall(show.startsAt, timeZone: show.timeZone)!;
+    final end = show.endsOn ??
+        EventScheduleTime.wall(show.endsAt, timeZone: show.timeZone);
     final range = [
       dates.formatShortDate(start),
       if (end != null && !DateUtils.isSameDay(start, end))

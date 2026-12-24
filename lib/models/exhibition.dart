@@ -94,21 +94,31 @@ class Exhibition {
 
   bool get isPublished => (status ?? '').toLowerCase() == 'published';
 
-  EventScheduleTime? get startSchedule {
-    final dateOnly = startPrecision?.toLowerCase() == 'date';
-    final raw = dateOnly
-        ? startsOn ?? startLocal ?? startsAtRaw ?? startsAt
-        : startsAtRaw ?? startsAt ?? startsOn ?? startLocal;
-    return EventScheduleTime.parse(raw, hasTime: dateOnly ? false : null);
-  }
+  bool get _startIsDay => startPrecision?.toLowerCase() == 'date';
+  bool get _endIsDay => endPrecision?.toLowerCase() == 'date';
+  Object? get _startValue => _startIsDay
+      ? startsOn ?? startLocal ?? startsAtRaw ?? startsAt
+      : startsAtRaw ?? startsAt ?? startsOn ?? startLocal;
+  Object? get _endValue => _endIsDay
+      ? endsOn ?? endLocal ?? endsAtRaw ?? endsAt
+      : endsAtRaw ?? endsAt ?? endsOn ?? endLocal;
 
-  EventScheduleTime? get endSchedule {
-    final dateOnly = endPrecision?.toLowerCase() == 'date';
-    final raw = dateOnly
-        ? endsOn ?? endLocal ?? endsAtRaw ?? endsAt
-        : endsAtRaw ?? endsAt ?? endsOn ?? endLocal;
-    return EventScheduleTime.parse(raw, hasTime: dateOnly ? false : null);
-  }
+  EventScheduleTime? get startSchedule =>
+      EventScheduleTime.parse(_startValue, hasTime: _startIsDay ? false : null);
+
+  EventScheduleTime? get endSchedule =>
+      EventScheduleTime.parse(_endValue, hasTime: _endIsDay ? false : null);
+
+  /// The start and end as they are shown; see [EventScheduleTime.wall]. A day
+  /// that only came as an instant is still shown.
+  DateTime? get startWall =>
+      EventScheduleTime.shown(startSchedule, _startValue, timeZone) ??
+      EventScheduleTime.wall(startsAtRaw ?? startsAt, timeZone: timeZone);
+  DateTime? get endWall =>
+      EventScheduleTime.shown(
+          endSchedule, _endValue, endTimeZone ?? timeZone) ??
+      EventScheduleTime.wall(endsAtRaw ?? endsAt,
+          timeZone: endTimeZone ?? timeZone);
 
   tz.Location? get startScheduleLocation =>
       EventScheduleTime.location(timeZone);

@@ -481,12 +481,11 @@ class _ExhibitionCard extends StatelessWidget {
     final start = exhibition.startsAt;
     final end = exhibition.endsAt;
     if (start != null || end != null) {
-      String fmt(DateTime d) =>
-          MaterialLocalizations.of(context).formatMediumDate(d.toLocal());
-      when = [
-        if (start != null) fmt(start),
-        if (end != null) fmt(end),
-      ].join(' – ');
+      final material = MaterialLocalizations.of(context);
+      when = [exhibition.startWall, exhibition.endWall]
+          .nonNulls
+          .map(material.formatMediumDate)
+          .join(' – ');
     }
     final place = (exhibition.locationName ?? '').trim();
     final facts = [

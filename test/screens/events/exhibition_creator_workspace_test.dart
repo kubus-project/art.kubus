@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -14,6 +15,7 @@ import 'package:art_kubus/providers/exhibitions_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/events/exhibition_creator_screen.dart';
+import 'package:art_kubus/widgets/creator/flat/unsaved_guard.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -255,6 +257,81 @@ void main() {
     expect(find.text('1 of 4 · Basics'), findsOneWidget);
     expect(find.text('Preserved title'), findsOneWidget);
     expect(shows.creates, 0);
+  });
+
+  testWidgets('Close on a later step asks before typed input is lost',
+      (tester) async {
+    final shows = _Shows();
+    await _pump(tester, shows);
+    await tester.enterText(_title, 'Preserved title');
+    await _tap(tester, _next);
+    await _tap(tester, find.byTooltip('Close'));
+    expect(find.text('Leave without saving?'), findsOneWidget);
+    await _tap(tester, find.text('Keep editing'));
+    expect(find.text('2 of 4 \u00b7 When'), findsOneWidget);
+    expect(shows.creates, 0);
+  });
+
+  testWidgets('after Keep editing, the phone Back steps back again, each time',
+      (tester) async {
+    final shows = _Shows();
+    await _pump(tester, shows);
+    // Over a page, so that Leave has somewhere to go.
+    unawaited(tester.state<NavigatorState>(find.byType(Navigator)).push(
+        MaterialPageRoute<void>(
+            builder: (_) => const Scaffold(body: ExhibitionCreatorScreen()))));
+    await tester.pumpAndSettle();
+    await tester.enterText(_title, 'Preserved title');
+    for (var round = 0; round < 2; round++) {
+      await _tap(tester, _next);
+      await _tap(tester, _next);
+      for (var asked = 0; asked < 2; asked++) {
+        await _tap(tester, find.byTooltip('Close'));
+        await _tap(tester, find.text('Keep editing'));
+      }
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Leave without saving?'), findsNothing);
+      expect(find.text('2 of 4 \u00b7 When'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('1 of 4 \u00b7 Basics'), findsOneWidget);
+    }
+    // And Leave still leaves from a later step.
+    await _tap(tester, _next);
+    await _tap(tester, find.byTooltip('Close'));
+    await _tap(tester, find.text('Keep editing'));
+    await _tap(tester, find.byTooltip('Close'));
+    await _tap(tester, find.text('Leave'));
+    expect(find.text('Preserved title'), findsNothing);
+    expect(find.text('1 of 4 \u00b7 Basics'), findsOneWidget);
+    expect(shows.creates, 0);
+  });
+
+  testWidgets('system Back on the first step asks when something was typed',
+      (tester) async {
+    await _pump(tester, _Shows());
+    await tester.enterText(_title, 'Preserved title');
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Leave without saving?'), findsOneWidget);
+  });
+
+  testWidgets('the browser Back asks on a later step too', (tester) async {
+    await _pump(tester, _Shows());
+    await tester.enterText(_title, 'Preserved title');
+    await _tap(tester, _next);
+    final asked = CreatorUnsavedGuard.confirmLeave();
+    expect(asked, isNotNull);
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('Keep editing'));
+    expect(await asked, isFalse);
+    // The phone's Back still takes one step back.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('1 of 4 \u00b7 Basics'), findsOneWidget);
+    expect(find.text('Leave without saving?'), findsNothing);
   });
 
   testWidgets(

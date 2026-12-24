@@ -29,6 +29,7 @@ import 'screens/settings_screen.dart';
 import 'screens/desktop/desktop_shell.dart';
 import 'utils/design_tokens.dart';
 import 'utils/keyboard_inset_resolver.dart';
+import 'widgets/creator/flat/unsaved_guard.dart';
 import 'widgets/common/kubus_family_brand.dart';
 import 'widgets/kubus_button.dart';
 import 'utils/kubus_color_roles.dart';
@@ -71,6 +72,7 @@ class _MainAppState extends State<MainApp> {
   void initState() {
     super.initState();
     _tutorialOverlayController = TutorialOverlayController();
+    CreatorUnsavedGuard.holding.addListener(_handleCreatorHold);
     final pendingTarget =
         Provider.of<DeepLinkProvider?>(context, listen: false)?.pending;
     final initialTarget =
@@ -117,6 +119,11 @@ class _MainAppState extends State<MainApp> {
     });
   }
 
+  /// A saved or left creator no longer holds the layout: lay out again.
+  void _handleCreatorHold() {
+    if (mounted && !CreatorUnsavedGuard.holding.value) setState(() {});
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -154,6 +161,7 @@ class _MainAppState extends State<MainApp> {
   @override
   void dispose() {
     MobileShellRegistry.instance.unregister(context);
+    CreatorUnsavedGuard.holding.removeListener(_handleCreatorHold);
     _tabProvider?.removeListener(_handleTabProviderChanged);
     _tabProvider = null;
     _tutorialOverlayController.dispose();
@@ -164,7 +172,11 @@ class _MainAppState extends State<MainApp> {
   Widget build(BuildContext context) {
     // Use screen-based breakpoints (not platform) so large tablets get desktop
     // UI and mobile browsers on web stay on the phone layout.
-    final useDesktopLayout = DesktopBreakpoints.isDesktop(context);
+    // While a creator, or the page its save opened, stands in the desktop
+    // shell, a narrowed window or a turned tablet keeps that shell, so nothing
+    // typed, chosen or just saved is lost.
+    final useDesktopLayout = DesktopBreakpoints.isDesktop(context) ||
+        (_previousDesktopLayout == true && CreatorUnsavedGuard.isHolding);
     final leftDesktopLayout =
         _previousDesktopLayout == true && !useDesktopLayout;
     _previousDesktopLayout = useDesktopLayout;

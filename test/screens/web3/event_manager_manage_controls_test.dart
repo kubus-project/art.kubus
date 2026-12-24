@@ -90,6 +90,37 @@ Future<void> _openOptions(WidgetTester tester, int index) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  String at(Duration fromNow) =>
+      DateTime.now().add(fromNow).toUtc().toIso8601String();
+
+  Map<String, Object?> open(String title, Duration startsIn) => {
+        'id': title,
+        'title': title,
+        'status': 'published',
+        'startsAt': at(startsIn),
+        'host': {'id': _ownAccount, 'username': 'host'},
+      };
+
+  for (final (name, startsIn, label) in [
+    ('next month', const Duration(days: 30), 'Upcoming'),
+    ('an hour ago', const Duration(hours: -1), 'Active'),
+    ('last week', const Duration(days: -7), 'Completed'),
+  ]) {
+    testWidgets('an event without an end that starts $name is $label',
+        (tester) async {
+      await _pump(tester, events: [open('Night walk', startsIn)]);
+      // The card's status badge is written in capitals.
+      for (final other in ['Upcoming', 'Active', 'Completed']) {
+        expect(find.text(other.toUpperCase()),
+            other == label ? findsOneWidget : findsNothing,
+            reason: other);
+      }
+      // "Active now" counts it only while it is on.
+      expect(find.text('0'),
+          label == 'Active' ? findsOneWidget : findsNWidgets(2));
+    });
+  }
+
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });

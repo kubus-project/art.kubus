@@ -53,6 +53,10 @@ class _InstitutionHubState extends State<InstitutionHub> {
   int _selectedIndex = 0;
   bool _hasSetInitialTabByPersona = false;
 
+  /// The account whose typed event the Create tab holds; null until it has
+  /// been opened. Another account gets an empty creator.
+  String? _creatorAccount;
+
   @override
   void initState() {
     super.initState();
@@ -68,7 +72,10 @@ class _InstitutionHubState extends State<InstitutionHub> {
       final desiredIndex = persona == UserPersona.institution ? 1 : 0;
       if (_selectedIndex != desiredIndex) {
         setState(() => _selectedIndex = desiredIndex);
-        widget.onTabChanged?.call(desiredIndex);
+        // The listener notifies a provider, which may not happen in a build.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) widget.onTabChanged?.call(desiredIndex);
+        });
       }
       _hasSetInitialTabByPersona = true;
     }
@@ -167,11 +174,21 @@ class _InstitutionHubState extends State<InstitutionHub> {
         _buildNavigationTabs(hasInstitutionAccess),
       ],
     );
+    final exhibitions = AppConfig.isFeatureEnabled('exhibitions');
+    final account = context.watch<ProfileProvider>().currentUser?.id ?? '';
+    final onCreate =
+        hasInstitutionAccess && _selectedIndex == (exhibitions ? 2 : 1);
+    if (onCreate) {
+      _creatorAccount = account;
+    } else if (_creatorAccount != account) {
+      _creatorAccount = null;
+    }
     final pages = <Widget>[
       const EventManager(),
-      if (AppConfig.isFeatureEnabled('exhibitions'))
+      if (exhibitions)
         ExhibitionListScreen(embedded: true, leadingHeader: header),
-      const EventCreator(),
+      // The creator has its own slot below, so a tab switch keeps it.
+      const SizedBox.shrink(),
       const InstitutionAnalytics(),
     ];
     final page = hasInstitutionAccess
@@ -260,14 +277,42 @@ class _InstitutionHubState extends State<InstitutionHub> {
                 ),
               ],
             ),
-      body: page is ExhibitionListScreen
-          ? page
-          : NestedScrollView(
-              headerSliverBuilder: (_, __) => [
-                SliverToBoxAdapter(child: header),
-              ],
-              body: page,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (_creatorAccount case final owner?)
+            Offstage(
+              key: ValueKey<String>('hub-creator-$owner'),
+              offstage: !onCreate,
+              child: TickerMode(
+                enabled: onCreate,
+                child: ExcludeFocus(
+                  excluding: !onCreate,
+                  child: NestedScrollView(
+                    headerSliverBuilder: (_, __) => [
+                      SliverToBoxAdapter(
+                        child: onCreate ? header : const SizedBox.shrink(),
+                      ),
+                    ],
+                    body: const EventCreator(hosted: true),
+                  ),
+                ),
+              ),
             ),
+          if (!onCreate)
+            KeyedSubtree(
+              key: const ValueKey<String>('hub-page'),
+              child: page is ExhibitionListScreen
+                  ? page
+                  : NestedScrollView(
+                      headerSliverBuilder: (_, __) => [
+                        SliverToBoxAdapter(child: header),
+                      ],
+                      body: page,
+                    ),
+            ),
+        ],
+      ),
     );
   }
 

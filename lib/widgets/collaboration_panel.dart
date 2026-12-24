@@ -14,8 +14,12 @@ import '../services/backend_api_service.dart';
 import '../services/user_service.dart';
 import '../utils/creator_display_format.dart';
 import '../utils/design_tokens.dart';
+import '../utils/kubus_family_tokens.dart';
 import '../utils/wallet_utils.dart';
 import '../utils/user_profile_navigation.dart';
+import 'common/kubus_icon.dart';
+import 'creator/flat/creator_fields.dart';
+import 'creator/flat/creator_list_row.dart';
 import 'identity/kubus_identity_avatar.dart';
 import 'glass_components.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
@@ -569,12 +573,8 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
     // Keep member identities fresh (e.g. username/displayName changes).
     _queueMemberProfileResolution(members, forceRefresh: false);
 
-    final emptyText = Text(
-      l10n.collabPanelNoCollaborators,
-      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: scheme.onSurface.withValues(alpha: 0.65),
-          ),
-    );
+    final type = KubusFamilyType.of(context);
+    final emptyText = Text(l10n.collabPanelNoCollaborators, style: type.small);
     // Embedded, the enclosing section names the panel, so the refresh
     // control shares a line with the membership status instead of a title.
     final content = Column(
@@ -587,9 +587,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
                   ? (members.isEmpty ? emptyText : const SizedBox.shrink())
                   : Text(
                       l10n.collectionSettingsCollaboration,
-                      style: KubusTextStyles.detailSectionTitle.copyWith(
-                        color: scheme.onSurface,
-                      ),
+                      style: type.subheading,
                     ),
             ),
             if (collab.isLoading)
@@ -604,23 +602,18 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
                 onPressed: _loadMembers,
                 icon: Icon(
                   Icons.refresh,
-                  color: scheme.onSurface.withValues(alpha: 0.75),
+                  color: KubusFamilyColors.of(context).ink,
                 ),
               ),
           ],
         ),
         if ((collab.error ?? '').isNotEmpty)
           Padding(
-            padding: const EdgeInsets.only(bottom: KubusSpacing.sm),
-            child: Text(
-              l10n.collabPanelLoadFailed,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: scheme.error,
-                  ),
-            ),
+            padding: const EdgeInsets.only(bottom: KubusSpace.s8),
+            child: CreatorProblem(l10n.collabPanelLoadFailed),
           ),
         if (canManageMembers) ...[
-          _buildInviteSection(scheme, myRole: myRole),
+          _buildInviteSection(myRole: myRole),
           const SizedBox(height: KubusSpacing.sm + KubusSpacing.xs),
         ],
         if (members.isEmpty)
@@ -636,7 +629,6 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
             children: members
                 .map((m) => _buildMemberRow(
                       m,
-                      scheme,
                       canManageMembers: canManageMembers,
                       myRole: myRole,
                     ))
@@ -645,220 +637,101 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
       ],
     );
 
-    if (widget.embedded) return content;
-    return LiquidGlassCard(
-      padding: const EdgeInsets.all(KubusSpacing.md),
-      margin: EdgeInsets.zero,
-      borderRadius: BorderRadius.circular(KubusRadius.lg),
-      showBorder: true,
-      child: content,
-    );
+    return content;
   }
 
-  Widget _buildInviteSection(ColorScheme scheme, {required String? myRole}) {
+  Widget _buildInviteSection({required String? myRole}) {
     final l10n = AppLocalizations.of(context)!;
     final canPickRole = _canManageMembers(myRole);
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          l10n.collabPanelInviteTitle,
-          style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                color: scheme.onSurface,
-              ),
+        Text(l10n.collabPanelInviteHint,
+            style: KubusFamilyType.of(context).small),
+        const SizedBox(height: KubusSpace.s13),
+        CreatorTextBox(
+          label: l10n.collabPanelUsernameOrEmailHint,
+          controller: _inviteController,
+          suffix: _inviteController.text.isEmpty
+              ? null
+              : IconButton(
+                  tooltip: l10n.commonClear,
+                  onPressed: () => setState(() {
+                    _inviteController.clear();
+                    _suggestions = <_ProfileSuggestion>[];
+                  }),
+                  icon: const KubusIcon(KubusGlyph.close),
+                ),
+          onChanged: (v) {
+            setState(() {});
+            unawaited(_onInviteChanged(v));
+          },
         ),
-        const SizedBox(height: KubusSpacing.sm),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Column(
-                children: [
-                  TextField(
-                    controller: _inviteController,
-                    decoration: InputDecoration(
-                      hintText: l10n.collabPanelUsernameOrEmailHint,
-                      prefixIcon: const Icon(Icons.person_add_alt_1),
-                      suffixIcon: _loadingSuggestions
-                          ? Padding(
-                              padding: const EdgeInsets.all(
-                                KubusSpacing.sm + KubusSpacing.xs,
-                              ),
-                              child: SizedBox(
-                                width: KubusSizes.trailingChevron -
-                                    KubusSpacing.xxs,
-                                height: KubusSizes.trailingChevron -
-                                    KubusSpacing.xxs,
-                                child: InlineLoading(
-                                    tileSize: 4, color: scheme.primary),
-                              ),
-                            )
-                          : (_inviteController.text.isNotEmpty
-                              ? IconButton(
-                                  tooltip: l10n.commonClear,
-                                  onPressed: () {
-                                    setState(() {
-                                      _inviteController.clear();
-                                      _suggestions = <_ProfileSuggestion>[];
-                                    });
-                                  },
-                                  icon: const Icon(Icons.clear),
-                                )
-                              : null),
-                      filled: true,
-                      fillColor: scheme.surfaceContainerHighest
-                          .withValues(alpha: 0.35),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(
-                          KubusRadius.md + KubusSpacing.xxs,
-                        ),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
-                    onChanged: (v) {
-                      setState(() {});
-                      unawaited(_onInviteChanged(v));
-                    },
-                  ),
-                  if (_suggestions.isNotEmpty)
-                    Container(
-                      margin: const EdgeInsets.only(top: KubusSpacing.sm),
-                      decoration: BoxDecoration(
-                        color: scheme.surfaceContainerHighest
-                            .withValues(alpha: 0.25),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                            color:
-                                scheme.outlineVariant.withValues(alpha: 0.6)),
-                      ),
-                      child: ListView.separated(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        itemCount: _suggestions.length,
-                        separatorBuilder: (_, __) => Divider(
-                            height: 1,
-                            color:
-                                scheme.outlineVariant.withValues(alpha: 0.5)),
-                        itemBuilder: (ctx, i) {
-                          final s = _suggestions[i];
-                          final seed = s.username.isNotEmpty
-                              ? s.username
-                              : (s.displayName ?? 'user');
-                          return ListTile(
-                            dense: true,
-                            leading: KubusIdentityAvatar(
-                              avatarUrl: s.avatarUrl,
-                              wallet: seed,
-                              radius: 16,
-                              allowFabricatedFallback: true,
-                              enableProfileNavigation: false,
-                            ),
-                            title: Text(
-                              s.displayName ?? '@${s.username}',
-                              style:
-                                  Theme.of(ctx).textTheme.labelLarge?.copyWith(
-                                        color: scheme.onSurface,
-                                      ),
-                            ),
-                            subtitle: Text(
-                              '@${s.username}',
-                              style:
-                                  Theme.of(ctx).textTheme.labelMedium?.copyWith(
-                                        color: scheme.onSurface
-                                            .withValues(alpha: 0.65),
-                                      ),
-                            ),
-                            onTap: () {
-                              setState(() {
-                                _inviteController.text = s.username;
-                                _suggestions = <_ProfileSuggestion>[];
-                              });
-                            },
-                          );
-                        },
-                      ),
-                    ),
-                ],
+        if (_loadingSuggestions)
+          const Padding(
+            padding: EdgeInsets.only(top: KubusSpace.s8),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: SizedBox.square(
+                dimension: 18,
+                child: InlineLoading(tileSize: 4),
               ),
             ),
-            const SizedBox(width: 12),
-            SizedBox(
-              width: canPickRole ? 160 : 120,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (canPickRole)
-                    DropdownButtonFormField<String>(
-                      key: ValueKey<String>('inviteRole:$_inviteRole'),
-                      isExpanded: true,
-                      initialValue: _inviteRole,
-                      items: [
-                        DropdownMenuItem(
-                            value: 'viewer',
-                            child: Text(l10n.collabRoleViewer)),
-                        DropdownMenuItem(
-                            value: 'curator',
-                            child: Text(l10n.collabRoleCurator)),
-                        DropdownMenuItem(
-                            value: 'editor',
-                            child: Text(l10n.collabRoleEditor)),
-                        DropdownMenuItem(
-                            value: 'publisher',
-                            child: Text(l10n.collabRolePublisher)),
-                        DropdownMenuItem(
-                            value: 'admin', child: Text(l10n.collabRoleAdmin)),
-                      ],
-                      onChanged: (v) {
-                        if (v == null) return;
-                        if (!_canAssignRole(myRole, v)) return;
-                        setState(() => _inviteRole = v);
-                      },
-                      decoration: InputDecoration(
-                        labelText: l10n.collabRoleLabel,
-                        filled: true,
-                        fillColor: scheme.surfaceContainerHighest
-                            .withValues(alpha: 0.35),
-                        border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            borderSide: BorderSide.none),
-                      ),
-                    ),
-                  if (canPickRole) const SizedBox(height: 10),
-                  ElevatedButton.icon(
-                    onPressed: () => unawaited(_sendInvite()),
-                    icon: const Icon(Icons.send),
-                    label: Text(AppLocalizations.of(context)!.commonSend),
-                    style: ElevatedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                          vertical: 14, horizontal: 14),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14)),
-                    ),
-                  ),
-                ],
-              ),
+          ),
+        for (final s in _suggestions)
+          CreatorListRow(
+            title: s.displayName ?? '@${s.username}',
+            meta: '@${s.username}',
+            thumb: KubusIdentityAvatar(
+              avatarUrl: s.avatarUrl,
+              wallet: s.username.isNotEmpty
+                  ? s.username
+                  : (s.displayName ?? 'user'),
+              radius: 27,
+              allowFabricatedFallback: true,
+              enableProfileNavigation: false,
             ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        Text(
-          l10n.collabPanelInviteHint,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: scheme.onSurface.withValues(alpha: 0.6),
-              ),
+            onTap: () => setState(() {
+              _inviteController.text = s.username;
+              _suggestions = <_ProfileSuggestion>[];
+            }),
+          ),
+        if (canPickRole) ...[
+          const SizedBox(height: KubusSpace.s13),
+          CreatorChoice<String>(
+            label: l10n.collabRoleLabel,
+            options: [
+              for (final role in _assignableRoles) (role, _roleLabel(role)),
+            ],
+            selected: _inviteRole,
+            onSelected: (v) {
+              if (!_canAssignRole(myRole, v)) return;
+              setState(() => _inviteRole = v);
+            },
+          ),
+        ],
+        const SizedBox(height: KubusSpace.s13),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: CreatorButton(
+            label: l10n.commonSend,
+            filled: false,
+            onPressed: () => unawaited(_sendInvite()),
+          ),
         ),
       ],
     );
   }
 
   Widget _buildMemberRow(
-    CollabMember member,
-    ColorScheme scheme, {
+    CollabMember member, {
     required bool canManageMembers,
     required String? myRole,
   }) {
     final l10n = AppLocalizations.of(context)!;
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
     final currentRole = member.role.trim().toLowerCase();
     final user = member.user;
     final wallet = WalletUtils.canonical(user?.walletAddress ?? member.userId);
@@ -888,138 +761,162 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
         ? (title.startsWith('@') ? title.substring(1) : null)
         : subtitle.substring(1);
 
-    return LiquidGlassPanel(
-      margin: const EdgeInsets.only(bottom: KubusSpacing.sm),
-      padding: const EdgeInsets.all(KubusSpacing.sm + KubusSpacing.xs),
-      borderRadius: BorderRadius.circular(KubusRadius.lg),
-      blurSigma: KubusGlassEffects.blurSigmaLight,
-      showBorder: true,
-      backgroundColor: scheme.surfaceContainerHighest.withValues(alpha: 0.16),
-      child: Row(
-        children: [
-          Expanded(
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(KubusRadius.md),
-                onTap: canOpenProfile
-                    ? () => unawaited(
-                          UserProfileNavigation.open(
-                            context,
-                            userId: navUserId,
-                            username: navUsername,
-                          ),
-                        )
-                    : null,
-                child: Row(
+    const roleWidth = 150.0;
+    const radius = KubusSizes.sidebarActionIcon - KubusSpacing.xxs;
+    const removeSize = kMinInteractiveDimension;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: KubusSpace.s8),
+      child: LayoutBuilder(builder: (context, constraints) {
+        // Where the controls would leave the name no room, they stand on a
+        // line of their own under it.
+        final narrow = canManageMembers &&
+            (constraints.maxWidth < 380 ||
+                constraints.maxWidth -
+                        2 * radius -
+                        2 * KubusSpace.s13 -
+                        roleWidth -
+                        removeSize <
+                    120);
+        // On its own line the role box grows with the text, and gives up the
+        // indent under the avatar before a role is cut.
+        final boxWidth = narrow
+            ? MediaQuery.textScalerOf(context).scale(roleWidth)
+            : roleWidth;
+        final indent = 2 * radius + KubusSpace.s13 + boxWidth + removeSize <=
+                constraints.maxWidth
+            ? 2 * radius + KubusSpace.s13
+            : 0.0;
+        final identity = InkWell(
+          onTap: canOpenProfile
+              ? () => unawaited(
+                    UserProfileNavigation.open(
+                      context,
+                      userId: navUserId,
+                      username: navUsername,
+                    ),
+                  )
+              : null,
+          child: Row(
+            children: [
+              KubusIdentityAvatar(
+                avatarUrl: avatarUrl,
+                wallet: seed,
+                radius: radius,
+                allowFabricatedFallback: true,
+                enableProfileNavigation: false,
+              ),
+              const SizedBox(width: KubusSpace.s13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    KubusIdentityAvatar(
-                      avatarUrl: avatarUrl,
-                      wallet: seed,
-                      radius: KubusSizes.sidebarActionIcon - KubusSpacing.xxs,
-                      allowFabricatedFallback: true,
-                      enableProfileNavigation: false,
+                    Text(
+                      title,
+                      style: type.rowTitle,
+                      maxLines: narrow ? 3 : 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(width: KubusSpacing.sm + KubusSpacing.xs),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelLarge
-                                ?.copyWith(
-                                  color: scheme.onSurface,
-                                ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          if (subtitle != null)
-                            Text(
-                              subtitle,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .labelMedium
-                                  ?.copyWith(
-                                    color: scheme.onSurface
-                                        .withValues(alpha: 0.65),
-                                  ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                        ],
+                    if (subtitle != null)
+                      Text(
+                        subtitle,
+                        style: type.small,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                    ),
                   ],
                 ),
               ),
-            ),
+            ],
           ),
-          const SizedBox(width: KubusSpacing.sm + KubusSpacing.xs),
-          if (canManageMembers)
-            SizedBox(
-              width: 150,
-              child: InputDecorator(
-                decoration: InputDecoration(
-                  labelText: l10n.collabRoleLabel,
-                  filled: true,
-                  fillColor: scheme.surface.withValues(alpha: 0.2),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(KubusRadius.md),
-                    borderSide: BorderSide.none,
-                  ),
-                ),
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<String>(
-                    key: ValueKey<String>('memberRole:${member.userId}'),
-                    isDense: true,
-                    // Closed, the menu keeps to its box and a long role ends in
-                    // an ellipsis. Opened, it grows with the text size so that
-                    // every role can be read in full.
-                    isExpanded: true,
-                    menuWidth: math.min(
-                      MediaQuery.textScalerOf(context).scale(150),
-                      MediaQuery.sizeOf(context).width - 2 * KubusSpacing.md,
+        );
+        final role = !canManageMembers
+            ? null
+            : SizedBox(
+                width: boxWidth,
+                child: Semantics(
+                  label: l10n.collabRoleLabel,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: Border.all(color: colors.ink, width: 2),
                     ),
-                    // A role this list does not offer is named, never blank.
-                    value: _assignableRoles.contains(currentRole)
-                        ? currentRole
-                        : null,
-                    hint: _closedRole(member.role),
-                    selectedItemBuilder: (_) => [
-                      for (final role in _assignableRoles) _closedRole(role),
-                    ],
-                    items: [
-                      for (final role in _assignableRoles)
-                        DropdownMenuItem(
-                            value: role, child: Text(_roleLabel(role))),
-                    ],
-                    onChanged: (v) {
-                      if (v == null || v == currentRole) return;
-                      unawaited(_updateMemberRole(member, v));
-                    },
+                    child: Padding(
+                      padding:
+                          const EdgeInsets.symmetric(horizontal: KubusSpace.s8),
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          key: ValueKey<String>('memberRole:${member.userId}'),
+                          // Closed, the menu keeps to its box and a long role ends
+                          // in an ellipsis. Opened, it grows with the text size so
+                          // that every role can be read in full.
+                          isExpanded: true,
+                          menuWidth: math.min(
+                            MediaQuery.textScalerOf(context).scale(150),
+                            MediaQuery.sizeOf(context).width -
+                                2 * KubusSpacing.md,
+                          ),
+                          style: type.body,
+                          dropdownColor: colors.ground,
+                          borderRadius: BorderRadius.zero,
+                          // A role this list does not offer is named, never
+                          // blank.
+                          value: _assignableRoles.contains(currentRole)
+                              ? currentRole
+                              : null,
+                          hint: _closedRole(member.role),
+                          selectedItemBuilder: (_) => [
+                            for (final role in _assignableRoles)
+                              _closedRole(role),
+                          ],
+                          items: [
+                            for (final role in _assignableRoles)
+                              DropdownMenuItem(
+                                  value: role, child: Text(_roleLabel(role))),
+                          ],
+                          onChanged: (v) {
+                            if (v == null || v == currentRole) return;
+                            unawaited(_updateMemberRole(member, v));
+                          },
+                        ),
+                      ),
+                    ),
                   ),
                 ),
+              );
+        final remove = !canManageMembers
+            ? null
+            : SizedBox.square(
+                dimension: removeSize,
+                child: IconButton(
+                  tooltip: l10n.commonRemove,
+                  onPressed: () => unawaited(_removeMember(member)),
+                  icon: Icon(Icons.person_remove, color: colors.ink),
+                ),
+              );
+        if (narrow) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              identity,
+              const SizedBox(height: KubusSpace.s8),
+              Padding(
+                padding: EdgeInsetsDirectional.only(start: indent),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [Flexible(child: role!), remove!],
+                ),
               ),
-            )
-          else
-            Text(
-              _roleLabel(member.role),
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurface.withValues(alpha: 0.75),
-                  ),
-            ),
-          if (canManageMembers)
-            IconButton(
-              tooltip: AppLocalizations.of(context)!.commonRemove,
-              onPressed: () => unawaited(_removeMember(member)),
-              icon: Icon(
-                Icons.person_remove,
-                color: scheme.onSurface.withValues(alpha: 0.75),
-              ),
-            ),
-        ],
-      ),
+            ],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(child: identity),
+            const SizedBox(width: KubusSpace.s13),
+            role ?? Text(_roleLabel(member.role), style: type.small),
+            if (remove != null) remove,
+          ],
+        );
+      }),
     );
   }
 
@@ -1031,8 +928,11 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
     'admin',
   ];
 
-  Widget _closedRole(String role) =>
-      Text(_roleLabel(role), maxLines: 1, overflow: TextOverflow.ellipsis);
+  Widget _closedRole(String role) => Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Text(_roleLabel(role),
+            maxLines: 1, overflow: TextOverflow.ellipsis),
+      );
 
   String _roleLabel(String raw) {
     final l10n = AppLocalizations.of(context)!;

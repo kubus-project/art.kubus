@@ -101,13 +101,13 @@ MarkerInfoDetail resolveMarkerInfoDetail({
   ]);
 
   final dateRange = KubusDateFormat.range(
-        (event?.startsAt ?? exhibition?.startsAt)?.toLocal(),
-        (event?.endsAt ?? exhibition?.endsAt)?.toLocal(),
+        event?.startWall ?? exhibition?.startWall,
+        event?.endWall ?? exhibition?.endWall,
         locale: l10n.localeName,
       ) ??
       KubusDateFormat.range(
-        marker.subjectStartsAt?.toLocal(),
-        marker.subjectEndsAt?.toLocal(),
+        EventScheduleTime.wall(marker.subjectStartsAt),
+        EventScheduleTime.wall(marker.subjectEndsAt),
         locale: l10n.localeName,
       );
 

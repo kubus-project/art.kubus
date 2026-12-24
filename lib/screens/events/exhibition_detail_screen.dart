@@ -11,7 +11,6 @@ import 'exhibition_link_picker.dart';
 import '../../widgets/inline_loading.dart';
 import '../../widgets/unavailable_entity_scaffold.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:timezone/timezone.dart' as tz;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:provider/provider.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
@@ -1345,14 +1344,14 @@ class _ExhibitionDetails extends StatelessWidget {
       if (startSchedule != null)
         _formatScheduleDate(
           startSchedule,
-          exhibition.startScheduleLocation,
+          exhibition.startWall!,
           material,
           use24Hours,
         ),
       if (endSchedule != null)
         _formatScheduleDate(
           endSchedule,
-          exhibition.endScheduleLocation,
+          exhibition.endWall!,
           material,
           use24Hours,
         ),
@@ -1578,11 +1577,10 @@ class _ExhibitionDetails extends StatelessWidget {
 
   static String _formatScheduleDate(
     EventScheduleTime schedule,
-    tz.Location? location,
+    DateTime display,
     MaterialLocalizations localizations,
     bool use24Hours,
   ) {
-    final display = schedule.forDisplay(location);
     final date = localizations.formatMediumDate(display);
     if (!schedule.hasTime) return date;
     final time = localizations.formatTimeOfDay(
@@ -1795,7 +1793,7 @@ class _ProgramEventCard extends StatelessWidget {
     final type = KubusFamilyType.of(context);
     final colors = KubusFamilyColors.of(context);
     final schedule = event.startSchedule;
-    final date = schedule?.forDisplay(event.scheduleLocation);
+    final date = event.startWall;
     final location = (event.locationName ?? '').trim();
     final statusLabel = switch (event.status?.trim().toLowerCase()) {
       'published' => l10n.commonPublished,

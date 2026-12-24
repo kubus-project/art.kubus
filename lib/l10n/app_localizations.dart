@@ -663,13 +663,13 @@ abstract class AppLocalizations {
   /// No description provided for @artworkDraftAttendanceUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'Attendance records are currently unavailable.'**
+  /// **'Attendance badges are currently unavailable.'**
   String get artworkDraftAttendanceUnavailable;
 
   /// No description provided for @artworkDraftAttendanceIdOrUrlRequired.
   ///
   /// In en, this message translates to:
-  /// **'Please provide an attendance event ID or record URL.'**
+  /// **'Enter an attendance event ID or badge URL.'**
   String get artworkDraftAttendanceIdOrUrlRequired;
 
   /// No description provided for @artworkDraftCoordinatesRequired.
@@ -687,7 +687,7 @@ abstract class AppLocalizations {
   /// No description provided for @artworkDraftAttendanceImageUploadFailed.
   ///
   /// In en, this message translates to:
-  /// **'Failed to upload attendance record image. Please try again.'**
+  /// **'Failed to upload the attendance badge image. Please try again.'**
   String get artworkDraftAttendanceImageUploadFailed;
 
   /// No description provided for @artworkDraftPublishFailed.
@@ -748,7 +748,7 @@ abstract class AppLocalizations {
   /// No description provided for @artworkCreatorAttendanceRecordUrlOptionalLabel.
   ///
   /// In en, this message translates to:
-  /// **'Attendance record URL'**
+  /// **'Attendance badge URL'**
   String get artworkCreatorAttendanceRecordUrlOptionalLabel;
 
   /// No description provided for @archiveObjectCreateFailedWithError.
@@ -10645,7 +10645,7 @@ abstract class AppLocalizations {
   /// No description provided for @artworkCreatorInviteSentPlural.
   ///
   /// In en, this message translates to:
-  /// **'Artwork created. {count} invites sent.'**
+  /// **'{count, plural, one{Artwork created. {count} invite sent.} other{Artwork created. {count} invites sent.}}'**
   String artworkCreatorInviteSentPlural(int count);
 
   /// No description provided for @artworkCreatorInviteFailedSingular.
@@ -10657,7 +10657,7 @@ abstract class AppLocalizations {
   /// No description provided for @artworkCreatorInviteFailedPlural.
   ///
   /// In en, this message translates to:
-  /// **'Artwork created. {count} invites could not be sent.'**
+  /// **'{count, plural, one{Artwork created. {count} invite could not be sent.} other{Artwork created. {count} invites could not be sent.}}'**
   String artworkCreatorInviteFailedPlural(int count);
 
   /// No description provided for @artworkCreatorInvitePartialResult.
@@ -14989,6 +14989,60 @@ abstract class AppLocalizations {
   /// **'Registration'**
   String get eventCreatorReviewRegistrationLabel;
 
+  /// No description provided for @eventCreatorStartDateMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the start date.'**
+  String get eventCreatorStartDateMissing;
+
+  /// No description provided for @eventCreatorStartTimeMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the start time.'**
+  String get eventCreatorStartTimeMissing;
+
+  /// No description provided for @eventCreatorEndDateMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the end date.'**
+  String get eventCreatorEndDateMissing;
+
+  /// No description provided for @eventCreatorEndTimeMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the end time.'**
+  String get eventCreatorEndTimeMissing;
+
+  /// No description provided for @eventCreatorEndOptional.
+  ///
+  /// In en, this message translates to:
+  /// **'The end can be left empty.'**
+  String get eventCreatorEndOptional;
+
+  /// No description provided for @eventCreatorSaveSignedOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Your sign-in has expired. Sign in again, then save.'**
+  String get eventCreatorSaveSignedOut;
+
+  /// No description provided for @eventCreatorSaveNotAllowed.
+  ///
+  /// In en, this message translates to:
+  /// **'This account is not allowed to save this event.'**
+  String get eventCreatorSaveNotAllowed;
+
+  /// No description provided for @artworkDraftPublishSignedOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Your sign-in has expired. Sign in again, then publish.'**
+  String get artworkDraftPublishSignedOut;
+
+  /// No description provided for @artworkDraftPublishNotAllowed.
+  ///
+  /// In en, this message translates to:
+  /// **'This account cannot publish artworks. It needs an artist profile.'**
+  String get artworkDraftPublishNotAllowed;
+
   /// No description provided for @eventCreatorSelectStartEndDatesToast.
   ///
   /// In en, this message translates to:
@@ -15064,7 +15118,7 @@ abstract class AppLocalizations {
   /// No description provided for @eventCreatorShellEditTitle.
   ///
   /// In en, this message translates to:
-  /// **'Edit Event'**
+  /// **'Edit event'**
   String get eventCreatorShellEditTitle;
 
   /// No description provided for @eventCreatorShellCreateTitle.
@@ -27214,25 +27268,25 @@ abstract class AppLocalizations {
   /// No description provided for @creatorPoapSectionTitle.
   ///
   /// In en, this message translates to:
-  /// **'POAP badge'**
+  /// **'Attendance badge'**
   String get creatorPoapSectionTitle;
 
   /// No description provided for @creatorPoapSectionSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Reward attendees with a proof-of-attendance badge.'**
+  /// **'Reward attendees with an attendance badge.'**
   String get creatorPoapSectionSubtitle;
 
   /// No description provided for @creatorPoapEnableTitle.
   ///
   /// In en, this message translates to:
-  /// **'Enable POAP badge'**
+  /// **'Enable attendance badge'**
   String get creatorPoapEnableTitle;
 
   /// No description provided for @creatorPoapEnableSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Visitors can claim a proof-of-attendance badge.'**
+  /// **'Visitors can claim an attendance badge.'**
   String get creatorPoapEnableSubtitle;
 
   /// No description provided for @creatorPoapTitleLabel.
@@ -27298,7 +27352,7 @@ abstract class AppLocalizations {
   /// No description provided for @creatorPoapSyncFailedWarning.
   ///
   /// In en, this message translates to:
-  /// **'Saved, but the POAP badge could not be updated. Try again from the editor.'**
+  /// **'Saved, but the attendance badge could not be updated. Try again from the editor.'**
   String get creatorPoapSyncFailedWarning;
 
   /// No description provided for @creatorRelationSyncFailedWarning.
@@ -30407,7 +30461,7 @@ abstract class AppLocalizations {
   /// No description provided for @artworkCreatorOptionalExtensionsDescription.
   ///
   /// In en, this message translates to:
-  /// **'Publish the artwork first, then add AR or spatial layers, attendance records, or digital editions when they support the work.'**
+  /// **'Publish the artwork first, then add AR or spatial layers, attendance badges, or digital editions when they support the work.'**
   String get artworkCreatorOptionalExtensionsDescription;
 
   /// No description provided for @artworkCreatorCreateDigitalEdition.
@@ -30545,31 +30599,31 @@ abstract class AppLocalizations {
   /// No description provided for @artworkCreatorAttendanceRecordsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Attendance records'**
+  /// **'Attendance badge'**
   String get artworkCreatorAttendanceRecordsTitle;
 
   /// No description provided for @artworkCreatorAttendanceNoneTitle.
   ///
   /// In en, this message translates to:
-  /// **'No attendance record'**
+  /// **'No attendance badge'**
   String get artworkCreatorAttendanceNoneTitle;
 
   /// No description provided for @artworkCreatorAttendanceNoneDescription.
   ///
   /// In en, this message translates to:
-  /// **'Publish without an attendance record.'**
+  /// **'Publish without an attendance badge.'**
   String get artworkCreatorAttendanceNoneDescription;
 
   /// No description provided for @artworkCreatorAttendanceExistingTitle.
   ///
   /// In en, this message translates to:
-  /// **'Use an existing attendance record'**
+  /// **'Use an existing attendance badge'**
   String get artworkCreatorAttendanceExistingTitle;
 
   /// No description provided for @artworkCreatorAttendanceExistingDescription.
   ///
   /// In en, this message translates to:
-  /// **'Add an event ID or record link from an existing attendance setup.'**
+  /// **'Add an event ID or badge link from an existing attendance setup.'**
   String get artworkCreatorAttendanceExistingDescription;
 
   /// No description provided for @artworkCreatorAttendanceCreateTitle.
@@ -30581,7 +30635,7 @@ abstract class AppLocalizations {
   /// No description provided for @artworkCreatorAttendanceCreateDescription.
   ///
   /// In en, this message translates to:
-  /// **'art.kubus creates an attendance record link after publication.'**
+  /// **'art.kubus creates an attendance badge link after publication.'**
   String get artworkCreatorAttendanceCreateDescription;
 
   /// No description provided for @artworkCreatorAttendanceEventIdLabel.
@@ -30599,7 +30653,7 @@ abstract class AppLocalizations {
   /// No description provided for @artworkCreatorAttendanceRecordLinkHint.
   ///
   /// In en, this message translates to:
-  /// **'A link visitors can open to save the attendance record.'**
+  /// **'A link visitors can open to save the attendance badge.'**
   String get artworkCreatorAttendanceRecordLinkHint;
 
   /// No description provided for @artworkCreatorAttendanceRecognitionAmountLabel.
@@ -30617,19 +30671,19 @@ abstract class AppLocalizations {
   /// No description provided for @artworkCreatorAttendanceBadgeTitleLabel.
   ///
   /// In en, this message translates to:
-  /// **'Attendance record title'**
+  /// **'Attendance badge title'**
   String get artworkCreatorAttendanceBadgeTitleLabel;
 
   /// No description provided for @artworkCreatorAttendanceBadgeDescriptionLabel.
   ///
   /// In en, this message translates to:
-  /// **'Attendance record description'**
+  /// **'Attendance badge description'**
   String get artworkCreatorAttendanceBadgeDescriptionLabel;
 
   /// No description provided for @artworkCreatorAttendanceBadgeImageLabel.
   ///
   /// In en, this message translates to:
-  /// **'Attendance record image'**
+  /// **'Attendance badge image'**
   String get artworkCreatorAttendanceBadgeImageLabel;
 
   /// No description provided for @artworkCreatorAttendanceUsesArtworkCover.
@@ -30653,7 +30707,7 @@ abstract class AppLocalizations {
   /// No description provided for @artworkCreatorAttendanceGeneratedAfterPublish.
   ///
   /// In en, this message translates to:
-  /// **'The attendance record link is generated when you publish.'**
+  /// **'The attendance badge link is generated when you publish.'**
   String get artworkCreatorAttendanceGeneratedAfterPublish;
 
   /// No description provided for @artworkCreatorEnableAr.
@@ -30679,6 +30733,564 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Create or manage AR'**
   String get artworkCreatorManageAr;
+
+  /// No description provided for @artworkCreatorWord.
+  ///
+  /// In en, this message translates to:
+  /// **'Artwork'**
+  String get artworkCreatorWord;
+
+  /// No description provided for @creatorStepCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{step} of {total} · {name}'**
+  String creatorStepCount(int step, int total, String name);
+
+  /// No description provided for @creatorLeaveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave without saving?'**
+  String get creatorLeaveTitle;
+
+  /// No description provided for @creatorLeaveBody.
+  ///
+  /// In en, this message translates to:
+  /// **'What you typed here will be lost.'**
+  String get creatorLeaveBody;
+
+  /// No description provided for @creatorKeepEditing.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep editing'**
+  String get creatorKeepEditing;
+
+  /// No description provided for @creatorLeave.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave'**
+  String get creatorLeave;
+
+  /// No description provided for @creatorStillSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Still publishing. Wait a moment.'**
+  String get creatorStillSaving;
+
+  /// No description provided for @eventCreatorWord.
+  ///
+  /// In en, this message translates to:
+  /// **'Event'**
+  String get eventCreatorWord;
+
+  /// No description provided for @eventCreatorStepBasicsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Institution, title, about, type, category'**
+  String get eventCreatorStepBasicsHint;
+
+  /// No description provided for @eventCreatorStepScheduleHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Starts, ends, where'**
+  String get eventCreatorStepScheduleHint;
+
+  /// No description provided for @eventCreatorStepDetailsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Capacity, price, registration link, exhibitions, attendance badge'**
+  String get eventCreatorStepDetailsHint;
+
+  /// No description provided for @eventCreatorStepReviewHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything once more, then save'**
+  String get eventCreatorStepReviewHint;
+
+  /// No description provided for @eventCreatorNextSchedule.
+  ///
+  /// In en, this message translates to:
+  /// **'Next: date and time'**
+  String get eventCreatorNextSchedule;
+
+  /// No description provided for @eventCreatorNextDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Next: details'**
+  String get eventCreatorNextDetails;
+
+  /// No description provided for @eventCreatorNextReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Next: review'**
+  String get eventCreatorNextReview;
+
+  /// No description provided for @eventCreatorStarts.
+  ///
+  /// In en, this message translates to:
+  /// **'Starts'**
+  String get eventCreatorStarts;
+
+  /// No description provided for @eventCreatorEnds.
+  ///
+  /// In en, this message translates to:
+  /// **'Ends'**
+  String get eventCreatorEnds;
+
+  /// No description provided for @eventCreatorWhere.
+  ///
+  /// In en, this message translates to:
+  /// **'Where'**
+  String get eventCreatorWhere;
+
+  /// No description provided for @eventCreatorCapacityHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional. How many people can come.'**
+  String get eventCreatorCapacityHelp;
+
+  /// No description provided for @eventCreatorCapacityInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a whole number above zero.'**
+  String get eventCreatorCapacityInvalid;
+
+  /// No description provided for @eventCreatorPriceHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave it empty if you do not know the price yet.'**
+  String get eventCreatorPriceHelp;
+
+  /// No description provided for @eventCreatorPriceInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an amount, for example 12 or 12.50.'**
+  String get eventCreatorPriceInvalid;
+
+  /// No description provided for @eventCreatorCurrency.
+  ///
+  /// In en, this message translates to:
+  /// **'Currency'**
+  String get eventCreatorCurrency;
+
+  /// No description provided for @eventCreatorFreeEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'Free entry'**
+  String get eventCreatorFreeEntry;
+
+  /// No description provided for @eventCreatorLinkLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Registration link'**
+  String get eventCreatorLinkLabel;
+
+  /// No description provided for @eventCreatorLinkHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional. Where people sign up. It starts with https://.'**
+  String get eventCreatorLinkHelp;
+
+  /// No description provided for @eventCreatorLinkInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a public link that starts with https://.'**
+  String get eventCreatorLinkInvalid;
+
+  /// No description provided for @eventCreatorSoFar.
+  ///
+  /// In en, this message translates to:
+  /// **'So far'**
+  String get eventCreatorSoFar;
+
+  /// No description provided for @artworkCreatorStepBasics.
+  ///
+  /// In en, this message translates to:
+  /// **'Basics'**
+  String get artworkCreatorStepBasics;
+
+  /// No description provided for @artworkCreatorStepBasicsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover, photos, title, about, kind'**
+  String get artworkCreatorStepBasicsHint;
+
+  /// No description provided for @artworkCreatorStepPlace.
+  ///
+  /// In en, this message translates to:
+  /// **'Place'**
+  String get artworkCreatorStepPlace;
+
+  /// No description provided for @artworkCreatorStepPlaceHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Where it is on the map'**
+  String get artworkCreatorStepPlaceHint;
+
+  /// No description provided for @artworkCreatorStepPublishHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tags, additions, review'**
+  String get artworkCreatorStepPublishHint;
+
+  /// No description provided for @artworkCreatorNextPlace.
+  ///
+  /// In en, this message translates to:
+  /// **'Next: place'**
+  String get artworkCreatorNextPlace;
+
+  /// No description provided for @artworkCreatorNextPublish.
+  ///
+  /// In en, this message translates to:
+  /// **'Next: publish'**
+  String get artworkCreatorNextPublish;
+
+  /// No description provided for @artworkCreatorDiscard.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard'**
+  String get artworkCreatorDiscard;
+
+  /// No description provided for @artworkCreatorCover.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover'**
+  String get artworkCreatorCover;
+
+  /// No description provided for @artworkCreatorChangeCover.
+  ///
+  /// In en, this message translates to:
+  /// **'Change cover'**
+  String get artworkCreatorChangeCover;
+
+  /// No description provided for @artworkCreatorMorePhotos.
+  ///
+  /// In en, this message translates to:
+  /// **'More photos'**
+  String get artworkCreatorMorePhotos;
+
+  /// No description provided for @artworkCreatorMoveUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Move up'**
+  String get artworkCreatorMoveUp;
+
+  /// No description provided for @artworkCreatorMoveDown.
+  ///
+  /// In en, this message translates to:
+  /// **'Move down'**
+  String get artworkCreatorMoveDown;
+
+  /// No description provided for @artworkCreatorCoverTooSmall.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover image is too small. Minimum is 512px on the shortest side.'**
+  String get artworkCreatorCoverTooSmall;
+
+  /// No description provided for @artworkCreatorCoverRatio.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover aspect ratio is unsupported. Use a landscape image (e.g., 16:9 or 4:3).'**
+  String get artworkCreatorCoverRatio;
+
+  /// No description provided for @artworkCreatorTitleHint.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. Mural at the river walk'**
+  String get artworkCreatorTitleHint;
+
+  /// No description provided for @artworkCreatorTitleRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a title.'**
+  String get artworkCreatorTitleRequired;
+
+  /// No description provided for @artworkCreatorAboutLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'About'**
+  String get artworkCreatorAboutLabel;
+
+  /// No description provided for @artworkCreatorAboutHint.
+  ///
+  /// In en, this message translates to:
+  /// **'What should people notice, feel, or learn?'**
+  String get artworkCreatorAboutHint;
+
+  /// No description provided for @artworkCreatorAboutRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a description.'**
+  String get artworkCreatorAboutRequired;
+
+  /// No description provided for @artworkCreatorKindLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Kind'**
+  String get artworkCreatorKindLabel;
+
+  /// No description provided for @artworkCreatorKindDigital.
+  ///
+  /// In en, this message translates to:
+  /// **'Digital art'**
+  String get artworkCreatorKindDigital;
+
+  /// No description provided for @artworkCreatorKindStreet.
+  ///
+  /// In en, this message translates to:
+  /// **'Street art'**
+  String get artworkCreatorKindStreet;
+
+  /// No description provided for @artworkCreatorKindSculpture.
+  ///
+  /// In en, this message translates to:
+  /// **'Sculpture'**
+  String get artworkCreatorKindSculpture;
+
+  /// No description provided for @artworkCreatorKindPhotography.
+  ///
+  /// In en, this message translates to:
+  /// **'Photography'**
+  String get artworkCreatorKindPhotography;
+
+  /// No description provided for @artworkCreatorKindGeneral.
+  ///
+  /// In en, this message translates to:
+  /// **'General'**
+  String get artworkCreatorKindGeneral;
+
+  /// No description provided for @artworkCreatorKeepDraft.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep as draft'**
+  String get artworkCreatorKeepDraft;
+
+  /// No description provided for @artworkCreatorKeepDraftHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Only you see it until you publish.'**
+  String get artworkCreatorKeepDraftHelp;
+
+  /// No description provided for @artworkCreatorDraftOnlyDao.
+  ///
+  /// In en, this message translates to:
+  /// **'Draft mode is enforced until DAO approval.'**
+  String get artworkCreatorDraftOnlyDao;
+
+  /// No description provided for @artworkCreatorInvite.
+  ///
+  /// In en, this message translates to:
+  /// **'Invite collaborators'**
+  String get artworkCreatorInvite;
+
+  /// No description provided for @artworkCreatorInviteHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'They can edit with you.'**
+  String get artworkCreatorInviteHelp;
+
+  /// No description provided for @artworkCreatorInvitesPending.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{None pending} other{{count} pending}}'**
+  String artworkCreatorInvitesPending(int count);
+
+  /// No description provided for @artworkCreatorAfterPublishing.
+  ///
+  /// In en, this message translates to:
+  /// **'After publishing: AR marker and spatial archive.'**
+  String get artworkCreatorAfterPublishing;
+
+  /// No description provided for @artworkCreatorAfterPublishingWeb3.
+  ///
+  /// In en, this message translates to:
+  /// **'After publishing: AR marker, spatial archive and digital edition (devnet).'**
+  String get artworkCreatorAfterPublishingWeb3;
+
+  /// No description provided for @artworkCreatorAfterTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'After publishing'**
+  String get artworkCreatorAfterTitle;
+
+  /// No description provided for @artworkCreatorAfterLead.
+  ///
+  /// In en, this message translates to:
+  /// **'Publish the artwork first, then add what supports it.'**
+  String get artworkCreatorAfterLead;
+
+  /// No description provided for @artworkCreatorAfterAr.
+  ///
+  /// In en, this message translates to:
+  /// **'AR marker'**
+  String get artworkCreatorAfterAr;
+
+  /// No description provided for @artworkCreatorAfterArHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Generate or upload one'**
+  String get artworkCreatorAfterArHelp;
+
+  /// No description provided for @artworkCreatorAfterSpatial.
+  ///
+  /// In en, this message translates to:
+  /// **'Spatial archive'**
+  String get artworkCreatorAfterSpatial;
+
+  /// No description provided for @artworkCreatorAfterSpatialHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Layers captured on site'**
+  String get artworkCreatorAfterSpatialHelp;
+
+  /// No description provided for @artworkCreatorAfterEdition.
+  ///
+  /// In en, this message translates to:
+  /// **'Digital edition'**
+  String get artworkCreatorAfterEdition;
+
+  /// No description provided for @artworkCreatorAfterEditionHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Devnet only · needs a wallet'**
+  String get artworkCreatorAfterEditionHelp;
+
+  /// No description provided for @artworkCreatorAddLocation.
+  ///
+  /// In en, this message translates to:
+  /// **'Add location now'**
+  String get artworkCreatorAddLocation;
+
+  /// No description provided for @artworkCreatorAddLocationHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'You can turn this on later and pin it to the map.'**
+  String get artworkCreatorAddLocationHelp;
+
+  /// No description provided for @artworkCreatorMapHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap the map to set the pin.'**
+  String get artworkCreatorMapHint;
+
+  /// No description provided for @artworkCreatorPlaceName.
+  ///
+  /// In en, this message translates to:
+  /// **'Place name'**
+  String get artworkCreatorPlaceName;
+
+  /// No description provided for @artworkCreatorPlaceNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. River Walk, Downtown'**
+  String get artworkCreatorPlaceNameHint;
+
+  /// No description provided for @artworkCreatorLatitude.
+  ///
+  /// In en, this message translates to:
+  /// **'Latitude'**
+  String get artworkCreatorLatitude;
+
+  /// No description provided for @artworkCreatorLongitude.
+  ///
+  /// In en, this message translates to:
+  /// **'Longitude'**
+  String get artworkCreatorLongitude;
+
+  /// No description provided for @artworkCreatorReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Review'**
+  String get artworkCreatorReview;
+
+  /// No description provided for @artworkCreatorUntitled.
+  ///
+  /// In en, this message translates to:
+  /// **'Untitled'**
+  String get artworkCreatorUntitled;
+
+  /// No description provided for @artworkCreatorNotSet.
+  ///
+  /// In en, this message translates to:
+  /// **'Not set'**
+  String get artworkCreatorNotSet;
+
+  /// No description provided for @artworkCreatorPhotos.
+  ///
+  /// In en, this message translates to:
+  /// **'Photos'**
+  String get artworkCreatorPhotos;
+
+  /// No description provided for @artworkCreatorPhotoCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{None} one{1 photo} other{{count} photos}}'**
+  String artworkCreatorPhotoCount(int count);
+
+  /// No description provided for @artworkCreatorOn.
+  ///
+  /// In en, this message translates to:
+  /// **'On'**
+  String get artworkCreatorOn;
+
+  /// No description provided for @artworkCreatorOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get artworkCreatorOff;
+
+  /// No description provided for @artworkCreatorTags.
+  ///
+  /// In en, this message translates to:
+  /// **'Tags'**
+  String get artworkCreatorTags;
+
+  /// No description provided for @artworkCreatorTagsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'comma-separated (e.g. community, mural, river)'**
+  String get artworkCreatorTagsHint;
+
+  /// No description provided for @artworkCreatorPublishing.
+  ///
+  /// In en, this message translates to:
+  /// **'Publishing… {percent}%'**
+  String artworkCreatorPublishing(int percent);
+
+  /// No description provided for @artworkCreatorSaveDraft.
+  ///
+  /// In en, this message translates to:
+  /// **'Save draft'**
+  String get artworkCreatorSaveDraft;
+
+  /// No description provided for @artworkCreatorSignInToPublish.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to publish. What you entered stays here.'**
+  String get artworkCreatorSignInToPublish;
+
+  /// No description provided for @artworkCreatorLive.
+  ///
+  /// In en, this message translates to:
+  /// **'Your artwork is live.'**
+  String get artworkCreatorLive;
+
+  /// No description provided for @artworkCreatorSavedDraft.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved as a draft. Only you see it.'**
+  String get artworkCreatorSavedDraft;
+
+  /// No description provided for @artworkCreatorArtworkId.
+  ///
+  /// In en, this message translates to:
+  /// **'Artwork ID'**
+  String get artworkCreatorArtworkId;
+
+  /// No description provided for @artworkCreatorClaimLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Claim link'**
+  String get artworkCreatorClaimLink;
 
   /// No description provided for @walletGalleryConnectTitle.
   ///
@@ -30869,7 +31481,7 @@ abstract class AppLocalizations {
   /// No description provided for @artworkCreatorAttendanceImageTooSmall.
   ///
   /// In en, this message translates to:
-  /// **'The attendance record image must be at least 256 px on its shortest side.'**
+  /// **'The attendance badge image must be at least 256 px on its shortest side.'**
   String get artworkCreatorAttendanceImageTooSmall;
 
   /// No description provided for @kubusAddNodeTitle.
@@ -36830,6 +37442,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Indigo'**
   String get settingsPageIndigo;
+
+  /// No description provided for @creatorStepNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'{step} of {total}'**
+  String creatorStepNumber(int step, int total);
+
+  /// No description provided for @creatorInstitutionsReadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Your institutions did not load.'**
+  String get creatorInstitutionsReadFailed;
+
+  /// No description provided for @artworkCreatorAttendanceShortNone.
+  ///
+  /// In en, this message translates to:
+  /// **'None'**
+  String get artworkCreatorAttendanceShortNone;
+
+  /// No description provided for @artworkCreatorAttendanceShortExisting.
+  ///
+  /// In en, this message translates to:
+  /// **'Existing badge'**
+  String get artworkCreatorAttendanceShortExisting;
+
+  /// No description provided for @artworkCreatorAttendanceShortNew.
+  ///
+  /// In en, this message translates to:
+  /// **'New, with art.kubus'**
+  String get artworkCreatorAttendanceShortNew;
+
+  /// No description provided for @artworkCreatorCoverStandIn.
+  ///
+  /// In en, this message translates to:
+  /// **'A drawing stands here until you add a photo.'**
+  String get artworkCreatorCoverStandIn;
+
+  /// No description provided for @artworkCreatorOpenArtwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Open artwork'**
+  String get artworkCreatorOpenArtwork;
+
+  /// No description provided for @artworkCreatorOptionalExtensionsPlain.
+  ///
+  /// In en, this message translates to:
+  /// **'Publish the artwork first, then add AR or spatial layers and attendance badges when they support the work.'**
+  String get artworkCreatorOptionalExtensionsPlain;
 }
 
 class _AppLocalizationsDelegate

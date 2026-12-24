@@ -820,18 +820,21 @@ class _EventDetails extends StatelessWidget {
     final material = MaterialLocalizations.of(context);
     final use24Hours = MediaQuery.alwaysUse24HourFormatOf(context);
     final dateRangeParts = [
-      for (final schedule in [event.startSchedule, event.endSchedule].nonNulls)
-        if (schedule.isInstant && scheduleZone != null)
-          _formatScheduleDate(schedule.forDisplay(scheduleZone), material,
-              use24Hours, dateLocale)
-        else
-          _fmtDate(schedule.forDisplay(scheduleZone), dateLocale),
+      for (final (schedule, at) in [
+        (event.startSchedule, event.startWall),
+        (event.endSchedule, event.endWall),
+      ])
+        if (schedule != null && at != null)
+          if (schedule.isInstant && scheduleZone != null)
+            _formatScheduleDate(at, material, use24Hours, dateLocale)
+          else
+            _fmtDate(at, dateLocale),
     ].join(' • ');
     final dateRange = hasZonedTime
         ? dateRangeParts
         : KubusDateFormat.range(
-              event.startSchedule?.forDisplay(scheduleZone),
-              event.endSchedule?.forDisplay(scheduleZone),
+              event.startWall,
+              event.endWall,
               locale: dateLocale,
             ) ??
             '';
@@ -959,8 +962,8 @@ class _PublicEventSchedule extends StatelessWidget {
   Widget build(BuildContext context) {
     final locale = Localizations.localeOf(context).toString();
     final zone = event.scheduleLocation;
-    final start = event.startSchedule?.forDisplay(zone);
-    final end = event.endSchedule?.forDisplay(zone);
+    final start = event.startWall;
+    final end = event.endWall;
     final date = start ?? end;
     if (date == null) return const SizedBox.shrink();
     final now = zone == null ? DateTime.now() : tz.TZDateTime.now(zone);
@@ -1469,25 +1472,11 @@ class _LinkedExhibitionCard extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final coverUrl = MediaUrlResolver.resolveDisplayUrl(exhibition.coverUrl);
 
-    String? dateRange;
-    if (exhibition.startsAt != null || exhibition.endsAt != null) {
-      final start = exhibition.startsAt != null
-          ? KubusDateFormat.range(
-              exhibition.startsAt!.toLocal(),
-              exhibition.startsAt!.toLocal(),
-              locale: l10n.localeName,
-            )!
-          : null;
-      final end = exhibition.endsAt != null
-          ? KubusDateFormat.range(
-              exhibition.endsAt!.toLocal(),
-              exhibition.endsAt!.toLocal(),
-              locale: l10n.localeName,
-            )!
-          : null;
-      dateRange = [start, end].whereType<String>().join(' → ');
-      if (dateRange.trim().isEmpty) dateRange = null;
-    }
+    final days = [
+      for (final at in [exhibition.startWall, exhibition.endWall].nonNulls)
+        KubusDateFormat.range(at, at, locale: l10n.localeName)!,
+    ];
+    final String? dateRange = days.isEmpty ? null : days.join(' → ');
 
     final statusLabel =
         (exhibition.status ?? '').trim().toLowerCase() == 'published'
