@@ -109,8 +109,7 @@ class _InstitutionProgrammeState extends State<InstitutionProgramme> {
                       children: [
                         SizedBox(
                           width: 68,
-                          child: switch (event.startSchedule
-                              ?.forDisplay(event.scheduleLocation)) {
+                          child: switch (event.startWall) {
                             final date? => Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [

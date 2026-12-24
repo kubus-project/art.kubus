@@ -6,10 +6,8 @@ import '../models/event.dart';
 import '../models/exhibition.dart';
 import 'kubus_date_format.dart';
 
-typedef ProgrammeTimeFormatter = String Function(
-  DateTime value, {
-  required bool use24HourFormat,
-});
+typedef ProgrammeTimeFormatter = String Function(DateTime value,
+    {required bool use24HourFormat});
 
 typedef ProgrammeZoneFormatter = String Function(String zoneName);
 
@@ -94,6 +92,8 @@ class ProgrammeScheduleProjection {
       ProgrammeScheduleProjection._create(
         start: event.startSchedule,
         end: event.endSchedule,
+        startWall: event.startWall,
+        endWall: event.endWall,
         startZone: event.scheduleLocation,
         endZone: event.scheduleLocation,
         isExhibition: false,
@@ -118,6 +118,8 @@ class ProgrammeScheduleProjection {
       ProgrammeScheduleProjection._create(
         start: exhibition.startSchedule,
         end: exhibition.endSchedule,
+        startWall: exhibition.startWall,
+        endWall: exhibition.endWall,
         startZone: exhibition.startScheduleLocation,
         endZone: exhibition.endScheduleLocation,
         isExhibition: true,
@@ -155,6 +157,8 @@ class ProgrammeScheduleProjection {
       ProgrammeScheduleProjection._create(
         start: event.startSchedule,
         end: event.endSchedule,
+        startWall: event.startWall,
+        endWall: event.endWall,
         startZone: event.scheduleLocation,
         endZone: event.scheduleLocation,
         isExhibition: false,
@@ -176,6 +180,8 @@ class ProgrammeScheduleProjection {
   static ProgrammeScheduleProjection _create({
     required EventScheduleTime? start,
     required EventScheduleTime? end,
+    required DateTime? startWall,
+    required DateTime? endWall,
     required tz.Location? startZone,
     required tz.Location? endZone,
     required bool isExhibition,
@@ -187,14 +193,19 @@ class ProgrammeScheduleProjection {
     required ProgrammeRangeWords words,
     required ProgrammeZoneFormatter formatZone,
   }) {
-    final startValue = start?.forDisplay(startZone);
-    final endValue = end?.forDisplay(endZone);
+    final startValue = startWall ?? start?.forDisplay(startZone);
+    final endValue = endWall ?? end?.forDisplay(endZone);
     final sameDay = start != null &&
         end != null &&
         !_placeUnknownBesideMoment(start, end, startZone, endZone) &&
+        // A moment has no day of its own: it takes the day of the place beside it.
         _sameCivilDay(
-          start.forDisplay(startZone ?? endZone),
-          end.forDisplay(endZone ?? startZone),
+          startZone == null && endZone != null
+              ? start.forDisplay(endZone)
+              : startValue!,
+          endZone == null && startZone != null
+              ? end.forDisplay(startZone)
+              : endValue!,
         );
     final sameZone = start != null &&
         end != null &&
@@ -250,13 +261,7 @@ class ProgrammeScheduleProjection {
             !end.isInstant &&
             endZone != null &&
             end.resolve(endZone) == null);
-    final ended = reliableEnd &&
-        _hasEnded(
-          end,
-          endZone,
-          endValue!,
-          now,
-        );
+    final ended = reliableEnd && _hasEnded(end, endZone, endValue!, now);
 
     final oneEvening = !isExhibition &&
         sameZone &&
@@ -422,9 +427,9 @@ class ProgrammeScheduleProjection {
       return _latestMoment(end).isBefore(start.value.toUtc());
     }
     if (end.isInstant && !start.isInstant && startZone == null) {
-      return end.value
-          .toUtc()
-          .isBefore(start.value.subtract(_earliestZoneAheadOfUtc));
+      return end.value.toUtc().isBefore(
+            start.value.subtract(_earliestZoneAheadOfUtc),
+          );
     }
     // Days on two calendars are compared as the stretches of time they are:
     // 7 June in one place can still be running when 8 June begins in another.
@@ -485,8 +490,11 @@ class ProgrammeScheduleProjection {
       final instant = _comparableInstant(end, zone);
       if (instant != null) return now.toUtc().isAfter(instant);
     } else if (zone != null) {
-      return _compareCivil(displayValue, tz.TZDateTime.from(now, zone),
-              includeTime: false) <
+      return _compareCivil(
+            displayValue,
+            tz.TZDateTime.from(now, zone),
+            includeTime: false,
+          ) <
           0;
     }
     return now.toUtc().isAfter(_latestMoment(end));
@@ -494,8 +502,9 @@ class ProgrammeScheduleProjection {
 
   /// The last moment on earth at which a clock time or day without a zone ends.
   static DateTime _latestMoment(EventScheduleTime end) =>
-      (end.hasTime ? end.value : end.value.add(const Duration(days: 1)))
-          .add(_latestZoneBehindUtc);
+      (end.hasTime ? end.value : end.value.add(const Duration(days: 1))).add(
+        _latestZoneBehindUtc,
+      );
 
   /// UTC−12, where every civil day ends last.
   static const _latestZoneBehindUtc = Duration(hours: 12);

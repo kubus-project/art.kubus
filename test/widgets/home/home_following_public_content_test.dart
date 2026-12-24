@@ -162,6 +162,38 @@ void main() {
     provider = HomeFollowingProvider(api: api)..initialize();
   }
 
+  testWidgets('a followed event without a zone still says its day and hour',
+      (tester) async {
+    api.setHttpClient(MockClient((request) async => _json({
+          'success': true,
+          if (request.url.path == _eventsPath)
+            'events': [
+              {
+                ..._eventJson('venue', 'Open studio'),
+                'startsAt': '${DateTime.now().year}-12-20T10:00:00Z',
+                'timeZone': null,
+              },
+            ]
+          else
+            'data': [_postJson('print', 'Print')],
+          'pagination': {'nextCursor': null},
+        })));
+    signInProvider();
+    await _pumpHome(tester, provider: provider, stories: stories());
+    await tester.runAsync(() async => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+
+    final section = find.byType(HomeFollowingSection);
+    expect(find.descendant(of: section, matching: find.text('Open studio')),
+        findsOneWidget);
+    expect(
+        find.descendant(
+            of: section, matching: find.textContaining('Not available')),
+        findsNothing);
+    expect(find.descendant(of: section, matching: find.text('20')),
+        findsOneWidget);
+  });
+
   for (final width in [320.0, 390.0, 1440.0]) {
     testWidgets('Following uses Home reading edges and visible type at $width',
         (tester) async {

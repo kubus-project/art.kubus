@@ -8,6 +8,7 @@ import 'package:flutter/semantics.dart';
 import 'package:pointer_interceptor/pointer_interceptor.dart';
 import 'package:provider/provider.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import '../../widgets/creator/flat/unsaved_guard.dart';
 import '../../core/place_navigation.dart';
 import '../../config/config.dart';
 import '../../core/public_entry_navigation.dart';
@@ -20,6 +21,7 @@ import '../../providers/profile_provider.dart';
 import '../../providers/deep_link_provider.dart';
 import '../../providers/public_entity_takeover_provider.dart';
 import '../../providers/saved_items_provider.dart';
+import '../../services/account_identity.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/contextual_auth_gate.dart';
 import '../../services/telemetry/telemetry_service.dart';
@@ -42,7 +44,6 @@ import '../auth/sign_in_screen.dart';
 import '../activity/saved_items_screen.dart';
 import '../art/ar_screen.dart';
 import '../collab/invites_inbox_screen.dart';
-import '../../widgets/creator/flat/unsaved_guard.dart';
 import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/navigation/kubus_island_panel.dart';
 import '../../widgets/navigation/kubus_place.dart';
@@ -132,31 +133,41 @@ class DesktopShellFrame extends StatelessWidget {
   final bool fullWidth;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-        final width =
-            fullWidth || box.maxWidth < maxWidth ? box.maxWidth : maxWidth;
-        final media = MediaQuery.of(context);
-        final railLeft = KubusIslandMetrics.uprightRailLeft(box.maxWidth);
-        return MediaQuery(
-          data: media.copyWith(
-              size: Size(width, box.maxHeight), padding: messengerPadding),
-          child: Stack(fit: StackFit.expand, children: [
-            Align(
-              alignment: Alignment.topCenter,
-              child:
-                  SizedBox(width: width, height: box.maxHeight, child: child),
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, box) {
+          final width =
+              fullWidth || box.maxWidth < maxWidth ? box.maxWidth : maxWidth;
+          final media = MediaQuery.of(context);
+          final railLeft = KubusIslandMetrics.uprightRailLeft(box.maxWidth);
+          return MediaQuery(
+            data: media.copyWith(
+              size: Size(width, box.maxHeight),
+              padding: messengerPadding,
             ),
-            if (island != null)
-              Positioned(
-                left: railLeft,
-                top: 0,
-                bottom: 0,
-                width: KubusIslandMetrics.thickness,
-                child: island!,
-              ),
-          ]),
-        );
-      });
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Align(
+                  alignment: Alignment.topCenter,
+                  child: SizedBox(
+                    width: width,
+                    height: box.maxHeight,
+                    child: child,
+                  ),
+                ),
+                if (island != null)
+                  Positioned(
+                    left: railLeft,
+                    top: 0,
+                    bottom: 0,
+                    width: KubusIslandMetrics.thickness,
+                    child: island!,
+                  ),
+              ],
+            ),
+          );
+        },
+      );
 }
 
 /// Main desktop shell: the upright island over the page, and the contextual
@@ -212,12 +223,15 @@ class _DesktopHomeSlotState extends State<DesktopHomeSlot> {
     final visible = widget.current == null;
     if (visible) _visited = true;
     if (widget.showingMap) _map = widget.current;
-    return Stack(fit: StackFit.expand, children: [
-      if (_visited) _slot('desktop-home-board', visible, widget.home),
-      if (_map case final map?)
-        _slot('desktop-main-map', widget.showingMap, map),
-      if (!widget.showingMap && widget.current != null) widget.current!,
-    ]);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (_visited) _slot('desktop-home-board', visible, widget.home),
+        if (_map case final map?)
+          _slot('desktop-main-map', widget.showingMap, map),
+        if (!widget.showingMap && widget.current != null) widget.current!,
+      ],
+    );
   }
 }
 
@@ -251,13 +265,57 @@ class _DesktopShellState extends State<DesktopShell> {
   /// Asks the page before it is replaced. [then] is what the person pressed;
   /// it runs if they answer "Leave".
   bool _pageRefusesDeparture([VoidCallback? then]) {
-    if (_screenStack.isEmpty) return false;
     final route = ModalRoute.of(context);
+    // With no page over the place, only a creator with something to lose may
+    // hold the person: the map and community keep Back for their own panels.
+    if (_screenStack.isEmpty && !CreatorUnsavedGuard.blocks(route)) {
+      return false;
+    }
     if (route?.popDisposition != RoutePopDisposition.doNotPop) return false;
     CreatorUnsavedGuard.afterLeave = then;
+    // With no page of its own over it, leaving is going on to the chosen page;
+    // popping would take the whole shell away.
+    CreatorUnsavedGuard.afterKeepsRoute = _screenStack.isEmpty;
     route!.onPopInvokedWithResult(false, null);
     CreatorUnsavedGuard.afterLeave = null;
+    CreatorUnsavedGuard.afterKeepsRoute = false;
     return true;
+  }
+
+  /// [route] already shows with nothing over it and holds typed input:
+  /// choosing it again leaves nothing, so there is nothing to ask.
+  bool _staysOn(String? route) =>
+      _screenStack.isEmpty &&
+      route == _activeRoute &&
+      CreatorUnsavedGuard.blocks(ModalRoute.of(context));
+
+  /// Pushes [screen] for a page of the shell, unless what stands under it
+  /// holds typed input: then the person is asked first and "Leave" opens it.
+  bool _pushOverPage(Widget screen) {
+    if (CreatorUnsavedGuard.blocks(ModalRoute.of(context)) &&
+        _pageRefusesDeparture(() {
+          if (mounted) _pushScreenToStack(screen);
+        })) {
+      return false;
+    }
+    _pushScreenToStack(screen);
+    return true;
+  }
+
+  /// The account whose pages stand here; kept while nobody is signed in.
+  String _pagesAccount = AccountIdentity.accountKey;
+
+  /// What one account has typed is not shown to the next one.
+  void _onAccountChanged() {
+    final account = AccountIdentity.accountKey;
+    if (account.isEmpty || account == _pagesAccount) return;
+    final another = _pagesAccount.isNotEmpty;
+    _pagesAccount = account;
+    if (!another || !CreatorUnsavedGuard.isHolding) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(_clearScreens);
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   void _clearScreens() {
@@ -342,6 +400,8 @@ class _DesktopShellState extends State<DesktopShell> {
   @override
   void initState() {
     super.initState();
+    AccountIdentity.addListener(_onAccountChanged);
+    AccountIdentity.addSessionStartListener(_onAccountChanged);
     _tutorialOverlayController = TutorialOverlayController();
     final initialRoute =
         _initialRoutes[widget.initialIndex.clamp(0, _initialRoutes.length - 1)];
@@ -366,7 +426,10 @@ class _DesktopShellState extends State<DesktopShell> {
     }
     _shellScopeContext = null;
     _tutorialOverlayController.dispose();
+    AccountIdentity.removeListener(_onAccountChanged);
+    AccountIdentity.removeSessionStartListener(_onAccountChanged);
     _clearScreens();
+    CreatorUnsavedGuard.reportShellPages(false);
     super.dispose();
   }
 
@@ -455,8 +518,9 @@ class _DesktopShellState extends State<DesktopShell> {
 
   bool _removeScreenFromStack(Object identity) {
     if (!mounted) return false;
-    final index =
-        _screenStack.indexWhere((entry) => identical(entry, identity));
+    final index = _screenStack.indexWhere(
+      (entry) => identical(entry, identity),
+    );
     if (index < 0) return false;
     final wasTop = index == _screenStack.length - 1;
     final entry = _screenStack[index];
@@ -475,6 +539,7 @@ class _DesktopShellState extends State<DesktopShell> {
   bool _navigateToRoute(String route) {
     if (!AppConfig.allowsDestination(route)) return false;
     if (!Web3EntryGate.canOpenRoute(route)) return false;
+    if (_staysOn(route)) return true;
     if (_pageRefusesDeparture(() {
       if (mounted) _navigateToRoute(route);
     })) {
@@ -572,13 +637,17 @@ class _DesktopShellState extends State<DesktopShell> {
       : _screenStack.isEmpty && _activeRoute == place.route;
 
   Future<void> _openPlaces() async {
-    final place = await showKubusIslandPanel(context, _selectedPlaces(),
-        desktopShell: true);
+    final place = await showKubusIslandPanel(
+      context,
+      _selectedPlaces(),
+      desktopShell: true,
+    );
     if (place != null && mounted) _goToPlace(place);
   }
 
   void _goToPlace(KubusPlace place) {
     if (!AppConfig.allowsDestination(place.route ?? place.name)) return;
+    if (_staysOn(place.route)) return;
     if (_pageRefusesDeparture(() {
       if (mounted) _goToPlace(place);
     })) {
@@ -839,12 +908,14 @@ class _DesktopShellState extends State<DesktopShell> {
 
   @override
   Widget build(BuildContext context) {
+    CreatorUnsavedGuard.reportShellPages(_screenStack.isNotEmpty);
     final profileProvider = Provider.of<ProfileProvider>(
       context,
       listen: false,
     );
-    final isSignedIn =
-        context.select<ProfileProvider, bool>((p) => p.isSignedIn);
+    final isSignedIn = context.select<ProfileProvider, bool>(
+      (p) => p.isSignedIn,
+    );
     final authWallet =
         (BackendApiService().getCurrentAuthWalletAddress() ?? '').trim();
     final hasAuthSession = BackendApiService().hasAuthSession;
@@ -883,8 +954,9 @@ class _DesktopShellState extends State<DesktopShell> {
 
     // A switched-off place (a store build without web3, Node) has no page. A
     // route that names one, or nothing at all, shows Home.
-    final hasActiveRoute = resolveKubusPlaces(signedIn: isSignedIn)
-        .any((place) => place.route == _activeRoute);
+    final hasActiveRoute = resolveKubusPlaces(
+      signedIn: isSignedIn,
+    ).any((place) => place.route == _activeRoute);
     final effectiveRoute = hasActiveRoute ? _activeRoute : '/home';
     if (!hasActiveRoute && !_pendingRouteCorrection) {
       _pendingRouteCorrection = true;
@@ -905,8 +977,9 @@ class _DesktopShellState extends State<DesktopShell> {
     final fadeDuration = media.disableAnimations
         ? Duration.zero
         : const Duration(milliseconds: 150);
-    final messengerPadding = media.padding
-        .copyWith(left: KubusIslandMetrics.uprightInset(media.size.width));
+    final messengerPadding = media.padding.copyWith(
+      left: KubusIslandMetrics.uprightInset(media.size.width),
+    );
     const functionsPanelWidthLarge = 380.0;
     const functionsPanelWidthExpanded = 320.0;
     const functionsPanelWidthMedium = 300.0;
@@ -915,12 +988,10 @@ class _DesktopShellState extends State<DesktopShell> {
       child: TutorialOverlayScope(
         controller: _tutorialOverlayController,
         child: DesktopShellScope(
-          pushScreen: _pushScreenToStack,
+          pushScreen: _pushOverPage,
           replaceScreen: _replaceScreenInStack,
-          pushScreenReturningIdentity: (screen) {
-            _pushScreenToStack(screen);
-            return _screenStack.lastOrNull;
-          },
+          pushScreenReturningIdentity: (screen) =>
+              _pushOverPage(screen) ? _screenStack.lastOrNull : null,
           onBackHandlerChanged: _setBackHandler,
           currentScreenIdentity: _screenStack.lastOrNull,
           removeScreen: _removeScreenFromStack,
@@ -944,18 +1015,24 @@ class _DesktopShellState extends State<DesktopShell> {
             builder: (shellContext) {
               _shellScopeContext = shellContext;
               DesktopShellRegistry.instance.register(shellContext);
-              final openingPublicEntry =
-                  _maybeConsumePendingDeepLink(shellContext);
+              final openingPublicEntry = _maybeConsumePendingDeepLink(
+                shellContext,
+              );
               final Widget mainScreen;
               if (_screenStack.isNotEmpty) {
                 final top = _screenStack.last.screen;
                 final hostedScreen = switch (top) {
-                  SavedItemsScreen(embedded: true) =>
-                    _savedPage(shellContext, top),
+                  SavedItemsScreen(embedded: true) => _savedPage(
+                      shellContext,
+                      top,
+                    ),
                   InvitesInboxScreen(embedded: true) => DesktopSubScreen(
-                      title: AppLocalizations.of(shellContext)!
+                      title: AppLocalizations.of(
+                        shellContext,
+                      )!
                           .profileInvitesTooltip,
-                      child: top),
+                      child: top,
+                    ),
                   _ => top,
                 };
                 mainScreen = KeyedSubtree(
@@ -975,172 +1052,174 @@ class _DesktopShellState extends State<DesktopShell> {
 
               final showingHome = mainScreen is DesktopHomeScreen;
               return FocusTraversalGroup(
-                  policy: OrderedTraversalPolicy(),
-                  child: Stack(
-                    children: [
-                      Positioned.fill(
-                        child: ColoredBox(
-                          key: const ValueKey<String>(
-                            'desktop-shell-fallback-backdrop',
-                          ),
-                          color: KubusColorRoles.of(context).ground,
+                policy: OrderedTraversalPolicy(),
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: ColoredBox(
+                        key: const ValueKey<String>(
+                          'desktop-shell-fallback-backdrop',
                         ),
+                        color: KubusColorRoles.of(context).ground,
                       ),
-                      DesktopShellFrame(
-                        fullWidth: mainScreen is DesktopMapScreen ||
-                            DesktopShellFrame.usesRailBack(mainScreen),
-                        messengerPadding: messengerPadding,
-                        island: _ordered(
-                          1,
-                          KubusUprightIslands(
-                            selected: _selectedPlaces(),
-                            onPressed: _onPlacePressed,
-                            onOpen: () => unawaited(_openPlaces()),
-                            onBack: _screenStack.lastOrNull?.screen
-                                        is KubusIslandAware ||
-                                    DesktopShellFrame.usesRailBack(mainScreen)
-                                ? () {
-                                    // Messages opened by its address has
-                                    // nothing under it: Back is Community.
-                                    if (_screenStack.isEmpty) {
-                                      // Unless the page holds a step of its
-                                      // own: a thread over its list.
-                                      if (ModalRoute.of(context)
-                                              ?.willHandlePopInternally ==
-                                          true) {
-                                        unawaited(
-                                            Navigator.of(context).maybePop());
-                                      } else {
-                                        _navigateToRoute('/community');
-                                      }
-                                    } else if (_backHandlers[
-                                                _screenStack.lastOrNull]
-                                            ?.call() !=
+                    ),
+                    DesktopShellFrame(
+                      fullWidth: mainScreen is DesktopMapScreen ||
+                          DesktopShellFrame.usesRailBack(mainScreen),
+                      messengerPadding: messengerPadding,
+                      island: _ordered(
+                        1,
+                        KubusUprightIslands(
+                          selected: _selectedPlaces(),
+                          onPressed: _onPlacePressed,
+                          onOpen: () => unawaited(_openPlaces()),
+                          onBack: _screenStack.lastOrNull?.screen
+                                      is KubusIslandAware ||
+                                  DesktopShellFrame.usesRailBack(mainScreen)
+                              ? () {
+                                  // Messages opened by its address has
+                                  // nothing under it: Back is Community.
+                                  if (_screenStack.isEmpty) {
+                                    // Unless the page holds a step of its
+                                    // own: a thread over its list.
+                                    if (ModalRoute.of(
+                                          context,
+                                        )?.willHandlePopInternally ==
                                         true) {
-                                      if (!_pageRefusesDeparture()) {
-                                        _popScreenFromStack();
-                                      }
+                                      unawaited(
+                                        Navigator.of(context).maybePop(),
+                                      );
+                                    } else {
+                                      _navigateToRoute('/community');
+                                    }
+                                  } else if (_backHandlers[
+                                              _screenStack.lastOrNull]
+                                          ?.call() !=
+                                      true) {
+                                    if (!_pageRefusesDeparture()) {
+                                      _popScreenFromStack();
                                     }
                                   }
-                                : null,
-                          ),
+                                }
+                              : null,
                         ),
-                        child: _ordered(
-                          2,
-                          Scaffold(
-                            backgroundColor: Colors.transparent,
-                            // Messenger surfaces use the rail safe area. Pages
-                            // already handle the inset, including full-bleed maps.
-                            body: Builder(
-                                builder: (bodyContext) => MediaQuery(
-                                    data: MediaQuery.of(bodyContext).copyWith(
-                                      padding: MediaQuery.paddingOf(bodyContext)
-                                          .copyWith(left: media.padding.left),
+                      ),
+                      child: _ordered(
+                        2,
+                        Scaffold(
+                          backgroundColor: Colors.transparent,
+                          // Messenger surfaces use the rail safe area. Pages
+                          // already handle the inset, including full-bleed maps.
+                          body: Builder(
+                            builder: (bodyContext) => MediaQuery(
+                              data: MediaQuery.of(bodyContext).copyWith(
+                                padding: MediaQuery.paddingOf(
+                                  bodyContext,
+                                ).copyWith(left: media.padding.left),
+                              ),
+                              child: Row(
+                                children: [
+                                  // Main content area (dominant workspace)
+                                  Expanded(
+                                    child: DesktopHomeSlot(
+                                      showingMap: kIsWeb &&
+                                          mainScreen is DesktopMapScreen,
+                                      home: _clearOfIsland(
+                                        context,
+                                        const DesktopHomeScreen(),
+                                      ),
+                                      current: showingHome
+                                          ? null
+                                          : _clearOfIsland(context, mainScreen),
                                     ),
-                                    child: Row(
-                                      children: [
-                                        // Main content area (dominant workspace)
-                                        Expanded(
-                                          child: DesktopHomeSlot(
-                                            showingMap: kIsWeb &&
-                                                mainScreen is DesktopMapScreen,
-                                            home: _clearOfIsland(context,
-                                                const DesktopHomeScreen()),
-                                            current: showingHome
-                                                ? null
-                                                : _clearOfIsland(
-                                                    context, mainScreen),
-                                          ),
-                                        ),
+                                  ),
 
-                                        // Keep contextual panels available at medium widths.
-                                        if (!isCompact)
-                                          AnimatedContainer(
-                                            duration: panelDuration,
-                                            curve: Curves.easeOutCubic,
-                                            width: _functionsPanel ==
+                                  // Keep contextual panels available at medium widths.
+                                  if (!isCompact)
+                                    AnimatedContainer(
+                                      duration: panelDuration,
+                                      curve: Curves.easeOutCubic,
+                                      width: _functionsPanel ==
+                                              DesktopFunctionsPanel.none
+                                          ? 0
+                                          : (isLarge
+                                              ? functionsPanelWidthLarge
+                                              : (isExpanded
+                                                  ? functionsPanelWidthExpanded
+                                                  : functionsPanelWidthMedium)),
+                                      child: ClipRect(
+                                        child: IgnorePointer(
+                                          ignoring: _functionsPanel ==
+                                              DesktopFunctionsPanel.none,
+                                          child: AnimatedOpacity(
+                                            opacity: _functionsPanel ==
                                                     DesktopFunctionsPanel.none
                                                 ? 0
-                                                : (isLarge
-                                                    ? functionsPanelWidthLarge
-                                                    : (isExpanded
-                                                        ? functionsPanelWidthExpanded
-                                                        : functionsPanelWidthMedium)),
-                                            child: ClipRect(
-                                              child: IgnorePointer(
-                                                ignoring: _functionsPanel ==
-                                                    DesktopFunctionsPanel.none,
-                                                child: AnimatedOpacity(
-                                                  opacity: _functionsPanel ==
-                                                          DesktopFunctionsPanel
-                                                              .none
-                                                      ? 0
-                                                      : 1,
-                                                  duration: fadeDuration,
-                                                  child: Builder(
-                                                    builder: (context) {
-                                                      final panel =
-                                                          AnimatedSwitcher(
-                                                        duration: panelDuration,
-                                                        switchInCurve:
-                                                            Curves.easeOutCubic,
-                                                        switchOutCurve:
-                                                            Curves.easeInCubic,
-                                                        child: switch (
-                                                            _functionsPanel) {
-                                                          DesktopFunctionsPanel
-                                                                .exploreNearby =>
-                                                            _functionsPanelContent ??
-                                                                const SizedBox
-                                                                    .shrink(
-                                                                  key: ValueKey<
-                                                                      String>(
-                                                                    'functions_explore_nearby_empty',
-                                                                  ),
-                                                                ),
-                                                          DesktopFunctionsPanel
-                                                                .none =>
-                                                            const SizedBox
-                                                                .shrink(
-                                                              key: ValueKey<
-                                                                  String>(
-                                                                'functions_empty',
-                                                              ),
+                                                : 1,
+                                            duration: fadeDuration,
+                                            child: Builder(
+                                              builder: (context) {
+                                                final panel = AnimatedSwitcher(
+                                                  duration: panelDuration,
+                                                  switchInCurve:
+                                                      Curves.easeOutCubic,
+                                                  switchOutCurve:
+                                                      Curves.easeInCubic,
+                                                  child: switch (
+                                                      _functionsPanel) {
+                                                    DesktopFunctionsPanel
+                                                          .exploreNearby =>
+                                                      _functionsPanelContent ??
+                                                          const SizedBox.shrink(
+                                                            key: ValueKey<
+                                                                String>(
+                                                              'functions_explore_nearby_empty',
                                                             ),
-                                                        },
-                                                      );
-
-                                                      if (!kIsWeb ||
-                                                          _functionsPanel ==
-                                                              DesktopFunctionsPanel
-                                                                  .none) {
-                                                        return RepaintBoundary(
-                                                            child: panel);
-                                                      }
-                                                      return RepaintBoundary(
-                                                        child:
-                                                            PointerInterceptor(
-                                                          child: panel,
+                                                          ),
+                                                    DesktopFunctionsPanel
+                                                          .none =>
+                                                      const SizedBox.shrink(
+                                                        key: ValueKey<String>(
+                                                          'functions_empty',
                                                         ),
-                                                      );
-                                                    },
+                                                      ),
+                                                  },
+                                                );
+
+                                                if (!kIsWeb ||
+                                                    _functionsPanel ==
+                                                        DesktopFunctionsPanel
+                                                            .none) {
+                                                  return RepaintBoundary(
+                                                    child: panel,
+                                                  );
+                                                }
+                                                return RepaintBoundary(
+                                                  child: PointerInterceptor(
+                                                    child: panel,
                                                   ),
-                                                ),
-                                              ),
+                                                );
+                                              },
                                             ),
                                           ),
-                                      ],
-                                    ))),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
                       ),
-                      Positioned.fill(
-                        child: TutorialOverlayPresenter(
-                          controller: _tutorialOverlayController,
-                        ),
+                    ),
+                    Positioned.fill(
+                      child: TutorialOverlayPresenter(
+                        controller: _tutorialOverlayController,
                       ),
-                    ],
-                  ));
+                    ),
+                  ],
+                ),
+              );
             },
           ),
         ),
@@ -1160,8 +1239,9 @@ class _DesktopShellState extends State<DesktopShell> {
       );
 
   Widget _clearOfIsland(BuildContext context, Widget screen) {
-    final inset =
-        KubusIslandMetrics.uprightInset(MediaQuery.sizeOf(context).width);
+    final inset = KubusIslandMetrics.uprightInset(
+      MediaQuery.sizeOf(context).width,
+    );
     final aware =
         screen is KubusIslandAware || DesktopShellFrame.usesRailBack(screen);
     return KubusIslandScope(
@@ -1281,9 +1361,9 @@ class _DesktopShellState extends State<DesktopShell> {
 
   void _showProfile() {
     if (!context.read<ProfileProvider>().isSignedIn) {
-      Navigator.of(context).push(
-        MaterialPageRoute(builder: (context) => const SignInScreen()),
-      );
+      Navigator.of(
+        context,
+      ).push(MaterialPageRoute(builder: (context) => const SignInScreen()));
       return;
     }
     // The profile owns its single header row (Back, title and utilities),
@@ -1298,7 +1378,8 @@ class _DesktopShellState extends State<DesktopShell> {
   Widget _savedPage(BuildContext context, SavedItemsScreen page) {
     final l10n = AppLocalizations.of(context)!;
     final empty = context.select<SavedItemsProvider, bool>(
-        (items) => items.totalSavedCount == 0);
+      (items) => items.totalSavedCount == 0,
+    );
     return DesktopSubScreen(
       title: l10n.profileMenuSavedItemsTitle,
       actions: empty

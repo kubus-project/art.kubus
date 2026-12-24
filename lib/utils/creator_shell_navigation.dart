@@ -25,15 +25,8 @@ class CreatorShellNavigation {
     VoidCallback? onCreated,
   }) async {
     final shellScope = DesktopShellScope.of(context);
-    final isDesktop =
-        shellScope != null || DesktopBreakpoints.isDesktop(context);
     final draftId = context.read<ArtworkDraftsProvider>().createDraft();
-    final screen = ArtworkCreator(
-      draftId: draftId,
-      onCreated: onCreated,
-      embedded: isDesktop,
-      showAppBar: !isDesktop,
-    );
+    final screen = ArtworkCreator(draftId: draftId, onCreated: onCreated);
 
     if (shellScope != null) {
       shellScope.pushScreen(screen);
@@ -99,10 +92,12 @@ class CreatorShellNavigation {
     Exhibition? initialExhibition,
     String? eventId,
     VoidCallback? onCreated,
+    bool overShell = false,
   }) async {
-    final shellScope = DesktopShellScope.of(context);
-    final isDesktop =
-        shellScope != null || DesktopBreakpoints.isDesktop(context);
+    // Over the shell the page behind stays mounted and keeps what was typed.
+    final shellScope = overShell ? null : DesktopShellScope.of(context);
+    final isDesktop = !overShell &&
+        (shellScope != null || DesktopBreakpoints.isDesktop(context));
     final screen = ExhibitionCreatorScreen(
       initialExhibition: initialExhibition,
       eventId: eventId,
@@ -157,7 +152,20 @@ class CreatorShellNavigation {
     KubusEvent? initialEvent,
     String? titleOverride,
     bool programmePresentation = false,
+    bool overShell = false,
   }) async {
+    if (overShell) {
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => EventDetailScreen(
+            eventId: eventId,
+            initialEvent: initialEvent,
+            programmePresentation: programmePresentation,
+          ),
+        ),
+      );
+      return;
+    }
     final l10n = AppLocalizations.of(context);
     final title = _textOrFallback(
       titleOverride ?? initialEvent?.title,
@@ -222,10 +230,12 @@ class CreatorShellNavigation {
   static Future<void> openEventCreatorWorkspace(
     BuildContext context, {
     KubusEvent? initialEvent,
+    bool overShell = false,
   }) async {
-    final shellScope = DesktopShellScope.of(context);
-    final isDesktop =
-        shellScope != null || DesktopBreakpoints.isDesktop(context);
+    // Over the shell the page behind stays mounted and keeps what was typed.
+    final shellScope = overShell ? null : DesktopShellScope.of(context);
+    final isDesktop = !overShell &&
+        (shellScope != null || DesktopBreakpoints.isDesktop(context));
     final screen = EventCreator(
       initialEvent: initialEvent,
       embedded: isDesktop,
@@ -237,7 +247,7 @@ class CreatorShellNavigation {
     }
 
     await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => Scaffold(body: screen)),
+      MaterialPageRoute(builder: (_) => screen),
     );
   }
 

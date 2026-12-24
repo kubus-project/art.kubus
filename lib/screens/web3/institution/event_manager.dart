@@ -8,6 +8,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../../services/share/share_service.dart';
 import '../../../services/share/share_types.dart';
 import '../../../models/event.dart';
+import '../../../models/programme_flags.dart';
 import '../../../providers/events_provider.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../services/backend_api_service.dart';
@@ -396,8 +397,7 @@ class _EventManagerState extends State<EventManager>
               const SizedBox(width: KubusSpacing.xs),
               Flexible(
                 child: Text(
-                  _formatDate(
-                      event.startSchedule?.forDisplay(event.scheduleLocation)),
+                  _formatDate(event.startWall),
                   style: KubusTextStyles.detailCaption.copyWith(
                     color: scheme.onSurface.withValues(alpha: 0.6),
                   ),
@@ -797,7 +797,17 @@ bool _eventIsUpcoming(KubusEvent event) {
 bool _eventIsActive(KubusEvent event) {
   final startsAt = event.startInstant;
   final endsAt = event.endInstant;
-  if (startsAt == null || endsAt == null) return event.isPublished;
+  if (startsAt == null) return event.isPublished;
   final now = DateTime.now();
-  return now.isAfter(startsAt) && now.isBefore(endsAt);
+  if (!now.isAfter(startsAt)) return false;
+  if (endsAt != null) return now.isBefore(endsAt);
+  // Without a stated end it lasts three hours (R70).
+  final lastDay = event.endWall;
+  if (lastDay == null) {
+    return now.isBefore(startsAt.add(kProgrammeEventAssumedDuration));
+  }
+  // An end that is a day without an hour takes in that whole day.
+  final today = EventScheduleTime.wall(now.toUtc(), timeZone: event.timeZone)!;
+  return !DateUtils.dateOnly(today.copyWith(isUtc: false))
+      .isAfter(DateUtils.dateOnly(lastDay.copyWith(isUtc: false)));
 }

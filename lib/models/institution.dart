@@ -4,6 +4,7 @@ import '../utils/avatar_media.dart';
 import '../utils/media_url_resolver.dart';
 import '../utils/wallet_utils.dart';
 import 'event.dart' show KubusEvent;
+import 'programme_flags.dart';
 
 class InstitutionDiscipline {
   const InstitutionDiscipline(
@@ -1011,6 +1012,7 @@ class InstitutionStats {
 enum EventType {
   exhibition,
   workshop,
+  talk,
   conference,
   performance,
   galleryOpening,
@@ -1150,7 +1152,7 @@ class Event {
         DateTime.now();
     final endDate = event.endsAt ??
         _eventDate(raw['endDate'] ?? raw['end_date']) ??
-        startDate.add(const Duration(hours: 2));
+        startDate.add(kProgrammeEventAssumedDuration);
     final institutionId = _eventString(
       raw['institutionId'] ??
           raw['institution_id'] ??
@@ -1169,8 +1171,11 @@ class Event {
       id: event.id,
       title: event.title,
       description: event.description ?? '',
-      type: _eventType(raw['type'] ?? raw['eventType'] ?? raw['event_type']),
-      category: _eventCategory(raw['category']),
+      type: _eventType(raw['type'] ??
+          raw['eventType'] ??
+          raw['event_type'] ??
+          event.eventType),
+      category: _eventCategory(raw['category'] ?? event.category),
       institutionId: institutionId,
       institution: institution,
       startDate: startDate,
@@ -1179,9 +1184,11 @@ class Event {
       latitude: event.lat,
       longitude: event.lng,
       price: _eventDouble(
-          raw['price'] ?? raw['ticketPrice'] ?? raw['ticket_price']),
+              raw['price'] ?? raw['ticketPrice'] ?? raw['ticket_price']) ??
+          (event.isFree == true ? 0 : event.priceAmount),
       capacity: _eventInt(
-          raw['capacity'] ?? raw['maxAttendees'] ?? raw['max_attendees']),
+              raw['capacity'] ?? raw['maxAttendees'] ?? raw['max_attendees']) ??
+          event.capacity,
       currentAttendees: _eventInt(
             raw['currentAttendees'] ??
                 raw['current_attendees'] ??
@@ -1355,9 +1362,10 @@ EventType _eventType(dynamic value) {
   switch (_normalizedEnumToken(value)) {
     case 'workshop':
       return EventType.workshop;
-    case 'conference':
     case 'talk':
     case 'artisttalk':
+      return EventType.talk;
+    case 'conference':
       return EventType.conference;
     case 'performance':
       return EventType.performance;
@@ -1379,6 +1387,7 @@ EventCategory _eventCategory(dynamic value) {
     case 'sculpture':
       return EventCategory.sculpture;
     case 'digital':
+    case 'digitalart':
       return EventCategory.digital;
     case 'mixedmedia':
       return EventCategory.mixedMedia;

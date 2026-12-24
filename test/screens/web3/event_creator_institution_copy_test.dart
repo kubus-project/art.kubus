@@ -6,7 +6,7 @@ import 'package:art_kubus/providers/events_provider.dart';
 import 'package:art_kubus/providers/institution_provider.dart';
 import 'package:art_kubus/screens/web3/institution/event_creator.dart';
 import 'package:art_kubus/screens/web3/institution/event_manager.dart';
-import 'package:art_kubus/widgets/creator/creator_kit.dart';
+import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
@@ -78,7 +78,8 @@ Future<List<String>> _pump(
   await institutions.initialize();
   final AccountVerificationProvider verification =
       await readyVerificationProvider(
-    withMembership ? verificationState(institutionIds: ['inst-x']) : null,
+    // R62.13: "none" is said only after a read that came back empty.
+    verificationState(institutionIds: [if (withMembership) 'inst-x']),
   );
 
   final prior = FlutterError.onError;
@@ -260,19 +261,25 @@ void main() {
       await tester.pumpAndSettle();
       final l10n =
           AppLocalizations.of(tester.element(find.byType(EventCreator)))!;
-      Future<void> tapAction(String label) async {
-        final action = find.widgetWithText(ElevatedButton, label);
+      Future<void> tapAction(String key) async {
+        final action = find.byKey(Key(key));
         await tester.ensureVisible(action);
+        // A scroll that is still running would swallow the tap.
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(action);
+        await tester.pump();
         await tester.tap(action);
         await tester.pumpAndSettle();
       }
 
-      await tapAction(l10n.commonNext);
+      await tapAction('creator_next');
       final dates = tester
-          .widgetList<CreatorDateField>(find.byType(CreatorDateField))
+          .widgetList<CreatorPickBox<DateTime>>(
+              find.byType(CreatorPickBox<DateTime>))
           .toList();
       final times = tester
-          .widgetList<CreatorTimeField>(find.byType(CreatorTimeField))
+          .widgetList<CreatorPickBox<TimeOfDay>>(
+              find.byType(CreatorPickBox<TimeOfDay>))
           .toList();
       expect(dates.first.value?.day, expectedDay);
       expect(times.first.value?.hour, expectedHour);
@@ -296,14 +303,14 @@ void main() {
         expect(dates.last.value, isNull);
         expect(times.last.value, isNull);
       }
-      await tapAction(l10n.commonNext);
-      final capacity = find.byWidgetPredicate((w) =>
-          w is CreatorTextField && w.label == l10n.eventCreatorCapacityLabel);
+      await tapAction('creator_next');
       await tester.enterText(
-          find.descendant(of: capacity, matching: find.byType(EditableText)),
+          find.descendant(
+              of: find.byKey(const Key('event_capacity')),
+              matching: find.byType(EditableText)),
           '25');
-      await tapAction(l10n.commonNext);
-      await tapAction(l10n.commonSave);
+      await tapAction('creator_next');
+      await tapAction('creator_publish');
       if (invalidEnd) {
         expect(find.text(l10n.eventCreatorUnresolvedVenueTime), findsOneWidget);
         expect(writes, isEmpty);
