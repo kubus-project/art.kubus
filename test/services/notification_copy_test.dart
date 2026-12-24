@@ -250,15 +250,15 @@ void main() {
         achievementId: 'first_discovery',
         rewardTokens: 7,
       );
-      expect(achievementEn.title, 'Achievement unlocked');
+      expect(achievementEn.title, 'Badge unlocked');
       expect(
         achievementEn.body,
-        'Achievement: First discovery (+7 KUB8)',
+        'Badge: First find (+7 KUB8)',
       );
-      expect(achievementSl.title, 'Nov dosežek');
+      expect(achievementSl.title, 'Nova značka');
       expect(
         achievementSl.body,
-        'Dosežek: Prvo odkritje (+7 KUB8)',
+        'Značka: Prva najdba (+7 KUB8)',
       );
 
       final added = PushNotificationService.collectionCopy(
@@ -535,7 +535,7 @@ void main() {
         sl,
         'achievement:first_discovery',
       ),
-      'Prvo odkritje',
+      'Prva najdba',
     );
     expect(
       PushNotificationService.localizedAchievementTitle(
@@ -550,7 +550,7 @@ void main() {
       achievementId: 'backend_milestone',
       rewardTokens: 7,
     );
-    expect(unknown.body, 'Nov dosežek (+7 KUB8)');
+    expect(unknown.body, 'Nova značka (+7 KUB8)');
     expect(unknown.body, isNot(contains('backend_milestone')));
 
     final missingReward = PushNotificationService.achievementCopy(
@@ -558,7 +558,7 @@ void main() {
       achievementId: 'first_discovery',
       rewardTokens: null,
     );
-    expect(missingReward.body, 'Dosežek: Prvo odkritje');
+    expect(missingReward.body, 'Značka: Prva najdba');
     expect(missingReward.body, isNot(contains('0 KUB8')));
   });
 
@@ -575,8 +575,8 @@ void main() {
       reasonCode: 'achievement:first_discovery',
       currency: 'KUB8',
     );
-    expect(english.body, '+5 KUB8: First discovery');
-    expect(slovenian.body, '+5 KUB8: Prvo odkritje');
+    expect(english.body, '+5 KUB8: First find');
+    expect(slovenian.body, '+5 KUB8: Prva najdba');
 
     final unknown = PushNotificationService.rewardCopy(
       sl,
@@ -593,7 +593,7 @@ void main() {
       reasonCode: 'first_discovery',
       currency: 'KUB8',
     );
-    expect(noAmount.body, 'Prvo odkritje');
+    expect(noAmount.body, 'Prva najdba');
     expect(noAmount.body, isNot(contains('0 KUB8')));
   });
 

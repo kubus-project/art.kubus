@@ -1,0 +1,602 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../../utils/kubus_color_roles.dart';
+import '../../../utils/kubus_family_tokens.dart';
+import '../../common/kubus_family_brand.dart';
+import '../../common/kubus_icon.dart';
+import '../../inline_loading.dart';
+
+/// The fields of the family creators: a label over a square 2 px ink box,
+/// square choices, square buttons and underlined picture links.
+class CreatorLabel extends StatelessWidget {
+  const CreatorLabel(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => KubusFamilyBrandText(
+        text,
+        style: KubusFamilyType.of(context)
+            .smallStrong
+            .copyWith(color: KubusFamilyColors.of(context).secondary),
+      );
+}
+
+class CreatorTextBox extends StatelessWidget {
+  const CreatorTextBox({
+    super.key,
+    required this.label,
+    required this.controller,
+    this.hint,
+    this.helper,
+    this.validator,
+    this.onChanged,
+    this.maxLines = 1,
+    this.maxLength,
+    this.readOnly = false,
+    this.enabled = true,
+    this.keyboardType,
+    this.textInputAction,
+    this.suffix,
+    this.inputFormatters,
+  }) : assert(suffix == null || (helper == null && validator == null),
+            'the suffix is laid over the box; nothing may stand under it');
+
+  /// A control at the end of the box, such as "clear". It is spoken and
+  /// focused on its own.
+  final Widget? suffix;
+  final List<TextInputFormatter>? inputFormatters;
+
+  final String label;
+  final TextEditingController controller;
+  final String? hint;
+  final String? helper;
+  final String? Function(String?)? validator;
+  final ValueChanged<String>? onChanged;
+  final int maxLines;
+  final int? maxLength;
+  final bool readOnly;
+  final bool enabled;
+  final TextInputType? keyboardType;
+  final TextInputAction? textInputAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
+    final error = KubusColorRoles.of(context).destructive;
+    // No gap: it would indent the helper and the error from the field's edge.
+    OutlineInputBorder box(Color color) => OutlineInputBorder(
+          borderRadius: BorderRadius.zero,
+          gapPadding: 0,
+          borderSide: BorderSide(color: color, width: 2),
+        );
+    final field = MergeSemantics(
+      child: Semantics(
+          label: label,
+          child: TextFormField(
+            inputFormatters: inputFormatters,
+            controller: controller,
+            validator: validator,
+            onChanged: onChanged,
+            minLines: maxLines > 1 ? maxLines : null,
+            maxLines: maxLines,
+            maxLength: maxLength,
+            readOnly: readOnly,
+            enabled: enabled,
+            keyboardType: keyboardType,
+            textInputAction: textInputAction,
+            style: type.body,
+            cursorColor: colors.active,
+            decoration: InputDecoration(
+              filled: true,
+              fillColor: colors.ground,
+              hoverColor: colors.ground,
+              isDense: true,
+              // The inner room stands as an empty box at each side, so that the
+              // helper, the error and the counter start on the field's edge.
+              contentPadding:
+                  const EdgeInsets.symmetric(vertical: KubusSpace.s13),
+              prefixIcon: const SizedBox(width: KubusSpace.s13),
+              prefixIconConstraints: const BoxConstraints(),
+              suffixIcon: SizedBox(
+                  width: suffix == null
+                      ? KubusSpace.s13
+                      : kMinInteractiveDimension),
+              suffixIconConstraints: const BoxConstraints(),
+              hintText: hint,
+              // A hint is read whole, however large the text.
+              hintMaxLines: 12,
+              hintStyle: type.body.copyWith(color: colors.secondary),
+              helperText: helper,
+              helperMaxLines: 6,
+              helperStyle: type.small,
+              errorMaxLines: 4,
+              errorStyle: type.small.copyWith(color: error),
+              // The limit is enforced; the running count is noise.
+              counterText: '',
+              enabledBorder: box(colors.ink),
+              disabledBorder: box(colors.offset),
+              focusedBorder: box(colors.active),
+              errorBorder: box(error),
+              focusedErrorBorder: box(error),
+            ),
+          )),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // The box carries the label for a screen reader.
+        ExcludeSemantics(child: CreatorLabel(label)),
+        const SizedBox(height: KubusSpace.s8),
+        Stack(
+          children: [
+            field,
+            if (suffix != null)
+              PositionedDirectional(
+                end: 0,
+                top: 0,
+                bottom: 0,
+                child: Center(
+                  child: SizedBox.square(
+                    dimension: kMinInteractiveDimension,
+                    child: suffix,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// One choice of several: the chosen one is an ink tile, the others are words
+/// without a frame. A radio group, moved through with the arrow keys. [visible]
+/// stand open; the rest wait under [moreLabel] until asked for, or until one of
+/// them is the choice.
+class CreatorChoice<T> extends StatefulWidget {
+  const CreatorChoice({
+    super.key,
+    required this.label,
+    required this.options,
+    required this.selected,
+    required this.onSelected,
+    this.visible,
+    this.moreLabel,
+    this.help,
+  });
+
+  final String label;
+  final List<(T, String)> options;
+  final T selected;
+  final ValueChanged<T>? onSelected;
+  final int? visible;
+  final String? moreLabel;
+
+  /// A sentence about the chosen one, under the row.
+  final String? help;
+
+  @override
+  State<CreatorChoice<T>> createState() => _CreatorChoiceState<T>();
+}
+
+class _CreatorChoiceState<T> extends State<CreatorChoice<T>> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final count = widget.visible ?? widget.options.length;
+    final all = _open ||
+        count >= widget.options.length ||
+        widget.options.skip(count).any((o) => o.$1 == widget.selected);
+    final shown = all ? widget.options : widget.options.take(count).toList();
+    final help = widget.help;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        CreatorLabel(widget.label),
+        const SizedBox(height: KubusSpace.s8),
+        RadioGroup<T>(
+          groupValue: widget.selected,
+          onChanged: (value) {
+            if (value != null || null is T) {
+              widget.onSelected?.call(value as T);
+            }
+          },
+          child: Builder(
+            builder: (context) => Wrap(
+              spacing: KubusSpace.s8,
+              runSpacing: KubusSpace.s8,
+              children: [
+                for (var i = 0; i < shown.length; i++)
+                  _Tile<T>(
+                    key: Key('choice_$i'),
+                    value: shown[i].$1,
+                    label: shown[i].$2,
+                    enabled: widget.onSelected != null,
+                    group: RadioGroup.maybeOf<T>(context)!,
+                  ),
+                if (!all && widget.moreLabel != null)
+                  InkWell(
+                    onTap: () => setState(() => _open = true),
+                    child: _Word(
+                      label: widget.moreLabel!,
+                      color: KubusFamilyColors.of(context).ink,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        if (help != null) ...[
+          const SizedBox(height: KubusSpace.s8),
+          KubusFamilyBrandText(help, style: KubusFamilyType.of(context).small),
+        ],
+      ],
+    );
+  }
+}
+
+class _Tile<T> extends StatefulWidget {
+  const _Tile({
+    super.key,
+    required this.value,
+    required this.label,
+    required this.enabled,
+    required this.group,
+  });
+
+  final T value;
+  final String label;
+  final bool enabled;
+  final RadioGroupRegistry<T> group;
+
+  @override
+  State<_Tile<T>> createState() => _TileState<T>();
+}
+
+class _TileState<T> extends State<_Tile<T>> {
+  final _focus = FocusNode();
+
+  /// Focus that came with a tap or click: the arrow keys start from here, and
+  /// no ring is drawn around the word that was just pressed.
+  bool _pressed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(() {
+      if (!_focus.hasFocus) _pressed = false;
+    });
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KubusFamilyColors.of(context);
+    return Listener(
+      onPointerDown: (_) {
+        if (!widget.enabled) return;
+        _pressed = true;
+        _focus.requestFocus();
+      },
+      child: MergeSemantics(
+        child: RawRadio<T>(
+          value: widget.value,
+          focusNode: _focus,
+          autofocus: false,
+          toggleable: false,
+          enabled: widget.enabled,
+          groupRegistry: widget.group,
+          mouseCursor: WidgetStatePropertyAll(
+            widget.enabled
+                ? SystemMouseCursors.click
+                : SystemMouseCursors.basic,
+          ),
+          builder: (context, state) {
+            final chosen = state.value == true;
+            return _Word(
+              label: widget.label,
+              fill: !chosen
+                  ? null
+                  : widget.enabled
+                      ? colors.ink
+                      : colors.secondary,
+              color: chosen
+                  ? colors.ground
+                  : widget.enabled
+                      ? colors.ink
+                      : colors.secondary,
+              focused: state.states.contains(WidgetState.focused) && !_pressed,
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// The words of one choice, 44 px to touch.
+class _Word extends StatelessWidget {
+  const _Word({
+    required this.label,
+    required this.color,
+    this.fill,
+    this.focused = false,
+  });
+
+  final String label;
+  final Color color;
+  final Color? fill;
+  final bool focused;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+        padding: const EdgeInsets.symmetric(
+          horizontal: KubusSpace.s13,
+          vertical: KubusSpace.s8,
+        ),
+        decoration: BoxDecoration(
+          color: fill,
+          border: Border.all(
+            color: focused
+                ? KubusFamilyColors.of(context).active
+                : Colors.transparent,
+            width: 2,
+          ),
+        ),
+        // Keeps the box as narrow as its word.
+        child: Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: KubusFamilyBrandText(
+            label,
+            style:
+                KubusFamilyType.of(context).smallStrong.copyWith(color: color),
+          ),
+        ),
+      );
+}
+
+/// The square action of a creator: ink filled, or a 2 px ink outline.
+class CreatorButton extends StatelessWidget {
+  const CreatorButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.filled = true,
+    this.busy = false,
+    this.icon,
+    this.minWidth = 0,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final bool filled;
+  final bool busy;
+  final KubusGlyph? icon;
+  final double minWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KubusFamilyColors.of(context);
+    final enabled = onPressed != null && !busy;
+    final foreground = !enabled
+        ? colors.secondary
+        : filled
+            ? colors.ground
+            : colors.ink;
+    final style = ButtonStyle(
+      shape: const WidgetStatePropertyAll(RoundedRectangleBorder()),
+      minimumSize: WidgetStatePropertyAll(Size(minWidth, filled ? 55 : 48)),
+      padding: const WidgetStatePropertyAll(
+        EdgeInsets.symmetric(
+          horizontal: KubusSpace.s21,
+          vertical: KubusSpace.s8,
+        ),
+      ),
+      backgroundColor: WidgetStatePropertyAll(
+        !filled
+            ? colors.ground
+            : enabled
+                ? colors.ink
+                : colors.offset,
+      ),
+      foregroundColor: WidgetStatePropertyAll(foreground),
+      side: filled
+          ? null
+          : WidgetStatePropertyAll(
+              BorderSide(
+                color: enabled ? colors.ink : colors.offset,
+                width: 2,
+              ),
+            ),
+      elevation: const WidgetStatePropertyAll(0),
+    );
+    final text = KubusFamilyBrandText(
+      label,
+      textAlign: TextAlign.center,
+      style: KubusFamilyType.of(context).control.copyWith(color: foreground),
+    );
+    return TextButton(
+      style: style,
+      onPressed: enabled ? onPressed : null,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          if (busy) ...[
+            const SizedBox(
+              width: 18,
+              height: 18,
+              child: InlineLoading(tileSize: 4),
+            ),
+            const SizedBox(width: KubusSpace.s8),
+          ] else if (icon != null) ...[
+            KubusIcon(icon!, size: 20, color: foreground),
+            const SizedBox(width: KubusSpace.s8),
+          ],
+          Flexible(child: text),
+        ],
+      ),
+    );
+  }
+}
+
+/// An underlined action with its own words: "Cover", "More photos", "Back".
+class CreatorLink extends StatelessWidget {
+  const CreatorLink({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.icon,
+    this.semanticLabel,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final KubusGlyph? icon;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KubusFamilyColors.of(context);
+    final color = onPressed == null ? colors.secondary : colors.ink;
+    return Semantics(
+      button: true,
+      enabled: onPressed != null,
+      label: semanticLabel,
+      excludeSemantics: semanticLabel != null,
+      onTap: semanticLabel == null ? null : onPressed,
+      child: InkWell(
+        onTap: onPressed,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                KubusIcon(icon!, size: 20, color: color),
+                const SizedBox(width: KubusSpace.s8),
+              ],
+              Flexible(
+                child: Text(
+                  label,
+                  style: KubusFamilyType.of(context).control.copyWith(
+                        color: color,
+                        decoration: TextDecoration.underline,
+                        decorationColor: color,
+                      ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// What went wrong, in words, beside a 13 px square in the error colour.
+class CreatorProblem extends StatelessWidget {
+  const CreatorProblem(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        liveRegion: true,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: ColoredBox(
+                color: KubusColorRoles.of(context).destructive,
+                child: const SizedBox.square(dimension: KubusSpace.s13),
+              ),
+            ),
+            const SizedBox(width: KubusSpace.s8),
+            Expanded(
+              child: KubusFamilyBrandText(
+                text,
+                style: KubusFamilyType.of(context).body,
+              ),
+            ),
+          ],
+        ),
+      );
+}
+
+/// A value that is picked, not typed: the label over a square ink box that
+/// opens the picker, with a way to clear it.
+class CreatorPickBox<T> extends StatelessWidget {
+  const CreatorPickBox({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.text,
+    required this.onPick,
+    this.onClear,
+    this.clearLabel,
+  });
+
+  final String label;
+  final T? value;
+
+  /// The value in words, or what to choose while there is none.
+  final String text;
+  final VoidCallback onPick;
+  final VoidCallback? onClear;
+  final String? clearLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        CreatorLabel(label),
+        const SizedBox(height: KubusSpace.s8),
+        Semantics(
+          button: true,
+          label: '$label, $text',
+          excludeSemantics: true,
+          onTap: onPick,
+          child: InkWell(
+            onTap: onPick,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 48),
+              padding: const EdgeInsets.all(KubusSpace.s13),
+              decoration: BoxDecoration(
+                border: Border.all(color: colors.ink, width: 2),
+              ),
+              child: Text(
+                text,
+                style: value == null
+                    ? type.body.copyWith(color: colors.secondary)
+                    : type.body,
+              ),
+            ),
+          ),
+        ),
+        if (onClear != null && value != null && clearLabel != null)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: CreatorLink(label: clearLabel!, onPressed: onClear),
+          ),
+      ],
+    );
+  }
+}

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/kubus_node_service.dart';
 import 'package:art_kubus/services/node/http_node_transport.dart';
 import 'package:art_kubus/services/node/kubus_data_channel.dart';
@@ -160,6 +161,11 @@ class _RunawayTransport implements KubusNodeTransport {
 }
 
 void main() {
+  // Ruling on node review finding 2: a pairing belongs to an account, and a
+  // guest reads none. These pairings are a signed-in account's.
+  setUp(() => AccountIdentity.setAccountKey('account-a'));
+  tearDown(AccountIdentity.resetForTesting);
+
   late Directory root;
 
   setUp(() async {

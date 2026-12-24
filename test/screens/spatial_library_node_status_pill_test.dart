@@ -1,5 +1,8 @@
 import 'package:art_kubus/features/spatial/spatial_marker_directory.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/providers/collab_provider.dart';
+import 'package:art_kubus/providers/notification_provider.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/availability_operator_provider.dart';
 import 'package:art_kubus/providers/kubus_node_provider.dart';
 import 'package:art_kubus/providers/spatial_library_provider.dart';
@@ -32,6 +35,8 @@ class _RecordingObserver extends NavigatorObserver {
 }
 
 class _DiscoveryNodeProvider extends KubusNodeProvider {
+  _DiscoveryNodeProvider({super.service});
+
   int discoveryRequests = 0;
 
   @override
@@ -47,6 +52,9 @@ Widget _app({
     MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
+        ChangeNotifierProvider(create: (_) => ProfileProvider()),
+        ChangeNotifierProvider(create: (_) => NotificationProvider()),
+        ChangeNotifierProvider(create: (_) => CollabProvider()),
         ChangeNotifierProvider(create: (_) => SpatialLibraryProvider()),
         ChangeNotifierProvider(create: (_) => node ?? KubusNodeProvider()),
         ChangeNotifierProvider(create: (_) => AvailabilityOperatorProvider()),
@@ -88,7 +96,7 @@ void main() {
         final observer = _RecordingObserver();
         await tester.pumpWidget(
           _app(
-            node: KubusNodeProvider(service: _PairedNodeService()),
+            node: _DiscoveryNodeProvider(service: _PairedNodeService()),
             observer: observer,
           ),
         );

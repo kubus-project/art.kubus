@@ -148,11 +148,11 @@
   "artworkDraftCoverUploadFailed": "Failed to upload cover image.",
   "artworkDraftGalleryUploadFailed": "Failed to upload a gallery image. Please try again.",
   "artworkDraftTitleDescriptionRequired": "Title and description are required.",
-  "artworkDraftAttendanceUnavailable": "Attendance records are currently unavailable.",
-  "artworkDraftAttendanceIdOrUrlRequired": "Please provide an attendance event ID or record URL.",
+  "artworkDraftAttendanceUnavailable": "Attendance badges are currently unavailable.",
+  "artworkDraftAttendanceIdOrUrlRequired": "Enter an attendance event ID or badge URL.",
   "artworkDraftCoordinatesRequired": "Please provide both latitude and longitude (or leave both empty).",
   "artworkDraftCoordinatesInvalid": "Location coordinates are invalid.",
-  "artworkDraftAttendanceImageUploadFailed": "Failed to upload attendance record image. Please try again.",
+  "artworkDraftAttendanceImageUploadFailed": "Failed to upload the attendance badge image. Please try again.",
   "artworkDraftPublishFailed": "Failed to publish artwork. Please try again.",
   "archiveObjectCreatedToast": "Digital edition created.",
   "archiveObjectCreateFailed": "Failed to create digital edition.",
@@ -174,7 +174,7 @@
       "tokenId": {}
     }
   },
-  "artworkCreatorAttendanceRecordUrlOptionalLabel": "Attendance record URL",
+  "artworkCreatorAttendanceRecordUrlOptionalLabel": "Attendance badge URL",
   "archiveObjectCreateFailedWithError": "Failed to create digital edition: {error}",
   "@archiveObjectCreateFailedWithError": {
     "placeholders": {
@@ -187,7 +187,7 @@
       "error": {}
     }
   },
-  "communityAchievementUnlockedToast": "Achievement unlocked\n{title}{extra}\n+{amount} {currency} recognition",
+  "communityAchievementUnlockedToast": "Badge unlocked\n{title}{extra}\n+{amount} {currency} recognition",
   "@communityAchievementUnlockedToast": {
     "placeholders": {
       "title": {},
@@ -196,7 +196,7 @@
       "currency": {}
     }
   },
-  "communityViewAchievementsAction": "View achievements",
+  "communityViewAchievementsAction": "View badges",
   "markerBadgePromoted": "Promoted",
   "markerBadgeAttendanceRecord": "Attendance record",
   "markerWorkPainting": "Painting",
@@ -251,7 +251,7 @@
     }
   },
   "recentActivityFallbackItemTitle": "something",
-  "recentActivityAchievementUnlockedTitle": "Achievement unlocked",
+  "recentActivityAchievementUnlockedTitle": "Badge unlocked",
   "recentActivitySystemTitle": "Notice",
   "recentActivityLikeCommentDescription": "{name} liked your comment",
   "@recentActivityLikeCommentDescription": {
@@ -286,7 +286,7 @@
       "title": {}
     }
   },
-  "recentActivityAchievementUnlockedDescription": "You unlocked a new achievement",
+  "recentActivityAchievementUnlockedDescription": "You unlocked a new badge",
   "recentActivitySystemFallbackDescription": "No details here",
   "recentActivityArchiveObjectStartedDescription": "A digital edition is being prepared for {title}",
   "@recentActivityArchiveObjectStartedDescription": {
@@ -304,7 +304,7 @@
   "@recentActivityArEventDescription": {
     "placeholders": { "title": {} }
   },
-  "recentActivityAchievementUnlockedWithTitleDescription": "New achievement: {title}",
+  "recentActivityAchievementUnlockedWithTitleDescription": "New badge: {title}",
   "@recentActivityAchievementUnlockedWithTitleDescription": {
     "placeholders": { "title": {} }
   },
@@ -417,7 +417,7 @@
   "recentActivityStakingUnstakeReadyWithoutPoolDescription": "You can now withdraw your staked tokens.",
   "recentActivityStakingPoolUpdateWithoutNameDescription": "There’s an update about a staking pool.",
   "notificationSomeoneFallback": "Someone",
-  "notificationAchievementFallback": "Achievement",
+  "notificationAchievementFallback": "Badge",
   "notificationCommunityLikeTitle": "New like",
   "notificationCommunityLikeBody": "{name} liked your post",
   "@notificationCommunityLikeBody": {
@@ -532,8 +532,8 @@
   "pushRecognitionChannelDescription": "Notifications for contribution recognition",
   "analyticsMetricArchiveObjectsCreatedLabel": "Digital editions created",
   "analyticsMetricArchiveObjectsCreatedDescription": "Digital editions connected to artworks.",
-  "analyticsMetricKub8RecognitionLabel": "KUB8 from achievements",
-  "analyticsMetricKub8RecognitionDescription": "Sum of the KUB8 rewards defined on achievements this profile has unlocked. Not income or sales.",
+  "analyticsMetricKub8RecognitionLabel": "KUB8 from badges",
+  "analyticsMetricKub8RecognitionDescription": "Sum of the KUB8 rewards defined on badges this profile has unlocked. Not income or sales.",
   "analyticsPresetArtistSubtitle": "Artwork reach, community response, AR activity, and recognition.",
   "analyticsPresetInstitutionSubtitle": "Visitor reach, hosted programs, exhibitions, and recognition.",
   "analyticsExportNoDataToast": "No analytics data available to export.",
@@ -1272,15 +1272,15 @@
   "desktopSettingsDisconnectButton": "Disconnect",
   "desktopSettingsExportingDataToast": "Exporting data…",
   "desktopSettingsPlatformSubtitle": "Check which capabilities are available on this device",
-  "desktopSettingsShowAchievementsTitle": "Show achievements",
+  "desktopSettingsShowAchievementsTitle": "Show badges",
   "desktopSettingsAllowMessagesTitle": "Allow messages",
   "desktopSettingsAllowMessagesSubtitle": "Allow others to message you",
-  "desktopSettingsAchievementsTitle": "Achievements & recognition",
+  "desktopSettingsAchievementsTitle": "Badges & recognition",
   "desktopSettingsAchievementsSubtitle": "Track milestones and signals of participation without presenting them as financial incentives",
   "desktopSettingsAchievementsStatArtworksDiscovered": "Artworks discovered",
   "desktopSettingsAchievementsStatArViews": "AR views",
   "desktopSettingsAchievementsStatEventsAttended": "Events attended",
-  "achievementsStatKub8Earned": "KUB8 earned from achievements",
+  "achievementsStatKub8Earned": "KUB8 earned from badges",
   "achievementUnlockedLabel": "Unlocked",
   "desktopSettingsAchievementFirstDiscoveryTitle": "First discovery",
   "desktopSettingsAchievementFirstDiscoveryDescription": "Discover your first public artwork",
@@ -1619,7 +1619,7 @@
   "settingsInAppNotificationsMasterTitle": "All app notifications",
   "settingsInAppNotificationsMasterSubtitle": "Master switch for in-app and push notification categories.",
   "settingsInAppNotificationsArtTitle": "Art notifications",
-  "settingsInAppNotificationsArtSubtitle": "In-app notifications for artwork activity and achievements.",
+  "settingsInAppNotificationsArtSubtitle": "In-app notifications for artwork activity and badges.",
   "settingsInAppNotificationsCommunityTitle": "Community notifications",
   "settingsInAppNotificationsCommunitySubtitle": "In-app notifications for comments, likes, follows, and shares.",
   "settingsInAppNotificationsDaoTitle": "Governance notifications",
@@ -2406,20 +2406,34 @@
   "savedItemsLoadMoreButton": "Load more",
   "messagesTitle": "Messages",
   "messagesAttachTooltip": "Attach a file",
-  "messagesPrivateNotion": "Private",
-  "messagesUnreadSemantic": "unread",
-  "messagesEmptyNoConversationsTitle": "No conversations",
+  "messagesGroupNoOwner": "The group has no owner now.",
+  "messagesNewTitle": "New message",
+  "messagesNewTitleShort": "New",
+  "messagesToLabel": "To",
+  "messagesToHint": "Name or username",
+  "messagesStartConversation": "Start conversation",
+  "messagesCreateGroup": "Create group",
+  "messagesNeedsMember": "Add a name or username first.",
+  "messagesNotSentRetry": "Not sent. Try again",
+  "messagesWriteFirst": "Write the first message.",
+  "messagesDayYesterday": "Yesterday",
+  "messagesUnreadCount": "{count} unread",
+  "messagesGuestTitle": "Sign in to write to people",
+  "messagesGuestDescription": "You can write to artists, institutions and other members once you are signed in.",
+  "messagesLoadFailed": "Your messages did not load.",
+  "@messagesUnreadCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "messagesEmptyNoConversationsDescription": "Your private conversations with artists, institutions and other members appear here.",
   "messagesEmptyStartChatAction": "Start a chat",
-  "messagesListHeaderTitle": "Conversations",
-  "messagesListHeaderDescription": "Pick up direct chats and group threads with artists, collectors, and institutions.",
   "messagesFallbackGroupTitle": "Group",
   "messagesFallbackConversationTitle": "Conversation",
-  "messagesFallbackConversationInitial": "C",
-  "messagesCreateConversationTitle": "Create conversation",
   "messagesCreateConversationTitleOptionalLabel": "Title (optional)",
-  "messagesCreateConversationMembersLabel": "Members (username or wallet)",
-  "messagesCreateConversationGroupAvatarOptionalLabel": "Group avatar (optional)",
+  "messagesCreateConversationGroupAvatarOptionalLabel": "Group picture (optional)",
   "messagesCreateConversationIsGroupLabel": "Group",
   "messagesReplyingToLabel": "Replying to {name}",
   "@messagesReplyingToLabel": {
@@ -2437,7 +2451,7 @@
   "messagesMenuDeleteConversation": "Delete conversation",
   "messagesMessageCopiedToClipboardToast": "Message copied to clipboard",
   "messagesDeleteConversationTitle": "Delete conversation",
-  "messagesDeleteConversationBody": "Are you sure you want to delete this conversation? This removes it from your conversations list.",
+  "messagesDeleteConversationBody": "It is deleted for you only. The other person keeps it, and what they write there will not reach you.",
   "messagesDeleteConversationSuccessToast": "Conversation deleted.",
   "messagesDeleteConversationFailedToast": "Unable to delete conversation right now.",
   "messagesAttachmentDefaultFilename": "attachment",
@@ -2446,8 +2460,18 @@
   "messagesAttachmentPlayVideoButton": "Play Video",
   "messagesAttachmentDownloadButton": "Download",
   "messagesTypeMessageHint": "Type a message…",
+  "messagesConversationRemoved": "This conversation is no longer available.",
+  "messagesLeaveGroup": "Leave group",
+  "messagesLeaveGroupConfirm": "You will get no more of its messages, and the group goes from your list. If the group is yours, you hand it over to another member first.",
+  "messagesOnlyOwner": "Only the group owner can do that.",
+  "messagesNotGroup": "This is not a group.",
+  "messagesMemberGone": "That person is no longer in the group.",
+  "messagesHandOverFirst": "Hand the group over to someone else before you leave.",
+  "messagesMemberActionUnavailable": "That is not possible right now. Nothing changed.",
+  "messagesOlderLoading": "Loading earlier messages…",
+  "messagesOlderRetry": "Earlier messages did not load. Try again",
+  "messagesTypeMessageShort": "Message",
   "messagesAddMemberDialogTitle": "Add member",
-  "messagesAddMemberIdentifierLabel": "Username or wallet",
   "messagesAddMemberDialogLoadFailedTitle": "Unable to load member",
   "messagesAddMemberDialogLoadFailedBody": "We couldn't load this user right now. Please try again.",
   "messagesConversationMembersTitle": "Conversation members",
@@ -2462,11 +2486,10 @@
   "messagesTransferOwnershipAction": "Transfer ownership",
   "messagesRemoveMemberAction": "Remove member",
   "messagesTransferOwnershipTitle": "Transfer ownership",
-  "messagesTransferOwnershipBody": "Transfer ownership to {displayName} ({wallet})?",
+  "messagesTransferOwnershipBody": "Transfer ownership to {displayName}?",
   "@messagesTransferOwnershipBody": {
     "placeholders": {
-      "displayName": {},
-      "wallet": {}
+      "displayName": {}
     }
   },
   "messagesOwnershipTransferredToast": "Ownership transferred.",
@@ -2523,12 +2546,12 @@
   "userProfileConversationOpenFailedToast": "Could not open conversation.",
   "messagingRecipientUnavailableToast": "You cannot message this account.",
   "userProfileConversationOpenGenericErrorToast": "Failed to open conversation. Please try again.",
-  "userProfileAchievementsTitle": "Achievements",
+  "userProfileAchievementsTitle": "Badges",
   "profileBadgesVerificationTitle": "Profile badges",
   "profileBadgesVerificationSubtitle": "Role, verification and participation signals for this profile.",
   "walletBadgesVerificationTitle": "Wallet badges",
   "walletBadgesVerificationSubtitle": "Badges linked to this wallet and its activity on art.kubus.",
-  "profileAchievementsPreviewTitle": "Achievements",
+  "profileAchievementsPreviewTitle": "Badges",
   "profileAchievementsPreviewSubtitle": "Milestones recognized through activity across art.kubus.",
   "userProfileAchievementsProgressLabel": "{completed} of {total} unlocked",
   "@userProfileAchievementsProgressLabel": {
@@ -2537,13 +2560,13 @@
       "total": {}
     }
   },
-  "userProfileAchievementsEmptyTitle": "{name} hasn't unlocked any achievements yet.",
+  "userProfileAchievementsEmptyTitle": "{name} hasn't unlocked any badges yet.",
   "@userProfileAchievementsEmptyTitle": {
     "placeholders": {
       "name": {}
     }
   },
-  "userProfileAchievementsEmptyDescription": "Start exploring to unlock achievements",
+  "userProfileAchievementsEmptyDescription": "Start exploring to unlock badges",
   "userProfileAchievementCompletedLabel": "Completed",
   "userProfilePostsTitle": "Posts",
   "userProfileRecentActivitySubtitle": "Recent activity from {name}",
@@ -2639,7 +2662,7 @@
   "artistStudioCreateOptionArtworkTitle": "Create artwork",
   "artistStudioCreateOptionArtworkSubtitle": "Upload media, set details, and publish.",
   "artworkCreatorInviteSentSingular": "Artwork created. 1 invite sent.",
-  "artworkCreatorInviteSentPlural": "Artwork created. {count} invites sent.",
+  "artworkCreatorInviteSentPlural": "{count, plural, one{Artwork created. {count} invite sent.} other{Artwork created. {count} invites sent.}}",
   "@artworkCreatorInviteSentPlural": {
     "placeholders": {
       "count": {
@@ -2648,7 +2671,7 @@
     }
   },
   "artworkCreatorInviteFailedSingular": "Artwork created. 1 invite could not be sent.",
-  "artworkCreatorInviteFailedPlural": "Artwork created. {count} invites could not be sent.",
+  "artworkCreatorInviteFailedPlural": "{count, plural, one{Artwork created. {count} invite could not be sent.} other{Artwork created. {count} invites could not be sent.}}",
   "@artworkCreatorInviteFailedPlural": {
     "placeholders": {
       "count": {
@@ -3105,7 +3128,7 @@
   "kubusNodeRunningJobs": "Running jobs",
   "kubusNodeLocalCaptures": "Local captures",
   "kubusNodeRewardsTitle": "Verified contribution",
-  "kubusNodeRewardsBody": "KUB8 contribution records are calculated from verified archive availability, uptime and successful retrieval — not simply from running the software.",
+  "kubusNodeRewardsBody": "KUB8 contribution records are calculated from verified archive availability, uptime and successful retrieval, not simply from running the software.",
   "kubusNodeSettledKub8": "Settled KUB8",
   "kubusNodePendingBody": "Calculated from verified archive availability. Settlement is not yet active.",
   "kubusNodePairTitle": "Pair this device",
@@ -3168,6 +3191,47 @@
   "kubusNodeContribution": "Contribution",
   "kubusNodeHowCalculated": "How contribution is calculated",
   "kubusNodeAdvancedDetails": "Technical details",
+  "kubusNodeTitle": "Node",
+  "kubusNodeStatusPaired": "{name} · paired",
+  "@kubusNodeStatusPaired": {"placeholders": {"name": {"type": "String"}}},
+  "kubusNodeAbout": "About the node",
+  "kubusNodeSettings": "Node settings",
+  "kubusNodeJobsCube": "Jobs",
+  "kubusNodeNodesCube": "Nodes",
+  "kubusNodePairCube": "Pair",
+  "kubusNodePairLink": "Pair a node",
+  "kubusNodeSpatialHeading": "Spatial processing",
+  "kubusNodeRunningCount": "{count} running",
+  "@kubusNodeRunningCount": {"placeholders": {"count": {"type": "int"}}},
+  "kubusNodeCaptureJob": "3D capture",
+  "kubusNodeOptimiseJob": "3D optimisation",
+  "kubusNodePreviewJob": "3D preview",
+  "kubusNodeChecking": "Checking your node…",
+  "kubusNodeTryAgain": "Try again",
+  "kubusNodeJobQueued": "Queued",
+  "kubusNodeStorageUsed": "{used} of {total}",
+  "@kubusNodeStorageUsed": {"placeholders": {"used": {"type": "String"}, "total": {"type": "String"}}},
+  "kubusNodeRemoteHeading": "Graphics card",
+  "kubusNodeCapturesNote": "Captures are processed on your node. They leave it only if you choose network processing, as an encrypted copy for another node.",
+  "kubusNodePublishNote": "Publishing adds only the spatial archive you choose to the public network.",
+  "kubusNodeSettingsFailed": "The node did not save that setting. Try again.",
+  "kubusNodeUnpairBody": "This device forgets the paired node. The node and what it stores stay as they are.",
+  "kubusNodesOnAccount": "{count, plural, one{1 node on this account} other{{count} nodes on this account}}",
+  "@kubusNodesOnAccount": {"placeholders": {"count": {"type": "int"}}},
+  "kubusNodeAddTitle": "Add",
+  "kubusNodePairRefused": "We could not pair this node. Check the code and try again.",
+  "kubusNodeOfferRemoteGpu": "Offer your graphics card to others",
+  "kubusNodeOfferRemoteGpuHint": "Optional. Your own jobs come first.",
+  "kubusNodeJobRunning": "Running",
+  "kubusNodeOtherData": "Node data",
+  "kubusNodeAboutCaptures": "Your captures",
+  "kubusNodeAboutPublishing": "Publishing",
+  "kubusNodeAboutRewards": "Rewards",
+  "kubusNodeAboutArchiveBody": "Your node keeps verified public records available, so others can open them in art.kubus.",
+  "kubusNodeAboutCapturesBody": "They are processed on your node. They leave it only if you choose network processing, as an encrypted copy for another node.",
+  "kubusNodeAboutPublishingBody": "Only the spatial archive you choose is added to the public network.",
+  "kubusNodeAboutGpuBody": "Offering it to others is optional. Your own jobs come first, and your part in the archive is still required.",
+  "kubusNodeAboutRewardsBody": "Verified jobs done for others can count towards your KUB8 reward record.",
   "kubusNodeCopiedToast": "Copied",
   "spatialStagePreparing": "Preparing",
   "spatialStageProcessingLocally": "Processing locally",
@@ -3269,7 +3333,7 @@
     }
   },
   "walletHomeRewardsTitle": "KUB8 recognition",
-  "walletHomeRewardsDescription": "{balance} KUB8 recorded from achievements",
+  "walletHomeRewardsDescription": "{balance} KUB8 recorded from badges",
   "@walletHomeRewardsDescription": {
     "placeholders": {
       "balance": {}
@@ -3685,6 +3749,15 @@
   "eventCreatorReviewPriceLabel": "Price",
   "eventCreatorReviewPublicLabel": "Public",
   "eventCreatorReviewRegistrationLabel": "Registration",
+  "eventCreatorStartDateMissing": "Choose the start date.",
+  "eventCreatorStartTimeMissing": "Choose the start time.",
+  "eventCreatorEndDateMissing": "Choose the end date.",
+  "eventCreatorEndTimeMissing": "Choose the end time.",
+  "eventCreatorEndOptional": "The end can be left empty.",
+  "eventCreatorSaveSignedOut": "Your sign-in has expired. Sign in again, then save.",
+  "eventCreatorSaveNotAllowed": "This account is not allowed to save this event.",
+  "artworkDraftPublishSignedOut": "Your sign-in has expired. Sign in again, then publish.",
+  "artworkDraftPublishNotAllowed": "This account cannot publish artworks. It needs an artist profile.",
   "eventCreatorSelectStartEndDatesToast": "Please select start and end dates",
   "eventCreatorEnterCapacityToast": "Please enter event capacity",
   "eventCreatorNoInstitutionAvailableToast": "No institutions to choose from",
@@ -3697,7 +3770,7 @@
   "eventCreatorEventCreatedBody": "Your event has been created successfully.",
   "eventCreatorCreateAnotherButton": "Create another",
   "eventCreatorSaveFailedToast": "Failed to save event. Please try again.",
-  "eventCreatorShellEditTitle": "Edit Event",
+  "eventCreatorShellEditTitle": "Edit event",
   "eventCreatorShellCreateTitle": "Create New Event",
   "eventCreatorShellDraftSubtitle": "Complete the wizard here, then save to unlock collaboration.",
   "eventCreatorShellSavedSubtitle": "Event saved. Keep refining or open collaboration from the sidebar.",
@@ -5728,7 +5801,7 @@
   "navigationScreenAnalytics": "Analytics",
   "navigationScreenSettings": "Settings",
   "navigationScreenMyStats": "My Stats",
-  "navigationScreenAchievements": "Achievements",
+  "navigationScreenAchievements": "Badges",
   "navigationScreenDaoHub": "Community Governance",
   "navigationScreenArtistStudio": "Artist Studio",
   "navigationScreenInstitutionHub": "Institution Hub",
@@ -5763,7 +5836,6 @@
       }
     }
   },
-  "notificationDirectMessageFallbackSender": "Someone",
   "notificationDirectMessageEmptyBody": "You have a new message.",
   "notificationMessagesChannelName": "Messages",
   "messagesNotificationConversationUnavailable": "This conversation is no longer available.",
@@ -6055,11 +6127,9 @@
   "desktopCommunitySearchMessagesHint": "Search messages...",
   "desktopCommunitySelectCommunityDialogTitle": "Select a community",
   "desktopCommunitySearchUsersHint": "Search users...",
-  "desktopCommunitySearchUsersToMessageHint": "Search for users to message",
   "desktopCommunityNewMessageTitle": "New message",
   "desktopCommunitySearchFailedTryAgain": "Search failed. Try again.",
   "desktopCommunityMessagesEmptyTitle": "No messages yet",
-  "desktopCommunityMessagesEmptySubtitle": "Start a conversation with an artist",
   "desktopCommunityMessagesNoMatchesTitle": "No matches found",
   "desktopCommunityMessagesNoResultsBody": "We couldn't find any conversations, members, or messages matching \"{query}\".",
   "@desktopCommunityMessagesNoResultsBody": {
@@ -6194,7 +6264,7 @@
   "profileCollectionCuratedByYouFooter": "Curated by you",
   "profileEventFallbackTitle": "Event",
   "profileEventLocationTba": "TBA",
-  "profileAchievementsEmptyTitle": "No achievements yet",
+  "profileAchievementsEmptyTitle": "No badges yet",
   "profilePerformanceSectionTitle": "Performance",
   "profilePerformanceArtworksViewedTitle": "Artworks viewed",
   "profilePerformanceDiscoveriesTitle": "Discoveries",
@@ -6634,8 +6704,8 @@
   "promotionCampaignLabel": "Campaign",
   "promotionCheckoutLabel": "Checkout",
   "profileAchievementsProgressOnlyTitle": "Milestone recorded",
-  "profileAchievementsUnavailableTitle": "Achievements unavailable",
-  "profileAchievementsUnavailableDescription": "Achievement details could not be loaded right now.",
+  "profileAchievementsUnavailableTitle": "Badges unavailable",
+  "profileAchievementsUnavailableDescription": "Badge details could not be loaded right now.",
   "recognitionBadgePanelLoadFailed": "Could not load recognition right now.",
   "recognitionBadgePanelEmpty": "No recognition yet. Visit events and take part in approvals to receive badges.",
   "recognitionBadgePanelAttendance": "Visits",
@@ -6791,10 +6861,10 @@
   "eventDetailPoapCheckInFirstHint": "Check in at the event location to claim this badge.",
   "eventDetailPoapClaimFailedToast": "Could not claim the event POAP. Please try again.",
   "eventDetailPoapClaimSuccessToast": "Event POAP claimed!",
-  "creatorPoapSectionTitle": "POAP badge",
-  "creatorPoapSectionSubtitle": "Reward attendees with a proof-of-attendance badge.",
-  "creatorPoapEnableTitle": "Enable POAP badge",
-  "creatorPoapEnableSubtitle": "Visitors can claim a proof-of-attendance badge.",
+  "creatorPoapSectionTitle": "Attendance badge",
+  "creatorPoapSectionSubtitle": "Reward attendees with an attendance badge.",
+  "creatorPoapEnableTitle": "Enable attendance badge",
+  "creatorPoapEnableSubtitle": "Visitors can claim an attendance badge.",
   "creatorPoapTitleLabel": "Badge title",
   "creatorPoapDescriptionLabel": "Badge description",
   "creatorPoapIconLabel": "Badge icon",
@@ -6805,7 +6875,7 @@
   "creatorPoapProofScan": "QR / scan proof",
   "creatorPoapPreviewLabel": "Preview",
   "creatorPoapTitleRequired": "Badge title is required",
-  "creatorPoapSyncFailedWarning": "Saved, but the POAP badge could not be updated. Try again from the editor.",
+  "creatorPoapSyncFailedWarning": "Saved, but the attendance badge could not be updated. Try again from the editor.",
   "creatorRelationSyncFailedWarning": "Saved, but linking could not be completed. Try again from the editor.",
   "creatorDescriptionTooLongError": "Description is too long (maximum 10,000 characters).",
   "markerEditorSavedLinkSyncingToast": "Marker saved, syncing exhibition link…",
@@ -6947,8 +7017,8 @@
   "analyticsMetricCollectionsDescription": "Collections created by this profile.",
   "analyticsMetricLikesGivenLabel": "Likes given",
   "analyticsMetricLikesGivenDescription": "Likes this profile has sent.",
-  "analyticsMetricAchievementsUnlockedLabel": "Achievements",
-  "analyticsMetricAchievementsUnlockedDescription": "Unlocked achievements.",
+  "analyticsMetricAchievementsUnlockedLabel": "Badges",
+  "analyticsMetricAchievementsUnlockedDescription": "Unlocked badges.",
   "analyticsMetricLikesReceivedDescription": "Likes received across public work and posts.",
   "analyticsMetricViewsReceivedDescription": "Views across public work, posts, events, and exhibitions.",
   "analyticsMetricEventsHostedLabel": "Events hosted",
@@ -7569,7 +7639,7 @@
   "collectionCreatorArtworkSelected": "Selected",
   "collectionCreatorArtworkAdd": "Add",
   "walletHomeNoCollectiblesTitle": "No digital editions yet",
-  "artworkCreatorOptionalExtensionsDescription": "Publish the artwork first, then add AR or spatial layers, attendance records, or digital editions when they support the work.",
+  "artworkCreatorOptionalExtensionsDescription": "Publish the artwork first, then add AR or spatial layers, attendance badges, or digital editions when they support the work.",
   "artworkCreatorCreateDigitalEdition": "Create digital edition",
   "artworkCreatorDigitalEditionUnavailable": "Digital edition creation is currently unavailable.",
   "artworkCreatorCreateEditionSeries": "Create edition series",
@@ -7590,31 +7660,46 @@
   "artworkEditionTypeLabel": "Digital edition type",
   "artworkEditionTypeStandard": "Standard digital edition",
   "artworkEditionTypeAttendanceRecord": "Attendance record",
-  "artworkEditionTypeAchievement": "Achievement record",
+  "artworkEditionTypeAchievement": "Badge record",
   "artworkEditionTypeLimited": "Limited digital edition",
-  "artworkCreatorAttendanceRecordsTitle": "Attendance records",
-  "artworkCreatorAttendanceNoneTitle": "No attendance record",
-  "artworkCreatorAttendanceNoneDescription": "Publish without an attendance record.",
-  "artworkCreatorAttendanceExistingTitle": "Use an existing attendance record",
-  "artworkCreatorAttendanceExistingDescription": "Add an event ID or record link from an existing attendance setup.",
+  "artworkCreatorAttendanceRecordsTitle": "Attendance badge",
+  "artworkCreatorAttendanceNoneTitle": "No attendance badge",
+  "artworkCreatorAttendanceNoneDescription": "Publish without an attendance badge.",
+  "artworkCreatorAttendanceExistingTitle": "Use an existing attendance badge",
+  "artworkCreatorAttendanceExistingDescription": "Add an event ID or badge link from an existing attendance setup.",
   "artworkCreatorAttendanceCreateTitle": "Create with art.kubus",
-  "artworkCreatorAttendanceCreateDescription": "art.kubus creates an attendance record link after publication.",
+  "artworkCreatorAttendanceCreateDescription": "art.kubus creates an attendance badge link after publication.",
   "artworkCreatorAttendanceEventIdLabel": "Attendance event ID",
   "artworkCreatorAttendanceEventIdHint": "Paste an existing event ID.",
-  "artworkCreatorAttendanceRecordLinkHint": "A link visitors can open to save the attendance record.",
+  "artworkCreatorAttendanceRecordLinkHint": "A link visitors can open to save the attendance badge.",
   "artworkCreatorAttendanceRecognitionAmountLabel": "Recognition amount (KUB8)",
   "artworkCreatorAttendanceClaimWindowLabel": "Claim window (days)",
-  "artworkCreatorAttendanceBadgeTitleLabel": "Attendance record title",
-  "artworkCreatorAttendanceBadgeDescriptionLabel": "Attendance record description",
-  "artworkCreatorAttendanceBadgeImageLabel": "Attendance record image",
+  "artworkCreatorAttendanceBadgeTitleLabel": "Attendance badge title",
+  "artworkCreatorAttendanceBadgeDescriptionLabel": "Attendance badge description",
+  "artworkCreatorAttendanceBadgeImageLabel": "Attendance badge image",
   "artworkCreatorAttendanceUsesArtworkCover": "Uses the artwork cover by default.",
   "artworkCreatorCustomImageLabel": "Custom image",
   "artworkCreatorAttendanceUseCoverInstead": "Use artwork cover instead",
-  "artworkCreatorAttendanceGeneratedAfterPublish": "The attendance record link is generated when you publish.",
+  "artworkCreatorAttendanceGeneratedAfterPublish": "The attendance badge link is generated when you publish.",
   "artworkCreatorEnableAr": "Enable AR",
   "artworkCreatorArAfterPublish": "Generate or upload a marker after publishing.",
   "artworkCreatorArUnavailable": "AR is currently unavailable on this platform.",
   "artworkCreatorManageAr": "Create or manage AR",
+  "artworkCreatorWord": "Artwork",
+  "creatorStepCount": "{step} of {total} · {name}",
+  "@creatorStepCount": {
+    "placeholders": {
+      "step": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "walletGalleryConnectTitle": "Connect your wallet",
   "walletGalleryConnectDescription": "Connect a wallet to view your digital editions.",
   "walletGalleryConnectAction": "Connect wallet",
@@ -7640,7 +7725,7 @@
   "kubusNodeOwnedNodesHeading": "On this account",
   "kubusNodeConnectAction": "Connect a Node",
   "kubusNodeRailSubtitle": "Your hardware, on the network",
-  "kubusNodeConnectHandoffBody": "Open your Node and it shows a one-time code. Scan it once and this account is paired — you will not need it again.",
+  "kubusNodeConnectHandoffBody": "Open your Node and it shows a one-time code. Scan it once and this account is paired. You will not need it again.",
   "kubusConnectionNearby": "Connected nearby",
   "kubusConnectionRemote": "Connected remotely",
   "kubusComputeAuthorizationRequired": "Compute authorization required. Update this Node’s permissions to use network compute. Your Node stays paired.",
@@ -7656,20 +7741,23 @@
   "walletGalleryStatusBurned": "Retired",
   "artworkCreatorFeeEstimateTitle": "Estimated network fees",
   "artworkCreatorFeeEstimateUnavailable": "Unavailable",
-  "artworkCreatorAttendanceImageTooSmall": "The attendance record image must be at least 256 px on its shortest side.",
+  "artworkCreatorAttendanceImageTooSmall": "The attendance badge image must be at least 256 px on its shortest side.",
   "kubusAddNodeTitle": "Add a Node",
-  "kubusAddNodeIntro": "Install kubus Node on your computer and open its setup page. It shows an eight-character code. Enter that code here to authorize the Node for this account.",
+  "kubusAddNodeIntro": "Install kubus Node on your computer and enter the code it shows.",
   "kubusAddNodeCodeLabel": "Setup code",
   "kubusAddNodeLookup": "Find Node",
   "kubusAddNodeNotFound": "No Node is waiting for that code. Check the code on the setup page, or start setup again.",
   "kubusAddNodeReview": "Authorize this Node?",
   "kubusAddNodeFingerprint": "Node fingerprint",
-  "kubusAddNodeGrants": "Authorizing issues this Node a credential for archive availability, connection signaling and network compute. Your captures stay on the Node.",
+  "kubusAddNodeGrants": "Authorizing issues this Node a credential for archive availability, connection signaling and network compute. Your captures are processed on your node. They leave it only if you choose network processing, as an encrypted copy.",
   "kubusAddNodeAuthorize": "Authorize",
   "kubusAddNodeDecline": "Decline",
   "kubusAddNodeAuthorized": "Authorized. Your Node is finishing setup and will appear in My Nodes shortly.",
   "kubusAddNodeDeclined": "Declined. No credential was issued.",
   "kubusAddNodeFailed": "Could not complete authorization. Nothing was issued; try again.",
+  "kubusNodeDidNotLoad": "This did not load.",
+  "kubusAddNodeUnknown": "It is not known whether it worked.",
+  "kubusAddNodeLookAgain": "Look again",
   "kubusPermissionUpdateTitle": "Update permissions",
   "kubusPermissionUpdateBody": "This Node was set up before the current permissions. Authorize an updated credential to use network compute. Its identity, pairings, captures and archive stay exactly as they are.",
   "kubusPermissionUpdateAction": "Update permissions",
@@ -8024,12 +8112,10 @@
   "communityComposerDiscardDraft": "Discard this draft?",
   "communityComposerAlreadyCommitted": "Your post may already be published. Your draft is kept. Check your feed before clearing it or starting a new post.",
   "communityComposerCheckFeed": "Check feed",
-  "supportCenterTitle": "Help & support",
-  "supportCenterSectionsLabel": "Help sections",
-  "supportCenterSectionFaq": "FAQ",
-  "supportCenterSectionContact": "Contact support",
-  "supportCenterSectionBug": "Report a bug",
-  "supportCenterSectionRequests": "My requests",
+  "supportCenterSectionFaq": "Questions",
+  "supportCenterSectionContact": "Write to us",
+  "supportCenterSectionBug": "Report a problem",
+  "supportCenterSectionRequests": "Your requests",
   "supportFaqQuestion1": "What is art.kubus?",
   "supportFaqAnswer1": "An open art map for exploring artworks, exhibitions and cultural spaces.",
   "supportFaqQuestion2": "Can I browse without signing in?",
@@ -8037,9 +8123,9 @@
   "supportFaqQuestion3": "Do I need a wallet?",
   "supportFaqAnswer3": "No wallet is needed to browse the public art map.",
   "supportFaqQuestion4": "How do I report an issue?",
-  "supportFaqAnswer4": "Choose Report a bug and describe the steps to reproduce it. You can follow the report under My requests.",
+  "supportFaqAnswer4": "Choose Report a problem and describe the steps to reproduce it. You can follow the report under Your requests.",
   "supportFaqQuestion5": "Where are support replies?",
-  "supportFaqAnswer5": "Open My requests and select a request to read replies and respond.",
+  "supportFaqAnswer5": "Open Your requests and select a request to read replies and respond.",
   "supportFaqQuestion6": "I hold rights in something shown here. How do I ask for its removal?",
   "supportFaqAnswer6": "Write to support@kubus.site, or use the report control on a post or profile and choose Copyright or other rights. Say what the work is, what right you hold and where it appears. It costs nothing and needs no legal action. The Terms of service describe what happens next.",
   "supportFormSubjectLabel": "Subject",
@@ -8056,12 +8142,19 @@
   "supportBugExpectedLabel": "Expected behaviour",
   "supportBugActualLabel": "Actual behaviour",
   "supportBugPlatformLabel": "Include device platform",
-  "supportBugPlatformHint": "Optional. No logs, credentials or personal data are collected.",
+  "supportBugPlatformHint": "Optional. Adds this line to your report: Platform (consented): {platform}",
+  "@supportBugPlatformHint": {
+    "description": "The exact line a problem report adds.",
+    "placeholders": {
+      "platform": {
+        "type": "String"
+      }
+    }
+  },
   "supportRequestSentToast": "Request sent to support.",
   "supportBugSentToast": "Bug report sent. Thank you.",
   "supportRequestsEmpty": "No requests yet.",
   "supportRequestsRefresh": "Refresh",
-  "supportRequestsBack": "Back to all requests",
   "supportRequestUpdatedOn": "Updated {date}",
   "@supportRequestUpdatedOn": {
     "placeholders": {
@@ -8086,18 +8179,23 @@
   "supportReplySend": "Send reply",
   "supportClosedTitle": "This request is closed",
   "supportClosedHint": "Closed requests are read-only. If you still need help, send a new request.",
-  "supportClosedNewRequest": "Send a new request",
+  "supportClosedNewRequest": "Write a new one",
   "supportErrorLoadRequests": "Your requests could not be loaded. Check your connection and try again.",
   "supportErrorLoadRequest": "This request could not be opened. Check your connection and try again.",
   "supportErrorNotFound": "This request could not be found. It may have been removed.",
   "supportErrorInvalid": "Check the highlighted fields and try again.",
+  "supportErrorNotSent": "This could not be sent as written. Change it and try again.",
   "supportErrorRateLimited": "Too many requests. Try again in about an hour.",
   "supportErrorClosedReply": "This request is closed, so it cannot take a reply.",
+  "supportReplySentNotRefreshed": "Your reply was sent, but the conversation could not be refreshed.",
+  "@supportReplySentNotRefreshed": {
+    "description": "Under a support request: the reply reached the server but reading the conversation again failed."
+  },
   "supportErrorGeneric": "Something went wrong. Check your connection and try again.",
   "supportRetry": "Try again",
-  "supportUnavailable": "Support requests are not available right now. The FAQ is still open.",
+  "supportUnavailable": "Support requests are not available right now. Questions are still open.",
   "supportSignInTitle": "Sign in to contact support",
-  "supportSignInBody": "Support requests are linked to your account. You can read the FAQ without signing in.",
+  "supportSignInBody": "Support requests are linked to your account. You can read Questions without signing in.",
   "supportSignInAction": "Sign in",
   "supportSignInActionLabel": "send a support request",
   "supportSignInRequired": "Sign in to send requests and see your history.",
@@ -8408,10 +8506,10 @@
   "accountClosureLimitations": "Closure covers systems we manage. Some records may need lawful retention or review. Independently held copies and previously distributed public content may remain.",
   "accountClosureLawfulRetention": "Some records are retained under a documented lawful basis and retention review.",
   "accountClosureStatusUnavailable": "Status could not be confirmed. Try again later or check the receipt. This does not confirm completion.",
-  "accountClosureCopyReceipt": "Copy private status receipt",
+  "accountClosureCopyReceipt": "Copy your receipt",
   "accountClosureReceiptPrivacy": "Keep this receipt privately. Anyone holding it can view the closure status. In a browser, save a copy before closing or reloading the page; the browser keeps it only in memory.",
   "accountClosureRefresh": "Check status",
-  "accountClosurePasteReceipt": "Paste private status receipt",
+  "accountClosurePasteReceipt": "Have a receipt? Paste it here",
   "accountClosureContinue": "Continue to welcome",
   "accountClosureRemoveReceipt": "Remove this receipt from this device",
   "accountClosureRemoveReceiptHint": "While this receipt is stored here, signing in to its account is blocked. Removing it lifts that block, and this device can no longer check the closure status.",
@@ -8949,7 +9047,7 @@
   "@pushTradeOfferReceivedBody": {
     "placeholders": { "buyerName": {}, "amount": {}, "artworkTitle": {} }
   },
-  "pushAchievementUnlockedTitle": "Achievement unlocked",
+  "pushAchievementUnlockedTitle": "Badge unlocked",
   "pushAchievementUnlockedBody": "{title}: {description} (+{rewardTokens} KUB8)",
   "@pushAchievementUnlockedBody": {
     "placeholders": { "title": {}, "description": {}, "rewardTokens": {} }
@@ -9082,19 +9180,19 @@
   "@pushTradeOfferReceivedWithoutAmountBody": {
     "placeholders": { "artworkTitle": {} }
   },
-  "pushAchievementUnlockedKnownBody": "Achievement: {title} (+{rewardTokens} KUB8)",
+  "pushAchievementUnlockedKnownBody": "Badge: {title} (+{rewardTokens} KUB8)",
   "@pushAchievementUnlockedKnownBody": {
     "placeholders": { "title": {}, "rewardTokens": {} }
   },
-  "pushAchievementUnlockedUnknownBody": "New achievement (+{rewardTokens} KUB8)",
+  "pushAchievementUnlockedUnknownBody": "New badge (+{rewardTokens} KUB8)",
   "@pushAchievementUnlockedUnknownBody": {
     "placeholders": { "rewardTokens": {} }
   },
-  "pushAchievementUnlockedKnownWithoutRewardBody": "Achievement: {title}",
+  "pushAchievementUnlockedKnownWithoutRewardBody": "Badge: {title}",
   "@pushAchievementUnlockedKnownWithoutRewardBody": {
     "placeholders": { "title": {} }
   },
-  "pushAchievementUnlockedUnknownWithoutRewardBody": "A new achievement was unlocked.",
+  "pushAchievementUnlockedUnknownWithoutRewardBody": "A new badge was unlocked.",
   "pushRecognitionRewardWithReasonBody": "+{amount} KUB8: {reason}",
   "@pushRecognitionRewardWithReasonBody": {
     "placeholders": { "amount": {}, "reason": {} }
@@ -9103,21 +9201,21 @@
   "@pushRecognitionRewardWithoutReasonBody": {
     "placeholders": { "amount": {} }
   },
-  "pushAchievementFirstDiscoveryTitle": "First discovery",
+  "pushAchievementFirstDiscoveryTitle": "First find",
   "pushAchievementArtExplorerTitle": "Art explorer",
   "pushAchievementArtMasterTitle": "Art master",
-  "pushAchievementArtLegendTitle": "Art legend",
-  "pushAchievementFirstArViewTitle": "First AR view",
+  "pushAchievementArtLegendTitle": "A room of finds",
+  "pushAchievementFirstArViewTitle": "First look",
   "pushAchievementArEnthusiastTitle": "AR enthusiast",
   "pushAchievementArProTitle": "AR pro",
   "pushAchievementFirstNftMintTitle": "First digital edition",
   "pushAchievementNftCollectorTitle": "Archive collector",
   "pushAchievementNftTraderTitle": "Archive supporter",
   "pushAchievementFirstPostTitle": "First post",
-  "pushAchievementInfluencerTitle": "Influencer",
-  "pushAchievementCommunityBuilderTitle": "Community builder",
+  "pushAchievementInfluencerTitle": "A hundred likes",
+  "pushAchievementCommunityBuilderTitle": "The long table",
   "pushAchievementFirstLikeTitle": "First like",
-  "pushAchievementPopularCreatorTitle": "Popular creator",
+  "pushAchievementPopularCreatorTitle": "A post people love",
   "pushAchievementFirstCommentTitle": "First comment",
   "pushAchievementCommentatorTitle": "Commentator",
   "pushAchievementFirstTradeTitle": "First archive exchange",
@@ -9126,13 +9224,13 @@
   "pushAchievementEarlyAdopterTitle": "Early adopter",
   "pushAchievementBetaTesterTitle": "Beta tester",
   "pushAchievementArtSupporterTitle": "Art supporter",
-  "pushAchievementEventAttendeeTitle": "Event attendee",
-  "pushAchievementGalleryVisitorTitle": "Gallery visitor",
-  "pushAchievementWorkshopParticipantTitle": "Workshop participant",
-  "pushAchievementStreetArtSpotterTitle": "Street art spotter",
-  "pushAchievementStreetArtScoutTitle": "Street art scout",
-  "pushAchievementStreetArtCuratorTitle": "Street art curator",
-  "pushAchievementStreetArtPatronTitle": "Street art patron",
+  "pushAchievementEventAttendeeTitle": "Event",
+  "pushAchievementGalleryVisitorTitle": "Gallery visit",
+  "pushAchievementWorkshopParticipantTitle": "Workshop",
+  "pushAchievementStreetArtSpotterTitle": "Spotter",
+  "pushAchievementStreetArtScoutTitle": "Scout",
+  "pushAchievementStreetArtCuratorTitle": "Curator",
+  "pushAchievementStreetArtPatronTitle": "Patron",
   "mapSearchFieldHint": "Search art and artists",
   "@mapSearchFieldHint": {
     "description": "Map search field on the map."
@@ -10011,12 +10109,137 @@
   "@settingsPageIndigo": {
     "description": "Settings page."
   },
+  "creatorStepNumber": "{step} of {total}",
+  "@creatorStepNumber": {
+    "placeholders": {
+      "step": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "creatorInstitutionsReadFailed": "Your institutions did not load.",
+  "artworkCreatorAttendanceShortNone": "None",
+  "artworkCreatorAttendanceShortExisting": "Existing badge",
+  "artworkCreatorAttendanceShortNew": "New, with art.kubus",
+  "artworkCreatorCoverStandIn": "A drawing stands here until you add a photo.",
+  "artworkCreatorOpenArtwork": "Open artwork",
+  "artworkCreatorOptionalExtensionsPlain": "Publish the artwork first, then add AR or spatial layers and attendance badges when they support the work.",
   "userProfileLoadFailedBody": "Check the connection and try again.",
   "creatorLeaveTitle": "Leave without saving?",
   "creatorLeaveBody": "What you typed here will be lost.",
   "creatorKeepEditing": "Keep editing",
   "creatorLeave": "Leave",
   "creatorStillSaving": "Still publishing. Wait a moment.",
+  "eventCreatorWord": "Event",
+  "eventCreatorStepBasicsHint": "Institution, title, about, type, category",
+  "eventCreatorStepScheduleHint": "Starts, ends, where",
+  "eventCreatorStepDetailsHint": "Capacity, price, registration link, exhibitions, attendance badge",
+  "eventCreatorStepReviewHint": "Everything once more, then save",
+  "eventCreatorNextSchedule": "Next: date and time",
+  "eventCreatorNextDetails": "Next: details",
+  "eventCreatorNextReview": "Next: review",
+  "eventCreatorStarts": "Starts",
+  "eventCreatorEnds": "Ends",
+  "eventCreatorWhere": "Where",
+  "eventCreatorCapacityHelp": "Optional. How many people can come.",
+  "eventCreatorCapacityInvalid": "Enter a whole number above zero.",
+  "eventCreatorPriceHelp": "Leave it empty if you do not know the price yet.",
+  "eventCreatorPriceInvalid": "Enter an amount, for example 12 or 12.50.",
+  "eventCreatorCurrency": "Currency",
+  "eventCreatorFreeEntry": "Free entry",
+  "eventCreatorLinkLabel": "Registration link",
+  "eventCreatorLinkHelp": "Optional. Where people sign up. It starts with https://.",
+  "eventCreatorLinkInvalid": "Use a public link that starts with https://.",
+  "eventCreatorSoFar": "So far",
+  "artworkCreatorStepBasics": "Basics",
+  "artworkCreatorStepBasicsHint": "Cover, photos, title, about, kind",
+  "artworkCreatorStepPlace": "Place",
+  "artworkCreatorStepPlaceHint": "Where it is on the map",
+  "artworkCreatorStepPublishHint": "Tags, additions, review",
+  "artworkCreatorNextPlace": "Next: place",
+  "artworkCreatorNextPublish": "Next: publish",
+  "artworkCreatorDiscard": "Discard",
+  "artworkCreatorCover": "Cover",
+  "artworkCreatorChangeCover": "Change cover",
+  "artworkCreatorMorePhotos": "More photos",
+  "artworkCreatorMoveUp": "Move up",
+  "artworkCreatorMoveDown": "Move down",
+  "artworkCreatorCoverTooSmall": "Cover image is too small. Minimum is 512px on the shortest side.",
+  "artworkCreatorCoverRatio": "Cover aspect ratio is unsupported. Use a landscape image (e.g., 16:9 or 4:3).",
+  "artworkCreatorTitleHint": "e.g. Mural at the river walk",
+  "artworkCreatorTitleRequired": "Add a title.",
+  "artworkCreatorAboutLabel": "About",
+  "artworkCreatorAboutHint": "What should people notice, feel, or learn?",
+  "artworkCreatorAboutRequired": "Add a description.",
+  "artworkCreatorKindLabel": "Kind",
+  "artworkCreatorKindDigital": "Digital art",
+  "artworkCreatorKindStreet": "Street art",
+  "artworkCreatorKindSculpture": "Sculpture",
+  "artworkCreatorKindPhotography": "Photography",
+  "artworkCreatorKindGeneral": "General",
+  "artworkCreatorKeepDraft": "Keep as draft",
+  "artworkCreatorKeepDraftHelp": "Only you see it until you publish.",
+  "artworkCreatorDraftOnlyDao": "Draft mode is enforced until DAO approval.",
+  "artworkCreatorInvite": "Invite collaborators",
+  "artworkCreatorInviteHelp": "They can edit with you.",
+  "artworkCreatorInvitesPending": "{count, plural, =0{None pending} other{{count} pending}}",
+  "@artworkCreatorInvitesPending": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "artworkCreatorAfterPublishing": "After publishing: AR marker and spatial archive.",
+  "artworkCreatorAfterPublishingWeb3": "After publishing: AR marker, spatial archive and digital edition (devnet).",
+  "artworkCreatorAfterTitle": "After publishing",
+  "artworkCreatorAfterLead": "Publish the artwork first, then add what supports it.",
+  "artworkCreatorAfterAr": "AR marker",
+  "artworkCreatorAfterArHelp": "Generate or upload one",
+  "artworkCreatorAfterSpatial": "Spatial archive",
+  "artworkCreatorAfterSpatialHelp": "Layers captured on site",
+  "artworkCreatorAfterEdition": "Digital edition",
+  "artworkCreatorAfterEditionHelp": "Devnet only · needs a wallet",
+  "artworkCreatorAddLocation": "Add location now",
+  "artworkCreatorAddLocationHelp": "You can turn this on later and pin it to the map.",
+  "artworkCreatorMapHint": "Tap the map to set the pin.",
+  "artworkCreatorPlaceName": "Place name",
+  "artworkCreatorPlaceNameHint": "e.g. River Walk, Downtown",
+  "artworkCreatorLatitude": "Latitude",
+  "artworkCreatorLongitude": "Longitude",
+  "artworkCreatorReview": "Review",
+  "artworkCreatorUntitled": "Untitled",
+  "artworkCreatorNotSet": "Not set",
+  "artworkCreatorPhotos": "Photos",
+  "artworkCreatorPhotoCount": "{count, plural, =0{None} one{1 photo} other{{count} photos}}",
+  "@artworkCreatorPhotoCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "artworkCreatorOn": "On",
+  "artworkCreatorOff": "Off",
+  "artworkCreatorTags": "Tags",
+  "artworkCreatorTagsHint": "comma-separated (e.g. community, mural, river)",
+  "artworkCreatorPublishing": "Publishing… {percent}%",
+  "@artworkCreatorPublishing": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "artworkCreatorSaveDraft": "Save draft",
+  "artworkCreatorSignInToPublish": "Sign in to publish. What you entered stays here.",
+  "artworkCreatorLive": "Your artwork is live.",
+  "artworkCreatorSavedDraft": "Saved as a draft. Only you see it.",
+  "artworkCreatorArtworkId": "Artwork ID",
+  "artworkCreatorClaimLink": "Claim link",
   "walkAroundAction": "Walk around it",
   "walkProgress": "{loaded} of {total} MB",
   "@walkProgress": {
@@ -10168,9 +10391,9 @@
   "@pushChannelTradingName": {"description": "Notification or AR download page."},
   "pushChannelTradingDescription": "Offers on your works and finished sales.",
   "@pushChannelTradingDescription": {"description": "Notification or AR download page."},
-  "pushChannelAchievementsName": "Your achievements",
+  "pushChannelAchievementsName": "Your badges",
   "@pushChannelAchievementsName": {"description": "Notification or AR download page."},
-  "pushChannelAchievementsDescription": "Achievements you unlock.",
+  "pushChannelAchievementsDescription": "Badges you unlock.",
   "@pushChannelAchievementsDescription": {"description": "Notification or AR download page."},
   "pushChannelReactionsName": "Likes and comments",
   "@pushChannelReactionsName": {"description": "Notification or AR download page."},
@@ -10203,5 +10426,571 @@
   "pushChannelStakingName": "Staking news",
   "@pushChannelStakingName": {"description": "Notification or AR download page."},
   "pushChannelStakingDescription": "Changes to your staked tokens.",
-  "@pushChannelStakingDescription": {"description": "Notification or AR download page."}
+  "@pushChannelStakingDescription": {"description": "Notification or AR download page."},
+  "helpTitle": "Help",
+  "@helpTitle": {
+    "description": "Help, Reports and account closure pages."
+  },
+  "helpWriteTitle": "Write",
+  "@helpWriteTitle": {
+    "description": "Help, Reports and account closure pages."
+  },
+  "helpFixTitle": "Fix",
+  "@helpFixTitle": {
+    "description": "Help, Reports and account closure pages."
+  },
+  "helpRepliesTitle": "Replies",
+  "@helpRepliesTitle": {
+    "description": "Help, Reports and account closure pages."
+  },
+  "helpAddDetails": "Add details",
+  "@helpAddDetails": {
+    "description": "Help, Reports and account closure pages."
+  },
+  "reportsTitle": "Reports",
+  "@reportsTitle": {
+    "description": "Help, Reports and account closure pages."
+  },
+  "reportsNothing": "No decision is about you and you have not reported anything.",
+  "@reportsNothing": {
+    "description": "Help, Reports and account closure pages."
+  },
+  "reportsSent": "Sent",
+  "@reportsSent": {
+    "description": "Help, Reports and account closure pages."
+  },
+  "reportsDiscardTitle": "Leave without sending?",
+  "@reportsDiscardTitle": {
+    "description": "Help, Reports and account closure pages."
+  },
+  "reportsDiscardBody": "What you typed will be lost.",
+  "@reportsDiscardBody": {
+    "description": "Help, Reports and account closure pages."
+  },
+  "reportsDiscardLeave": "Leave",
+  "@reportsDiscardLeave": {
+    "description": "Help, Reports and account closure pages."
+  },
+  "reportsCharactersLeft": "{count} characters left",
+  "@reportsCharactersLeft": {
+    "description": "Help, Reports and account closure pages.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "accountClosureCheckReceipt": "Check this receipt",
+  "closureTitle": "Closure",
+  "@closureTitle": {
+    "description": "Help, Reports and account closure pages."
+  },
+  "badgesTitle": "Badges",
+  "@badgesTitle": {
+    "description": "Badges page."
+  },
+  "badgesOfTotal": "of {total}",
+  "@badgesOfTotal": {
+    "description": "Badges page.",
+    "placeholders": {
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "badgesOnTheWay": "{done} of {needed}",
+  "@badgesOnTheWay": {
+    "description": "Badges page.",
+    "placeholders": {
+      "done": {
+        "type": "String"
+      },
+      "needed": {
+        "type": "String"
+      }
+    }
+  },
+  "badgesEarnedOn": "Earned {date}",
+  "@badgesEarnedOn": {
+    "description": "Badges page.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "badgesLoadFailed": "This did not load.",
+  "@badgesLoadFailed": {
+    "description": "Badges page."
+  },
+  "badgesSignedOutTitle": "A badge for what you see and do.",
+  "@badgesSignedOutTitle": {
+    "description": "Badges page."
+  },
+  "badgesSignedOutBody": "Sign in to see yours.",
+  "@badgesSignedOutBody": {
+    "description": "Badges page."
+  },
+  "promotionBuilderStepSpoken": "Step {step} of {total}",
+  "@promotionBuilderStepSpoken": {
+    "description": "Promotion sheet.",
+    "placeholders": {
+      "step": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "pushAchievementFirstArtworkTitle": "First artwork",
+  "@pushAchievementFirstArtworkTitle": {
+    "description": "Badge."
+  },
+  "achievementDescriptionFirstDiscovery": "Discover your first artwork",
+  "@achievementDescriptionFirstDiscovery": {
+    "description": "Badge."
+  },
+  "achievementDescriptionArtExplorer": "{count, plural, =1{Discover {count} artwork} other{Discover {count} artworks}}",
+  "@achievementDescriptionArtExplorer": {
+    "description": "Badge.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementDescriptionArtMaster": "{count, plural, =1{Discover {count} artwork} other{Discover {count} artworks}}",
+  "@achievementDescriptionArtMaster": {
+    "description": "Badge.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementDescriptionArtLegend": "{count, plural, =1{Discover {count} artwork} other{Discover {count} artworks}}",
+  "@achievementDescriptionArtLegend": {
+    "description": "Badge.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementDescriptionFirstArView": "View your first artwork in AR",
+  "@achievementDescriptionFirstArView": {
+    "description": "Badge."
+  },
+  "achievementDescriptionArEnthusiast": "{count, plural, =1{View {count} artwork in AR} other{View {count} artworks in AR}}",
+  "@achievementDescriptionArEnthusiast": {
+    "description": "Badge.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementDescriptionArPro": "{count, plural, =1{View {count} artwork in AR} other{View {count} artworks in AR}}",
+  "@achievementDescriptionArPro": {
+    "description": "Badge.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementDescriptionFirstNftMint": "Create your first digital edition",
+  "@achievementDescriptionFirstNftMint": {
+    "description": "Badge."
+  },
+  "achievementDescriptionNftCollector": "{count, plural, =1{Hold {count} digital edition} other{Hold {count} digital editions}}",
+  "@achievementDescriptionNftCollector": {
+    "description": "Badge.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementDescriptionNftTrader": "{count, plural, =1{Complete {count} digital edition action} other{Complete {count} digital edition actions}}",
+  "@achievementDescriptionNftTrader": {
+    "description": "Badge.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementDescriptionFirstPost": "Write your first community post",
+  "@achievementDescriptionFirstPost": {
+    "description": "Badge."
+  },
+  "achievementDescriptionInfluencer": "{count, plural, =1{Get {count} like on your posts} other{Get {count} likes on your posts}}",
+  "@achievementDescriptionInfluencer": {
+    "description": "Badge.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementDescriptionCommunityBuilder": "{count, plural, =1{Have {count} follower} other{Have {count} followers}}",
+  "@achievementDescriptionCommunityBuilder": {
+    "description": "Badge.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementDescriptionFirstLike": "Like your first post",
+  "@achievementDescriptionFirstLike": {
+    "description": "Badge."
+  },
+  "achievementDescriptionPopularCreator": "{count, plural, =1{Get {count} like on one post} other{Get {count} likes on one post}}",
+  "@achievementDescriptionPopularCreator": {
+    "description": "Badge.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementDescriptionFirstComment": "Leave your first comment",
+  "@achievementDescriptionFirstComment": {
+    "description": "Badge."
+  },
+  "achievementDescriptionCommentator": "{count, plural, =1{Leave {count} comment} other{Leave {count} comments}}",
+  "@achievementDescriptionCommentator": {
+    "description": "Badge.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementDescriptionFirstTrade": "Complete your first digital edition exchange",
+  "@achievementDescriptionFirstTrade": {
+    "description": "Badge."
+  },
+  "achievementDescriptionSmartTrader": "{count, plural, =1{Make a profit on {count} trade} other{Make a profit on {count} trades}}",
+  "@achievementDescriptionSmartTrader": {
+    "description": "Badge.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementDescriptionMarketMaster": "{count, plural, =1{Complete {count} trade} other{Complete {count} trades}}",
+  "@achievementDescriptionMarketMaster": {
+    "description": "Badge.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementDescriptionEarlyAdopter": "Join during the beta",
+  "@achievementDescriptionEarlyAdopter": {
+    "description": "Badge."
+  },
+  "achievementDescriptionBetaTester": "Help test the app",
+  "@achievementDescriptionBetaTester": {
+    "description": "Badge."
+  },
+  "achievementDescriptionArtSupporter": "{count, plural, =1{Support {count} artist} other{Support {count} artists}}",
+  "@achievementDescriptionArtSupporter": {
+    "description": "Badge.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementDescriptionEventAttendee": "Attend a special event",
+  "@achievementDescriptionEventAttendee": {
+    "description": "Badge."
+  },
+  "achievementDescriptionGalleryVisitor": "Visit a partner gallery",
+  "@achievementDescriptionGalleryVisitor": {
+    "description": "Badge."
+  },
+  "achievementDescriptionWorkshopParticipant": "Take part in an AR workshop",
+  "@achievementDescriptionWorkshopParticipant": {
+    "description": "Badge."
+  },
+  "achievementDescriptionStreetArtSpotter": "Add your first street artwork to the map",
+  "@achievementDescriptionStreetArtSpotter": {
+    "description": "Badge."
+  },
+  "achievementDescriptionStreetArtScout": "{count, plural, =1{Add {count} street artwork to the map} other{Add {count} street artworks to the map}}",
+  "@achievementDescriptionStreetArtScout": {
+    "description": "Badge.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementDescriptionStreetArtCurator": "{count, plural, =1{Add {count} street artwork to the map} other{Add {count} street artworks to the map}}",
+  "@achievementDescriptionStreetArtCurator": {
+    "description": "Badge.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementDescriptionStreetArtPatron": "{count, plural, =1{Add {count} street artwork to the map} other{Add {count} street artworks to the map}}",
+  "@achievementDescriptionStreetArtPatron": {
+    "description": "Badge.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementDescriptionFirstArtwork": "Create your first artwork",
+  "@achievementDescriptionFirstArtwork": {
+    "description": "Badge."
+  },
+  "pushAchievementGoodEyeTitle": "Good eye",
+  "@pushAchievementGoodEyeTitle": {
+    "description": "Badges."
+  },
+  "pushAchievementArtMuseumTitle": "Your own museum",
+  "@pushAchievementArtMuseumTitle": {
+    "description": "Badges."
+  },
+  "badgesEarned": "Earned",
+  "@badgesEarned": {
+    "description": "Badges."
+  },
+  "badgesNotEarned": "Not earned yet, {progress}",
+  "@badgesNotEarned": {
+    "description": "Badges.",
+    "placeholders": {
+      "progress": {
+        "type": "String"
+      }
+    }
+  },
+  "badgesStartHere": "Start here",
+  "@badgesStartHere": {
+    "description": "Badges."
+  },
+  "badgesNewest": "Newest: {name}",
+  "@badgesNewest": {
+    "description": "Badges.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "badgesNextIn": "Next in {series}",
+  "@badgesNextIn": {
+    "description": "Badges.",
+    "placeholders": {
+      "series": {
+        "type": "String"
+      }
+    }
+  },
+  "badgesStandsOnSteps": "{steps, select, one{stands on one step of five} two{stands on two steps of five} three{stands on three steps of five} four{stands on four steps of five} other{stands on five steps of five}}",
+  "@badgesStandsOnSteps": {
+    "description": "Badges.",
+    "placeholders": {
+      "steps": {
+        "type": "String"
+      }
+    }
+  },
+  "badgeRarityCommon": "Common",
+  "@badgeRarityCommon": {
+    "description": "Badges."
+  },
+  "badgeRarityUncommon": "Uncommon",
+  "@badgeRarityUncommon": {
+    "description": "Badges."
+  },
+  "badgeRarityRare": "Rare",
+  "@badgeRarityRare": {
+    "description": "Badges."
+  },
+  "badgeRarityExceptional": "Exceptional",
+  "@badgeRarityExceptional": {
+    "description": "Badges."
+  },
+  "badgeRarityLegendary": "Legendary",
+  "@badgeRarityLegendary": {
+    "description": "Badges."
+  },
+  "badgeSeriesFound": "Found",
+  "@badgeSeriesFound": {
+    "description": "Badges."
+  },
+  "badgeSeriesMapped": "Put on the map",
+  "@badgeSeriesMapped": {
+    "description": "Badges."
+  },
+  "badgeSeriesSeenInAr": "Seen in AR",
+  "@badgeSeriesSeenInAr": {
+    "description": "Badges."
+  },
+  "badgeSeriesTogether": "Together",
+  "@badgeSeriesTogether": {
+    "description": "Badges."
+  },
+  "badgeSeriesAttended": "Been there",
+  "@badgeSeriesAttended": {
+    "description": "Badges."
+  },
+  "badgeSeriesMade": "Made by you",
+  "@badgeSeriesMade": {
+    "description": "Badges."
+  },
+  "badgeEarnedFound": "{count, plural, =1{You have found {count} work of art.} other{You have found {count} works of art.}}",
+  "@badgeEarnedFound": {
+    "description": "Badges.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "badgeEarnedMapped": "{count, plural, =1{You have added {count} work of street art.} other{You have added {count} works of street art.}}",
+  "@badgeEarnedMapped": {
+    "description": "Badges.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "badgeEarnedSeenInAr": "{count, plural, =1{You have opened {count} work in AR.} other{You have opened {count} works in AR.}}",
+  "@badgeEarnedSeenInAr": {
+    "description": "Badges.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "badgeEarnedFirstLike": "You have given your first like.",
+  "@badgeEarnedFirstLike": {
+    "description": "Badges."
+  },
+  "badgeEarnedFirstComment": "You have left your first comment.",
+  "@badgeEarnedFirstComment": {
+    "description": "Badges."
+  },
+  "badgeEarnedFirstPost": "You have written your first post.",
+  "@badgeEarnedFirstPost": {
+    "description": "Badges."
+  },
+  "badgeEarnedComments": "{count, plural, =1{You have left {count} comment.} other{You have left {count} comments.}}",
+  "@badgeEarnedComments": {
+    "description": "Badges.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "badgeEarnedPostLikes": "{count, plural, =1{One of your posts reached {count} like.} other{One of your posts reached {count} likes.}}",
+  "@badgeEarnedPostLikes": {
+    "description": "Badges.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "badgeEarnedLikes": "{count, plural, =1{Your posts reached {count} like.} other{Your posts reached {count} likes.}}",
+  "@badgeEarnedLikes": {
+    "description": "Badges.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "badgeEarnedFollowers": "{count, plural, =1{You reached {count} follower.} other{You reached {count} followers.}}",
+  "@badgeEarnedFollowers": {
+    "description": "Badges.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "badgeEarnedEvent": "You have been to an event.",
+  "@badgeEarnedEvent": {
+    "description": "Badges."
+  },
+  "badgeEarnedGallery": "You have visited a gallery.",
+  "@badgeEarnedGallery": {
+    "description": "Badges."
+  },
+  "badgeEarnedWorkshop": "You have taken part in a workshop.",
+  "@badgeEarnedWorkshop": {
+    "description": "Badges."
+  },
+  "badgeUnlockedToast": "Badge unlocked\n{title}{extra}",
+  "@badgeUnlockedToast": {
+    "description": "Badges.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "extra": {
+        "type": "String"
+      }
+    }
+  },
+  "hubTitle": "Hub",
+  "@hubTitle": {"description": "Institution Hub page."},
+  "hubApprovedInstitution": "Approved institution",
+  "@hubApprovedInstitution": {"description": "Institution Hub page."},
+  "hubCubeEvents": "Events",
+  "@hubCubeEvents": {"description": "Institution Hub page."},
+  "hubCubeReach": "Reach",
+  "@hubCubeReach": {"description": "Institution Hub page."},
+  "hubCubeNew": "New",
+  "@hubCubeNew": {"description": "Institution Hub page."},
+  "hubNewEvent": "New event",
+  "@hubNewEvent": {"description": "Institution Hub page."},
+  "hubNewExhibition": "New exhibition",
+  "@hubNewExhibition": {"description": "Institution Hub page."},
+  "hubMarkers": "Markers on the map",
+  "@hubMarkers": {"description": "Institution Hub page."},
+  "hubPromote": "Promote {name}",
+  "@hubPromote": {"description": "Institution Hub page.", "placeholders": {"name": {"type": "String"}}},
+  "hubNewCount": "{count} new",
+  "@hubNewCount": {"description": "Institution Hub page.", "placeholders": {"count": {"type": "int"}}},
+  "hubExhibitionWorks": "{count, plural, one{Exhibition · {count} work} other{Exhibition · {count} works}}",
+  "@hubExhibitionWorks": {"description": "Institution Hub page.", "placeholders": {"count": {"type": "int"}}},
+  "hubUntil": "till {date}",
+  "@hubUntil": {"description": "Institution Hub page.", "placeholders": {"date": {"type": "String"}}},
+  "hubLoadFailed": "This did not load.",
+  "@hubLoadFailed": {"description": "Institution Hub page."},
+  "hubOpenTitle": "Do you run an art place?",
+  "@hubOpenTitle": {"description": "Institution Hub page."},
+  "hubOpenText": "Claim its page or ask for a new one. Then add exhibitions and events, and see how often they are viewed.",
+  "@hubOpenText": {"description": "Institution Hub page."},
+  "hubFindPlace": "Find your place",
+  "@hubFindPlace": {"description": "Institution Hub page."},
+  "hubAskPage": "Ask for a new page",
+  "@hubAskPage": {"description": "Institution Hub page."},
+  "hubEditorChecks": "An editor checks every request. You do not need a wallet.",
+  "@hubEditorChecks": {"description": "Institution Hub page."},
+  "hubWaiting": "Waiting for review",
+  "@hubWaiting": {"description": "Institution Hub page."},
+  "hubWithdraw": "Withdraw the request",
+  "@hubWithdraw": {"description": "Institution Hub page."},
+  "hubRequestsWaiting": "Your requests are waiting for review.",
+  "@hubRequestsWaiting": {"description": "Institution Hub page."}
 }

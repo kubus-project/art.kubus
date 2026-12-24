@@ -1501,8 +1501,8 @@ class _EventSavedTile extends StatelessWidget {
       pieces.add(event.locationName!.trim());
     }
     final format = DateFormat.yMMMd(l10n.localeName);
-    for (final schedule in [event.startSchedule, event.endSchedule].nonNulls) {
-      pieces.add(format.format(schedule.forDisplay(event.scheduleLocation)));
+    for (final at in [event.startWall, event.endWall].nonNulls) {
+      pieces.add(format.format(at));
     }
 
     if (pieces.isEmpty) {
@@ -1627,13 +1627,8 @@ class _ExhibitionSavedTile extends StatelessWidget {
     }
 
     final locale = AppLocalizations.of(context)!.localeName;
-    if (exhibition.startsAt != null) {
-      pieces.add(
-        DateFormat.yMMMd(locale).format(exhibition.startsAt!.toLocal()),
-      );
-    }
-    if (exhibition.endsAt != null) {
-      pieces.add(DateFormat.yMMMd(locale).format(exhibition.endsAt!.toLocal()));
+    for (final at in [exhibition.startWall, exhibition.endWall].nonNulls) {
+      pieces.add(DateFormat.yMMMd(locale).format(at));
     }
 
     if (pieces.isEmpty) {

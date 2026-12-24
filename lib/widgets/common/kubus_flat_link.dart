@@ -14,6 +14,7 @@ class KubusFlatLink extends StatelessWidget {
     this.icon,
     this.padding = const EdgeInsets.only(right: KubusSpacing.md),
     this.color,
+    this.alignment,
   });
 
   final VoidCallback? onPressed;
@@ -25,9 +26,11 @@ class KubusFlatLink extends StatelessWidget {
   final EdgeInsetsGeometry padding;
 
   /// The label's colour on a filled block (the error banner), where the active
-  /// colour cannot be read. The label is underlined there, since its colour no
-  /// longer tells it from the text beside it.
+  /// colour cannot be read.
   final Color? color;
+
+  /// Where the label stands inside its target; at its start when null.
+  final AlignmentGeometry? alignment;
 
   @override
   Widget build(BuildContext context) {
@@ -37,21 +40,19 @@ class KubusFlatLink extends StatelessWidget {
       disabledForegroundColor: roles.foregroundMuted,
       minimumSize: const Size(48, 48),
       padding: padding,
+      // A label narrower than the 48 px target still starts at the edge.
+      alignment: alignment ?? AlignmentDirectional.centerStart,
       shape: const RoundedRectangleBorder(),
       textStyle: KubusTypography.content(
         fontSize: 15,
         fontWeight: FontWeight.w600,
+      ).copyWith(
+        decoration:
+            onPressed == null ? TextDecoration.none : TextDecoration.underline,
+        decorationColor: color,
       ),
     );
-    final text = Text(
-      label,
-      style: color == null
-          ? null
-          : TextStyle(
-              decoration: TextDecoration.underline,
-              decorationColor: color,
-            ),
-    );
+    final text = Text(label);
     return icon == null
         ? TextButton(onPressed: onPressed, style: style, child: text)
         : TextButton.icon(

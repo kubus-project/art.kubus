@@ -7,6 +7,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/prepared_scan.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/spatial/prepared_scan_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/spatial_device_class.dart';
@@ -240,6 +241,9 @@ Future<(_Fake, _Profile)> _pump(
     ChangeNotifierProvider<ProfileProvider>.value(
       value: account,
       child: MaterialApp(
+        // The app's own theme: its fonts are in the repository, so words wrap
+        // the same on every machine.
+        theme: ThemeProvider().lightTheme,
         locale: locale,
         supportedLocales: AppLocalizations.supportedLocales,
         localizationsDelegates: AppLocalizations.localizationsDelegates,

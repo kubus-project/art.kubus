@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -36,6 +37,9 @@ class KubusPage extends StatefulWidget {
     this.onBack,
     this.actions,
     this.underHighEnd,
+    this.underHighAtEnd = false,
+    this.contentGap = KubusSpace.s34,
+    this.readingFromWindow = false,
     this.beside,
     this.stair = const [],
     this.side = const [],
@@ -45,7 +49,25 @@ class KubusPage extends StatefulWidget {
     this.coverBeside = false,
     this.embedded = false,
     this.appBar,
+    this.holdSide = false,
+    this.island = true,
+    this.titleMaxWidth,
+    this.evenStair = false,
+    this.splitFrom,
+    this.shellMenu = false,
   });
+
+  /// See [KubusSquareTitle.evenStair].
+  final bool evenStair;
+
+  /// A narrower title than its columns allow, where content hangs beside it.
+  final double? titleMaxWidth;
+
+  /// The desktop shell owns its island and Back even at a narrow width.
+  final bool shellMenu;
+
+  /// From this width the title column stands beside content below desktop.
+  final double? splitFrom;
 
   /// A detail page can lead with media instead of a square word. The title
   /// labels that media and the slivers carry the object's full display name.
@@ -59,6 +81,13 @@ class KubusPage extends StatefulWidget {
   /// [onBack], its own Back.
   final bool embedded;
   final PreferredSizeWidget? appBar;
+
+  /// On desktop the title and [side] keep their place while the content
+  /// scrolls: for a page that shows the chosen item beside its list.
+  final bool holdSide;
+
+  /// Off where the page is shown without the providers the island reads.
+  final bool island;
 
   /// The plain word. The square title adds the stop.
   final String title;
@@ -80,6 +109,16 @@ class KubusPage extends StatefulWidget {
   /// What stands under the title's high end: a count, a person, a control.
   final Widget? underHighEnd;
 
+  /// See [KubusSquareTitle.underHighAtEnd].
+  final bool underHighAtEnd;
+
+  /// From the word's lowest square to the content under it.
+  final double contentGap;
+
+  /// On a tablet, content starts on the window's reading edge even where the
+  /// upright island has taken room from the page (R53).
+  final bool readingFromWindow;
+
   /// One piece of data level with the title.
   final Widget? beside;
 
@@ -95,8 +134,13 @@ class KubusPage extends StatefulWidget {
   @override
   State<KubusPage> createState() => _KubusPageState();
 
-  Widget _build(BuildContext context, BoxConstraints constraints,
-      GlobalKey pageKey, GlobalKey contentKey, GlobalKey sideKey) {
+  Widget _build(
+    BuildContext context,
+    BoxConstraints constraints,
+    GlobalKey pageKey,
+    GlobalKey contentKey,
+    GlobalKey sideKey,
+  ) {
     final media = MediaQuery.of(context);
     final uprightInset = KubusIslandScope.maybeOf(context)?.uprightInset ?? 0;
     // A panel beside the page, or a small desktop window, can leave less than
@@ -105,7 +149,9 @@ class KubusPage extends StatefulWidget {
     // A picture runs behind the rail; only its words keep clear of it.
     final left = wide || cover != null ? 0.0 : uprightInset;
     final grid = KubusGrid.forWidth(constraints.maxWidth - left);
-    final phoneIsland = !embedded &&
+    final phoneIsland = island &&
+        !embedded &&
+        !shellMenu &&
         media.size.width < KubusIslandMetrics.uprightFrom &&
         uprightInset == 0;
     final keyboard = KeyboardInsetResolver.isKeyboardVisible(context);
@@ -114,6 +160,7 @@ class KubusPage extends StatefulWidget {
         (onBack ?? () => unawaited(Navigator.of(context).maybePop()))();
     // The shell draws Back for a page inside it.
     final ownBack = !isTab &&
+        !shellMenu &&
         appBar == null &&
         uprightInset == 0 &&
         (onBack != null ||
@@ -129,6 +176,12 @@ class KubusPage extends StatefulWidget {
           (phoneIsland
               ? KubusSpace.s8 + (isTab ? 0 : KubusSpace.s13)
               : KubusFamilySquare.top),
+      readingX: readingFromWindow && !grid.isDesktop
+          ? math.max(
+              grid.gutter,
+              KubusGrid.forWidth(constraints.maxWidth).readingX - left,
+            )
+          : grid.readingX,
       bottom: keyboard
           ? KubusSpace.s21
           : phoneIsland
@@ -184,7 +237,10 @@ class KubusPage extends StatefulWidget {
         appBar: appBar,
         backgroundColor: KubusFamilyColors.of(context).ground,
         extendBody: true,
-        body: Padding(padding: EdgeInsets.only(left: left), child: page),
+        body: Padding(
+          padding: EdgeInsets.only(left: left),
+          child: page,
+        ),
         bottomNavigationBar: phoneIsland && !isTab && !keyboard
             ? KubusPhoneIsland(current: place)
             : null,
@@ -198,6 +254,7 @@ class KubusPage extends StatefulWidget {
     required GlobalKey contentKey,
     required GlobalKey sideKey,
     required double top,
+    required double readingX,
     required double bottom,
     required Widget? back,
   }) {
@@ -205,24 +262,26 @@ class KubusPage extends StatefulWidget {
       final beside = grid.isDesktop || coverBeside && !grid.isPhone;
       final hero = SliverToBoxAdapter(
         key: sideKey,
-        child: Stack(children: [
-          Semantics(label: title, image: true, child: media),
-          if (back != null)
-            PositionedDirectional(
-              start: grid.gutter,
-              top: grid.gutter,
-              child: back,
-            ),
-          if (actions != null)
-            PositionedDirectional(
-              end: grid.gutter,
-              top: grid.gutter,
-              // Over a drawing on the phone the control has no block.
-              child: coverBeside && grid.isPhone
-                  ? actions!
-                  : KubusOffsetBlock(child: actions!),
-            ),
-        ]),
+        child: Stack(
+          children: [
+            Semantics(label: title, image: true, child: media),
+            if (back != null)
+              PositionedDirectional(
+                start: grid.gutter,
+                top: grid.gutter,
+                child: back,
+              ),
+            if (actions != null)
+              PositionedDirectional(
+                end: grid.gutter,
+                top: grid.gutter,
+                // Over a drawing on the phone the control has no block.
+                child: coverBeside && grid.isPhone
+                    ? actions!
+                    : KubusOffsetBlock(child: actions!),
+              ),
+          ],
+        ),
       );
       final details = SliverPadding(
         padding: EdgeInsetsDirectional.fromSTEB(
@@ -243,48 +302,105 @@ class KubusPage extends StatefulWidget {
           controller: controller,
           slivers: [
             if (beside)
-              SliverCrossAxisGroup(slivers: [
-                SliverConstrainedCrossAxis(
-                    maxExtent: grid.readingX - grid.gap, sliver: hero),
-                SliverCrossAxisExpanded(flex: 1, sliver: details),
-              ])
-            else ...[hero, details],
+              SliverCrossAxisGroup(
+                slivers: [
+                  SliverConstrainedCrossAxis(
+                    maxExtent: grid.readingX - grid.gap,
+                    sliver: hero,
+                  ),
+                  SliverCrossAxisExpanded(flex: 1, sliver: details),
+                ],
+              )
+            else ...[
+              hero,
+              details,
+            ],
             SliverToBoxAdapter(child: SizedBox(height: bottom)),
           ],
         ),
       );
     }
     final rising = !isTab;
+    // On desktop a 48 px target over the word starts 12 px before it, so that
+    // its drawing stands on the word's edge (R42.2).
+    final split =
+        grid.isDesktop || (splitFrom != null && grid.width >= splitFrom!);
+    // Keep HEAD's desktop overlap; below it the split uses the creator grid.
+    final hang = grid.isDesktop ? KubusSpace.s13 - 1 : 0.0;
     final heading = KubusSquareTitle(
       title: title,
+      maxWidth: titleMaxWidth,
+      evenStair: evenStair,
       slant: rising ? KubusSlant.rising : KubusSlant.falling,
-      gutter: grid.isDesktop ? 0 : grid.gutter,
-      overLowEnd:
-          rising ? (back ?? (grid.isDesktop ? actions : null)) : actions,
-      besideHighEnd:
-          rising && (back != null || !grid.isDesktop) ? actions : null,
+      gutter: grid.isDesktop
+          ? hang
+          : split
+              ? 0
+              : grid.gutter,
+      overLowEnd: rising ? (back ?? (split ? actions : null)) : actions,
+      besideHighEnd: rising && (back != null || !split) ? actions : null,
       underHighEnd: underHighEnd,
+      underHighAtEnd: underHighAtEnd,
+      contentGap: contentGap,
       beside: beside,
       stair: stair,
     );
     final content = SliverPadding(
-      padding: EdgeInsets.only(
-        left: grid.isDesktop ? 0 : grid.readingX,
-        right: grid.gutter,
-      ),
+      padding: EdgeInsets.only(left: split ? 0 : readingX, right: grid.gutter),
       sliver: SliverMainAxisGroup(key: contentKey, slivers: slivers),
     );
     final room = SliverToBoxAdapter(child: SizedBox(height: bottom));
     final sideColumn = Column(
       key: sideKey,
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: grid.isDesktop
-          ? CrossAxisAlignment.start
-          : CrossAxisAlignment.stretch,
+      crossAxisAlignment:
+          split ? CrossAxisAlignment.start : CrossAxisAlignment.stretch,
       children: side,
     );
 
-    if (grid.isDesktop) {
+    final sideBlock = Padding(
+      padding: EdgeInsets.only(
+        left: grid.titleX - hang,
+        right: grid.gap - hang,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          heading,
+          if (side.isNotEmpty)
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: hang),
+              child: sideColumn,
+            ),
+        ],
+      ),
+    );
+    if (grid.isDesktop && holdSide) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: grid.readingX,
+            child: SingleChildScrollView(
+              padding: EdgeInsets.only(top: top, bottom: bottom),
+              child: sideBlock,
+            ),
+          ),
+          Expanded(
+            child: CustomScrollView(
+              controller: controller,
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                SliverToBoxAdapter(child: SizedBox(height: top)),
+                content,
+                room,
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+    if (split) {
       return CustomScrollView(
         controller: controller,
         slivers: [
@@ -293,18 +409,7 @@ class KubusPage extends StatefulWidget {
             slivers: [
               SliverConstrainedCrossAxis(
                 maxExtent: grid.readingX,
-                sliver: SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.only(
-                      left: grid.titleX,
-                      right: grid.gap,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [heading, if (side.isNotEmpty) sideColumn],
-                    ),
-                  ),
-                ),
+                sliver: SliverToBoxAdapter(child: sideBlock),
               ),
               SliverCrossAxisExpanded(flex: 1, sliver: content),
             ],

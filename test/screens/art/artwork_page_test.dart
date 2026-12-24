@@ -1035,7 +1035,9 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(menu);
         await tester.pumpAndSettle();
-        expect(find.text(l10n.collabRoleAdmin), findsOneWidget,
+        // R62.2: the invite role is a choice whose words stand open, so the
+        // name is there once before the menu opens and twice with it.
+        expect(find.text(l10n.collabRoleAdmin), findsNWidgets(2),
             reason: 'the menu is open');
         for (final label in [
           l10n.collabRoleViewer,

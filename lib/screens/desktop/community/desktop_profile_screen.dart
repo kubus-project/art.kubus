@@ -1767,7 +1767,7 @@ class _ProfileScreenState extends State<ProfileScreen>
       kind: KubusEntityKind.event,
       imageUrl: card.imageUrl,
       title: card.title,
-      subtitle: _formatEventDate(card.startDate),
+      subtitle: _formatEventDate(card.startWall),
       meta: card.location ?? l10n.profileEventLocationTba,
       onTap: (card.id != null && card.id!.isNotEmpty)
           ? () => unawaited(
@@ -2296,22 +2296,15 @@ class _ProfileScreenState extends State<ProfileScreen>
     );
   }
 
-  String _formatEventDate(dynamic dateValue) {
+  String _formatEventDate(DateTime? date) {
     final l10n = AppLocalizations.of(context)!;
-    if (dateValue == null) return l10n.commonTba;
-    try {
-      final date = dateValue is DateTime
-          ? dateValue
-          : DateTime.parse(dateValue.toString());
-      return KubusDateFormat.range(
-            date,
-            date,
-            locale: Localizations.localeOf(context).toLanguageTag(),
-          ) ??
-          l10n.commonTba;
-    } catch (_) {
-      return l10n.commonTba;
-    }
+    if (date == null) return l10n.commonTba;
+    return KubusDateFormat.range(
+          date,
+          date,
+          locale: Localizations.localeOf(context).toLanguageTag(),
+        ) ??
+        l10n.commonTba;
   }
 
   Widget _buildSocialLinks(

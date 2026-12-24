@@ -38,6 +38,7 @@ class Conversation {
   final String? rawTitle;
   final bool isGroup;
   final String? createdBy;
+  final String? createdByUserId;
   final DateTime? lastMessageAt;
   final String? lastMessage;
   final String? displayAvatar;
@@ -53,6 +54,7 @@ class Conversation {
     this.rawTitle,
     this.isGroup = false,
     this.createdBy,
+    this.createdByUserId,
     this.lastMessageAt,
     this.lastMessage,
     this.displayAvatar,
@@ -216,6 +218,8 @@ class Conversation {
       rawTitle: rawTitle,
       isGroup: isGroup,
       createdBy: (j['createdBy'] ?? j['created_by']) as String?,
+      createdByUserId:
+          (j['createdByUserId'] ?? j['created_by_user_id'])?.toString(),
       lastMessageAt: parseDate(j['lastMessageAt'] ?? j['last_message_at']),
       lastMessage: (j['lastMessage'] ?? j['last_message']) as String?,
       displayAvatar: effectiveAvatar,

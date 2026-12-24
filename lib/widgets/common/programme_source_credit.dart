@@ -86,7 +86,7 @@ class ProgrammeCreditEntry extends StatelessWidget {
                   launchUrl(target, mode: LaunchMode.externalApplication)),
               style: TextButton.styleFrom(
                 alignment: AlignmentDirectional.centerStart,
-                textStyle: style,
+                textStyle: style.copyWith(decoration: TextDecoration.underline),
                 padding: EdgeInsets.zero,
                 minimumSize: const Size(44, 44),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,

@@ -343,11 +343,11 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get artworkDraftAttendanceUnavailable =>
-      'Zapisi prisotnosti trenutno niso na voljo.';
+      'Značke prisotnosti trenutno niso na voljo.';
 
   @override
   String get artworkDraftAttendanceIdOrUrlRequired =>
-      'Vnesi ID dogodka za zapis prisotnosti ali povezavo do zapisa.';
+      'Vnesi ID dogodka za značko prisotnosti ali povezavo do značke.';
 
   @override
   String get artworkDraftCoordinatesRequired =>
@@ -359,7 +359,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get artworkDraftAttendanceImageUploadFailed =>
-      'Slike zapisa prisotnosti ni bilo mogoče naložiti. Poskusi znova.';
+      'Slike značke prisotnosti ni bilo mogoče naložiti. Poskusi znova.';
 
   @override
   String get artworkDraftPublishFailed =>
@@ -400,7 +400,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get artworkCreatorAttendanceRecordUrlOptionalLabel =>
-      'URL zapisa prisotnosti';
+      'URL značke prisotnosti';
 
   @override
   String archiveObjectCreateFailedWithError(Object error) {
@@ -415,11 +415,11 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String communityAchievementUnlockedToast(
       Object title, Object extra, Object amount, Object currency) {
-    return 'Dosežek odklenjen\n$title$extra\n+$amount $currency priznanja';
+    return 'Nova značka\n$title$extra\n+$amount $currency priznanja';
   }
 
   @override
-  String get communityViewAchievementsAction => 'Prikaži dosežke';
+  String get communityViewAchievementsAction => 'Prikaži značke';
 
   @override
   String get markerBadgePromoted => 'Izpostavljeno';
@@ -497,7 +497,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get recentActivityFallbackItemTitle => 'vsebina';
 
   @override
-  String get recentActivityAchievementUnlockedTitle => 'Nov dosežek';
+  String get recentActivityAchievementUnlockedTitle => 'Nova značka';
 
   @override
   String get recentActivitySystemTitle => 'Obvestilo';
@@ -536,7 +536,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get recentActivityAchievementUnlockedDescription =>
-      'Imaš nov dosežek.';
+      'Imaš novo značko.';
 
   @override
   String get recentActivitySystemFallbackDescription => 'Tu ni podrobnosti.';
@@ -563,7 +563,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String recentActivityAchievementUnlockedWithTitleDescription(Object title) {
-    return 'Nov dosežek: $title';
+    return 'Nova značka: $title';
   }
 
   @override
@@ -755,7 +755,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get notificationSomeoneFallback => 'Nekdo';
 
   @override
-  String get notificationAchievementFallback => 'Dosežek';
+  String get notificationAchievementFallback => 'Značka';
 
   @override
   String get notificationCommunityLikeTitle => 'Nov všeček';
@@ -906,11 +906,11 @@ class AppLocalizationsSl extends AppLocalizations {
       'Digitalne izdaje, povezane z umetninami.';
 
   @override
-  String get analyticsMetricKub8RecognitionLabel => 'KUB8 iz dosežkov';
+  String get analyticsMetricKub8RecognitionLabel => 'KUB8 iz značk';
 
   @override
   String get analyticsMetricKub8RecognitionDescription =>
-      'Vsota nagrad KUB8, določenih pri dosežkih, ki jih je ta profil odklenil. Ni prihodek ali prodaja.';
+      'Vsota nagrad KUB8, določenih pri značkah, ki jih je ta profil odklenil. Ni prihodek ali prodaja.';
 
   @override
   String get analyticsPresetArtistSubtitle =>
@@ -2979,7 +2979,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Preveri, katere zmožnosti so na voljo na tej napravi';
 
   @override
-  String get desktopSettingsShowAchievementsTitle => 'Pokaži dosežke';
+  String get desktopSettingsShowAchievementsTitle => 'Pokaži značke';
 
   @override
   String get desktopSettingsAllowMessagesTitle => 'Dovoli sporočila';
@@ -2989,7 +2989,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Dovoli drugim, da ti pošljejo sporočilo';
 
   @override
-  String get desktopSettingsAchievementsTitle => 'Dosežki in priznanja';
+  String get desktopSettingsAchievementsTitle => 'Značke in priznanja';
 
   @override
   String get desktopSettingsAchievementsSubtitle =>
@@ -3007,7 +3007,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Obiskani dogodki';
 
   @override
-  String get achievementsStatKub8Earned => 'KUB8 iz dosežkov';
+  String get achievementsStatKub8Earned => 'KUB8 iz značk';
 
   @override
   String get achievementUnlockedLabel => 'Odklenjeno';
@@ -3788,10 +3788,10 @@ class AppLocalizationsSl extends AppLocalizations {
   String get settingsSupportDialogBody => 'Potrebuješ pomoč? Izberi možnost:';
 
   @override
-  String get settingsOpeningFaqToast => 'Odpiram FAQ…';
+  String get settingsOpeningFaqToast => 'Odpiram pomoč…';
 
   @override
-  String get settingsViewFaqButton => 'Ogled FAQ';
+  String get settingsViewFaqButton => 'Odpri pomoč';
 
   @override
   String get settingsOpeningEmailClientToast => 'Odpiram e-poštni odjemalec…';
@@ -4018,7 +4018,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsInAppNotificationsArtSubtitle =>
-      'Obvestila v aplikaciji za aktivnosti umetnin in dosežke.';
+      'Obvestila v aplikaciji za aktivnosti umetnin in značke.';
 
   @override
   String get settingsInAppNotificationsCommunityTitle => 'Obvestila skupnosti';
@@ -5737,13 +5737,60 @@ class AppLocalizationsSl extends AppLocalizations {
   String get messagesAttachTooltip => 'Priloži datoteko';
 
   @override
-  String get messagesPrivateNotion => 'Zasebno';
+  String get messagesGroupNoOwner => 'Skupina zdaj nima lastnika.';
 
   @override
-  String get messagesUnreadSemantic => 'neprebrano';
+  String get messagesNewTitle => 'Novo sporočilo';
 
   @override
-  String get messagesEmptyNoConversationsTitle => 'Ni pogovorov';
+  String get messagesNewTitleShort => 'Novo';
+
+  @override
+  String get messagesToLabel => 'Za';
+
+  @override
+  String get messagesToHint => 'Ime ali uporabniško ime';
+
+  @override
+  String get messagesStartConversation => 'Začni pogovor';
+
+  @override
+  String get messagesCreateGroup => 'Ustvari skupino';
+
+  @override
+  String get messagesNeedsMember => 'Najprej dodaj ime ali uporabniško ime.';
+
+  @override
+  String get messagesNotSentRetry => 'Ni poslano. Poskusi znova';
+
+  @override
+  String get messagesWriteFirst => 'Napiši prvo sporočilo.';
+
+  @override
+  String get messagesDayYesterday => 'Včeraj';
+
+  @override
+  String messagesUnreadCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count neprebranih',
+      few: '$count neprebrana',
+      two: '$count neprebrani',
+      one: '$count neprebrano',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get messagesGuestTitle => 'Prijavi se in piši drugim';
+
+  @override
+  String get messagesGuestDescription =>
+      'Ko se prijaviš, lahko pišeš umetnikom, institucijam in drugim članom.';
+
+  @override
+  String get messagesLoadFailed => 'Sporočila se niso naložila.';
 
   @override
   String get messagesEmptyNoConversationsDescription =>
@@ -5753,42 +5800,25 @@ class AppLocalizationsSl extends AppLocalizations {
   String get messagesEmptyStartChatAction => 'Začni klepet';
 
   @override
-  String get messagesListHeaderTitle => 'Pogovori';
-
-  @override
-  String get messagesListHeaderDescription =>
-      'Nadaljuj neposredne klepete in skupinske niti z ustvarjalci, podporniki in institucijami.';
-
-  @override
   String get messagesFallbackGroupTitle => 'Skupina';
 
   @override
   String get messagesFallbackConversationTitle => 'Pogovor';
 
   @override
-  String get messagesFallbackConversationInitial => 'P';
-
-  @override
-  String get messagesCreateConversationTitle => 'Ustvari pogovor';
-
-  @override
   String get messagesCreateConversationTitleOptionalLabel =>
       'Naslov (neobvezno)';
 
   @override
-  String get messagesCreateConversationMembersLabel =>
-      'Člani (uporabniško ime ali denarnica)';
-
-  @override
   String get messagesCreateConversationGroupAvatarOptionalLabel =>
-      'Avatar skupine (neobvezno)';
+      'Slika skupine (po želji)';
 
   @override
   String get messagesCreateConversationIsGroupLabel => 'Skupina';
 
   @override
   String messagesReplyingToLabel(Object name) {
-    return 'Odgovarjaš $name';
+    return 'Odgovor: $name';
   }
 
   @override
@@ -5826,7 +5856,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get messagesDeleteConversationBody =>
-      'Ali res želiš izbrisati ta pogovor? To ga odstrani s tvojega seznama pogovorov.';
+      'Izbriše se samo pri tebi. Drugi osebi ostane, in kar bo pisala vanj, do tebe ne bo prišlo.';
 
   @override
   String get messagesDeleteConversationSuccessToast => 'Pogovor je izbrisan.';
@@ -5854,11 +5884,44 @@ class AppLocalizationsSl extends AppLocalizations {
   String get messagesTypeMessageHint => 'Vpiši sporočilo…';
 
   @override
-  String get messagesAddMemberDialogTitle => 'Dodaj člana';
+  String get messagesConversationRemoved => 'Ta pogovor ni več na voljo.';
 
   @override
-  String get messagesAddMemberIdentifierLabel =>
-      'Uporabniško ime ali denarnica';
+  String get messagesLeaveGroup => 'Zapusti skupino';
+
+  @override
+  String get messagesLeaveGroupConfirm =>
+      'Sporočil skupine ne dobiš več, skupina pa izgine s tvojega seznama. Če je skupina tvoja, jo najprej predaš drugemu članu.';
+
+  @override
+  String get messagesOnlyOwner => 'To lahko stori samo lastnik skupine.';
+
+  @override
+  String get messagesNotGroup => 'To ni skupina.';
+
+  @override
+  String get messagesMemberGone => 'Te osebe ni več v skupini.';
+
+  @override
+  String get messagesHandOverFirst =>
+      'Preden zapustiš skupino, jo predaj nekomu drugemu.';
+
+  @override
+  String get messagesMemberActionUnavailable =>
+      'To trenutno ni mogoče. Nič se ni spremenilo.';
+
+  @override
+  String get messagesOlderLoading => 'Nalagam starejša sporočila…';
+
+  @override
+  String get messagesOlderRetry =>
+      'Starejša sporočila se niso naložila. Poskusi znova';
+
+  @override
+  String get messagesTypeMessageShort => 'Sporočilo';
+
+  @override
+  String get messagesAddMemberDialogTitle => 'Dodaj člana';
 
   @override
   String get messagesAddMemberDialogLoadFailedTitle =>
@@ -5892,8 +5955,8 @@ class AppLocalizationsSl extends AppLocalizations {
   String get messagesTransferOwnershipTitle => 'Prenos lastništva';
 
   @override
-  String messagesTransferOwnershipBody(Object displayName, Object wallet) {
-    return 'Prenesem lastništvo na $displayName ($wallet)?';
+  String messagesTransferOwnershipBody(Object displayName) {
+    return 'Prenesem lastništvo na $displayName?';
   }
 
   @override
@@ -6035,7 +6098,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Pogovora ni bilo mogoče odpreti. Poskusi znova.';
 
   @override
-  String get userProfileAchievementsTitle => 'Dosežki';
+  String get userProfileAchievementsTitle => 'Značke';
 
   @override
   String get profileBadgesVerificationTitle => 'Profilne značke';
@@ -6052,7 +6115,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Značke, povezane s to denarnico in njeno aktivnostjo na art.kubus.';
 
   @override
-  String get profileAchievementsPreviewTitle => 'Dosežki';
+  String get profileAchievementsPreviewTitle => 'Značke';
 
   @override
   String get profileAchievementsPreviewSubtitle =>
@@ -6065,12 +6128,12 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String userProfileAchievementsEmptyTitle(Object name) {
-    return '$name še nima odklenjenih dosežkov.';
+    return '$name še nima odklenjenih značk.';
   }
 
   @override
   String get userProfileAchievementsEmptyDescription =>
-      'Začni raziskovati in odkleni dosežke';
+      'Začni raziskovati in odkleni značke';
 
   @override
   String get userProfileAchievementCompletedLabel => 'Zaključeno';
@@ -6224,7 +6287,15 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String artworkCreatorInviteSentPlural(int count) {
-    return 'Umetnina je ustvarjena. Poslanih je $count vabil.';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Umetnina je ustvarjena. Poslanih je $count vabil.',
+      few: 'Umetnina je ustvarjena. Poslana so $count vabila.',
+      two: 'Umetnina je ustvarjena. Poslani sta $count vabili.',
+      one: 'Umetnina je ustvarjena. Poslano je $count vabilo.',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -6233,7 +6304,15 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String artworkCreatorInviteFailedPlural(int count) {
-    return 'Umetnina je ustvarjena. $count vabil ni bilo mogoče poslati.';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Umetnina je ustvarjena. $count vabil ni bilo mogoče poslati.',
+      few: 'Umetnina je ustvarjena. $count vabil ni bilo mogoče poslati.',
+      two: 'Umetnina je ustvarjena. $count vabil ni bilo mogoče poslati.',
+      one: 'Umetnina je ustvarjena. $count vabila ni bilo mogoče poslati.',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -7364,7 +7443,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get kubusNodeRewardsBody =>
-      'Zapisi prispevkov KUB8 temeljijo na preverjeni dostopnosti arhiva, času delovanja in uspešnem pridobivanju — ne zgolj na zagnani programski opremi.';
+      'Zapisi prispevkov KUB8 temeljijo na preverjeni dostopnosti arhiva, času delovanja in uspešnem pridobivanju, ne zgolj na zagnani programski opremi.';
 
   @override
   String get kubusNodeSettledKub8 => 'Poravnani KUB8';
@@ -7545,7 +7624,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get kubusNodeEmptyContributionBody =>
-      'Prispevek se pokaže, ko omrežje preveri dostopnost arhiva ali zaključene računske naloge.';
+      'Prispevek se pokaže, ko omrežje preveri dostopnost arhiva ali zaključena računska opravila.';
 
   @override
   String get kubusNodeEmptyProvidersTitle =>
@@ -7575,6 +7654,144 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get kubusNodeAdvancedDetails => 'Tehnične podrobnosti';
+
+  @override
+  String get kubusNodeTitle => 'Vozlišče';
+
+  @override
+  String kubusNodeStatusPaired(String name) {
+    return '$name · seznanjeno';
+  }
+
+  @override
+  String get kubusNodeAbout => 'O vozlišču';
+
+  @override
+  String get kubusNodeSettings => 'Nastavitve vozlišča';
+
+  @override
+  String get kubusNodeJobsCube => 'Opravila';
+
+  @override
+  String get kubusNodeNodesCube => 'Vozlišča';
+
+  @override
+  String get kubusNodePairCube => 'Poveži';
+
+  @override
+  String get kubusNodePairLink => 'Poveži vozlišče';
+
+  @override
+  String get kubusNodeSpatialHeading => 'Prostorska obdelava';
+
+  @override
+  String kubusNodeRunningCount(int count) {
+    return 'V teku: $count';
+  }
+
+  @override
+  String get kubusNodeCaptureJob => '3D zajem';
+
+  @override
+  String get kubusNodeOptimiseJob => '3D optimizacija';
+
+  @override
+  String get kubusNodePreviewJob => '3D predogled';
+
+  @override
+  String get kubusNodeChecking => 'Preverjam tvoje vozlišče …';
+
+  @override
+  String get kubusNodeTryAgain => 'Poskusi znova';
+
+  @override
+  String get kubusNodeJobQueued => 'V čakalni vrsti';
+
+  @override
+  String kubusNodeStorageUsed(String used, String total) {
+    return '$used od $total';
+  }
+
+  @override
+  String get kubusNodeRemoteHeading => 'Grafična kartica';
+
+  @override
+  String get kubusNodeCapturesNote =>
+      'Posnetki se obdelajo na tvojem vozlišču. Zapustijo ga samo, če izbereš obdelavo v omrežju, in sicer kot šifrirana kopija za drugo vozlišče.';
+
+  @override
+  String get kubusNodePublishNote =>
+      'Z objavo se v javno omrežje doda samo prostorski arhiv, ki ga izbereš.';
+
+  @override
+  String get kubusNodeSettingsFailed =>
+      'Vozlišče nastavitve ni shranilo. Poskusi znova.';
+
+  @override
+  String get kubusNodeUnpairBody =>
+      'Ta naprava pozabi seznanjeno vozlišče. Vozlišče in to, kar hrani, ostaneta, kot sta.';
+
+  @override
+  String kubusNodesOnAccount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Na tem računu: $count vozlišč',
+      few: 'Na tem računu: $count vozlišča',
+      two: 'Na tem računu: $count vozlišči',
+      one: 'Na tem računu: $count vozlišče',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get kubusNodeAddTitle => 'Dodaj';
+
+  @override
+  String get kubusNodePairRefused =>
+      'Vozlišča nismo mogli povezati. Preveri kodo in poskusi znova.';
+
+  @override
+  String get kubusNodeOfferRemoteGpu => 'Ponudi grafično kartico drugim';
+
+  @override
+  String get kubusNodeOfferRemoteGpuHint =>
+      'Prostovoljno. Tvoja opravila imajo prednost.';
+
+  @override
+  String get kubusNodeJobRunning => 'V teku';
+
+  @override
+  String get kubusNodeOtherData => 'Podatki vozlišča';
+
+  @override
+  String get kubusNodeAboutCaptures => 'Tvoji posnetki';
+
+  @override
+  String get kubusNodeAboutPublishing => 'Objava';
+
+  @override
+  String get kubusNodeAboutRewards => 'Nagrade';
+
+  @override
+  String get kubusNodeAboutArchiveBody =>
+      'Tvoje vozlišče ohranja preverjene javne zapise dostopne, da jih drugi lahko odprejo v art.kubus.';
+
+  @override
+  String get kubusNodeAboutCapturesBody =>
+      'Obdelajo se na tvojem vozlišču. Zapustijo ga samo, če izbereš obdelavo v omrežju, in sicer kot šifrirana kopija za drugo vozlišče.';
+
+  @override
+  String get kubusNodeAboutPublishingBody =>
+      'V javno omrežje se doda samo prostorski arhiv, ki ga izbereš.';
+
+  @override
+  String get kubusNodeAboutGpuBody =>
+      'Ponudba drugim je prostovoljna. Tvoja opravila imajo prednost, prispevek k arhivu pa ostaja obvezen.';
+
+  @override
+  String get kubusNodeAboutRewardsBody =>
+      'Preverjena opravila za druge se lahko upoštevajo v tvojem zapisu nagrad KUB8.';
 
   @override
   String get kubusNodeCopiedToast => 'Kopirano';
@@ -7870,7 +8087,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String walletHomeRewardsDescription(Object balance) {
-    return '$balance KUB8 zabeleženih iz dosežkov';
+    return '$balance KUB8 zabeleženih iz značk';
   }
 
   @override
@@ -8586,7 +8803,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get eventCreatorEventTypeGalleryOpening => 'Otvoritev galerije';
 
   @override
-  String get eventCreatorEventTypeAuction => 'Aukcija';
+  String get eventCreatorEventTypeAuction => 'Dražba';
 
   @override
   String get eventCreatorEventTypeExhibition => 'Razstava';
@@ -8736,6 +8953,37 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get eventCreatorReviewRegistrationLabel => 'Prijava';
+
+  @override
+  String get eventCreatorStartDateMissing => 'Izberi začetni datum.';
+
+  @override
+  String get eventCreatorStartTimeMissing => 'Izberi začetni čas.';
+
+  @override
+  String get eventCreatorEndDateMissing => 'Izberi končni datum.';
+
+  @override
+  String get eventCreatorEndTimeMissing => 'Izberi končni čas.';
+
+  @override
+  String get eventCreatorEndOptional => 'Konec lahko ostane prazen.';
+
+  @override
+  String get eventCreatorSaveSignedOut =>
+      'Tvoja prijava je potekla. Znova se prijavi in shrani.';
+
+  @override
+  String get eventCreatorSaveNotAllowed =>
+      'Ta račun nima dovoljenja za shranjevanje tega dogodka.';
+
+  @override
+  String get artworkDraftPublishSignedOut =>
+      'Tvoja prijava je potekla. Znova se prijavi in objavi.';
+
+  @override
+  String get artworkDraftPublishNotAllowed =>
+      'Ta račun ne more objavljati umetnin. Potrebuje umetniški profil.';
 
   @override
   String get eventCreatorSelectStartEndDatesToast =>
@@ -13363,7 +13611,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get navigationScreenMyStats => 'Moja statistika';
 
   @override
-  String get navigationScreenAchievements => 'Dosežki';
+  String get navigationScreenAchievements => 'Značke';
 
   @override
   String get navigationScreenDaoHub => 'Skupnostno upravljanje';
@@ -13409,9 +13657,6 @@ class AppLocalizationsSl extends AppLocalizations {
   String notificationDirectMessageTitle(String senderName) {
     return 'Novo sporočilo od uporabnika $senderName';
   }
-
-  @override
-  String get notificationDirectMessageFallbackSender => 'Nekdo';
 
   @override
   String get notificationDirectMessageEmptyBody => 'Imaš novo sporočilo.';
@@ -14271,10 +14516,6 @@ class AppLocalizationsSl extends AppLocalizations {
   String get desktopCommunitySearchUsersHint => 'Išči uporabnike...';
 
   @override
-  String get desktopCommunitySearchUsersToMessageHint =>
-      'Išči uporabnike za sporočila';
-
-  @override
   String get desktopCommunityNewMessageTitle => 'Novo sporočilo';
 
   @override
@@ -14283,10 +14524,6 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get desktopCommunityMessagesEmptyTitle => 'Še ni sporočil';
-
-  @override
-  String get desktopCommunityMessagesEmptySubtitle =>
-      'Začni pogovor z umetnikom';
 
   @override
   String get desktopCommunityMessagesNoMatchesTitle => 'Ni zadetkov';
@@ -14302,7 +14539,9 @@ class AppLocalizationsSl extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count rezultatov',
-      one: '1 rezultat',
+      few: '$count rezultate',
+      two: '$count rezultata',
+      one: '$count rezultat',
     );
     return 'Prikazujem $_temp0 za \"$query\"';
   }
@@ -14600,7 +14839,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get profileEventLocationTba => 'Še ni določeno';
 
   @override
-  String get profileAchievementsEmptyTitle => 'Še ni dosežkov';
+  String get profileAchievementsEmptyTitle => 'Še ni značk';
 
   @override
   String get profilePerformanceSectionTitle => 'Uspešnost';
@@ -15587,11 +15826,11 @@ class AppLocalizationsSl extends AppLocalizations {
   String get profileAchievementsProgressOnlyTitle => 'Zabeležen mejnik';
 
   @override
-  String get profileAchievementsUnavailableTitle => 'Dosežki niso na voljo';
+  String get profileAchievementsUnavailableTitle => 'Značke niso na voljo';
 
   @override
   String get profileAchievementsUnavailableDescription =>
-      'Podrobnosti dosežkov trenutno ni mogoče naložiti.';
+      'Podrobnosti značk trenutno ni mogoče naložiti.';
 
   @override
   String get recognitionBadgePanelLoadFailed =>
@@ -15984,14 +16223,14 @@ class AppLocalizationsSl extends AppLocalizations {
       'Značka POAP dogodka prevzeta!';
 
   @override
-  String get creatorPoapSectionTitle => 'Značka POAP';
+  String get creatorPoapSectionTitle => 'Značka prisotnosti';
 
   @override
   String get creatorPoapSectionSubtitle =>
       'Nagradi obiskovalce z značko prisotnosti.';
 
   @override
-  String get creatorPoapEnableTitle => 'Omogoči značko POAP';
+  String get creatorPoapEnableTitle => 'Omogoči značko prisotnosti';
 
   @override
   String get creatorPoapEnableSubtitle =>
@@ -16029,7 +16268,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get creatorPoapSyncFailedWarning =>
-      'Shranjeno, vendar značke POAP ni bilo mogoče posodobiti. Poskusi znova v urejevalniku.';
+      'Shranjeno, vendar značke prisotnosti ni bilo mogoče posodobiti. Poskusi znova v urejevalniku.';
 
   @override
   String get creatorRelationSyncFailedWarning =>
@@ -16352,11 +16591,11 @@ class AppLocalizationsSl extends AppLocalizations {
       'Všečki, ki jih je ta profil oddal.';
 
   @override
-  String get analyticsMetricAchievementsUnlockedLabel => 'Dosežki';
+  String get analyticsMetricAchievementsUnlockedLabel => 'Značke';
 
   @override
   String get analyticsMetricAchievementsUnlockedDescription =>
-      'Odklenjeni dosežki.';
+      'Odklenjene značke.';
 
   @override
   String get analyticsMetricLikesReceivedDescription =>
@@ -16938,21 +17177,21 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get kubusNodeComputeBody =>
-      'Deljenje GPU-ja je prostovoljno. Lokalne naloge imajo prednost, prispevek k arhivu pa ostaja obvezen.';
+      'Deljenje GPU-ja je prostovoljno. Lokalna opravila imajo prednost, prispevek k arhivu pa ostaja obvezen.';
 
   @override
   String get kubusNodeOfferGpu => 'Ponudi GPU omrežju kubus';
 
   @override
   String get kubusNodeOfferGpuBody =>
-      'Sprejemaj nove združljive prostorske naloge drugih uporabnikov art.kubus.';
+      'Sprejemaj nova združljiva prostorska opravila drugih uporabnikov art.kubus.';
 
   @override
   String get kubusNodePauseRemoteJobs =>
-      'Začasno ustavi sprejem novih oddaljenih nalog';
+      'Začasno ustavi sprejem novih oddaljenih opravil';
 
   @override
-  String get kubusNodeMaxRemoteJobs => 'Največ sočasnih oddaljenih nalog';
+  String get kubusNodeMaxRemoteJobs => 'Največ sočasnih oddaljenih opravil';
 
   @override
   String get kubusNodeArchiveContribution => 'Prispevek k arhivu';
@@ -16973,7 +17212,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get kubusNodeVerifiedComputeCopy =>
-      'Če prostovoljno ponudiš prosto zmogljivost GPU-ja, se uspešno zaključene in preverjene omrežne računske naloge lahko upoštevajo v tvojem zapisu nagrad KUB8.';
+      'Če prostovoljno ponudiš prosto zmogljivost GPU-ja, se uspešno zaključena in preverjena omrežna računska opravila lahko upoštevajo v tvojem zapisu nagrad KUB8.';
 
   @override
   String get kubusNodeParticipationContributing => 'Prispeva';
@@ -16986,7 +17225,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Potrebno je sodelovanje v omrežju';
 
   @override
-  String get kubusNodeRemoteJobsCompleted => 'Zaključene oddaljene naloge';
+  String get kubusNodeRemoteJobsCompleted => 'Zaključena oddaljena opravila';
 
   @override
   String get spatialArchiveTitle => 'Prostorski arhiv';
@@ -17849,7 +18088,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get artworkCreatorOptionalExtensionsDescription =>
-      'Umetnino najprej objavi, nato pa po potrebi dodaj AR- ali prostorske plasti, zapise prisotnosti ali digitalne izdaje.';
+      'Umetnino najprej objavi, nato pa po potrebi dodaj AR- ali prostorske plasti, značke prisotnosti ali digitalne izdaje.';
 
   @override
   String get artworkCreatorCreateDigitalEdition => 'Ustvari digitalno izdajo';
@@ -17920,35 +18159,35 @@ class AppLocalizationsSl extends AppLocalizations {
   String get artworkEditionTypeAttendanceRecord => 'Zapis prisotnosti';
 
   @override
-  String get artworkEditionTypeAchievement => 'Zapis dosežka';
+  String get artworkEditionTypeAchievement => 'Zapis značke';
 
   @override
   String get artworkEditionTypeLimited => 'Omejena digitalna izdaja';
 
   @override
-  String get artworkCreatorAttendanceRecordsTitle => 'Zapisi prisotnosti';
+  String get artworkCreatorAttendanceRecordsTitle => 'Značka prisotnosti';
 
   @override
-  String get artworkCreatorAttendanceNoneTitle => 'Brez zapisa prisotnosti';
+  String get artworkCreatorAttendanceNoneTitle => 'Brez značke prisotnosti';
 
   @override
   String get artworkCreatorAttendanceNoneDescription =>
-      'Objavi brez zapisa prisotnosti.';
+      'Objavi brez značke prisotnosti.';
 
   @override
   String get artworkCreatorAttendanceExistingTitle =>
-      'Uporabi obstoječi zapis prisotnosti';
+      'Uporabi obstoječo značko prisotnosti';
 
   @override
   String get artworkCreatorAttendanceExistingDescription =>
-      'Dodaj ID dogodka ali povezavo do zapisa iz obstoječe nastavitve prisotnosti.';
+      'Dodaj ID dogodka ali povezavo do značke iz obstoječe nastavitve prisotnosti.';
 
   @override
   String get artworkCreatorAttendanceCreateTitle => 'Ustvari z art.kubus';
 
   @override
   String get artworkCreatorAttendanceCreateDescription =>
-      'art.kubus po objavi ustvari povezavo do zapisa prisotnosti.';
+      'art.kubus po objavi ustvari povezavo do značke prisotnosti.';
 
   @override
   String get artworkCreatorAttendanceEventIdLabel => 'ID dogodka prisotnosti';
@@ -17959,7 +18198,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get artworkCreatorAttendanceRecordLinkHint =>
-      'Povezava, ki jo lahko obiskovalci odprejo in shranijo zapis prisotnosti.';
+      'Povezava, ki jo lahko obiskovalci odprejo in shranijo značko prisotnosti.';
 
   @override
   String get artworkCreatorAttendanceRecognitionAmountLabel =>
@@ -17971,15 +18210,15 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get artworkCreatorAttendanceBadgeTitleLabel =>
-      'Naslov zapisa prisotnosti';
+      'Naslov značke prisotnosti';
 
   @override
   String get artworkCreatorAttendanceBadgeDescriptionLabel =>
-      'Opis zapisa prisotnosti';
+      'Opis značke prisotnosti';
 
   @override
   String get artworkCreatorAttendanceBadgeImageLabel =>
-      'Slika zapisa prisotnosti';
+      'Slika značke prisotnosti';
 
   @override
   String get artworkCreatorAttendanceUsesArtworkCover =>
@@ -17994,7 +18233,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get artworkCreatorAttendanceGeneratedAfterPublish =>
-      'Povezava do zapisa prisotnosti se ustvari ob objavi.';
+      'Povezava do značke prisotnosti se ustvari ob objavi.';
 
   @override
   String get artworkCreatorEnableAr => 'Omogoči AR';
@@ -18009,6 +18248,14 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get artworkCreatorManageAr => 'Ustvari ali upravljaj AR';
+
+  @override
+  String get artworkCreatorWord => 'Delo';
+
+  @override
+  String creatorStepCount(int step, int total, String name) {
+    return '$step od $total · $name';
+  }
 
   @override
   String get walletGalleryConnectTitle => 'Poveži denarnico';
@@ -18072,7 +18319,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get kubusComputeAuthorizationRequired =>
-      'Za omrežno obdelavo posodobite dovoljenja tega vozlišča. Vozlišče ostaja seznanjeno.';
+      'Za omrežno obdelavo posodobi dovoljenja tega vozlišča. Vozlišče ostaja seznanjeno.';
 
   @override
   String get kubusConnectionIdentityMismatch =>
@@ -18080,7 +18327,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get kubusNetworkStagingExplanation =>
-      'Omrežna obdelava trenutno uporablja vaše vozlišče kubus za varno pripravo šifriranega zajema.';
+      'Omrežna obdelava trenutno uporablja tvoje vozlišče kubus za varno pripravo šifriranega zajema.';
 
   @override
   String get kubusMyNodesDiscoveryFailed =>
@@ -18118,14 +18365,14 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get artworkCreatorAttendanceImageTooSmall =>
-      'Slika zapisa prisotnosti mora biti na krajši stranici velika vsaj 256 px.';
+      'Slika značke prisotnosti mora biti na krajši stranici velika vsaj 256 px.';
 
   @override
   String get kubusAddNodeTitle => 'Dodaj vozlišče';
 
   @override
   String get kubusAddNodeIntro =>
-      'Namestite kubus Node na računalnik in odprite njegovo stran za nastavitev. Prikaže osemmestno kodo. Vnesite jo tukaj in vozlišče pooblastite za ta račun.';
+      'Namesti kubus Node na računalnik in vpiši kodo, ki jo pokaže.';
 
   @override
   String get kubusAddNodeCodeLabel => 'Koda za nastavitev';
@@ -18138,14 +18385,14 @@ class AppLocalizationsSl extends AppLocalizations {
       'Za to kodo ne čaka nobeno vozlišče. Preveri kodo na strani za nastavitev ali znova zaženi nastavitev.';
 
   @override
-  String get kubusAddNodeReview => 'Ali pooblastite to vozlišče?';
+  String get kubusAddNodeReview => 'Ali pooblastiš to vozlišče?';
 
   @override
   String get kubusAddNodeFingerprint => 'Prstni odtis vozlišča';
 
   @override
   String get kubusAddNodeGrants =>
-      'S pooblastitvijo vozlišče dobi poverilnico za razpoložljivost arhiva, usklajevanje povezav in omrežno računanje. Vaši zajemi ostanejo na vozlišču.';
+      'S pooblastitvijo vozlišče dobi poverilnico za razpoložljivost arhiva, usklajevanje povezav in omrežno računanje. Posnetki se obdelajo na tvojem vozlišču. Zapustijo ga samo, če izbereš obdelavo v omrežju, in sicer kot šifrirana kopija.';
 
   @override
   String get kubusAddNodeAuthorize => 'Pooblasti';
@@ -18166,11 +18413,20 @@ class AppLocalizationsSl extends AppLocalizations {
       'Pooblastitve nismo mogli dokončati. Poverilnica ni bila izdana. Poskusi znova.';
 
   @override
+  String get kubusNodeDidNotLoad => 'To se ni naložilo.';
+
+  @override
+  String get kubusAddNodeUnknown => 'Ni znano, ali je uspelo.';
+
+  @override
+  String get kubusAddNodeLookAgain => 'Poglej še enkrat';
+
+  @override
   String get kubusPermissionUpdateTitle => 'Posodobi dovoljenja';
 
   @override
   String get kubusPermissionUpdateBody =>
-      'To vozlišče je bilo nastavljeno pred trenutnimi dovoljenji. Pooblastite posodobljeno poverilnico za omrežno računanje. Njegova identiteta, seznanitve, zajemi in arhiv ostanejo nespremenjeni.';
+      'To vozlišče je bilo nastavljeno pred trenutnimi dovoljenji. Pooblasti posodobljeno poverilnico za omrežno računanje. Njegova identiteta, seznanitve, zajemi in arhiv ostanejo nespremenjeni.';
 
   @override
   String get kubusPermissionUpdateAction => 'Posodobi dovoljenja';
@@ -18689,22 +18945,16 @@ class AppLocalizationsSl extends AppLocalizations {
   String get communityComposerCheckFeed => 'Preveri vir objav';
 
   @override
-  String get supportCenterTitle => 'Pomoč in podpora';
+  String get supportCenterSectionFaq => 'Vprašanja';
 
   @override
-  String get supportCenterSectionsLabel => 'Razdelki pomoči';
+  String get supportCenterSectionContact => 'Piši nam';
 
   @override
-  String get supportCenterSectionFaq => 'Pogosta vprašanja';
+  String get supportCenterSectionBug => 'Prijavi težavo';
 
   @override
-  String get supportCenterSectionContact => 'Kontakt s podporo';
-
-  @override
-  String get supportCenterSectionBug => 'Prijava napake';
-
-  @override
-  String get supportCenterSectionRequests => 'Moji zahtevki';
+  String get supportCenterSectionRequests => 'Tvoji zahtevki';
 
   @override
   String get supportFaqQuestion1 => 'Kaj je art.kubus?';
@@ -18718,7 +18968,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get supportFaqAnswer2 =>
-      'Da. Javno vsebino lahko raziskujete brez računa. Dejanja, ki spreminjajo vsebino, zahtevajo prijavo.';
+      'Da. Javno vsebino lahko raziskuješ brez računa. Dejanja, ki spreminjajo vsebino, zahtevajo prijavo.';
 
   @override
   String get supportFaqQuestion3 => 'Ali potrebujem denarnico?';
@@ -18732,14 +18982,14 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get supportFaqAnswer4 =>
-      'Izberi Prijava napake in opiši korake, s katerimi jo lahko ponoviš. Prijavo lahko spremljaš v razdelku Moji zahtevki.';
+      'Izberi Prijavi težavo in opiši korake, s katerimi jo lahko ponoviš. Prijavo lahko spremljaš pod Tvoji zahtevki.';
 
   @override
   String get supportFaqQuestion5 => 'Kje so odgovori podpore?';
 
   @override
   String get supportFaqAnswer5 =>
-      'Odpri razdelek Moji zahtevki in izberi zahtevek. Tam lahko prebereš odgovore in odgovoriš.';
+      'Odpri Tvoji zahtevki in izberi zahtevek. Tam lahko prebereš odgovore in odgovoriš.';
 
   @override
   String get supportFaqQuestion6 =>
@@ -18747,7 +18997,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get supportFaqAnswer6 =>
-      'Pišite na support@kubus.site ali uporabite gumb za prijavo pri objavi ali profilu in izberite Avtorske ali druge pravice. Navedite, za kakšno delo gre, katero pravico imate in kje je prikazano. Brezplačno je in ne zahteva sodnega postopka. Kaj sledi, opisujejo Pogoji uporabe.';
+      'Piši na support@kubus.site ali uporabi gumb za prijavo pri objavi ali profilu in izberi Avtorske ali druge pravice. Navedi, za kakšno delo gre, katero pravico imaš in kje je prikazano. Brezplačno je in ne zahteva sodnega postopka. Kaj sledi, opisujejo Pogoji uporabe.';
 
   @override
   String get supportFormSubjectLabel => 'Zadeva';
@@ -18793,8 +19043,9 @@ class AppLocalizationsSl extends AppLocalizations {
   String get supportBugPlatformLabel => 'Vključi platformo naprave';
 
   @override
-  String get supportBugPlatformHint =>
-      'Neobvezno. Ne zbiramo dnevnikov, poverilnic ali osebnih podatkov.';
+  String supportBugPlatformHint(String platform) {
+    return 'Neobvezno. V prijavo doda to vrstico: Platform (consented): $platform';
+  }
 
   @override
   String get supportRequestSentToast => 'Zahtevek je poslan podpori.';
@@ -18807,9 +19058,6 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get supportRequestsRefresh => 'Osveži';
-
-  @override
-  String get supportRequestsBack => 'Nazaj na vse zahtevke';
 
   @override
   String supportRequestUpdatedOn(Object date) {
@@ -18856,10 +19104,10 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get supportClosedHint =>
-      'Zaprte zahtevke lahko samo preberete. Če še potrebujete pomoč, pošljite nov zahtevek.';
+      'Zaprte zahtevke lahko samo prebereš. Če še potrebuješ pomoč, pošlji nov zahtevek.';
 
   @override
-  String get supportClosedNewRequest => 'Pošlji nov zahtevek';
+  String get supportClosedNewRequest => 'Napiši novega';
 
   @override
   String get supportErrorLoadRequests =>
@@ -18877,12 +19125,20 @@ class AppLocalizationsSl extends AppLocalizations {
   String get supportErrorInvalid => 'Preveri označena polja in poskusi znova.';
 
   @override
+  String get supportErrorNotSent =>
+      'Tega ni bilo mogoče poslati v tej obliki. Popravi in poskusi znova.';
+
+  @override
   String get supportErrorRateLimited =>
       'Preveč zahtev. Poskusi znova čez približno uro.';
 
   @override
   String get supportErrorClosedReply =>
       'Zahtevek je zaprt, zato nanj ni mogoče odgovoriti.';
+
+  @override
+  String get supportReplySentNotRefreshed =>
+      'Tvoj odgovor je poslan, pogovora pa ni bilo mogoče osvežiti.';
 
   @override
   String get supportErrorGeneric =>
@@ -18893,14 +19149,14 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get supportUnavailable =>
-      'Zahtevki za podporo trenutno niso na voljo. FAQ je še vedno odprt.';
+      'Zahtevki za podporo trenutno niso na voljo. Vprašanja so še vedno odprta.';
 
   @override
   String get supportSignInTitle => 'Prijavi se za stik s podporo';
 
   @override
   String get supportSignInBody =>
-      'Zahtevki za podporo so povezani z vašim računom. FAQ lahko preberete tudi brez prijave.';
+      'Zahtevki za podporo so povezani s tvojim računom. Vprašanja lahko bereš tudi brez prijave.';
 
   @override
   String get supportSignInAction => 'Prijava';
@@ -18910,7 +19166,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get supportSignInRequired =>
-      'Za pošiljanje zahtevkov in ogled zgodovine se prijavite.';
+      'Za pošiljanje zahtevkov in ogled zgodovine se prijavi.';
 
   @override
   String get supportErrorAccountIdentity =>
@@ -19488,21 +19744,20 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get accountClosureStatusUnavailable =>
-      'Stanja ni bilo mogoče potrditi. Poskusite pozneje ali preverite potrdilo. To ne pomeni, da je postopek zaključen.';
+      'Stanja ni bilo mogoče potrditi. Poskusi pozneje ali preveri potrdilo. To ne pomeni, da je postopek zaključen.';
 
   @override
-  String get accountClosureCopyReceipt => 'Kopiraj zasebno potrdilo za vpogled';
+  String get accountClosureCopyReceipt => 'Kopiraj potrdilo';
 
   @override
   String get accountClosureReceiptPrivacy =>
-      'Potrdilo hranite zasebno. Vsakdo, ki ga ima, lahko preveri stanje zaprtja. V brskalniku shranite kopijo pred zaprtjem ali ponovnim nalaganjem strani; brskalnik ga hrani samo v pomnilniku.';
+      'Potrdilo hrani zasebno. Vsakdo, ki ga ima, lahko preveri stanje zaprtja. V brskalniku shrani kopijo pred zaprtjem ali ponovnim nalaganjem strani; brskalnik ga hrani samo v pomnilniku.';
 
   @override
   String get accountClosureRefresh => 'Preveri stanje';
 
   @override
-  String get accountClosurePasteReceipt =>
-      'Prilepi zasebno potrdilo za vpogled';
+  String get accountClosurePasteReceipt => 'Imaš potrdilo? Prilepi ga sem';
 
   @override
   String get accountClosureContinue => 'Nadaljuj na pozdravni zaslon';
@@ -19649,7 +19904,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get moderationNoteHint => 'Povej nam, zakaj';
 
   @override
-  String get moderationNoteRequired => 'Pojasnite svojo pritožbo.';
+  String get moderationNoteRequired => 'Pojasni svojo pritožbo.';
 
   @override
   String get moderationActionSent => 'Poslano.';
@@ -20740,7 +20995,7 @@ class AppLocalizationsSl extends AppLocalizations {
   }
 
   @override
-  String get pushAchievementUnlockedTitle => 'Nov dosežek';
+  String get pushAchievementUnlockedTitle => 'Nova značka';
 
   @override
   String pushAchievementUnlockedBody(
@@ -20949,22 +21204,22 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String pushAchievementUnlockedKnownBody(Object title, Object rewardTokens) {
-    return 'Dosežek: $title (+$rewardTokens KUB8)';
+    return 'Značka: $title (+$rewardTokens KUB8)';
   }
 
   @override
   String pushAchievementUnlockedUnknownBody(Object rewardTokens) {
-    return 'Nov dosežek (+$rewardTokens KUB8)';
+    return 'Nova značka (+$rewardTokens KUB8)';
   }
 
   @override
   String pushAchievementUnlockedKnownWithoutRewardBody(Object title) {
-    return 'Dosežek: $title';
+    return 'Značka: $title';
   }
 
   @override
   String get pushAchievementUnlockedUnknownWithoutRewardBody =>
-      'Odklenjen je nov dosežek.';
+      'Odklenjena je nova značka.';
 
   @override
   String pushRecognitionRewardWithReasonBody(Object amount, Object reason) {
@@ -20977,22 +21232,22 @@ class AppLocalizationsSl extends AppLocalizations {
   }
 
   @override
-  String get pushAchievementFirstDiscoveryTitle => 'Prvo odkritje';
+  String get pushAchievementFirstDiscoveryTitle => 'Prva najdba';
 
   @override
   String get pushAchievementArtExplorerTitle => 'Raziskovalec umetnosti';
 
   @override
-  String get pushAchievementArtMasterTitle => 'Mojstrstvo v umetnosti';
+  String get pushAchievementArtMasterTitle => 'Mojster umetnosti';
 
   @override
-  String get pushAchievementArtLegendTitle => 'Legenda umetnosti';
+  String get pushAchievementArtLegendTitle => 'Soba najdb';
 
   @override
-  String get pushAchievementFirstArViewTitle => 'Prvi ogled AR';
+  String get pushAchievementFirstArViewTitle => 'Prvi pogled';
 
   @override
-  String get pushAchievementArEnthusiastTitle => 'Navdušenje nad AR';
+  String get pushAchievementArEnthusiastTitle => 'Ljubitelj AR';
 
   @override
   String get pushAchievementArProTitle => 'Poznavalec AR';
@@ -21010,16 +21265,16 @@ class AppLocalizationsSl extends AppLocalizations {
   String get pushAchievementFirstPostTitle => 'Prva objava';
 
   @override
-  String get pushAchievementInfluencerTitle => 'Vplivna oseba';
+  String get pushAchievementInfluencerTitle => 'Sto všečkov';
 
   @override
-  String get pushAchievementCommunityBuilderTitle => 'Graditelj skupnosti';
+  String get pushAchievementCommunityBuilderTitle => 'Dolga miza';
 
   @override
   String get pushAchievementFirstLikeTitle => 'Prvi všeček';
 
   @override
-  String get pushAchievementPopularCreatorTitle => 'Priljubljen ustvarjalec';
+  String get pushAchievementPopularCreatorTitle => 'Priljubljena objava';
 
   @override
   String get pushAchievementFirstCommentTitle => 'Prvi komentar';
@@ -21046,27 +21301,25 @@ class AppLocalizationsSl extends AppLocalizations {
   String get pushAchievementArtSupporterTitle => 'Podpora umetnosti';
 
   @override
-  String get pushAchievementEventAttendeeTitle => 'Obiskovalec dogodka';
+  String get pushAchievementEventAttendeeTitle => 'Dogodek';
 
   @override
-  String get pushAchievementGalleryVisitorTitle => 'Obiskovalec galerije';
+  String get pushAchievementGalleryVisitorTitle => 'Obisk galerije';
 
   @override
-  String get pushAchievementWorkshopParticipantTitle => 'Udeleženec delavnice';
+  String get pushAchievementWorkshopParticipantTitle => 'Delavnica';
 
   @override
-  String get pushAchievementStreetArtSpotterTitle =>
-      'Opažanje ulične umetnosti';
+  String get pushAchievementStreetArtSpotterTitle => 'Opazovalec';
 
   @override
-  String get pushAchievementStreetArtScoutTitle =>
-      'Raziskovalec ulične umetnosti';
+  String get pushAchievementStreetArtScoutTitle => 'Izvidnik';
 
   @override
-  String get pushAchievementStreetArtCuratorTitle => 'Kustos ulične umetnosti';
+  String get pushAchievementStreetArtCuratorTitle => 'Kustos';
 
   @override
-  String get pushAchievementStreetArtPatronTitle => 'Podpora ulični umetnosti';
+  String get pushAchievementStreetArtPatronTitle => 'Mecen';
 
   @override
   String get mapSearchFieldHint => 'Išči umetnine in umetnike';
@@ -21713,6 +21966,35 @@ class AppLocalizationsSl extends AppLocalizations {
   String get settingsPageIndigo => 'Indigo';
 
   @override
+  String creatorStepNumber(int step, int total) {
+    return '$step od $total';
+  }
+
+  @override
+  String get creatorInstitutionsReadFailed =>
+      'Tvoje ustanove se niso naložile.';
+
+  @override
+  String get artworkCreatorAttendanceShortNone => 'Brez';
+
+  @override
+  String get artworkCreatorAttendanceShortExisting => 'Obstoječa značka';
+
+  @override
+  String get artworkCreatorAttendanceShortNew => 'Nova, z art.kubus';
+
+  @override
+  String get artworkCreatorCoverStandIn =>
+      'Dokler ne dodaš fotografije, tu stoji risba.';
+
+  @override
+  String get artworkCreatorOpenArtwork => 'Odpri delo';
+
+  @override
+  String get artworkCreatorOptionalExtensionsPlain =>
+      'Umetnino najprej objavi, nato pa po potrebi dodaj AR- ali prostorske plasti in značke prisotnosti.';
+
+  @override
   String get userProfileLoadFailedBody => 'Preveri povezavo in poskusi znova.';
 
   @override
@@ -21729,6 +22011,307 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get creatorStillSaving => 'Še objavljam. Počakaj trenutek.';
+
+  @override
+  String get eventCreatorWord => 'Dogodek';
+
+  @override
+  String get eventCreatorStepBasicsHint =>
+      'Ustanova, naslov, opis, vrsta, kategorija';
+
+  @override
+  String get eventCreatorStepScheduleHint => 'Začetek, konec, kraj';
+
+  @override
+  String get eventCreatorStepDetailsHint =>
+      'Število mest, cena, povezava za prijavo, razstave, značka prisotnosti';
+
+  @override
+  String get eventCreatorStepReviewHint => 'Še enkrat vse, nato shrani';
+
+  @override
+  String get eventCreatorNextSchedule => 'Naprej: datum in ura';
+
+  @override
+  String get eventCreatorNextDetails => 'Naprej: podrobnosti';
+
+  @override
+  String get eventCreatorNextReview => 'Naprej: pregled';
+
+  @override
+  String get eventCreatorStarts => 'Začetek';
+
+  @override
+  String get eventCreatorEnds => 'Konec';
+
+  @override
+  String get eventCreatorWhere => 'Kje';
+
+  @override
+  String get eventCreatorCapacityHelp => 'Po želji. Koliko ljudi lahko pride.';
+
+  @override
+  String get eventCreatorCapacityInvalid => 'Vpiši celo število, večje od nič.';
+
+  @override
+  String get eventCreatorPriceHelp => 'Če cene še ne veš, pusti prazno.';
+
+  @override
+  String get eventCreatorPriceInvalid =>
+      'Vpiši znesek, na primer 12 ali 12,50.';
+
+  @override
+  String get eventCreatorCurrency => 'Valuta';
+
+  @override
+  String get eventCreatorFreeEntry => 'Prost vstop';
+
+  @override
+  String get eventCreatorLinkLabel => 'Povezava za prijavo';
+
+  @override
+  String get eventCreatorLinkHelp =>
+      'Po želji. Tam se ljudje prijavijo. Začne se s https://.';
+
+  @override
+  String get eventCreatorLinkInvalid =>
+      'Uporabi javno povezavo, ki se začne s https://.';
+
+  @override
+  String get eventCreatorSoFar => 'Doslej';
+
+  @override
+  String get artworkCreatorStepBasics => 'Osnove';
+
+  @override
+  String get artworkCreatorStepBasicsHint =>
+      'Naslovnica, fotografije, naslov, opis, vrsta';
+
+  @override
+  String get artworkCreatorStepPlace => 'Kraj';
+
+  @override
+  String get artworkCreatorStepPlaceHint => 'Kje stoji na zemljevidu';
+
+  @override
+  String get artworkCreatorStepPublishHint =>
+      'Ključne besede, dodatki, pregled';
+
+  @override
+  String get artworkCreatorNextPlace => 'Naprej: kraj';
+
+  @override
+  String get artworkCreatorNextPublish => 'Naprej: objava';
+
+  @override
+  String get artworkCreatorDiscard => 'Zavrzi';
+
+  @override
+  String get artworkCreatorCover => 'Naslovnica';
+
+  @override
+  String get artworkCreatorChangeCover => 'Zamenjaj naslovnico';
+
+  @override
+  String get artworkCreatorMorePhotos => 'Več fotografij';
+
+  @override
+  String get artworkCreatorMoveUp => 'Premakni gor';
+
+  @override
+  String get artworkCreatorMoveDown => 'Premakni dol';
+
+  @override
+  String get artworkCreatorCoverTooSmall =>
+      'Naslovnica je premajhna. Krajša stranica naj meri vsaj 512 px.';
+
+  @override
+  String get artworkCreatorCoverRatio =>
+      'Tega razmerja stranic ne podpiramo. Izberi ležečo sliko (npr. 16:9 ali 4:3).';
+
+  @override
+  String get artworkCreatorTitleHint => 'npr. Poslikava ob nabrežju';
+
+  @override
+  String get artworkCreatorTitleRequired => 'Dodaj naslov.';
+
+  @override
+  String get artworkCreatorAboutLabel => 'Opis';
+
+  @override
+  String get artworkCreatorAboutHint =>
+      'Kaj naj ljudje opazijo, začutijo ali izvejo?';
+
+  @override
+  String get artworkCreatorAboutRequired => 'Dodaj opis.';
+
+  @override
+  String get artworkCreatorKindLabel => 'Vrsta';
+
+  @override
+  String get artworkCreatorKindDigital => 'Digitalna umetnost';
+
+  @override
+  String get artworkCreatorKindStreet => 'Ulična umetnost';
+
+  @override
+  String get artworkCreatorKindSculpture => 'Kip';
+
+  @override
+  String get artworkCreatorKindPhotography => 'Fotografija';
+
+  @override
+  String get artworkCreatorKindGeneral => 'Splošno';
+
+  @override
+  String get artworkCreatorKeepDraft => 'Shrani kot osnutek';
+
+  @override
+  String get artworkCreatorKeepDraftHelp =>
+      'Dokler ne objaviš, ga vidiš samo ti.';
+
+  @override
+  String get artworkCreatorDraftOnlyDao => 'Do potrditve DAO ostane osnutek.';
+
+  @override
+  String get artworkCreatorInvite => 'Povabi sodelavce';
+
+  @override
+  String get artworkCreatorInviteHelp => 'Lahko urejajo s tabo.';
+
+  @override
+  String artworkCreatorInvitesPending(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count čakajočih vabil',
+      few: '$count čakajoča vabila',
+      two: '$count čakajoči vabili',
+      one: '$count čakajoče vabilo',
+      zero: 'Ni čakajočih',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get artworkCreatorAfterPublishing =>
+      'Po objavi: oznaka za AR in prostorski arhiv.';
+
+  @override
+  String get artworkCreatorAfterPublishingWeb3 =>
+      'Po objavi: oznaka za AR, prostorski arhiv in digitalna izdaja (devnet).';
+
+  @override
+  String get artworkCreatorAfterTitle => 'Po objavi';
+
+  @override
+  String get artworkCreatorAfterLead =>
+      'Najprej objavi delo, nato dodaj, kar ga dopolnjuje.';
+
+  @override
+  String get artworkCreatorAfterAr => 'Oznaka za AR';
+
+  @override
+  String get artworkCreatorAfterArHelp => 'Ustvari ali naloži jo';
+
+  @override
+  String get artworkCreatorAfterSpatial => 'Prostorski arhiv';
+
+  @override
+  String get artworkCreatorAfterSpatialHelp => 'Plasti, posnete na kraju';
+
+  @override
+  String get artworkCreatorAfterEdition => 'Digitalna izdaja';
+
+  @override
+  String get artworkCreatorAfterEditionHelp =>
+      'Samo na devnetu · potrebuje denarnico';
+
+  @override
+  String get artworkCreatorAddLocation => 'Dodaj kraj zdaj';
+
+  @override
+  String get artworkCreatorAddLocationHelp =>
+      'Kraj lahko dodaš tudi pozneje in delo pripneš na zemljevid.';
+
+  @override
+  String get artworkCreatorMapHint => 'Dotakni se zemljevida in postavi točko.';
+
+  @override
+  String get artworkCreatorPlaceName => 'Ime kraja';
+
+  @override
+  String get artworkCreatorPlaceNameHint => 'npr. nabrežje v središču';
+
+  @override
+  String get artworkCreatorLatitude => 'Zemljepisna širina';
+
+  @override
+  String get artworkCreatorLongitude => 'Zemljepisna dolžina';
+
+  @override
+  String get artworkCreatorReview => 'Pregled';
+
+  @override
+  String get artworkCreatorUntitled => 'Brez naslova';
+
+  @override
+  String get artworkCreatorNotSet => 'Ni določeno';
+
+  @override
+  String get artworkCreatorPhotos => 'Fotografije';
+
+  @override
+  String artworkCreatorPhotoCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count fotografij',
+      few: '$count fotografije',
+      two: '$count fotografiji',
+      one: '$count fotografija',
+      zero: 'Brez',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get artworkCreatorOn => 'Vključeno';
+
+  @override
+  String get artworkCreatorOff => 'Izključeno';
+
+  @override
+  String get artworkCreatorTags => 'Ključne besede';
+
+  @override
+  String get artworkCreatorTagsHint =>
+      'ločene z vejico (npr. skupnost, poslikava, reka)';
+
+  @override
+  String artworkCreatorPublishing(int percent) {
+    return 'Objavljam… $percent %';
+  }
+
+  @override
+  String get artworkCreatorSaveDraft => 'Shrani osnutek';
+
+  @override
+  String get artworkCreatorSignInToPublish =>
+      'Za objavo se prijavi. Kar je vneseno, ostane tukaj.';
+
+  @override
+  String get artworkCreatorLive => 'Tvoje delo je objavljeno.';
+
+  @override
+  String get artworkCreatorSavedDraft =>
+      'Shranjeno kot osnutek. Vidiš ga samo ti.';
+
+  @override
+  String get artworkCreatorArtworkId => 'ID dela';
+
+  @override
+  String get artworkCreatorClaimLink => 'Povezava za prevzem';
 
   @override
   String get walkAroundAction => 'Sprehodi se okoli';
@@ -21982,10 +22565,10 @@ class AppLocalizationsSl extends AppLocalizations {
       'Ponudbe za tvoja dela in opravljene prodaje.';
 
   @override
-  String get pushChannelAchievementsName => 'Tvoji dosežki';
+  String get pushChannelAchievementsName => 'Tvoje značke';
 
   @override
-  String get pushChannelAchievementsDescription => 'Dosežki, ki jih odkleneš.';
+  String get pushChannelAchievementsDescription => 'Značke, ki jih odkleneš.';
 
   @override
   String get pushChannelReactionsName => 'Všečki in komentarji';
@@ -22040,4 +22623,633 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get pushChannelStakingDescription =>
       'Spremembe pri tvojih zastavljenih žetonih.';
+
+  @override
+  String get helpTitle => 'Pomoč';
+
+  @override
+  String get helpWriteTitle => 'Piši';
+
+  @override
+  String get helpFixTitle => 'Popravi';
+
+  @override
+  String get helpRepliesTitle => 'Odgovori';
+
+  @override
+  String get helpAddDetails => 'Dodaj podrobnosti';
+
+  @override
+  String get reportsTitle => 'Prijave';
+
+  @override
+  String get reportsNothing =>
+      'Nobena odločitev se te ne tiče in nobene tvoje prijave še ni.';
+
+  @override
+  String get reportsSent => 'Poslano';
+
+  @override
+  String get reportsDiscardTitle => 'Zapustiš brez pošiljanja?';
+
+  @override
+  String get reportsDiscardBody => 'Vneseno besedilo se bo izgubilo.';
+
+  @override
+  String get reportsDiscardLeave => 'Zapusti';
+
+  @override
+  String reportsCharactersLeft(int count) {
+    return 'Preostali znaki: $count';
+  }
+
+  @override
+  String get accountClosureCheckReceipt => 'Preveri to potrdilo';
+
+  @override
+  String get closureTitle => 'Zaprtje';
+
+  @override
+  String get badgesTitle => 'Značke';
+
+  @override
+  String badgesOfTotal(int total) {
+    return 'od $total';
+  }
+
+  @override
+  String badgesOnTheWay(String done, String needed) {
+    return '$done od $needed';
+  }
+
+  @override
+  String badgesEarnedOn(String date) {
+    return 'Pridobljena $date';
+  }
+
+  @override
+  String get badgesLoadFailed => 'To se ni naložilo.';
+
+  @override
+  String get badgesSignedOutTitle => 'Značka za to, kar vidiš in narediš.';
+
+  @override
+  String get badgesSignedOutBody => 'Prijavi se in poglej svoje.';
+
+  @override
+  String promotionBuilderStepSpoken(int step, int total) {
+    return 'Korak $step od $total';
+  }
+
+  @override
+  String get pushAchievementFirstArtworkTitle => 'Prva umetnina';
+
+  @override
+  String get achievementDescriptionFirstDiscovery => 'Odkrij prvo umetnino';
+
+  @override
+  String achievementDescriptionArtExplorer(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Odkrij $count umetnin',
+      few: 'Odkrij $count umetnine',
+      two: 'Odkrij $count umetnini',
+      one: 'Odkrij $count umetnino',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String achievementDescriptionArtMaster(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Odkrij $count umetnin',
+      few: 'Odkrij $count umetnine',
+      two: 'Odkrij $count umetnini',
+      one: 'Odkrij $count umetnino',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String achievementDescriptionArtLegend(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Odkrij $count umetnin',
+      few: 'Odkrij $count umetnine',
+      two: 'Odkrij $count umetnini',
+      one: 'Odkrij $count umetnino',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get achievementDescriptionFirstArView => 'Oglej si prvo umetnino v AR';
+
+  @override
+  String achievementDescriptionArEnthusiast(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Oglej si $count umetnin v AR',
+      few: 'Oglej si $count umetnine v AR',
+      two: 'Oglej si $count umetnini v AR',
+      one: 'Oglej si $count umetnino v AR',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String achievementDescriptionArPro(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Oglej si $count umetnin v AR',
+      few: 'Oglej si $count umetnine v AR',
+      two: 'Oglej si $count umetnini v AR',
+      one: 'Oglej si $count umetnino v AR',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get achievementDescriptionFirstNftMint =>
+      'Ustvari prvo digitalno izdajo';
+
+  @override
+  String achievementDescriptionNftCollector(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Imej $count digitalnih izdaj',
+      few: 'Imej $count digitalne izdaje',
+      two: 'Imej $count digitalni izdaji',
+      one: 'Imej $count digitalno izdajo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String achievementDescriptionNftTrader(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Opravi $count dejanj z digitalnimi izdajami',
+      few: 'Opravi $count dejanja z digitalnimi izdajami',
+      two: 'Opravi $count dejanji z digitalnimi izdajami',
+      one: 'Opravi $count dejanje z digitalnimi izdajami',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get achievementDescriptionFirstPost =>
+      'Napiši prvo objavo v skupnosti';
+
+  @override
+  String achievementDescriptionInfluencer(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Zberi $count všečkov na svojih objavah',
+      few: 'Zberi $count všečke na svojih objavah',
+      two: 'Zberi $count všečka na svojih objavah',
+      one: 'Zberi $count všeček na svojih objavah',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String achievementDescriptionCommunityBuilder(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Zberi $count sledilcev',
+      few: 'Zberi $count sledilce',
+      two: 'Zberi $count sledilca',
+      one: 'Zberi $count sledilca',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get achievementDescriptionFirstLike => 'Všečkaj prvo objavo';
+
+  @override
+  String achievementDescriptionPopularCreator(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Zberi $count všečkov na eni objavi',
+      few: 'Zberi $count všečke na eni objavi',
+      two: 'Zberi $count všečka na eni objavi',
+      one: 'Zberi $count všeček na eni objavi',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get achievementDescriptionFirstComment => 'Napiši prvi komentar';
+
+  @override
+  String achievementDescriptionCommentator(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Napiši $count komentarjev',
+      few: 'Napiši $count komentarje',
+      two: 'Napiši $count komentarja',
+      one: 'Napiši $count komentar',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get achievementDescriptionFirstTrade =>
+      'Opravi prvo menjavo digitalne izdaje';
+
+  @override
+  String achievementDescriptionSmartTrader(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Ustvari dobiček pri $count menjavah',
+      few: 'Ustvari dobiček pri $count menjavah',
+      two: 'Ustvari dobiček pri $count menjavah',
+      one: 'Ustvari dobiček pri $count menjavi',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String achievementDescriptionMarketMaster(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Opravi $count menjav',
+      few: 'Opravi $count menjave',
+      two: 'Opravi $count menjavi',
+      one: 'Opravi $count menjavo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get achievementDescriptionEarlyAdopter =>
+      'Pridruži se v času beta različice';
+
+  @override
+  String get achievementDescriptionBetaTester =>
+      'Pomagaj preizkusiti aplikacijo';
+
+  @override
+  String achievementDescriptionArtSupporter(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Podpri $count umetnikov',
+      few: 'Podpri $count umetnike',
+      two: 'Podpri $count umetnika',
+      one: 'Podpri $count umetnika',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get achievementDescriptionEventAttendee => 'Obišči poseben dogodek';
+
+  @override
+  String get achievementDescriptionGalleryVisitor =>
+      'Obišči partnersko galerijo';
+
+  @override
+  String get achievementDescriptionWorkshopParticipant =>
+      'Sodeluj na delavnici AR';
+
+  @override
+  String get achievementDescriptionStreetArtSpotter =>
+      'Dodaj prvo ulično umetnino na zemljevid';
+
+  @override
+  String achievementDescriptionStreetArtScout(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Dodaj $count uličnih umetnin na zemljevid',
+      few: 'Dodaj $count ulične umetnine na zemljevid',
+      two: 'Dodaj $count ulični umetnini na zemljevid',
+      one: 'Dodaj $count ulično umetnino na zemljevid',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String achievementDescriptionStreetArtCurator(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Dodaj $count uličnih umetnin na zemljevid',
+      few: 'Dodaj $count ulične umetnine na zemljevid',
+      two: 'Dodaj $count ulični umetnini na zemljevid',
+      one: 'Dodaj $count ulično umetnino na zemljevid',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String achievementDescriptionStreetArtPatron(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Dodaj $count uličnih umetnin na zemljevid',
+      few: 'Dodaj $count ulične umetnine na zemljevid',
+      two: 'Dodaj $count ulični umetnini na zemljevid',
+      one: 'Dodaj $count ulično umetnino na zemljevid',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get achievementDescriptionFirstArtwork => 'Ustvari prvo umetnino';
+
+  @override
+  String get pushAchievementGoodEyeTitle => 'Dobro oko';
+
+  @override
+  String get pushAchievementArtMuseumTitle => 'Tvoj muzej';
+
+  @override
+  String get badgesEarned => 'Pridobljena';
+
+  @override
+  String badgesNotEarned(String progress) {
+    return 'Še ni pridobljena, $progress';
+  }
+
+  @override
+  String get badgesStartHere => 'Začni tukaj';
+
+  @override
+  String badgesNewest(String name) {
+    return 'Najnovejša: $name';
+  }
+
+  @override
+  String badgesNextIn(String series) {
+    return 'Naslednja v nizu $series';
+  }
+
+  @override
+  String badgesStandsOnSteps(String steps) {
+    String _temp0 = intl.Intl.selectLogic(
+      steps,
+      {
+        'one': 'stoji na eni stopnici od petih',
+        'two': 'stoji na dveh stopnicah od petih',
+        'three': 'stoji na treh stopnicah od petih',
+        'four': 'stoji na štirih stopnicah od petih',
+        'other': 'stoji na petih stopnicah od petih',
+      },
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get badgeRarityCommon => 'Pogosta';
+
+  @override
+  String get badgeRarityUncommon => 'Manj pogosta';
+
+  @override
+  String get badgeRarityRare => 'Redka';
+
+  @override
+  String get badgeRarityExceptional => 'Izjemna';
+
+  @override
+  String get badgeRarityLegendary => 'Legendarna';
+
+  @override
+  String get badgeSeriesFound => 'Najdeno';
+
+  @override
+  String get badgeSeriesMapped => 'Dodano na zemljevid';
+
+  @override
+  String get badgeSeriesSeenInAr => 'Videno v AR';
+
+  @override
+  String get badgeSeriesTogether => 'Skupaj';
+
+  @override
+  String get badgeSeriesAttended => 'Obiskano';
+
+  @override
+  String get badgeSeriesMade => 'Tvoja dela';
+
+  @override
+  String badgeEarnedFound(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Najdenih imaš $count umetnin.',
+      few: 'Najdene imaš $count umetnine.',
+      two: 'Najdeni imaš $count umetnini.',
+      one: 'Najdeno imaš $count umetnino.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String badgeEarnedMapped(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Dodanih imaš $count uličnih umetnin.',
+      few: 'Dodane imaš $count ulične umetnine.',
+      two: 'Dodani imaš $count ulični umetnini.',
+      one: 'Dodano imaš $count ulično umetnino.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String badgeEarnedSeenInAr(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'V AR imaš ogledanih $count umetnin.',
+      few: 'V AR imaš ogledane $count umetnine.',
+      two: 'V AR imaš ogledani $count umetnini.',
+      one: 'V AR imaš ogledano $count umetnino.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get badgeEarnedFirstLike => 'Prvi všeček je za tabo.';
+
+  @override
+  String get badgeEarnedFirstComment => 'Prvi komentar je za tabo.';
+
+  @override
+  String get badgeEarnedFirstPost => 'Prva objava je za tabo.';
+
+  @override
+  String badgeEarnedComments(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Za tabo je $count komentarjev.',
+      few: 'Za tabo so $count komentarji.',
+      two: 'Za tabo sta $count komentarja.',
+      one: 'Za tabo je $count komentar.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String badgeEarnedPostLikes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Ena od tvojih objav je zbrala $count všečkov.',
+      few: 'Ena od tvojih objav je zbrala $count všečke.',
+      two: 'Ena od tvojih objav je zbrala $count všečka.',
+      one: 'Ena od tvojih objav je zbrala $count všeček.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String badgeEarnedLikes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Tvoje objave so zbrale $count všečkov.',
+      few: 'Tvoje objave so zbrale $count všečke.',
+      two: 'Tvoje objave so zbrale $count všečka.',
+      one: 'Tvoje objave so zbrale $count všeček.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String badgeEarnedFollowers(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Nabralo se je $count sledilcev.',
+      few: 'Nabrali so se $count sledilci.',
+      two: 'Nabrala sta se $count sledilca.',
+      one: 'Nabral se je $count sledilec.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get badgeEarnedEvent => 'Obisk dogodka je za tabo.';
+
+  @override
+  String get badgeEarnedGallery => 'Obisk galerije je za tabo.';
+
+  @override
+  String get badgeEarnedWorkshop => 'Delavnica je za tabo.';
+
+  @override
+  String badgeUnlockedToast(String title, String extra) {
+    return 'Nova značka\n$title$extra';
+  }
+
+  @override
+  String get hubTitle => 'Središče';
+
+  @override
+  String get hubApprovedInstitution => 'Potrjena ustanova';
+
+  @override
+  String get hubCubeEvents => 'Dogodki';
+
+  @override
+  String get hubCubeReach => 'Doseg';
+
+  @override
+  String get hubCubeNew => 'Novo';
+
+  @override
+  String get hubNewEvent => 'Nov dogodek';
+
+  @override
+  String get hubNewExhibition => 'Nova razstava';
+
+  @override
+  String get hubMarkers => 'Oznake na zemljevidu';
+
+  @override
+  String hubPromote(String name) {
+    return 'Promoviraj: $name';
+  }
+
+  @override
+  String hubNewCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count novih',
+      few: '$count nova',
+      two: '$count novi',
+      one: '$count novo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String hubExhibitionWorks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Razstava · $count del',
+      few: 'Razstava · $count dela',
+      two: 'Razstava · $count deli',
+      one: 'Razstava · $count delo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String hubUntil(String date) {
+    return 'do $date';
+  }
+
+  @override
+  String get hubLoadFailed => 'To se ni naložilo.';
+
+  @override
+  String get hubOpenTitle => 'Vodiš prostor za umetnost?';
+
+  @override
+  String get hubOpenText =>
+      'Prevzemi njegovo stran ali zaprosi za novo. Potem dodajaj razstave in dogodke ter spremljaj, kolikokrat si jih kdo ogleda.';
+
+  @override
+  String get hubFindPlace => 'Poišči svoj prostor';
+
+  @override
+  String get hubAskPage => 'Zaprosi za novo stran';
+
+  @override
+  String get hubEditorChecks =>
+      'Vsako zahtevo pregleda urednik. Denarnice ne potrebuješ.';
+
+  @override
+  String get hubWaiting => 'Čaka na pregled';
+
+  @override
+  String get hubWithdraw => 'Umakni zahtevo';
+
+  @override
+  String get hubRequestsWaiting => 'Tvoje zahteve čakajo na pregled.';
 }

@@ -53,8 +53,8 @@ List<MarkerSubjectOption> buildSubjectOptions({
       return exhibitions.map(
         (ex) {
           final when = KubusDateFormat.range(
-                ex.startsAt?.toLocal(),
-                ex.endsAt?.toLocal(),
+                ex.startWall,
+                ex.endWall,
                 locale: locale,
               ) ??
               '';
@@ -102,8 +102,8 @@ List<MarkerSubjectOption> buildSubjectOptions({
                   event.locationName!.trim(),
                 if (event.startsAt != null || event.endsAt != null)
                   KubusDateFormat.range(
-                    event.startsAt?.toLocal(),
-                    event.endsAt?.toLocal(),
+                    event.startWall,
+                    event.endWall,
                     locale: locale,
                   ),
               ].join(' -> '),

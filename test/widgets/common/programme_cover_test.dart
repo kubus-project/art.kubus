@@ -221,4 +221,39 @@ void main() {
           tester.getBottomLeft(find.byKey(const Key('caption'))).dy);
     });
   }
+
+  for (final width in [900.0, 1440.0]) {
+    testWidgets('a drawing in its own column knows only that column: $width',
+        (tester) async {
+      tester.view
+        ..physicalSize = Size(width, 900)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final grid = KubusGrid.forWidth(width);
+      final column =
+          ProgrammeCoverGeometry.pictureColumnWidth(grid, drawn: true);
+      double? room;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: column,
+              child: ProgrammeCoverOpening(
+                grid: grid,
+                pictureFrame: (picture,
+                    {required words, required rail, required beside}) {
+                  room = beside;
+                  return picture;
+                },
+                drawing: const SizedBox.expand(key: Key('drawn')),
+              ),
+            ),
+          ),
+        ),
+      );
+      final drawn = tester.getRect(find.byKey(const Key('drawn')));
+      expect(room, closeTo(column - drawn.right, .01));
+    });
+  }
 }

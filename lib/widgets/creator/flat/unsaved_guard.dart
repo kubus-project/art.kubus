@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../l10n/app_localizations.dart';
@@ -18,6 +19,8 @@ class CreatorUnsavedGuard extends StatefulWidget {
     this.busy = false,
     this.busyMessage,
     this.onLeft,
+    this.onKept,
+    this.holdsPop = true,
   });
 
   /// There is input that leaving would lose.
@@ -28,14 +31,24 @@ class CreatorUnsavedGuard extends StatefulWidget {
   final String? busyMessage;
   final Widget child;
 
+  /// False while Back only takes a step inside the page. The guard then lets
+  /// system Back be handled there, and still asks before the page is left.
+  final bool holdsPop;
+
   /// The person left, by either a clean Back or a confirmed one. The caller
   /// drops its draft here.
   final VoidCallback? onLeft;
+
+  /// The person was asked and stayed.
+  final VoidCallback? onKept;
 
   /// Where the person was going when the page refused. Set by the caller just
   /// before it asks; taken by the guard that asks, and called only after a
   /// successful leave.
   static VoidCallback? afterLeave;
+
+  /// The page stands in the route itself: go on to [afterLeave], pop nothing.
+  static bool afterKeepsRoute = false;
 
   static final Set<_CreatorUnsavedGuardState> _mounted =
       <_CreatorUnsavedGuardState>{};
@@ -43,16 +56,64 @@ class CreatorUnsavedGuard extends StatefulWidget {
   /// Whether a guard on [route] would refuse to let it go.
   static bool blocks(ModalRoute<Object?>? route) =>
       route != null &&
-      _mounted.any((guard) =>
-          guard._route == route && (guard.widget.dirty || guard.widget.busy));
+      _mounted.any(
+        (guard) =>
+            guard._route == route && (guard.widget.dirty || guard.widget.busy),
+      );
+
+  /// Whether the desktop layout must stay: a creator has had something to
+  /// lose and its page, or what its save put in its place, is not yet left.
+  static bool get isHolding => _guardHolds || (_latched && _shellPages);
+
+  static bool get _guardHolds =>
+      _mounted.any((guard) => !guard._leaving && guard._held);
+
+  /// The shell has pages over its place. A save may replace the creator with
+  /// the saved item's page there, so the hold lasts until they are gone.
+  static void reportShellPages(bool any) {
+    if (any == _shellPages) return;
+    _shellPages = any;
+    _track();
+  }
+
+  static bool _shellPages = false;
+  static bool _latched = false;
+
+  /// [isHolding], for those who must rebuild when it changes.
+  static ValueListenable<bool> get holding => _holding;
+  static final ValueNotifier<bool> _holding = ValueNotifier<bool>(false);
+  static bool _tracking = false;
+
+  /// Told after the frame: the guards report while the tree is being built.
+  static void _track() {
+    if (_tracking) return;
+    _tracking = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _tracking = false;
+      if (_guardHolds) {
+        _latched = true;
+      } else if (!_shellPages) {
+        _latched = false;
+      }
+      _holding.value = isHolding;
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
 
   /// Asks before the browser's own Back or Forward replaces every page, which
   /// no [PopScope] hears about. Null when nothing would be lost; otherwise
   /// whether the person leaves.
-  static Future<bool>? confirmLeave() {
+  ///
+  /// With [route], only the creators standing on that route are asked: for a
+  /// page that is about to clear itself.
+  static Future<bool>? confirmLeave([ModalRoute<Object?>? route]) {
     final held = _mounted
-        .where((guard) =>
-            !guard._leaving && (guard.widget.dirty || guard.widget.busy))
+        .where(
+          (guard) =>
+              !guard._leaving &&
+              (route == null || guard._route == route) &&
+              (guard.widget.dirty || guard.widget.busy),
+        )
         .toList();
     return held.isEmpty ? null : _confirmAll(held);
   }
@@ -74,12 +135,25 @@ class CreatorUnsavedGuard extends StatefulWidget {
 class _CreatorUnsavedGuardState extends State<CreatorUnsavedGuard> {
   bool _leaving = false;
   bool _asking = false;
+
+  /// Once true it stays: a saved page or a cleared field is still the page the
+  /// person is on.
+  bool _held = false;
   ModalRoute<Object?>? _route;
 
   @override
   void initState() {
     super.initState();
+    _held = widget.dirty || widget.busy;
     CreatorUnsavedGuard._mounted.add(this);
+    CreatorUnsavedGuard._track();
+  }
+
+  @override
+  void didUpdateWidget(CreatorUnsavedGuard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _held = _held || widget.dirty || widget.busy;
+    CreatorUnsavedGuard._track();
   }
 
   @override
@@ -91,6 +165,7 @@ class _CreatorUnsavedGuardState extends State<CreatorUnsavedGuard> {
   @override
   void dispose() {
     CreatorUnsavedGuard._mounted.remove(this);
+    CreatorUnsavedGuard._track();
     super.dispose();
   }
 
@@ -135,14 +210,21 @@ class _CreatorUnsavedGuardState extends State<CreatorUnsavedGuard> {
     // leaves the remembered place for the one that does.
     if (!widget.busy && !widget.dirty) return;
     final after = CreatorUnsavedGuard.afterLeave;
+    final keepsRoute = after != null && CreatorUnsavedGuard.afterKeepsRoute;
     CreatorUnsavedGuard.afterLeave = null;
-    if (!await _ask() || !mounted) return;
+    if (!await _ask()) {
+      // False too while an earlier question is still open: not an answer.
+      if (mounted && !_asking) widget.onKept?.call();
+      return;
+    }
+    if (!mounted) return;
+    CreatorUnsavedGuard._latched = false;
     setState(() => _leaving = true);
     // The next frame lets the pop through.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       final onLeft = widget.onLeft;
-      final left = await Navigator.of(context).maybePop();
+      final left = !keepsRoute && await Navigator.of(context).maybePop();
       if (left) {
         onLeft?.call();
         after?.call();
@@ -161,14 +243,15 @@ class _CreatorUnsavedGuardState extends State<CreatorUnsavedGuard> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-        canPop: !widget.busy && (_leaving || !widget.dirty),
+        canPop:
+            !widget.holdsPop || (!widget.busy && (_leaving || !widget.dirty)),
         onPopInvokedWithResult: (didPop, result) {
           if (didPop) {
             // A confirmed leave reports through the post-frame callback.
             if (!_leaving) widget.onLeft?.call();
             return;
           }
-          _refused();
+          if (widget.holdsPop) _refused();
         },
         child: widget.child,
       );

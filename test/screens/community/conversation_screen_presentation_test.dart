@@ -2,11 +2,14 @@ import 'dart:convert';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/conversation.dart';
+import 'package:art_kubus/models/message.dart';
 import 'package:art_kubus/providers/cache_provider.dart';
 import 'package:art_kubus/providers/chat_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/community/conversation_screen.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
+import 'package:art_kubus/widgets/messaging/messaging_composer.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:flutter/material.dart';
@@ -15,6 +18,49 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _RejectingConversationChat extends ChatProvider {
+  int sendCalls = 0;
+  int renameCalls = 0;
+
+  @override
+  Future<void> sendMessage(
+    String conversationId,
+    String message, {
+    Map<String, dynamic>? data,
+    String? replyToId,
+  }) async {
+    sendCalls++;
+    throw StateError('delivery could not be confirmed');
+  }
+
+  @override
+  Future<void> renameConversation(
+      String conversationId, String newTitle) async {
+    renameCalls++;
+    throw StateError('rename was rejected');
+  }
+
+  @override
+  Future<List<ChatMessage>> loadMessages(String conversationId) async =>
+      <ChatMessage>[];
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchMembers(String conversationId,
+          {bool force = false}) async =>
+      <Map<String, dynamic>>[];
+
+  @override
+  Future<void> openConversation(String conversationId) async {}
+
+  @override
+  Future<void> closeConversation([String? conversationId]) async {}
+}
+
+/// Back is drawn from the family glyph set (R43, R52).
+final _back = find.byWidgetPredicate(
+  (widget) => widget is KubusIcon && widget.glyph == KubusGlyph.back,
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -51,9 +97,10 @@ void main() {
     BackendApiService().setAuthTokenForTesting(null);
   });
 
-  Widget app(Widget home) => MultiProvider(
+  Widget app(Widget home, {ChatProvider? chatProvider}) => MultiProvider(
         providers: <ChangeNotifierProvider<ChangeNotifier>>[
-          ChangeNotifierProvider<ChatProvider>.value(value: chat),
+          ChangeNotifierProvider<ChatProvider>.value(
+              value: chatProvider ?? chat),
           ChangeNotifierProvider<CacheProvider>.value(value: cache),
           ChangeNotifierProvider<ProfileProvider>.value(value: profile),
           ChangeNotifierProvider<ThemeProvider>.value(value: theme),
@@ -88,7 +135,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.byIcon(Icons.arrow_back), findsNothing);
+    expect(_back, findsNothing);
     final titleLeft = tester.getTopLeft(find.text('Alpha')).dx;
     expect(titleLeft, lessThan(100));
     await unmount(tester);
@@ -107,13 +154,88 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.byIcon(Icons.arrow_back), findsOneWidget);
+    expect(_back, findsOneWidget);
     // The icon-only Back control carries a screen-reader label.
     expect(find.byTooltip('Back'), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.tap(_back);
     await tester.pump();
 
     expect(closeCalls, 1);
+    await unmount(tester);
+  });
+
+  testWidgets('unconfirmed message keeps its draft and is not resent',
+      (tester) async {
+    final failingChat = _RejectingConversationChat();
+    addTearDown(failingChat.dispose);
+    await tester.pumpWidget(
+      app(
+        ConversationScreen(conversation: conversation),
+        chatProvider: failingChat,
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final context = tester.element(find.byType(ConversationScreen));
+    final l10n = AppLocalizations.of(context)!;
+    final composerField = find.descendant(
+      of: find.byType(MessagingComposer),
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(composerField, 'Keep this message');
+    await tester.tap(find.byTooltip(l10n.commonSend));
+    await tester.pump();
+    await tester.pump();
+
+    expect(failingChat.sendCalls, 1);
+    expect(
+      tester.widget<TextField>(composerField).controller!.text,
+      'Keep this message',
+    );
+    expect(find.text(l10n.shareMessageFailedToast), findsOneWidget);
+
+    failingChat.notifyListeners();
+    await tester.pump();
+    expect(failingChat.sendCalls, 1);
+    await unmount(tester);
+  });
+
+  testWidgets(
+      'rejected rename leaves the conversation title and reports failure',
+      (tester) async {
+    final failingChat = _RejectingConversationChat();
+    addTearDown(failingChat.dispose);
+    await tester.pumpWidget(
+      app(
+        ConversationScreen(conversation: conversation),
+        chatProvider: failingChat,
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final context = tester.element(find.byType(ConversationScreen));
+    final l10n = AppLocalizations.of(context)!;
+    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.messagesMenuRenameConversation));
+    await tester.pumpAndSettle();
+
+    final renameField = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField &&
+          widget.decoration?.labelText ==
+              l10n.messagesRenameConversationFieldLabel,
+    );
+    await tester.enterText(renameField, 'Rejected title');
+    await tester.tap(find.text(l10n.commonRename));
+    await tester.pumpAndSettle();
+
+    expect(failingChat.renameCalls, 1);
+    expect(find.text('Alpha'), findsOneWidget);
+    expect(find.text('Rejected title'), findsNothing);
+    expect(find.text(l10n.commonActionFailedToast), findsOneWidget);
     await unmount(tester);
   });
 }

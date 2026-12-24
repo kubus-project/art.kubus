@@ -18,6 +18,7 @@ Future<void> openArtwork(
   String? attendanceMarkerId,
   ShareEntityType publicEntityType = ShareEntityType.artwork,
   String? routeName,
+  bool overShell = false,
 }) async {
   var id = artworkId.trim();
   if (id.isEmpty) return;
@@ -54,7 +55,8 @@ Future<void> openArtwork(
 
   final isDesktop = DesktopBreakpoints.isDesktop(context);
   if (isDesktop) {
-    final shellScope = DesktopShellScope.of(context);
+    // Over the shell the page behind stays mounted.
+    final shellScope = overShell ? null : DesktopShellScope.of(context);
     if (shellScope != null) {
       final l10n = AppLocalizations.of(context);
       final titleFromCache =

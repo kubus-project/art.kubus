@@ -8,6 +8,7 @@ import 'package:art_kubus/models/wallet.dart';
 import 'package:art_kubus/providers/promotion_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/widgets/promotion/promotion_builder_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +20,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher_platform_interface/link.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 import '../helpers/secure_storage_absent.dart';
+import '../support/badge_fixtures.dart';
+import '../support/qa_font_loader.dart';
 
 const String kKub8Mint = ApiKeys.kub8MintAddress;
 const String kTreasuryOwner = 'F81jSXoiB15kcEERt8nxYabm5kgZ37jGbC9fmAQZMSws';
@@ -118,6 +121,7 @@ class _SheetLauncher extends StatelessWidget {
 void main() {
   installEmptySecureStorage();
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(QaFontLoader.ensureLoaded);
 
   late UrlLauncherPlatform originalLauncher;
 
@@ -358,7 +362,22 @@ void main() {
     expect(target, findsOneWidget);
   }
 
+  /// PLAN S37: a stepped sheet (placement, dates, payment).
+  Future<void> goToStep(WidgetTester tester, int step) async {
+    for (var i = 0; i < 2; i++) {
+      final here = find.bySemanticsLabel('Step $step of 3');
+      if (here.evaluate().isNotEmpty) return;
+      final next = find.byKey(const Key('promotionBuilderContinueButton'));
+      await scrollSheetUntilVisible(tester, next);
+      await tester.ensureVisible(next);
+      await tester.pumpAndSettle();
+      await tester.tap(next);
+      await tester.pumpAndSettle();
+    }
+  }
+
   Future<void> scrollToSubmitButton(WidgetTester tester) async {
+    await goToStep(tester, 3);
     final submitButton = find.byKey(const Key('promotionBuilderSubmitButton'));
     await scrollSheetUntilVisible(tester, submitButton);
     await tester.ensureVisible(submitButton);
@@ -368,17 +387,56 @@ void main() {
   Future<void> selectKub8(WidgetTester tester) async {
     final l10n = await AppLocalizations.delegate.load(const Locale('en'));
     final kub8Segment = find.text(l10n.promotionBuilderPaymentKub8);
+    await goToStep(tester, 3);
     await scrollSheetUntilVisible(tester, kub8Segment);
     await tester.tap(kub8Segment);
     await tester.pumpAndSettle();
   }
 
   bool submitEnabled(WidgetTester tester) {
-    final button = tester.widget<ElevatedButton>(
+    final button = tester.widget<KubusButton>(
       find.byKey(const Key('promotionBuilderSubmitButton')),
     );
     return button.onPressed != null;
   }
+
+  testWidgets('three steps, with Back to the one before and nothing lost',
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+    // A phone.
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    final api = buildPromotionApi(
+      setCreateCalls: (_) {},
+      setCreateBody: (_) {},
+    );
+    await pumpSheet(tester,
+        api: api, walletProvider: _FakeWalletProvider(<Token>[]));
+
+    expect(find.bySemanticsLabel('Step 1 of 3'), findsOneWidget);
+    await writeFrame(tester, 'promotion-step1');
+    expect(find.byType(Slider), findsNothing);
+    expect(
+      find.byKey(const Key('promotionBuilderSubmitButton')),
+      findsNothing,
+    );
+    await goToStep(tester, 2);
+    expect(find.byType(Slider), findsOneWidget);
+    await writeFrame(tester, 'promotion-step2');
+    await scrollToSubmitButton(tester);
+    await writeFrame(tester, 'promotion-step3');
+
+    final back = find.byKey(const Key('promotionBuilderBackButton'));
+    await scrollSheetUntilVisible(tester, back);
+    await tester.ensureVisible(back);
+    await tester.pumpAndSettle();
+    await tester.tap(back);
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Step 2 of 3'), findsOneWidget);
+    expect(find.byType(Slider), findsOneWidget);
+    semantics.dispose();
+  });
 
   testWidgets(
       'submitting references the immutable quote, not raw pricing inputs',
@@ -521,6 +579,7 @@ void main() {
     await pumpSheet(tester, api: api, walletProvider: walletProvider);
     final initialQuoteCalls = quoteCalls;
 
+    await goToStep(tester, 2);
     final slider = find.byType(Slider);
     await scrollSheetUntilVisible(tester, slider);
     await tester.drag(slider, const Offset(60, 0));

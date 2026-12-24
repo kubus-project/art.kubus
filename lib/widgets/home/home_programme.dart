@@ -5,6 +5,7 @@ import '../../utils/kubus_family_tokens.dart';
 import 'package:intl/intl.dart';
 import 'package:timezone/timezone.dart' as tz;
 import '../../models/event.dart';
+import '../../models/programme_flags.dart';
 import '../../utils/home_day_clock.dart';
 import 'home_parts.dart';
 
@@ -19,32 +20,15 @@ bool homeScheduled(KubusEvent event) =>
     (event.scheduleStatus ?? 'scheduled') == 'scheduled' &&
     event.startSchedule != null;
 
-/// Keeps a published event whose configured IANA zone is unavailable on its
-/// stated wall date. This is intentionally not converted through UTC or the
-/// viewer's zone; a canonical city/country resolver is absent in this checkout.
+/// [EventScheduleTime.wall] for one end of [event]'s schedule.
 DateTime homeScheduleDate(KubusEvent event, EventScheduleTime schedule,
-    {bool end = false}) {
-  final zone = event.scheduleLocation;
-  if (zone != null) return schedule.forDisplay(zone);
-  final raw = end ? event.endsAtRaw : event.startsAtRaw;
-  final match = RegExp(
-    r'^([+-]?\d{4,6})-?(\d{2})-?(\d{2})(?:[Tt ](\d{2})(?::?(\d{2}))?(?::?(\d{2})(?:[.,](\d+))?)?)?',
-  ).firstMatch(raw ?? '');
-  if (match != null) {
-    return DateTime.utc(
-      int.parse(match[1]!),
-      int.parse(match[2]!),
-      int.parse(match[3]!),
-      int.parse(match[4] ?? '0'),
-      int.parse(match[5] ?? '0'),
-      int.parse(match[6] ?? '0'),
-      int.tryParse((match[7] ?? '').padRight(3, '0').substring(0, 3)) ?? 0,
-    );
-  }
-  final value = schedule.value;
-  return DateTime.utc(value.year, value.month, value.day, value.hour,
-      value.minute, value.second, value.millisecond);
-}
+        {bool end = false}) =>
+    EventScheduleTime.shown(
+        schedule, end ? event.endsAtRaw : event.startsAtRaw, event.timeZone)!;
+
+/// The day it is for the reader of an event that names no zone.
+DateTime _readerDay(DateTime instant) =>
+    _day(EventScheduleTime.wall(instant.toUtc())!);
 
 DateTime _homeScheduleEndDate(
   KubusEvent event,
@@ -74,7 +58,7 @@ Set<HomeGroup> homeEventGroups(KubusEvent event, DateTime instant) {
   // Without a resolved event zone, compare the stated wall date with the
   // viewer's local calendar date. This date-only path never implies On now.
   if (zone == null) {
-    final today = _day(instant.toLocal());
+    final today = _readerDay(instant);
     final statedStart = _day(homeScheduleDate(event, start));
     final statedEnd = _homeScheduleEndDate(event, start, event.endSchedule);
     if (statedEnd.isBefore(today)) {
@@ -114,8 +98,14 @@ bool _eventIncludesInstant(
     KubusEvent event, DateTime instant, tz.Location zone) {
   final startSchedule = event.startSchedule;
   final endSchedule = event.endSchedule;
-  if (startSchedule == null || endSchedule == null) return false;
+  if (startSchedule == null) return false;
   final start = event.startInstant ?? startSchedule.resolve(zone);
+  if (endSchedule == null) {
+    if (start == null || !startSchedule.hasTime) return false;
+    final at = instant.toUtc();
+    return !at.isBefore(start) &&
+        at.isBefore(start.add(kProgrammeEventAssumedDuration));
+  }
   var end = event.endInstant ?? endSchedule.resolve(zone);
   if (start == null || end == null) return false;
 
@@ -144,7 +134,7 @@ List<KubusEvent> homeEventsFor(
     if (!homeEventGroups(event, now).contains(group)) continue;
     final zone = event.scheduleLocation;
     final today =
-        _day(zone == null ? now.toLocal() : tz.TZDateTime.from(now, zone));
+        zone == null ? _readerDay(now) : _day(tz.TZDateTime.from(now, zone));
     final start = homeScheduleDate(event, event.startSchedule!);
     final endSchedule = event.endSchedule;
     final end = endSchedule == null

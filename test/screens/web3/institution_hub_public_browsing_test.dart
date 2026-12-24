@@ -8,10 +8,12 @@ import 'package:art_kubus/providers/dao_provider.dart';
 import 'package:art_kubus/providers/exhibitions_provider.dart';
 import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/providers/support_center_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/screens/onboarding/web3/web3_onboarding.dart';
+import 'package:art_kubus/screens/support_center_screen.dart';
 import 'package:art_kubus/screens/web3/institution/institution_hub.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
@@ -141,6 +143,9 @@ Future<List<String>> _pumpHub(
         ChangeNotifierProvider<NotificationProvider>(
           create: (_) => NotificationProvider(),
         ),
+        ChangeNotifierProvider<SupportCenterProvider>(
+          create: (_) => SupportCenterProvider(supportEnabled: true),
+        ),
         ChangeNotifierProvider<ExhibitionsProvider>(
           create: (_) => ExhibitionsProvider(),
         ),
@@ -220,7 +225,7 @@ void main() {
 
       final context = tester.element(find.byType(InstitutionHub));
       final l10n = AppLocalizations.of(context)!;
-      expect(find.text(l10n.verificationInstitutionClaimTitle), findsWidgets);
+      expect(find.text(l10n.hubFindPlace), findsOneWidget);
       expect(find.text('Connect wallet to apply'), findsNothing);
       expect(
         requests.where((r) => r.startsWith('POST ')),
@@ -230,7 +235,7 @@ void main() {
     });
   }
 
-  testWidgets('wallet holder sees Web3 onboarding on the first visit',
+  testWidgets('a wallet holder sees the hub itself on the first visit',
       (tester) async {
     await _pumpHub(
       tester,
@@ -239,7 +244,8 @@ void main() {
       signedIn: true,
     );
 
-    expect(find.byType(Web3OnboardingScreen), findsOneWidget);
+    expect(find.byType(Web3OnboardingScreen), findsNothing);
+    expect(find.byType(InstitutionHub), findsOneWidget);
   });
 
   testWidgets('embedded institution hub exposes the help entry',
@@ -252,14 +258,15 @@ void main() {
       embedded: true,
     );
 
-    // The embedded layout has no app bar; the help action sits in the header
-    // and opens the same explanation the mobile app bar does.
-    expect(find.byIcon(Icons.help_outline), findsOneWidget);
+    // One page at every width: help sits over the page's word.
+    final help = find.byKey(const ValueKey<String>('hub-help'));
+    expect(help, findsOneWidget);
     expect(find.byType(Web3OnboardingScreen), findsNothing);
 
-    await tester.tap(find.byIcon(Icons.help_outline));
+    await tester.tap(help);
     await tester.pumpAndSettle();
 
-    expect(find.byType(Web3OnboardingScreen), findsOneWidget);
+    expect(find.byType(Web3OnboardingScreen), findsNothing);
+    expect(find.byType(SupportCenterScreen), findsOneWidget);
   });
 }

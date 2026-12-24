@@ -18,6 +18,7 @@ import 'package:art_kubus/widgets/artist_badge.dart';
 import 'package:art_kubus/widgets/common/kubus_atmosphere.dart';
 import 'package:art_kubus/widgets/common/kubus_context_icon.dart';
 import 'package:art_kubus/widgets/empty_state_card.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/institution_badge.dart';
 import 'package:art_kubus/widgets/wallet_custody_status_panel.dart';
 import 'package:flutter/material.dart';
@@ -279,10 +280,18 @@ void main() {
         signedIn: qaOwner(isInstitution: true),
         extraProviders: [qaAccountVerification()],
       );
-      expect(textCount(tester, l10n.verificationInstitutionClaimTitle), 1);
-      expect(find.text(l10n.institutionHubLockedTitle), findsOneWidget);
+      expect(textCount(tester, l10n.hubFindPlace), 1);
+      expect(find.text(l10n.hubOpenTitle), findsOneWidget);
       // The page title is said by the dashboard header, not again by the bar.
-      expect(textCount(tester, l10n.navigationScreenInstitutionHub), 1);
+      // draft5: the page's one title is the word "Hub" in squares.
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is KubusSquareTitle && widget.title == l10n.hubTitle,
+        ),
+        findsOneWidget,
+      );
+      expect(textCount(tester, l10n.navigationScreenInstitutionHub), 0);
       await drain(tester);
     });
 

@@ -614,8 +614,8 @@ List<String> _showFacts(BuildContext context, Exhibition exhibition) {
     role,
     if (start != null || end != null)
       [
-        if (start != null) dates.formatShortDate(start.toLocal()),
-        if (end != null) dates.formatShortDate(end.toLocal())
+        if (start != null) dates.formatShortDate(exhibition.startWall!),
+        if (end != null) dates.formatShortDate(exhibition.endWall!)
       ].join(' – '),
     if (exhibition.locationName?.trim().isNotEmpty ?? false)
       exhibition.locationName!.trim(),
@@ -633,13 +633,13 @@ String _rowCaption(BuildContext context, Exhibition exhibition) {
   final now = DateTime.now();
   final dates = MaterialLocalizations.of(context);
   if (end != null && end.isBefore(now)) {
-    return l10n.exhibitionListEnded(dates.formatShortDate(end.toLocal()));
+    return l10n.exhibitionListEnded(dates.formatShortDate(exhibition.endWall!));
   }
   final location = exhibition.locationName?.trim();
   final status = start == null
       ? l10n.commonPublished
       : start.isAfter(now)
-          ? dates.formatShortDate(start.toLocal())
+          ? dates.formatShortDate(exhibition.startWall!)
           : end != null
               ? l10n.exhibitionListOnNow
               : l10n.commonPublished;

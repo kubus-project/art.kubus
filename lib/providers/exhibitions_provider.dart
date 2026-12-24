@@ -34,6 +34,7 @@ class ExhibitionsProvider extends ChangeNotifier {
     _accountEpoch += 1;
     _exhibitions.clear();
     _myExhibitions.clear();
+    _myCurrent.clear();
     _byId.clear();
     _detailHydratedIds.clear();
     _poapByExhibitionId.clear();
@@ -60,6 +61,7 @@ class ExhibitionsProvider extends ChangeNotifier {
 
   final List<Exhibition> _exhibitions = <Exhibition>[];
   final List<Exhibition> _myExhibitions = <Exhibition>[];
+  final List<Exhibition> _myCurrent = <Exhibition>[];
   final Map<String, Exhibition> _byId = <String, Exhibition>{};
 
   /// Ids whose cached entry came from a detail endpoint rather than a list
@@ -89,6 +91,9 @@ class ExhibitionsProvider extends ChangeNotifier {
 
   List<Exhibition> get exhibitions => List.unmodifiable(_exhibitions);
   List<Exhibition> get myExhibitions => List.unmodifiable(_myExhibitions);
+
+  /// The read of [loadMyCurrentExhibitions].
+  List<Exhibition> get myCurrentExhibitions => List.unmodifiable(_myCurrent);
   Exhibition? get selectedExhibition => _selected;
   Exhibition? exhibitionById(String id) => _byId[id.trim()];
 
@@ -163,6 +168,25 @@ class ExhibitionsProvider extends ChangeNotifier {
   Future<void> ensurePublicList() async {
     if (_isListLoading || (_initialized && _exhibitions.isNotEmpty)) return;
     await loadExhibitions();
+  }
+
+  /// Reads the member's exhibitions that have not ended before [from], as many
+  /// as the server gives at once. Held apart from [myExhibitions], which other
+  /// pages list and count in full. False when the read failed.
+  Future<bool> loadMyCurrentExhibitions({required String from}) async {
+    final epoch = _accountEpoch;
+    try {
+      final next =
+          await _api.listExhibitions(mine: true, from: from, limit: 100);
+      if (epoch != _accountEpoch) return true;
+      _myCurrent
+        ..clear()
+        ..addAll(next);
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> loadExhibitions({
@@ -401,6 +425,7 @@ class ExhibitionsProvider extends ChangeNotifier {
       if (epoch != _accountEpoch) return;
       _exhibitions.removeWhere((e) => e.id == id);
       _myExhibitions.removeWhere((e) => e.id == id);
+      _myCurrent.removeWhere((e) => e.id == id);
       _byId.remove(id);
       _detailHydratedIds.remove(id.trim());
       _poapByExhibitionId.remove(id);
@@ -800,6 +825,10 @@ class ExhibitionsProvider extends ChangeNotifier {
     final myIdx = _myExhibitions.indexWhere((e) => e.id == exhibition.id);
     if (myIdx >= 0) {
       _myExhibitions[myIdx] = exhibition;
+    }
+    final currentIdx = _myCurrent.indexWhere((e) => e.id == exhibition.id);
+    if (currentIdx >= 0) {
+      _myCurrent[currentIdx] = exhibition;
     }
     if (notify) notifyListeners();
   }

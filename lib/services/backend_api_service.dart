@@ -1371,7 +1371,7 @@ class BackendApiService
     // reporting each one doubles guest request volume for no signal.
     if ((status == 401 || status == 403) && !hasAuthSession) return;
     // Dedupe repeats: one report per method+normalized path+status per window.
-    final path = _diagnosticsPathWithoutQuery(uri.path);
+    final path = _diagnosticsPathWithoutQuery(_loggablePath(uri.path));
     final dedupeKey = '$method ${_diagnosticsDedupePath(path)} $status';
     final lastAt = _diagnosticsLastReportAt[dedupeKey];
     final now = DateTime.now();
@@ -1392,11 +1392,11 @@ class BackendApiService
           'eventId': TelemetryUuid.v4(),
           'source': 'flutter_http',
           'severity': status >= 500 ? 'error' : 'warning',
-          'message': 'HTTP $status ${method.toUpperCase()} ${uri.path}',
+          'message': 'HTTP $status ${method.toUpperCase()} $path',
           'clientVersion': AppInfo.fullVersion,
           'buildNumber': AppInfo.buildNumber,
           'platform': defaultTargetPlatform.name,
-          'screenRoute': context?.screenRoute ?? uri.path,
+          'screenRoute': context?.screenRoute ?? path,
           'screenName': context?.screenName,
           'flowStage': context?.flowStage,
           'sessionId': context?.sessionId,
@@ -2069,7 +2069,7 @@ class BackendApiService
       if (settled != null && !settled.isSuccess) {
         throw BackendApiRequestException(
           statusCode: 401,
-          path: uri.path,
+          path: _loggablePath(uri.path),
           body: settled.message,
         );
       }
@@ -2122,9 +2122,9 @@ class BackendApiService
       // Debug-only visibility into protected requests that go out without a
       // token. Never logs the token value itself.
       _debugLogThrottled(
-        'auth_header_missing_${uri.path}',
+        'auth_header_missing_${_loggablePath(uri.path)}',
         'BackendApiService: protected request without Authorization '
-            '(path=${uri.path}, includeAuth=$includeAuth, tokenPresent=${(_authToken ?? '').trim().isNotEmpty})',
+            '(path=${_loggablePath(uri.path)}, includeAuth=$includeAuth, tokenPresent=${(_authToken ?? '').trim().isNotEmpty})',
         throttle: const Duration(seconds: 10),
       );
     }
@@ -2336,7 +2336,7 @@ class BackendApiService
           method.toUpperCase() != 'GET') {
         throw BackendApiRequestException(
           statusCode: response.statusCode,
-          path: uri.path,
+          path: _loggablePath(uri.path),
           body: response.body,
         );
       }
@@ -2354,7 +2354,7 @@ class BackendApiService
       AuthFailureContext(
         statusCode: response.statusCode,
         method: method.toUpperCase(),
-        path: uri.path,
+        path: _loggablePath(uri.path),
         body: response.body,
       ),
     );
@@ -4075,12 +4075,14 @@ class BackendApiService
     String conversationId, {
     int page = 1,
     int limit = 50,
+    String? before,
   }) =>
       _backendApiFetchMessagesImpl(
         this,
         conversationId,
         page: page,
         limit: limit,
+        before: before,
       );
 
   /// Send a message to a conversation (JSON)
@@ -4113,6 +4115,7 @@ class BackendApiService
     String filename,
     String contentType, {
     bool compress = true,
+    String? clientTempId,
     UploadCompressionPolicy? compressionPolicy,
     void Function(UploadCompressionProgress progress)? onCompressionProgress,
   }) =>
@@ -4123,6 +4126,7 @@ class BackendApiService
         filename,
         contentType,
         compress: compress,
+        clientTempId: clientTempId,
         compressionPolicy: compressionPolicy,
         onCompressionProgress: onCompressionProgress,
       );
@@ -4178,23 +4182,27 @@ class BackendApiService
   /// Remove a member from conversation (best-effort)
   Future<Map<String, dynamic>> removeConversationMember(
     String conversationId,
-    String walletOrUsername,
-  ) =>
+    String walletOrUsername, {
+    String? userId,
+  }) =>
       _backendApiRemoveConversationMemberImpl(
         this,
         conversationId,
         walletOrUsername,
+        userId: userId,
       );
 
   /// Transfer conversation ownership (best-effort)
   Future<Map<String, dynamic>> transferConversationOwner(
     String conversationId,
-    String newOwnerWallet,
-  ) =>
+    String newOwnerWallet, {
+    String? userId,
+  }) =>
       _backendApiTransferConversationOwnerImpl(
         this,
         conversationId,
         newOwnerWallet,
+        userId: userId,
       );
 
   /// Mark conversation as read

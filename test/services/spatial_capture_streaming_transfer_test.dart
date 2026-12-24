@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/providers/kubus_node_provider.dart';
 import 'package:art_kubus/models/spatial_capture_target.dart';
 import 'package:art_kubus/providers/spatial_capture_provider.dart';
@@ -549,6 +550,11 @@ class _FakeNodeIdentity {
 late final _FakeNodeIdentity _nodeIdentity;
 
 void main() {
+  // Ruling on node review finding 2: a pairing belongs to an account, and a
+  // guest reads none. These pairings are a signed-in account's.
+  setUp(() => AccountIdentity.setAccountKey('account-a'));
+  tearDown(AccountIdentity.resetForTesting);
+
   setUpAll(() async {
     _nodeIdentity = await _FakeNodeIdentity.create();
   });

@@ -285,8 +285,8 @@ String? _resolveLinkedSubjectSubtitle({
   // yet, or when it is orphaned and can never be hydrated.
   final markerSubtitle = _buildLocationAndDateSubtitle(
     locationParts: <String?>[marker.locationName],
-    startsAt: marker.subjectStartsAt?.toLocal(),
-    endsAt: marker.subjectEndsAt?.toLocal(),
+    startsAt: EventScheduleTime.wall(marker.subjectStartsAt),
+    endsAt: EventScheduleTime.wall(marker.subjectEndsAt),
     locale: locale,
   );
   switch (kind) {
@@ -366,8 +366,8 @@ String? _buildEventSubtitle(KubusEvent? event, String locale) {
   if (event == null) return null;
   return _buildLocationAndDateSubtitle(
     locationParts: <String?>[event.locationName, event.city, event.country],
-    startsAt: event.startsAt?.toLocal(),
-    endsAt: event.endsAt?.toLocal(),
+    startsAt: event.startWall,
+    endsAt: event.endWall,
     locale: locale,
   );
 }
@@ -376,8 +376,8 @@ String? _buildExhibitionSubtitle(Exhibition? exhibition, String locale) {
   if (exhibition == null) return null;
   return _buildLocationAndDateSubtitle(
     locationParts: <String?>[exhibition.locationName],
-    startsAt: exhibition.startsAt?.toLocal(),
-    endsAt: exhibition.endsAt?.toLocal(),
+    startsAt: exhibition.startWall,
+    endsAt: exhibition.endWall,
     locale: locale,
   );
 }

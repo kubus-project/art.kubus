@@ -1503,7 +1503,7 @@ class _ProfileScreenState extends State<ProfileScreen>
       fallbackTitle: l10n.profileEventFallbackTitle,
       fallbackLocation: l10n.profileEventLocationTba,
     );
-    final date = _formatDateLabel(card.startDate);
+    final date = _formatDateLabel(card.startWall);
 
     return _buildShowcaseCard(
       kind: KubusEntityKind.event,
@@ -1546,16 +1546,10 @@ class _ProfileScreenState extends State<ProfileScreen>
     );
   }
 
-  String _formatDateLabel(dynamic value) {
-    final l10n = AppLocalizations.of(context)!;
-    if (value == null) return l10n.commonTba;
-    try {
-      final date = value is DateTime ? value : DateTime.parse(value.toString());
-      final locale = Localizations.localeOf(context).toLanguageTag();
-      return KubusDateFormat.range(date, date, locale: locale)!;
-    } catch (_) {
-      return l10n.commonTba;
-    }
+  String _formatDateLabel(DateTime? date) {
+    if (date == null) return AppLocalizations.of(context)!.commonTba;
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    return KubusDateFormat.range(date, date, locale: locale)!;
   }
 
   String _formatCount(num value) {

@@ -311,7 +311,11 @@ void main() {
       'lib/providers/saved_items_provider.dart',
       'lib/providers/security_gate_provider.dart',
       'lib/providers/task_provider.dart',
+      // Asks for the account's Nodes once more after another account signs in.
+      'lib/screens/node/kubus_node_screen.dart',
       // Per-account storage scope.
+      // Each account keeps its own Node pairing on the device.
+      'lib/services/kubus_node_service.dart',
       'lib/community/community_interactions.dart',
       'lib/services/artwork_private_preview_client.dart',
       'lib/services/block_list_service.dart',
@@ -322,6 +326,11 @@ void main() {
       // Staleness tokens of an in-flight artist-data load.
       'lib/screens/community/profile_screen.dart',
       'lib/screens/desktop/community/desktop_profile_screen.dart',
+      // Which badges this account has already been shown, and the change of
+      // account that starts that record again.
+      'lib/screens/web3/achievements/achievements_page.dart',
+      // Pages one account has typed in are closed when another signs in.
+      'lib/screens/desktop/desktop_shell.dart',
     };
     expect(
       filesMatching(
@@ -359,7 +368,11 @@ void main() {
     const scopedStorageReaders = <String>{
       'lib/community/community_interactions.dart',
       'lib/services/block_list_service.dart',
+      // Each account keeps its own Node pairing on the device.
+      'lib/services/kubus_node_service.dart',
       'lib/services/user_action_service.dart',
+      // The badges already shown to this account.
+      'lib/screens/web3/achievements/achievements_page.dart',
     };
     expect(
       filesMatching(

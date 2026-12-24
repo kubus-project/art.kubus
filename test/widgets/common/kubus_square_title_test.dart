@@ -441,6 +441,28 @@ void main() {
       }
     });
 
+    testWidgets('past a short rising word every cube keeps the same step',
+        (tester) async {
+      await _pump(
+        tester,
+        KubusSquareTitle(
+          title: 'Help',
+          gutter: 21,
+          stair: _places(4),
+          evenStair: true,
+        ),
+      );
+      final tops = [
+        for (var i = 0; i < 4; i++)
+          tester.getRect(find.byType(KubusCube).at(i)).top,
+      ];
+      for (var i = 1; i < 4; i++) {
+        expect(tops[i - 1] - tops[i],
+            closeTo(90.25 * math.tan(math.pi / 6), 0.01));
+      }
+      expect(tops.last, greaterThanOrEqualTo(-0.01));
+    });
+
     testWidgets('on desktop the stair climbs from 21 px under the word',
         (tester) async {
       await _pump(

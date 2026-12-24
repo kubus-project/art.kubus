@@ -1,42 +1,36 @@
 import 'dart:async';
-import 'dart:ui' show SemanticsRole;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart'
-    show HardwareKeyboard, KeyDownEvent, KeyEvent;
 import 'package:provider/provider.dart';
 
-import '../config/config.dart';
 import '../l10n/app_localizations.dart';
 import '../providers/profile_provider.dart';
 import '../providers/support_center_provider.dart';
 import '../services/backend_api_service.dart';
 import '../services/contextual_auth_gate.dart';
-import '../utils/design_tokens.dart';
-import '../utils/kubus_color_roles.dart';
-import '../widgets/inline_loading.dart';
+import '../utils/kubus_family_tokens.dart';
+import '../widgets/common/kubus_cube.dart';
+import '../widgets/common/kubus_flat_link.dart';
+import '../widgets/common/kubus_icon.dart';
 import '../widgets/kubus_snackbar.dart';
-import '../widgets/legal_document_link_action.dart';
+import '../widgets/navigation/kubus_island.dart';
+import '../widgets/navigation/kubus_page.dart';
+import '../widgets/navigation/kubus_place.dart';
+import '../widgets/support/support_faq.dart';
+import '../widgets/support/support_request_form.dart';
+import '../widgets/support/support_requests.dart';
 
 /// Sections of the shared Help & support destination. Mobile settings, desktop
 /// settings and the profile all open [SupportCenterScreen]; [initialSection]
-/// selects the tab.
+/// selects the part.
 enum SupportSection { faq, contact, bug, requests }
-
-/// Keyboard focus ring on a section tab: 2px, drawn outside the chip with a gap.
-const double _tabRingWidth = 2;
-const double _tabRingGap = 4;
-
-/// Contract limits (Support Center backend contract, requester endpoints 1 and 4).
-const int _maxSubjectLength = 255;
-const int _maxMessageLength = 5000;
 
 /// Requester-facing support hub: FAQ, contact and bug forms, and the signed-in
 /// account's request history with replies. The request workflow itself lives
 /// in [SupportCenterProvider]; this screen owns only form and presentation
 /// state.
-class SupportCenterScreen extends StatefulWidget {
+class SupportCenterScreen extends StatefulWidget implements KubusIslandAware {
   const SupportCenterScreen({
     super.key,
     this.initialSection = SupportSection.faq,
@@ -59,68 +53,141 @@ class SupportCenterScreen extends StatefulWidget {
 
 class _SupportCenterScreenState extends State<SupportCenterScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _subject = TextEditingController();
-  final _message = TextEditingController();
-  final _steps = TextEditingController();
-  final _expected = TextEditingController();
-  final _actual = TextEditingController();
+  final _subject = SupportInput('subject');
+  final _message = SupportInput('message');
+  final _steps = SupportInput('steps');
+  final _expected = SupportInput('expected');
+  final _actual = SupportInput('actual');
   final _reply = TextEditingController();
+
+  /// Unsent replies by request, so a text never moves to another request.
+  final _replies = <String, String>{};
+
+  /// The request whose reply is in [_reply]. Held here, because the provider
+  /// forgets the open request when the session ends.
+  String? _replyFor;
+
+  /// What is on its way to the server: not unsent, so it is never kept.
+  SupportDraft? _sending;
+  String? _sendingReply;
+  final _scroll = ScrollController();
+  final _summaryKey = GlobalKey();
+  final _summaryFocus = FocusNode(debugLabel: 'support-error-summary');
 
   late SupportSection _section;
   bool _includePlatform = false;
+  bool _detailsOpen = false;
   bool _submitting = false;
+  bool _drop = false;
+  double _helpOffset = 0;
   String? _formError;
   String? _replyFormError;
+  List<SupportInput> _invalid = const <SupportInput>[];
 
-  SupportCenterProvider get _support => context.read<SupportCenterProvider>();
+  late SupportCenterProvider _support;
 
-  /// One focus node per section tab, so the ring can follow keyboard focus.
-  final Map<SupportSection, FocusNode> _tabFocus =
-      <SupportSection, FocusNode>{};
-  FocusNode _tabFocusNode(SupportSection section) =>
-      _tabFocus.putIfAbsent(section, () {
-        final node = FocusNode(debugLabel: 'support-tab-${section.name}');
-        node.addListener(_onTabFocusChanged);
-        return node;
-      });
+  /// The account that owns what is typed here; '' for a guest.
+  String? _owner;
 
-  void _onTabFocusChanged() {
-    if (mounted) setState(() {});
-  }
-
-  /// True after a key press and false after a pointer press. Web reports focus
-  /// that arrives through the semantics tree as touch highlight mode, so
-  /// FocusHighlightMode cannot tell keyboard focus from pointer focus there.
-  bool _keyboardNavigation = false;
-
-  bool _onKeyEvent(KeyEvent event) {
-    if (event is KeyDownEvent && !_keyboardNavigation && mounted) {
-      setState(() => _keyboardNavigation = true);
-    }
-    return false;
-  }
-
-  void _onPointerDown(PointerDownEvent event) {
-    if (_keyboardNavigation && mounted) {
-      setState(() => _keyboardNavigation = false);
-    }
-  }
+  List<SupportInput> get _inputs =>
+      <SupportInput>[_subject, _message, _steps, _expected, _actual];
 
   @override
   void initState() {
     super.initState();
-    HardwareKeyboard.instance.addHandler(_onKeyEvent);
+    _support = context.read<SupportCenterProvider>();
     _section = widget.initialSection;
+    // The provider outlives the page: a request left open is still open.
+    _replyFor = _support.openId;
+    _support.openPage(_keepText, _takeBack);
     if (_section == SupportSection.requests) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _support.loadTickets();
       });
     }
-    if (widget.resumeInterrupted) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(_resumeInterruptedDraft());
-      });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (widget.resumeInterrupted) unawaited(_resumeInterruptedDraft());
+      _restoreKept();
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _support = context.read<SupportCenterProvider>();
+    final owner =
+        context.watch<ProfileProvider?>()?.currentUser?.accountId ?? '';
+    final previous = _owner;
+    _owner = owner;
+    if (previous == null || previous == owner || previous.isEmpty) return;
+    // The text belongs to the account that wrote it: it is put aside for that
+    // account and the fields are empty for whoever is here now.
+    _support.keepDraft(previous, _wholeDraft());
+    for (final input in _inputs) {
+      input.text.clear();
     }
+    _reply.clear();
+    _replies.clear();
+    _replyFor = null;
+    _includePlatform = false;
+    _detailsOpen = false;
+    _formError = null;
+    _invalid = const <SupportInput>[];
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _restoreKept();
+    });
+  }
+
+  String get _ownerKey {
+    final owner = _owner ?? '';
+    if (owner.isNotEmpty) return owner;
+    return SupportCenterProvider.accountKeyOf(
+            BackendApiService().getAuthToken()) ??
+        '';
+  }
+
+  SupportDraft _wholeDraft() {
+    final open = _replyFor;
+    if (open != null) _replies[open] = _reply.text;
+    final sent = _sending?.fields ?? const <String, String>{};
+    return SupportDraft(
+      section: _section.name,
+      fields: <String, String>{
+        for (final input in _inputs)
+          if (!sent.containsKey(input.id)) input.id: input.text.text,
+      },
+      replies: <String, String>{
+        for (final entry in _replies.entries)
+          if (entry.key != _sendingReply) entry.key: entry.value,
+      },
+      includePlatform:
+          _includePlatform && !(_sending?.includePlatform ?? false),
+    );
+  }
+
+  /// What was typed here before and not sent comes back to empty fields.
+  void _restoreKept() {
+    final kept = _support.takeKept(_ownerKey);
+    if (kept == null) return;
+    final open = _replyFor;
+    if (open != null && _reply.text.isEmpty) {
+      _reply.text = kept.replies[open] ?? '';
+    }
+    setState(() {
+      for (final input in _inputs) {
+        if (input.text.text.isEmpty) {
+          input.text.text = kept.fields[input.id] ?? '';
+        }
+      }
+      // A request only visited holds an empty text, which gives way.
+      for (final entry in kept.replies.entries) {
+        if ((_replies[entry.key] ?? '').isEmpty) {
+          _replies[entry.key] = entry.value;
+        }
+      }
+      _includePlatform = _includePlatform || kept.includePlatform;
+    });
   }
 
   /// Restores a draft the sign-in gate interrupted, when this screen was opened
@@ -134,16 +201,15 @@ class _SupportCenterScreenState extends State<SupportCenterScreen> {
     );
     if (draft == null || !mounted) return;
     setState(() {
-      _subject.text = draft.fields['subject'] ?? '';
-      _message.text = draft.fields['message'] ?? '';
-      _steps.text = draft.fields['steps'] ?? '';
-      _expected.text = draft.fields['expected'] ?? '';
-      _actual.text = draft.fields['actual'] ?? '';
+      for (final input in _inputs) {
+        input.text.text = draft.fields[input.id] ?? '';
+      }
       _reply.text = draft.fields['reply'] ?? '';
       _includePlatform = draft.includePlatform;
     });
     final ticketId = draft.ticketId;
     if (ticketId != null) {
+      _replyFor = ticketId;
       support.loadTickets();
       await support.openTicket(ticketId);
     }
@@ -160,46 +226,88 @@ class _SupportCenterScreenState extends State<SupportCenterScreen> {
   SupportDraft _contactDraft({required bool bug}) => SupportDraft(
         section: bug ? SupportSection.bug.name : SupportSection.contact.name,
         fields: <String, String>{
-          'subject': _subject.text,
-          'message': _message.text,
-          if (bug) ...<String, String>{
-            'steps': _steps.text,
-            'expected': _expected.text,
-            'actual': _actual.text,
-          },
+          for (final input in _inputs)
+            if (bug || input == _subject || input == _message)
+              input.id: input.text.text,
         },
         includePlatform: bug && _includePlatform,
       );
 
+  void _takeBack() {
+    if (mounted) _restoreKept();
+  }
+
+  /// Kept as the page goes. A failure it showed has been seen.
+  void _keepText() {
+    _support.keepDraft(_ownerKey, _wholeDraft());
+    _leaveSection();
+  }
+
+  /// What the part on screen has said about earlier sends is not said again.
+  void _leaveSection() {
+    if (_section == SupportSection.contact || _section == SupportSection.bug) {
+      _support.clearFormFailure(_ownerKey, _section.name);
+    } else if (_section != SupportSection.requests) {
+      return;
+    } else if (_support.openId == null) {
+      _support.clearSent(_ownerKey);
+    } else if (_support.ticket != null) {
+      _support.clearReplyFailure();
+    }
+  }
+
   @override
   void dispose() {
-    HardwareKeyboard.instance.removeHandler(_onKeyEvent);
-    for (final node in _tabFocus.values) {
-      node.removeListener(_onTabFocusChanged);
-      node.dispose();
+    _support.closePage(_keepText);
+    for (final input in _inputs) {
+      input.dispose();
     }
-    for (final controller in [
-      _subject,
-      _message,
-      _steps,
-      _expected,
-      _actual,
-      _reply,
-    ]) {
-      controller.dispose();
-    }
+    _reply.dispose();
+    _scroll.dispose();
+    _summaryFocus.dispose();
     super.dispose();
   }
 
   void _go(SupportSection section) {
+    if (_section == SupportSection.faq && _scroll.hasClients) {
+      _helpOffset = _scroll.offset;
+    }
+    _leaveSection();
+    _closeTicket();
     setState(() {
       _section = section;
       _formError = null;
+      _invalid = const <SupportInput>[];
       _replyFormError = null;
     });
-    final support = _support;
-    support.closeTicket();
-    if (section == SupportSection.requests) support.loadTickets();
+    if (section == SupportSection.requests) _support.loadTickets();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final to = section == SupportSection.faq ? _helpOffset : 0.0;
+      _scroll.jumpTo(to.clamp(0, _scroll.position.maxScrollExtent).toDouble());
+    });
+  }
+
+  void _openTicket(String id) {
+    _support.clearSent(_ownerKey);
+    _storeReply();
+    _replyFor = id;
+    _reply.text = _replies[id] ?? '';
+    setState(() => _replyFormError = null);
+    _support.openTicket(id);
+  }
+
+  void _storeReply() {
+    final id = _replyFor;
+    if (id != null) _replies[id] = _reply.text;
+  }
+
+  void _closeTicket() {
+    _storeReply();
+    _replyFor = null;
+    _reply.clear();
+    _replyFormError = null;
+    _support.closeTicket(shown: _inConversation && _support.ticket != null);
   }
 
   /// Runs the existing protected-action flow for a visitor without a session.
@@ -215,13 +323,8 @@ class _SupportCenterScreenState extends State<SupportCenterScreen> {
     SupportDraft? draft,
   }) async {
     // A Send can arrive before the stored session has loaded on a cold open;
-    // the gate must not treat that visitor as a guest. The read is the same
-    // bootstrap the rest of the app uses, and an unreadable session is a guest.
-    try {
-      await BackendApiService().ensureAuthLoaded();
-    } catch (_) {
-      // Fall through as a guest.
-    }
+    // the gate must not treat that visitor as a guest.
+    await _support.settleSession();
     if (!mounted) return false;
     if (BackendApiService().hasAuthSession) return true;
     final l10n = AppLocalizations.of(context)!;
@@ -242,22 +345,6 @@ class _SupportCenterScreenState extends State<SupportCenterScreen> {
     );
     if (!mounted) return false;
     return proceed;
-  }
-
-  String _failureText(
-    AppLocalizations l10n,
-    SupportFailure failure,
-    String generic,
-  ) {
-    return switch (failure) {
-      SupportFailure.signIn => l10n.supportSignInRequired,
-      SupportFailure.accountIdentity => l10n.supportErrorAccountIdentity,
-      SupportFailure.notFound => l10n.supportErrorNotFound,
-      SupportFailure.closed => l10n.supportErrorClosedReply,
-      SupportFailure.invalid => l10n.supportErrorInvalid,
-      SupportFailure.rateLimited => l10n.supportErrorRateLimited,
-      SupportFailure.generic => generic,
-    };
   }
 
   /// The sign-in card's action. The gate reports false even when the visitor
@@ -337,100 +424,52 @@ class _SupportCenterScreenState extends State<SupportCenterScreen> {
     }
   }
 
-  /// Keys for the form fields, so a failed submit can scroll to the first field
-  /// that is still invalid. The Send button sits below a long bug report, so the
-  /// summary at the top is not enough on its own.
-  final _fieldKeys =
-      <TextEditingController, GlobalKey<FormFieldState<String>>>{};
+  /// The field the server named in refusing the form on screen.
+  SupportInput? get _refused =>
+      switch (_support.formFailure(_ownerKey, _section.name)) {
+        SupportFailure.invalidSubject => _subject,
+        SupportFailure.invalidMessage => _message,
+        _ => null,
+      };
 
-  GlobalKey<FormFieldState<String>> _fieldKey(TextEditingController c) =>
-      _fieldKeys.putIfAbsent(c, () => GlobalKey<FormFieldState<String>>());
+  /// The refused field has been changed: nothing is marked any more.
+  void _mend() => setState(() {
+        _support.clearFormFailure(_ownerKey, _section.name);
+        _formError = null;
+        _invalid = const <SupportInput>[];
+      });
 
-  void _revealFirstInvalidField({required bool bug}) {
-    final controllers = <TextEditingController>[
-      _subject,
-      if (bug) ...<TextEditingController>[
-        _message,
-        _steps,
-        _expected,
-        _actual
-      ] else
-        _message,
-    ];
-    for (final controller in controllers) {
-      final state = _fieldKey(controller).currentState;
-      if (state == null || !state.hasError) continue;
-      final context = _fieldKey(controller).currentContext;
-      if (context == null) return;
-      final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-      unawaited(
-        Scrollable.ensureVisible(
-          context,
-          alignment: 0.2,
-          duration: reduce ? Duration.zero : const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
-        ),
-      );
-      return;
-    }
-  }
-
-  /// A section tab. Semantics: role tab with selected and focus state, one node,
-  /// named once. The chip itself is excluded from semantics: on web it reports
-  /// itself as checkable, which removes aria-selected from the tab.
-  /// Keyboard focus gets its own ring outside the chip (role focus colour,
-  /// traditional highlight only) and the chip's grey focus fill is cleared, so
-  /// focus is never mistaken for the selected fill.
-  Widget _sectionTab(SupportSection section, String label) {
-    final focusNode = _tabFocusNode(section);
-    final selected = _section == section;
-    final keyboardFocus = focusNode.hasFocus && _keyboardNavigation;
-    final ringColor = KubusColorRoles.of(context).focus;
-    return Semantics(
-      role: SemanticsRole.tab,
-      selected: selected,
-      focusable: true,
-      focused: focusNode.hasFocus,
-      label: label,
-      onTap: () => _go(section),
-      child: ExcludeSemantics(
-        // The ring is drawn in the gap around the chip: this box is the outer
-        // edge, so the chip's own fill does not cover it.
-        child: DecoratedBox(
-          key: ValueKey<String>('support-tab-ring-${section.name}'),
-          decoration: ShapeDecoration(
-            shape: StadiumBorder(
-              side: keyboardFocus
-                  ? BorderSide(color: ringColor, width: _tabRingWidth)
-                  : BorderSide.none,
-            ),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(_tabRingGap),
-            child: Theme(
-              data: Theme.of(context).copyWith(focusColor: Colors.transparent),
-              child: ChoiceChip(
-                focusNode: focusNode,
-                selected: selected,
-                label: Text(label),
-                // The check mark is the non-fill selected indicator.
-                showCheckmark: true,
-                onSelected: (_) => _go(section),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
+  /// After a send that could not happen the first field to mend takes the
+  /// focus and is brought into view; with none, the sentence above the button.
+  void _showSummary() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final first = _invalid.isEmpty ? _refused : _invalid.first;
+      final target = first == null
+          ? _summaryKey.currentContext
+          : first.field.currentContext;
+      if (!mounted || target == null) return;
+      (first?.focus ?? _summaryFocus).requestFocus();
+      final reduce = MediaQuery.disableAnimationsOf(context);
+      unawaited(Scrollable.ensureVisible(
+        target,
+        alignment: first == null ? 0 : 0.2,
+        duration: reduce ? Duration.zero : const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+      ));
+    });
   }
 
   String _composeBugReport() {
     final platform = kIsWeb ? 'web' : defaultTargetPlatform.name;
     return [
-      'Issue:\n${_message.text.trim()}',
-      'Steps to reproduce:\n${_steps.text.trim()}',
-      'Expected behavior:\n${_expected.text.trim()}',
-      'Actual behavior:\n${_actual.text.trim()}',
+      for (final (heading, input) in [
+        ('Issue', _message),
+        ('Steps to reproduce', _steps),
+        ('Expected behavior', _expected),
+        ('Actual behavior', _actual),
+      ])
+        if (input.text.text.trim().isNotEmpty)
+          '$heading:\n${input.text.text.trim()}',
       if (_includePlatform) 'Platform (consented): $platform',
     ].join('\n\n');
   }
@@ -441,15 +480,25 @@ class _SupportCenterScreenState extends State<SupportCenterScreen> {
     final messenger = ScaffoldMessenger.of(context);
     final bug = _section == SupportSection.bug;
 
-    setState(() => _formError = null);
+    setState(() {
+      _formError = null;
+      _invalid = const <SupportInput>[];
+    });
     if (!(_formKey.currentState?.validate() ?? false)) {
-      setState(() => _formError = l10n.supportErrorInvalid);
-      _revealFirstInvalidField(bug: bug);
+      setState(() {
+        _formError = l10n.supportErrorInvalid;
+        _invalid = [
+          for (final input in _inputs)
+            if (input.field.currentState?.hasError ?? false) input,
+        ];
+      });
+      _showSummary();
       return;
     }
-    final message = bug ? _composeBugReport() : _message.text.trim();
-    if (message.length > _maxMessageLength) {
+    final message = bug ? _composeBugReport() : _message.text.text.trim();
+    if (message.length > supportMaxMessageLength) {
       setState(() => _formError = l10n.supportFormReportTooLong);
+      _showSummary();
       return;
     }
     final actionType =
@@ -462,57 +511,78 @@ class _SupportCenterScreenState extends State<SupportCenterScreen> {
       return;
     }
 
+    final support = _support;
+    final owner = _ownerKey;
+    final sent = _contactDraft(bug: bug);
+    _sending = sent;
+    support.clearFormFailure(owner, sent.section);
+    support.clearSent(owner);
     setState(() => _submitting = true);
-    final failure = await _support.createTicket(
-      subject: _subject.text.trim(),
+    final failure = await support.createTicket(
+      subject: _subject.text.text.trim(),
       message: message,
       kind: bug ? 'bug' : 'support',
     );
-    if (!mounted) return;
-    setState(() => _submitting = false);
+    _sending = null;
+    final here = mounted && owner == _ownerKey;
+    final onForm = here && _section.name == sent.section;
+    if (mounted) setState(() => _submitting = false);
 
     if (failure == null) {
-      for (final controller in [
-        _subject,
-        _message,
-        _steps,
-        _expected,
-        _actual
-      ]) {
-        controller.clear();
-      }
-      messenger.showKubusSnackBar(
-        SnackBar(
-          content: Text(
-            bug ? l10n.supportBugSentToast : l10n.supportRequestSentToast,
+      if (here) {
+        for (final input in _inputs) {
+          input.text.clear();
+        }
+        _includePlatform = false;
+        _detailsOpen = false;
+        _drop = true;
+        messenger.showKubusSnackBar(
+          SnackBar(
+            content: Text(
+              bug ? l10n.supportBugSentToast : l10n.supportRequestSentToast,
+            ),
           ),
-        ),
-      );
-      _go(SupportSection.requests);
+        );
+      }
+      // Whoever has left the form is not moved; the list says it.
+      if (onForm) {
+        _go(SupportSection.requests);
+      } else {
+        support.sentLater(owner, bug: bug);
+      }
       return;
     }
-    setState(() {
-      _formError = _failureText(l10n, failure, l10n.supportErrorGeneric);
-    });
-    if (failure == SupportFailure.signIn) {
+    // On its own form a refused session goes straight to signing in.
+    if (onForm && failure == SupportFailure.signIn) {
+      setState(() => _formError = supportFailureText(l10n, failure));
+      _showSummary();
       await _recoverFromSignIn(
         actionType: actionType,
         draft: _contactDraft(bug: bug),
       );
+      return;
     }
+    // The text goes back to the account that wrote it, and its form says why.
+    support.sendFailed(owner, sent, failure);
+    if (onForm) _showSummary();
   }
 
   Future<void> _sendReply() async {
     final support = _support;
     final id = support.openId;
-    if (support.replying || id == null || support.ticket == null) return;
+    if (support.replying ||
+        support.replyReloading ||
+        id == null ||
+        support.ticket == null) {
+      return;
+    }
     final l10n = AppLocalizations.of(context)!;
     final text = _reply.text.trim();
     if (text.isEmpty) {
       setState(() => _replyFormError = l10n.supportFormRequiredError);
       return;
     }
-    if (text.length > _maxMessageLength) {
+    if (text.length > supportMaxMessageLength) {
       setState(() => _replyFormError = l10n.supportFormMessageTooLong);
       return;
     }
@@ -529,10 +599,30 @@ class _SupportCenterScreenState extends State<SupportCenterScreen> {
       return;
     }
 
+    final owner = _ownerKey;
+    final sent = _reply.text;
+    _replies[id] = sent;
+    _sendingReply = id;
+    final unsent = SupportDraft(
+      section: SupportSection.requests.name,
+      fields: const <String, String>{},
+      replies: <String, String>{id: sent},
+    );
     setState(() => _replyFormError = null);
-    final failure = await support.replyToTicket(id, text);
-    if (!mounted) return;
-    if (failure == null) _reply.clear();
+    final failure = await support.replyToTicket(id, text, onStored: () {
+      // It is on the server: no longer unsent, and the field is free for the
+      // next one. Another request may be open by now: its field is left alone.
+      _sendingReply = null;
+      _replies.remove(id);
+      if (mounted && owner == _ownerKey && _replyFor == id) _reply.clear();
+    });
+    // What was written while a stored reply was read back stays.
+    if (failure == null) return;
+    _sendingReply = null;
+    if (!mounted || owner != _ownerKey) {
+      support.replyUnsent(owner, unsent);
+      return;
+    }
     if (failure == SupportFailure.signIn) {
       await _recoverFromSignIn(
         actionType: PendingActionType.supportReply,
@@ -540,637 +630,210 @@ class _SupportCenterScreenState extends State<SupportCenterScreen> {
         draft: SupportDraft(
           section: SupportSection.requests.name,
           ticketId: id,
-          fields: <String, String>{'reply': _reply.text},
+          fields: <String, String>{'reply': sent},
         ),
       );
     }
   }
 
-  String _date(Object? value) {
-    final parsed = DateTime.tryParse(value?.toString() ?? '')?.toLocal();
-    if (parsed == null) return '';
-    return '${parsed.day}.${parsed.month}.${parsed.year}';
-  }
-
-  String _statusLabel(AppLocalizations l10n, Object? status) {
-    return switch (status?.toString()) {
-      'pending' => l10n.supportStatusPending,
-      'resolved' => l10n.supportStatusResolved,
-      'closed' => l10n.supportStatusClosed,
-      _ => l10n.supportStatusOpen,
-    };
-  }
-
-  String _kindLabel(AppLocalizations l10n, Object? kind) {
-    return kind == 'bug'
-        ? l10n.supportRequestKindBug
-        : l10n.supportRequestKindSupport;
-  }
-
-  String? _validateText(
-    String? value,
-    AppLocalizations l10n, {
-    required int max,
-    required String tooLong,
-  }) {
-    final text = (value ?? '').trim();
-    if (text.isEmpty) return l10n.supportFormRequiredError;
-    if (text.length > max) return tooLong;
-    return null;
-  }
-
-  /// A flat surface. Material (not a DecoratedBox) so ListTile and
-  /// ExpansionTile can paint their ink on it.
-  Widget _panel({required Widget child}) {
-    final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: scheme.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(KubusRadius.lg),
-        side: BorderSide(color: scheme.outlineVariant),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(KubusSpacing.md),
-        child: child,
-      ),
-    );
-  }
-
-  Widget _heading(String text, {bool large = true}) {
-    final theme = Theme.of(context);
-    return Semantics(
-      header: true,
-      child: Text(
-        text,
-        style: large ? theme.textTheme.titleLarge : theme.textTheme.titleMedium,
-      ),
-    );
-  }
-
-  /// A visible error that assistive technology announces. The node is a live
-  /// alert and carries the message itself, so the text is in the semantics tree.
-  Widget _errorText(String text) {
-    final scheme = Theme.of(context).colorScheme;
-    return Semantics(
-      container: true,
-      liveRegion: true,
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: KubusSpacing.sm),
-        child: Text(
-          text,
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: scheme.error,
-              ),
-        ),
-      ),
-    );
-  }
-
-  Widget _unavailableNotice(AppLocalizations l10n) {
-    return _panel(child: Text(l10n.supportUnavailable));
-  }
-
-  Widget _signInCard(AppLocalizations l10n) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _heading(l10n.supportSignInTitle, large: false),
-        const SizedBox(height: KubusSpacing.sm),
-        Text(l10n.supportSignInBody),
-        const SizedBox(height: KubusSpacing.md),
-        FilledButton(
-          onPressed: _signInThenRefresh,
-          child: Text(l10n.supportSignInAction),
-        ),
-      ],
-    );
-  }
-
-  Widget _faq(AppLocalizations l10n) {
-    final entries = <(String, String)>[
-      (l10n.supportFaqQuestion1, l10n.supportFaqAnswer1),
-      (l10n.supportFaqQuestion2, l10n.supportFaqAnswer2),
-      if (AppConfig.web3Enabled)
-        (l10n.supportFaqQuestion3, l10n.supportFaqAnswer3),
-      (l10n.supportFaqQuestion4, l10n.supportFaqAnswer4),
-      (l10n.supportFaqQuestion5, l10n.supportFaqAnswer5),
-      (l10n.supportFaqQuestion6, l10n.supportFaqAnswer6),
-    ];
-    return _panel(
-      child: Column(
-        children: [
-          for (var i = 0; i < entries.length; i++) ...[
-            ExpansionTile(
-              key: ValueKey<String>('support_faq_$i'),
-              tilePadding: EdgeInsets.zero,
-              title: Text(entries[i].$1),
-              childrenPadding: const EdgeInsets.only(bottom: KubusSpacing.md),
-              expandedCrossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(entries[i].$2),
-                // The rights-holder entry, always last, points at the Terms
-                // section that describes the notice-and-takedown process.
-                if (i == entries.length - 1)
-                  const Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: LegalDocumentLinkAction(
-                        document: LegalDocument.takedownNotice),
-                  ),
-              ],
-            ),
-            if (i != entries.length - 1) const Divider(height: 1),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _requestForm(AppLocalizations l10n, {required bool bug}) {
-    return _panel(
-      child: Form(
-        key: _formKey,
-        autovalidateMode: AutovalidateMode.onUserInteraction,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _heading(
-              bug
-                  ? l10n.supportCenterSectionBug
-                  : l10n.supportCenterSectionContact,
-            ),
-            const SizedBox(height: KubusSpacing.md),
-            if (_formError != null) _errorText(_formError!),
-            _formField(
-              _subject,
-              label: l10n.supportFormSubjectLabel,
-              limit: _maxSubjectLength,
-              validator: (value) => _validateText(
-                value,
-                l10n,
-                max: _maxSubjectLength,
-                tooLong: l10n.supportFormSubjectTooLong,
-              ),
-            ),
-            if (bug) ...[
-              _formField(
-                _message,
-                label: l10n.supportBugWhatHappenedLabel,
-                maxLines: 4,
-                validator: (value) => _validateText(
-                  value,
-                  l10n,
-                  max: _maxMessageLength,
-                  tooLong: l10n.supportFormMessageTooLong,
-                ),
-              ),
-              _formField(
-                _steps,
-                label: l10n.supportBugStepsLabel,
-                maxLines: 3,
-                validator: (value) => _validateText(
-                  value,
-                  l10n,
-                  max: _maxMessageLength,
-                  tooLong: l10n.supportFormMessageTooLong,
-                ),
-              ),
-              _formField(
-                _expected,
-                label: l10n.supportBugExpectedLabel,
-                maxLines: 2,
-                validator: (value) => _validateText(
-                  value,
-                  l10n,
-                  max: _maxMessageLength,
-                  tooLong: l10n.supportFormMessageTooLong,
-                ),
-              ),
-              _formField(
-                _actual,
-                label: l10n.supportBugActualLabel,
-                maxLines: 2,
-                validator: (value) => _validateText(
-                  value,
-                  l10n,
-                  max: _maxMessageLength,
-                  tooLong: l10n.supportFormMessageTooLong,
-                ),
-              ),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                value: _includePlatform,
-                onChanged: _submitting
-                    ? null
-                    : (value) =>
-                        setState(() => _includePlatform = value ?? false),
-                title: Text(l10n.supportBugPlatformLabel),
-                subtitle: Text(l10n.supportBugPlatformHint),
-              ),
-            ] else
-              _formField(
-                _message,
-                label: l10n.supportFormMessageLabel,
-                maxLines: 5,
-                validator: (value) => _validateText(
-                  value,
-                  l10n,
-                  max: _maxMessageLength,
-                  tooLong: l10n.supportFormMessageTooLong,
-                ),
-              ),
-            const SizedBox(height: KubusSpacing.sm),
-            FilledButton.icon(
-              onPressed: _submitting ? null : _submitRequest,
-              icon: const Icon(Icons.send_outlined),
-              label: Text(
-                _submitting
-                    ? l10n.supportFormSending
-                    : (bug
-                        ? l10n.supportFormSubmitBug
-                        : l10n.supportFormSubmitContact),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// Length in UTF-16 code units of the trimmed text: the unit the server
-  /// checks (the length of the trimmed string). Flutter's own maxLength counts
-  /// grapheme clusters, which would show 2501 emoji as 2501 and accept them.
-  int _checkedLength(String text) => text.trim().length;
-
-  /// Counter under a field: the checked length against the limit, in error
-  /// colour once it is over. The limit itself is enforced by the validator, so
-  /// over-long input gets a message rather than being cut off.
-  Widget _lengthCounter(
-      BuildContext context, TextEditingController controller, int limit) {
-    final theme = Theme.of(context);
-    final length = _checkedLength(controller.text);
-    final over = length > limit;
-    return Text(
-      '$length/$limit',
-      style: theme.textTheme.bodySmall?.copyWith(
-        color: over ? theme.colorScheme.error : null,
-      ),
-    );
-  }
-
-  Widget _formField(
-    TextEditingController controller, {
-    required String label,
-    String? Function(String?)? validator,
-    int maxLines = 1,
-    int limit = _maxMessageLength,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(top: KubusSpacing.sm),
-      child: TextFormField(
-        key: _fieldKey(controller),
-        controller: controller,
-        enabled: !_submitting,
-        maxLines: maxLines,
-        buildCounter: (context,
-                {required currentLength,
-                required maxLength,
-                required isFocused}) =>
-            _lengthCounter(context, controller, limit),
-        decoration: InputDecoration(
-          labelText: label,
-          alignLabelWithHint: maxLines > 1,
-        ),
-        validator: validator,
-      ),
-    );
-  }
-
-  Widget _requestsList(AppLocalizations l10n, SupportCenterProvider support) {
-    final tickets = support.tickets;
-    final listFailure = support.listFailure;
-    return _panel(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(child: _heading(l10n.supportCenterSectionRequests)),
-              IconButton(
-                onPressed: support.listLoading ? null : support.loadTickets,
-                tooltip: l10n.supportRequestsRefresh,
-                icon: const Icon(Icons.refresh),
-              ),
-            ],
-          ),
-          if (support.listLoading)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: KubusSpacing.md),
-              child: Center(child: InlineLoading(width: 40, height: 40)),
-            ),
-          if (listFailure == SupportFailure.signIn)
-            _signInCard(l10n)
-          else if (listFailure != null)
-            _failureWithRetry(
-              _failureText(l10n, listFailure, l10n.supportErrorLoadRequests),
-              listFailure,
-              support.loadTickets,
-              l10n,
-            ),
-          if (!support.listLoading &&
-              listFailure == null &&
-              tickets != null &&
-              tickets.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: KubusSpacing.md),
-              child: Text(l10n.supportRequestsEmpty),
-            ),
-          if (listFailure == null && tickets != null)
-            for (final item in tickets) ...[
-              const Divider(height: 1),
-              _requestTile(item, l10n, support),
-            ],
-        ],
-      ),
-    );
-  }
-
-  Widget _requestTile(
-    Map<String, dynamic> item,
-    AppLocalizations l10n,
-    SupportCenterProvider support,
-  ) {
-    final isBug = item['kind'] == 'bug';
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: Icon(
-        isBug ? Icons.bug_report_outlined : Icons.support_agent_outlined,
-      ),
-      title: Text(item['subject']?.toString() ?? ''),
-      subtitle: Text(
-        '${_kindLabel(l10n, item['kind'])} · '
-        '${_statusLabel(l10n, item['status'])} · '
-        '${l10n.supportRequestUpdatedOn(_date(item['updated_at']))}',
-      ),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: () => support.openTicket(item['id'].toString()),
-    );
-  }
-
-  Widget _failureWithRetry(
-    String text,
-    SupportFailure failure,
-    VoidCallback retry,
-    AppLocalizations l10n,
-  ) {
-    final retryable = failure == SupportFailure.generic ||
-        failure == SupportFailure.rateLimited;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: KubusSpacing.sm),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _errorText(text),
-          if (retryable)
-            OutlinedButton(onPressed: retry, child: Text(l10n.supportRetry)),
-        ],
-      ),
-    );
-  }
-
-  Widget _backToList(AppLocalizations l10n, SupportCenterProvider support) {
-    return Align(
-      alignment: AlignmentDirectional.centerStart,
-      child: IconButton(
-        tooltip: l10n.supportRequestsBack,
-        onPressed: () {
-          setState(() => _replyFormError = null);
-          support.closeTicket();
-        },
-        icon: const Icon(Icons.arrow_back),
-      ),
-    );
-  }
-
-  Widget _messageView(Map<dynamic, dynamic> raw, AppLocalizations l10n) {
-    final fromSupport = raw['sender_type'] == 'admin';
-    return Padding(
-      padding: const EdgeInsets.only(bottom: KubusSpacing.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '${fromSupport ? l10n.supportSenderSupport : l10n.supportSenderYou}'
-            ' · ${_date(raw['created_at'])}',
-            style: Theme.of(context).textTheme.labelLarge,
-          ),
-          const SizedBox(height: KubusSpacing.xxs),
-          // User text is plain text: no markdown or HTML interpretation.
-          Text(raw['message']?.toString() ?? ''),
-        ],
-      ),
-    );
-  }
-
-  /// The reply error to show: a local validation message, else the server's
-  /// failure for the last reply.
-  String? _replyErrorText(
-    AppLocalizations l10n,
-    SupportCenterProvider support,
-  ) {
-    if (_replyFormError != null) return _replyFormError;
-    final failure = support.replyFailure;
-    if (failure == null) return null;
-    return _failureText(l10n, failure, l10n.supportErrorGeneric);
-  }
-
-  Widget _requestDetail(AppLocalizations l10n, SupportCenterProvider support) {
-    final ticket = support.ticket;
-    final ticketFailure = support.ticketFailure;
-    if (ticket == null) {
-      return _panel(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _backToList(l10n, support),
-            if (ticketFailure == SupportFailure.signIn)
-              _signInCard(l10n)
-            else if (ticketFailure != null)
-              _failureWithRetry(
-                _failureText(l10n, ticketFailure, l10n.supportErrorLoadRequest),
-                ticketFailure,
-                () => support.openTicket(support.openId!),
-                l10n,
-              )
-            else if (support.ticketLoading)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: KubusSpacing.md),
-                child: Center(child: InlineLoading(width: 40, height: 40)),
-              ),
-          ],
-        ),
-      );
+  Widget _body(AppLocalizations l10n, SupportCenterProvider support) {
+    final type = KubusFamilyType.of(context);
+    // With the feature off only the questions answer; the request history
+    // makes no ticket calls at all.
+    if (_section != SupportSection.faq && !support.supportEnabled) {
+      return Text(l10n.supportUnavailable, style: type.body);
     }
-
-    final closed = ticket['status'] == 'closed';
-    final rawMessages = ticket['messages'];
-    final messages = rawMessages is List ? rawMessages : const <dynamic>[];
-    final scheme = Theme.of(context).colorScheme;
-    final replyError = _replyErrorText(l10n, support);
-    return _panel(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _backToList(l10n, support),
-          _heading(ticket['subject']?.toString() ?? ''),
-          const SizedBox(height: KubusSpacing.xxs),
-          Text(
-            '${_kindLabel(l10n, ticket['kind'])} · '
-            '${_statusLabel(l10n, ticket['status'])}',
-          ),
-          Text(
-            l10n.supportRequestOpenedOn(_date(ticket['created_at'])),
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurface.withValues(alpha: 0.72),
-                ),
-          ),
-          const Divider(height: KubusSpacing.xl),
-          for (final raw in messages)
-            if (raw is Map) _messageView(raw, l10n),
-          if (support.ticketLoading)
-            const Padding(
-              padding: EdgeInsets.only(bottom: KubusSpacing.sm),
-              child: Center(child: InlineLoading(width: 40, height: 40)),
-            ),
-          if (ticketFailure != null)
-            _errorText(
-              _failureText(l10n, ticketFailure, l10n.supportErrorLoadRequest),
-            ),
-          const Divider(height: KubusSpacing.xl),
-          if (replyError != null) _errorText(replyError),
-          if (closed) _closedNotice(l10n) else _replyComposer(l10n, support),
-        ],
-      ),
-    );
+    switch (_section) {
+      case SupportSection.faq:
+        return SupportFaq(controller: _scroll);
+      case SupportSection.contact:
+      case SupportSection.bug:
+        final bug = _section == SupportSection.bug;
+        final failed = support.formFailure(_ownerKey, _section.name);
+        return SupportRequestForm(
+          // A form of its own for each part, so errors do not cross over.
+          key: ValueKey<SupportSection>(_section),
+          formKey: _formKey,
+          bug: bug,
+          subject: _subject,
+          message: _message,
+          steps: _steps,
+          expected: _expected,
+          actual: _actual,
+          error: _formError ??
+              (failed == null ? null : supportFailureText(l10n, failed)),
+          invalid: _invalid.isNotEmpty
+              ? _invalid
+              : <SupportInput>[if (_refused case final refused?) refused],
+          refused: _refused,
+          onMend: _mend,
+          summaryKey: _summaryKey,
+          summaryFocus: _summaryFocus,
+          submitting: _submitting,
+          detailsOpen: _detailsOpen ||
+              [_steps, _expected, _actual]
+                  .any((input) => input.text.text.isNotEmpty),
+          onAddDetails: () => setState(() => _detailsOpen = true),
+          includePlatform: _includePlatform,
+          onIncludePlatform: (value) =>
+              setState(() => _includePlatform = value),
+          onSubmit: _submitRequest,
+        );
+      case SupportSection.requests:
+        if (support.openId == null) {
+          final sentBug = support.sentUnseen(_ownerKey);
+          return SupportRequestList(
+            support: support,
+            sent: sentBug == null
+                ? null
+                : sentBug
+                    ? l10n.supportBugSentToast
+                    : l10n.supportRequestSentToast,
+            onOpen: _openTicket,
+            onSignIn: _signInThenRefresh,
+          );
+        }
+        return SupportConversation(
+          support: support,
+          reply: _reply,
+          replyError: _replyFormError,
+          onReply: _sendReply,
+          onMendReply: () => setState(_support.clearReplyFailure),
+          onSignIn: _signInThenRefresh,
+          onNewRequest: () => _go(SupportSection.contact),
+        );
+    }
   }
 
-  Widget _closedNotice(AppLocalizations l10n) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _heading(l10n.supportClosedTitle, large: false),
-        const SizedBox(height: KubusSpacing.xs),
-        Text(l10n.supportClosedHint),
-        const SizedBox(height: KubusSpacing.md),
-        OutlinedButton(
-          onPressed: () => _go(SupportSection.contact),
-          child: Text(l10n.supportClosedNewRequest),
-        ),
-      ],
-    );
-  }
-
-  Widget _replyComposer(AppLocalizations l10n, SupportCenterProvider support) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ValueListenableBuilder<TextEditingValue>(
-          valueListenable: _reply,
-          builder: (context, value, _) {
-            final over = _checkedLength(value.text) > _maxMessageLength;
-            return TextField(
-              controller: _reply,
-              enabled: !support.replying,
-              minLines: 3,
-              maxLines: 6,
-              buildCounter: (context,
-                      {required currentLength,
-                      required maxLength,
-                      required isFocused}) =>
-                  _lengthCounter(context, _reply, _maxMessageLength),
-              decoration: InputDecoration(
-                labelText: l10n.supportReplyLabel,
-                errorText: over ? l10n.supportFormMessageTooLong : null,
-              ),
-            );
-          },
-        ),
-        const SizedBox(height: KubusSpacing.sm),
-        FilledButton.icon(
-          onPressed: support.replying ? null : _sendReply,
-          icon: const Icon(Icons.send_outlined),
-          label: Text(
-            support.replying ? l10n.supportFormSending : l10n.supportReplySend,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _requests(AppLocalizations l10n, SupportCenterProvider support) {
-    if (support.openId != null) return _requestDetail(l10n, support);
-    return _requestsList(l10n, support);
-  }
+  /// A request left open counts only on its own section: elsewhere it is not
+  /// on screen, and Back must not spend itself closing it.
+  bool get _inConversation =>
+      _section == SupportSection.requests && _support.openId != null;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final support = context.watch<SupportCenterProvider>();
-    final sectionLabels = <SupportSection, String>{
-      SupportSection.faq: l10n.supportCenterSectionFaq,
-      SupportSection.contact: l10n.supportCenterSectionContact,
-      SupportSection.bug: l10n.supportCenterSectionBug,
-      SupportSection.requests: l10n.supportCenterSectionRequests,
+    final grid = KubusGrid.of(context);
+    // On a phone the three other parts are a second level of the page.
+    final level = grid.isPhone && _section != SupportSection.faq;
+    final waiting = support.tickets
+            ?.where((ticket) => ticket['status'] == 'pending')
+            .length ??
+        0;
+    final parts = <SupportSection, (String, KubusGlyph)>{
+      SupportSection.faq: (l10n.supportCenterSectionFaq, KubusGlyph.help),
+      SupportSection.contact: (
+        l10n.supportCenterSectionContact,
+        KubusGlyph.mail
+      ),
+      SupportSection.bug: (l10n.supportCenterSectionBug, KubusGlyph.warning),
+      SupportSection.requests: (
+        waiting == 0
+            ? l10n.supportCenterSectionRequests
+            : '${l10n.supportCenterSectionRequests}\n($waiting)',
+        KubusGlyph.list
+      ),
     };
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.supportCenterTitle)),
-      body: Listener(
-        onPointerDown: _onPointerDown,
-        child: SafeArea(
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 920),
-              child: ListView(
-                padding: const EdgeInsets.all(KubusSpacing.md),
-                children: [
-                  // The four sections switch the panel below, so they are tabs
-                  // (not checkboxes): one selected tab at a time.
-                  Semantics(
-                    container: true,
-                    explicitChildNodes: true,
-                    role: SemanticsRole.tabBar,
-                    label: l10n.supportCenterSectionsLabel,
-                    child: Wrap(
-                      spacing: KubusSpacing.sm,
-                      runSpacing: KubusSpacing.sm,
-                      children: [
-                        for (final section in SupportSection.values)
-                          _sectionTab(section, sectionLabels[section]!),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: KubusSpacing.md),
-                  // With the feature off only the FAQ answers; the request
-                  // history makes no ticket calls at all.
-                  switch (_section) {
-                    SupportSection.faq => _faq(l10n),
-                    SupportSection.contact ||
-                    SupportSection.bug =>
-                      support.supportEnabled
-                          ? _requestForm(
-                              l10n,
-                              bug: _section == SupportSection.bug,
-                            )
-                          : _unavailableNotice(l10n),
-                    SupportSection.requests => support.supportEnabled
-                        ? _requests(l10n, support)
-                        : _unavailableNotice(l10n),
-                  },
-                ],
+    // Under the cube the count has its own line; said and listed, it follows.
+    String oneLine(String label) => label.replaceAll('\n', ' ');
+    // Large text on a narrow phone, or cubes too narrow for a whole word in
+    // a small desktop window: the labels leave the stair (R58.8).
+    final stairWidth = grid.isDesktop
+        ? grid.titleWidth - grid.gap
+        : grid.width - 2 * grid.gutter;
+    List<KubusCubeItem> cubes({required bool labelled}) => [
+          for (final entry in parts.entries)
+            KubusCubeItem.place(
+              // The last cube stands on the margin, so its label stays
+              // over it and takes two lines.
+              labelReach: grid.isPhone && entry.key == SupportSection.requests
+                  ? 0
+                  : null,
+              id: 'support-${entry.key.name}',
+              label: entry.value.$1,
+              semanticLabel: oneLine(entry.value.$1),
+              glyph: entry.value.$2,
+              current: _section == entry.key,
+              showLabel: labelled,
+              drop: _drop && entry.key == SupportSection.requests,
+              onDropped: () => setState(() => _drop = false),
+              onPressed: () => _go(entry.key),
+            ),
+        ];
+    final column = KubusStairSteps.fit(
+      grid: grid,
+      width: stairWidth,
+      count: parts.length,
+    ).column;
+    final listed = !level &&
+        (grid.width < 360 &&
+                MediaQuery.textScalerOf(context).scale(15) > 19.5 ||
+            !KubusCube.wordsFit(
+              context,
+              parts.values.map((part) => part.$1),
+              column,
+            ) ||
+            !KubusCube.labelsFit(context, cubes(labelled: true), column));
+    final title = !level
+        ? l10n.helpTitle
+        : switch (_section) {
+            SupportSection.contact => l10n.helpWriteTitle,
+            SupportSection.bug => l10n.helpFixTitle,
+            _ => l10n.helpRepliesTitle,
+          };
+    return PopScope(
+      canPop: !_inConversation && !level,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_inConversation) {
+          setState(_closeTicket);
+        } else {
+          _go(SupportSection.faq);
+        }
+      },
+      child: KubusPage(
+        title: title,
+        place: KubusPlace.profile,
+        controller: _scroll,
+        holdSide: true,
+        evenStair: true,
+        onBack: () {
+          if (_inConversation) {
+            setState(_closeTicket);
+          } else if (level) {
+            _go(SupportSection.faq);
+          } else if (Navigator.of(context).canPop()) {
+            Navigator.of(context).pop();
+          } else {
+            Navigator.of(context).pushReplacementNamed('/home');
+          }
+        },
+        stair: level ? const <KubusCubeItem>[] : cubes(labelled: !listed),
+        side: [
+          if (listed)
+            for (final entry in parts.entries)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: KubusFlatLink(
+                  key: ValueKey<String>('support-link-${entry.key.name}'),
+                  label: oneLine(entry.value.$1),
+                  onPressed: () => _go(entry.key),
+                ),
+              ),
+          if (listed) const SizedBox(height: KubusSpace.s21),
+        ],
+        slivers: [
+          SliverToBoxAdapter(
+            child: Align(
+              alignment: AlignmentDirectional.topStart,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 900),
+                child: _body(l10n, support),
               ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }

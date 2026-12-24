@@ -18,6 +18,7 @@ import 'package:art_kubus/screens/web3/achievements/achievements_page.dart';
 import 'package:art_kubus/screens/web3/artist/artist_studio.dart';
 import 'package:art_kubus/screens/web3/artist/artist_studio_create_screen.dart';
 import 'package:art_kubus/screens/web3/institution/institution_hub.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/auth_methods_panel.dart';
 import 'package:art_kubus/widgets/google_sign_in_button.dart';
 import 'package:flutter/material.dart';
@@ -273,7 +274,12 @@ void main() {
       locale: const Locale('en'),
     );
     expect(find.byType(InstitutionHub), findsOneWidget);
-    expect(find.text(l10n.navigationScreenInstitutionHub), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is KubusSquareTitle && widget.title == l10n.hubTitle,
+      ),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
     _expectNoWeb3Copy(tester, 'institution hub', const Locale('en'));
 
@@ -284,7 +290,8 @@ void main() {
       locale: const Locale('en'),
     );
     expect(find.byType(AchievementsPage), findsOneWidget);
-    expect(find.text(l10n.userProfileAchievementsTitle), findsOneWidget);
+    // R57: the page's own word, drawn in squares and spoken as its heading.
+    expect(find.bySemanticsLabel(l10n.badgesTitle), findsOneWidget);
     expect(tester.takeException(), isNull);
     _expectNoWeb3Copy(tester, 'achievements', const Locale('en'));
   });
