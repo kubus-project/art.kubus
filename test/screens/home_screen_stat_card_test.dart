@@ -348,6 +348,52 @@ void main() {
       reason: '17:00 in the event zone is after the 16:00 end',
     );
   });
+  test('shared event timing treats date-only days and missing ends correctly',
+      () {
+    KubusEvent event(String id, String startsAt, {String? endsAt}) =>
+        KubusEvent.fromJson({
+          'id': id,
+          'status': 'published',
+          'title': id,
+          'startsAt': startsAt,
+          if (endsAt != null) 'endsAt': endsAt,
+        });
+
+    final allDay = event('all-day', '2026-06-10');
+    expect(
+      homeEventIncludesInstant(allDay, DateTime(2026, 6, 10, 23, 59)),
+      isTrue,
+    );
+    expect(
+      homeEventGroups(allDay, DateTime(2026, 6, 10, 23, 59)),
+      contains(HomeGroup.now),
+    );
+    expect(homeEventIncludesInstant(allDay, DateTime(2026, 6, 11)), isFalse);
+
+    final inclusiveEnd = KubusEvent.fromJson({
+      'id': 'inclusive-end',
+      'status': 'published',
+      'title': 'Inclusive end',
+      'timeZone': 'Europe/Ljubljana',
+      'startsAt': '2026-06-09',
+      'endsAt': '2026-06-10',
+    });
+    expect(
+      homeEventIncludesInstant(inclusiveEnd, DateTime.utc(2026, 6, 10, 20)),
+      isTrue,
+    );
+
+    final assumedDuration = event('assumed-duration', '2026-06-10T10:00:00Z');
+    expect(
+      homeEventIncludesInstant(assumedDuration, DateTime.utc(2026, 6, 10, 12)),
+      isTrue,
+    );
+    expect(
+      homeEventIncludesInstant(
+          assumedDuration, DateTime.utc(2026, 6, 10, 13, 1)),
+      isFalse,
+    );
+  });
   test('unresolved-zone event stays on its stated date across viewer days', () {
     KubusEvent eventOn(String date) => KubusEvent.fromJson({
           'id': 'unresolved',

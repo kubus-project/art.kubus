@@ -422,8 +422,8 @@ List<_Case> _cases() => [
       const _Case('institution-analytics', 'Institution analytics',
           InstitutionAnalytics(),
           label: 'Analytics'),
-      const _Case('manager', 'Event Manager', EventManager(embedded: true),
-          label: 'Manage events'),
+      const _Case('manager', 'Manage', EventManager(embedded: true),
+          label: 'Manage'),
       const _Case('artwork', 'Riverside mural',
           DesktopArtworkDetailScreen(artworkId: 'art-a')),
       const _Case('artwork-link', 'Riverside mural',
@@ -953,6 +953,7 @@ void main() {
                 'activity',
                 'artwork-edit',
                 'artwork-edit-missing',
+                'manager',
               }.contains(sample.name));
           for (final width in [1440.0, 2400.0, 1024.0]) {
             tester.view.physicalSize = Size(width, 960);

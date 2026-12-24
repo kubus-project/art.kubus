@@ -85,8 +85,16 @@ class ArtworkName extends StatelessWidget {
 }
 
 extension _Composition on _ArtworkDetailState {
-  Widget _composition(Artwork a, KubusGrid grid, List<PublicLinkSection> links,
-      bool owner, bool signed, ArtworkProvider provider, bool saved) {
+  /// [outer] is the ground on each side of the centred page.
+  Widget _composition(
+      Artwork a,
+      KubusGrid grid,
+      double outer,
+      List<PublicLinkSection> links,
+      bool owner,
+      bool signed,
+      ArtworkProvider provider,
+      bool saved) {
     final desktop = grid.isDesktop;
     final type = KubusFamilyType.of(context);
     final words = AppLocalizations.of(context)!;
@@ -192,7 +200,7 @@ extension _Composition on _ArtworkDetailState {
             photos.gallery(context, desktop)
           ],
         ]));
-    final facts = _facts(a, tags, desktop, sparse, owner);
+    final facts = _facts(a, tags, grid, sparse, owner);
     final content = _stack([
       SizedBox(width: desktop ? grid.span(7) : double.infinity, child: header),
       SizedBox(height: desktop && a.description.trim().isNotEmpty ? 21 : 55),
@@ -275,16 +283,20 @@ extension _Composition on _ArtworkDetailState {
         ),
       ]);
     }
+    // A photograph fills the ground beside the page too; a drawing stands in
+    // its own column.
+    final drawn = photos.count == 0;
     return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (drawn) SizedBox(width: outer),
       SizedBox(
-          width: ProgrammeCoverGeometry.pictureColumnWidth(grid,
-              drawn: photos.count == 0),
+          width: ProgrammeCoverGeometry.pictureColumnWidth(grid, drawn: drawn) +
+              (drawn ? 0 : outer),
           child: photos.cover(context, grid)),
       SizedBox(width: grid.gap),
       Expanded(
           child: Padding(
               padding: EdgeInsets.only(
-                  top: desktop ? margin + 13 : margin, right: margin),
+                  top: desktop ? margin + 13 : margin, right: outer + margin),
               child: content))
     ]);
   }
@@ -405,7 +417,8 @@ extension _Composition on _ArtworkDetailState {
   }
 
   Widget _facts(
-      Artwork a, List<String> tags, bool desktop, bool sparse, bool owner) {
+      Artwork a, List<String> tags, KubusGrid grid, bool sparse, bool owner) {
+    final desktop = grid.isDesktop;
     final l = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
     final date =
@@ -435,9 +448,7 @@ extension _Composition on _ArtworkDetailState {
         MediaQuery.sizeOf(context).width >= 360) {
       return Row(children: [
         SizedBox(
-          width: desktop
-              ? KubusGrid.of(context).span(2)
-              : (KubusGrid.of(context).span(4) - 13) / 2,
+          width: desktop ? grid.span(2) : (grid.span(4) - 13) / 2,
           child: numbers,
         ),
         if (a.hasCreatedAt) ...[

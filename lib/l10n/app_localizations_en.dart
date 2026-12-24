@@ -9620,46 +9620,50 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonNotAvailableShort => 'N/A';
 
   @override
-  String get eventManagerTitle => 'Event Manager';
+  String get eventManagerWord => 'Manage';
 
   @override
-  String get eventManagerSubtitle =>
-      'Browse public events. Edit or delete the ones you can manage.';
+  String get eventManagerTitle => 'Event manager';
 
   @override
-  String get eventManagerStatTotalEvents => 'Total events';
-
-  @override
-  String get eventManagerStatActiveNow => 'Active now';
-
-  @override
-  String get eventManagerStatRegistrations => 'Registrations';
-
-  @override
-  String get eventManagerEmptyTitle => 'No events found';
-
-  @override
-  String get eventManagerEmptyDescription =>
-      'Create your first event to get started';
-
-  @override
-  String eventManagerOccupancyLabel(Object current, Object capacity) {
-    return 'Occupancy: $current/$capacity';
+  String eventManagerCountEvents(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n events',
+      one: '$n event',
+    );
+    return '$_temp0';
   }
 
   @override
-  String eventManagerAttendeesLabel(Object count) {
-    return 'Attendees: $count';
+  String get eventManagerCountEventsLabel => 'Events';
+
+  @override
+  String get eventManagerCountOnNow => 'On now';
+
+  @override
+  String get eventManagerStartingSoon => 'Starting soon';
+
+  @override
+  String get eventManagerDraft => 'Draft';
+
+  @override
+  String get eventManagerNoDate => 'No date';
+
+  @override
+  String get eventManagerNothingFound => 'Nothing found.';
+
+  @override
+  String eventManagerMoreActions(Object actions) {
+    return 'More: $actions';
   }
 
   @override
-  String get eventManagerStatusUpcoming => 'UPCOMING';
+  String get eventManagerEmptyTitle => 'Nothing here.';
 
   @override
-  String get eventManagerStatusActive => 'ACTIVE';
-
-  @override
-  String get eventManagerStatusCompleted => 'COMPLETED';
+  String get eventManagerEmptyDescription => 'You have no events yet.';
 
   @override
   String get eventManagerFilterAll => 'All';
@@ -9668,32 +9672,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get eventManagerFilterUpcoming => 'Upcoming';
 
   @override
-  String get eventManagerFilterActive => 'Active';
+  String get eventManagerFilterActive => 'On now';
 
   @override
-  String get eventManagerFilterCompleted => 'Completed';
+  String get eventManagerFilterCompleted => 'Done';
 
   @override
   String get eventManagerOptionsSubtitle => 'Choose what to do with this event';
 
   @override
-  String eventManagerCapacityAlert(Object title, Object percent) {
-    return '\"$title\" capacity at $percent%';
+  String eventManagerStartsSoonAlert(Object title, String time) {
+    return '“$title” starts in $time';
   }
-
-  @override
-  String eventManagerStartsSoonAlert(Object title, int hours) {
-    return '\"$title\" starts in ${hours}h';
-  }
-
-  @override
-  String get eventManagerSoonLabel => 'Soon';
-
-  @override
-  String get eventManagerNoAlerts => 'No alerts right now.';
-
-  @override
-  String get eventManagerSearchTitle => 'Search Events';
 
   @override
   String get eventManagerSearchHint => 'Enter event name or keyword...';
@@ -9703,7 +9693,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String eventManagerDeleteBody(Object title) {
-    return 'Are you sure you want to delete \"$title\"? This action cannot be undone.';
+    return 'Delete \"$title\"? This cannot be undone.';
   }
 
   @override

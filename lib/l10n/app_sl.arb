@@ -3594,56 +3594,47 @@
   "commonRemove": "Odstrani",
   "commonNow": "Zdaj",
   "commonNotAvailableShort": "N/A",
-  "eventManagerTitle": "Upravitelj dogodkov",
-  "eventManagerSubtitle": "Oglej si javne dogodke. Uredi ali izbriši le tiste, za katere imaš dovoljenje.",
-  "eventManagerStatTotalEvents": "Skupaj dogodkov",
-  "eventManagerStatActiveNow": "Aktivni zdaj",
-  "eventManagerStatRegistrations": "Prijave",
-  "eventManagerEmptyTitle": "Ni najdenih dogodkov",
-  "eventManagerEmptyDescription": "Ustvari svoj prvi dogodek za začetek",
-  "eventManagerOccupancyLabel": "Zasedenost: {current}/{capacity}",
-  "@eventManagerOccupancyLabel": {
+  "eventManagerWord": "Upravljaj",
+  "eventManagerTitle": "Upravljanje dogodkov",
+  "eventManagerCountEvents": "{n, plural, one{{n} dogodek} two{{n} dogodka} few{{n} dogodki} other{{n} dogodkov}}",
+  "@eventManagerCountEvents": {
     "placeholders": {
-      "current": {},
-      "capacity": {}
-    }
-  },
-  "eventManagerAttendeesLabel": "Udeleženci: {count}",
-  "@eventManagerAttendeesLabel": {
-    "placeholders": {
-      "count": {}
-    }
-  },
-  "eventManagerStatusUpcoming": "PRIHAJA",
-  "eventManagerStatusActive": "AKTIVNO",
-  "eventManagerStatusCompleted": "ZAKLJUČENO",
-  "eventManagerFilterAll": "Vsi",
-  "eventManagerFilterUpcoming": "Prihajajoči",
-  "eventManagerFilterActive": "Aktivni",
-  "eventManagerFilterCompleted": "Zaključeni",
-  "eventManagerOptionsSubtitle": "Izberi dejanje za ta dogodek",
-  "eventManagerCapacityAlert": "\"{title}\" ima zasedenost {percent}%",
-  "@eventManagerCapacityAlert": {
-    "placeholders": {
-      "title": {},
-      "percent": {}
-    }
-  },
-  "eventManagerStartsSoonAlert": "\"{title}\" se začne čez {hours}h",
-  "@eventManagerStartsSoonAlert": {
-    "placeholders": {
-      "title": {},
-      "hours": {
+      "n": {
         "type": "int"
       }
     }
   },
-  "eventManagerSoonLabel": "Kmalu",
-  "eventManagerNoAlerts": "Trenutno ni opozoril.",
-  "eventManagerSearchTitle": "Išči dogodke",
+  "eventManagerCountEventsLabel": "Dogodki",
+  "eventManagerCountOnNow": "V teku",
+  "eventManagerStartingSoon": "Kmalu se začne",
+  "eventManagerDraft": "Osnutek",
+  "eventManagerNoDate": "Brez datuma",
+  "eventManagerNothingFound": "Ni zadetkov.",
+  "eventManagerMoreActions": "Več: {actions}",
+  "@eventManagerMoreActions": {
+    "placeholders": {
+      "actions": {}
+    }
+  },
+  "eventManagerEmptyTitle": "Za zdaj ni dogodkov.",
+  "eventManagerEmptyDescription": "Nimaš še nobenega dogodka.",
+  "eventManagerFilterAll": "Vsi",
+  "eventManagerFilterUpcoming": "Prihodnji",
+  "eventManagerFilterActive": "Zdaj",
+  "eventManagerFilterCompleted": "Končani",
+  "eventManagerOptionsSubtitle": "Izberi dejanje za ta dogodek",
+  "eventManagerStartsSoonAlert": "„{title}“ se začne čez {time}",
+  "@eventManagerStartsSoonAlert": {
+    "placeholders": {
+      "title": {},
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "eventManagerSearchHint": "Vnesi ime dogodka ali ključno besedo...",
   "eventManagerDeleteTitle": "Izbriši dogodek",
-  "eventManagerDeleteBody": "Ali si prepričan/a, da želiš izbrisati \"{title}\"? Tega dejanja ni mogoče razveljaviti.",
+  "eventManagerDeleteBody": "Izbrišeš \"{title}\"? Tega ne moreš razveljaviti.",
   "@eventManagerDeleteBody": {
     "placeholders": {
       "title": {}

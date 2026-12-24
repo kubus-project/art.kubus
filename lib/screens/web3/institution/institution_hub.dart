@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
@@ -272,10 +271,8 @@ class _InstitutionHubState extends State<InstitutionHub> {
       context,
       title: l10n.desktopInstitutionManageEventsTitle,
       page: EventManager(embedded: inShell),
-      phonePage: Scaffold(
-        appBar: AppBar(),
-        body: const SafeArea(top: false, child: EventManager()),
-      ),
+      phonePage: const EventManager(),
+      phonePageOwnsIsland: true,
     );
   }
 
@@ -531,7 +528,6 @@ class _InstitutionHubState extends State<InstitutionHub> {
                 );
               }
               final column = (constraints.maxWidth - KubusSpace.s34) / 2;
-              final media = MediaQuery.of(context);
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -546,18 +542,9 @@ class _InstitutionHubState extends State<InstitutionHub> {
                   const SizedBox(width: KubusSpace.s34),
                   SizedBox(
                     width: column,
-                    height: math.max(
-                      640,
-                      media.size.height - 2 * KubusSpace.s55,
-                    ),
-                    // The manager lays itself out for the column it has.
-                    child: MediaQuery(
-                      data: media.copyWith(
-                        size: Size(column, media.size.height),
-                      ),
-                      child: EventManager(
-                        key: ValueKey<String>('hub-manager-$readFor'),
-                      ),
+                    child: EventManager(
+                      key: ValueKey<String>('hub-manager-$readFor'),
+                      column: true,
                     ),
                   ),
                 ],

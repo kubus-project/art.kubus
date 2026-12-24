@@ -31,11 +31,7 @@ extension _Visit on _ArtworkDetailState {
   Widget _buildPoapInfoCard(Artwork artwork) {
     final l10n = AppLocalizations.of(context)!;
     final metadata = artwork.metadata;
-    // A record with its reward is a web3 matter: a store build has no word of
-    // it.
-    if (!AppConfig.web3Enabled || metadata == null) {
-      return const SizedBox.shrink();
-    }
+    if (metadata == null) return const SizedBox.shrink();
     final raw = metadata['poap'] ?? {};
     if (raw is! Map) return const SizedBox.shrink();
 

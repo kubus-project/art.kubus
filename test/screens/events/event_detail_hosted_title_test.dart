@@ -2,6 +2,9 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/screens/events/event_detail_screen.dart';
+import 'package:art_kubus/models/exhibition.dart';
+import 'package:art_kubus/screens/events/exhibition_detail_screen.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/navigation/kubus_page.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:flutter/material.dart';
@@ -95,6 +98,39 @@ void main() {
       );
     },
   );
+
+  for (final kind in ['event', 'exhibition']) {
+    testWidgets('on a very wide window the $kind keeps the 1440 grid, centred',
+        (tester) async {
+      final renderErrors = await _pump(
+        tester,
+        size: const Size(2400, 1300),
+        child: _shell(
+          DesktopSubScreen(
+            title: kind,
+            child: kind == 'event'
+                ? EventDetailScreen(
+                    eventId: _event().id,
+                    initialEvent: _event(),
+                  )
+                : const ExhibitionDetailScreen(
+                    exhibitionId: 'exhibition-wide-1',
+                    initialExhibition: Exhibition(
+                      id: 'exhibition-wide-1',
+                      title: _eventTitle,
+                    ),
+                  ),
+          ),
+        ),
+      );
+      expect(renderErrors, isEmpty);
+      final page = tester.getRect(find.byType(KubusPage));
+      expect(page.left, 480);
+      expect(page.width, 1440);
+      expect(tester.getRect(_bodyTitle(_eventTitle)).left,
+          closeTo(480 + KubusGrid.forWidth(1440).readingX, 1));
+    });
+  }
 
   testWidgets(
     'a raw deep link (sub-screen labelled Event) keeps the body title',

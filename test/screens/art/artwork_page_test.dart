@@ -14,6 +14,7 @@ import 'package:art_kubus/screens/desktop/community/desktop_user_profile_screen.
     as wide;
 import 'package:art_kubus/screens/web3/artist/artwork_ar_manager_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/artwork_detail/artwork_detail_page.dart';
 import 'package:art_kubus/widgets/collaboration_panel.dart';
 import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
@@ -1476,6 +1477,23 @@ void main() {
     final archive = tester.getRect(find.text('Spatial archive'));
     expect(archive.top - story.bottom, greaterThanOrEqualTo(89));
     expect(archive.left, closeTo(story.left, 1));
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('on a very wide window the page keeps the 1440 grid, centred',
+      (tester) async {
+    await showWork(tester, const Size(2400, 1300));
+    const outer = (2400 - 1440) / 2;
+    final grid = KubusGrid.forWidth(1440);
+    // Only the photograph reaches the window's edge.
+    final picture = tester.getRect(part('picture'));
+    expect(picture.left, closeTo(0, 1));
+    expect(picture.right, closeTo(outer + grid.readingX - grid.gap, 1));
+    expect(tester.getRect(find.byType(ArtworkName)).left,
+        closeTo(outer + grid.readingX, 1));
+    expect(
+        tester.getRect(part('story')).left, closeTo(outer + grid.readingX, 1));
+    expect(tester.getRect(part('date')).right,
+        lessThanOrEqualTo(outer + 1440 - grid.gutter + 1));
     expect(tester.takeException(), isNull);
   });
   for (final size in [

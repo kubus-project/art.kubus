@@ -9,6 +9,7 @@ import 'package:art_kubus/screens/web3/institution/institution_hub.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/widgets/common/kubus_cube.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:art_kubus/widgets/verification/institution_verification_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -100,6 +101,7 @@ void main() {
       await pumpHub(tester, verification: await memberOf([cukrarna]));
       await _open(tester, _key(cube));
       expect(find.byType(page), findsOneWidget, reason: cube);
+      expect(find.byType(KubusPhoneIsland), findsOneWidget, reason: cube);
       await tester.pumpWidget(const SizedBox());
     }
   });

@@ -17,10 +17,20 @@ class MapEntryCamera {
   final LatLng center;
   final double? zoom;
 
-  static MapEntryCamera? fromUri(Uri uri) {
-    if (uri.path != '/map') return null;
+  /// The map's own address, plain or in one of the app's languages.
+  static bool isMapPath(String path) => const {
+        '/map',
+        '/en/map',
+        '/sl/zemljevid'
+      }.contains(path.length > 1 && path.endsWith('/')
+          ? path.substring(0, path.length - 1)
+          : path);
 
-    final intent = const ShareDeepLinkCodec().parseIntent(uri);
+  static MapEntryCamera? fromUri(Uri uri) {
+    if (!isMapPath(uri.path)) return null;
+
+    final intent =
+        const ShareDeepLinkCodec().parseIntent(uri.replace(path: '/map'));
     if (intent?.type != AppRouteIntentType.map) return null;
 
     final latitude = intent?.lat;

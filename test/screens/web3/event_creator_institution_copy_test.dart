@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/account_verification_provider.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/events_provider.dart';
@@ -23,6 +24,18 @@ import '../../support/verification_fixtures.dart';
 const _validAuthToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.'
     'eyJleHAiOjQ3MzM4NTYwMDAsIndhbGxldEFkZHJlc3MiOiJXYWxsZXRUZXN0MTExMTExMTExMTExMTExMTExMTExMTExMTExMSJ9.'
     'signature';
+
+UserProfile _managerProfile() => UserProfile(
+      id: 'manager-profile-row',
+      userId: 'manager-account',
+      walletAddress: '',
+      username: 'manager_account',
+      displayName: 'Manager account',
+      bio: '',
+      avatar: '',
+      createdAt: DateTime(2026, 1, 1),
+      updatedAt: DateTime(2026, 1, 1),
+    );
 
 /// Ownership phrasing the event creator must never use: the backend stores no
 /// institution-event relation, so an event cannot "belong to" an institution.
@@ -211,6 +224,21 @@ void main() {
               'event': {...event, ...updates}
             }
           };
+        } else if (request.url.path == '/api/events' &&
+            request.method == 'GET') {
+          response = {
+            'success': true,
+            'data': {
+              'events': [event],
+              'mine': true,
+            },
+          };
+        } else if (request.url.path == '/api/events/event-1' &&
+            request.method == 'GET') {
+          response = {
+            'success': true,
+            'data': {'event': event},
+          };
         } else if (request.url.path.endsWith('/exhibitions')) {
           response = {
             'success': true,
@@ -237,13 +265,14 @@ void main() {
       final verification = await readyVerificationProvider(
           verificationState(institutionIds: ['inst-x']));
       final events = EventsProvider();
-      await events.loadEvents(refresh: true);
+      addTearDown(events.dispose);
       final prior = FlutterError.onError;
       try {
         expect(
             await pumpProductSurface(tester,
                 size: const Size(390, 1400),
                 locale: const Locale('en'),
+                signedInProfile: _managerProfile(),
                 extraProviders: [
                   ChangeNotifierProvider<InstitutionProvider>.value(
                       value: institutions),
@@ -257,7 +286,11 @@ void main() {
         FlutterError.onError = prior;
       }
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.edit_outlined).first);
+      await tester.tap(
+        find.byKey(const Key('event-manager-more-event-1')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit'));
       await tester.pumpAndSettle();
       final l10n =
           AppLocalizations.of(tester.element(find.byType(EventCreator)))!;

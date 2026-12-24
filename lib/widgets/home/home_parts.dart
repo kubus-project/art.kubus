@@ -638,24 +638,83 @@ class HomeNumbers extends StatelessWidget {
 }
 
 class HomeChoices extends StatelessWidget {
-  const HomeChoices(this.labels, this.index, this.change, {super.key});
+  const HomeChoices(
+    this.labels,
+    this.index,
+    this.change, {
+    super.key,
+    this.fillRow = false,
+    this.choiceKeyPrefix,
+    this.gap = KubusSpace.s8,
+    this.minimumHeight = 44,
+  });
   final List<String> labels;
   final int index;
   final ValueChanged<int> change;
+
+  /// One row that fills the width when the words fit; otherwise they wrap.
+  final bool fillRow;
+  final String? choiceKeyPrefix;
+  final double gap;
+  final double minimumHeight;
+
   @override
-  Widget build(BuildContext context) => Wrap(
-        spacing: KubusSpace.s8,
-        runSpacing: KubusSpace.s8,
-        children: [
-          for (final (i, label) in labels.indexed)
-            KubusPressable(
-              label: label,
-              selected: i == index,
-              onPressed: () => change(i),
-              child: HomeChoiceLabel(label, selected: i == index),
-            ),
+  Widget build(BuildContext context) {
+    if (labels.isEmpty) return const SizedBox.shrink();
+
+    Widget choice(int i, {bool filled = false}) => KubusPressable(
+          key: choiceKeyPrefix == null
+              ? null
+              : ValueKey<String>('$choiceKeyPrefix-$i'),
+          label: labels[i],
+          selected: i == index,
+          onPressed: () => change(i),
+          child: HomeChoiceLabel(
+            labels[i],
+            selected: i == index,
+            minimumHeight: minimumHeight,
+            horizontalPadding: filled ? 0 : KubusSpace.s13,
+          ),
+        );
+
+    Widget wrapped() => Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [for (var i = 0; i < labels.length; i++) choice(i)],
+        );
+    if (!fillRow) return wrapped();
+
+    return LayoutBuilder(builder: (context, constraints) {
+      final style = KubusFamilyType.of(context).control;
+      final words = [
+        for (final label in labels)
+          (TextPainter(
+            text: TextSpan(text: label, style: style),
+            textDirection: Directionality.of(context),
+            locale: Localizations.maybeLocaleOf(context),
+            textScaler: MediaQuery.textScalerOf(context),
+            maxLines: 1,
+          )..layout())
+      ];
+      final widths = [for (final word in words) word.width.ceilToDouble()];
+      for (final word in words) {
+        word.dispose();
+      }
+      // The room left over goes to both sides of every word alike, so a long
+      // word never touches the edge of its box while a short one floats.
+      final room = constraints.maxWidth -
+          gap * (labels.length - 1) -
+          widths.fold(0.0, (sum, width) => sum + width);
+      final side = room / (labels.length * 2);
+      if (!side.isFinite || side < KubusSpace.s8) return wrapped();
+      return Row(children: [
+        for (var i = 0; i < labels.length; i++) ...[
+          if (i > 0) SizedBox(width: gap),
+          SizedBox(width: widths[i] + side * 2, child: choice(i, filled: true)),
         ],
-      );
+      ]);
+    });
+  }
 }
 
 /// The same choice face for inline tabs and the current value of a menu.
@@ -666,10 +725,13 @@ class HomeChoiceLabel extends StatelessWidget {
     super.key,
     required this.selected,
     this.disclosure = false,
+    this.minimumHeight = 44,
+    this.horizontalPadding = KubusSpace.s13,
   });
 
   final String label;
   final bool selected, disclosure;
+  final double minimumHeight, horizontalPadding;
 
   @override
   Widget build(BuildContext context) {
@@ -685,13 +747,15 @@ class HomeChoiceLabel extends StatelessWidget {
       );
     }
     final ink = selected ? colors.ground : colors.ink;
-    final text = Text(label,
-        style: KubusFamilyType.of(context).control.copyWith(color: ink));
+    final text = Text(
+      label,
+      style: KubusFamilyType.of(context).control.copyWith(color: ink),
+    );
     return ColoredBox(
       color: selected ? colors.ink : colors.ground,
       child: Container(
-        constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-        padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s13),
+        constraints: BoxConstraints(minWidth: 44, minHeight: minimumHeight),
+        padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
         child: Center(
           widthFactor: 1,
           heightFactor: 1,

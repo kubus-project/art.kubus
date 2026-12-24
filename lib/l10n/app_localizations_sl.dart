@@ -9714,80 +9714,72 @@ class AppLocalizationsSl extends AppLocalizations {
   String get commonNotAvailableShort => 'N/A';
 
   @override
-  String get eventManagerTitle => 'Upravitelj dogodkov';
+  String get eventManagerWord => 'Upravljaj';
 
   @override
-  String get eventManagerSubtitle =>
-      'Oglej si javne dogodke. Uredi ali izbriši le tiste, za katere imaš dovoljenje.';
+  String get eventManagerTitle => 'Upravljanje dogodkov';
 
   @override
-  String get eventManagerStatTotalEvents => 'Skupaj dogodkov';
-
-  @override
-  String get eventManagerStatActiveNow => 'Aktivni zdaj';
-
-  @override
-  String get eventManagerStatRegistrations => 'Prijave';
-
-  @override
-  String get eventManagerEmptyTitle => 'Ni najdenih dogodkov';
-
-  @override
-  String get eventManagerEmptyDescription =>
-      'Ustvari svoj prvi dogodek za začetek';
-
-  @override
-  String eventManagerOccupancyLabel(Object current, Object capacity) {
-    return 'Zasedenost: $current/$capacity';
+  String eventManagerCountEvents(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n dogodkov',
+      few: '$n dogodki',
+      two: '$n dogodka',
+      one: '$n dogodek',
+    );
+    return '$_temp0';
   }
 
   @override
-  String eventManagerAttendeesLabel(Object count) {
-    return 'Udeleženci: $count';
+  String get eventManagerCountEventsLabel => 'Dogodki';
+
+  @override
+  String get eventManagerCountOnNow => 'V teku';
+
+  @override
+  String get eventManagerStartingSoon => 'Kmalu se začne';
+
+  @override
+  String get eventManagerDraft => 'Osnutek';
+
+  @override
+  String get eventManagerNoDate => 'Brez datuma';
+
+  @override
+  String get eventManagerNothingFound => 'Ni zadetkov.';
+
+  @override
+  String eventManagerMoreActions(Object actions) {
+    return 'Več: $actions';
   }
 
   @override
-  String get eventManagerStatusUpcoming => 'PRIHAJA';
+  String get eventManagerEmptyTitle => 'Za zdaj ni dogodkov.';
 
   @override
-  String get eventManagerStatusActive => 'AKTIVNO';
-
-  @override
-  String get eventManagerStatusCompleted => 'ZAKLJUČENO';
+  String get eventManagerEmptyDescription => 'Nimaš še nobenega dogodka.';
 
   @override
   String get eventManagerFilterAll => 'Vsi';
 
   @override
-  String get eventManagerFilterUpcoming => 'Prihajajoči';
+  String get eventManagerFilterUpcoming => 'Prihodnji';
 
   @override
-  String get eventManagerFilterActive => 'Aktivni';
+  String get eventManagerFilterActive => 'Zdaj';
 
   @override
-  String get eventManagerFilterCompleted => 'Zaključeni';
+  String get eventManagerFilterCompleted => 'Končani';
 
   @override
   String get eventManagerOptionsSubtitle => 'Izberi dejanje za ta dogodek';
 
   @override
-  String eventManagerCapacityAlert(Object title, Object percent) {
-    return '\"$title\" ima zasedenost $percent%';
+  String eventManagerStartsSoonAlert(Object title, String time) {
+    return '„$title“ se začne čez $time';
   }
-
-  @override
-  String eventManagerStartsSoonAlert(Object title, int hours) {
-    return '\"$title\" se začne čez ${hours}h';
-  }
-
-  @override
-  String get eventManagerSoonLabel => 'Kmalu';
-
-  @override
-  String get eventManagerNoAlerts => 'Trenutno ni opozoril.';
-
-  @override
-  String get eventManagerSearchTitle => 'Išči dogodke';
 
   @override
   String get eventManagerSearchHint =>
@@ -9798,7 +9790,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String eventManagerDeleteBody(Object title) {
-    return 'Ali si prepričan/a, da želiš izbrisati \"$title\"? Tega dejanja ni mogoče razveljaviti.';
+    return 'Izbrišeš \"$title\"? Tega ne moreš razveljaviti.';
   }
 
   @override

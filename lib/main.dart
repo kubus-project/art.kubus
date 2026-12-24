@@ -1471,8 +1471,9 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
           uri, _dispatchColdNotificationRoute);
       return <Route<dynamic>>[
         MaterialPageRoute(
-          builder: (_) =>
-              AppInitializer(preferredShellRoute: uri.path, initialUri: uri),
+          builder: (_) => AppInitializer(
+              preferredShellRoute: ShellRoutes.shellRouteOf(uri),
+              initialUri: uri),
           settings: RouteSettings(name: normalized),
         ),
       ];

@@ -4037,56 +4037,47 @@
   "commonRemove": "Remove",
   "commonNow": "Now",
   "commonNotAvailableShort": "N/A",
-  "eventManagerTitle": "Event Manager",
-  "eventManagerSubtitle": "Browse public events. Edit or delete the ones you can manage.",
-  "eventManagerStatTotalEvents": "Total events",
-  "eventManagerStatActiveNow": "Active now",
-  "eventManagerStatRegistrations": "Registrations",
-  "eventManagerEmptyTitle": "No events found",
-  "eventManagerEmptyDescription": "Create your first event to get started",
-  "eventManagerOccupancyLabel": "Occupancy: {current}/{capacity}",
-  "@eventManagerOccupancyLabel": {
+  "eventManagerWord": "Manage",
+  "eventManagerTitle": "Event manager",
+  "eventManagerCountEvents": "{n, plural, one{{n} event} other{{n} events}}",
+  "@eventManagerCountEvents": {
     "placeholders": {
-      "current": {},
-      "capacity": {}
-    }
-  },
-  "eventManagerAttendeesLabel": "Attendees: {count}",
-  "@eventManagerAttendeesLabel": {
-    "placeholders": {
-      "count": {}
-    }
-  },
-  "eventManagerStatusUpcoming": "UPCOMING",
-  "eventManagerStatusActive": "ACTIVE",
-  "eventManagerStatusCompleted": "COMPLETED",
-  "eventManagerFilterAll": "All",
-  "eventManagerFilterUpcoming": "Upcoming",
-  "eventManagerFilterActive": "Active",
-  "eventManagerFilterCompleted": "Completed",
-  "eventManagerOptionsSubtitle": "Choose what to do with this event",
-  "eventManagerCapacityAlert": "\"{title}\" capacity at {percent}%",
-  "@eventManagerCapacityAlert": {
-    "placeholders": {
-      "title": {},
-      "percent": {}
-    }
-  },
-  "eventManagerStartsSoonAlert": "\"{title}\" starts in {hours}h",
-  "@eventManagerStartsSoonAlert": {
-    "placeholders": {
-      "title": {},
-      "hours": {
+      "n": {
         "type": "int"
       }
     }
   },
-  "eventManagerSoonLabel": "Soon",
-  "eventManagerNoAlerts": "No alerts right now.",
-  "eventManagerSearchTitle": "Search Events",
+  "eventManagerCountEventsLabel": "Events",
+  "eventManagerCountOnNow": "On now",
+  "eventManagerStartingSoon": "Starting soon",
+  "eventManagerDraft": "Draft",
+  "eventManagerNoDate": "No date",
+  "eventManagerNothingFound": "Nothing found.",
+  "eventManagerMoreActions": "More: {actions}",
+  "@eventManagerMoreActions": {
+    "placeholders": {
+      "actions": {}
+    }
+  },
+  "eventManagerEmptyTitle": "Nothing here.",
+  "eventManagerEmptyDescription": "You have no events yet.",
+  "eventManagerFilterAll": "All",
+  "eventManagerFilterUpcoming": "Upcoming",
+  "eventManagerFilterActive": "On now",
+  "eventManagerFilterCompleted": "Done",
+  "eventManagerOptionsSubtitle": "Choose what to do with this event",
+  "eventManagerStartsSoonAlert": "“{title}” starts in {time}",
+  "@eventManagerStartsSoonAlert": {
+    "placeholders": {
+      "title": {},
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "eventManagerSearchHint": "Enter event name or keyword...",
   "eventManagerDeleteTitle": "Delete Event",
-  "eventManagerDeleteBody": "Are you sure you want to delete \"{title}\"? This action cannot be undone.",
+  "eventManagerDeleteBody": "Delete \"{title}\"? This cannot be undone.",
   "@eventManagerDeleteBody": {
     "placeholders": {
       "title": {}

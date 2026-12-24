@@ -203,6 +203,47 @@ void main() {
     );
   });
 
+  test('a localized shell address starts through the initializer too', () {
+    // Without it the stored browser session was never asked for: a signed-in
+    // person who opened /en/map was shown as a guest.
+    const entries = {
+      '/en/map': ShellRoutes.map,
+      '/en/map/': ShellRoutes.map,
+      '/sl/zemljevid': ShellRoutes.map,
+      '/en/map?utm_source=search': ShellRoutes.map,
+      '/en/map?lat=46.05&lng=14.51&z=12': ShellRoutes.map,
+      '/sl/zemljevid?lat=46.05&lng=14.51': ShellRoutes.map,
+      '/en/community': ShellRoutes.community,
+      '/sl/objave': ShellRoutes.community,
+      '/map': ShellRoutes.map,
+      '/community?lang=sl': ShellRoutes.community,
+    };
+    for (final MapEntry(key: address, value: shell) in entries.entries) {
+      final uri = Uri.parse(address);
+      expect(ShellRoutes.shouldWrapInitialUri(uri), isTrue, reason: address);
+      expect(ShellRoutes.shellRouteOf(uri), shell, reason: address);
+    }
+    // A named record, an unknown parameter and other lists keep their own way.
+    for (final address in [
+      '/en/map/marker-1',
+      '/en/map?id=marker-1',
+      '/sl/zemljevid/marker-1',
+      '/en/map?redirect=/admin',
+      '/en/map?lat=91&lng=14.51',
+      '/en/artworks',
+      '/en',
+    ]) {
+      expect(ShellRoutes.shouldWrapInitialUri(Uri.parse(address)), isFalse,
+          reason: address);
+    }
+    final camera =
+        MapEntryCamera.fromUri(Uri.parse('/sl/zemljevid?lat=46.05&lng=14.51'));
+    expect(camera?.center.latitude, 46.05);
+    expect(
+        MapEntryCamera.fromUri(Uri.parse('/en/artworks?lat=46.05&lng=14.51')),
+        isNull);
+  });
+
   test('map camera parser validates coordinates and clamps supported zoom', () {
     final camera = MapEntryCamera.fromUri(
       Uri.parse('/map?lat=46.05&lng=14.51&z=12'),
@@ -347,7 +388,8 @@ void main() {
       final scheduled = main.indexOf(
           'ShellRoutes.scheduleColdNotificationRoute( uri, _dispatchColdNotificationRoute)');
       final initializer = main.indexOf(
-          'AppInitializer(preferredShellRoute: uri.path, initialUri: uri)');
+          'AppInitializer( preferredShellRoute: ShellRoutes.shellRouteOf(uri), '
+          'initialUri: uri)');
       expect(wrapped, greaterThan(0));
       expect(scheduled, greaterThan(wrapped));
       expect(initializer, greaterThan(scheduled));

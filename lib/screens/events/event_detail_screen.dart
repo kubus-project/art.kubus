@@ -65,6 +65,7 @@ import '../../widgets/public_entity_takeover_ready.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../widgets/glass_components.dart';
 import '../../widgets/kubus_snackbar.dart';
+import '../../widgets/profile/family_page_measure.dart';
 import '../../utils/design_tokens.dart';
 import '../../providers/activation_prompt_provider.dart';
 
@@ -588,7 +589,7 @@ class _EventDetailScreenState extends State<EventDetailScreen>
                     loadedEvent == null)
             ? PublicEntityOutcome.notFound
             : PublicEntityOutcome.failed,
-        child: unavailablePage,
+        child: FamilyPageMeasure(child: unavailablePage),
       );
     }
     final event = exactEvent ??
@@ -909,7 +910,7 @@ class _EventDetailScreenState extends State<EventDetailScreen>
       type: ShareEntityType.event,
       entityId: exactEvent?.id ?? widget.eventId,
       signalReady: exactEvent != null,
-      child: keepPlace(content),
+      child: FamilyPageMeasure(child: keepPlace(content)),
     );
   }
 }

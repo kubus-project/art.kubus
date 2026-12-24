@@ -74,6 +74,7 @@ import '../../config/config.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../widgets/promotion/promotion_builder_sheet.dart';
 import '../../widgets/common/subject_options_sheet.dart';
+import '../../widgets/profile/family_page_measure.dart';
 import '../../widgets/public_entity_takeover_ready.dart';
 import '../../services/telemetry/telemetry_service.dart';
 import '../../providers/activation_prompt_provider.dart';
@@ -1111,7 +1112,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
         outcome: _unavailableReason == UnavailableEntityReason.notFound
             ? PublicEntityOutcome.notFound
             : PublicEntityOutcome.failed,
-        child: unavailablePage,
+        child: FamilyPageMeasure(child: unavailablePage),
       );
     }
     final ex = exactExhibition ??
@@ -1390,7 +1391,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
       type: ShareEntityType.exhibition,
       entityId: exactExhibition?.id ?? widget.exhibitionId,
       signalReady: exactExhibition != null,
-      child: keepPlace(content),
+      child: FamilyPageMeasure(child: keepPlace(content)),
     );
   }
 }
