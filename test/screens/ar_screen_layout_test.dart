@@ -4,6 +4,8 @@ import 'package:art_kubus/providers/spatial_capture_provider.dart';
 import 'package:art_kubus/screens/art/ar_chrome.dart';
 import 'package:art_kubus/services/ar_placement_controller.dart';
 import 'package:art_kubus/services/spatial_capture_policy.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/widgets/common/kubus_pressable.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,7 +25,7 @@ const _textScales = <double>[1.0, 1.3, 1.5, 2.0];
 const _guidanceText = 'Move your phone slowly to find a surface.';
 const _primaryLabel = 'Place artwork here';
 
-/// The production mode dock entries.
+/// The production mode bar entries.
 const _modes = <ArModeOption>[
   ArModeOption(id: 'scan', icon: Icons.qr_code_scanner, label: 'Discover'),
   ArModeOption(id: 'place', icon: Icons.add_location, label: 'Place'),
@@ -49,9 +51,13 @@ Future<void> _pumpChrome(
   String selectedModeId = 'place',
   String statusLabel = 'Tracking',
   VoidCallback? onToggleFlash,
+  bool showBack = false,
   bool enabled = true,
   bool showPrimary = true,
   String primaryLabel = _primaryLabel,
+  String? placedLink,
+  VoidCallback? onPlacedLink,
+  List<ArTextChoice> choices = const <ArTextChoice>[],
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
@@ -77,6 +83,8 @@ Future<void> _pumpChrome(
               statusAccent: const Color(0xFF4ECDC4),
               moreTooltip: 'More actions',
               onOpenMore: () {},
+              onBack: showBack ? () {} : null,
+              backTooltip: 'Back',
               onToggleFlash: onToggleFlash,
               flashTooltip: 'Flash',
             ),
@@ -86,11 +94,10 @@ Future<void> _pumpChrome(
               message: guidance,
               capture: capture,
               transfer: transfer,
+              linkLabel: placedLink,
+              onLink: onPlacedLink,
             ),
             controls: ArControlsRegion(
-              modes: _modes,
-              selectedModeId: selectedModeId,
-              onSelectMode: (_) {},
               primaryAction: showPrimary
                   ? ArPrimaryAction(
                       label: primaryLabel,
@@ -99,6 +106,14 @@ Future<void> _pumpChrome(
                     )
                   : null,
               secondaryActions: secondaryActions,
+              choices: choices,
+            ),
+            modeDock: ArModeDock(
+              modes: _modes,
+              selectedModeId: selectedModeId,
+              onSelect: (_) {},
+              onBackToMap: () {},
+              backToMapLabel: 'Back to the map',
             ),
           ),
         ),
@@ -118,24 +133,25 @@ const _placementActions = <ArSecondaryAction>[
 
 void main() {
   group('production AR chrome layout', () {
-    testWidgets('the mode dock clears the island and gesture area',
-        (tester) async {
+    testWidgets('the mode bar clears the gesture area', (tester) async {
       tester.view.viewPadding = const FakeViewPadding(bottom: 34);
       addTearDown(tester.view.resetViewPadding);
       await _pumpChrome(tester, const Size(390, 844), 1);
       expect(tester.getBottomLeft(find.byType(ArModeDock)).dy,
-          lessThanOrEqualTo(844 - 34 - 8 - 56 - 34));
+          lessThanOrEqualTo(844 - 34 - 21));
     });
 
-    testWidgets(
-        'short screens can scroll enlarged controls clear of the island',
+    testWidgets('short screens can scroll enlarged controls above the mode bar',
         (tester) async {
       await _pumpChrome(tester, const Size(320, 420), 2,
           secondaryActions: _placementActions);
       await tester.drag(find.byType(ArScreenChrome), const Offset(0, -600));
       await tester.pumpAndSettle();
-      expect(tester.getBottomLeft(find.byType(ArModeDock)).dy,
-          lessThanOrEqualTo(420 - 111));
+      final action = tester.getRect(find.text(_primaryLabel));
+      final dock = tester.getRect(find.byType(ArModeDock));
+      expect(action.bottom, lessThanOrEqualTo(dock.top));
+      expect(dock.bottom, lessThanOrEqualTo(420));
+      expect(tester.takeException(), isNull);
     });
 
     for (final entry in _sizes.entries) {
@@ -188,12 +204,65 @@ void main() {
       );
     });
 
+    testWidgets('Placed link is underlined, named and invokes its action',
+        (tester) async {
+      var opens = 0;
+      await _pumpChrome(
+        tester,
+        const Size(390, 844),
+        1,
+        placedLink: 'Placed (2)',
+        onPlacedLink: () => opens++,
+      );
+      final link = tester.widget<Text>(find.text('Placed (2)'));
+      expect(link.style?.decoration, TextDecoration.underline);
+      await tester.tap(find.text('Placed (2)'));
+      expect(opens, 1);
+    });
+
+    testWidgets('Archive date choices form one selected horizontal row',
+        (tester) async {
+      var selected = '';
+      await _pumpChrome(
+        tester,
+        const Size(320, 640),
+        2,
+        showPrimary: false,
+        selectedModeId: 'view',
+        choices: [
+          ArTextChoice(
+            label: '11/2026',
+            selected: true,
+            onSelected: () => selected = '11/2026',
+          ),
+          ArTextChoice(
+            label: '10/2026',
+            selected: false,
+            onSelected: () => selected = '10/2026',
+          ),
+        ],
+      );
+
+      expect(find.byType(SingleChildScrollView), findsWidgets);
+      final selectedChoice = find
+          .ancestor(
+            of: find.text('11/2026'),
+            matching: find.byType(KubusPressable),
+          )
+          .first;
+      expect(tester.widget<KubusPressable>(selectedChoice).selected, isTrue);
+      await tester.ensureVisible(find.text('10/2026'));
+      await tester.tap(find.text('10/2026'));
+      expect(selected, '10/2026');
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('the mode dock never overlaps the primary action',
         (tester) async {
       await _pumpChrome(tester, const Size(360, 640), 1.3);
 
       final action = tester.getRect(find.text(_primaryLabel));
-      final dock = tester.getRect(find.byIcon(Icons.qr_code_scanner));
+      final dock = tester.getRect(find.byType(ArModeDock));
 
       expect(
         action.bottom,
@@ -201,6 +270,40 @@ void main() {
         reason: 'the dock is a sibling below the action, not an overlay',
       );
     });
+
+    for (final entry in <(Size, double)>[
+      (const Size(390, 844), 1.0),
+      (const Size(320, 640), 2.0),
+    ]) {
+      testWidgets(
+        'Confirm placement gets its own full row at '
+        '${entry.$1.width.toInt()}px @ ${entry.$2}x text',
+        (tester) async {
+          await _pumpChrome(
+            tester,
+            entry.$1,
+            entry.$2,
+            secondaryActions: _placementActions,
+            primaryLabel: 'Confirm placement',
+          );
+
+          final button = find.byType(FilledButton);
+          final buttonRect = tester.getRect(button);
+          final cancel = tester.getRect(find.bySemanticsLabel('Cancel'));
+          final text = tester.widget<Text>(find.text('Confirm placement'));
+          final paragraph = tester.renderObject<RenderParagraph>(
+            find.text('Confirm placement'),
+          );
+
+          expect(buttonRect.left, 21);
+          expect(buttonRect.right, entry.$1.width - 21);
+          expect(buttonRect.top, greaterThan(cancel.bottom));
+          expect(text.maxLines, isNull);
+          expect(paragraph.didExceedMaxLines, isFalse);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
 
     testWidgets('the mode dock stays within the viewport at the smallest size',
         (tester) async {
@@ -254,16 +357,62 @@ void main() {
         (tester) async {
       await _pumpChrome(tester, const Size(360, 640), 1.0, enabled: false);
 
-      // byWidgetPredicate, not byType: `ElevatedButton.icon` builds a private
-      // subclass that an exact-type finder would miss.
-      final button = tester.widget<ElevatedButton>(
-        find.byWidgetPredicate((widget) => widget is ElevatedButton),
-      );
+      final button = tester.widget<FilledButton>(find.byType(FilledButton));
       expect(button.onPressed, isNull);
+      final colors = KubusFamilyColors.of(
+        tester.element(find.byType(ArScreenChrome)),
+      );
+      expect(
+        button.style!.backgroundColor!.resolve({WidgetState.disabled}),
+        colors.offset,
+      );
+      expect(
+        button.style!.foregroundColor!.resolve({WidgetState.disabled}),
+        colors.secondary,
+      );
       // The control keeps its slot rather than disappearing, so the layout
       // does not jump as capture state changes.
       expect(find.text(_primaryLabel), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the selected mode exposes selected semantics', (tester) async {
+      await _pumpChrome(tester, const Size(390, 844), 1.0);
+
+      final place = tester
+          .widgetList<KubusPressable>(find.byType(KubusPressable))
+          .singleWhere((item) => item.label == 'Place');
+      expect(place.selected, isTrue);
+    });
+
+    testWidgets('live chrome has no blur, gradient, or rounded surface',
+        (tester) async {
+      await _pumpChrome(tester, const Size(390, 844), 1.0);
+
+      expect(find.byType(BackdropFilter), findsNothing);
+      expect(find.byType(ClipRRect), findsNothing);
+      for (final container
+          in tester.widgetList<Container>(find.byType(Container))) {
+        final decoration = container.decoration;
+        if (decoration is BoxDecoration) {
+          expect(decoration.gradient, isNull);
+          expect(
+            decoration.borderRadius,
+            anyOf(isNull, equals(BorderRadius.zero)),
+          );
+        }
+      }
+      for (final decorated
+          in tester.widgetList<DecoratedBox>(find.byType(DecoratedBox))) {
+        final decoration = decorated.decoration;
+        if (decoration is BoxDecoration) {
+          expect(decoration.gradient, isNull);
+          expect(
+            decoration.borderRadius,
+            anyOf(isNull, equals(BorderRadius.zero)),
+          );
+        }
+      }
     });
 
     testWidgets('Spatial exposes exactly one Finish capture action',
@@ -288,8 +437,7 @@ void main() {
         showPrimary: false,
       );
 
-      expect(find.byWidgetPredicate((widget) => widget is ElevatedButton),
-          findsNothing);
+      expect(find.byType(FilledButton), findsNothing);
     });
   });
 
@@ -318,7 +466,7 @@ void main() {
               expect(header.right, lessThanOrEqualTo(size.width));
 
               final overflow = tester.getRect(
-                find.byIcon(Icons.more_horiz_rounded),
+                find.bySemanticsLabel('More actions'),
               );
               expect(
                 overflow.right,
@@ -348,21 +496,42 @@ void main() {
           statusLabel: status,
         );
 
-        final text = tester.widget<Text>(find.text(status));
-        final painter = TextPainter(
-          text: TextSpan(text: status, style: text.style),
-          textDirection: TextDirection.ltr,
-          maxLines: text.maxLines,
-          textScaler: TextScaler.linear(2.0),
-        )..layout(maxWidth: tester.getSize(find.text(status)).width);
-
-        expect(
-          painter.didExceedMaxLines,
-          isFalse,
-          reason: '"'
-              '$status" must stay readable, not ellipsize to a stub '
-              '(laid out in ${tester.getSize(find.text(status)).width}px)',
+        final paragraph = tester.renderObject<RenderParagraph>(
+          find.text(status),
         );
+        expect(paragraph.didExceedMaxLines, isFalse,
+            reason: '"$status" must stay readable at 320px and 2.0x text');
+      }
+    });
+
+    testWidgets('long status wraps before the 44px header squares shrink',
+        (tester) async {
+      for (final (size, scale) in <(Size, double)>[
+        (const Size(390, 844), 1.3),
+        (const Size(412, 915), 1.5),
+      ]) {
+        const label = 'Tracking a surface for artwork placement';
+        await _pumpChrome(
+          tester,
+          size,
+          scale,
+          statusLabel: label,
+          showBack: true,
+          onToggleFlash: () {},
+        );
+
+        final statusText = tester.widget<Text>(find.text(label));
+        final statusParagraph = tester.renderObject<RenderParagraph>(
+          find.text(label),
+        );
+        expect(statusText.maxLines, isNull);
+        expect(statusParagraph.didExceedMaxLines, isFalse);
+        for (final semanticName in ['Back', 'Flash', 'More actions']) {
+          final square = tester.getSize(find.bySemanticsLabel(semanticName));
+          expect(square.width, 44);
+          expect(square.height, 44);
+        }
+        expect(tester.takeException(), isNull);
       }
     });
 
@@ -370,17 +539,17 @@ void main() {
         (tester) async {
       await _pumpChrome(tester, const Size(320, 640), 2.0);
 
-      expect(find.byIcon(Icons.more_horiz_rounded), findsOneWidget);
+      expect(find.bySemanticsLabel('More actions'), findsOneWidget);
       // Library and settings are one tap away rather than permanently
       // competing with the status for a 320dp row.
-      expect(find.byIcon(Icons.video_library_outlined), findsNothing);
+      expect(find.bySemanticsLabel('Library'), findsNothing);
       expect(find.byIcon(Icons.settings), findsNothing);
     });
 
     testWidgets('flash appears only when it is actually actionable',
         (tester) async {
       await _pumpChrome(tester, const Size(360, 640), 1.0);
-      expect(find.byIcon(Icons.flash_off), findsNothing);
+      expect(find.bySemanticsLabel('Flash'), findsNothing);
 
       await _pumpChrome(
         tester,
@@ -388,7 +557,7 @@ void main() {
         1.0,
         onToggleFlash: () {},
       );
-      expect(find.byIcon(Icons.flash_off), findsOneWidget);
+      expect(find.bySemanticsLabel('Flash'), findsOneWidget);
     });
 
     testWidgets('a long session error goes to guidance, never into the pill',

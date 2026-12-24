@@ -1,4 +1,5 @@
 {
+  "arNearbyArtworksTitle": "Nearby artworks",
   "@@locale": "en",
   "homeBoardPeople": "People",
   "homeBoardStudio": "Studio",
@@ -2351,19 +2352,22 @@
     }
   },
   "arPlaceArtworkFailedToast": "Failed to place artwork. Please try again.",
-  "arActionScan": "Discover artwork",
   "arActionPlace": "Place artwork here",
-  "arActionView": "Explore spatial archive",
-  "arActionCreate": "Capture tracked view",
   "arArtworkPlacedToast": "Artwork placed successfully!",
-  "arNearbyArtworksTitle": "Nearby artworks",
+  "arWorksTitle": "Works in AR",
+  "arNoWorksInAr": "No works in AR yet.",
+  "arPlacedLink": "Placed ({count})",
+  "@arPlacedLink": {
+    "placeholders": {
+      "count": {}
+    }
+  },
   "arSelectedArtworkToast": "Selected: {title}",
   "@arSelectedArtworkToast": {
     "placeholders": {
       "title": {}
     }
   },
-  "arSelectArtworkBeforePlacingToast": "Select or create an artwork before placing it.",
   "arNoPlacedArtworksToast": "No artworks placed yet. Try placing some first!",
   "arPlacedArtworksTitle": "Placed artworks ({count})",
   "@arPlacedArtworksTitle": {
@@ -2896,8 +2900,17 @@
   "arSaveRemovedToast": "Removed from saved items",
   "arNotSupportedTitle": "AR not supported",
   "arNotSupportedMessage": "Your device does not support AR features.",
-  "arInitializationFailedTitle": "AR initialization failed",
-  "arInitializationFailedMessage": "Could not initialize AR. Please check camera permissions and try again.",
+  "arPermissionHeading": "AR needs your camera.",
+  "arPermissionBody": "art.kubus uses it to read codes and to place works around you.",
+  "arPermissionAllow": "Allow camera",
+  "arPermissionOpenSettings": "Open phone settings",
+  "arPermissionRestricted": "This device does not let apps use the camera.",
+  "arUnsupportedHeading": "This device cannot show AR.",
+  "arUnsupportedBody": "You can still find the works on the map.",
+  "arInitializationFailedTitle": "AR did not start.",
+  "arInitializationFailedMessage": "Check that art.kubus may use the camera, then try again.",
+  "arSessionStoppedTitle": "AR stopped.",
+  "arSessionStoppedMessage": "Try again.",
   "commonRequired": "required",
   "commonFileSizeKb": "{value} KB",
   "@commonFileSizeKb": {
@@ -2962,21 +2975,8 @@
   "arCreateUploadingLabel": "Uploading…",
   "arCreateUploadAndCreateButton": "Upload & create marker",
   "arSettingsTitle": "AR settings",
-  "arScannerSettingsTitle": "Scanner settings",
   "arFlashControlTitle": "Flash control",
   "arFlashNotAvailableToast": "Flash is not available on this device.",
-  "arScannerOverlayTitle": "Scanner overlay",
-  "arScannerOverlaySubtitle": "Show/hide scanner guide",
-  "arScannerOverlayResetToast": "Scanner overlay resets automatically after 3 seconds.",
-  "arDisplayTitle": "AR display",
-  "arShowFeaturePointsTitle": "Show feature points",
-  "arShowFeaturePointsSubtitle": "Display tracking points on surfaces",
-  "arShowPlanesTitle": "Show planes",
-  "arShowPlanesSubtitle": "Display detected plane surfaces",
-  "arAutoDetectSurfacesTitle": "Auto-detect surfaces",
-  "arAutoDetectSurfacesSubtitle": "Automatically detect flat surfaces",
-  "arDebugInfoTitle": "Debug info",
-  "arDebugInfoSubtitle": "Show technical information",
   "arModelScaleLabel": "Model scale: {percent}%",
   "@arModelScaleLabel": {
     "placeholders": {
@@ -2984,7 +2984,6 @@
     }
   },
   "arClearAllArtworksTitle": "Clear all artworks",
-  "arClearAllArtworksSubtitle": "Remove all placed AR objects",
   "arAllArtworksClearedToast": "All artworks cleared",
   "arResetSessionTitle": "Reset AR session",
   "arResetSessionSubtitle": "Restart AR tracking",
@@ -7530,14 +7529,19 @@
   "spatialLibraryProcessorUnavailable": "No processor is available. Your private capture remains safely stored.",
   "spatialLibraryOperationFailed": "That action could not be completed. Your private source remains intact.",
   "arStatusTracking": "Tracking",
+  "arStatusScanning": "Looking for a code",
   "arStatusFindingSurface": "Finding surface",
   "arStatusCapturing": "Capturing",
   "arStatusPaused": "Paused",
   "arStatusError": "Error",
   "arStatusSwitching": "Switching",
+  "arBackToMap": "Back to the map",
+  "arCameraViewLabel": "Camera view",
+  "arChooseWorkAction": "Choose a work",
   "arMoreActions": "More actions",
   "arToggleFlash": "Flash",
   "arOpenArSettings": "AR settings",
+  "arCreateMarkerHint": "Uses the place where you stand now.",
   "spatialTargetPickerTitle": "Choose the artwork",
   "spatialTargetPickerSubtitle": "Every spatial capture is filed under one artwork.",
   "spatialTargetSearchHint": "Search artworks",
@@ -8761,6 +8765,8 @@
   "publicLinksCityArtworks": "Artworks",
   "publicLinksCityEmpty": "Nothing is listed in this city yet.",
   "spatialDraftUploadTitle": "Spatial",
+  "spatialUploadWord": "Model",
+  "spatialPhotosWord": "Photos",
   "spatialDraftUploadEditorSummary": "Upload a prepared 3D model as a private draft.",
   "spatialDraftUploadPrivateTitle": "Private spatial draft",
   "spatialDraftUploadIntro": "Choose a prepared Gaussian splat from your device. The upload stays private. You can pause and resume by choosing the same file.",
@@ -8769,6 +8775,13 @@
   "spatialDraftUploadChecking": "Checking the file…",
   "spatialDraftUploadSending": "Uploading the spatial model…",
   "spatialDraftUploadReady": "Upload complete. This model is saved as a private draft.",
+  "spatialReviewNeedMarker": "Choose the marker.",
+  "spatialReviewNoMarker": "This work has no marker yet. Add one on the map first.",
+  "spatialReviewNeedDate": "Set the capture date.",
+  "spatialReviewDateOutside": "The capture date is outside the permission period.",
+  "spatialReviewNeedConfirm": "Tick the confirmation.",
+  "spatialReviewNeedPreview": "Open the preview first.",
+  "spatialReviewWithdrawn": "Withdrawn",
   "spatialReviewNewCandidate": "Start a new candidate",
   "spatialReviewPlacement": "Placement matrix (optional)",
   "spatialReviewPlacementHelp": "Paste the 16 values in column-major order from the Node capture.",
@@ -8780,8 +8793,18 @@
   "spatialSourceTooLarge": "Select up to 256 files totalling 2 GiB.",
   "spatialSourceChoose": "Choose files or resume upload",
   "spatialSourceVerified": "Verified",
+  "spatialSourcePermission": "I agree that {operator} processes these photos and clips on their computer.",
+  "@spatialSourcePermission": {
+    "placeholders": {
+      "operator": {
+        "type": "String"
+      }
+    }
+  },
+  "spatialSourcePermissionChanged": "The pictures changed. Read the updated terms and tick again before starting.",
   "spatialSourceDelete": "Delete source files now",
   "spatialSourceDeleteFile": "Delete this source file",
+  "spatialSourceDeleteFileQuestion": "Delete this file?",
   "spatialSourceDeleteConfirmation": "All photos and clips in this private workspace will be deleted.",
   "spatialReconstructionFree": "Free during the pilot",
   "spatialReconstructionFreeDetail": "Processing needs only your kubus account: no wallet, no payment.",
@@ -8821,6 +8844,8 @@
   "spatialMaskReviewTooLarge": "There are too many photos with covered areas to check in one go. Use fewer photos, then try again.",
   "spatialFaceMaskingFailed": "Covering the faces did not finish on this capture, so processing stopped. Your verified files are kept, so you can retry.",
   "spatialMaskReviewTitle": "Check covered areas",
+  "spatialMaskLeaveTitle": "Leave without sending?",
+  "spatialMaskLeaveBody": "Your decisions will be lost.",
   "spatialMaskReviewIntro": "Open each photo with covered areas and choose to keep it or leave it out.",
   "spatialMaskReviewNotice": "Covered areas stay covered during processing.",
   "spatialMaskReviewNoticeAccept": "I have read the notice, and my decisions follow it.",
@@ -8917,6 +8942,7 @@
   },
   "spatialSourceLocked": "Files are locked while a reconstruction runs.",
   "spatialSourceRetention": "After a failed or expired attempt, unmasked source photos may remain on the requesting kubus Node for up to seven days. You can delete them sooner when it is idle.",
+  "spatialReviewOpen": "Open the review",
   "spatialReviewTitle": "Preview and submit",
   "spatialReviewPreview": "Open private preview",
   "spatialReviewClosePreview": "Close preview",

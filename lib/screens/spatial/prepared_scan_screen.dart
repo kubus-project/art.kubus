@@ -18,13 +18,14 @@ import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_pressable.dart';
 import '../../widgets/common/kubus_square_title.dart';
+import '../../widgets/creator/flat/unsaved_guard.dart';
 import '../../widgets/inline_loading.dart';
 import '../../widgets/legal_document_link_action.dart';
 import '../../widgets/navigation/kubus_family_header.dart';
+import '../../widgets/public_entity_not_found_body.dart';
 import '../../widgets/spatial/walk/walk_stage.dart';
 import '../../widgets/spatial/walk/walk_viewport.dart';
 import '../desktop/desktop_shell.dart';
-import 'prepared_scan_gone.dart';
 import '../../widgets/navigation/kubus_island.dart';
 
 const double _stageWidth = 560;
@@ -32,7 +33,9 @@ const int _noteLength = 500;
 
 /// Where the artist looks at the 3D view the team prepared and says yes or not
 /// yet. Private: nothing here is kept on the device or counted.
-class PreparedScanScreen extends StatefulWidget {
+class PreparedScanScreen extends StatefulWidget
+    with DesktopPageHead
+    implements KubusIslandAware {
   const PreparedScanScreen({
     required this.artworkId,
     this.api = const BackendPreparedScanApi(),
@@ -45,6 +48,9 @@ class PreparedScanScreen extends StatefulWidget {
   /// The in-app address; no public page or sitemap names it.
   static String pathFor(String artworkId) =>
       '/prepared-scan/${Uri.encodeComponent(artworkId)}';
+
+  @override
+  bool get ownsDesktopBack => true;
 
   @override
   State<PreparedScanScreen> createState() => _PreparedScanScreenState();
@@ -125,39 +131,42 @@ class _PreparedScanScreenState extends State<PreparedScanScreen> {
       gutter: grid.isDesktop ? 0 : grid.gutter,
     );
     if (!stale && _scan.status == PreparedScanStatus.unavailable) {
-      // At the merge with the shared states: PublicEntityNotFoundBody().
       return Scaffold(
         backgroundColor: colors.ground,
-        body: const SafeArea(child: PreparedScanGone()),
+        body: const SafeArea(child: PublicEntityNotFoundBody()),
       );
     }
     final body = stale ? const SizedBox.shrink() : _body(context, l);
-    return Scaffold(
-      backgroundColor: colors.ground,
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.only(top: 21, bottom: 89),
-          child: grid.isDesktop
-              ? Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    SizedBox(width: grid.x(0)),
-                    SizedBox(width: grid.span(4), child: head),
-                    SizedBox(width: grid.x(4) - grid.x(0) - grid.span(4)),
-                    // The grid counts the window; beside the rail there is less.
-                    Flexible(child: SizedBox(width: grid.span(8), child: body)),
-                  ],
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    head,
-                    Padding(
-                      padding: EdgeInsets.symmetric(horizontal: grid.gutter),
-                      child: body,
-                    ),
-                  ],
-                ),
+    return CreatorUnsavedGuard(
+      dirty: _writing && _note.text.isNotEmpty && _scan.scan?.offered == true,
+      child: Scaffold(
+        backgroundColor: colors.ground,
+        body: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.only(top: 21, bottom: 89),
+            child: grid.isDesktop
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      SizedBox(width: grid.x(0)),
+                      SizedBox(width: grid.span(4), child: head),
+                      SizedBox(width: grid.x(4) - grid.x(0) - grid.span(4)),
+                      // The grid counts the window; beside the rail there is less.
+                      Flexible(
+                          child: SizedBox(width: grid.span(8), child: body)),
+                    ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      head,
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: grid.gutter),
+                        child: body,
+                      ),
+                    ],
+                  ),
+          ),
         ),
       ),
     );

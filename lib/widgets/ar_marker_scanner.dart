@@ -1,28 +1,32 @@
+import 'dart:async';
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
-import 'package:provider/provider.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import '../services/share/share_deep_link_parser.dart';
 import '../services/ar_service.dart';
-import '../providers/themeprovider.dart';
 import '../widgets/app_loading.dart';
 import '../utils/design_tokens.dart';
-import 'glass_components.dart';
+import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
+import 'common/kubus_square_button.dart';
 
 /// Professional QR/Marker Scanner for AR Artwork Discovery
 class ARMarkerScanner extends StatefulWidget {
   final Function(Map<String, dynamic>)? onArtworkFound;
   final Function(MobileScannerController)? onControllerReady;
   final void Function(ShareDeepLinkTarget target)? onDeepLinkFound;
+  @visibleForTesting
+  final WidgetBuilder? cameraSurfaceBuilder;
 
   const ARMarkerScanner({
     super.key,
     this.onArtworkFound,
     this.onControllerReady,
     this.onDeepLinkFound,
+    this.cameraSurfaceBuilder,
   });
 
   @override
@@ -42,6 +46,8 @@ class _ARMarkerScannerState extends State<ARMarkerScanner>
   bool _showOverlay = true;
   late AnimationController _fadeController;
   late Animation<double> _fadeAnimation;
+  Timer? _overlayTimer;
+  Timer? _scanResetTimer;
 
   @override
   void initState() {
@@ -58,7 +64,7 @@ class _ARMarkerScannerState extends State<ARMarkerScanner>
     );
 
     // Fade out overlay after 3 seconds
-    Future.delayed(const Duration(seconds: 3), () {
+    _overlayTimer = Timer(const Duration(seconds: 3), () {
       if (mounted) {
         _fadeController.forward().then((_) {
           if (mounted) {
@@ -76,6 +82,8 @@ class _ARMarkerScannerState extends State<ARMarkerScanner>
 
   @override
   void dispose() {
+    _overlayTimer?.cancel();
+    _scanResetTimer?.cancel();
     _fadeController.dispose();
     _scannerController.dispose();
     super.dispose();
@@ -117,9 +125,9 @@ class _ARMarkerScannerState extends State<ARMarkerScanner>
                       onPressed: () => Navigator.pop(dialogContext, false),
                       child: Text(confirmL10n.commonCancel),
                     ),
-                    ElevatedButton(
+                    KubusSquareButton(
+                      label: confirmL10n.commonContinue,
                       onPressed: () => Navigator.pop(dialogContext, true),
-                      child: Text(confirmL10n.commonContinue),
                     ),
                   ],
                 );
@@ -191,10 +199,7 @@ class _ARMarkerScannerState extends State<ARMarkerScanner>
         return;
       }
 
-      // Notify parent
-      widget.onArtworkFound?.call(artworkData);
-
-      // Show confirmation and launch AR
+      // Do not put an unconfirmed scan into the placed list.
       if (!mounted) return;
       final shouldLaunch = await showKubusDialog<bool>(
         context: context,
@@ -228,9 +233,9 @@ class _ARMarkerScannerState extends State<ARMarkerScanner>
                 onPressed: () => Navigator.pop(dialogContext, false),
                 child: Text(dialogL10n.commonCancel),
               ),
-              ElevatedButton(
+              KubusSquareButton(
+                label: dialogL10n.commonViewInAr,
                 onPressed: () => Navigator.pop(dialogContext, true),
-                child: Text(dialogL10n.commonViewInAr),
               ),
             ],
           );
@@ -239,6 +244,7 @@ class _ARMarkerScannerState extends State<ARMarkerScanner>
 
       if (!mounted) return;
       if (shouldLaunch == true) {
+        widget.onArtworkFound?.call(artworkData);
         final arService = ARService();
         final success = await arService.launchARViewer(
           modelUrl: artworkData['modelUrl'],
@@ -268,31 +274,32 @@ class _ARMarkerScannerState extends State<ARMarkerScanner>
             SnackBar(content: Text(l10n.arMarkerScannerProcessingFailedToast)));
       }
     } finally {
-      setState(() {
-        _isProcessing = false;
-      });
+      if (mounted) {
+        setState(() {
+          _isProcessing = false;
+        });
 
-      // Reset after 2 seconds to allow rescanning
-      Future.delayed(const Duration(seconds: 2), () {
-        if (mounted) {
-          setState(() {
-            _lastScannedCode = null;
-          });
-        }
-      });
+        // Reset after 2 seconds to allow rescanning
+        _scanResetTimer?.cancel();
+        _scanResetTimer = Timer(const Duration(seconds: 2), () {
+          if (mounted) {
+            setState(() {
+              _lastScannedCode = null;
+            });
+          }
+        });
+      }
     }
   }
 
+  @visibleForTesting
+  Future<void> debugProcessQRCode(String code) => _processQRCode(code);
+
   @override
   Widget build(BuildContext context) {
-    final themeProvider = Provider.of<ThemeProvider>(context);
-    final isDark = themeProvider.isDarkMode;
     final l10n = AppLocalizations.of(context)!;
     final colors = Theme.of(context).colorScheme;
-
-    return Stack(
-      children: [
-        // Scanner view
+    final cameraSurface = widget.cameraSurfaceBuilder?.call(context) ??
         MobileScanner(
           controller: _scannerController,
           onDetect: (capture) {
@@ -301,7 +308,11 @@ class _ARMarkerScannerState extends State<ARMarkerScanner>
               _processQRCode(barcodes.first.rawValue!);
             }
           },
-        ),
+        );
+
+    return Stack(
+      children: [
+        cameraSurface,
 
         // Animated scanning rectangle with fade out
         if (!_isProcessing && _showOverlay)
@@ -326,52 +337,6 @@ class _ARMarkerScannerState extends State<ARMarkerScanner>
                       accentColor: colors.primary,
                     ),
                   ),
-                ),
-              ),
-            ),
-          ),
-
-        // Instructions with fade out
-        if (_showOverlay)
-          Positioned(
-            bottom: KubusLayout.mainBottomNavBarHeight + KubusSpacing.xl,
-            left: KubusSpacing.md + KubusSpacing.xs,
-            right: KubusSpacing.md + KubusSpacing.xs,
-            child: FadeTransition(
-              opacity: _fadeAnimation,
-              child: LiquidGlassPanel(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: KubusSpacing.md + KubusSpacing.xs,
-                  vertical: KubusSpacing.md,
-                ),
-                margin: EdgeInsets.zero,
-                borderRadius: BorderRadius.circular(KubusRadius.xl),
-                blurSigma: KubusGlassEffects.blurSigmaHeavy,
-                showBorder: true,
-                backgroundColor:
-                    colors.surface.withValues(alpha: isDark ? 0.22 : 0.16),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.qr_code_scanner,
-                      color: colors.primary,
-                      size: KubusSpacing.lg,
-                    ),
-                    const SizedBox(width: KubusSpacing.sm + KubusSpacing.xs),
-                    Expanded(
-                      child: Text(
-                        _isProcessing
-                            ? l10n.arMarkerScannerProcessingQrLabel
-                            : l10n.arMarkerScannerPointCameraLabel,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: colors.onSurface,
-                            ),
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  ],
                 ),
               ),
             ),
@@ -416,17 +381,12 @@ class ScannerOverlayPainter extends CustomPainter {
       ..style = PaintingStyle.stroke;
 
     final cornerLength = 30.0;
-    final borderRadius = 12.0;
 
     // Top-left corner
     canvas.drawPath(
       Path()
-        ..moveTo(0, borderRadius + cornerLength)
-        ..lineTo(0, borderRadius)
-        ..arcToPoint(
-          Offset(borderRadius, 0),
-          radius: Radius.circular(borderRadius),
-        )
+        ..moveTo(0, cornerLength)
+        ..lineTo(0, 0)
         ..lineTo(cornerLength, 0),
       paint,
     );
@@ -435,24 +395,16 @@ class ScannerOverlayPainter extends CustomPainter {
     canvas.drawPath(
       Path()
         ..moveTo(size.width - cornerLength, 0)
-        ..lineTo(size.width - borderRadius, 0)
-        ..arcToPoint(
-          Offset(size.width, borderRadius),
-          radius: Radius.circular(borderRadius),
-        )
-        ..lineTo(size.width, borderRadius + cornerLength),
+        ..lineTo(size.width, 0)
+        ..lineTo(size.width, cornerLength),
       paint,
     );
 
     // Bottom-right corner
     canvas.drawPath(
       Path()
-        ..moveTo(size.width, size.height - borderRadius - cornerLength)
-        ..lineTo(size.width, size.height - borderRadius)
-        ..arcToPoint(
-          Offset(size.width - borderRadius, size.height),
-          radius: Radius.circular(borderRadius),
-        )
+        ..moveTo(size.width, size.height - cornerLength)
+        ..lineTo(size.width, size.height)
         ..lineTo(size.width - cornerLength, size.height),
       paint,
     );
@@ -461,12 +413,8 @@ class ScannerOverlayPainter extends CustomPainter {
     canvas.drawPath(
       Path()
         ..moveTo(cornerLength, size.height)
-        ..lineTo(borderRadius, size.height)
-        ..arcToPoint(
-          Offset(0, size.height - borderRadius),
-          radius: Radius.circular(borderRadius),
-        )
-        ..lineTo(0, size.height - borderRadius - cornerLength),
+        ..lineTo(0, size.height)
+        ..lineTo(0, size.height - cornerLength),
       paint,
     );
   }

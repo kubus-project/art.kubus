@@ -9,6 +9,9 @@ class AppLocalizationsSl extends AppLocalizations {
   AppLocalizationsSl([String locale = 'sl']) : super(locale);
 
   @override
+  String get arNearbyArtworksTitle => 'Umetnine v bližini';
+
+  @override
   String get homeBoardPeople => 'Ljudje';
 
   @override
@@ -5606,31 +5609,26 @@ class AppLocalizationsSl extends AppLocalizations {
       'Umetnine ni bilo mogoče postaviti. Poskusi znova.';
 
   @override
-  String get arActionScan => 'Odkrij umetnino';
-
-  @override
   String get arActionPlace => 'Postavi umetnino sem';
-
-  @override
-  String get arActionView => 'Razišči prostorski arhiv';
-
-  @override
-  String get arActionCreate => 'Zajemi sleden pogled';
 
   @override
   String get arArtworkPlacedToast => 'Umetnina je postavljena!';
 
   @override
-  String get arNearbyArtworksTitle => 'Umetnine v bližini';
+  String get arWorksTitle => 'Dela v AR';
+
+  @override
+  String get arNoWorksInAr => 'V AR še ni nobenega dela.';
+
+  @override
+  String arPlacedLink(Object count) {
+    return 'Postavljeno ($count)';
+  }
 
   @override
   String arSelectedArtworkToast(Object title) {
     return 'Izbrano: $title';
   }
-
-  @override
-  String get arSelectArtworkBeforePlacingToast =>
-      'Pred postavljanjem izberi ali ustvari umetnino.';
 
   @override
   String get arNoPlacedArtworksToast =>
@@ -6883,11 +6881,40 @@ class AppLocalizationsSl extends AppLocalizations {
       'Tvoja naprava ne podpira funkcij razširjene resničnosti (AR).';
 
   @override
-  String get arInitializationFailedTitle => 'Inicializacija AR ni uspela';
+  String get arPermissionHeading => 'AR potrebuje tvojo kamero.';
+
+  @override
+  String get arPermissionBody =>
+      'art.kubus jo uporablja za branje kod in za postavljanje del okoli tebe.';
+
+  @override
+  String get arPermissionAllow => 'Dovoli kamero';
+
+  @override
+  String get arPermissionOpenSettings => 'Odpri nastavitve telefona';
+
+  @override
+  String get arPermissionRestricted =>
+      'Ta naprava aplikacijam ne dovoli uporabe kamere.';
+
+  @override
+  String get arUnsupportedHeading => 'Na tej napravi AR ne deluje.';
+
+  @override
+  String get arUnsupportedBody => 'Dela lahko še vedno najdeš na zemljevidu.';
+
+  @override
+  String get arInitializationFailedTitle => 'AR se ni zagnal.';
 
   @override
   String get arInitializationFailedMessage =>
-      'AR ni bilo mogoče inicializirati. Preveri dovoljenja za kamero in poskusi znova.';
+      'Preveri, ali sme art.kubus uporabljati kamero, in poskusi znova.';
+
+  @override
+  String get arSessionStoppedTitle => 'AR se je ustavil.';
+
+  @override
+  String get arSessionStoppedMessage => 'Poskusi znova.';
 
   @override
   String get commonRequired => 'obvezno';
@@ -6974,52 +7001,11 @@ class AppLocalizationsSl extends AppLocalizations {
   String get arSettingsTitle => 'AR nastavitve';
 
   @override
-  String get arScannerSettingsTitle => 'Nastavitve skenerja';
-
-  @override
   String get arFlashControlTitle => 'Nadzor bliskavice';
 
   @override
   String get arFlashNotAvailableToast =>
       'Bliskavica na tej napravi ni na voljo.';
-
-  @override
-  String get arScannerOverlayTitle => 'Prekrivni prikaz skenerja';
-
-  @override
-  String get arScannerOverlaySubtitle => 'Prikaži/skrij vodič skenerja';
-
-  @override
-  String get arScannerOverlayResetToast =>
-      'Prekrivni prikaz skenerja se po 3 sekundah samodejno ponastavi.';
-
-  @override
-  String get arDisplayTitle => 'AR prikaz';
-
-  @override
-  String get arShowFeaturePointsTitle => 'Pokaži točke sledenja';
-
-  @override
-  String get arShowFeaturePointsSubtitle =>
-      'Prikaži točke sledenja na površinah';
-
-  @override
-  String get arShowPlanesTitle => 'Pokaži ravnine';
-
-  @override
-  String get arShowPlanesSubtitle => 'Prikaži zaznane ravninske površine';
-
-  @override
-  String get arAutoDetectSurfacesTitle => 'Samodejno zaznaj površine';
-
-  @override
-  String get arAutoDetectSurfacesSubtitle => 'Samodejno zaznaj ravne površine';
-
-  @override
-  String get arDebugInfoTitle => 'Podatki za odpravljanje napak';
-
-  @override
-  String get arDebugInfoSubtitle => 'Prikaži tehnične informacije';
 
   @override
   String arModelScaleLabel(Object percent) {
@@ -7028,10 +7014,6 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get arClearAllArtworksTitle => 'Počisti vse umetnine';
-
-  @override
-  String get arClearAllArtworksSubtitle =>
-      'Odstrani vse postavljene AR objekte';
 
   @override
   String get arAllArtworksClearedToast => 'Vse umetnine so počiščene';
@@ -17386,19 +17368,19 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialArchiveConsentBody =>
-      'Arhivska različica je zajem v polni podrobnosti. Je velika in lahko porabi veliko podatkov, zato se naloži le na vašo zahtevo.';
+      'Arhivska različica je zajem v polni podrobnosti. Je velika in lahko porabi veliko podatkov, zato se naloži le, ko to želiš.';
 
   @override
   String get spatialArchiveConfirmTitle => 'Naložim velik arhiv?';
 
   @override
   String spatialArchiveConfirmBody(String size) {
-    return 'Prenos je velik približno $size. Nadaljujte le na povezavi, ki jo želite uporabiti.';
+    return 'Prenos je velik približno $size. Nadaljuj le na povezavi, ki jo želiš uporabiti.';
   }
 
   @override
   String get spatialArchiveConfirmBodyUnknownSize =>
-      'Prenos je velik, njegova velikost pa ni znana. Nadaljujte le na povezavi, ki jo želite uporabiti.';
+      'Prenos je velik, njegova velikost pa ni znana. Nadaljuj le na povezavi, ki jo želiš uporabiti.';
 
   @override
   String get spatialLoadFullQuality => 'Naloži polno kakovost';
@@ -17417,7 +17399,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialFullConsentBody =>
-      'Model v polni kakovosti je velik in lahko porabi veliko podatkov, zato se naloži le na vašo zahtevo.';
+      'Model v polni kakovosti je velik in lahko porabi veliko podatkov, zato se naloži le, ko to želiš.';
 
   @override
   String get spatialReviewLightweightNotice =>
@@ -17527,7 +17509,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get arErrorCameraPermissionRequired =>
-      'AR potrebuje dostop do kamere. Dovolite ga za nadaljevanje.';
+      'AR potrebuje dostop do kamere. Dovoli ga za nadaljevanje.';
 
   @override
   String get arTrackingInitializing =>
@@ -17850,6 +17832,9 @@ class AppLocalizationsSl extends AppLocalizations {
   String get arStatusTracking => 'Sledenje';
 
   @override
+  String get arStatusScanning => 'Iskanje kode';
+
+  @override
   String get arStatusFindingSurface => 'Iskanje površine';
 
   @override
@@ -17865,6 +17850,15 @@ class AppLocalizationsSl extends AppLocalizations {
   String get arStatusSwitching => 'Preklapljanje';
 
   @override
+  String get arBackToMap => 'Nazaj na zemljevid';
+
+  @override
+  String get arCameraViewLabel => 'Pogled kamere';
+
+  @override
+  String get arChooseWorkAction => 'Izberi delo';
+
+  @override
   String get arMoreActions => 'Več dejanj';
 
   @override
@@ -17872,6 +17866,9 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get arOpenArSettings => 'Nastavitve AR';
+
+  @override
+  String get arCreateMarkerHint => 'Uporablja kraj, kjer zdaj stojiš.';
 
   @override
   String get spatialTargetPickerTitle => 'Izberi umetniško delo';
@@ -20540,6 +20537,12 @@ class AppLocalizationsSl extends AppLocalizations {
   String get spatialDraftUploadTitle => 'Prostorski zapis';
 
   @override
+  String get spatialUploadWord => 'Model';
+
+  @override
+  String get spatialPhotosWord => 'Fotografije';
+
+  @override
   String get spatialDraftUploadEditorSummary =>
       'Naloži pripravljen 3D-model kot zasebni osnutek.';
 
@@ -20566,6 +20569,29 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get spatialDraftUploadReady =>
       'Nalaganje je končano. Model je shranjen kot zasebni osnutek.';
+
+  @override
+  String get spatialReviewNeedMarker => 'Izberi oznako.';
+
+  @override
+  String get spatialReviewNoMarker =>
+      'To delo še nima oznake. Najprej jo dodaj na zemljevidu.';
+
+  @override
+  String get spatialReviewNeedDate => 'Nastavi datum zajema.';
+
+  @override
+  String get spatialReviewDateOutside =>
+      'Datum zajema je zunaj obdobja dovoljenja.';
+
+  @override
+  String get spatialReviewNeedConfirm => 'Potrdi izjavo.';
+
+  @override
+  String get spatialReviewNeedPreview => 'Najprej odpri predogled.';
+
+  @override
+  String get spatialReviewWithdrawn => 'Umaknjeno';
 
   @override
   String get spatialReviewNewCandidate => 'Začni nov osnutek';
@@ -20607,10 +20633,22 @@ class AppLocalizationsSl extends AppLocalizations {
   String get spatialSourceVerified => 'Preverjeno';
 
   @override
+  String spatialSourcePermission(String operator) {
+    return 'Strinjam se, da $operator te fotografije in posnetke obdela na svojem računalniku.';
+  }
+
+  @override
+  String get spatialSourcePermissionChanged =>
+      'Fotografije so se spremenile. Preberi posodobljene pogoje in pred začetkom znova označi polje.';
+
+  @override
   String get spatialSourceDelete => 'Izbriši izvorne datoteke zdaj';
 
   @override
   String get spatialSourceDeleteFile => 'Izbriši to izvorno datoteko';
+
+  @override
+  String get spatialSourceDeleteFileQuestion => 'Želiš izbrisati to datoteko?';
 
   @override
   String get spatialSourceDeleteConfirmation =>
@@ -20721,6 +20759,12 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialMaskReviewTitle => 'Preveri zakrita območja';
+
+  @override
+  String get spatialMaskLeaveTitle => 'Želiš zapustiti brez pošiljanja?';
+
+  @override
+  String get spatialMaskLeaveBody => 'Tvoje odločitve se bodo izgubile.';
 
   @override
   String get spatialMaskReviewIntro =>
@@ -20872,6 +20916,9 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get spatialSourceRetention =>
       'Po neuspelem ali pretečenem poskusu lahko neprekrite izvorne fotografije ostanejo na vozlišču kubus Node, ki je poskus zahtevalo, do sedem dni. Ko vozlišče miruje, jih lahko izbrišeš prej.';
+
+  @override
+  String get spatialReviewOpen => 'Odpri pregled';
 
   @override
   String get spatialReviewTitle => 'Predogled in oddaja';

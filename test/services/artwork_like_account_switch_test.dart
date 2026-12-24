@@ -670,6 +670,43 @@ void main() {
       expect(ok, isTrue);
       expect(api.likeCalls, isEmpty);
     });
+
+    test('toggleLike shows its new heart before the write settles', () async {
+      final api = _server();
+      final gate = Completer<void>();
+      api.likeGate = gate;
+      final artworks = ArtworkProvider(backendApi: api);
+      addTearDown(artworks.dispose);
+      artworks.seedArtworksForTesting(<Artwork>[_artwork()]);
+      var notifications = 0;
+      artworks.addListener(() => notifications++);
+
+      final pending = artworks.toggleLike('art-1');
+
+      expect(artworks.getArtworkById('art-1')!.isLikedByCurrentUser, isTrue);
+      expect(notifications, greaterThan(0));
+      gate.complete();
+      await pending;
+    });
+
+    test('a failed toggleLike puts the heart back', () async {
+      final api = _server();
+      final gate = Completer<void>();
+      api.likeGate = gate;
+      final artworks = ArtworkProvider(backendApi: api);
+      addTearDown(artworks.dispose);
+      artworks.seedArtworksForTesting(<Artwork>[_artwork()]);
+
+      final pending = artworks.toggleLike('art-1');
+      expect(artworks.getArtworkById('art-1')!.isLikedByCurrentUser, isTrue);
+      api.likeError = StateError('synthetic request failure');
+      gate.complete();
+
+      await pending;
+
+      expect(artworks.getArtworkById('art-1')!.isLikedByCurrentUser, isFalse);
+    });
+
     test('ordinary duplicate taps are ignored and confirmed likes wait',
         () async {
       final api = _server();

@@ -18,6 +18,7 @@ import '../../providers/profile_provider.dart';
 import '../../providers/spatial_library_provider.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/spatial_library_store.dart';
+import '../home/home_parts.dart';
 import '../inline_loading.dart';
 import '../../screens/spatial/artwork_spatial_upload_screen.dart';
 import '../../screens/spatial/spatial_capture_launch.dart';
@@ -50,7 +51,21 @@ import '../../widgets/common/kubus_account_watch.dart';
   required bool switchPending,
   required String liveAccountKey,
 }) =>
-    signedIn && !switchPending ? (artworkId, liveAccountKey) : null;
+    signedIn &&
+            !switchPending &&
+            artworkId == ArtworkSpatialUploadScreen.pilotArtworkId
+        ? (artworkId, liveAccountKey)
+        : null;
+
+@visibleForTesting
+bool canCaptureArtworkSpatialData({
+  required bool featureEnabled,
+  required bool signedIn,
+  required bool viewerIsOwner,
+  required bool isArtist,
+  required bool isInstitution,
+}) =>
+    featureEnabled && signedIn && (viewerIsOwner || isArtist || isInstitution);
 
 /// The artwork's spatial presence, on the artwork's own screen.
 ///
@@ -186,7 +201,6 @@ class _ArtworkSpatialArchiveSectionState
     final provider = context.watch<ArtworkProvider>();
     final history = provider.spatialHistoryFor(widget.artwork.id);
     final error = provider.spatialHistoryErrorFor(widget.artwork.id);
-    final knownCount = widget.artwork.spatialCaptureCount;
     final l10n = AppLocalizations.of(context)!;
 
     // Drafts are resolved from each record's own artworkId, and shown only on
@@ -206,38 +220,25 @@ class _ArtworkSpatialArchiveSectionState
         WalkAroundHost.openerFor(widget.artwork.id, history?.current?.content);
     final canCapture = _canCapture(context);
 
+    final historyLoading = provider.isSpatialHistoryLoading(widget.artwork.id);
     if (!hasPublic &&
-        knownCount == 0 &&
         drafts.isEmpty &&
         !canCapture &&
         !_canUpload &&
-        history == null) {
+        !historyLoading &&
+        error == null) {
       return const SizedBox.shrink();
     }
 
-    final showHistoryError =
-        !hasPublic && knownCount > 0 && error != null && drafts.isEmpty;
+    final showHistoryError = !hasPublic && error != null;
     final historyError = showHistoryError
-        ? Row(
-            children: <Widget>[
-              const Icon(Icons.view_in_ar_outlined),
-              const SizedBox(width: KubusSpacing.sm),
-              Expanded(child: Text(l10n.spatialViewerUnavailable)),
-              TextButton(
-                onPressed: () => unawaited(
-                  provider.loadSpatialHistory(widget.artwork.id, refresh: true),
-                ),
-                child: Text(l10n.spatialViewerRetry),
-              ),
-            ],
+        ? HomeMessage(
+            l10n.commonDidNotLoad,
+            retry: () => unawaited(
+              provider.loadSpatialHistory(widget.artwork.id, refresh: true),
+            ),
           )
         : null;
-    if (historyError != null && !_canUpload) {
-      return Padding(
-        padding: EdgeInsets.only(top: widget.topGap),
-        child: historyError,
-      );
-    }
 
     final type = KubusFamilyType.of(context);
     return Padding(
@@ -261,11 +262,7 @@ class _ArtworkSpatialArchiveSectionState
             ],
           ),
           if (historyError != null) historyError,
-          if (!hasPublic && history != null && knownCount == 0) ...<Widget>[
-            const SizedBox(height: KubusSpace.s13),
-            Text(l10n.subjectSpatialArchiveEmpty, style: type.small),
-          ],
-          if (!hasPublic && provider.isSpatialHistoryLoading(widget.artwork.id))
+          if (!hasPublic && historyLoading)
             const Padding(
               padding: EdgeInsets.only(top: KubusSpacing.sm),
               child: InlineLoading(height: 2, tileSize: 1),
@@ -376,10 +373,15 @@ class _ArtworkSpatialArchiveSectionState
   /// No profile means no permission, which is also the right answer when the
   /// section renders somewhere the profile graph is not mounted.
   bool _canCapture(BuildContext context) {
-    if (!AppConfig.isFeatureEnabled('availabilityNodes')) return false;
-    final profile = context.watch<ProfileProvider?>()?.currentUser;
-    if (profile == null) return false;
-    return profile.isArtist || profile.isInstitution;
+    final profile = context.watch<ProfileProvider?>();
+    final currentUser = profile?.currentUser;
+    return canCaptureArtworkSpatialData(
+      featureEnabled: AppConfig.isFeatureEnabled('availabilityNodes'),
+      signedIn: profile?.isSignedIn ?? false,
+      viewerIsOwner: widget.artwork.viewerIsOwner == true,
+      isArtist: currentUser?.isArtist ?? false,
+      isInstitution: currentUser?.isInstitution ?? false,
+    );
   }
 
   /// Opens AR with this artwork already chosen.

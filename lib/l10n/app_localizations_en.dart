@@ -9,6 +9,9 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get arNearbyArtworksTitle => 'Nearby artworks';
+
+  @override
   String get homeBoardPeople => 'People';
 
   @override
@@ -5555,31 +5558,26 @@ class AppLocalizationsEn extends AppLocalizations {
       'Failed to place artwork. Please try again.';
 
   @override
-  String get arActionScan => 'Discover artwork';
-
-  @override
   String get arActionPlace => 'Place artwork here';
-
-  @override
-  String get arActionView => 'Explore spatial archive';
-
-  @override
-  String get arActionCreate => 'Capture tracked view';
 
   @override
   String get arArtworkPlacedToast => 'Artwork placed successfully!';
 
   @override
-  String get arNearbyArtworksTitle => 'Nearby artworks';
+  String get arWorksTitle => 'Works in AR';
+
+  @override
+  String get arNoWorksInAr => 'No works in AR yet.';
+
+  @override
+  String arPlacedLink(Object count) {
+    return 'Placed ($count)';
+  }
 
   @override
   String arSelectedArtworkToast(Object title) {
     return 'Selected: $title';
   }
-
-  @override
-  String get arSelectArtworkBeforePlacingToast =>
-      'Select or create an artwork before placing it.';
 
   @override
   String get arNoPlacedArtworksToast =>
@@ -6808,11 +6806,40 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your device does not support AR features.';
 
   @override
-  String get arInitializationFailedTitle => 'AR initialization failed';
+  String get arPermissionHeading => 'AR needs your camera.';
+
+  @override
+  String get arPermissionBody =>
+      'art.kubus uses it to read codes and to place works around you.';
+
+  @override
+  String get arPermissionAllow => 'Allow camera';
+
+  @override
+  String get arPermissionOpenSettings => 'Open phone settings';
+
+  @override
+  String get arPermissionRestricted =>
+      'This device does not let apps use the camera.';
+
+  @override
+  String get arUnsupportedHeading => 'This device cannot show AR.';
+
+  @override
+  String get arUnsupportedBody => 'You can still find the works on the map.';
+
+  @override
+  String get arInitializationFailedTitle => 'AR did not start.';
 
   @override
   String get arInitializationFailedMessage =>
-      'Could not initialize AR. Please check camera permissions and try again.';
+      'Check that art.kubus may use the camera, then try again.';
+
+  @override
+  String get arSessionStoppedTitle => 'AR stopped.';
+
+  @override
+  String get arSessionStoppedMessage => 'Try again.';
 
   @override
   String get commonRequired => 'required';
@@ -6900,53 +6927,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get arSettingsTitle => 'AR settings';
 
   @override
-  String get arScannerSettingsTitle => 'Scanner settings';
-
-  @override
   String get arFlashControlTitle => 'Flash control';
 
   @override
   String get arFlashNotAvailableToast =>
       'Flash is not available on this device.';
-
-  @override
-  String get arScannerOverlayTitle => 'Scanner overlay';
-
-  @override
-  String get arScannerOverlaySubtitle => 'Show/hide scanner guide';
-
-  @override
-  String get arScannerOverlayResetToast =>
-      'Scanner overlay resets automatically after 3 seconds.';
-
-  @override
-  String get arDisplayTitle => 'AR display';
-
-  @override
-  String get arShowFeaturePointsTitle => 'Show feature points';
-
-  @override
-  String get arShowFeaturePointsSubtitle =>
-      'Display tracking points on surfaces';
-
-  @override
-  String get arShowPlanesTitle => 'Show planes';
-
-  @override
-  String get arShowPlanesSubtitle => 'Display detected plane surfaces';
-
-  @override
-  String get arAutoDetectSurfacesTitle => 'Auto-detect surfaces';
-
-  @override
-  String get arAutoDetectSurfacesSubtitle =>
-      'Automatically detect flat surfaces';
-
-  @override
-  String get arDebugInfoTitle => 'Debug info';
-
-  @override
-  String get arDebugInfoSubtitle => 'Show technical information';
 
   @override
   String arModelScaleLabel(Object percent) {
@@ -6955,9 +6940,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get arClearAllArtworksTitle => 'Clear all artworks';
-
-  @override
-  String get arClearAllArtworksSubtitle => 'Remove all placed AR objects';
 
   @override
   String get arAllArtworksClearedToast => 'All artworks cleared';
@@ -17644,6 +17626,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get arStatusTracking => 'Tracking';
 
   @override
+  String get arStatusScanning => 'Looking for a code';
+
+  @override
   String get arStatusFindingSurface => 'Finding surface';
 
   @override
@@ -17659,6 +17644,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get arStatusSwitching => 'Switching';
 
   @override
+  String get arBackToMap => 'Back to the map';
+
+  @override
+  String get arCameraViewLabel => 'Camera view';
+
+  @override
+  String get arChooseWorkAction => 'Choose a work';
+
+  @override
   String get arMoreActions => 'More actions';
 
   @override
@@ -17666,6 +17660,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get arOpenArSettings => 'AR settings';
+
+  @override
+  String get arCreateMarkerHint => 'Uses the place where you stand now.';
 
   @override
   String get spatialTargetPickerTitle => 'Choose the artwork';
@@ -20313,6 +20310,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get spatialDraftUploadTitle => 'Spatial';
 
   @override
+  String get spatialUploadWord => 'Model';
+
+  @override
+  String get spatialPhotosWord => 'Photos';
+
+  @override
   String get spatialDraftUploadEditorSummary =>
       'Upload a prepared 3D model as a private draft.';
 
@@ -20339,6 +20342,29 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get spatialDraftUploadReady =>
       'Upload complete. This model is saved as a private draft.';
+
+  @override
+  String get spatialReviewNeedMarker => 'Choose the marker.';
+
+  @override
+  String get spatialReviewNoMarker =>
+      'This work has no marker yet. Add one on the map first.';
+
+  @override
+  String get spatialReviewNeedDate => 'Set the capture date.';
+
+  @override
+  String get spatialReviewDateOutside =>
+      'The capture date is outside the permission period.';
+
+  @override
+  String get spatialReviewNeedConfirm => 'Tick the confirmation.';
+
+  @override
+  String get spatialReviewNeedPreview => 'Open the preview first.';
+
+  @override
+  String get spatialReviewWithdrawn => 'Withdrawn';
 
   @override
   String get spatialReviewNewCandidate => 'Start a new candidate';
@@ -20378,10 +20404,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get spatialSourceVerified => 'Verified';
 
   @override
+  String spatialSourcePermission(String operator) {
+    return 'I agree that $operator processes these photos and clips on their computer.';
+  }
+
+  @override
+  String get spatialSourcePermissionChanged =>
+      'The pictures changed. Read the updated terms and tick again before starting.';
+
+  @override
   String get spatialSourceDelete => 'Delete source files now';
 
   @override
   String get spatialSourceDeleteFile => 'Delete this source file';
+
+  @override
+  String get spatialSourceDeleteFileQuestion => 'Delete this file?';
 
   @override
   String get spatialSourceDeleteConfirmation =>
@@ -20490,6 +20528,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get spatialMaskReviewTitle => 'Check covered areas';
+
+  @override
+  String get spatialMaskLeaveTitle => 'Leave without sending?';
+
+  @override
+  String get spatialMaskLeaveBody => 'Your decisions will be lost.';
 
   @override
   String get spatialMaskReviewIntro =>
@@ -20638,6 +20682,9 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get spatialSourceRetention =>
       'After a failed or expired attempt, unmasked source photos may remain on the requesting kubus Node for up to seven days. You can delete them sooner when it is idle.';
+
+  @override
+  String get spatialReviewOpen => 'Open the review';
 
   @override
   String get spatialReviewTitle => 'Preview and submit';

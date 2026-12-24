@@ -13,6 +13,7 @@ Future<T?> showKubusSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
   required String title,
+  Widget? titleContent,
   bool isDismissible = true,
   bool useRootNavigator = false,
   RouteSettings? routeSettings,
@@ -29,7 +30,7 @@ Future<T?> showKubusSheet<T>({
             Expanded(
               child: Semantics(
                 header: true,
-                child: KubusWholeWords(child: Text(title)),
+                child: titleContent ?? KubusWholeWords(child: Text(title)),
               ),
             ),
             IconButton(
@@ -66,10 +67,13 @@ Future<T?> showKubusSheet<T>({
           children: [
             Semantics(
               header: true,
-              child: KubusWholeWords(
-                child: Text(title,
-                    style: KubusFamilyType.of(sheetContext).subheading),
-              ),
+              child: titleContent ??
+                  KubusWholeWords(
+                    child: Text(
+                      title,
+                      style: KubusFamilyType.of(sheetContext).subheading,
+                    ),
+                  ),
             ),
             const SizedBox(height: KubusSpace.s13),
             Flexible(

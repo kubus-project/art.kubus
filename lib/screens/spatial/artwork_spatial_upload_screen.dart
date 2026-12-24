@@ -8,12 +8,17 @@ import 'package:provider/provider.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../models/spatial_upload_draft.dart';
+import '../../providers/artwork_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/spatial_upload_source.dart';
-import '../../utils/design_tokens.dart';
-import '../../widgets/detail/detail_shell_components.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../../utils/spatial_review_action.dart';
+import '../../widgets/home/home_parts.dart';
 import '../../widgets/inline_loading.dart';
+import '../../widgets/kubus_button.dart';
+import '../../widgets/navigation/kubus_page.dart';
+import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/spatial/spatial_account_rebuild.dart';
 import '../settings/availability_node_operator_screen.dart';
 import 'artwork_spatial_review_screen.dart';
@@ -55,6 +60,7 @@ enum _UploadPhase { loading, idle, choosing, checking, sending, removing }
 
 enum _UploadProblem {
   unavailable,
+  readFailed,
   failed,
   unsupported,
   tooLarge,
@@ -85,6 +91,8 @@ class _ArtworkSpatialUploadScreenState extends State<ArtworkSpatialUploadScreen>
       _api.isSessionOfAccount(_accountKey) &&
       _api.authAccountKey == _accountKey;
 
+  bool get _busy => _phase != _UploadPhase.idle;
+
   /// Whether the session is still the screen's own. When it is not, the step
   /// that asked stops, and the draft is read again once the session is the
   /// screen's own, so the screen never keeps progress it has not read back.
@@ -95,6 +103,7 @@ class _ArtworkSpatialUploadScreenState extends State<ArtworkSpatialUploadScreen>
   }
 
   SpatialUploadDraft? _draft;
+  Map<String, dynamic>? _submission;
   _UploadPhase _phase = _UploadPhase.loading;
   _UploadProblem? _problem;
   bool _pauseRequested = false;
@@ -165,6 +174,9 @@ class _ArtworkSpatialUploadScreenState extends State<ArtworkSpatialUploadScreen>
     setState(() {
       _phase = _UploadPhase.loading;
       _problem = null;
+      _draft = null;
+      _submission = null;
+      _loaded = false;
     });
     try {
       final draft = await _api.getSpatialUploadDraft(widget.artworkId);
@@ -176,8 +188,22 @@ class _ArtworkSpatialUploadScreenState extends State<ArtworkSpatialUploadScreen>
       if (draft != null && draft.artworkId != widget.artworkId) {
         throw const FormatException('Unexpected spatial draft identity');
       }
+      Map<String, dynamic>? submission;
+      if (draft?.ready == true) {
+        final details = await _api.getSpatialDraftReview(draft!);
+        if (serial != _loadSerial) return;
+        if (!_readable) {
+          _readDue = true;
+          return;
+        }
+        final rawSubmission = details['submission'];
+        if (rawSubmission is Map) {
+          submission = rawSubmission.cast<String, dynamic>();
+        }
+      }
       setState(() {
         _draft = draft;
+        _submission = submission;
         _loaded = true;
       });
     } on BackendApiRequestException catch (error) {
@@ -188,14 +214,14 @@ class _ArtworkSpatialUploadScreenState extends State<ArtworkSpatialUploadScreen>
       }
       _setProblem(error.statusCode == 404
           ? _UploadProblem.unavailable
-          : _UploadProblem.failed);
+          : _UploadProblem.readFailed);
     } catch (_) {
       if (serial != _loadSerial) return;
       if (!_readable) {
         _readDue = true;
         return;
       }
-      _setProblem(_UploadProblem.failed);
+      _setProblem(_UploadProblem.readFailed);
     } finally {
       if (mounted && serial == _loadSerial) {
         setState(() => _phase = _UploadPhase.idle);
@@ -314,7 +340,7 @@ class _ArtworkSpatialUploadScreenState extends State<ArtworkSpatialUploadScreen>
     final l10n = AppLocalizations.of(context)!;
     final confirmed = await showAccountDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => KubusAlertDialog(
         title: KubusWholeWords(child: Text(l10n.spatialDraftUploadRemoveTitle)),
         content: Text(l10n.spatialDraftUploadRemoveBody),
         actions: [
@@ -350,29 +376,45 @@ class _ArtworkSpatialUploadScreenState extends State<ArtworkSpatialUploadScreen>
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final type = KubusFamilyType.of(context);
     context.watch<ProfileProvider?>();
-    if (!_readable) {
-      return Scaffold(
-        appBar: AppBar(title: Text(l10n.spatialDraftUploadTitle)),
-        body: Center(child: Text(l10n.spatialAccountSignInRequired)),
-      );
-    }
+    final artwork = context.watch<ArtworkProvider?>()?.getArtworkById(
+          widget.artworkId,
+        );
+    final title = artwork?.title.trim();
+    final wide = MediaQuery.sizeOf(context).width >= 761;
     final draft = _draft;
     final busy = _phase != _UploadPhase.idle;
     final progress =
         draft == null ? null : draft.receivedBytes / draft.sizeBytes;
+    final submissionState = _submission == null
+        ? null
+        : _submission!['state'] == 'withdrawn'
+            ? 'withdrawn'
+            : (_submission!['deliveryState'] ?? _submission!['state']);
     final status = switch (_phase) {
       _UploadPhase.loading => l10n.spatialDraftUploadLoading,
       _UploadPhase.checking => l10n.spatialDraftUploadChecking,
       _UploadPhase.sending => l10n.spatialDraftUploadSending,
       _ => draft == null
           ? null
-          : draft.ready
-              ? l10n.spatialDraftUploadReady
-              : l10n.spatialDraftUploadIncomplete,
+          : _submission == null
+              ? draft.ready
+                  ? l10n.spatialDraftUploadReady
+                  : l10n.spatialDraftUploadIncomplete
+              : switch (submissionState) {
+                  'publishing' => l10n.spatialReviewPublishing,
+                  'failed' => l10n.spatialReviewDeliveryFailed,
+                  'published' => l10n.spatialReviewPublished,
+                  'pending_verification' => l10n.spatialReviewPending,
+                  'information_required' => l10n.spatialReviewChanges,
+                  'withdrawn' => l10n.spatialReviewWithdrawn,
+                  _ => l10n.spatialReviewHeld,
+                },
     };
     final problem = switch (_problem) {
       _UploadProblem.unavailable => l10n.spatialDraftUploadUnavailable,
+      _UploadProblem.readFailed => l10n.commonDidNotLoad,
       _UploadProblem.failed => l10n.spatialDraftUploadFailed,
       _UploadProblem.unsupported => l10n.spatialDraftUploadUnsupported,
       _UploadProblem.tooLarge => l10n.spatialDraftUploadTooLarge,
@@ -380,143 +422,181 @@ class _ArtworkSpatialUploadScreenState extends State<ArtworkSpatialUploadScreen>
       null => null,
     };
 
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.spatialDraftUploadTitle)),
-      body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: ListView(
-              padding: const EdgeInsets.all(KubusSpacing.lg),
-              children: [
-                DetailCard(
-                  padding: const EdgeInsets.all(KubusSpacing.lg),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        l10n.spatialDraftUploadPrivateTitle,
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      const SizedBox(height: KubusSpacing.sm),
-                      Text(l10n.spatialDraftUploadIntro),
-                      const SizedBox(height: KubusSpacing.sm),
-                      Text(l10n.spatialDraftUploadFormats),
-                      if (draft != null) ...[
-                        const SizedBox(height: KubusSpacing.lg),
-                        Text(draft.fileName,
-                            style: Theme.of(context).textTheme.titleMedium),
-                        const SizedBox(height: KubusSpacing.sm),
-                        InlineLoading(
-                            height: 4, progress: progress, animate: false),
-                      ],
-                      if (status != null) ...[
-                        const SizedBox(height: KubusSpacing.sm),
-                        Semantics(liveRegion: true, child: Text(status)),
-                      ],
-                      if (problem != null) ...[
-                        const SizedBox(height: KubusSpacing.sm),
-                        Semantics(
-                          liveRegion: true,
-                          child: Text(
-                            problem,
-                            style: TextStyle(
-                                color: Theme.of(context).colorScheme.error),
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: KubusSpacing.lg),
-                      Wrap(
-                        spacing: KubusSpacing.sm,
-                        runSpacing: KubusSpacing.sm,
-                        children: [
-                          if (_phase == _UploadPhase.checking ||
-                              _phase == _UploadPhase.sending)
-                            OutlinedButton(
-                              onPressed: _pauseRequested
-                                  ? null
-                                  : () =>
-                                      setState(() => _pauseRequested = true),
-                              child: Text(l10n.spatialDraftUploadPause),
-                            ),
-                          if (_loaded && draft?.ready != true)
-                            FilledButton.icon(
-                              onPressed: busy ? null : _upload,
-                              icon: const Icon(Icons.upload_file_outlined),
-                              label: Text(draft == null
-                                  ? l10n.spatialDraftUploadChoose
-                                  : l10n.spatialDraftUploadResume),
-                            ),
-                          if (!_loaded && !busy)
-                            OutlinedButton(
-                              onPressed: busy ? null : _load,
-                              child: Text(l10n.commonRetry),
-                            ),
-                          if (draft?.ready == true)
-                            FilledButton(
-                              onPressed: busy
-                                  ? null
-                                  : () async {
-                                      await Navigator.of(context).push(
-                                        MaterialPageRoute<void>(
-                                          builder: (_) =>
-                                              ArtworkSpatialReviewScreen(
-                                                  draft: draft!,
-                                                  accountKey: _accountKey,
-                                                  posterUrl: widget.posterUrl),
-                                        ),
-                                      );
-                                      await _load();
-                                    },
-                              child: Text(l10n.spatialReviewTitle),
-                            ),
-                          if (draft != null)
-                            TextButton(
-                              onPressed: busy ? null : _remove,
-                              child: Text(l10n.spatialDraftUploadRemoveTitle),
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                if (_sourceIntakeAvailable) ...[
-                  const SizedBox(height: KubusSpacing.md),
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: OutlinedButton.icon(
-                      icon: const Icon(Icons.photo_library_outlined),
-                      onPressed: busy
-                          ? null
-                          : () => Navigator.of(context)
-                                  .push(MaterialPageRoute<void>(
-                                builder: (_) => ArtworkSpatialSourceScreen(
-                                    artworkId: widget.artworkId,
-                                    accountKey: _accountKey,
-                                    posterUrl: widget.posterUrl),
-                              )),
-                      label: Text(l10n.spatialSourceTitle),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: KubusSpacing.md),
-                KubusFamilyBrandText(l10n.spatialPilotNodeExplanation),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: TextButton(
-                    onPressed: () =>
-                        Navigator.of(context).push(MaterialPageRoute<void>(
-                      builder: (_) => const AvailabilityNodeOperatorScreen(),
-                    )),
-                    child: KubusFamilyBrandText(l10n.availabilityNodeTitle),
-                  ),
-                ),
-              ],
+    final smallPrint = <Widget>[
+      Text(l10n.spatialDraftUploadFormats, style: type.small),
+      const SizedBox(height: KubusSpace.s13),
+      KubusFamilyBrandText(l10n.spatialPilotNodeExplanation, style: type.small),
+    ];
+    final textActions = <Widget>[
+      if (_phase == _UploadPhase.checking || _phase == _UploadPhase.sending)
+        HomeLink(
+          l10n.spatialDraftUploadPause,
+          () => setState(() => _pauseRequested = true),
+          start: true,
+        ),
+      if (!_busy && _sourceIntakeAvailable)
+        HomeLink(
+          l10n.spatialSourceTitle,
+          () => Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => ArtworkSpatialSourceScreen(
+              artworkId: widget.artworkId,
+              accountKey: _accountKey,
+              posterUrl: widget.posterUrl,
             ),
+          )),
+          start: true,
+        ),
+      TextButton(
+        style: TextButton.styleFrom(
+          alignment: AlignmentDirectional.centerStart,
+          minimumSize: const Size(44, 44),
+          padding: EdgeInsets.zero,
+        ),
+        onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => const AvailabilityNodeOperatorScreen(),
+        )),
+        child: KubusFamilyBrandText(
+          l10n.availabilityNodeTitle,
+          style: type.link.copyWith(
+            decoration: TextDecoration.underline,
+            decorationColor: KubusFamilyColors.of(context).active,
           ),
         ),
       ),
+      if (!_busy && draft != null && _submission == null)
+        HomeLink(
+          l10n.spatialDraftUploadRemoveTitle,
+          _remove,
+          destructive: true,
+          start: true,
+        ),
+    ];
+
+    Widget content;
+    if (!_readable) {
+      content = Text(l10n.spatialAccountSignInRequired, style: type.body);
+    } else if (_phase == _UploadPhase.loading) {
+      content = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l10n.spatialDraftUploadLoading, style: type.body),
+          const SizedBox(height: KubusSpace.s21),
+          const InlineLoading(width: 24, height: 24, tileSize: 6),
+        ],
+      );
+    } else if (_problem == _UploadProblem.readFailed) {
+      content = HomeMessage(l10n.commonDidNotLoad, retry: _load);
+    } else if (_problem == _UploadProblem.unavailable) {
+      content = Text(l10n.spatialDraftUploadUnavailable, style: type.body);
+    } else {
+      final currentStatus = status ?? l10n.spatialDraftUploadIntro;
+      final mainAction = draft?.ready == true
+          ? KubusButton(
+              form: true,
+              label: spatialReviewCanSubmitAgain(_submission)
+                  ? l10n.spatialReviewTitle
+                  : l10n.spatialReviewOpen,
+              onPressed: busy
+                  ? null
+                  : () async {
+                      await Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => ArtworkSpatialReviewScreen(
+                            draft: draft!,
+                            accountKey: _accountKey,
+                            posterUrl: widget.posterUrl,
+                          ),
+                        ),
+                      );
+                      await _load();
+                    },
+            )
+          : _loaded
+              ? KubusButton(
+                  form: true,
+                  label: draft == null
+                      ? l10n.spatialDraftUploadChoose
+                      : l10n.spatialDraftUploadResume,
+                  onPressed: busy ? null : _upload,
+                )
+              : null;
+      content = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            liveRegion: true,
+            child: Text(currentStatus, style: type.body),
+          ),
+          if (draft != null) ...[
+            const SizedBox(height: KubusSpace.s21),
+            Text(
+              draft.fileName,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: type.subheading,
+            ),
+            const SizedBox(height: KubusSpace.s8),
+            Row(
+              children: [
+                Expanded(
+                  child: InlineLoading(
+                    height: 4,
+                    progress: progress,
+                    animate: false,
+                  ),
+                ),
+                const SizedBox(width: KubusSpace.s13),
+                Text('${(progress! * 100).round()}%', style: type.small),
+              ],
+            ),
+          ],
+          if (problem != null) ...[
+            const SizedBox(height: KubusSpace.s13),
+            Semantics(liveRegion: true, child: Text(problem, style: type.body)),
+          ],
+          if (mainAction != null) ...[
+            const SizedBox(height: KubusSpace.s21),
+            mainAction,
+          ],
+          if (textActions.isNotEmpty) ...[
+            const SizedBox(height: KubusSpace.s13),
+            Wrap(
+              spacing: KubusSpace.s21,
+              runSpacing: KubusSpace.s8,
+              children: textActions,
+            ),
+          ],
+          if (!wide) ...[
+            const SizedBox(height: KubusSpace.s55),
+            ...smallPrint,
+          ],
+        ],
+      );
+    }
+
+    final showSmallPrint = wide &&
+        _readable &&
+        _problem != _UploadProblem.readFailed &&
+        _problem != _UploadProblem.unavailable;
+    return KubusPage(
+      title: l10n.spatialUploadWord,
+      place: KubusPlace.ar,
+      splitFrom: 761,
+      beside: title == null || title.isEmpty
+          ? null
+          : Text(title, style: type.subheading),
+      side: showSmallPrint ? smallPrint : const <Widget>[],
+      slivers: [
+        SliverToBoxAdapter(
+          child: Align(
+            alignment: AlignmentDirectional.topStart,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 620),
+              child: content,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

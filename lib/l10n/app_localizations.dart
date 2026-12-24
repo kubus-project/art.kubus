@@ -108,6 +108,12 @@ abstract class AppLocalizations {
     Locale('sl')
   ];
 
+  /// No description provided for @arNearbyArtworksTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Nearby artworks'**
+  String get arNearbyArtworksTitle;
+
   /// No description provided for @homeBoardPeople.
   ///
   /// In en, this message translates to:
@@ -9688,29 +9694,11 @@ abstract class AppLocalizations {
   /// **'Failed to place artwork. Please try again.'**
   String get arPlaceArtworkFailedToast;
 
-  /// No description provided for @arActionScan.
-  ///
-  /// In en, this message translates to:
-  /// **'Discover artwork'**
-  String get arActionScan;
-
   /// No description provided for @arActionPlace.
   ///
   /// In en, this message translates to:
   /// **'Place artwork here'**
   String get arActionPlace;
-
-  /// No description provided for @arActionView.
-  ///
-  /// In en, this message translates to:
-  /// **'Explore spatial archive'**
-  String get arActionView;
-
-  /// No description provided for @arActionCreate.
-  ///
-  /// In en, this message translates to:
-  /// **'Capture tracked view'**
-  String get arActionCreate;
 
   /// No description provided for @arArtworkPlacedToast.
   ///
@@ -9718,23 +9706,29 @@ abstract class AppLocalizations {
   /// **'Artwork placed successfully!'**
   String get arArtworkPlacedToast;
 
-  /// No description provided for @arNearbyArtworksTitle.
+  /// No description provided for @arWorksTitle.
   ///
   /// In en, this message translates to:
-  /// **'Nearby artworks'**
-  String get arNearbyArtworksTitle;
+  /// **'Works in AR'**
+  String get arWorksTitle;
+
+  /// No description provided for @arNoWorksInAr.
+  ///
+  /// In en, this message translates to:
+  /// **'No works in AR yet.'**
+  String get arNoWorksInAr;
+
+  /// No description provided for @arPlacedLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Placed ({count})'**
+  String arPlacedLink(Object count);
 
   /// No description provided for @arSelectedArtworkToast.
   ///
   /// In en, this message translates to:
   /// **'Selected: {title}'**
   String arSelectedArtworkToast(Object title);
-
-  /// No description provided for @arSelectArtworkBeforePlacingToast.
-  ///
-  /// In en, this message translates to:
-  /// **'Select or create an artwork before placing it.'**
-  String get arSelectArtworkBeforePlacingToast;
 
   /// No description provided for @arNoPlacedArtworksToast.
   ///
@@ -11758,17 +11752,71 @@ abstract class AppLocalizations {
   /// **'Your device does not support AR features.'**
   String get arNotSupportedMessage;
 
+  /// No description provided for @arPermissionHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'AR needs your camera.'**
+  String get arPermissionHeading;
+
+  /// No description provided for @arPermissionBody.
+  ///
+  /// In en, this message translates to:
+  /// **'art.kubus uses it to read codes and to place works around you.'**
+  String get arPermissionBody;
+
+  /// No description provided for @arPermissionAllow.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow camera'**
+  String get arPermissionAllow;
+
+  /// No description provided for @arPermissionOpenSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open phone settings'**
+  String get arPermissionOpenSettings;
+
+  /// No description provided for @arPermissionRestricted.
+  ///
+  /// In en, this message translates to:
+  /// **'This device does not let apps use the camera.'**
+  String get arPermissionRestricted;
+
+  /// No description provided for @arUnsupportedHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'This device cannot show AR.'**
+  String get arUnsupportedHeading;
+
+  /// No description provided for @arUnsupportedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You can still find the works on the map.'**
+  String get arUnsupportedBody;
+
   /// No description provided for @arInitializationFailedTitle.
   ///
   /// In en, this message translates to:
-  /// **'AR initialization failed'**
+  /// **'AR did not start.'**
   String get arInitializationFailedTitle;
 
   /// No description provided for @arInitializationFailedMessage.
   ///
   /// In en, this message translates to:
-  /// **'Could not initialize AR. Please check camera permissions and try again.'**
+  /// **'Check that art.kubus may use the camera, then try again.'**
   String get arInitializationFailedMessage;
+
+  /// No description provided for @arSessionStoppedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'AR stopped.'**
+  String get arSessionStoppedTitle;
+
+  /// No description provided for @arSessionStoppedMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again.'**
+  String get arSessionStoppedMessage;
 
   /// No description provided for @commonRequired.
   ///
@@ -11914,12 +11962,6 @@ abstract class AppLocalizations {
   /// **'AR settings'**
   String get arSettingsTitle;
 
-  /// No description provided for @arScannerSettingsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Scanner settings'**
-  String get arScannerSettingsTitle;
-
   /// No description provided for @arFlashControlTitle.
   ///
   /// In en, this message translates to:
@@ -11932,78 +11974,6 @@ abstract class AppLocalizations {
   /// **'Flash is not available on this device.'**
   String get arFlashNotAvailableToast;
 
-  /// No description provided for @arScannerOverlayTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Scanner overlay'**
-  String get arScannerOverlayTitle;
-
-  /// No description provided for @arScannerOverlaySubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Show/hide scanner guide'**
-  String get arScannerOverlaySubtitle;
-
-  /// No description provided for @arScannerOverlayResetToast.
-  ///
-  /// In en, this message translates to:
-  /// **'Scanner overlay resets automatically after 3 seconds.'**
-  String get arScannerOverlayResetToast;
-
-  /// No description provided for @arDisplayTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'AR display'**
-  String get arDisplayTitle;
-
-  /// No description provided for @arShowFeaturePointsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Show feature points'**
-  String get arShowFeaturePointsTitle;
-
-  /// No description provided for @arShowFeaturePointsSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Display tracking points on surfaces'**
-  String get arShowFeaturePointsSubtitle;
-
-  /// No description provided for @arShowPlanesTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Show planes'**
-  String get arShowPlanesTitle;
-
-  /// No description provided for @arShowPlanesSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Display detected plane surfaces'**
-  String get arShowPlanesSubtitle;
-
-  /// No description provided for @arAutoDetectSurfacesTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Auto-detect surfaces'**
-  String get arAutoDetectSurfacesTitle;
-
-  /// No description provided for @arAutoDetectSurfacesSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Automatically detect flat surfaces'**
-  String get arAutoDetectSurfacesSubtitle;
-
-  /// No description provided for @arDebugInfoTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Debug info'**
-  String get arDebugInfoTitle;
-
-  /// No description provided for @arDebugInfoSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Show technical information'**
-  String get arDebugInfoSubtitle;
-
   /// No description provided for @arModelScaleLabel.
   ///
   /// In en, this message translates to:
@@ -12015,12 +11985,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Clear all artworks'**
   String get arClearAllArtworksTitle;
-
-  /// No description provided for @arClearAllArtworksSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Remove all placed AR objects'**
-  String get arClearAllArtworksSubtitle;
 
   /// No description provided for @arAllArtworksClearedToast.
   ///
@@ -30368,6 +30332,12 @@ abstract class AppLocalizations {
   /// **'Tracking'**
   String get arStatusTracking;
 
+  /// No description provided for @arStatusScanning.
+  ///
+  /// In en, this message translates to:
+  /// **'Looking for a code'**
+  String get arStatusScanning;
+
   /// No description provided for @arStatusFindingSurface.
   ///
   /// In en, this message translates to:
@@ -30398,6 +30368,24 @@ abstract class AppLocalizations {
   /// **'Switching'**
   String get arStatusSwitching;
 
+  /// No description provided for @arBackToMap.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to the map'**
+  String get arBackToMap;
+
+  /// No description provided for @arCameraViewLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera view'**
+  String get arCameraViewLabel;
+
+  /// No description provided for @arChooseWorkAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a work'**
+  String get arChooseWorkAction;
+
   /// No description provided for @arMoreActions.
   ///
   /// In en, this message translates to:
@@ -30415,6 +30403,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'AR settings'**
   String get arOpenArSettings;
+
+  /// No description provided for @arCreateMarkerHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Uses the place where you stand now.'**
+  String get arCreateMarkerHint;
 
   /// No description provided for @spatialTargetPickerTitle.
   ///
@@ -34965,6 +34959,18 @@ abstract class AppLocalizations {
   /// **'Spatial'**
   String get spatialDraftUploadTitle;
 
+  /// No description provided for @spatialUploadWord.
+  ///
+  /// In en, this message translates to:
+  /// **'Model'**
+  String get spatialUploadWord;
+
+  /// No description provided for @spatialPhotosWord.
+  ///
+  /// In en, this message translates to:
+  /// **'Photos'**
+  String get spatialPhotosWord;
+
   /// No description provided for @spatialDraftUploadEditorSummary.
   ///
   /// In en, this message translates to:
@@ -35012,6 +35018,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Upload complete. This model is saved as a private draft.'**
   String get spatialDraftUploadReady;
+
+  /// No description provided for @spatialReviewNeedMarker.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the marker.'**
+  String get spatialReviewNeedMarker;
+
+  /// No description provided for @spatialReviewNoMarker.
+  ///
+  /// In en, this message translates to:
+  /// **'This work has no marker yet. Add one on the map first.'**
+  String get spatialReviewNoMarker;
+
+  /// No description provided for @spatialReviewNeedDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Set the capture date.'**
+  String get spatialReviewNeedDate;
+
+  /// No description provided for @spatialReviewDateOutside.
+  ///
+  /// In en, this message translates to:
+  /// **'The capture date is outside the permission period.'**
+  String get spatialReviewDateOutside;
+
+  /// No description provided for @spatialReviewNeedConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Tick the confirmation.'**
+  String get spatialReviewNeedConfirm;
+
+  /// No description provided for @spatialReviewNeedPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the preview first.'**
+  String get spatialReviewNeedPreview;
+
+  /// No description provided for @spatialReviewWithdrawn.
+  ///
+  /// In en, this message translates to:
+  /// **'Withdrawn'**
+  String get spatialReviewWithdrawn;
 
   /// No description provided for @spatialReviewNewCandidate.
   ///
@@ -35079,6 +35127,18 @@ abstract class AppLocalizations {
   /// **'Verified'**
   String get spatialSourceVerified;
 
+  /// No description provided for @spatialSourcePermission.
+  ///
+  /// In en, this message translates to:
+  /// **'I agree that {operator} processes these photos and clips on their computer.'**
+  String spatialSourcePermission(String operator);
+
+  /// No description provided for @spatialSourcePermissionChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The pictures changed. Read the updated terms and tick again before starting.'**
+  String get spatialSourcePermissionChanged;
+
   /// No description provided for @spatialSourceDelete.
   ///
   /// In en, this message translates to:
@@ -35090,6 +35150,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Delete this source file'**
   String get spatialSourceDeleteFile;
+
+  /// No description provided for @spatialSourceDeleteFileQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this file?'**
+  String get spatialSourceDeleteFileQuestion;
 
   /// No description provided for @spatialSourceDeleteConfirmation.
   ///
@@ -35264,6 +35330,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Check covered areas'**
   String get spatialMaskReviewTitle;
+
+  /// No description provided for @spatialMaskLeaveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave without sending?'**
+  String get spatialMaskLeaveTitle;
+
+  /// No description provided for @spatialMaskLeaveBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your decisions will be lost.'**
+  String get spatialMaskLeaveBody;
 
   /// No description provided for @spatialMaskReviewIntro.
   ///
@@ -35486,6 +35564,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'After a failed or expired attempt, unmasked source photos may remain on the requesting kubus Node for up to seven days. You can delete them sooner when it is idle.'**
   String get spatialSourceRetention;
+
+  /// No description provided for @spatialReviewOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the review'**
+  String get spatialReviewOpen;
 
   /// No description provided for @spatialReviewTitle.
   ///

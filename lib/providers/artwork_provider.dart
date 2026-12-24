@@ -244,10 +244,12 @@ class ArtworkProvider extends ChangeNotifier {
     for (final id in _artworkById.keys.toList(growable: false)) {
       final artwork = _artworkById[id]!;
       if (artwork.currentPublicMediaAllowed != null ||
+          artwork.viewerIsOwner != null ||
           artwork.mediaPreview != null) {
         _currentMediaDenyIds.add(id);
         _artworkById[id] = artwork.copyWith(
           currentPublicMediaAllowed: false,
+          clearViewerIsOwner: true,
           clearMediaPreview: true,
           mediaPreviewProvided: true,
         );
@@ -752,10 +754,12 @@ class ArtworkProvider extends ChangeNotifier {
     if (trusted == null) {
       // A runtime grant copied from an old model is not a new current read.
       if (_currentMediaDenyIds.contains(incoming.id) ||
-          incoming.currentPublicMediaAllowed != null) {
+          incoming.currentPublicMediaAllowed != null ||
+          incoming.viewerIsOwner != null) {
         _currentMediaDenyIds.add(incoming.id);
         return incoming.copyWith(
           currentPublicMediaAllowed: false,
+          clearViewerIsOwner: true,
           clearMediaPreview: true,
           mediaPreviewProvided: true,
         );
@@ -775,6 +779,7 @@ class ArtworkProvider extends ChangeNotifier {
       clearMediaPreview: trusted.mediaPreview == null,
       mediaPreviewProvided: trusted.mediaPreviewProvided,
       currentPublicMediaAllowed: trusted.currentPublicMediaAllowed,
+      viewerIsOwner: trusted.viewerIsOwner,
     );
   }
 
@@ -1548,6 +1553,20 @@ class ArtworkProvider extends ChangeNotifier {
   /// The last read of the public list failed. Another action's [error] says
   /// nothing about it.
   bool get artworksReadFailed => _artworksReadFailed;
+
+  /// Whether this account has received a successful public artwork list.
+  bool get hasLoadedArtworks => _lastArtworksLoadAt != null;
+
+  @visibleForTesting
+  void debugSetArtworkReadStateForTesting({
+    required bool hasLoaded,
+    bool failed = false,
+  }) {
+    _lastArtworksLoadAt = hasLoaded ? DateTime.now() : null;
+    _artworksReadFailed = failed;
+    notifyListeners();
+  }
+
   bool _artworksReadFailed = false;
 
   Future<void> _loadArtworksInternal({bool refresh = false}) async {

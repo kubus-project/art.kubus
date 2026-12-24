@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:art_kubus/services/auth_credential_store.dart';
+import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -196,6 +197,51 @@ void main() {
     expect(heldOwner.artwork.canUsePublicMedia, isFalse);
     expect(heldOwner.artwork.toMap().containsKey('currentPublicMediaAllowed'),
         isFalse);
+  });
+
+  test('viewer ownership is read only from the signed-in current detail',
+      () async {
+    Future<Artwork> read({required bool owner}) async {
+      api.setHttpClient(MockClient((request) async => http.Response(
+            jsonEncode(<String, Object?>{
+              'success': true,
+              'source': 'postgresql',
+              'mode': 'current-media',
+              'current': true,
+              'publicMediaAllowed': true,
+              'data': <String, Object?>{
+                ..._draftJson(),
+                'isPublic': true,
+                'isActive': true,
+                'editorialState': 'approved',
+                if (owner) 'viewerIsOwner': true,
+              },
+            }),
+            200,
+            headers: const <String, String>{
+              'cache-control': 'private, no-cache, no-store',
+            },
+          )));
+      return (await api.getArtworkCurrentMediaDetail(
+        _id,
+        includeAuth: owner,
+      ))
+          .artwork;
+    }
+
+    final owner = await read(owner: true);
+    expect(owner.viewerIsOwner, isTrue);
+    expect(owner.toMap().containsKey('viewerIsOwner'), isFalse);
+
+    final visitor = await read(owner: false);
+    expect(visitor.viewerIsOwner, isNull);
+    expect(
+      Artwork.fromMap(<String, dynamic>{
+        ..._draftJson(),
+        'viewerIsOwner': true,
+      }).viewerIsOwner,
+      isNull,
+    );
   });
 
   test('mint current detail binds to canonical UUID and rejects wrong aliases',

@@ -905,6 +905,7 @@ void main() {
           reason: sample.name);
     }
   });
+
   setUpAll(QaFontLoader.ensureLoaded);
   setUp(() {
     _read = _Read.ready;
@@ -921,6 +922,21 @@ void main() {
     BackendApiService().setHttpClient(MockClient(_fixture));
   });
   tearDown(() => BackendApiService().setHttpClient(createPlatformHttpClient()));
+
+  testWidgets('prepared scan has exactly one Back on the rail at 1440',
+      (tester) async {
+    await _openInRealShell(
+      tester,
+      const PreparedScanScreen(artworkId: 'art-a'),
+    );
+    try {
+      _oneRailBack(tester);
+      _expectClearCorner(tester);
+    } finally {
+      await _dispose(tester);
+    }
+  });
+
   for (final sample in [..._cases(), ..._bare()]) {
     for (final read in _Read.values) {
       testWidgets('one Back on the rail: ${sample.name} ${read.name}',

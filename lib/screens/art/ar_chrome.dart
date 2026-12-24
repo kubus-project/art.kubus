@@ -1,25 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
-import '../../utils/app_color_utils.dart';
-
-import '../../utils/design_tokens.dart';
-import '../../utils/kubus_color_roles.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../../widgets/common/kubus_icon.dart';
+import '../../widgets/common/kubus_offset_block.dart';
+import '../../widgets/common/kubus_pressable.dart';
+import '../../widgets/common/kubus_square_button.dart';
 import '../../widgets/inline_loading.dart';
-import '../../widgets/navigation/kubus_island.dart';
 
-/// The production AR chrome, as widgets rather than inline builders.
-///
-/// Extracted so the layout contract is exercised against the widgets the app
-/// actually renders. The previous layout test mirrored the intended structure
-/// in a private harness, which could — and did — stay green while the screen
-/// itself still carried absolutely-positioned instruction cards the harness
-/// never modelled.
-///
-/// Everything here is presentational: no providers, no platform channels, no
-/// AR session. The camera surface arrives as a widget, so a test can inject a
-/// coloured box where the device has a camera.
-
-/// One entry in the mode dock.
+/// One entry in the mode bar.
 @immutable
 class ArModeOption {
   const ArModeOption({
@@ -44,13 +34,10 @@ class ArPrimaryAction {
 
   final String label;
   final IconData icon;
-
-  /// Null disables the button. Callers pass null rather than hiding the action,
-  /// so the control never jumps around as state changes.
   final VoidCallback? onPressed;
 }
 
-/// A supporting action shown beneath the primary one.
+/// A supporting action shown beside or above the primary action.
 @immutable
 class ArSecondaryAction {
   const ArSecondaryAction({
@@ -73,10 +60,7 @@ class ArCaptureReadout {
     this.animate = false,
   });
 
-  /// Viewpoint-diversity progress in 0..1. Not a frame-count ratio.
   final double coverage;
-
-  /// Localized "N tracked views · depth available" line.
   final String detail;
   final bool animate;
 }
@@ -87,25 +71,24 @@ class ArTransferReadout {
   const ArTransferReadout({required this.label, this.fraction});
 
   final String label;
-
-  /// Null renders an indeterminate bar, for a phase with no honest fraction.
   final double? fraction;
 }
 
-/// Compact status header, floating over the edge-to-edge camera. Its
-/// top-to-transparent gradient scrim exists for exactly that: legible text
-/// over unpredictable live camera content, the same visual language as the
-/// controls region below. It never sits on top of the controls — those are
-/// bottom-anchored and the header is top-anchored, so the two can only meet
-/// if the intervening guidance content overflows, which the layout tests
-/// guard against.
-///
-/// The header carries exactly two things: what the session is doing, and one
-/// overflow affordance. Flash appears only while it is genuinely actionable.
-/// Library and AR settings live behind the overflow, because three permanent
-/// icon buttons plus a status pill do not fit a 320dp row at accessible text
-/// sizes — the previous layout clipped the status to unreadable stubs on real
-/// hardware.
+/// A date or other compact one-of-several choice on the camera chrome.
+@immutable
+class ArTextChoice {
+  const ArTextChoice({
+    required this.label,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onSelected;
+}
+
+/// Status and rare camera actions at the top edge of the live view.
 class ArStatusHeader extends StatelessWidget {
   const ArStatusHeader({
     super.key,
@@ -113,63 +96,71 @@ class ArStatusHeader extends StatelessWidget {
     required this.statusAccent,
     required this.onOpenMore,
     required this.moreTooltip,
-    this.isDark = true,
+    this.onBack,
+    this.backTooltip,
     this.onToggleFlash,
     this.flashTooltip,
     this.flashEnabled = false,
+    this.isError = false,
   });
 
-  /// One or two words. Long-form guidance belongs in [ArContextualGuidance].
   final String statusLabel;
-
-  /// Semantic status color, resolved by the caller from `KubusColorRoles`.
   final Color statusAccent;
-
   final VoidCallback onOpenMore;
   final String moreTooltip;
-  final bool isDark;
-
-  /// Null hides flash entirely. It is only offered while a torch-capable
-  /// camera surface is actually mounted.
+  final VoidCallback? onBack;
+  final String? backTooltip;
   final VoidCallback? onToggleFlash;
   final String? flashTooltip;
   final bool flashEnabled;
+  final bool isError;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final overlayColor = scheme.surface.withValues(alpha: isDark ? 0.8 : 0.95);
-    final flashTint = KubusColorRoles.of(context).statAmber;
-
-    return Container(
-      padding: const EdgeInsets.all(KubusSpacing.md),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [overlayColor, overlayColor.withValues(alpha: 0.0)],
-        ),
+    final wide = MediaQuery.sizeOf(context).width >= 1024;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        wide ? 34 : 21,
+        wide ? 34 : 21,
+        wide ? 34 : 21,
+        0,
       ),
       child: Row(
         children: [
-          // Flexible, not Expanded: the pill takes the width it needs and
-          // yields the rest, so the actions can never be pushed off the row.
-          Flexible(
-            child: ArStatusPill(label: statusLabel, accent: statusAccent),
+          if (onBack != null) ...[
+            _HeaderAction(
+              glyph: KubusGlyph.back,
+              label: backTooltip ?? '',
+              onPressed: onBack,
+            ),
+            const SizedBox(width: KubusSpace.s8),
+          ],
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) => SizedBox(
+                width: wide && constraints.maxWidth > 420
+                    ? 420
+                    : constraints.maxWidth,
+                child: ArStatusPill(
+                  label: statusLabel,
+                  accent: statusAccent,
+                  isError: isError,
+                ),
+              ),
+            ),
           ),
-          const SizedBox(width: KubusSpacing.sm),
           if (onToggleFlash != null) ...[
             _HeaderAction(
-              icon: flashEnabled ? Icons.flash_on : Icons.flash_off,
-              tooltip: flashTooltip ?? '',
-              tint: flashEnabled ? flashTint : null,
-              onPressed: onToggleFlash!,
+              glyph: KubusGlyph.flash,
+              label: flashTooltip ?? '',
+              selected: flashEnabled,
+              onPressed: onToggleFlash,
             ),
-            const SizedBox(width: KubusSpacing.sm),
+            const SizedBox(width: KubusSpace.s8),
           ],
           _HeaderAction(
-            icon: Icons.more_horiz_rounded,
-            tooltip: moreTooltip,
+            glyph: KubusGlyph.more,
+            label: moreTooltip,
             onPressed: onOpenMore,
           ),
         ],
@@ -178,454 +169,603 @@ class ArStatusHeader extends StatelessWidget {
   }
 }
 
-/// The status pill itself, exposed so layout tests can measure it directly.
-///
-/// Two lines rather than one: at a 2.0 text scale on a 320dp screen a single
-/// line cannot hold "Finding surface" beside a 44dp action, and truncating a
-/// two-word status to "Findi…" tells the user nothing.
 class ArStatusPill extends StatelessWidget {
-  const ArStatusPill({super.key, required this.label, required this.accent});
+  const ArStatusPill({
+    super.key,
+    required this.label,
+    required this.accent,
+    this.isError = false,
+  });
 
   final String label;
   final Color accent;
+  final bool isError;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final style = KubusTextStyles.navLabel.copyWith(
-      color: scheme.onSurface,
-      fontWeight: FontWeight.w600,
-    );
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        // Padding is the first thing the label can take back on a narrow row
-        // at a large text scale, so it is given up only when the label
-        // actually needs it — measured, not guessed from a width threshold
-        // that would be wrong for some language or font.
-        final comfortable = _labelFits(
-          context,
-          style: style,
-          available: constraints.maxWidth -
-              (KubusSpacing.md * 2) -
-              KubusSizes.statusDot -
-              KubusSpacing.sm,
-        );
-        final horizontal = comfortable ? KubusSpacing.md : KubusSpacing.xs;
-        final gap = comfortable ? KubusSpacing.sm : KubusSpacing.xs;
-        return Container(
-          padding: EdgeInsets.symmetric(
-            horizontal: horizontal,
-            vertical: KubusSpacing.sm,
-          ),
-          decoration: BoxDecoration(
-            color: scheme.surface.withValues(alpha: 0.92),
-            borderRadius: BorderRadius.circular(KubusRadius.xl),
-            border: KubusBorders.accentTint(accent),
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
+    return Semantics(
+      liveRegion: true,
+      label: label,
+      child: ExcludeSemantics(
+        child: Container(
+          width: double.infinity,
+          constraints: const BoxConstraints(minHeight: 44),
+          color: colors.ground,
+          padding: const EdgeInsets.symmetric(
+            horizontal: KubusSpace.s13,
+            vertical: KubusSpace.s8,
           ),
           child: Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: MainAxisSize.max,
             children: [
-              // A dot, not an icon: the mode already has its own dock entry,
-              // and the colour is the signal.
-              Container(
-                width: KubusSizes.statusDot,
-                height: KubusSizes.statusDot,
-                decoration:
-                    BoxDecoration(color: accent, shape: BoxShape.circle),
-              ),
-              SizedBox(width: gap),
+              if (isError) ...[
+                Container(width: 13, height: 13, color: accent),
+                const SizedBox(width: KubusSpace.s8),
+              ],
               Flexible(
                 child: Text(
                   label,
-                  maxLines: _maxLines,
-                  overflow: TextOverflow.ellipsis,
-                  style: style,
+                  softWrap: true,
+                  style: type.body.copyWith(
+                    color: colors.ink,
+                    fontSize: 17,
+                    height: 24 / 17,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
             ],
           ),
-        );
-      },
+        ),
+      ),
     );
-  }
-
-  /// Two lines: a status is one or two words, and a word that will not fit on
-  /// one line at an accessible text size still has to be readable.
-  static const int _maxLines = 2;
-
-  /// Whether [label] renders inside [_maxLines] in [available] logical pixels.
-  bool _labelFits(
-    BuildContext context, {
-    required TextStyle style,
-    required double available,
-  }) {
-    if (!available.isFinite) return true;
-    if (available <= 0) return false;
-    final painter = TextPainter(
-      text: TextSpan(text: label, style: style),
-      textDirection: Directionality.of(context),
-      maxLines: _maxLines,
-      textScaler: MediaQuery.textScalerOf(context),
-    )..layout(maxWidth: available);
-    final exceeded = painter.didExceedMaxLines;
-    painter.dispose();
-    return !exceeded;
   }
 }
 
 class _HeaderAction extends StatelessWidget {
   const _HeaderAction({
-    required this.icon,
+    required this.glyph,
+    required this.label,
     required this.onPressed,
-    required this.tooltip,
-    this.tint,
+    this.selected = false,
   });
 
-  final IconData icon;
-  final VoidCallback onPressed;
-  final String tooltip;
-  final Color? tint;
+  final KubusGlyph glyph;
+  final String label;
+  final VoidCallback? onPressed;
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return SizedBox(
-      width: KubusHeaderMetrics.actionHitArea,
-      height: KubusHeaderMetrics.actionHitArea,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: tint == null
-              ? scheme.surface.withValues(alpha: 0.92)
-              : tint!.withValues(alpha: 0.2),
-          borderRadius: BorderRadius.circular(KubusRadius.xl),
-          border: KubusBorders.accentTint(tint ?? scheme.outline),
-        ),
-        child: IconButton(
-          padding: EdgeInsets.zero,
-          tooltip: tooltip.isEmpty ? null : tooltip,
-          icon: Icon(
-            icon,
-            color: tint ?? scheme.onSurface,
-            size: KubusHeaderMetrics.actionIcon,
-          ),
-          onPressed: onPressed,
+    final colors = KubusFamilyColors.of(context);
+    final foreground = selected
+        ? colors.ground
+        : onPressed == null
+            ? colors.secondary
+            : colors.ink;
+    return KubusPressable(
+      label: label,
+      tooltip: label,
+      onPressed: onPressed,
+      selected: selected,
+      child: Container(
+        width: 44,
+        height: 44,
+        color: selected ? colors.ink : colors.ground,
+        alignment: Alignment.center,
+        child: KubusIcon(
+          glyph,
+          size: 24,
+          color: foreground,
         ),
       ),
     );
   }
 }
 
-/// The one contextual guidance surface.
-///
-/// Replaces the stacked glass cards and `Positioned(top: 100)` instruction
-/// panels that used to compete with each other and with the controls for the
-/// same space. Guidance, capture readout and transfer progress are three parts
-/// of one bounded card, never three overlapping ones.
-class ArContextualGuidance extends StatelessWidget {
+/// Guidance, capture coverage and transfer progress share one ground plate.
+class ArContextualGuidance extends StatefulWidget {
   const ArContextualGuidance({
     super.key,
     this.message,
     this.capture,
     this.transfer,
+    this.modeLabel,
+    this.linkLabel,
+    this.onLink,
+    this.liveRegion = false,
   });
 
   final String? message;
   final ArCaptureReadout? capture;
   final ArTransferReadout? transfer;
+  final String? modeLabel;
+  final String? linkLabel;
+  final VoidCallback? onLink;
+  final bool liveRegion;
 
-  bool get isEmpty => message == null && capture == null && transfer == null;
+  bool get isEmpty =>
+      message == null &&
+      capture == null &&
+      transfer == null &&
+      modeLabel == null &&
+      linkLabel == null;
+
+  @override
+  State<ArContextualGuidance> createState() => _ArContextualGuidanceState();
+}
+
+class _ArContextualGuidanceState extends State<ArContextualGuidance>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _offset;
+  bool _started = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      duration: const Duration(milliseconds: 180),
+      vsync: this,
+    );
+    _offset = Tween<double>(begin: 8, end: 0).animate(
+      CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = 1;
+    } else if (!_started) {
+      _started = true;
+      unawaited(_controller.forward());
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    if (isEmpty) return const SizedBox.shrink();
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: KubusSpacing.md,
-        vertical: KubusSpacing.sm,
-      ),
-      decoration: BoxDecoration(
-        color: scheme.surface.withValues(alpha: 0.86),
-        borderRadius: BorderRadius.circular(KubusRadius.md),
-      ),
+    if (widget.isEmpty) return const SizedBox.shrink();
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
+    final content = Container(
+      width: double.infinity,
+      color: colors.ground,
+      padding: const EdgeInsets.all(KubusSpace.s13),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (message != null)
-            Text(
-              message!,
-              textAlign: TextAlign.center,
-              // Session errors and capture guidance land here rather than in
-              // the status pill. The sentence is never cut: it takes the lines
-              // it needs and the chrome scrolls.
-              style: KubusTextStyles.navMetaLabel.copyWith(
-                color: scheme.onSurface,
+          if (widget.modeLabel != null)
+            Padding(
+              padding: EdgeInsets.only(
+                bottom: widget.message == null ? 0 : KubusSpace.s8,
+              ),
+              child: Text(
+                widget.modeLabel!,
+                style: type.body.copyWith(
+                  color: colors.ink,
+                  fontSize: 17,
+                  height: 24 / 17,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ),
-          if (capture != null) ...[
-            const SizedBox(height: KubusSpacing.sm),
-            InlineLoading(
-              height: KubusSizes.meterThin,
-              progress: capture!.coverage,
-              color: scheme.primary,
-              animate: capture!.animate,
+          if (widget.message != null)
+            Semantics(
+              liveRegion: widget.liveRegion,
+              label: widget.message,
+              child: ExcludeSemantics(
+                child: Text(
+                  widget.message!,
+                  style: type.body.copyWith(
+                    color: colors.ink,
+                    fontSize: 17,
+                    height: 24 / 17,
+                  ),
+                ),
+              ),
             ),
-            const SizedBox(height: KubusSpacing.xs),
+          if (widget.capture != null) ...[
+            const SizedBox(height: KubusSpace.s8),
+            InlineLoading(
+              height: 8,
+              progress: widget.capture!.coverage,
+              color: colors.ink,
+              animate: widget.capture!.animate,
+            ),
+            const SizedBox(height: KubusSpace.s8),
             Text(
-              capture!.detail,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall,
+              widget.capture!.detail,
+              style: type.body.copyWith(
+                color: colors.ink,
+                fontSize: 17,
+                height: 24 / 17,
+              ),
             ),
           ],
-          if (transfer != null) ...[
-            const SizedBox(height: KubusSpacing.sm),
+          if (widget.transfer != null) ...[
+            const SizedBox(height: KubusSpace.s8),
             InlineLoading(
-              height: KubusSizes.meterThin,
-              progress: transfer!.fraction,
-              color: scheme.primary,
-              animate: transfer!.fraction == null,
+              height: 8,
+              progress: widget.transfer!.fraction,
+              color: colors.ink,
+              animate: widget.transfer!.fraction == null,
             ),
-            const SizedBox(height: KubusSpacing.xs),
+            const SizedBox(height: KubusSpace.s8),
             Text(
-              transfer!.label,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall,
+              widget.transfer!.label,
+              style: type.body.copyWith(
+                color: colors.ink,
+                fontSize: 17,
+                height: 24 / 17,
+              ),
+            ),
+          ],
+          if (widget.linkLabel != null && widget.onLink != null) ...[
+            const SizedBox(height: KubusSpace.s8),
+            KubusPressable(
+              label: widget.linkLabel!,
+              onPressed: widget.onLink,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: KubusSpace.s8),
+                child: Text(
+                  widget.linkLabel!,
+                  style: type.link.copyWith(
+                    decoration: TextDecoration.underline,
+                  ),
+                ),
+              ),
             ),
           ],
         ],
       ),
     );
+
+    return AnimatedBuilder(
+      animation: _controller,
+      child: content,
+      builder: (context, child) => Transform.translate(
+        offset: Offset(0, _offset.value),
+        child: child,
+      ),
+    );
   }
 }
 
-/// Restrained mode dock. A sibling of the primary action, never an overlay.
+/// The live mode bar replaces the family island over the camera.
 class ArModeDock extends StatelessWidget {
   const ArModeDock({
     super.key,
     required this.modes,
     required this.selectedModeId,
     required this.onSelect,
+    required this.onBackToMap,
+    required this.backToMapLabel,
   });
 
   final List<ArModeOption> modes;
   final String selectedModeId;
   final ValueChanged<String> onSelect;
+  final VoidCallback onBackToMap;
+  final String backToMapLabel;
+
+  KubusGlyph? _glyph(String id) => switch (id) {
+        'scan' => KubusGlyph.scan,
+        'place' => KubusGlyph.locate,
+        'view' => KubusGlyph.layers,
+        'create' => KubusGlyph.camera,
+        _ => null,
+      };
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    // The AR surface accent, resolved through the shared role table rather
-    // than a hard-coded hue, so it tracks the theme like every other screen.
-    final accent = KubusColorRoles.of(context).screenAccentForKey('ar');
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: KubusSpacing.sm,
-        vertical: KubusSpacing.xs,
-      ),
-      decoration: BoxDecoration(
-        color: scheme.surface.withValues(alpha: 0.95),
-        borderRadius: BorderRadius.circular(KubusRadius.lg),
-        border: KubusBorders.accentTint(accent),
-      ),
-      child: Row(
-        children: modes.map((mode) {
-          final isSelected = mode.id == selectedModeId;
-          final tint =
-              isSelected ? accent : scheme.onSurface.withValues(alpha: 0.6);
-          return Expanded(
-            child: Semantics(
-              button: true,
-              selected: isSelected,
-              label: mode.label,
-              child: GestureDetector(
-                onTap: () => onSelect(mode.id),
-                behavior: HitTestBehavior.opaque,
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(vertical: KubusSpacing.sm),
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? accent.withValues(alpha: 0.2)
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(KubusRadius.md),
-                    border: isSelected
-                        ? KubusBorders.active(context, accent: accent)
-                        : null,
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        mode.icon,
-                        color: tint,
-                        size: KubusHeaderMetrics.actionIcon,
-                      ),
-                      const SizedBox(height: KubusSpacing.xs),
-                      // Labels shrink rather than overflow at large text
-                      // scales.
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          mode.label,
-                          maxLines: 1,
-                          style: KubusTextStyles.navMetaLabel.copyWith(
-                            color: tint,
-                            fontWeight: isSelected
-                                ? FontWeight.w600
-                                : FontWeight.normal,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
+    final textStyle = type.body.copyWith(
+      color: colors.ground,
+      fontSize: 15,
+      height: 1,
+      fontWeight: FontWeight.w800,
+    );
+    final current =
+        modes.where((mode) => mode.id == selectedModeId).firstOrNull;
+    var labelWidth = 0.0;
+    if (current != null) {
+      final painter = TextPainter(
+        text: TextSpan(text: current.label, style: textStyle),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
+      labelWidth = painter.width;
+      painter.dispose();
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const cell = 44.0;
+        const gap = 8.0;
+        final baseWidth = cell * (modes.length + 1) + gap * modes.length + 8;
+        // The selected cell needs its glyph, gap and side padding as well as
+        // the measured word. Hiding the word below this threshold keeps every
+        // camera-mode square at 44 px on narrow screens with enlarged text.
+        final requiredLabelWidth = labelWidth + 46;
+        final showLabel = constraints.maxWidth >=
+            baseWidth +
+                (requiredLabelWidth > cell ? requiredLabelWidth - cell : 0);
+        final children = <Widget>[
+          _mapCell(context, colors),
+          for (var index = 0; index < modes.length; index++) ...[
+            const SizedBox(width: gap),
+            if (modes[index].id == selectedModeId && showLabel)
+              Expanded(child: _modeCell(context, modes[index], true, textStyle))
+            else
+              SizedBox(
+                width: cell,
+                child: _modeCell(context, modes[index], false, textStyle),
               ),
-            ),
-          );
-        }).toList(growable: false),
-      ),
+          ],
+        ];
+        return KubusOffsetBlock(
+          color: colors.ink,
+          offsetColor: colors.offset,
+          child: Container(
+            height: 56,
+            padding: const EdgeInsets.all(4),
+            color: colors.ink,
+            child: Row(children: children),
+          ),
+        );
+      },
     );
   }
-}
 
-/// Contextual actions above the mode dock.
-///
-/// Laid out in flow rather than stacked with absolute offsets, so the action
-/// and the dock cannot overlap at any screen size or text scale.
-class ArControlsRegion extends StatelessWidget {
-  const ArControlsRegion({
-    super.key,
-    required this.modes,
-    required this.selectedModeId,
-    required this.onSelectMode,
-    this.primaryAction,
-    this.secondaryActions = const <ArSecondaryAction>[],
-    this.isDark = true,
-  });
+  Widget _mapCell(BuildContext context, KubusFamilyColors colors) =>
+      KubusPressable(
+        label: backToMapLabel,
+        tooltip: backToMapLabel,
+        onPressed: onBackToMap,
+        child: Container(
+          width: 44,
+          height: 48,
+          color: colors.ink,
+          alignment: Alignment.center,
+          child: KubusIcon(KubusGlyph.map, size: 22, color: colors.ground),
+        ),
+      );
 
-  final List<ArModeOption> modes;
-  final String selectedModeId;
-  final ValueChanged<String> onSelectMode;
-  final ArPrimaryAction? primaryAction;
-  final List<ArSecondaryAction> secondaryActions;
-  final bool isDark;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final accent = KubusColorRoles.of(context).screenAccentForKey('ar');
-    // Keep contrast over the camera feed in both themes.
-    final onAccent = AppColorUtils.onColor(accent);
-    final action = primaryAction;
-
-    return Container(
-      padding: EdgeInsets.only(
-        left: KubusSpacing.lg,
-        right: KubusSpacing.lg,
-        top: KubusSpacing.md,
-        bottom: KubusIslandScope.maybeOf(context) == null
-            ? KubusIslandMetrics.contentClearance(context)
-            : MediaQuery.paddingOf(context).bottom + KubusSpacing.md,
-      ),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.bottomCenter,
-          end: Alignment.topCenter,
-          colors: [
-            scheme.surface.withValues(alpha: isDark ? 0.92 : 0.97),
-            scheme.surface.withValues(alpha: 0.0),
+  Widget _modeCell(
+    BuildContext context,
+    ArModeOption mode,
+    bool showLabel,
+    TextStyle textStyle,
+  ) {
+    final colors = KubusFamilyColors.of(context);
+    final selected = mode.id == selectedModeId;
+    final foreground = selected ? colors.ink : colors.ground;
+    final glyph = _glyph(mode.id);
+    return KubusPressable(
+      label: mode.label,
+      tooltip: showLabel ? null : mode.label,
+      selected: selected,
+      onPressed: () => onSelect(mode.id),
+      child: Container(
+        height: 48,
+        padding:
+            EdgeInsets.symmetric(horizontal: showLabel ? KubusSpace.s8 : 0),
+        color: selected ? colors.ground : colors.ink,
+        alignment: Alignment.center,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (glyph != null)
+              KubusIcon(glyph, size: 22, color: foreground)
+            else
+              Icon(mode.icon, size: 22, color: foreground),
+            if (showLabel) ...[
+              const SizedBox(width: KubusSpace.s8),
+              Text(
+                mode.label,
+                maxLines: 1,
+                style: textStyle.copyWith(color: foreground),
+              ),
+            ],
           ],
         ),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (action != null) ...[
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: action.onPressed,
-                icon: Icon(action.icon, color: onAccent),
-                label: Text(
-                  action.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: KubusTextStyles.detailButton.copyWith(
-                    color: onAccent,
-                  ),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: accent,
-                  foregroundColor: onAccent,
-                  disabledBackgroundColor: accent.withValues(alpha: 0.35),
-                  disabledForegroundColor: onAccent.withValues(alpha: 0.7),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: KubusSpacing.lg,
-                    vertical: KubusSpacing.md,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(KubusRadius.md),
-                  ),
-                  elevation: KubusElevation.raised,
-                  shadowColor: accent.withValues(alpha: 0.4),
-                ),
+    );
+  }
+}
+
+/// Contextual actions above the mode bar.
+class ArControlsRegion extends StatelessWidget {
+  const ArControlsRegion({
+    super.key,
+    this.primaryAction,
+    this.secondaryActions = const <ArSecondaryAction>[],
+    this.choices = const <ArTextChoice>[],
+  });
+
+  final ArPrimaryAction? primaryAction;
+  final List<ArSecondaryAction> secondaryActions;
+  final List<ArTextChoice> choices;
+
+  KubusGlyph? _glyphFor(IconData icon) {
+    if (icon == Icons.close) return KubusGlyph.close;
+    if (icon == Icons.rotate_right) return KubusGlyph.rotate;
+    if (icon == Icons.zoom_in || icon == Icons.add) return KubusGlyph.add;
+    if (icon == Icons.zoom_out || icon == Icons.remove) return KubusGlyph.minus;
+    if (icon == Icons.check) return KubusGlyph.check;
+    if (icon == Icons.qr_code_scanner) return KubusGlyph.scan;
+    if (icon == Icons.add_location) return KubusGlyph.locate;
+    return null;
+  }
+
+  Widget _secondaryButton(BuildContext context, ArSecondaryAction item) {
+    final colors = KubusFamilyColors.of(context);
+    final glyph = _glyphFor(item.icon);
+    return KubusPressable(
+      label: item.label,
+      tooltip: item.label,
+      onPressed: item.onPressed,
+      child: Container(
+        width: 48,
+        height: 48,
+        color: colors.ground,
+        alignment: Alignment.center,
+        child: glyph == null
+            ? Icon(
+                item.icon,
+                size: 22,
+                color: item.onPressed == null ? colors.secondary : colors.ink,
+              )
+            : KubusIcon(
+                glyph,
+                size: 22,
+                color: item.onPressed == null ? colors.secondary : colors.ink,
               ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => buildActions(context);
+
+  Widget buildActions(BuildContext context) {
+    final action = primaryAction;
+    if (action == null && secondaryActions.isEmpty && choices.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final secondary = <Widget>[
+      for (final item in secondaryActions) _secondaryButton(context, item),
+    ];
+
+    Widget primary(double width) => KubusOffsetBlock(
+          child: SizedBox(
+            width: width,
+            child: KubusSquareButton(
+              label: action!.label,
+              onPressed: action.onPressed,
+              icon: _glyphFor(action.icon),
             ),
-            if (secondaryActions.isNotEmpty) ...[
-              const SizedBox(height: KubusSpacing.sm),
-              // Wrap, not Row: at large text scales several icon buttons side
-              // by side overflow the available width on a 360dp screen.
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: KubusSpacing.md,
-                runSpacing: KubusSpacing.xs,
-                children: [
-                  for (final secondary in secondaryActions)
-                    TextButton.icon(
-                      onPressed: secondary.onPressed,
-                      icon: Icon(secondary.icon),
-                      label: Text(secondary.label, maxLines: 1),
-                    ),
-                ],
-              ),
-            ],
-            const SizedBox(height: KubusSpacing.md),
-          ],
-          ArModeDock(
-            modes: modes,
-            selectedModeId: selectedModeId,
-            onSelect: onSelectMode,
           ),
+        );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final secondaryWidth = secondary.isEmpty
+            ? 0.0
+            : secondary.length * 48 + (secondary.length - 1) * KubusSpace.s8;
+        if (action == null) return _choicesAndSecondary(context, secondary);
+        final actionWidth =
+            constraints.maxWidth - secondaryWidth - KubusSpace.s8;
+        final inline =
+            secondary.isNotEmpty && secondary.length < 4 && actionWidth >= 116;
+        if (inline) {
+          return Row(
+            children: [
+              for (var index = 0; index < secondary.length; index++) ...[
+                if (index > 0) const SizedBox(width: KubusSpace.s8),
+                secondary[index],
+              ],
+              const SizedBox(width: KubusSpace.s8),
+              Expanded(child: primary(actionWidth)),
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (choices.isNotEmpty) _choiceRow(context),
+            if (choices.isNotEmpty && secondary.isNotEmpty)
+              const SizedBox(height: KubusSpace.s8),
+            if (secondary.isNotEmpty)
+              Wrap(
+                spacing: KubusSpace.s8,
+                runSpacing: KubusSpace.s8,
+                children: secondary,
+              ),
+            if (secondary.isNotEmpty) const SizedBox(height: KubusSpace.s8),
+            primary(constraints.maxWidth),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _choicesAndSecondary(
+    BuildContext context,
+    List<Widget> secondary,
+  ) =>
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (choices.isNotEmpty) _choiceRow(context),
+          if (choices.isNotEmpty && secondary.isNotEmpty)
+            const SizedBox(height: KubusSpace.s8),
+          if (secondary.isNotEmpty)
+            Wrap(
+              spacing: KubusSpace.s8,
+              runSpacing: KubusSpace.s8,
+              children: secondary,
+            ),
         ],
+      );
+
+  Widget _choiceRow(BuildContext context) => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (var index = 0; index < choices.length; index++) ...[
+              if (index > 0) const SizedBox(width: KubusSpace.s8),
+              _choiceButton(context, choices[index]),
+            ],
+          ],
+        ),
+      );
+
+  Widget _choiceButton(BuildContext context, ArTextChoice choice) {
+    final colors = KubusFamilyColors.of(context);
+    return KubusPressable(
+      label: choice.label,
+      selected: choice.selected,
+      onPressed: choice.onSelected,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 44),
+        padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s13),
+        alignment: Alignment.center,
+        color: choice.selected ? colors.ink : colors.ground,
+        child: Text(
+          choice.label,
+          style: KubusFamilyType.of(context)
+              .control
+              .copyWith(color: choice.selected ? colors.ground : colors.ink),
+        ),
       ),
     );
   }
 }
 
-/// The whole AR screen layout.
-///
-/// The camera surface is injected, so this composes identically in production
-/// and under test — the structural guarantee the previous mirrored harness
-/// could not give.
-///
-/// Edge-to-edge (Part 6): the camera is a full-bleed `Positioned.fill`
-/// underneath everything, extending behind the status bar rather than being
-/// confined to the space left over once the header/controls reserve their
-/// own rows. Header, guidance and controls float over it inside their own
-/// `SafeArea`, exactly as before — their relative layout to each other is
-/// unchanged, only the camera's own bounds grew to the full screen.
+/// The camera remains the full view; chrome sits on its edges and leaves the
+/// middle clear for tracking and placement.
 class ArScreenChrome extends StatelessWidget {
   const ArScreenChrome({
     super.key,
     required this.cameraSurface,
     required this.controls,
+    required this.modeDock,
+    this.cameraLabel,
     this.header,
     this.guidance,
     this.overlay,
@@ -633,50 +773,110 @@ class ArScreenChrome extends StatelessWidget {
 
   final Widget cameraSurface;
   final Widget controls;
+  final Widget modeDock;
+  final String? cameraLabel;
   final Widget? header;
   final ArContextualGuidance? guidance;
-
-  /// Full-canvas overlay, used for the initialization state.
   final Widget? overlay;
 
   @override
   Widget build(BuildContext context) {
-    final guidanceCard = guidance;
+    final size = MediaQuery.sizeOf(context);
+    final safeTop = MediaQuery.paddingOf(context).top;
+    final safeBottom = MediaQuery.viewPaddingOf(context).bottom;
+    final wide = size.width >= 1024;
+    final camera = cameraLabel == null
+        ? cameraSurface
+        : Semantics(label: cameraLabel, image: true, child: cameraSurface);
     return Stack(
       children: [
-        // The dominant surface, genuinely edge-to-edge: it is not inset by
-        // SafeArea, so it renders behind the status bar and (via `bottom:
-        // false` below) behind the system navigation area too.
-        Positioned.fill(child: cameraSurface),
+        Positioned.fill(child: camera),
         if (overlay != null) Positioned.fill(child: overlay!),
-        SafeArea(
-          bottom: false,
-          child: LayoutBuilder(
-            builder: (context, constraints) => SingleChildScrollView(
-              primary: false,
-              // Empty camera space must still accept placement gestures.
-              hitTestBehavior: HitTestBehavior.deferToChild,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: constraints.maxHeight),
+        if (wide)
+          ..._wideLayout(safeTop, safeBottom)
+        else
+          _phoneLayout(context, safeBottom),
+      ],
+    );
+  }
+
+  List<Widget> _wideLayout(
+    double safeTop,
+    double safeBottom,
+  ) =>
+      [
+        if (header != null)
+          Positioned(top: safeTop, left: 0, right: 0, child: header!),
+        Positioned(
+          right: KubusSpace.s34,
+          bottom: safeBottom + 98,
+          width: 377,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (guidance != null && !guidance!.isEmpty) ...[
+                guidance!,
+                const SizedBox(height: KubusSpace.s21),
+              ],
+              controls,
+            ],
+          ),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: safeBottom + KubusSpace.s21,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 377),
+              child: modeDock,
+            ),
+          ),
+        ),
+      ];
+
+  Widget _phoneLayout(BuildContext context, double safeBottom) => SafeArea(
+        bottom: false,
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            primary: false,
+            hitTestBehavior: HitTestBehavior.deferToChild,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: Padding(
+                padding: EdgeInsets.only(bottom: safeBottom + KubusSpace.s21),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     header ?? const SizedBox.shrink(),
                     Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (guidanceCard != null && !guidanceCard.isEmpty)
+                        if (guidance != null && !guidance!.isEmpty) ...[
                           Padding(
-                            padding: const EdgeInsets.fromLTRB(
-                              KubusSpacing.lg,
-                              0,
-                              KubusSpacing.lg,
-                              KubusSpacing.md,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: KubusSpace.s21,
                             ),
-                            child: guidanceCard,
+                            child: guidance!,
                           ),
-                        controls,
+                          const SizedBox(height: KubusSpace.s21),
+                        ],
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: KubusSpace.s21,
+                          ),
+                          child: controls,
+                        ),
+                        const SizedBox(height: KubusSpace.s21),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: KubusSpace.s21,
+                          ),
+                          child: modeDock,
+                        ),
                       ],
                     ),
                   ],
@@ -685,7 +885,5 @@ class ArScreenChrome extends StatelessWidget {
             ),
           ),
         ),
-      ],
-    );
-  }
+      );
 }

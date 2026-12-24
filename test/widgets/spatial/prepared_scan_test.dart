@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:art_kubus/widgets/common/kubus_pressable.dart';
+import 'package:art_kubus/widgets/public_entity_not_found_body.dart';
 import 'package:art_kubus/features/prepared_scan/prepared_scan_controller.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/prepared_scan.dart';
@@ -512,6 +513,25 @@ void main() {
         findsOneWidget);
   });
 
+  testWidgets('leaving a typed note asks, and Keep editing preserves it',
+      (tester) async {
+    final api = _Api();
+    await _pump(tester, api);
+    await _tap(tester, _notYet);
+    await tester.enterText(_note, 'Please change the light.');
+    await _settle(tester);
+
+    await tester.binding.handlePopRoute();
+    await _settle(tester);
+
+    expect(find.text('Leave without saving?'), findsOneWidget);
+    expect(find.text('What you typed here will be lost.'), findsOneWidget);
+    await _tap(tester, find.text('Keep editing'));
+    expect(tester.widget<TextField>(_note).controller!.text,
+        'Please change the light.');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('the note field takes the keyboard from Not yet', (tester) async {
     await _pump(tester, _Api());
     await tester.ensureVisible(_notYet);
@@ -1009,6 +1029,7 @@ void main() {
           ),
         ));
     await _tap(tester, find.text('under'));
+    expect(find.byType(PublicEntityNotFoundBody), findsOneWidget);
     await _tap(tester, find.text('Back'));
     expect(find.text('under'), findsOneWidget);
     expect(find.textContaining('no longer on'), findsNothing);
@@ -1082,7 +1103,8 @@ void main() {
     Future<_Api> line(
       WidgetTester tester, {
       String state = 'offered',
-      String owner = 'wallet-artist',
+      String? owner = 'wallet-artist',
+      bool? viewerIsOwner,
     }) async {
       final api = _Api()..view = _view(state: state);
       await _pump(tester, api,
@@ -1090,6 +1112,7 @@ void main() {
             body: PreparedScanLine(
               artworkId: 'art-1',
               ownerWallet: owner,
+              viewerIsOwner: viewerIsOwner,
               api: api,
             ),
           ));
@@ -1106,6 +1129,20 @@ void main() {
 
     testWidgets('asks nothing for a visitor', (tester) async {
       final api = await line(tester, owner: 'wallet-other');
+      expect(text, findsNothing);
+      expect(api.reads, 0);
+    });
+
+    testWidgets('walletless owner sees the line from current artwork detail',
+        (tester) async {
+      final api = await line(tester, owner: null, viewerIsOwner: true);
+      expect(text, findsOneWidget);
+      expect(api.reads, 1);
+    });
+
+    testWidgets('walletless visitor asks nothing without owner evidence',
+        (tester) async {
+      final api = await line(tester, owner: null);
       expect(text, findsNothing);
       expect(api.reads, 0);
     });

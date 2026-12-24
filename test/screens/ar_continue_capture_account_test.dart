@@ -5,6 +5,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/spatial_capture_target.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/kubus_node_provider.dart';
+import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/platform_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/spatial_capture_provider.dart';
@@ -37,16 +38,12 @@ Future<void> _until(WidgetTester tester, bool Function() done) async {
   expect(done(), isTrue);
 }
 
-/// A desktop host is told that it has no AR; nothing is offered above that.
-Future<void> _closeNoArNotice(WidgetTester tester) async {
-  await tester.pump(const Duration(milliseconds: 500));
-  // Pushed after that frame, drawn in the next.
-  await tester.pump(const Duration(milliseconds: 500));
+/// A desktop host gets an honest unsupported page with no camera dialog.
+Future<void> _waitForNoArPage(WidgetTester tester) async {
+  await tester.pumpAndSettle();
   final l10n = AppLocalizations.of(tester.element(find.byType(ARScreen)))!;
-  expect(find.text(l10n.arNotSupportedTitle), findsOneWidget);
-  await tester.tap(find.text(l10n.commonOk));
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 500));
+  expect(find.text(l10n.arUnsupportedHeading), findsOneWidget);
+  expect(find.byType(Dialog), findsNothing);
 }
 
 /// "Continue capture" on the AR screen reaches only the reader's own record.
@@ -112,6 +109,7 @@ void main() {
               value: PlatformProvider()),
           ChangeNotifierProvider(create: (_) => ArtworkProvider()),
           ChangeNotifierProvider(create: (_) => ProfileProvider()),
+          ChangeNotifierProvider(create: (_) => NotificationProvider()),
           ChangeNotifierProvider(
               create: (_) => WalletProvider(deferInit: true)),
           ChangeNotifierProvider(
@@ -207,6 +205,7 @@ void main() {
               value: PlatformProvider()),
           ChangeNotifierProvider(create: (_) => ArtworkProvider()),
           ChangeNotifierProvider(create: (_) => ProfileProvider()),
+          ChangeNotifierProvider(create: (_) => NotificationProvider()),
           ChangeNotifierProvider(
               create: (_) => WalletProvider(deferInit: true)),
           ChangeNotifierProvider(
@@ -221,7 +220,7 @@ void main() {
         ),
       ),
     );
-    await _closeNoArNotice(tester);
+    await _waitForNoArPage(tester);
 
     final l10n = AppLocalizations.of(
       tester.element(find.byType(ARScreen)),
@@ -237,7 +236,7 @@ void main() {
 
     expect(find.text(l10n.spatialRecoveryTitle), findsOneWidget);
     expect(find.text(l10n.spatialRecoveryBody(2)), findsOneWidget);
-    await tester.tap(find.text(l10n.spatialRecoveryKeep));
+    await tester.tap(find.text(l10n.commonCancel));
     await tester.pumpAndSettle();
     await firstOffer;
 
@@ -287,6 +286,7 @@ void main() {
               value: PlatformProvider()),
           ChangeNotifierProvider(create: (_) => ArtworkProvider()),
           ChangeNotifierProvider(create: (_) => ProfileProvider()),
+          ChangeNotifierProvider(create: (_) => NotificationProvider()),
           ChangeNotifierProvider(
               create: (_) => WalletProvider(deferInit: true)),
           ChangeNotifierProvider(
@@ -302,7 +302,7 @@ void main() {
         ),
       ),
     );
-    await _closeNoArNotice(tester);
+    await _waitForNoArPage(tester);
 
     final dynamic screen = tester.state(find.byType(ARScreen));
     if (capture.scanAttempts == 0) {
@@ -331,7 +331,7 @@ void main() {
     expect(capture.scanAttempts, 2);
     expect(find.text(l10n.spatialRecoveryBody(1)), findsOneWidget);
 
-    await tester.tap(find.text(l10n.spatialRecoveryKeep));
+    await tester.tap(find.text(l10n.commonCancel));
     await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox.shrink());
     signOutSpatialAccount();
@@ -426,6 +426,7 @@ void main() {
               value: PlatformProvider()),
           ChangeNotifierProvider(create: (_) => ArtworkProvider()),
           ChangeNotifierProvider(create: (_) => ProfileProvider()),
+          ChangeNotifierProvider(create: (_) => NotificationProvider()),
           ChangeNotifierProvider(
               create: (_) => WalletProvider(deferInit: true)),
           ChangeNotifierProvider(
@@ -440,7 +441,7 @@ void main() {
         ),
       ),
     );
-    await _closeNoArNotice(tester);
+    await _waitForNoArPage(tester);
     final dynamic screen = tester.state(find.byType(ARScreen));
     final l10n = AppLocalizations.of(
       tester.element(find.byType(ARScreen)),
@@ -470,7 +471,7 @@ void main() {
     expect(capture.scanAttempts, 2);
     expect(find.text(l10n.spatialRecoveryBody(2)), findsOneWidget);
 
-    await tester.tap(find.text(l10n.spatialRecoveryKeep));
+    await tester.tap(find.text(l10n.commonCancel));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     await screen.checkInterruptedCaptureRecoveryForTesting();
@@ -532,6 +533,7 @@ void main() {
                 value: PlatformProvider()),
             ChangeNotifierProvider(create: (_) => ArtworkProvider()),
             ChangeNotifierProvider(create: (_) => ProfileProvider()),
+            ChangeNotifierProvider(create: (_) => NotificationProvider()),
             ChangeNotifierProvider(
                 create: (_) => WalletProvider(deferInit: true)),
             ChangeNotifierProvider(
@@ -546,7 +548,7 @@ void main() {
           ),
         ),
       );
-      await _closeNoArNotice(tester);
+      await _waitForNoArPage(tester);
       final dynamic screen = tester.state(find.byType(ARScreen));
       if (capture.scanAttempts == 0) {
         unawaited(
@@ -632,6 +634,7 @@ void main() {
                 value: PlatformProvider()),
             ChangeNotifierProvider(create: (_) => ArtworkProvider()),
             ChangeNotifierProvider(create: (_) => ProfileProvider()),
+            ChangeNotifierProvider(create: (_) => NotificationProvider()),
             ChangeNotifierProvider(
                 create: (_) => WalletProvider(deferInit: true)),
             ChangeNotifierProvider(
@@ -646,7 +649,7 @@ void main() {
           ),
         ),
       );
-      await _closeNoArNotice(tester);
+      await _waitForNoArPage(tester);
       final dynamic screen = tester.state(find.byType(ARScreen));
       final page = tester.element(find.byType(ARScreen));
       final l10n = AppLocalizations.of(page)!;

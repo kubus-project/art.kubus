@@ -382,6 +382,31 @@ void main() {
   });
 
   testWidgets(
+      'leaving after a mask decision asks and Keep editing preserves it',
+      (tester) async {
+    await mount(tester);
+    await tickNotice(tester);
+    await openImage(tester, 'photo_00002');
+    await tester.tap(find.text('Cover this area'));
+    await tester.pump();
+    await tester.pageBack();
+    await finishRoute(tester);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Leave without sending?'), findsOneWidget);
+    expect(find.text('Your decisions will be lost.'), findsOneWidget);
+    await tester.tap(find.text('Keep editing'));
+    await tester.pumpAndSettle();
+    expect(find.text('Needs a decision'), findsNothing,
+        reason: 'the choice remains after cancelling the leave question');
+    expect(sendButton(tester).onPressed, isNotNull,
+        reason: 'the existing decision is still available to send');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
       'lists images with a flagged area first, then masked, then the rest',
       (tester) async {
     await mount(tester);
@@ -1213,6 +1238,38 @@ void main() {
         accountId: 'someone-else', email: 'other@example.test'));
     AccountIdentity.notifyListenersChanged();
   }
+
+  testWidgets(
+      'Back closes an edited review after an account switch without asking',
+      (tester) async {
+    await mount(tester);
+    await tickNotice(tester);
+    await openImage(tester, 'photo_00002');
+    await tester.tap(find.text('Cover this area'));
+    await tester.pump();
+    await tester.pageBack();
+    await finishRoute(tester);
+
+    switchAccount();
+    await finishRoute(tester);
+    expect(
+        find.text(
+            'Sign in to the account that opened this screen to continue.'),
+        findsOneWidget);
+
+    await tester.pageBack();
+    await finishRoute(tester);
+
+    expect(find.text('open review'), findsOneWidget,
+        reason: 'the unavailable review route can be closed');
+    expect(
+        find.text(
+            'Sign in to the account that opened this screen to continue.'),
+        findsNothing);
+    expect(find.byType(AlertDialog), findsNothing,
+        reason: 'decisions from the old account are no longer dirty');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('a review answered after the session ended is never shown',
       (tester) async {

@@ -16,7 +16,7 @@ import '../../support/desktop_rail_harness.dart';
 
 const _loadingScrollKey = ArLoadingLayout.scrollKey;
 const _drawingStatusGap = 24.0;
-const _statusLineGap = 8.0;
+const _statusLineGap = 2.0;
 
 const _arBodySizes = <Size>[
   Size(360, 640),
@@ -255,7 +255,7 @@ void main() {
                   expect(arScreen, findsOneWidget);
                   final screenL10n =
                       AppLocalizations.of(tester.element(arScreen))!;
-                  expect(find.text(screenL10n.arNotSupportedTitle),
+                  expect(find.text(screenL10n.arUnsupportedHeading),
                       findsOneWidget);
                 },
               );

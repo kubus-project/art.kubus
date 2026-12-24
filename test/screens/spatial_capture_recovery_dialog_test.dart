@@ -6,6 +6,7 @@ import 'package:art_kubus/l10n/app_localizations_en.dart';
 import 'package:art_kubus/providers/spatial_capture_provider.dart';
 import 'package:art_kubus/screens/art/ar_screen.dart';
 import 'package:art_kubus/services/spatial_capture_store.dart';
+import 'package:art_kubus/widgets/common/kubus_square_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -59,6 +60,8 @@ void main() {
 
     await tester.tap(find.text('Open recovery'));
     await tester.pumpAndSettle();
+    expect(find.byType(KubusSquareButton), findsOneWidget);
+    expect(find.text(l10n.commonCancel), findsOneWidget);
     await tester.tap(find.text(l10n.spatialRecoveryResume));
     await tester.pump();
     expect(find.text(l10n.spatialRecoveryTitle), findsOneWidget);
@@ -72,6 +75,8 @@ void main() {
 
     expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
     expect(find.text(l10n.commonRetry), findsOneWidget);
+    expect(find.byType(KubusSquareButton), findsOneWidget);
+    expect(find.text(l10n.commonCancel), findsOneWidget);
     expect(find.text(l10n.spatialRecoveryTitle), findsOneWidget);
     expect(capture.attempts, 1);
 

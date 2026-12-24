@@ -7,6 +7,7 @@ import '../../models/artwork.dart';
 import '../../models/spatial_capture_target.dart';
 import '../../providers/artwork_provider.dart';
 import '../../providers/marker_management_provider.dart';
+import '../../widgets/home/home_parts.dart';
 import '../../widgets/kubus_kit.dart';
 import 'spatial_artwork_thumbnail.dart';
 import 'spatial_marker_directory.dart';
@@ -82,9 +83,6 @@ class _SpatialCaptureTargetPickerState
     super.dispose();
   }
 
-  List<Artwork> get _allArtworks =>
-      widget.artworks ?? context.read<ArtworkProvider>().artworks;
-
   SpatialMarkerDirectory get _directory =>
       widget.markerDirectory ??
       SpatialMarkerDirectory(
@@ -106,8 +104,11 @@ class _SpatialCaptureTargetPickerState
   }
 
   Widget _buildArtworkStep(BuildContext context, AppLocalizations l10n) {
+    final provider =
+        widget.artworks == null ? context.watch<ArtworkProvider>() : null;
+    final artworks = widget.artworks ?? provider!.artworks;
     final query = _query.toLowerCase();
-    final matches = _allArtworks.where((artwork) {
+    final matches = artworks.where((artwork) {
       if (query.isEmpty) return true;
       return artwork.title.toLowerCase().contains(query) ||
           artwork.artist.toLowerCase().contains(query);
@@ -127,7 +128,16 @@ class _SpatialCaptureTargetPickerState
           hintText: l10n.spatialTargetSearchHint,
         ),
         const SizedBox(height: KubusSpacing.md),
-        if (_allArtworks.isEmpty)
+        if (provider?.artworksReadFailed == true)
+          HomeMessage(
+            l10n.commonDidNotLoad,
+            retry: () {
+              provider!.loadArtworks(refresh: true);
+            },
+          )
+        else if (provider != null && !provider.hasLoadedArtworks)
+          const InlineLoading(height: 4)
+        else if (artworks.isEmpty)
           EmptyStateCard(
             icon: Icons.image_not_supported_outlined,
             title: l10n.spatialTargetNoArtworksTitle,

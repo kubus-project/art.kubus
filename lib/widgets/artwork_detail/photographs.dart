@@ -158,7 +158,9 @@ class _Photos {
               child: picture),
       // Only the artist sees this, and only while their answer is wanted.
       note: PreparedScanLine(
-          artworkId: artwork.id, ownerWallet: artwork.walletAddress),
+          artworkId: artwork.id,
+          ownerWallet: artwork.walletAddress,
+          viewerIsOwner: artwork.viewerIsOwner),
       photographBuilder: empty
           ? null
           : (onImageSize) => KeyedSubtree(

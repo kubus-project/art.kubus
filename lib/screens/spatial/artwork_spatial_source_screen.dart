@@ -1,19 +1,30 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as crypto;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../config/config.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/spatial_source_intake.dart';
+import '../../providers/artwork_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/spatial_upload_source.dart';
-import '../../utils/design_tokens.dart';
+import '../../utils/kubus_color_roles.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../../utils/spatial_review_action.dart';
 import '../../widgets/common/kubus_family_brand.dart';
+import '../../widgets/common/kubus_check_square.dart';
 import '../../widgets/inline_loading.dart';
+import '../../widgets/home/home_parts.dart';
+import '../../widgets/kubus_button.dart';
+import '../../widgets/navigation/kubus_page.dart';
+import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/spatial/spatial_account_rebuild.dart';
 import 'artwork_spatial_mask_review_screen.dart';
 import 'artwork_spatial_review_screen.dart';
@@ -58,6 +69,10 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
   late final String _accountKey = widget.accountKey;
   SpatialSourceIntake? _intake;
   SpatialReconstructionStatus? _status;
+  Map<String, dynamic>? _candidateSubmission;
+  String? _candidateSubmissionDraftId;
+  SpatialProcessingOffer? _processingOffer;
+  String? _processingOfferContextKey;
   Timer? _poll;
   DialogRoute<bool>? _deleteDialog;
   final _progress = <String, SpatialSourceFile>{};
@@ -70,6 +85,11 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
   bool _routeCurrent = false;
   bool _foreground = true;
   bool _overLimit = false;
+  bool _processingUnavailable = false;
+  bool _processingPermissionAccepted = false;
+  bool _processingPermissionChanged = false;
+  int _processingPermissionGeneration = 0;
+  ModalRoute<dynamic>? _route;
 
   /// Whether requests may be sent and their answers shown. While another
   /// account's switch is being stored, the live token still belongs to the
@@ -88,7 +108,8 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
   SpatialReconstruction? get _attempt => _status?.reconstruction;
   bool get _locked => _attempt?.active == true;
 
-  bool get _canRefresh => _readable && _routeCurrent && _foreground;
+  bool get _canRefresh =>
+      _readable && (_route?.isCurrent ?? _routeCurrent) && _foreground;
 
   @override
   void initState() {
@@ -102,7 +123,8 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final current = ModalRoute.isCurrentOf(context) ?? true;
+    _route = ModalRoute.of(context);
+    final current = _route?.isCurrent ?? true;
     if (_routeCurrent == current) return;
     _routeCurrent = current;
     _visibilityChanged();
@@ -139,6 +161,12 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
 
   @override
   void onAccountIdentityChanged() {
+    if (!_readable) {
+      _readDue = true;
+      _discardProcessingPermission();
+      _candidateSubmission = null;
+      _candidateSubmissionDraftId = null;
+    }
     final dialog = _deleteDialog;
     if (!_readable && dialog != null && dialog.isActive) {
       // The confirmation is on its own route and can show a private filename.
@@ -172,6 +200,71 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
         _readDue = true;
         return;
       }
+      if (_candidateSubmissionDraftId !=
+          status?.reconstruction?.candidateDraftId) {
+        _candidateSubmission = null;
+        _candidateSubmissionDraftId = null;
+      }
+
+      final permissionKey = _processingPermissionKey(intake);
+      if (permissionKey != _processingOfferContextKey) {
+        setState(() {
+          _discardProcessingPermission(
+              clearChanged: !_processingPermissionChanged);
+          _intake = intake;
+          _status = status;
+          _refreshFailed = false;
+          _progress
+            ..clear()
+            ..addEntries((intake?.files ?? const [])
+                .map((file) => MapEntry(file.id, file)));
+        });
+      }
+
+      if (status?.remoteProcessingEnabled != true &&
+          (_processingOffer != null || _processingPermissionAccepted)) {
+        setState(_discardProcessingPermission);
+      }
+
+      final canReadOffer =
+          permissionKey != null && status?.reconstruction?.active != true;
+      if (canReadOffer &&
+          (_processingOffer == null ||
+              _processingOfferContextKey != permissionKey)) {
+        final generation = _processingPermissionGeneration;
+        try {
+          final workspaceId = intake!.workspaceId!;
+          final offer =
+              await _api.getSpatialProcessingOffer(_artwork, workspaceId);
+          if (!_canRefresh || generation != _processingPermissionGeneration) {
+            _readDue = true;
+            return;
+          }
+          if (offer.sourceRevision != intake.revision) {
+            throw const FormatException('Stale spatial processing offer');
+          }
+          setState(() {
+            _processingOffer = offer;
+            _processingOfferContextKey = permissionKey;
+            _processingUnavailable = false;
+          });
+        } on BackendApiRequestException catch (error) {
+          if (!_canRefresh || generation != _processingPermissionGeneration) {
+            _readDue = true;
+            return;
+          }
+          if (!_isProcessingUnavailable(error)) rethrow;
+          setState(() {
+            _discardProcessingPermission();
+            _processingUnavailable = true;
+          });
+        }
+      }
+
+      if (!_canRefresh) {
+        _readDue = true;
+        return;
+      }
       setState(() {
         _intake = intake;
         _status = status;
@@ -198,6 +291,72 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
     }
   }
 
+  String? _processingPermissionKey(SpatialSourceIntake? intake) {
+    final workspaceId = intake?.workspaceId;
+    final revision = intake?.revision;
+    final files = intake?.files ?? const <SpatialSourceFile>[];
+    if (!_readable ||
+        workspaceId == null ||
+        revision == null ||
+        files.isEmpty ||
+        files.any((file) => !file.ready)) {
+      return null;
+    }
+    final ordered = List<SpatialSourceFile>.of(files)
+      ..sort((left, right) => left.id.compareTo(right.id));
+    return jsonEncode({
+      'account': _accountKey,
+      'workspace': workspaceId,
+      'revision': revision,
+      'files': [
+        for (final file in ordered)
+          [file.id, file.size, file.sha256, file.received],
+      ],
+    });
+  }
+
+  void _discardProcessingPermission({bool clearChanged = true}) {
+    _processingPermissionGeneration++;
+    _processingOffer = null;
+    _processingOfferContextKey = null;
+    _processingPermissionAccepted = false;
+    if (clearChanged) _processingPermissionChanged = false;
+    _processingUnavailable = false;
+  }
+
+  bool _isProcessingUnavailable(BackendApiRequestException error) {
+    if (error.statusCode != 503) return false;
+    final code = _spatialErrorCode(error);
+    return code == 'SPATIAL_PROCESSING_OPERATOR_INVALID' ||
+        code == 'SPATIAL_REMOTE_PROCESSING_DISABLED';
+  }
+
+  bool _isProcessingPermissionRequired(BackendApiRequestException error) =>
+      error.statusCode == 422 &&
+      _spatialErrorCode(error) == 'SPATIAL_PROCESSING_PERMISSION_REQUIRED';
+
+  String? _spatialErrorCode(BackendApiRequestException error) {
+    try {
+      final decoded = jsonDecode(error.body ?? '');
+      if (decoded is String) return decoded;
+      if (decoded is! Map<String, dynamic>) return null;
+      final response = decoded;
+      final detail = response['error'];
+      final data = response['data'];
+      final code = response['code'] ??
+          response['errorCode'] ??
+          (detail is Map<String, dynamic>
+              ? detail['code']
+              : detail is String
+                  ? detail
+                  : null) ??
+          (data is Map<String, dynamic> ? data['code'] : null);
+      return code is String ? code : null;
+    } on Object {
+      return null;
+    }
+  }
+
   // The busy flag is the screen's own, so it is cleared whatever the session
   // has become. A read or a send that ends while another account is signed in
   // would otherwise leave the flag set, and a superseded switch would return
@@ -210,7 +369,14 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
     final intake = _intake;
     final workspaceId = intake?.workspaceId;
     final revision = intake?.revision;
-    if (!_readable || _busy || workspaceId == null || revision == null) {
+    final offer = _processingOffer;
+    if (!_readable ||
+        _busy ||
+        workspaceId == null ||
+        revision == null ||
+        offer == null ||
+        !_processingPermissionAccepted ||
+        _processingOfferContextKey != _processingPermissionKey(intake)) {
       return;
     }
     setState(() {
@@ -218,7 +384,18 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
       _actionFailed = false;
     });
     try {
-      await _api.startSpatialReconstruction(_artwork, workspaceId, revision);
+      await _api.startSpatialReconstruction(
+          _artwork, workspaceId, revision, offer);
+    } on BackendApiRequestException catch (error) {
+      if (_readable && _isProcessingPermissionRequired(error)) {
+        setState(() {
+          _discardProcessingPermission();
+          _processingPermissionChanged = true;
+          _actionFailed = false;
+        });
+      } else if (_readable) {
+        setState(() => _actionFailed = true);
+      }
     } catch (_) {
       if (_readable) setState(() => _actionFailed = true);
     } finally {
@@ -260,7 +437,18 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
               draft: draft,
               accountKey: _accountKey,
               reconstructionId: attempt.id,
-              posterUrl: widget.posterUrl))));
+              posterUrl: widget.posterUrl,
+              onSubmissionRead: (submission) {
+                if (!mounted ||
+                    !_readable ||
+                    _attempt?.candidateDraftId != draft.id) {
+                  return;
+                }
+                setState(() {
+                  _candidateSubmission = submission;
+                  _candidateSubmissionDraftId = draft.id;
+                });
+              }))));
     } catch (_) {
       if (_readable) setState(() => _actionFailed = true);
     } finally {
@@ -343,75 +531,6 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
         _ => l10n.spatialMaskReviewFailed,
       };
 
-  List<Widget> _reconstructionSection(
-      AppLocalizations l10n, List<SpatialSourceFile> files) {
-    final status = _status;
-    if (status == null) return const [];
-    final attempt = _attempt;
-    if (!status.remoteProcessingEnabled && attempt == null) {
-      return [Text(l10n.spatialSourceProcessingPaused)];
-    }
-    final ready = files.isNotEmpty &&
-        files.every((file) => file.ready) &&
-        _intake?.workspaceId != null;
-    final retry = attempt != null && !attempt.active;
-    final canStart =
-        status.remoteProcessingEnabled && (attempt == null || retry);
-    final running = attempt != null && attempt.active;
-    return [
-      if (!status.remoteProcessingEnabled && !running)
-        Text(l10n.spatialSourceProcessingPaused),
-      if (attempt != null)
-        Semantics(
-            liveRegion: true,
-            child: KubusFamilyBrandText(_statusText(l10n, attempt))),
-      // While the artist decides, the attempt waits; a spinner would say it moves.
-      if (running &&
-          !attempt.cancelRequested &&
-          !attempt.maskReviewAwaitingDecision)
-        const InlineLoading(height: 4),
-      if (canStart) ...[
-        if (attempt != null) const SizedBox(height: KubusSpacing.xs),
-        KubusFamilyBrandText(l10n.spatialReconstructionFree),
-        const SizedBox(height: KubusSpacing.xs),
-        KubusFamilyBrandText(
-          l10n.spatialReconstructionFreeDetail,
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-      ],
-      const SizedBox(height: KubusSpacing.sm),
-      Wrap(spacing: KubusSpacing.sm, runSpacing: KubusSpacing.sm, children: [
-        if (attempt != null && attempt.maskReviewAwaitingDecision)
-          FilledButton.icon(
-              onPressed: _busy ? null : _openMaskReview,
-              icon: const Icon(Icons.blur_on),
-              label: Text(l10n.spatialMaskReviewOpen)),
-        if (canStart)
-          FilledButton.icon(
-              onPressed: ready && !_busy && !_transferring
-                  ? _startReconstruction
-                  : null,
-              icon: const Icon(Icons.view_in_ar_outlined),
-              label: Text(attempt?.state == 'needs_more_views' &&
-                      !attempt!.faceReviewRequired
-                  ? l10n.spatialReconstructionAddViews
-                  : attempt == null || attempt.state == 'ready'
-                      ? l10n.spatialReconstructionStart
-                      : l10n.commonRetry)),
-        if (running && !attempt.cancelRequested)
-          OutlinedButton(
-              onPressed: _busy ? null : _cancelReconstruction,
-              child: Text(l10n.spatialReconstructionCancel)),
-        if (attempt?.state == 'ready' && attempt?.candidateDraftId != null)
-          FilledButton.tonal(
-              onPressed: _busy ? null : _openCandidate,
-              child: Text(l10n.spatialReconstructionOpen)),
-      ]),
-      if (_locked) Text(l10n.spatialSourceLocked),
-      Text(l10n.spatialSourceRetention),
-    ];
-  }
-
   // Whether a file is marked for removal or replacement because of a face. An
   // attempt with a review blurs and reviews a face, and never removes the file,
   // so the face reason does not mark it. This is the same test as the attempt's
@@ -439,11 +558,20 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
     return Semantics(
         label: l10n.spatialSourceFaceReviewSemantics(file.name),
         excludeSemantics: true,
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.face_retouching_off, size: 16),
-          const SizedBox(width: KubusSpacing.xs),
-          Flexible(child: text),
-        ]));
+        child: LayoutBuilder(
+          builder: (context, constraints) => Wrap(
+            spacing: KubusSpace.s8,
+            runSpacing: KubusSpace.s8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              const Icon(Icons.face_retouching_off, size: 16),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: constraints.maxWidth),
+                child: text,
+              ),
+            ],
+          ),
+        ));
   }
 
   Future<Uint8List> _read(
@@ -481,6 +609,7 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
         setState(() => _overLimit = true);
         return;
       }
+      setState(_discardProcessingPermission);
       final workspace = intake.workspaceId ??
           await _api.startSpatialSourceWorkspace(_artwork);
       if (!_readable) return;
@@ -528,7 +657,7 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
     final workspaceId = _intake?.workspaceId;
     if (!_readable || _busy || workspaceId == null) return;
     final l10n = AppLocalizations.of(context)!;
-    setState(() => _busy = true);
+    var shouldRefresh = false;
     try {
       final navigator = Navigator.of(context, rootNavigator: true);
       final confirmation = DialogRoute<bool>(
@@ -540,8 +669,11 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
             Colors.black54,
         builder: (context) {
           if (!_readable) return const SizedBox.shrink();
-          return AlertDialog(
-            title: KubusWholeWords(child: Text(l10n.spatialSourceDelete)),
+          return KubusAlertDialog(
+            title: KubusWholeWords(
+                child: Text(file == null
+                    ? l10n.spatialSourceDelete
+                    : l10n.spatialSourceDeleteFileQuestion)),
             content: Text(file?.name ?? l10n.spatialSourceDeleteConfirmation),
             actions: [
               TextButton(
@@ -550,7 +682,9 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
               FilledButton(
                   style: kubusDestructiveStyle(context),
                   onPressed: () => Navigator.of(context).pop(true),
-                  child: Text(l10n.spatialSourceDelete)),
+                  child: Text(file == null
+                      ? l10n.spatialSourceDelete
+                      : l10n.spatialSourceDeleteFile)),
             ],
           );
         },
@@ -558,7 +692,12 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
       _deleteDialog = confirmation;
       final confirm = await navigator.push(confirmation);
       if (confirm != true || !_readable) return;
-      setState(() => _actionFailed = false);
+      setState(() {
+        _busy = true;
+        _actionFailed = false;
+        _discardProcessingPermission();
+      });
+      shouldRefresh = true;
       await _api.deleteSpatialSourceWorkspace(_artwork, workspaceId,
           fileId: file?.id);
     } catch (_) {
@@ -566,84 +705,410 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
     } finally {
       _deleteDialog = null;
       _endBusy();
-      await _refresh();
+      if (shouldRefresh) await _refresh();
     }
+  }
+
+  Widget _permissionRow({
+    Key? key,
+    required String label,
+    required bool value,
+    required bool enabled,
+    required ValueChanged<bool> change,
+  }) =>
+      Semantics(
+        key: key,
+        container: true,
+        checked: value,
+        enabled: enabled,
+        label: label,
+        child: InkWell(
+          onTap: enabled ? () => change(!value) : null,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 55),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: KubusSpace.s8),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final labelWidth = math
+                      .max(
+                        0.0,
+                        constraints.maxWidth - 24 - KubusSpace.s13,
+                      )
+                      .toDouble();
+                  return Wrap(
+                    spacing: KubusSpace.s13,
+                    runSpacing: KubusSpace.s8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      KubusCheckSquare(value: value, enabled: enabled),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: labelWidth),
+                        child: KubusFamilyBrandText(
+                          label,
+                          style: KubusFamilyType.of(context).body,
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+
+  // The reading column can be narrower than a phone beside the page's word, so
+  // the row measures its own room and not the window.
+  Widget _fileRow(AppLocalizations l10n, SpatialSourceFile file) =>
+      LayoutBuilder(
+        builder: (context, box) => _fileRowIn(
+          l10n,
+          file,
+          small: box.maxWidth < 400 ||
+              MediaQuery.textScalerOf(context).scale(15) > 18,
+        ),
+      );
+
+  Widget _fileRowIn(
+    AppLocalizations l10n,
+    SpatialSourceFile file, {
+    required bool small,
+  }) {
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
+    final progress = _progress[file.id] ?? file;
+    final Widget detail = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Text(file.name,
+            maxLines: 2, overflow: TextOverflow.ellipsis, style: type.rowTitle),
+        const SizedBox(height: KubusSpace.s8),
+        if (!file.ready)
+          Row(children: [
+            Expanded(
+              child: InlineLoading(
+                height: 4,
+                progress: progress.received / progress.size,
+                animate: false,
+              ),
+            ),
+            const SizedBox(width: KubusSpace.s8),
+            Text('${((progress.received / progress.size) * 100).round()}%',
+                style: type.small),
+          ])
+        else
+          _fileFeedbackLine(l10n, file),
+      ],
+    );
+    final remove = !_busy && !_locked
+        ? HomeLink(
+            l10n.spatialSourceDeleteFile,
+            () => _delete(file: file),
+            destructive: true,
+            start: true,
+          )
+        : null;
+    // The square stands on the edge of the column; name and link share the next.
+    final stateTile = Container(
+      width: KubusSpace.s13,
+      height: KubusSpace.s13,
+      decoration: BoxDecoration(
+        color: file.ready ? colors.active : colors.ground,
+        border: Border.all(color: colors.secondary),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: KubusSpace.s34),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 55),
+        child: small
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                    stateTile,
+                    const SizedBox(width: KubusSpace.s13),
+                    Expanded(child: detail),
+                  ]),
+                  if (remove != null)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(
+                          start: KubusSpace.s13 * 2),
+                      child: remove,
+                    ),
+                ],
+              )
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  stateTile,
+                  const SizedBox(width: KubusSpace.s13),
+                  Expanded(child: detail),
+                  if (remove != null) ...[
+                    const SizedBox(width: KubusSpace.s21),
+                    remove,
+                  ],
+                ],
+              ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     context.watch<ProfileProvider?>();
+    final artwork = context.watch<ArtworkProvider?>()?.getArtworkById(_artwork);
     final l10n = AppLocalizations.of(context)!;
+    final type = KubusFamilyType.of(context);
     final intake = _intake;
     final files = _progress.values.toList()
       ..sort((left, right) => left.name.compareTo(right.name));
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.spatialSourceTitle)),
-      body: !_readable
-          ? Center(child: Text(l10n.spatialAccountSignInRequired))
-          : ListView(padding: const EdgeInsets.all(KubusSpacing.lg), children: [
-              Text(l10n.spatialSourceFormats),
-              const SizedBox(height: KubusSpacing.sm),
-              ..._reconstructionSection(l10n, files),
-              const SizedBox(height: KubusSpacing.md),
-              if (intake != null && intake.workspaceId == null)
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: _accepted,
-                  onChanged: _busy
-                      ? null
-                      : (value) => setState(() => _accepted = value == true),
-                  title: KubusFamilyBrandText(
-                      l10n.spatialSourceProviderDisclosure),
-                ),
-              if (_busy) const InlineLoading(height: 4),
-              if (_refreshFailed || _actionFailed || _overLimit)
-                Semantics(
-                    liveRegion: true,
-                    child: Text(_overLimit
-                        ? l10n.spatialSourceTooLarge
-                        : l10n.spatialDraftUploadFailed)),
-              Wrap(
-                  spacing: KubusSpacing.sm,
-                  runSpacing: KubusSpacing.sm,
-                  children: [
-                    if (intake != null)
-                      FilledButton.icon(
-                          onPressed:
-                              _accepted && !_busy && !_locked ? _choose : null,
-                          icon: const Icon(Icons.upload_file_outlined),
-                          label: Text(l10n.spatialSourceChoose)),
-                    if (_transferring)
-                      OutlinedButton(
-                          onPressed: _paused
-                              ? null
-                              : () => setState(() => _paused = true),
-                          child: Text(l10n.spatialDraftUploadPause)),
-                    if (intake?.workspaceId != null)
-                      TextButton(
-                          onPressed: _busy || _locked ? null : _delete,
-                          child: Text(l10n.spatialSourceDelete)),
-                    if (intake == null && !_busy)
-                      TextButton(
-                          onPressed: _refresh, child: Text(l10n.commonRetry)),
-                  ]),
-              for (final file in files)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(file.name),
-                  subtitle: !file.ready
-                      ? InlineLoading(
-                          height: 4,
-                          progress: file.received / file.size,
-                          animate: false)
-                      : _fileFeedbackLine(l10n, file),
-                  trailing: IconButton(
-                      tooltip: l10n.spatialSourceDeleteFile,
-                      icon: const Icon(Icons.delete_outline),
-                      onPressed:
-                          _busy || _locked ? null : () => _delete(file: file)),
-                ),
-            ]),
+    final attempt = _attempt;
+    final status = _status;
+    final remote = status?.remoteProcessingEnabled == true;
+    final ready = files.isNotEmpty &&
+        files.every((file) => file.ready) &&
+        intake?.workspaceId != null;
+    final permissionMatches = _processingOffer != null &&
+        _processingOfferContextKey == _processingPermissionKey(intake);
+    final canStart =
+        remote && permissionMatches && (attempt == null || !attempt.active);
+    final running = attempt?.active == true;
+    final awaitingAreas = attempt?.maskReviewAwaitingDecision == true;
+    final candidateReady =
+        attempt?.state == 'ready' && attempt?.candidateDraftId != null;
+    final wide = MediaQuery.sizeOf(context).width >= 761;
+
+    final side = <Widget>[
+      Text(l10n.spatialSourceFormats, style: type.small),
+      const SizedBox(height: KubusSpace.s13),
+      KubusFamilyBrandText(l10n.spatialSourceRetention, style: type.small),
+    ];
+    final secondary = <Widget>[
+      if (_transferring)
+        HomeLink(
+          l10n.spatialDraftUploadPause,
+          () => setState(() => _paused = true),
+          start: true,
+        ),
+    ];
+
+    Widget content;
+    if (!_readable) {
+      content = Text(l10n.spatialAccountSignInRequired, style: type.body);
+    } else if (_refreshFailed) {
+      content = HomeMessage(l10n.commonDidNotLoad, retry: _refresh);
+    } else if (intake == null && !_busy) {
+      content = Text(l10n.spatialDraftUploadUnavailable, style: type.body);
+    } else if (intake == null) {
+      content = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l10n.spatialSourceFormats, style: type.body),
+          const SizedBox(height: KubusSpace.s21),
+          const InlineLoading(width: 24, height: 24, tileSize: 6),
+        ],
+      );
+    } else {
+      final errors = <String>[
+        if (_overLimit) l10n.spatialSourceTooLarge,
+        if (_actionFailed) l10n.spatialDraftUploadFailed,
+      ];
+      final mainAction = _transferring
+          ? null
+          : awaitingAreas
+              ? KubusButton(
+                  form: true,
+                  label: l10n.spatialMaskReviewOpen,
+                  onPressed: _busy ? null : _openMaskReview,
+                )
+              : candidateReady
+                  ? KubusButton(
+                      form: true,
+                      label: spatialReviewCanSubmitAgain(
+                              _candidateSubmissionDraftId ==
+                                      attempt?.candidateDraftId
+                                  ? _candidateSubmission
+                                  : null)
+                          ? l10n.spatialReviewTitle
+                          : l10n.spatialReviewOpen,
+                      onPressed: _busy ? null : _openCandidate,
+                    )
+                  : canStart
+                      ? KubusButton(
+                          form: true,
+                          label: attempt?.state == 'needs_more_views' &&
+                                  !attempt!.faceReviewRequired
+                              ? l10n.spatialReconstructionAddViews
+                              : attempt == null || attempt.state == 'ready'
+                                  ? l10n.spatialReconstructionStart
+                                  : l10n.commonRetry,
+                          onPressed: ready &&
+                                  _processingPermissionAccepted &&
+                                  !_busy &&
+                                  !_transferring
+                              ? _startReconstruction
+                              : null,
+                        )
+                      : running && !attempt!.cancelRequested
+                          ? KubusButton(
+                              form: true,
+                              label: l10n.spatialReconstructionCancel,
+                              onPressed: _busy ? null : _cancelReconstruction,
+                            )
+                          : !running && !candidateReady
+                              ? KubusButton(
+                                  form: true,
+                                  label: files.any((file) => !file.ready)
+                                      ? l10n.spatialDraftUploadResume
+                                      : l10n.spatialSourceChoose,
+                                  onPressed: _accepted && !_busy && !_locked
+                                      ? _choose
+                                      : null,
+                                )
+                              : null;
+
+      content = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (attempt != null)
+            Semantics(
+              liveRegion: true,
+              child: KubusFamilyBrandText(
+                _statusText(l10n, attempt),
+                style: type.body,
+              ),
+            ),
+          if ((!remote || _processingUnavailable) && !running) ...[
+            const SizedBox(height: KubusSpace.s13),
+            Text(l10n.spatialSourceProcessingPaused, style: type.body),
+          ],
+          if (_processingPermissionChanged) ...[
+            const SizedBox(height: KubusSpace.s13),
+            Text(l10n.spatialSourcePermissionChanged, style: type.body),
+          ],
+          if (running && !attempt!.cancelRequested && !awaitingAreas) ...[
+            const SizedBox(height: KubusSpace.s21),
+            const InlineLoading(height: 4, animate: false),
+          ],
+          if (canStart) ...[
+            const SizedBox(height: KubusSpace.s34),
+            Text(
+              l10n.spatialReconstructionFree,
+              style: type.subheading,
+            ),
+            if (!(kIsWeb && !AppConfig.isFeatureEnabled('web3'))) ...[
+              const SizedBox(height: KubusSpace.s13),
+              KubusFamilyBrandText(
+                l10n.spatialReconstructionFreeDetail,
+                style: type.body,
+              ),
+            ],
+            const SizedBox(height: KubusSpace.s13),
+            _permissionRow(
+              key: const Key('spatial-processing-permission'),
+              label:
+                  l10n.spatialSourcePermission(_processingOffer!.operatorName),
+              value: _processingPermissionAccepted,
+              enabled: !_busy && !_transferring,
+              change: (value) => setState(() {
+                _processingPermissionAccepted = value;
+                if (value) _processingPermissionChanged = false;
+              }),
+            ),
+          ],
+          if (attempt != null && _locked) ...[
+            const SizedBox(height: KubusSpace.s21),
+            Text(l10n.spatialSourceLocked, style: type.small),
+          ],
+          if (intake.workspaceId == null) ...[
+            const SizedBox(height: KubusSpace.s21),
+            _permissionRow(
+              key: const Key('spatial-source-disclosure'),
+              label: l10n.spatialSourceProviderDisclosure,
+              value: _accepted,
+              enabled: !_busy,
+              change: (value) => setState(() => _accepted = value),
+            ),
+          ],
+          if (files.isNotEmpty) ...[
+            const SizedBox(height: KubusSpace.s34),
+            for (final file in files) _fileRow(l10n, file),
+          ],
+          if (!_busy && intake.workspaceId != null && !_locked) ...[
+            HomeLink(
+              l10n.spatialSourceDelete,
+              _delete,
+              destructive: true,
+              start: true,
+            ),
+          ],
+          if (_busy && _transferring) ...[
+            const SizedBox(height: KubusSpace.s13),
+            Text(l10n.spatialDraftUploadSending, style: type.small),
+          ],
+          for (final error in errors) ...[
+            const SizedBox(height: KubusSpace.s13),
+            Semantics(
+              liveRegion: true,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 13,
+                    height: 13,
+                    color: KubusColorRoles.of(context).destructive,
+                  ),
+                  const SizedBox(width: KubusSpace.s13),
+                  Expanded(child: Text(error, style: type.body)),
+                ],
+              ),
+            ),
+          ],
+          if (mainAction != null) ...[
+            const SizedBox(height: KubusSpace.s21),
+            mainAction,
+          ],
+          if (secondary.isNotEmpty) ...[
+            const SizedBox(height: KubusSpace.s13),
+            Wrap(
+              spacing: KubusSpace.s21,
+              runSpacing: KubusSpace.s8,
+              children: secondary,
+            ),
+          ],
+          if (!wide) ...[
+            const SizedBox(height: KubusSpace.s55),
+            Text(l10n.spatialSourceFormats, style: type.small),
+            const SizedBox(height: KubusSpace.s13),
+            KubusFamilyBrandText(l10n.spatialSourceRetention,
+                style: type.small),
+          ],
+        ],
+      );
+    }
+
+    return KubusPage(
+      title: l10n.spatialPhotosWord,
+      place: KubusPlace.ar,
+      splitFrom: 761,
+      beside: artwork == null || artwork.title.trim().isEmpty
+          ? null
+          : Text(artwork.title.trim(), style: type.subheading),
+      side: wide && _readable && !_refreshFailed ? side : const <Widget>[],
+      slivers: [
+        SliverToBoxAdapter(
+          child: Align(
+            alignment: AlignmentDirectional.topStart,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 620),
+              child: SizedBox(width: double.infinity, child: content),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

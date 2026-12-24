@@ -1,12 +1,23 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/kubus_node_models.dart';
+import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/screens/spatial/artwork_spatial_upload_screen.dart';
 import 'package:art_kubus/widgets/spatial/artwork_spatial_archive_section.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../support/account_session_fixture.dart';
 
 void main() {
   for (final size in const [Size(390, 844), Size(1280, 900)]) {
@@ -55,16 +66,21 @@ void main() {
       bool signedIn = true,
       bool switchPending = false,
       String live = 'owner',
+      String artworkId = ArtworkSpatialUploadScreen.pilotArtworkId,
     }) =>
         uploadCheckFor(
-          artworkId: 'art-1',
+          artworkId: artworkId,
           signedIn: signedIn,
           switchPending: switchPending,
           liveAccountKey: live,
         );
 
     test('checks the live account when no switch is pending', () {
-      expect(check(), ('art-1', 'owner'));
+      expect(
+        check(),
+        (ArtworkSpatialUploadScreen.pilotArtworkId, 'owner'),
+        reason: 'the draft endpoint needs the canonical artwork id',
+      );
     });
 
     test('runs no check while another account\'s switch is pending', () {
@@ -75,9 +91,26 @@ void main() {
     test('runs no check for a guest', () {
       expect(check(signedIn: false), isNull);
     });
+
+    test('asks no upload access for another artwork', () {
+      expect(check(artworkId: 'another-work'), isNull);
+    });
   });
 
-  testWidgets('empty archive state is explicit without inventing a record',
+  test('an owner may capture without an artist profile', () {
+    expect(
+      canCaptureArtworkSpatialData(
+        featureEnabled: true,
+        signedIn: true,
+        viewerIsOwner: true,
+        isArtist: false,
+        isInstitution: false,
+      ),
+      isTrue,
+    );
+  });
+
+  testWidgets('successful empty archive leaves the section out (R61.2)',
       (tester) async {
     final provider = ArtworkProvider();
     provider.seedSpatialHistoryForTesting(
@@ -103,10 +136,164 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Spatial archive'), findsOneWidget);
-    expect(find.text('No spatial record yet.'), findsOneWidget);
+    expect(find.text('Spatial archive'), findsNothing);
+    expect(find.text('No spatial record yet.'), findsNothing);
     expect(find.text('Capture spatial data'), findsNothing);
   });
+
+  testWidgets('a failed history keeps owner capture actions under the message',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
+    final api = BackendApiService();
+    api.resetCredentialStoreForTesting();
+    api.setAuthTokenForTesting(AccountSessionFixture.jwt(accountId: 'owner'));
+    api.setHttpClient(MockClient((request) async => request.url.path
+            .endsWith('/drafts/${ArtworkSpatialUploadScreen.pilotArtworkId}')
+        ? http.Response(
+            '{"success":true,"data":null}',
+            200,
+            headers: {'content-type': 'application/json'},
+          )
+        : http.Response('{}', 500)));
+    final provider = ArtworkProvider(backendApi: api);
+    // The read and its repeats run on real time.
+    await tester.runAsync(() async {
+      try {
+        await provider
+            .loadSpatialHistory(ArtworkSpatialUploadScreen.pilotArtworkId);
+      } on Exception {
+        // The provider records this failed read for the section below.
+      }
+    });
+    final profile = ProfileProvider()
+      ..setCurrentUser(
+        UserProfile(
+          id: 'owner',
+          userId: 'owner',
+          walletAddress: '',
+          username: 'owner',
+          displayName: 'Owner',
+          bio: '',
+          avatar: '',
+          createdAt: DateTime(2026),
+          updatedAt: DateTime(2026),
+        ),
+      );
+    final artwork = _artwork().copyWith(
+      id: ArtworkSpatialUploadScreen.pilotArtworkId,
+      viewerIsOwner: true,
+    );
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: provider),
+          ChangeNotifierProvider.value(value: profile),
+        ],
+        child: MaterialApp(
+          locale: const Locale('en'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ArtworkSpatialArchiveSection(artwork: artwork),
+            ),
+          ),
+        ),
+      ),
+    );
+    await _untilFailedReadShows(tester);
+
+    final l10n = AppLocalizations.of(
+        tester.element(find.byType(ArtworkSpatialArchiveSection)))!;
+    final heading = find.text('Spatial archive');
+    final message = find.text('This did not load.');
+    final capture = find.text('Capture spatial data');
+    expect(heading, findsOneWidget);
+    expect(message, findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(find.byIcon(Icons.view_in_ar_outlined), findsNothing);
+    expect(capture, findsOneWidget,
+        reason: 'the owner can still capture while the history is unavailable');
+    expect(tester.getTopLeft(message).dy,
+        greaterThan(tester.getTopLeft(heading).dy));
+    expect(tester.getTopLeft(capture).dy,
+        greaterThan(tester.getBottomRight(message).dy),
+        reason: 'the capture action follows the message with section spacing');
+    if (kIsWeb) {
+      expect(find.text(l10n.spatialDraftUploadTitle), findsOneWidget,
+          reason: 'the owner upload action stays below the failed read');
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+    provider.dispose();
+    profile.dispose();
+    api.setAuthTokenForTesting(null);
+  });
+
+  testWidgets('a failed history keeps the visitor heading and Retry message',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
+    final api = BackendApiService();
+    api.resetCredentialStoreForTesting();
+    api.setHttpClient(MockClient((_) async => http.Response('{}', 500)));
+    final provider = ArtworkProvider(backendApi: api);
+    // The read and its repeats run on real time.
+    await tester.runAsync(() async {
+      try {
+        await provider.loadSpatialHistory('art-1');
+      } on Exception {
+        // The provider records this failed read for the section below.
+      }
+    });
+    final profile = ProfileProvider();
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: provider),
+          ChangeNotifierProvider.value(value: profile),
+        ],
+        child: MaterialApp(
+          locale: const Locale('en'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ArtworkSpatialArchiveSection(artwork: _artwork()),
+            ),
+          ),
+        ),
+      ),
+    );
+    await _untilFailedReadShows(tester);
+
+    expect(find.text('Spatial archive'), findsOneWidget);
+    expect(find.text('This did not load.'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(find.text('This spatial archive is currently unavailable.'),
+        findsNothing);
+    expect(find.text('Try again'), findsNothing);
+    expect(find.byIcon(Icons.view_in_ar_outlined), findsNothing);
+    expect(find.text('Capture spatial data'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    // The guest read's wait for a stored session ends on the test clock.
+    await tester.pump(const Duration(seconds: 2));
+    provider.dispose();
+    profile.dispose();
+    api.setAuthTokenForTesting(null);
+  });
+}
+
+/// The section reads once more when it opens; its loading picture never settles.
+Future<void> _untilFailedReadShows(WidgetTester tester) async {
+  for (var i = 0; i < 400; i++) {
+    if (find.text('This did not load.').evaluate().isNotEmpty) break;
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump(const Duration(milliseconds: 20));
+  }
 }
 
 Artwork _artwork() => Artwork(

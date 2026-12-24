@@ -17,12 +17,14 @@ class PreparedScanLine extends StatefulWidget {
   const PreparedScanLine({
     required this.artworkId,
     required this.ownerWallet,
+    this.viewerIsOwner,
     this.api = const BackendPreparedScanApi(),
     super.key,
   });
 
   final String artworkId;
   final String? ownerWallet;
+  final bool? viewerIsOwner;
   final PreparedScanApi api;
 
   @override
@@ -58,7 +60,9 @@ class _PreparedScanLineState extends State<PreparedScanLine> {
 
   String? _keyFor(ProfileProvider? profile) {
     final account = profile?.accountKey;
-    if (account == null || !profile!.isCurrentAccount(widget.ownerWallet)) {
+    if (account == null ||
+        (widget.viewerIsOwner != true &&
+            !profile!.isCurrentAccount(widget.ownerWallet))) {
       return null;
     }
     return '$account|${widget.artworkId}';
