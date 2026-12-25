@@ -280,12 +280,14 @@ def files():
     out[f"{RES}/mipmap-anydpi-v26/ic_launcher.xml"] = ADAPTIVE
     out[f"{RES}/drawable/ic_launcher_foreground.xml"] = icon_vector([
         # The larger shape lies under the smaller ones, so no seam shows between them.
-        ("#YOW", ICON["colours"]["#"], 1), ("YOW", ICON["colours"]["W"], 1),
+        ("#TDYOW", ICON["colours"]["#"], 1), ("TDYOW", ICON["colours"]["T"], 1),
+        ("D", ICON["colours"]["D"], 1), ("YOW", ICON["colours"]["W"], 1),
         ("O", ICON["colours"]["O"], 1), ("Y", ICON["colours"]["Y"], 1)])
     out[f"{RES}/drawable/ic_launcher_monochrome.xml"] = icon_vector([
         # One colour: the launcher reads only the opacity. The door and its arch are
-        # solid; the cube is cut out, its faces told apart by strength.
-        ("#", "#ffffff", 1), ("O", "#ffffff", 0.5), ("Y", "#ffffff", 0.2)])
+        # solid; the cube and plinth are cut out, their faces told apart by strength.
+        ("#", "#ffffff", 1), ("D", "#ffffff", 0.9), ("T", "#ffffff", 0.75),
+        ("O", "#ffffff", 0.5), ("Y", "#ffffff", 0.2)])
     out[f"{RES}/drawable/ic_splash_mark.xml"] = vector(
         ANDROID_SPLASH, LAUNCH_HEIGHT / HEIGHT,
         {role: f"@color/kubus_mark_{role}" for role in ROLES})
