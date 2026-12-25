@@ -154,7 +154,7 @@ void main() {
     await tester.pump();
 
     expect(pages, contains(2));
-    expect(find.text('Failed to load more posts.'), findsOneWidget);
+    expect(find.text('This did not load.'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
     // The posts that were already loaded stay on screen.
     expect(find.textContaining('History post number 20'), findsOneWidget);
@@ -168,7 +168,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 3));
     expect(pages, <int>[2]);
-    expect(find.text('Failed to load more posts.'), findsNothing);
+    expect(find.text('This did not load.'), findsNothing);
     await tester.drag(find.byType(ListView), const Offset(0, -20000));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
@@ -212,6 +212,9 @@ void main() {
 
     expect(refreshCompleted, isTrue);
     expect(pages.take(3), <int>[1, 1, 2]);
+    // Loaded without a scroll; the taller rows put it below the fold.
+    await tester.drag(find.byType(ListView), const Offset(0, -300));
+    await tester.pump();
     expect(find.textContaining('History post number 21'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -241,7 +244,8 @@ void main() {
     expect(find.byType(DesktopSubScreen), findsOneWidget);
     expect(find.byType(AppBar), findsNothing,
         reason: 'the list must not add a second app bar');
-    expect(find.text('Posts'), findsNothing);
+    expect(find.text('Posts'), findsOneWidget,
+        reason: 'the section under the name, not a title of its own');
     expect(find.text('Ana Kovač'), findsOneWidget);
     expect(find.byKey(const Key('page_back')), findsOneWidget,
         reason: 'exactly one Back affordance');

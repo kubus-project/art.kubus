@@ -210,6 +210,10 @@ void main() {
         final body = memberBody(read(entry.$1), entry.$2, indent: entry.$3);
         expect(body, contains('rememberCommentDraftForAuth('),
             reason: entry.$1);
+        expect(body, contains('draftText: text'), reason: entry.$1);
+        expect(body, contains('replyToCommentId: parentId'), reason: entry.$1);
+        expect(body, contains('replyToAuthorName:'), reason: entry.$1);
+        expect(body, contains('parent?.authorName'), reason: entry.$1);
       }
       // A sent comment clears the draft, so it cannot come back on a later
       // visit. Mobile and desktop feeds clear it in their submit paths too.

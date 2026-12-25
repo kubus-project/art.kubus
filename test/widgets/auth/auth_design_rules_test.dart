@@ -12,6 +12,7 @@ import 'package:art_kubus/services/auth_redirect_controller.dart';
 import 'package:art_kubus/services/post_auth_coordinator.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/auth/post_auth_loading_screen.dart';
+import 'package:art_kubus/widgets/auth/account_terms_line.dart';
 import 'package:art_kubus/widgets/auth_entry_shell.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/kubus_auth_method_button.dart';
@@ -77,6 +78,20 @@ Future<double> _stopCentre(
 void main() {
   setUpAll(QaFontLoader.ensureLoaded);
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  for (final locale in const [Locale('en'), Locale('sl')]) {
+    testWidgets(
+        '${locale.languageCode}: sign-in methods carry account terms, '
+        'the e-mail form does not', (tester) async {
+      await _pump(tester, const SignInScreen(), locale: locale);
+      expect(find.byType(AccountTermsLine), findsOneWidget);
+
+      final l10n = await AppLocalizations.delegate.load(locale);
+      await tester.tap(find.text(l10n.authContinueWithEmail));
+      await tester.pumpAndSettle();
+      expect(find.byType(AccountTermsLine), findsNothing);
+    });
+  }
 
   for (final locale in const [Locale('en'), Locale('sl')]) {
     testWidgets(
@@ -488,6 +503,7 @@ class _Failing extends PostAuthCoordinator {
     bool modalReauth = false,
     bool requiresWalletBackup = false,
     bool requiresWalletSetup = false,
+    bool registrationOpenedFromSignIn = false,
     requirements = ProtectedActionRequirements.accountOnly,
     Future<void> Function()? onBeforeSavedItemsSync,
     required ValueChanged<PostAuthStage> onStageChanged,

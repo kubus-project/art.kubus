@@ -80,6 +80,7 @@ Future<Map<String, dynamic>> _backendApiRegisterWithEmail(
   String? username,
   String? displayName,
   String? walletAddress,
+  Map<String, String>? termsAccepted,
   bool includeAuth = false,
 }) async {
   var sessionEpoch = service._authSessionEpoch;
@@ -106,6 +107,7 @@ Future<Map<String, dynamic>> _backendApiRegisterWithEmail(
       if (sanitizedDisplayName != null) 'displayName': sanitizedDisplayName,
       if (walletAddress != null && walletAddress.isNotEmpty)
         'walletAddress': walletAddress,
+      if (termsAccepted != null) 'termsAccepted': termsAccepted,
     };
     final response = await service._sendAuthRequest(
       'POST',

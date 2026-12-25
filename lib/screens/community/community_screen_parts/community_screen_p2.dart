@@ -31,8 +31,8 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            Icons.groups_2_outlined,
+          KubusIcon(
+            KubusGlyph.community,
             color: roles.foreground,
             size: KubusHeaderMetrics.actionIcon,
           ),
@@ -80,6 +80,7 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
       controller: _groupSearchController,
       name: l10n.communityGroupsSearchHint,
       child: TextField(
+        key: const ValueKey<String>('community-group-search-field'),
         controller: _groupSearchController,
         onChanged: _onGroupSearchChanged,
         style: kubusFlatFieldTextStyle(context),
@@ -89,7 +90,11 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
         decoration: kubusFlatFieldDecoration(
           context,
           hintText: l10n.communityGroupsSearchHint,
-          prefixIcon: const Icon(Icons.search),
+          prefixIcon: const Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: KubusIcon(KubusGlyph.search, size: 20),
+          ),
           suffixIcon: query.isNotEmpty
               ? IconButton(
                   tooltip: l10n.communityClearSearchTooltip,
@@ -98,7 +103,7 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                     _groupSearchController.clear();
                     _onGroupSearchChanged('');
                   },
-                  icon: const Icon(Icons.clear),
+                  icon: const KubusIcon(KubusGlyph.close),
                 )
               : null,
         ),
@@ -206,17 +211,29 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
     final rawQuery = _communitySearchQuery.toLowerCase();
     if (rawQuery.isEmpty) return posts;
     final normalizedTagQuery = _normalizedCommunityFeedQuery;
+    final terms = rawQuery
+        .split(RegExp(r'\s+'))
+        .where((term) => term.isNotEmpty)
+        .toList(growable: false);
+    final tagTerms = normalizedTagQuery
+        .split(RegExp(r'\s+'))
+        .where((term) => term.isNotEmpty)
+        .toList(growable: false);
+
+    bool matchesTerms(String value, List<String> queryTerms) {
+      final candidate = value.toLowerCase();
+      return queryTerms.every((term) => candidate.contains(term));
+    }
 
     return posts.where((post) {
-      final contentMatch = post.content.toLowerCase().contains(rawQuery);
-      final authorMatch = post.authorName.toLowerCase().contains(rawQuery) ||
-          (post.authorUsername?.toLowerCase().contains(rawQuery) ?? false);
-      final tagMatch = post.tags
-          .any((tag) => tag.toLowerCase().contains(normalizedTagQuery));
-      final mentionMatch = post.mentions
-          .any((mention) => mention.toLowerCase().contains(rawQuery));
-      final groupMatch =
-          post.group?.name.toLowerCase().contains(rawQuery) ?? false;
+      final contentMatch = matchesTerms(post.content, terms);
+      final authorMatch = matchesTerms(post.authorName, terms) ||
+          matchesTerms(post.authorUsername ?? '', terms);
+      final tagMatch = tagTerms.isNotEmpty &&
+          post.tags.any((tag) => matchesTerms(tag, tagTerms));
+      final mentionMatch =
+          post.mentions.any((mention) => matchesTerms(mention, terms));
+      final groupMatch = matchesTerms(post.group?.name ?? '', terms);
       return contentMatch ||
           authorMatch ||
           tagMatch ||
@@ -321,7 +338,7 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                       sourceScreen: 'community_art_feed',
                     );
                   },
-                  icon: const Icon(Icons.share_outlined),
+                  icon: const KubusIcon(KubusGlyph.share, size: 24),
                 ),
               ],
             ),
@@ -415,7 +432,7 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                   onPressed: () => _openGroupFeed(
                     communityGroupSummaryFromReference(post.group!),
                   ),
-                  icon: Icons.groups_2_outlined,
+                  glyph: KubusGlyph.community,
                   label: l10n.commonGroup,
                 ),
             ],
@@ -520,6 +537,11 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
       final session = commentsProvider.session;
       final text = controller.text.trim();
       if (text.isEmpty) return;
+      final parentId = _inlineReplyToCommentIds[post.id];
+      final parent = parentId == null
+          ? null
+          : commentsProvider.commentById(post.id, parentId);
+      final hub = context.read<CommunityHubProvider>();
       // Guests meet the account gate before a comment is sent. The text stays
       // in the field, so it is still there when they come back from sign-in.
       final authenticated =
@@ -530,16 +552,21 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
         actionType: PendingActionType.comment,
         targetType: PendingActionTargetType.post,
         targetId: post.id,
+        draftText: text,
+        replyToCommentId: parentId,
+        replyToAuthorName: parent?.authorName,
         sourceScreen: 'community_feed',
-        onAuthJourneyStarted: () => context
-            .read<CommunityHubProvider>()
-            .rememberCommentDraftForAuth(post.id, controller.text),
+        onAuthJourneyStarted: () => hub.rememberCommentDraftForAuth(
+          post.id,
+          controller.text,
+          replyToCommentId: parentId,
+          replyToAuthorName: parent?.authorName,
+        ),
       );
       if (!authenticated || !mounted || commentsProvider.session != session) {
         return;
       }
       final messenger = ScaffoldMessenger.of(context);
-      final parentId = _inlineReplyToCommentIds[post.id];
       try {
         await commentsProvider.addComment(
           postId: post.id,
@@ -667,10 +694,8 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             // On the comment's own left edge.
-                            Icon(
-                              comment.isLiked
-                                  ? Icons.favorite
-                                  : Icons.favorite_border,
+                            KubusIcon(
+                              KubusGlyph.like,
                               size: 20,
                               color: comment.isLiked
                                   ? roles.likeAction
@@ -756,18 +781,16 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                   container: true,
                   liveRegion: true,
                   child: Text(
-                      comments.isEmpty
-                          ? l10n.communityCommentsLoadFailed
-                          : l10n.communityCommentsRefreshFailed,
-                      style: lineStyle(roles.error)),
+                    l10n.commonDidNotLoad,
+                    style: lineStyle(roles.foreground),
+                  ),
                 ),
               ),
-              if (comments.isEmpty)
-                KubusFlatLink(
-                    label: l10n.commonRetry,
-                    onPressed: () =>
-                        commentsProvider.loadComments(post.id, force: true),
-                    color: roles.error),
+              KubusFlatLink(
+                label: l10n.commonRetry,
+                onPressed: () =>
+                    commentsProvider.loadComments(post.id, force: true),
+              ),
             ] else if (comments.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: KubusSpacing.sm),
@@ -807,7 +830,11 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                         controller.clear();
                       });
                     },
-                    icon: Icon(Icons.close, size: 20, color: roles.foreground),
+                    icon: KubusIcon(
+                      KubusGlyph.close,
+                      size: 20,
+                      color: roles.foreground,
+                    ),
                   ),
                 ],
               ),
@@ -844,7 +871,7 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                   constraints:
                       const BoxConstraints(minWidth: 48, minHeight: 48),
                   style: _squareIconButtonStyle,
-                  icon: Icon(Icons.send_rounded, color: roles.active),
+                  icon: KubusIcon(KubusGlyph.send, color: roles.active),
                 ),
               ],
             ),
@@ -860,29 +887,29 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
   Future<void> _handleAddPressed() async {
     final tabIndex = _tabController.index;
     final l10n = AppLocalizations.of(context)!;
-    final List<CommunityFabOption> options;
+    final List<({KubusGlyph glyph, String label, VoidCallback onTap})> options;
     if (tabIndex == _tabGroups) {
       options = [
-        CommunityFabOption(
-          icon: Icons.group_add_outlined,
+        (
+          glyph: KubusGlyph.community,
           label: l10n.communityFabCreateGroup,
           onTap: () => unawaited(_handleCreateGroupPressed()),
         ),
-        CommunityFabOption(
-          icon: Icons.post_add_outlined,
+        (
+          glyph: KubusGlyph.send,
           label: l10n.communityFabGroupPost,
           onTap: () => unawaited(_handleGroupFabPressed()),
         ),
       ];
     } else if (tabIndex == _tabArt) {
       options = [
-        CommunityFabOption(
-          icon: Icons.place_outlined,
+        (
+          glyph: KubusGlyph.drop,
           label: l10n.communityFabArtDrop,
           onTap: () => unawaited(_handleArtFabPressed()),
         ),
-        CommunityFabOption(
-          icon: Icons.rate_review_outlined,
+        (
+          glyph: KubusGlyph.edit,
           label: l10n.communityFabPostReview,
           onTap: () => unawaited(_handleReviewFabPressed()),
         ),
@@ -894,7 +921,8 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
     final fence = CommunitySessionFence(
       context.read<CommunityHubProvider>(),
     );
-    final chosen = await showAccountModalBottomSheet<CommunityFabOption>(
+    final chosen = await showAccountModalBottomSheet<
+        ({KubusGlyph glyph, String label, VoidCallback onTap})>(
       context: context,
       backgroundColor: roles.ground,
       shape: const RoundedRectangleBorder(),
@@ -903,20 +931,37 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
           mainAxisSize: MainAxisSize.min,
           children: [
             for (final option in options)
-              ListTile(
+              KubusFlatTap(
                 key: ValueKey<String>('feed_add_${option.label}'),
-                leading: Icon(option.icon, color: roles.foreground),
-                // A control: 15 at 600 (contract 4.2).
-                title: Text(
-                  option.label,
-                  style: KubusTypography.content(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: roles.foreground,
+                semanticLabel: option.label,
+                onTap: () => Navigator.of(sheetContext).pop(option),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 55),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: KubusSpacing.md,
+                    vertical: KubusSpacing.sm,
+                  ),
+                  child: Row(
+                    children: [
+                      KubusIcon(
+                        option.glyph,
+                        color: roles.foreground,
+                        size: 24,
+                      ),
+                      const SizedBox(width: KubusSpacing.md),
+                      Expanded(
+                        child: Text(
+                          option.label,
+                          style: KubusTypography.content(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: roles.foreground,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                minVerticalPadding: KubusSpacing.sm,
-                onTap: () => Navigator.of(sheetContext).pop(option),
               ),
           ],
         ),

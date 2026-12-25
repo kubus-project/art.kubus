@@ -306,17 +306,8 @@ class _OnboardingWalletConnectStepState
     }
   }
 
-  String _messageForError(Object error) {
-    final message = error
-        .toString()
-        .replaceFirst('Exception: ', '')
-        .replaceFirst('Bad state: ', '')
-        .trim();
-    if (message.isEmpty) {
-      return AppLocalizations.of(context)!.walletSetupGenericLinkError;
-    }
-    return message;
-  }
+  String _messageForError(Object _) =>
+      AppLocalizations.of(context)!.walletSetupGenericLinkError;
 
   Future<void> _createWallet() {
     return _runWalletAction(

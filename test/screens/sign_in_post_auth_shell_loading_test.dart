@@ -183,6 +183,7 @@ class _NoopPostAuthCoordinator extends PostAuthCoordinator {
     Object? redirectArguments,
     String? walletAddress,
     Object? userId,
+    bool registrationOpenedFromSignIn = false,
     bool embedded = false,
     bool modalReauth = false,
     bool requiresWalletBackup = false,

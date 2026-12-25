@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:art_kubus/community/art_discovery.dart';
 import 'package:art_kubus/community/community_composer_media.dart';
 import 'package:art_kubus/community/community_interactions.dart';
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/core/shell_routes.dart';
 import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/community_group.dart';
@@ -28,13 +29,14 @@ import 'package:art_kubus/screens/community/group_feed_screen.dart';
 import 'package:art_kubus/screens/desktop/community/desktop_community_screen.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/public_fallback_service.dart';
 import 'package:art_kubus/services/socket_service.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/widgets/community/community_feed_header.dart';
 import 'package:art_kubus/widgets/community/community_composer_media_tray.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
 import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
-import 'package:art_kubus/widgets/community/contextual_contribution_card.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/empty_state_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -48,6 +50,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../support/repeat_art_sources.dart';
 import '../../support/product_surface_harness.dart';
 import '../../support/qa_font_loader.dart';
+
+Finder _glyph(KubusGlyph glyph) => find.byWidgetPredicate(
+      (widget) => widget is KubusIcon && widget.glyph == glyph,
+      description: 'KubusGlyph.$glyph',
+    );
+
+Finder _postGlyph(KubusGlyph glyph) => find.descendant(
+      of: find.byType(CommunityPostCard).first,
+      matching: _glyph(glyph),
+    );
 
 /// The routed phone Feed with the real fonts (kubus squares, Sofia Sans, the
 /// icon faces). This file loads them for itself only: the other routed Feed
@@ -82,6 +94,7 @@ void main() {
             tester,
             size: Size(width, 844),
             locale: locale,
+            posts: _posts().take(1).toList(),
           );
           final head = tester.getRect(find.byType(CommunityFeedHeader));
           final l10n = AppLocalizations.of(
@@ -97,10 +110,10 @@ void main() {
               reason: 'head ${head.top}..${head.bottom}, composer '
                   '${composer.bottom}, sections ${lastSection.bottom}');
           // "Content starts 34 px under the lowest square or the lowest
-          // corner element": the first content of the section is the
-          // contribution entry.
+          // corner element": the first read is a post; the contribution
+          // entry follows the third post.
           final content =
-              tester.getRect(find.byType(ContextualContributionCard)).top;
+              tester.getRect(find.byType(CommunityPostCard).first).top;
           debugPrint('feed content ${locale.languageCode} ${width.toInt()}: '
               'gap ${(content - lowest).toStringAsFixed(1)}');
           expect(content - lowest, greaterThanOrEqualTo(34 - 0.01));
@@ -112,8 +125,8 @@ void main() {
     }
   });
 
-  // The one message of an empty Feed is read without scrolling: right under
-  // the contribution entry, and clear of the shell's bottom navigation.
+  // The empty Feed keeps its writing invitation once in the head and the
+  // contextual contribution entry before one sentence.
   for (final (locale, width) in const <(Locale, double)>[
     (Locale('en'), 390),
     (Locale('sl'), 320),
@@ -130,19 +143,24 @@ void main() {
       await _land(tester);
       final l10n =
           AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
-      final entry =
-          tester.getRect(find.byType(ContextualContributionCard)).bottom;
+      final invitation = tester.getRect(
+        find.byKey(const ValueKey<String>('contribution_flat_link')),
+      );
       final title =
           tester.getRect(find.text(l10n.communityDiscoverEmptyTitle)).top;
-      final description = tester
-          .getRect(find.text(l10n.communityDiscoverEmptyDescription))
-          .bottom;
+      expect(find.byType(CommunityFeedComposerEntry), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('empty_feed_action')),
+          findsNothing);
       debugPrint('empty feed ${locale.languageCode}: title '
-          '${(title - entry).toStringAsFixed(1)} under the entry, description '
-          'ends at ${description.toStringAsFixed(1)}');
-      expect(title - entry, greaterThan(0));
-      expect(title - entry, lessThanOrEqualTo(64));
-      expect(description, lessThan(844 - KubusLayout.mainBottomNavBarHeight));
+          '${(title - invitation.bottom).toStringAsFixed(1)} under the entry');
+      expect(title - invitation.bottom, closeTo(21, 0.01));
+      expect(
+          tester
+              .widget<Text>(find.text(l10n.communityDiscoverEmptyTitle))
+              .style!
+              .fontSize,
+          21);
+      expect(title, lessThan(844 - KubusLayout.mainBottomNavBarHeight));
       expect(errors, isEmpty);
       await _close(tester);
     });
@@ -171,17 +189,16 @@ void main() {
         find.descendant(of: card, matching: find.text('18')), findsOneWidget);
     expect(
         find.descendant(of: card, matching: find.text('12')), findsOneWidget);
-    double rowOf(IconData icon) => tester
-        .getCenter(find.descendant(of: card, matching: find.byIcon(icon)))
-        .dy;
-    for (final icon in <IconData>[
-      Icons.comment_outlined,
-      Icons.repeat,
-      Icons.share_outlined,
-      Icons.bookmark_border,
+    double rowOf(KubusGlyph glyph) =>
+        tester.getCenter(find.descendant(of: card, matching: _glyph(glyph))).dy;
+    for (final glyph in <KubusGlyph>[
+      KubusGlyph.comment,
+      KubusGlyph.repost,
+      KubusGlyph.share,
+      KubusGlyph.save,
     ]) {
-      expect(rowOf(icon), closeTo(rowOf(Icons.favorite_border), 0.5),
-          reason: '$icon');
+      expect(rowOf(glyph), closeTo(rowOf(KubusGlyph.like), 0.5),
+          reason: '$glyph');
     }
     // Space groups meaning (contract 3.4): a count is at most half as far from
     // its own icon as from the next one.
@@ -189,13 +206,13 @@ void main() {
         tester.getRect(find.descendant(of: card, matching: finder)).left;
     double right(Finder finder) =>
         tester.getRect(find.descendant(of: card, matching: finder)).right;
-    for (final (icon, count, next) in const <(IconData, String, IconData)>[
-      (Icons.favorite_border, '24', Icons.comment_outlined),
-      (Icons.comment_outlined, '18', Icons.repeat),
-      (Icons.repeat, '12', Icons.share_outlined),
+    for (final (icon, count, next) in const <(KubusGlyph, String, KubusGlyph)>[
+      (KubusGlyph.like, '24', KubusGlyph.comment),
+      (KubusGlyph.comment, '18', KubusGlyph.repost),
+      (KubusGlyph.repost, '12', KubusGlyph.share),
     ]) {
-      final own = left(find.text(count)) - right(find.byIcon(icon));
-      final other = left(find.byIcon(next)) - right(find.text(count));
+      final own = left(find.text(count)) - right(_glyph(icon));
+      final other = left(_glyph(next)) - right(find.text(count));
       debugPrint('count $count: ${own.toStringAsFixed(1)} to its icon, '
           '${other.toStringAsFixed(1)} to the next');
       expect(own, lessThanOrEqualTo(other / 2), reason: count);
@@ -247,7 +264,7 @@ void main() {
       final gutter = width == 768 ? 104.0 : 21.0;
       expect(column.left, gutter);
       expect(column.right, width - gutter);
-      final heart = at(find.byIcon(Icons.favorite_border));
+      final heart = at(_glyph(KubusGlyph.like));
       for (final (name, rect) in <(String, Rect)>[
         ('heart', heart),
         ('caption', at(find.text(_posts().first['content'] as String))),
@@ -256,25 +273,25 @@ void main() {
       ]) {
         expect(rect.left, closeTo(column.left, 0.01), reason: name);
       }
-      for (final (name, icon) in const <(String, IconData)>[
-        ('save', Icons.bookmark_border),
-        ('menu', Icons.more_horiz),
+      for (final (name, icon) in const <(String, KubusGlyph)>[
+        ('save', KubusGlyph.save),
+        ('menu', KubusGlyph.more),
       ]) {
-        expect(at(find.byIcon(icon)).right, closeTo(column.right, 0.01),
+        expect(at(_glyph(icon)).right, closeTo(column.right, 0.01),
             reason: name);
       }
       if (width == 320) {
         // Share wraps here: the second line starts where the first does.
-        final share = at(find.byIcon(Icons.share_outlined));
+        final share = at(_glyph(KubusGlyph.share));
         expect(share.top, greaterThan(heart.bottom));
         expect(share.left, closeTo(column.left, 0.01));
       }
       // The head: its last action ends on the same edge as its sections.
+      final add = find.byTooltip(l10n.communityFabNewPost);
       expect(
           tester
-              .getRect(find.descendant(
-                  of: find.byType(CommunityFeedHeader),
-                  matching: find.byIcon(Icons.add)))
+              .getRect(
+                  find.descendant(of: add, matching: find.byType(KubusIcon)))
               .right,
           closeTo(column.right, 0.01));
 
@@ -282,7 +299,7 @@ void main() {
       // guest meets the account gate.
       final target = tester.getRect(find
           .ancestor(
-              of: inCard(find.byIcon(Icons.favorite_border)),
+              of: inCard(_glyph(KubusGlyph.like)),
               matching: find.byType(InkWell))
           .first);
       expect(target.size, const Size(48, 48));
@@ -296,17 +313,16 @@ void main() {
       await _land(tester);
 
       // The comments: the like, the send, and the way out of a reply.
-      await tester.tap(inCard(find.byIcon(Icons.comment_outlined)));
+      await tester.tap(inCard(_glyph(KubusGlyph.comment)));
       await _land(tester);
       final like = tester.getRect(find.descendant(
           of: find.byKey(const ValueKey<String>('inline_comment_like_c1')),
-          matching: find.byIcon(Icons.favorite_border)));
+          matching: _glyph(KubusGlyph.like)));
       expect(like.left, closeTo(column.left, 0.01));
-      expect(at(find.byIcon(Icons.send_rounded)).right,
-          closeTo(column.right, 0.01));
+      expect(at(_glyph(KubusGlyph.send)).right, closeTo(column.right, 0.01));
       await tester.tap(find.text(l10n.commonReply));
       await _land(tester);
-      expect(at(find.byIcon(Icons.close)).right, closeTo(column.right, 0.01));
+      expect(at(_glyph(KubusGlyph.close)).right, closeTo(column.right, 0.01));
       expect(errors, isEmpty);
       await _close(tester);
     });
@@ -361,7 +377,7 @@ void main() {
       expect(first - head, inInclusiveRange(34 - 0.01, 35));
       // What closes a line ends on the column's right edge here too.
       final closing = section == 'art'
-          ? find.byIcon(Icons.share_outlined)
+          ? _glyph(KubusGlyph.share)
           : find.text(l10n.commonJoin);
       expect(closing, findsWidgets);
       for (var i = 0; i < closing.evaluate().length; i++) {
@@ -462,14 +478,46 @@ void main() {
           failComments: true);
       final l10n =
           AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
-      await tester.tap(find.byIcon(Icons.comment_outlined).first);
+      await tester.tap(_postGlyph(KubusGlyph.comment));
       await _land(tester);
-      expect(find.text(l10n.communityCommentsLoadFailed), findsOneWidget);
+      expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+      expect(find.text(l10n.commonRetry), findsOneWidget);
+      expect(find.text(l10n.communityCommentsLoadFailed), findsNothing);
       expect(find.text(l10n.postDetailNoCommentsDescription), findsNothing);
       expect(errors, isEmpty);
       await _close(tester);
     });
   }
+
+  testWidgets(
+      'the offline note starts on the content edge above the first post',
+      (tester) async {
+    final errors = await _pumpFeed(
+      tester,
+      size: const Size(390, 1060),
+      posts: [_posts().first],
+    );
+    final fallback = PublicFallbackService();
+    for (var i = 0; i < AppConfig.backendOutageFailureThreshold; i++) {
+      fallback.recordBackendFailure();
+    }
+    await tester.pump();
+
+    try {
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(CommunityScreen)),
+      )!;
+      final offline = tester.getRect(find.text(l10n.commonOffline));
+      final firstPost = tester.getRect(find.byType(CommunityPostCard).first);
+      expect(offline.left, closeTo(21, 0.01));
+      expect(firstPost.top - offline.bottom, closeTo(21, 0.01));
+      expect(errors, isEmpty);
+      expect(tester.takeException(), isNull);
+    } finally {
+      await fallback.resetForTesting();
+    }
+    await _close(tester);
+  });
 
   // Screenshots for review, written only when asked for:
   // KUBUS_FEED_VISUAL_OUTPUT=<folder> flutter test <this file>
@@ -635,7 +683,7 @@ void main() {
                   context.read<CommunityHubProvider>().groupsLoading, isFalse);
               expect(find.text('Wall readers'), findsOneWidget);
             } else {
-              await tester.tap(find.byIcon(Icons.comment_outlined).first);
+              await tester.tap(_postGlyph(KubusGlyph.comment));
               await _land(tester);
               await tester.tap(find.text(l10n.commonReply).first);
               await _land(tester);
@@ -698,6 +746,7 @@ void main() {
         'times',
         'comments',
         'comments-refresh',
+        'comments-refresh-desktop',
         'comments-partial',
         'search',
         'groups-error',
@@ -706,9 +755,10 @@ void main() {
         'groups-desktop',
         'groups-query'
       ]) {
-        final desktop = state == 'groups-desktop';
+        final desktop =
+            state == 'groups-desktop' || state == 'comments-refresh-desktop';
         final width = desktop ? 1440 : 320;
-        final refresh = state == 'groups-refresh' || desktop;
+        final refresh = state == 'groups-refresh' || state == 'groups-desktop';
         final name =
             'large-$state-${locale.languageCode}-$width-${desktop ? 1.0 : 1.8}x';
         testWidgets(name, (tester) async {
@@ -732,7 +782,8 @@ void main() {
               holdGroupSearch: pending,
               failGroups: state == 'groups-error',
               failComments: state == 'comments' || state == 'comments-partial',
-              failCommentRefresh: state == 'comments-refresh');
+              failCommentRefresh: state == 'comments-refresh' ||
+                  state == 'comments-refresh-desktop');
           final context = tester.element(
               find.byType(desktop ? DesktopCommunityScreen : CommunityScreen));
           final l10n = AppLocalizations.of(context)!;
@@ -775,7 +826,7 @@ void main() {
               expect(find.text(l10n.communityGroupsEmptyTitle), findsNothing);
             }
           } else if (state.startsWith('comments')) {
-            await tester.tap(find.byIcon(Icons.comment_outlined).first);
+            await tester.tap(_postGlyph(KubusGlyph.comment));
             await _land(tester);
             if (state == 'comments-partial') {
               final provider = context.read<CommunityCommentsProvider>();
@@ -785,18 +836,30 @@ void main() {
               expect(find.text('Lovely.'), findsOneWidget);
               expect(provider.hasLoadedComments('shot-1'), isFalse);
             } else if (state == 'comments-refresh') {
-              final provider = tester
-                  .element(find.byType(CommunityScreen))
-                  .read<CommunityCommentsProvider>();
+              final provider = context.read<CommunityCommentsProvider>();
               unawaited(provider.loadComments('shot-1', force: true));
               await _land(tester);
               expect(find.text('Lovely.'), findsOneWidget);
+              expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+              final message = tester.getRect(find.text(l10n.commonDidNotLoad));
+              final retry = tester.getRect(find.text(l10n.commonRetry));
+              final keptReply = tester.getRect(find.text('Lovely.'));
+              expect(retry.bottom, lessThanOrEqualTo(keptReply.top));
+              expect(message.top, lessThan(retry.top));
+            } else if (state == 'comments-refresh-desktop') {
+              final provider = context.read<CommunityCommentsProvider>();
+              unawaited(provider.loadComments('shot-1', force: true));
+              await _land(tester);
+              expect(find.text('Lovely.'), findsOneWidget);
+              expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+              final message = tester.getRect(find.text(l10n.commonDidNotLoad));
+              final retry = tester.getRect(find.text(l10n.commonRetry));
+              final keptReply = tester.getRect(find.text('Lovely.'));
+              expect(retry.bottom, lessThanOrEqualTo(keptReply.top));
+              expect(message.top, lessThan(retry.top));
             }
-            expect(
-                find.text(state != 'comments'
-                    ? l10n.communityCommentsRefreshFailed
-                    : l10n.communityCommentsLoadFailed),
-                findsOneWidget);
+            expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+            expect(find.text(l10n.commonRetry), findsOneWidget);
           } else if (state == 'search') {
             await tester.tap(find.byTooltip(l10n.commonSearch));
             await _land(tester);

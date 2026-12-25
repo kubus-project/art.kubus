@@ -7,6 +7,8 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/services/post_auth_coordinator.dart';
 import 'package:art_kubus/services/pending_action_service.dart';
 import 'package:art_kubus/services/auth_redirect_controller.dart';
+import 'package:art_kubus/services/onboarding_state_service.dart';
+import 'package:art_kubus/models/pending_action_intent.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/models/protected_action_requirements.dart';
 import 'package:art_kubus/main_app.dart';
@@ -22,12 +24,14 @@ import 'package:art_kubus/providers/presence_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/public_entity_takeover_provider.dart';
 import 'package:art_kubus/providers/security_gate_provider.dart';
+import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/screens/activity/saved_items_screen.dart';
 import 'package:art_kubus/screens/art/art_detail_screen.dart';
 import 'package:art_kubus/screens/auth/email_verification_success_screen.dart';
 import 'package:art_kubus/screens/auth/sign_in_screen.dart';
 import 'package:art_kubus/screens/desktop/art/desktop_artwork_detail_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell.dart';
+import 'package:art_kubus/screens/onboarding/onboarding_flow_screen.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/widgets/auth/pending_action_continuation.dart';
@@ -150,6 +154,7 @@ class _Counting extends PostAuthCoordinator {
     Object? redirectArguments,
     String? walletAddress,
     Object? userId,
+    bool registrationOpenedFromSignIn = false,
     bool embedded = false,
     bool modalReauth = false,
     bool requiresWalletBackup = false,
@@ -305,11 +310,8 @@ void main() {
           find.byType(
               to >= 1024 ? DesktopArtworkDetailScreen : ArtDetailScreen),
           findsOneWidget);
-      expect(works.saves, isEmpty, reason: 'nothing runs before the yes');
-      expect(find.text(l.activationConfirmHeading), findsOneWidget);
-      await tester.tap(find.byType(FilledButton));
-      await _settle(tester);
-      expect(works.saves, ['$artworkKey:true']);
+      expect(works.saves, ['$artworkKey:true'],
+          reason: 'the pressed action is done as soon as the account may');
       expect(find.text(l.activationConfirmHeading), findsNothing);
       expect(_navigator.currentState!.canPop(), isFalse,
           reason: 'Back cannot return into the account journey');
@@ -438,7 +440,8 @@ void main() {
       await tester.tap(find.byType(FilledButton));
       await _settle(tester);
       expect(works.saves, ['$artworkKey:true']);
-      expect(await pending.restore(), isNull);
+      expect((await pending.restore())?.status, PendingActionStatus.done,
+          reason: 'what stays is the receipt, for its own account');
       await shell.finish(tester, errors);
     });
   }
@@ -499,8 +502,13 @@ void main() {
     await shell.finish(tester, errors);
   });
 
-  // Second review, 2: the mail link runs the same work as a sign-in.
-  for (final held in ['mine', 'none', 'another account\'s']) {
+  // Second review, 2: the mail link settles its kept action before routing.
+  for (final held in [
+    'existing account',
+    'new account',
+    'none',
+    'another account\'s',
+  ]) {
     testWidgets('verifying by the mail link, held action $held',
         (tester) async {
       final server = _Server();
@@ -527,7 +535,24 @@ void main() {
         final intent = (await service.read())!;
         await service.save(intent.copyWith(capturedByUserId: 'acc-2'));
       }
+      final firstTab = PendingActionProvider();
+      addTearDown(firstTab.dispose);
+      if (held == 'existing account' || held == 'new account') {
+        expect(await firstTab.restore(), isNotNull);
+      }
       AccountSessionFixture.start(accountId: 'acc-1');
+      firstTab.bindIdentityOwner(
+        _navigator.currentContext!.read<ProfileProvider>(),
+      );
+      if (held == 'new account') {
+        final prefs = await SharedPreferences.getInstance();
+        await OnboardingStateService.markFullIntroductionPending(
+          prefs: prefs,
+          scopeKey: OnboardingStateService.buildAuthOnboardingScopeKey(
+            userId: 'acc-1',
+          ),
+        );
+      }
       unawaited(_navigator.currentState!.pushAndRemoveUntil(
           MaterialPageRoute<void>(
               builder: (_) => const EmailVerificationSuccessScreen(
@@ -539,15 +564,27 @@ void main() {
       await _settle(tester);
 
       expect(find.byType(EmailVerificationSuccessScreen), findsNothing);
-      expect(works.saves, isEmpty, reason: 'nothing runs before the yes');
-      if (held == 'mine') {
-        expect(find.byType(ArtDetailScreen), findsOneWidget);
-        expect(find.text(l.activationConfirmHeading), findsOneWidget);
-        await tester.tap(find.byType(FilledButton));
-        await _settle(tester);
+      if (held == 'existing account') {
         expect(works.saves, ['$artworkKey:true']);
+        expect(find.byType(ArtDetailScreen), findsOneWidget);
         expect(find.text(l.activationConfirmHeading), findsNothing);
+        expect(find.byType(OnboardingFlowScreen), findsNothing);
+      } else if (held == 'new account') {
+        expect(works.saves, ['$artworkKey:true']);
+        expect(find.byType(OnboardingFlowScreen), findsOneWidget);
+        expect(
+          find.text(l.introHelloActionSaved('Vrt na zidu')),
+          findsOneWidget,
+        );
+        await firstTab.resumeAfterAuthentication(
+          emailConfirmed: true,
+          artworkProvider: _navigator.currentContext!.read<ArtworkProvider>(),
+          savedItemsProvider:
+              _navigator.currentContext!.read<SavedItemsProvider>(),
+        );
+        expect(works.saves, ['$artworkKey:true']);
       } else {
+        expect(works.saves, isEmpty);
         expect(find.byType(MainApp), findsOneWidget);
         expect(find.text(l.activationConfirmHeading), findsNothing);
       }

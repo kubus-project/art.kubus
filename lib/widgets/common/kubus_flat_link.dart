@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
+import 'kubus_icon.dart';
 
 /// A text link of the family's flat surfaces (the phone Feed): no border, fill
 /// or radius (contract 12), the label at the Control size in the active
@@ -12,6 +13,7 @@ class KubusFlatLink extends StatelessWidget {
     required this.onPressed,
     required this.label,
     this.icon,
+    this.glyph,
     this.padding = const EdgeInsets.only(right: KubusSpacing.md),
     this.color,
     this.alignment,
@@ -20,6 +22,7 @@ class KubusFlatLink extends StatelessWidget {
   final VoidCallback? onPressed;
   final String label;
   final IconData? icon;
+  final KubusGlyph? glyph;
 
   /// The default starts the label at the column's edge; a centred link passes
   /// the same padding on both sides.
@@ -53,12 +56,14 @@ class KubusFlatLink extends StatelessWidget {
       ),
     );
     final text = Text(label);
-    return icon == null
+    return icon == null && glyph == null
         ? TextButton(onPressed: onPressed, style: style, child: text)
         : TextButton.icon(
             onPressed: onPressed,
             style: style,
-            icon: Icon(icon, size: 18),
+            icon: glyph != null
+                ? KubusIcon(glyph!, size: 18, color: color ?? roles.active)
+                : Icon(icon, size: 18),
             label: text,
           );
   }

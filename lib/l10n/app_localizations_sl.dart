@@ -983,6 +983,13 @@ class AppLocalizationsSl extends AppLocalizations {
   String get commonClose => 'Zapri';
 
   @override
+  String get introOfferTitle => 'Dokončaš svoj profil?';
+
+  @override
+  String get introOfferBody =>
+      'Ostalo je še nekaj kratkih korakov. Narediš jih lahko tudi pozneje, na svojem profilu.';
+
+  @override
   String get commonContinue => 'Nadaljuj';
 
   @override
@@ -1109,6 +1116,18 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get activationConfirmComment => 'Želiš napisati komentar?';
+
+  @override
+  String get activationConfirmClaimInstitution =>
+      'Želiš odpreti obrazec za prevzem profila institucije?';
+
+  @override
+  String get activationConfirmClaimMarker =>
+      'Želiš odpreti obrazec za zahtevek glede označevalca?';
+
+  @override
+  String get activationConfirmAddMarker =>
+      'Želiš odpreti obrazec za nov označevalec na tem mestu?';
 
   @override
   String get activationConfirmSupportRequest =>
@@ -2467,88 +2486,14 @@ class AppLocalizationsSl extends AppLocalizations {
   String get commonFollowing => 'Slediš';
 
   @override
-  String get onboardingFlowTitle => 'Hitra nastavitev';
-
-  @override
-  String get onboardingFlowWelcomeTitle =>
-      'art.kubus je odprta umetniška platforma.';
-
-  @override
-  String get onboardingFlowWelcomeBody =>
-      'Začni z umetnostjo, kraji in skupnostjo. Nastavitev računa in orodja denarnice lahko počakajo.';
-
-  @override
-  String get onboardingFlowWelcomeInfoAccount =>
-      'Ustvari profil, ko želiš osebni tok vsebin in prispevke.';
-
-  @override
-  String get onboardingFlowWelcomeInfoCreate =>
-      'Dodaj kontekst, objavi dela ali nadaljuj z raziskovanjem.';
-
-  @override
-  String get onboardingFlowWelcomeInfoFollow =>
-      'Sledi krajem, zgodbam in umetnikom ter prilagodi tok vsebin.';
-
-  @override
-  String get onboardingFlowWelcomeInfoTime =>
-      'Večina uporabnikov to dokonča v približno 2 minutah.';
-
-  @override
-  String get onboardingFlowAccountTitle => 'Ustvari svoj račun';
-
-  @override
-  String get onboardingFlowAccountBody =>
-      'Uporabi e-pošto, Google ali prijavo z denarnico. Odkrivanje, zemljevid in skupnost delujejo brez denarnice.';
-
-  @override
-  String get onboardingFlowAccountStoreBody =>
-      'Ustvari račun z e-pošto ali Googlom. V svojem profilu raziskuj umetnost, kraje in skupnost.';
-
-  @override
-  String get onboardingFlowAccountVerifyHint =>
-      'Po registraciji z e-pošto pred prijavo potrdi e-poštni naslov.';
-
-  @override
-  String get onboardingFlowCreateAccount => 'Ustvari račun';
-
-  @override
-  String get onboardingFlowOpenVerification => 'Odpri potrditev e-pošte';
-
-  @override
-  String get onboardingFlowVerifyLastTitle => 'Še zadnji korak: potrdi e-pošto';
-
-  @override
   String get onboardingFlowVerifyLastBody =>
       'V nabiralniku poišči sporočilo in potrdi e-pošto, da dokončaš ustvarjanje računa.';
-
-  @override
-  String get onboardingFlowProfileTitle => 'Ustvari svoj profil';
-
-  @override
-  String get onboardingFlowProfileBody =>
-      'Dodaj ime in fotografijo, da te drugi lažje prepoznajo.';
 
   @override
   String get onboardingStepWalletSetupTitle => 'Nastavi denarnico';
 
   @override
   String get onboardingStepWalletSecurityTitle => 'Zavaruj denarnico';
-
-  @override
-  String get onboardingFlowWalletBackupIntroTitle =>
-      'Varnostna kopija denarnice';
-
-  @override
-  String get onboardingFlowWalletBackupIntroBody =>
-      'Denarnica podpira atribucijo, digitalne izdaje in prihodnje sodelovanje. Javno odkrivanje in skupnost ostaneta dostopna brez nje.';
-
-  @override
-  String get onboardingFlowWalletBackupIntroWeb3Warning =>
-      'Odkrivanje, profili in skupnost ne zahtevajo povezane denarnice.';
-
-  @override
-  String get onboardingFlowWalletBackupIntroSecretWarning =>
-      'Če uporabiš šifrirano varnostno kopijo, skrivnosti shrani ločeno: obnovitvena fraza obnovi denarnico, obnovitveno geslo pa odklene šifrirano kopijo.';
 
   @override
   String get onboardingFlowWalletBackupIntroRecoveryPhraseLabel =>
@@ -2575,65 +2520,8 @@ class AppLocalizationsSl extends AppLocalizations {
       'V podprtih brskalnikih po ustvarjeni šifrirani kopiji dodaj passkey za še močnejšo zaščito.';
 
   @override
-  String get onboardingFlowWalletBackupIntroRevealAction =>
-      'Prikaži in kopiraj frazo';
-
-  @override
-  String get onboardingFlowWalletBackupIntroEncryptedAction =>
-      'Ustvari šifrirano kopijo';
-
-  @override
-  String get onboardingFlowWalletBackupIntroEncryptedDone =>
-      'Šifrirana kopija je pripravljena';
-
-  @override
-  String get onboardingFlowWalletBackupIntroPasskeyAction => 'Dodaj passkey';
-
-  @override
-  String get onboardingFlowWalletBackupIntroPasskeyDone => 'Passkey je dodan';
-
-  @override
-  String get onboardingFlowWalletBackupTitle =>
-      'Varnostno shrani obnovitveno frazo';
-
-  @override
-  String get onboardingFlowWalletBackupBody =>
-      'Ta obnovitvena fraza na novi napravi obnovi dostop do denarnice, vezane na račun, za digitalno lastništvo in prihodnje sodelovanje.';
-
-  @override
-  String get onboardingFlowWalletBackupPrivacyWarning =>
-      'Frazo ohrani zasebno. Kdor jo ima, lahko popolnoma upravlja tvojo denarnico.';
-
-  @override
-  String get onboardingFlowWalletBackupLossWarning =>
-      'Če jo izgubiš, denarniškega dostopa ne moremo obnoviti. Javno odkrivanje in skupnost še vedno delujeta.';
-
-  @override
-  String get onboardingFlowWalletBackupAction =>
-      'Prikaži in potrdi varnostno kopijo';
-
-  @override
-  String get onboardingFlowWalletBackupCompleted =>
-      'Varnostna kopija obnovitvene fraze je potrjena.';
-
-  @override
   String get onboardingFlowWalletBackupNoWallet =>
       'Denarnica za varnostno kopijo še ni na voljo.';
-
-  @override
-  String get onboardingFlowWalletBackupContinueHint =>
-      'Za nadaljevanje prikaži frazo in potrdi varnostno kopijo.';
-
-  @override
-  String get onboardingFlowRoleTitle => 'Izberi svojo vlogo';
-
-  @override
-  String get onboardingFlowRoleBody =>
-      'Izberi poudarke, ki jih želiš videti. Kasneje lahko to spremeniš v Nastavitvah.';
-
-  @override
-  String get onboardingFlowRoleRequiredHint =>
-      'Pred nadaljevanjem izberi, kako želiš uporabljati art.kubus.';
 
   @override
   String get onboardingFlowRoleSaving => 'Vloga se shranjuje ...';
@@ -2643,67 +2531,57 @@ class AppLocalizationsSl extends AppLocalizations {
       'Vloge ni bilo mogoče shraniti. Poskusi znova.';
 
   @override
-  String get onboardingFlowPermissionsTitle => 'Izberi, kaj želiš omogočiti';
-
-  @override
-  String get onboardingFlowPermissionsBody =>
-      'Omogoči lokacijo za javno umetnost v bližini, kamero za AR plasti v razvoju in obvestila za ustvarjalce, institucije, razstave ter skupnost.';
-
-  @override
-  String get onboardingFlowContinueWithoutPermissions => 'Nadaljuj';
-
-  @override
-  String get onboardingFlowArtworkTitle => 'Ustvari prvo umetnino';
-
-  @override
-  String get onboardingFlowArtworkBody =>
-      'Začni z eno objavo. Osnutek je čisto v redu, urediš ga lahko kasneje.';
-
-  @override
-  String get onboardingFlowFollowTitle => 'Sledi nekaj umetnikom';
-
-  @override
-  String get onboardingFlowFollowBody =>
-      'Izberi nekaj ustvarjalcev in prilagodi svoj tok vsebin.';
-
-  @override
-  String get onboardingFlowDoneTitle => 'Pripravljeno';
-
-  @override
-  String get onboardingFlowDoneBody =>
-      'Tvoj prostor je pripravljen. Začni odkrivati javno umetnost, ustvarjalce, institucije in dogajanje v skupnosti.';
-
-  @override
-  String get onboardingFlowOpenProfile => 'Odpri nastavitev profila';
-
-  @override
   String get onboardingFlowPermissionLocation => 'Lokacija';
 
   @override
   String get onboardingFlowPermissionNotifications => 'Obvestila';
 
   @override
-  String get onboardingFlowPermissionCamera => 'Kamera';
+  String get pendingActionSaveFailed =>
+      'Shranjevanje ni uspelo. Poskusi znova.';
 
   @override
-  String get onboardingFlowCreateArtwork => 'Ustvari umetnino';
+  String get pendingActionLikeFailed =>
+      'Všečka ni bilo mogoče posodobiti. Poskusi znova.';
 
   @override
-  String get onboardingFlowNoSuggestions =>
-      'Predlogov še ni. Umetnikom lahko vedno slediš v Skupnosti.';
+  String get pendingActionFollowFailed =>
+      'Sledenja ni bilo mogoče posodobiti. Poskusi znova.';
 
   @override
-  String get onboardingFlowUnknownArtist => 'Umetnik';
+  String get pendingActionCommentFailed =>
+      'Komentarja ni bilo mogoče poslati. Poskusi znova.';
 
   @override
-  String get onboardingFlowFollowFailed =>
-      'Posodobitev sledenja ni uspela. Poskusi znova.';
+  String get pendingActionClaimInstitutionFailed =>
+      'Obrazca za prevzem profila institucije ni bilo mogoče znova odpreti. Poskusi znova.';
+
+  @override
+  String get pendingActionClaimMarkerFailed =>
+      'Obrazca za zahtevek glede označevalca ni bilo mogoče znova odpreti. Poskusi znova.';
+
+  @override
+  String get pendingActionAddMarkerFailed =>
+      'Obrazca za označevalec ni bilo mogoče znova odpreti. Poskusi znova.';
+
+  @override
+  String get pendingActionContributeFailed =>
+      'Prispevka ni bilo mogoče oddati. Poskusi znova.';
+
+  @override
+  String get pendingActionSupportContactFailed =>
+      'Sporočila podpori ni bilo mogoče poslati. Poskusi znova.';
+
+  @override
+  String get pendingActionSupportBugFailed =>
+      'Prijave ni bilo mogoče poslati. Poskusi znova.';
+
+  @override
+  String get pendingActionSupportReplyFailed =>
+      'Odgovora ni bilo mogoče poslati. Poskusi znova.';
 
   @override
   String get onboardingFlowVerifyContinue => 'Potrjeno / Nadaljuj';
-
-  @override
-  String get onboardingFlowWelcomeDecisionHint => 'Izberi eno pot za začetek.';
 
   @override
   String get onboardingFlowVerifySignInPrompt =>
@@ -2747,23 +2625,6 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get onboardingFlowProfileAvatarPickFailed =>
       'Izbira avatarja trenutno ni na voljo.';
-
-  @override
-  String get onboardingFlowProfileInstitutionIntro =>
-      'Dodaj podatke o organizaciji, ki naj jih drugi najprej vidijo. Pregled skupnostnega upravljanja sledi takoj za tem.';
-
-  @override
-  String get onboardingFlowProfileCreatorIntro =>
-      'Nastavi svoj javni profil ustvarjalca, da bo prijava za pregled imela pravi kontekst.';
-
-  @override
-  String get onboardingFlowProfileOrganizationNameLabel => 'Ime organizacije';
-
-  @override
-  String get onboardingFlowProfileInstitutionBioLabel => 'O tvoji instituciji';
-
-  @override
-  String get onboardingFlowProfileSelectingAvatar => 'Izbiranje ...';
 
   @override
   String get onboardingFlowWalletBackupCreateEncryptedTitle =>
@@ -10949,7 +10810,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get postDetailRepostFailedToast => 'Ponovna objava ni uspela.';
 
   @override
-  String get postDetailRepostThoughtsHint => 'Dodaj svoje misli (neobvezno)…';
+  String get postDetailRepostThoughtsHint => 'Dodaj svoje misli (neobvezno)';
 
   @override
   String get postDetailRepostingLabel => 'Ponovno objavljaš:';
@@ -10985,10 +10846,6 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get communityCommentsLoadFailed =>
       'Komentarjev ni bilo mogoče naložiti.';
-
-  @override
-  String get communityCommentsRefreshFailed =>
-      'Komentarjev ni bilo mogoče osvežiti.';
 
   @override
   String get communityGroupMembershipUpdateFailedToast =>
@@ -14342,7 +14199,10 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get desktopCommunityEmptyFollowingBody =>
-      'Sledi umetnikom in ustvarjalcem, da se njihove objave prikažejo tukaj.';
+      'Tu so objave ljudi, ki jim slediš.';
+
+  @override
+  String get communityFeedMore => 'Pokaži starejše objave';
 
   @override
   String get desktopCommunityLoadingNearbyArtLabel =>
@@ -23652,6 +23512,402 @@ class AppLocalizationsSl extends AppLocalizations {
   String get hubRequestsWaiting => 'Tvoje zahteve čakajo na pregled.';
 
   @override
+  String get introHelloTitle => 'Zdravo';
+
+  @override
+  String get introNewAccountTitle => 'Nov račun';
+
+  @override
+  String get introAlmostTitle => 'Skoraj';
+
+  @override
+  String get introHelloHeadline =>
+      'Umetnost je povsod. Najdi jo, shrani jo, dodaj, kar vidiš.';
+
+  @override
+  String get introHelloBenefitMap =>
+      'Javna umetnost, prostori in dogodki okrog tebe, na enem zemljevidu.';
+
+  @override
+  String get introHelloBenefitWorks =>
+      'Dela, ki živijo v AR, tam, kamor so postavljena.';
+
+  @override
+  String get introHelloBenefitFeed =>
+      'Umetniki in prostori, ki jim slediš, na enem mestu.';
+
+  @override
+  String get introHelloMakeAccount => 'Ustvari račun';
+
+  @override
+  String get introHelloExistingAccount => 'Račun že imam';
+
+  @override
+  String get introHelloLookAround => 'Najprej se razglej';
+
+  @override
+  String get introHelloCloseAccount => 'Zapiraš račun? Poglej, kako daleč je';
+
+  @override
+  String introHelloActionSaved(Object work) {
+    return 'Shranjeno: $work.';
+  }
+
+  @override
+  String introHelloActionLiked(Object work) {
+    return 'Všeč ti je: $work.';
+  }
+
+  @override
+  String introHelloActionFollowed(Object work) {
+    return 'Slediš: $work.';
+  }
+
+  @override
+  String get introHelloActionCommented => 'Zdaj lahko pošlješ svoj komentar.';
+
+  @override
+  String get introHelloActionContributed =>
+      'Zdaj lahko dokončaš svoj prispevek.';
+
+  @override
+  String introHelloActionSupported(Object work) {
+    return 'Podpiraš: $work.';
+  }
+
+  @override
+  String get introHelloActionContact => 'Zdaj lahko pošlješ svoje sporočilo.';
+
+  @override
+  String get introHelloActionBug => 'Zdaj lahko pošlješ svojo prijavo.';
+
+  @override
+  String get introHelloActionReply => 'Zdaj lahko pošlješ svoj odgovor.';
+
+  @override
+  String get introHelloActionClaimInstitution =>
+      'Obrazec za prevzem profila institucije je pripravljen.';
+
+  @override
+  String get introHelloActionClaimMarker =>
+      'Obrazec za zahtevek glede označevalca je pripravljen.';
+
+  @override
+  String get introHelloActionAddMarker =>
+      'Obrazec za nov označevalec je pripravljen.';
+
+  @override
+  String get introHelloWaitHeadline => 'Samo še potrdi svoj e‑naslov.';
+
+  @override
+  String get introActionWaitComment =>
+      'Ko potrdiš e‑pošto, lahko pošlješ svoj komentar.';
+
+  @override
+  String get introActionWaitContribute =>
+      'Ko potrdiš e‑pošto, lahko dokončaš svoj prispevek.';
+
+  @override
+  String get introActionWaitSupportContact =>
+      'Ko potrdiš e‑pošto, lahko pošlješ svoje sporočilo.';
+
+  @override
+  String get introActionWaitSupportBug =>
+      'Ko potrdiš e‑pošto, lahko pošlješ svojo prijavo.';
+
+  @override
+  String get introActionWaitSupportReply =>
+      'Ko potrdiš e‑pošto, lahko pošlješ svoj odgovor.';
+
+  @override
+  String get introActionWaitClaimInstitution =>
+      'Ko potrdiš e‑pošto, se odpre obrazec za prevzem.';
+
+  @override
+  String get introActionWaitClaimMarker =>
+      'Ko potrdiš e‑pošto, se odpre obrazec za prevzem.';
+
+  @override
+  String get introActionWaitAddMarker =>
+      'Ko potrdiš e‑pošto, se odpre obrazec za novo oznako.';
+
+  @override
+  String introHelloWaitSaved(Object work) {
+    return 'Potem shranimo: $work.';
+  }
+
+  @override
+  String get introHelloSavedDetail => 'Čaka te pod Shranjeno.';
+
+  @override
+  String get introContinue => 'Naprej';
+
+  @override
+  String get introYouTitle => 'Ti';
+
+  @override
+  String get introYouGroup => 'Izberi, kako sodeluješ';
+
+  @override
+  String get introYouLook => 'Gledam';
+
+  @override
+  String get introYouLookSubtitle => 'Ljubitelj umetnosti';
+
+  @override
+  String get introYouLookDescription =>
+      'Najdi umetnost v bližini, shrani jo in sledi ljudem, ki jo ustvarjajo.';
+
+  @override
+  String get introYouMake => 'Ustvarjam';
+
+  @override
+  String get introYouMakeSubtitle => 'Umetnik ali kolektiv';
+
+  @override
+  String get introYouMakeDescription =>
+      'Postavi svoja dela na zemljevid, s svojim imenom ob njih.';
+
+  @override
+  String get introYouShow => 'Razstavljam';
+
+  @override
+  String get introYouShowSubtitle => 'Muzej, galerija, prostor';
+
+  @override
+  String get introYouShowDescription =>
+      'Tvoj program na zemljevidu, tvoja ekipa na enem mestu.';
+
+  @override
+  String get introYouSettings => 'To lahko spremeniš v nastavitvah.';
+
+  @override
+  String get introYouRequired => 'Izberi možnost za nadaljevanje.';
+
+  @override
+  String introStepAnnouncement(Object step, Object count) {
+    return 'Korak $step od $count';
+  }
+
+  @override
+  String get introProfileTitle => 'Profil';
+
+  @override
+  String get introProfilePhoto => 'Fotografija profila';
+
+  @override
+  String get introProfileAddPhoto => 'Dodaj fotografijo';
+
+  @override
+  String get introProfileName => 'Ime';
+
+  @override
+  String get introProfileUsername => 'Uporabniško ime';
+
+  @override
+  String get introProfileAbout => 'O tebi';
+
+  @override
+  String get introProfileAboutHint => 'Dva stavka sta čisto dovolj.';
+
+  @override
+  String get introProfilePractice => 'S čim ustvarjaš?';
+
+  @override
+  String get introProfileYears => 'Leta delovanja';
+
+  @override
+  String get introProfileWebsite => 'Spletna stran';
+
+  @override
+  String get introProfileSave => 'Shrani in nadaljuj';
+
+  @override
+  String get introProfileLater => 'Pozneje';
+
+  @override
+  String get introApprovalTitle => 'Odobritev';
+
+  @override
+  String get introApprovalBody =>
+      'Povej urednikom o svojem delu. Prebere ga človek. Ko je odobreno, tvoj profil pokaže, da ustvarjaš.';
+
+  @override
+  String get introApprovalPortfolio => 'Spletna stran ali portfelj';
+
+  @override
+  String get introApprovalFocus => 'S čim ustvarjaš?';
+
+  @override
+  String get introApprovalFocusHint => 'Stenske poslikave, zvok, kamen …';
+
+  @override
+  String get introApprovalStatement => 'O tvojem delu';
+
+  @override
+  String get introApprovalPending => 'Zahteva je pri urednikih.';
+
+  @override
+  String get introApprovalApproved => 'Tvoj umetniški profil je odobren.';
+
+  @override
+  String get introApprovalSend => 'Pošlji';
+
+  @override
+  String get introApprovalLater => 'Pozneje, iz studia';
+
+  @override
+  String get introAllowTitle => 'Dovoli';
+
+  @override
+  String get introAllowLocation => 'Lokacija';
+
+  @override
+  String get introAllowLocationDescription =>
+      'Da vidiš umetnost v svoji bližini.';
+
+  @override
+  String get introAllowNotifications => 'Obvestila';
+
+  @override
+  String get introAllowNotificationsDescription =>
+      'Ko nekdo, ki mu slediš, kaj odpre.';
+
+  @override
+  String get introAllowNotNeeded =>
+      'Nič od tega ni nujno. Oboje lahko spremeniš v nastavitvah.';
+
+  @override
+  String get introAllowStateNotAsked => 'Ni vprašano';
+
+  @override
+  String get introAllowStateAllowed => 'Dovoljeno';
+
+  @override
+  String get introAllowStateRefused => 'Ni dovoljeno';
+
+  @override
+  String get introAllowStateUnavailable => 'Ni na voljo';
+
+  @override
+  String get introAllowAsk => 'Dovoli';
+
+  @override
+  String get introAllowOpenMap => 'Odpri zemljevid';
+
+  @override
+  String get introAllowContinue => 'Nadaljuj';
+
+  @override
+  String introAllowBackToWork(Object work) {
+    return 'Nazaj: $work';
+  }
+
+  @override
+  String get introNotLoaded => 'Tega ni bilo mogoče naložiti.';
+
+  @override
+  String introActionWaitLine(Object action, Object work) {
+    return 'Ko potrdiš e‑naslov, dokončamo $action: $work.';
+  }
+
+  @override
+  String get introActionSaving => 'shranjevanje';
+
+  @override
+  String get introActionLiking => 'všečkanje';
+
+  @override
+  String get introActionFollowing => 'sledenje';
+
+  @override
+  String accountTermsSentence(String terms, String privacy) {
+    return 'Z ustvarjanjem računa sprejmeš $terms in $privacy.';
+  }
+
+  @override
+  String get accountTermsTerms => 'Pogoje uporabe';
+
+  @override
+  String get accountTermsPrivacy => 'Politiko zasebnosti';
+
+  @override
+  String get introActionTargetFallback => 'ta predmet';
+
+  @override
+  String get introActionPostFallback => 'ta objava';
+
+  @override
+  String introHelloBackToWork(Object work) {
+    return 'Nazaj: $work';
+  }
+
+  @override
+  String get introWalletTitle => 'Denarnica';
+
+  @override
+  String get introWalletCreate => 'Ustvari denarnico';
+
+  @override
+  String get introWalletConnect => 'Poveži denarnico';
+
+  @override
+  String get introWalletLater => 'Nadaljuj brez denarnice';
+
+  @override
+  String get introWalletBackupTitle => 'Varnostna kopija denarnice';
+
+  @override
+  String get introWalletPhrase => 'Obnovitvena fraza';
+
+  @override
+  String get introWalletStorePhrase =>
+      'Obnovitveno frazo shrani na varno mesto brez povezave.';
+
+  @override
+  String get introWalletBackupDone => 'Kopija je pripravljena';
+
+  @override
+  String get introWalletBackupLater => 'To uredim pozneje';
+
+  @override
+  String get introActionFailed => 'To ni uspelo.';
+
+  @override
+  String get introYouSaveFailed => 'Te izbire ni bilo mogoče shraniti.';
+
+  @override
+  String get introProfileSaveFailed => 'Profila ni bilo mogoče shraniti.';
+
+  @override
+  String get introApprovalSendFailed => 'Vloge ni bilo mogoče poslati.';
+
+  @override
+  String get introAllowLocationFailed => 'Lokacije ni bilo mogoče omogočiti.';
+
+  @override
+  String get introAllowNotificationsFailed =>
+      'Obvestil ni bilo mogoče omogočiti.';
+
+  @override
+  String get introAllowMapFailed => 'Zemljevida ni bilo mogoče odpreti.';
+
+  @override
+  String get introWalletFailed => 'Nastavitev denarnice ni uspela.';
+
+  @override
+  String get introWalletBackupFailed => 'Kopiranje ni uspelo.';
+
+  @override
+  String get introApprovalInstitutionLater => 'Pozneje, iz središča';
+
+  @override
+  String get introWalletBackupShow => 'Prikaži';
+
+  @override
+  String get introWalletBackupNotDone => 'Ni zaključeno';
+
+  @override
   String eventDetailEntryPrice(String price) {
     return 'Vstopnina $price';
   }
@@ -23676,4 +23932,8 @@ class AppLocalizationsSl extends AppLocalizations {
   String eventDetailRegisterOpens(String host) {
     return 'Odpre $host';
   }
+
+  @override
+  String get introActionBeforeMethod =>
+      'Tvoje dejanje te počaka. Nadaljuje se, ko imaš račun.';
 }

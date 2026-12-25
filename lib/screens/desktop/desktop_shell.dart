@@ -1456,7 +1456,12 @@ class _DesktopShellState extends State<DesktopShell> {
     if (!context.read<ProfileProvider>().isSignedIn) {
       Navigator.of(
         context,
-      ).push(MaterialPageRoute(builder: (context) => const SignInScreen()));
+      ).push(
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: '/sign-in'),
+          builder: (context) => const SignInScreen(),
+        ),
+      );
       return;
     }
     // The profile owns its single header row (Back, title and utilities),

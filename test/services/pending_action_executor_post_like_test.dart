@@ -172,5 +172,45 @@ void main() {
       expect(result.outcome, PendingActionOutcome.completed);
       expect(result.postLike, (isLiked: true, likeCount: 4));
     });
+
+    test('claim and marker intents restore their entry surfaces', () async {
+      final intents = <PendingActionIntent>[
+        PendingActionIntent.create(
+          actionType: PendingActionType.claimInstitution,
+          targetType: PendingActionTargetType.institution,
+          targetId: 'institution-1',
+          returnRoute: '/main',
+          sourceScreen: 'institution_detail',
+        )!,
+        PendingActionIntent.create(
+          actionType: PendingActionType.claimMarker,
+          targetType: PendingActionTargetType.marker,
+          targetId: 'marker-1',
+          markerId: 'marker-1',
+          returnRoute: '/map',
+          sourceScreen: 'map_marker_claim',
+        )!,
+        PendingActionIntent.create(
+          actionType: PendingActionType.addMarker,
+          targetType: PendingActionTargetType.marker,
+          targetId: 'new-marker-1',
+          returnRoute: '/map',
+          sourceScreen: 'map_add_marker',
+          returnArguments: const <String, String>{
+            'lat': '46.05',
+            'lng': '14.50',
+          },
+        )!,
+      ];
+
+      for (final intent in intents) {
+        final result = await PendingActionExecutor().execute(
+          intent: intent,
+          artworkProvider: artworks,
+          savedItemsProvider: saved,
+        );
+        expect(result.outcome, PendingActionOutcome.entryRestored);
+      }
+    });
   });
 }

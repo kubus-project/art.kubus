@@ -1,5 +1,7 @@
-import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -13,10 +15,11 @@ import '../../providers/saved_items_provider.dart';
 import '../../providers/themeprovider.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../../widgets/community/community_post_card.dart';
-import '../../widgets/common/kubus_screen_header.dart';
+import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/empty_state_card.dart';
-import '../../widgets/glass_components.dart';
+import '../../widgets/home/home_parts.dart' show HomeMessage;
 import '../../widgets/inline_loading.dart';
 import '../desktop/desktop_shell_scope.dart';
 import 'post_detail_screen.dart';
@@ -143,145 +146,233 @@ class _ProfilePostsScreenState extends State<ProfilePostsScreen> {
     final accent = context.watch<ThemeProvider>().accentColor;
     final posts = _controller.posts;
     final name = (widget.displayName ?? _controller.user?.name ?? '').trim();
+    final titleStyle = KubusTypography.content(
+      fontSize: 34,
+      height: 38 / 34,
+      fontWeight: FontWeight.w800,
+      color: roles.foreground,
+    );
+    final sectionStyle = KubusTypography.content(
+      fontSize: 21,
+      height: 25 / 21,
+      fontWeight: FontWeight.w800,
+      color: roles.foreground,
+    );
 
     final embedded =
         widget.embedded || DesktopPagePresentation.maybeOf(context) != null;
     final heading = Padding(
-      padding: const EdgeInsets.only(bottom: KubusSpacing.xs),
-      child: KubusHeaderText(
-        title: embedded && name.isNotEmpty ? name : l10n.userProfilePostsTitle,
-        subtitle: embedded || name.isEmpty ? null : name,
-        kind: KubusHeaderKind.section,
-        titleColor: roles.foreground,
+      padding: const EdgeInsets.only(bottom: KubusSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (name.isNotEmpty)
+            Semantics(header: true, child: Text(name, style: titleStyle)),
+          if (name.isNotEmpty) const SizedBox(height: KubusSpacing.lg),
+          Semantics(
+            header: true,
+            child: Text(l10n.userProfilePostsTitle, style: sectionStyle),
+          ),
+        ],
       ),
     );
     const loading = Center(child: InlineLoading(width: 40, height: 40));
     final body = CommunityMediaViewport(
-        child: RefreshIndicator(
-      onRefresh: _loadPosts,
-      color: accent,
-      child: _controller.postsLoading && posts.isEmpty
-          ? embedded
-              ? Stack(children: [
-                  Padding(
-                      padding: const EdgeInsets.all(KubusSpacing.md),
-                      child: heading),
-                  loading,
-                ])
-              : loading
-          : ListView.separated(
-              controller: _scrollController,
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(
-                KubusSpacing.md,
-                KubusSpacing.md,
-                KubusSpacing.md,
-                KubusSpacing.xxl,
-              ),
-              // Header, the posts, then the paging foot.
-              itemCount: posts.isEmpty ? 2 : posts.length + 2,
-              separatorBuilder: (_, __) =>
-                  const SizedBox(height: KubusSpacing.sm),
-              itemBuilder: (context, index) {
-                if (index == 0) return heading;
-                if (posts.isEmpty) {
-                  final error = _controller.postsError;
-                  return EmptyStateCard(
-                    icon: error == null ? Icons.article : Icons.cloud_off,
-                    title: error == null
-                        ? l10n.userProfileNoPostsTitle
-                        : l10n.userProfilePostsLoadFailedTitle,
-                    description: error ??
-                        (name.isEmpty
-                            ? ''
-                            : l10n.userProfileNoPostsDescription(name)),
-                    showAction: error != null,
-                    actionLabel: error == null ? null : l10n.commonRetry,
-                    onAction:
-                        error == null ? null : () => unawaited(_loadPosts()),
-                  );
-                }
-                if (index <= posts.length) {
-                  return CommunityPostCard(
-                    post: posts[index - 1],
-                    accentColor: accent,
-                    onOpenPostDetail: _openPost,
-                  );
-                }
-                if (_controller.loadingMore) {
-                  return const Padding(
-                    padding: EdgeInsets.symmetric(vertical: KubusSpacing.md),
-                    child: Center(
-                      child: SizedBox(
-                        width: 24,
-                        height: 24,
-                        child: InlineLoading(tileSize: 4),
+      child: RefreshIndicator(
+        onRefresh: _loadPosts,
+        color: accent,
+        child: _controller.postsLoading && posts.isEmpty
+            ? embedded
+                ? Stack(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.all(KubusSpacing.md),
+                        child: heading,
                       ),
-                    ),
-                  );
-                }
-                if (_controller.postsError != null) {
-                  return Semantics(
-                    container: true,
-                    liveRegion: true,
-                    child: Padding(
+                      loading,
+                    ],
+                  )
+                : loading
+            : ListView.separated(
+                controller: _scrollController,
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(
+                  // A post's action row starts left of its column, so the
+                  // list starts there too and everything else steps in.
+                  embedded
+                      ? 0
+                      : KubusSpace.s21 - CommunityPostCard.flatActionReach,
+                  KubusSpacing.lg,
+                  embedded ? 0 : KubusSpace.s21,
+                  KubusSpacing.xxl,
+                ),
+                // Header, the posts, then the paging foot.
+                itemCount: posts.isEmpty ? 2 : posts.length + 2,
+                separatorBuilder: (_, index) => SizedBox(
+                  height: index == 0 ? KubusSpacing.lg : KubusSpace.s55,
+                ),
+                itemBuilder: (context, index) {
+                  Widget onColumn(Widget child) => Padding(
+                        padding: const EdgeInsetsDirectional.only(
+                          start: CommunityPostCard.flatActionReach,
+                        ),
+                        child: child,
+                      );
+                  if (index == 0) return onColumn(heading);
+                  if (posts.isEmpty) {
+                    final error = _controller.postsError;
+                    if (error != null) {
+                      return onColumn(
+                        Padding(
+                          padding: const EdgeInsets.only(top: KubusSpacing.sm),
+                          child: HomeMessage(
+                            l10n.commonDidNotLoad,
+                            retry: () => unawaited(_loadPosts()),
+                          ),
+                        ),
+                      );
+                    }
+                    return onColumn(
+                      EmptyStateCard(
+                        icon: Icons.article,
+                        title: l10n.userProfileNoPostsTitle,
+                        description: name.isEmpty
+                            ? ''
+                            : l10n.userProfileNoPostsDescription(name),
+                      ),
+                    );
+                  }
+                  if (index <= posts.length) {
+                    return CommunityPostCard(
+                      post: posts[index - 1],
+                      accentColor: accent,
+                      onOpenPostDetail: _openPost,
+                      flatFeed: !embedded,
+                      desktopFeed: embedded,
+                    );
+                  }
+                  if (_controller.loadingMore) {
+                    return onColumn(
+                      const Padding(
+                        padding:
+                            EdgeInsets.symmetric(vertical: KubusSpacing.md),
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: InlineLoading(tileSize: 4),
+                          ),
+                        ),
+                      ),
+                    );
+                  }
+                  if (_controller.postsError != null) {
+                    return onColumn(
+                      Semantics(
+                        container: true,
+                        liveRegion: true,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: KubusSpacing.sm,
+                          ),
+                          child: HomeMessage(
+                            l10n.commonDidNotLoad,
+                            retry: _loadMore,
+                          ),
+                        ),
+                      ),
+                    );
+                  }
+                  if (_controller.isLastPage) {
+                    return Padding(
                       padding: const EdgeInsets.symmetric(
                         vertical: KubusSpacing.sm,
                       ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            _controller.postsError!,
-                            textAlign: TextAlign.center,
-                            style: KubusTextStyles.sectionSubtitle.copyWith(
-                              color: roles.foregroundMuted,
-                            ),
+                      child: Center(
+                        child: Text(
+                          l10n.userProfileNoMorePostsLabel,
+                          style: KubusTextStyles.sectionSubtitle.copyWith(
+                            color: roles.foregroundMuted,
                           ),
-                          const SizedBox(height: KubusSpacing.xs),
-                          TextButton(
-                            onPressed: _loadMore,
-                            child: Text(l10n.commonRetry),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                }
-                if (_controller.isLastPage) {
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: KubusSpacing.sm,
-                    ),
-                    child: Center(
-                      child: Text(
-                        l10n.userProfileNoMorePostsLabel,
-                        style: KubusTextStyles.sectionSubtitle.copyWith(
-                          color: roles.foregroundMuted,
                         ),
                       ),
-                    ),
-                  );
-                }
-                return const SizedBox.shrink();
-              },
-            ),
-    ));
+                    );
+                  }
+                  return const SizedBox.shrink();
+                },
+              ),
+      ),
+    );
 
-    if (embedded) return body;
+    final pageBody = embedded
+        ? LayoutBuilder(
+            builder: (context, constraints) {
+              const maxFrameWidth = 1440.0;
+              const readingColumnWidth = 574.0;
+              const readingColumnStart = 480.0;
+              final frameWidth = math
+                  .min(
+                    constraints.maxWidth,
+                    maxFrameWidth,
+                  )
+                  .toDouble();
+              final columnWidth =
+                  math.min(frameWidth, readingColumnWidth).toDouble();
+              final columnStart =
+                  frameWidth >= readingColumnStart + readingColumnWidth
+                      ? readingColumnStart
+                      : (frameWidth - columnWidth) / 2;
+              return Center(
+                child: SizedBox(
+                  key: const ValueKey<String>('profile-posts-page-frame'),
+                  width: frameWidth,
+                  height: constraints.maxHeight,
+                  child: Align(
+                    alignment: AlignmentDirectional.topStart,
+                    child: Padding(
+                      padding: EdgeInsetsDirectional.only(start: columnStart),
+                      child: SizedBox(
+                        key: const ValueKey<String>(
+                          'profile-posts-reading-column',
+                        ),
+                        width: columnWidth,
+                        height: constraints.maxHeight,
+                        child: body,
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          )
+        : body;
+
+    if (embedded) {
+      return Material(
+        color: KubusFamilyColors.of(context).ground,
+        child: pageBody,
+      );
+    }
 
     return Scaffold(
+      backgroundColor: KubusFamilyColors.of(context).ground,
       appBar: AppBar(
-        flexibleSpace: const KubusGlassAppBarBackdrop(showBottomDivider: true),
-        backgroundColor: Colors.transparent,
+        backgroundColor: KubusFamilyColors.of(context).ground,
         elevation: 0,
         scrolledUnderElevation: 0,
-        title: Text(
-          l10n.userProfilePostsTitle,
-          style: KubusTextStyles.mobileAppBarTitle,
+        surfaceTintColor: Colors.transparent,
+        automaticallyImplyLeading: false,
+        leading: IconButton(
+          tooltip: l10n.commonBack,
+          onPressed: () => Navigator.of(context).maybePop(),
+          icon: KubusIcon(
+            KubusGlyph.back,
+            color: KubusFamilyColors.of(context).ink,
+          ),
         ),
       ),
-      body: body,
+      body: pageBody,
     );
   }
 }

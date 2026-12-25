@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../config/config.dart';
 import '../models/protected_action_requirements.dart';
 import '../utils/wallet_utils.dart';
+import 'account_identity.dart';
 import 'guest_session_service.dart';
 
 class OnboardingState {
@@ -63,8 +64,40 @@ class OnboardingStateService {
   /// interrupted journey resumes with the same, narrow scope instead of
   /// widening into the full structured flow.
   static const String capabilityScopeKey = 'onboarding_capability_scope_v1';
-  static const String _pendingEmailVerificationKey =
+  static const String pendingEmailVerificationKey =
       'onboarding_pending_email_verification_v1';
+  static const String guestDraftScopeKey = '_guest_onboarding_draft';
+  static const String personaDraftKey = 'onboarding_persona_draft_v3';
+  static const String profileDraftKey = 'onboarding_profile_draft_v3';
+  static const String artistFormDraftKey =
+      'onboarding_dao_application_draft_v1';
+  static const String verificationEmailDraftKey =
+      'onboarding_verification_email_v3';
+  static const String verificationSignupMethodKey =
+      'onboarding_pending_signup_method_v1';
+  static const String pendingAccountCreationForVerificationKey =
+      'onboarding_pending_account_creation_for_verification_v1';
+  static const String legacyDraftMigrationOwnerKey =
+      'onboarding_local_drafts_migration_owner_v1';
+  static const String legacyDraftMigrationHandledKey =
+      'onboarding_local_drafts_migration_complete_v1';
+  static const String legacyDraftEmailOnlyOwnerKey =
+      'onboarding_local_drafts_email_owner_v1';
+  static const String guestDraftAdoptionOwnerKey =
+      'onboarding_guest_draft_adoption_owner_v1';
+  static const List<String> legacyLocalDraftPreferenceKeys = <String>[
+    personaDraftKey,
+    profileDraftKey,
+    artistFormDraftKey,
+    verificationEmailDraftKey,
+    pendingEmailVerificationKey,
+    verificationSignupMethodKey,
+    pendingAccountCreationForVerificationKey,
+  ];
+  static const String fullIntroductionPendingKey =
+      'onboarding_full_introduction_pending_v1';
+  static const String fullIntroductionOfferClaimedKey =
+      'onboarding_full_introduction_offer_claimed_v1';
 
   static String _scopedKey(String key, String? flowScopeKey) {
     final scope = (flowScopeKey ?? '').trim();
@@ -72,15 +105,354 @@ class OnboardingStateService {
     return '$key:$scope';
   }
 
+  static String _pendingEmailVerificationStorageKey({String? accountKey}) {
+    final suppliedAccountKey = (accountKey ?? '').trim();
+    final resolvedAccountKey = suppliedAccountKey.isNotEmpty
+        ? suppliedAccountKey
+        : AccountIdentity.accountKey.trim();
+    return AccountIdentity.scopedKey(
+      pendingEmailVerificationKey,
+      accountKey:
+          resolvedAccountKey.isEmpty ? guestDraftScopeKey : resolvedAccountKey,
+    )!;
+  }
+
+  static Future<void> migrateLegacyIntroductionDrafts({
+    SharedPreferences? prefs,
+    required String? scopeKey,
+    String? signedInEmail,
+    String? priorStoredAccountScopeKey,
+  }) async {
+    final p = prefs ?? await SharedPreferences.getInstance();
+    final accountKey = AccountIdentity.accountKey.trim();
+    final migrationOwner = p.getString(legacyDraftMigrationOwnerKey);
+    final wasHandled = p.getBool(legacyDraftMigrationHandledKey) ?? false;
+
+    if (accountKey.isEmpty) {
+      // Older builds wrote these values before an account existed. Keep them
+      // in the guest scope so a newly-created account can adopt them once.
+      // A recorded account owner always wins over a later guest session.
+      if (migrationOwner != null || wasHandled) return;
+      final legacyEmail = (p.getString(verificationEmailDraftKey) ?? '').trim();
+      for (final legacyKey in legacyLocalDraftPreferenceKeys) {
+        if (!p.containsKey(legacyKey)) continue;
+        final guestKey = AccountIdentity.scopedKey(
+          legacyKey,
+          accountKey: guestDraftScopeKey,
+        )!;
+        if (!p.containsKey(guestKey)) {
+          final value = p.get(legacyKey);
+          if (value is String) {
+            await p.setString(guestKey, value);
+          } else if (value is bool) {
+            await p.setBool(guestKey, value);
+          }
+        }
+        await p.remove(legacyKey);
+      }
+      if (legacyEmail.isNotEmpty) {
+        await markAuthOnboardingPending(prefs: p);
+      }
+      await p.setBool(legacyDraftMigrationHandledKey, true);
+      return;
+    }
+
+    if (migrationOwner != null && migrationOwner != accountKey) return;
+    if (wasHandled) return;
+
+    final normalizedScopeKey = (scopeKey ?? '').trim();
+    final migrationScopeKey = normalizedScopeKey.isEmpty
+        ? buildAuthOnboardingScopeKey(
+            walletAddress: '',
+            userId: accountKey,
+          )
+        : normalizedScopeKey;
+    final legacyEmail = (p.getString(verificationEmailDraftKey) ?? '').trim();
+    final emailOnlyOwner =
+        p.getString(legacyDraftEmailOnlyOwnerKey) == accountKey;
+    final hasPendingAuth = migrationScopeKey != null &&
+        hasPendingAuthOnboardingSync(p, scopeKey: migrationScopeKey);
+    final hasSavedProgress = migrationScopeKey != null &&
+        _hasSavedFlowProgressSync(p, scopeKey: migrationScopeKey);
+    final normalizedSessionEmail = (signedInEmail ?? '').trim().toLowerCase();
+    final emailBelongsToSession = legacyEmail.isNotEmpty &&
+        normalizedSessionEmail.isNotEmpty &&
+        legacyEmail.toLowerCase() == normalizedSessionEmail;
+    final legacyAccountKey = (priorStoredAccountScopeKey ?? '').trim();
+    if (legacyAccountKey.isNotEmpty && legacyAccountKey != accountKey) return;
+    final unscopedAccountOwnerMatches = legacyAccountKey == accountKey ||
+        (migrationOwner == accountKey && !emailOnlyOwner);
+    final unscopedLegacyOwnerMatches =
+        emailBelongsToSession || unscopedAccountOwnerMatches;
+    final hasUnscopedPendingAuth =
+        p.getBool(PreferenceKeys.pendingAuthOnboarding) ?? false;
+    final hasUnscopedProgress = _hasSavedFlowProgressSync(p, scopeKey: '');
+    final hasUnscopedFullIntroduction =
+        p.getBool(fullIntroductionPendingKey) ?? false;
+    final unscopedIntroductionWasUnfinished = unscopedLegacyOwnerMatches &&
+        (hasUnscopedFullIntroduction ||
+            hasUnscopedPendingAuth ||
+            (legacyAccountKey == accountKey && hasUnscopedProgress));
+    final introductionWasUnfinished = migrationScopeKey != null &&
+        migrationScopeKey.isNotEmpty &&
+        (isFullIntroductionPendingSync(p, scopeKey: migrationScopeKey) ||
+            unscopedIntroductionWasUnfinished ||
+            (hasPendingAuth &&
+                (hasSavedProgress ||
+                    (legacyEmail.isEmpty && !emailOnlyOwner))));
+    if (!introductionWasUnfinished && unscopedAccountOwnerMatches) {
+      // An account identifier owns these legacy drafts even when its waiting
+      // email is also present. Once that account's introduction is finished,
+      // discard the drafts instead of making them adoptable by a later user.
+      for (final legacyKey in legacyLocalDraftPreferenceKeys) {
+        await p.remove(legacyKey);
+      }
+      await p.setBool(legacyDraftMigrationHandledKey, true);
+      return;
+    }
+    if (!introductionWasUnfinished && !emailBelongsToSession) {
+      return;
+    }
+
+    if (migrationOwner == null) {
+      await p.setString(legacyDraftMigrationOwnerKey, accountKey);
+      if (p.getString(legacyDraftMigrationOwnerKey) != accountKey) return;
+    }
+
+    final keysToMove = introductionWasUnfinished
+        ? legacyLocalDraftPreferenceKeys
+        : <String>[
+            verificationEmailDraftKey,
+            pendingEmailVerificationKey,
+            verificationSignupMethodKey,
+          ];
+    for (final legacyKey in keysToMove) {
+      if (!p.containsKey(legacyKey)) continue;
+      final scopedKey = AccountIdentity.scopedKey(
+        legacyKey,
+        accountKey: accountKey,
+      )!;
+      if (!p.containsKey(scopedKey)) {
+        final value = p.get(legacyKey);
+        if (value is String) {
+          await p.setString(scopedKey, value);
+        } else if (value is bool) {
+          await p.setBool(scopedKey, value);
+        }
+      }
+      await p.remove(legacyKey);
+    }
+    if (introductionWasUnfinished) {
+      await p.remove(legacyDraftEmailOnlyOwnerKey);
+      await p.setBool(legacyDraftMigrationHandledKey, true);
+    } else if (migrationScopeKey != null) {
+      if (emailBelongsToSession) {
+        // The email proves ownership of the waiting check, not of unrelated
+        // profile/persona data. Keep those drafts available to the guest flow
+        // so only a new account created from that flow can adopt them.
+        for (final legacyKey in legacyLocalDraftPreferenceKeys) {
+          if (!p.containsKey(legacyKey)) continue;
+          final guestKey = AccountIdentity.scopedKey(
+            legacyKey,
+            accountKey: guestDraftScopeKey,
+          )!;
+          if (!p.containsKey(guestKey)) {
+            final value = p.get(legacyKey);
+            if (value is String) {
+              await p.setString(guestKey, value);
+            } else if (value is bool) {
+              await p.setBool(guestKey, value);
+            }
+          }
+          await p.remove(legacyKey);
+        }
+        await p.setString(legacyDraftEmailOnlyOwnerKey, accountKey);
+        await p.setBool(legacyDraftMigrationHandledKey, true);
+      }
+    }
+  }
+
+  static bool _hasSavedFlowProgressSync(
+    SharedPreferences prefs, {
+    required String scopeKey,
+  }) {
+    final completed = prefs.getStringList(
+          _scopedKey(_onboardingCompletedStepsKey, scopeKey),
+        ) ??
+        const <String>[];
+    final deferred = prefs.getStringList(
+          _scopedKey(_onboardingDeferredStepsKey, scopeKey),
+        ) ??
+        const <String>[];
+    return completed.any((step) => step.trim().isNotEmpty) ||
+        deferred.any((step) => step.trim().isNotEmpty);
+  }
+
+  /// The pending address is readable only in the active account or guest
+  /// scope. Unscoped 0.8.9 data is considered only while it has no account
+  /// owner, or when it matches the authenticated email that can claim it.
+  static String? pendingVerificationEmailSync(
+    SharedPreferences prefs, {
+    String? accountKey,
+    String? signedInEmail,
+  }) {
+    final normalizedAccountKey = (accountKey ?? '').trim();
+    final normalizedSessionEmail = (signedInEmail ?? '').trim().toLowerCase();
+    final scopedOwner = normalizedAccountKey.isNotEmpty
+        ? normalizedAccountKey
+        : guestDraftScopeKey;
+    final scopedEmailKey = AccountIdentity.scopedKey(
+      verificationEmailDraftKey,
+      accountKey: scopedOwner,
+    )!;
+    final scopedEmail = (prefs.getString(scopedEmailKey) ?? '').trim();
+    if (scopedEmail.isNotEmpty) {
+      if (normalizedAccountKey.isNotEmpty &&
+          normalizedSessionEmail.isNotEmpty &&
+          scopedEmail.toLowerCase() != normalizedSessionEmail) {
+        return null;
+      }
+      return scopedEmail;
+    }
+
+    if (normalizedAccountKey.isNotEmpty &&
+        canAdoptGuestDrafts(
+          prefs: prefs,
+          accountKey: normalizedAccountKey,
+        )) {
+      final guestEmail = (prefs.getString(AccountIdentity.scopedKey(
+                verificationEmailDraftKey,
+                accountKey: guestDraftScopeKey,
+              )!) ??
+              '')
+          .trim();
+      if (guestEmail.isNotEmpty &&
+          normalizedSessionEmail.isNotEmpty &&
+          guestEmail.toLowerCase() == normalizedSessionEmail) {
+        return guestEmail;
+      }
+    }
+
+    final legacyEmail =
+        (prefs.getString(verificationEmailDraftKey) ?? '').trim();
+    if (legacyEmail.isEmpty) return null;
+    if (normalizedAccountKey.isEmpty) {
+      if (prefs.getString(legacyDraftMigrationOwnerKey) == null &&
+          prefs.getBool(legacyDraftMigrationHandledKey) != true) {
+        return legacyEmail;
+      }
+      return null;
+    }
+
+    final legacyOwner = prefs.getString(legacyDraftMigrationOwnerKey);
+    if (legacyOwner != null) {
+      return legacyOwner == normalizedAccountKey ? legacyEmail : null;
+    }
+    if (prefs.getBool(legacyDraftMigrationHandledKey) == true) return null;
+    return normalizedSessionEmail.isNotEmpty &&
+            legacyEmail.toLowerCase() == normalizedSessionEmail
+        ? legacyEmail
+        : null;
+  }
+
+  static Future<bool> adoptGuestVerificationDraftIfMatches({
+    required SharedPreferences prefs,
+    required String accountKey,
+    required String signedInEmail,
+  }) async {
+    final normalizedAccountKey = accountKey.trim();
+    final normalizedSessionEmail = signedInEmail.trim().toLowerCase();
+    if (normalizedAccountKey.isEmpty ||
+        normalizedSessionEmail.isEmpty ||
+        !canAdoptGuestDrafts(prefs: prefs, accountKey: normalizedAccountKey)) {
+      return false;
+    }
+    final guestEmailKey = AccountIdentity.scopedKey(
+      verificationEmailDraftKey,
+      accountKey: guestDraftScopeKey,
+    )!;
+    final guestEmail = (prefs.getString(guestEmailKey) ?? '').trim();
+    if (guestEmail.isEmpty ||
+        guestEmail.toLowerCase() != normalizedSessionEmail) {
+      return false;
+    }
+    for (final baseKey in <String>[
+      verificationEmailDraftKey,
+      pendingEmailVerificationKey,
+      verificationSignupMethodKey,
+      pendingAccountCreationForVerificationKey,
+    ]) {
+      final guestKey = AccountIdentity.scopedKey(
+        baseKey,
+        accountKey: guestDraftScopeKey,
+      )!;
+      final accountScopedKey = AccountIdentity.scopedKey(
+        baseKey,
+        accountKey: normalizedAccountKey,
+      )!;
+      if (prefs.containsKey(guestKey) && !prefs.containsKey(accountScopedKey)) {
+        final value = prefs.get(guestKey);
+        if (value is String) {
+          await prefs.setString(accountScopedKey, value);
+        } else if (value is bool) {
+          await prefs.setBool(accountScopedKey, value);
+        }
+      }
+      await prefs.remove(guestKey);
+    }
+    return true;
+  }
+
+  static bool canAdoptGuestDrafts({
+    required SharedPreferences prefs,
+    required String accountKey,
+  }) {
+    final owner = (prefs.getString(guestDraftAdoptionOwnerKey) ?? '').trim();
+    return owner.isEmpty || owner == accountKey.trim();
+  }
+
+  static Future<bool> claimGuestDraftsForAccount({
+    required SharedPreferences prefs,
+    required String accountKey,
+  }) async {
+    final normalizedAccountKey = accountKey.trim();
+    if (normalizedAccountKey.isEmpty) return false;
+    final hasGuestDraft = legacyLocalDraftPreferenceKeys.any(
+      (key) => prefs.containsKey(AccountIdentity.scopedKey(
+        key,
+        accountKey: guestDraftScopeKey,
+      )!),
+    );
+    if (!hasGuestDraft) {
+      await prefs.remove(guestDraftAdoptionOwnerKey);
+      return false;
+    }
+    if (!canAdoptGuestDrafts(prefs: prefs, accountKey: normalizedAccountKey)) {
+      return false;
+    }
+    final owner = prefs.getString(guestDraftAdoptionOwnerKey);
+    if (owner == null) {
+      await prefs.setString(guestDraftAdoptionOwnerKey, normalizedAccountKey);
+    }
+    return prefs.getString(guestDraftAdoptionOwnerKey) == normalizedAccountKey;
+  }
+
   static Future<void> _clearPendingAuthOnboardingKeys(
       SharedPreferences prefs) async {
     final baseKey = PreferenceKeys.pendingAuthOnboarding;
+    final fullKey = fullIntroductionPendingKey;
+    final fullOfferKey = fullIntroductionOfferClaimedKey;
     final keys = prefs
         .getKeys()
         .where(
           (key) =>
-              (key == baseKey || key.startsWith('$baseKey:')) &&
-              (AppConfig.web3Enabled || !key.startsWith('$baseKey:wallet:')),
+              ((key == baseKey || key.startsWith('$baseKey:')) &&
+                  (AppConfig.web3Enabled ||
+                      !key.startsWith('$baseKey:wallet:'))) ||
+              key == fullKey ||
+              key.startsWith('$fullKey:') ||
+              key == fullOfferKey ||
+              key.startsWith('$fullOfferKey:'),
         )
         .toList(growable: false);
     for (final key in keys) {
@@ -98,12 +470,20 @@ class OnboardingStateService {
     }
     if (normalizedScope.isEmpty) {
       await prefs.remove(PreferenceKeys.pendingAuthOnboarding);
+      await prefs.remove(fullIntroductionPendingKey);
+      await prefs.remove(fullIntroductionOfferClaimedKey);
       return;
     }
     await prefs.remove(
       _scopedKey(PreferenceKeys.pendingAuthOnboarding, normalizedScope),
     );
     await prefs.remove(PreferenceKeys.pendingAuthOnboarding);
+    await prefs.remove(_scopedKey(fullIntroductionPendingKey, normalizedScope));
+    await prefs.remove(fullIntroductionPendingKey);
+    await prefs.remove(
+      _scopedKey(fullIntroductionOfferClaimedKey, normalizedScope),
+    );
+    await prefs.remove(fullIntroductionOfferClaimedKey);
   }
 
   static String? buildAuthOnboardingScopeKey({
@@ -209,7 +589,11 @@ class OnboardingStateService {
   /// Google/account-link guard. A scope left behind by a journey the visitor
   /// simply backed out of must not turn a later, voluntary full onboarding
   /// into a scoped one.
-  static String? capabilityScopeSync(SharedPreferences prefs) {
+  static String? capabilityScopeSync(
+    SharedPreferences prefs, {
+    String? accountKey,
+  }) {
+    if (isFullIntroductionPendingSync(prefs)) return null;
     final scope = (prefs.getString(capabilityScopeKey) ?? '').trim();
     if (scope.isEmpty) return null;
     if (!AppConfig.web3Enabled &&
@@ -217,11 +601,13 @@ class OnboardingStateService {
             true) {
       return null;
     }
-    final hasPendingJourney =
-        (prefs.getBool(_pendingEmailVerificationKey) ?? false) ||
-            hasAnyPendingAuthOnboardingSync(prefs) ||
-            hasActiveGoogleOnboardingRegistrationGuardSync(prefs) ||
-            hasActiveAccountLinkGuardSync(prefs);
+    final hasPendingJourney = (prefs.getBool(
+              _pendingEmailVerificationStorageKey(accountKey: accountKey),
+            ) ??
+            false) ||
+        hasAnyPendingAuthOnboardingSync(prefs) ||
+        hasActiveGoogleOnboardingRegistrationGuardSync(prefs) ||
+        hasActiveAccountLinkGuardSync(prefs);
     return hasPendingJourney ? scope : null;
   }
 
@@ -400,6 +786,73 @@ class OnboardingStateService {
     }
     await p.setBool(PreferenceKeys.hasSeenWelcome, true);
     await p.setBool(PreferenceKeys.isFirstLaunch, false);
+  }
+
+  static Future<void> markFullIntroductionPending({
+    SharedPreferences? prefs,
+    String? scopeKey,
+  }) async {
+    final p = prefs ?? await SharedPreferences.getInstance();
+    final normalizedScope = (scopeKey ?? '').trim();
+    final wasPending = isFullIntroductionPendingSync(
+      p,
+      scopeKey: scopeKey,
+    );
+    if (!wasPending) {
+      await p.remove(
+        _scopedKey(fullIntroductionOfferClaimedKey, normalizedScope),
+      );
+    }
+    await p.setBool(
+      _scopedKey(fullIntroductionPendingKey, normalizedScope),
+      true,
+    );
+    if (normalizedScope.isNotEmpty) {
+      await p.remove(fullIntroductionPendingKey);
+    }
+    await markAuthOnboardingPending(prefs: p, scopeKey: scopeKey);
+    await clearCapabilityScope(prefs: p);
+  }
+
+  /// Whether an interrupted full introduction may still be offered.
+  static bool isFullIntroductionOfferOpenSync(
+    SharedPreferences prefs, {
+    String? scopeKey,
+  }) =>
+      isFullIntroductionPendingSync(prefs, scopeKey: scopeKey) &&
+      prefs.getBool(_scopedKey(fullIntroductionOfferClaimedKey, scopeKey)) !=
+          true;
+
+  /// Claims the one startup offer for an interrupted full introduction.
+  ///
+  /// The marker is account-scoped and is written when the person has answered,
+  /// so neither "Later" nor a restart brings the same journey back.
+  static Future<bool> claimFullIntroductionOfferOnce({
+    SharedPreferences? prefs,
+    String? scopeKey,
+  }) async {
+    final p = prefs ?? await SharedPreferences.getInstance();
+    if (!isFullIntroductionPendingSync(p, scopeKey: scopeKey)) return false;
+    final key = _scopedKey(fullIntroductionOfferClaimedKey, scopeKey);
+    if (p.getBool(key) == true) return false;
+    return p.setBool(key, true);
+  }
+
+  static bool isFullIntroductionPendingSync(
+    SharedPreferences prefs, {
+    String? scopeKey,
+  }) {
+    final normalizedScope = (scopeKey ?? '').trim();
+    if (normalizedScope.isNotEmpty) {
+      return prefs.getBool(
+            _scopedKey(fullIntroductionPendingKey, normalizedScope),
+          ) ??
+          false;
+    }
+    // A caller without a canonical account scope may only resume an
+    // unscoped journey. It must not infer ownership from another account's
+    // scoped marker on a shared browser or device.
+    return prefs.getBool(fullIntroductionPendingKey) ?? false;
   }
 
   static Future<void> clearPendingAuthOnboarding({

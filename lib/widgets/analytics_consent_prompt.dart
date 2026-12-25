@@ -26,7 +26,9 @@ import 'navigation/kubus_island.dart';
 ///   question open rather than granting anything.
 /// - Non-modal: no barrier, the map and every route stay usable underneath.
 ///   Ignoring it is the same as declining (nothing is collected).
-/// - It steps aside while a dialog or bottom sheet is open ([cover]).
+/// - It steps aside while a dialog or bottom sheet is open ([cover]), and on a
+///   phone also while the introduction or sign-in is on show ([entryPage]): there
+///   it would lie over the very button the person came for.
 class AnalyticsConsentHost extends StatefulWidget {
   const AnalyticsConsentHost({
     super.key,
@@ -34,12 +36,16 @@ class AnalyticsConsentHost extends StatefulWidget {
     this.consent,
     this.collectionPossible,
     this.cover,
+    this.entryPage,
   });
 
   final Widget child;
 
   /// True while a dialog or bottom sheet is open.
   final ValueListenable<bool>? cover;
+
+  /// True while a page for getting in is on top.
+  final ValueListenable<bool>? entryPage;
 
   /// Test seams. Production uses the shared instances.
   final OptionalAnalyticsConsent? consent;
@@ -62,6 +68,7 @@ class _AnalyticsConsentHostState extends State<AnalyticsConsentHost> {
     super.initState();
     _consent.addListener(_changed);
     widget.cover?.addListener(_changed);
+    widget.entryPage?.addListener(_changed);
     // The durable choice resolves asynchronously and a "nothing stored" result
     // changes no value (so it notifies nobody): read it here explicitly.
     unawaited(_consent.refresh().then((_) => _changed()));
@@ -70,15 +77,21 @@ class _AnalyticsConsentHostState extends State<AnalyticsConsentHost> {
   @override
   void didUpdateWidget(AnalyticsConsentHost oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.cover == widget.cover) return;
-    oldWidget.cover?.removeListener(_changed);
-    widget.cover?.addListener(_changed);
+    if (oldWidget.cover != widget.cover) {
+      oldWidget.cover?.removeListener(_changed);
+      widget.cover?.addListener(_changed);
+    }
+    if (oldWidget.entryPage != widget.entryPage) {
+      oldWidget.entryPage?.removeListener(_changed);
+      widget.entryPage?.addListener(_changed);
+    }
   }
 
   @override
   void dispose() {
     _consent.removeListener(_changed);
     widget.cover?.removeListener(_changed);
+    widget.entryPage?.removeListener(_changed);
     super.dispose();
   }
 
@@ -99,7 +112,11 @@ class _AnalyticsConsentHostState extends State<AnalyticsConsentHost> {
   @override
   Widget build(BuildContext context) {
     // A dialog or sheet has its buttons at the foot: the question waits.
+    final phone = (MediaQuery.maybeSizeOf(context)?.width ?? 0) <
+        KubusIslandMetrics.uprightFrom;
+    final gettingIn = phone && (widget.entryPage?.value ?? false);
     final visible = _consent.needsChoice &&
+        !gettingIn &&
         _collectionPossible &&
         !(widget.cover?.value ?? false);
     return Stack(

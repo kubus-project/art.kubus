@@ -54,26 +54,31 @@ class LegalDocumentLinkAction extends StatelessWidget {
       LegalDocument.takedownNotice => l10n.settingsLegalOpenTakedown,
     };
     return TextButton.icon(
-      onPressed: () => _open(context),
+      onPressed: () => openLegalDocument(context, document),
       icon: const Icon(Icons.open_in_new, size: 18),
       label: Text(label),
     );
   }
+}
 
-  Future<void> _open(BuildContext context) async {
-    final uri =
-        LegalLinks.of(document, Localizations.localeOf(context).languageCode);
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    final failure =
-        AppLocalizations.of(context)!.settingsLegalOpenFailed(uri.toString());
-    var opened = false;
-    try {
-      opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } catch (_) {
-      opened = false;
-    }
-    if (!opened) {
-      messenger?.showKubusSnackBar(SnackBar(content: Text(failure)));
-    }
+/// Opens the published legal page in the reader's language and keeps the same
+/// failure message for every in-app legal link.
+Future<void> openLegalDocument(
+  BuildContext context,
+  LegalDocument document,
+) async {
+  final uri =
+      LegalLinks.of(document, Localizations.localeOf(context).languageCode);
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final failure =
+      AppLocalizations.of(context)!.settingsLegalOpenFailed(uri.toString());
+  var opened = false;
+  try {
+    opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+  } catch (_) {
+    opened = false;
+  }
+  if (!opened) {
+    messenger?.showKubusSnackBar(SnackBar(content: Text(failure)));
   }
 }

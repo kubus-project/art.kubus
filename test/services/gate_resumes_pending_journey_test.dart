@@ -94,6 +94,8 @@ void main() {
         required requirements,
         required requiresWalletSetup,
         required completionNavigation,
+        required isNewAccountJourney,
+        required hasKeptAction,
       }) {
         probe.resumed = ResumedProbe(
           step: initialStepId,

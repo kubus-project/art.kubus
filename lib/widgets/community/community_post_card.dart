@@ -1,5 +1,6 @@
 import 'package:art_kubus/models/community_group.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -68,6 +69,7 @@ class CommunityPostCard extends StatelessWidget {
     this.leadingAuthorAction,
     this.inlineComments,
     this.pinnedSurfaceName,
+    this.replyCount,
   }) : assert(
           !homePanel || onMoreOptions == null,
           'The flat Home card has no more-options control; '
@@ -76,6 +78,13 @@ class CommunityPostCard extends StatelessWidget {
 
   final CommunityPost post;
   final Color accentColor;
+
+  /// The number of replies the page already knows, when it is newer than the
+  /// one the post was read with. The post itself is never copied for it: likes
+  /// and saves arrive on that one object.
+  final int? replyCount;
+
+  int get shownReplyCount => replyCount ?? post.commentCount;
 
   /// Entry previews use the same age and localized counts as a full card.
   static String age(BuildContext context, CommunityPost post) =>
@@ -138,6 +147,10 @@ class CommunityPostCard extends StatelessWidget {
   /// stands this far into its 48 px target. The caller gives the flat post this
   /// much more room on the left, so the column itself stays on the gutter.
   static const double flatActionReach = 20;
+
+  /// The same reach on the post's own page, where no count target takes part
+  /// of the space before the next icon.
+  static const double detailActionReach = 21;
 
   // The detail card, replies and pinned composer share this reading column.
   static const double detailTitleWidth = 320;
@@ -232,7 +245,7 @@ class CommunityPostCard extends StatelessWidget {
                     icon: Icons.comment_outlined,
                     semanticLabel: _actionLabel([
                       l10n?.communityPostActionComment,
-                      l10n?.commonCommentsCount(post.commentCount),
+                      l10n?.commonCommentsCount(shownReplyCount),
                     ]),
                     onTap: onOpenComments,
                     isActive: commentsExpanded,

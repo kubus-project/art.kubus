@@ -333,10 +333,10 @@ void main() {
         final card = find.byType(CommunityPostCard).first;
         final firstAction = find.descendant(
           of: card,
-          matching: desktop
-              ? find.byWidgetPredicate(
-                  (w) => w is KubusIcon && w.glyph == KubusGlyph.like)
-              : find.byIcon(Icons.favorite_border),
+          matching: find.byWidgetPredicate(
+            (w) => w is KubusIcon && w.glyph == KubusGlyph.like,
+            description: 'KubusGlyph.like',
+          ),
         );
         expect(
           tester.getTopLeft(mediaItems.first).dy,

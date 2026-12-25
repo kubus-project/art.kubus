@@ -220,6 +220,11 @@ void main() {
         () =>
             provider.posts.status == HomeFollowingStatus.ready &&
             provider.events.status == HomeFollowingStatus.ready);
+    expect(provider.hasChosenEventPeriod, isFalse);
+    await provider.selectEventPeriod(provider.eventPeriod);
+    expect(provider.hasChosenEventPeriod, isTrue,
+        reason: 'keeping the period that stands is a choice as well');
+    expect(eventReads, [('thisWeek', null)]);
     final pending = provider.loadMoreEvents();
     await oldStarted.future;
     await provider.selectEventPeriod(HomeFollowingEventPeriod.closing);
@@ -246,6 +251,33 @@ void main() {
       ('closing', 'closing'),
       ('past', null),
     ]);
+  });
+
+  test('choosing the empty displayed period notifies the Community block',
+      () async {
+    api.setHttpClient(MockClient((request) async {
+      return request.url.path == _postsPath
+          ? _page('data', [])
+          : _page('events', []);
+    }));
+    api.setAuthTokenForTesting(_walletlessJwt(_accountA));
+    await _when(
+      provider,
+      () =>
+          provider.posts.status == HomeFollowingStatus.empty &&
+          provider.events.status == HomeFollowingStatus.empty,
+    );
+    expect(provider.hasChosenEventPeriod, isFalse);
+
+    var notifications = 0;
+    provider.addListener(() => notifications++);
+    await provider.selectEventPeriod(provider.eventPeriod);
+
+    expect(provider.hasChosenEventPeriod, isTrue);
+    expect(notifications, 1,
+        reason:
+            'the strip rebuilds when this empty period is explicitly chosen');
+    expect(provider.events.status, HomeFollowingStatus.empty);
   });
 
   test('Following drops malformed raw IDs and preserves cursors', () async {

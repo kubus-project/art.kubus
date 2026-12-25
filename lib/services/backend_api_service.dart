@@ -3562,6 +3562,7 @@ class BackendApiService
     String? username,
     String? displayName,
     String? walletAddress,
+    Map<String, String>? termsAccepted,
     bool includeAuth = false,
   }) =>
       _backendApiRegisterWithEmail(
@@ -3571,8 +3572,51 @@ class BackendApiService
         username: username,
         displayName: displayName,
         walletAddress: walletAddress,
+        termsAccepted: termsAccepted,
         includeAuth: includeAuth,
       );
+
+  /// Records a server-confirmed acceptance receipt for provider-created
+  /// accounts. A missing endpoint or an unacknowledged payload is not treated
+  /// as accepted and does not invalidate the successful sign-in.
+  Future<bool> recordTermsAcceptance({
+    required Map<String, String> termsAccepted,
+  }) async {
+    final expected = <String, String>{
+      'version': (termsAccepted['version'] ?? '').trim(),
+      'locale': (termsAccepted['locale'] ?? '').trim().toLowerCase(),
+    };
+    if (expected['version']!.isEmpty || expected['locale']!.isEmpty) {
+      return false;
+    }
+    try {
+      final response = await _sendAuthRequest(
+        'POST',
+        '/api/auth/terms',
+        includeAuth: true,
+        headers: _getHeaders(includeAuth: true),
+        body: jsonEncode(<String, Object>{'termsAccepted': expected}),
+      );
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        return false;
+      }
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map) return false;
+      final envelope = decoded.map(
+        (key, value) => MapEntry(key.toString(), value),
+      );
+      final data = envelope['data'];
+      final dataMap = data is Map
+          ? data.map((key, value) => MapEntry(key.toString(), value))
+          : const <String, Object?>{};
+      final receipt = dataMap['termsAccepted'] ?? envelope['termsAccepted'];
+      if (receipt is! Map) return false;
+      return receipt['version'] == expected['version'] &&
+          receipt['locale'] == expected['locale'];
+    } catch (_) {
+      return false;
+    }
+  }
 
   /// Login with email + password.
   ///
@@ -7474,7 +7518,11 @@ class BackendApiService
             );
           }
 
-          final snapshots = await _loadSnapshotDatasetMaps('communityFeed');
+          final snapshots =
+              await _loadSnapshotDatasetMapsIfAvailable('communityFeed');
+          if (snapshots == null) {
+            throw StateError('Community feed snapshot is unavailable.');
+          }
           final validSnapshots = filterRowsWithNonEmptyStringIds(
             snapshots,
             'community feed snapshot page $page',

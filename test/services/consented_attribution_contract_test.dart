@@ -9,6 +9,7 @@ import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/providers/security_gate_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/services/auth_redirect_controller.dart';
+import 'package:art_kubus/services/introduction_journey.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/guest_session_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
@@ -58,6 +59,10 @@ class _ReadyAuthRedirectController extends AuthRedirectController {
     bool removeAuthStack = true,
     AuthOrigin origin = AuthOrigin.emailPassword,
     bool requiresWalletSetup = false,
+    bool hasKeptAction = false,
+    bool? emailConfirmed,
+    IntroductionApprovalStatus? approvalStatus,
+    bool registrationOpenedFromSignIn = false,
     ProtectedActionRequirements requirements =
         ProtectedActionRequirements.accountOnly,
   }) async {

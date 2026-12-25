@@ -321,7 +321,14 @@ class _HomeFollowingGuestChapter extends StatelessWidget {
 
 /// Institution updates at the head of the existing Following timelines.
 class FollowedInstitutionEventsFeed extends StatelessWidget {
-  const FollowedInstitutionEventsFeed({super.key});
+  const FollowedInstitutionEventsFeed({
+    super.key,
+    this.padding = EdgeInsets.zero,
+  });
+
+  /// The room around the block. A block that draws nothing takes none: with
+  /// no events, and no period the reader chose, the posts simply come first.
+  final EdgeInsetsGeometry padding;
 
   @override
   Widget build(BuildContext context) {
@@ -330,16 +337,21 @@ class FollowedInstitutionEventsFeed extends StatelessWidget {
     if (following?.isEventsEnabled != true ||
         events == null ||
         events.status == HomeFollowingStatus.guest ||
-        events.status == HomeFollowingStatus.hidden) {
+        events.status == HomeFollowingStatus.hidden ||
+        (events.status == HomeFollowingStatus.empty &&
+            !following!.hasChosenEventPeriod)) {
       return const SizedBox.shrink();
     }
 
-    return _EventsColumn(
-      state: events,
-      showAll: true,
-      onRetry: following!.loadMoreEvents,
-      period: following.eventPeriod,
-      onPeriod: following.selectEventPeriod,
+    return Padding(
+      padding: padding,
+      child: _EventsColumn(
+        state: events,
+        showAll: true,
+        onRetry: following!.loadMoreEvents,
+        period: following.eventPeriod,
+        onPeriod: following.selectEventPeriod,
+      ),
     );
   }
 }

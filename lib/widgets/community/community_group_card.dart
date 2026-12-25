@@ -6,6 +6,7 @@ import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/media_url_resolver.dart';
 import '../common/kubus_flat_link.dart';
+import '../common/kubus_glyph.dart';
 
 enum CommunityGroupCardVariant {
   mobile,
@@ -189,7 +190,7 @@ class CommunityGroupCard extends StatelessWidget {
     final actionBelow = MediaQuery.textScalerOf(context).scale(15) > 20;
     Widget membership(EdgeInsetsGeometry padding) => KubusFlatLink(
           onPressed: canToggle ? onToggleMembership : null,
-          icon: group.isMember ? Icons.check : Icons.group_add,
+          glyph: group.isMember ? KubusGlyph.check : KubusGlyph.add,
           label: _membershipLabel(l10n),
           padding: padding,
         );
@@ -277,7 +278,7 @@ class CommunityGroupCard extends StatelessWidget {
             if (actionBelow) membership(EdgeInsets.zero),
             KubusFlatLink(
               onPressed: onOpenGroupFeed,
-              icon: Icons.forum_outlined,
+              glyph: KubusGlyph.comment,
               label: l10n.communityOpenGroupFeedButton,
               padding: EdgeInsets.zero,
             ),

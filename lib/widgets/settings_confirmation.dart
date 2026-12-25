@@ -30,10 +30,19 @@ class SettingsConfirmation extends StatefulWidget {
       required this.onConfirm,
       this.busy = false,
       this.account = true,
+      this.cancel,
+      this.destructive = true,
       this.icon = KubusGlyph.trash});
   final String title, body, confirm;
   final VoidCallback onConfirm;
   final bool busy, account;
+
+  /// The way out, where "Cancel" would be the wrong word.
+  final String? cancel;
+
+  /// False where the question only offers something: going on is then the
+  /// button that stands out, and the sign is not in the colour of a loss.
+  final bool destructive;
   final KubusGlyph icon;
   @override
   State<SettingsConfirmation> createState() => _ConfirmationState();
@@ -73,8 +82,9 @@ class _ConfirmationState extends State<SettingsConfirmation> {
     final colors = KubusFamilyColors.of(context);
     final phone = MediaQuery.sizeOf(context).width < 761;
     final l = AppLocalizations.of(context)!;
+    bool strong(bool cancel) => cancel == widget.destructive;
     Widget button(bool cancel) => TextButton(
-        autofocus: cancel,
+        autofocus: strong(cancel),
         style: TextButton.styleFrom(
             backgroundColor: colors.ink,
             textStyle: type.smallStrong,
@@ -96,16 +106,21 @@ class _ConfirmationState extends State<SettingsConfirmation> {
                 widget.onConfirm();
               },
         child: ColoredBox(
-            color: cancel ? colors.ink : colors.ground,
+            color: strong(cancel) ? colors.ink : colors.ground,
             child: Container(
                 constraints: const BoxConstraints(minHeight: 44),
                 padding: const EdgeInsets.symmetric(horizontal: 19),
                 child: Center(
                     widthFactor: 1,
                     heightFactor: 1,
-                    child: Text(cancel ? l.commonCancel : widget.confirm,
+                    child: Text(
+                        cancel
+                            ? widget.cancel ?? l.commonCancel
+                            : widget.confirm,
                         style: type.smallStrong.copyWith(
-                            color: cancel ? colors.ground : colors.ink))))));
+                            color: strong(cancel)
+                                ? colors.ground
+                                : colors.ink))))));
     return Semantics(
         scopesRoute: true,
         namesRoute: true,
@@ -139,8 +154,10 @@ class _ConfirmationState extends State<SettingsConfirmation> {
                                       Row(children: [
                                         KubusIcon(widget.icon,
                                             size: 24,
-                                            color: KubusColorRoles.of(context)
-                                                .destructive),
+                                            color: widget.destructive
+                                                ? KubusColorRoles.of(context)
+                                                    .destructive
+                                                : colors.ink),
                                         const SizedBox(width: 13),
                                         Expanded(
                                             child: Semantics(

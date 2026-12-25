@@ -29,6 +29,7 @@ class _Staged extends PostAuthCoordinator {
     bool modalReauth = false,
     bool requiresWalletBackup = false,
     bool requiresWalletSetup = false,
+    bool registrationOpenedFromSignIn = false,
     ProtectedActionRequirements requirements =
         ProtectedActionRequirements.accountOnly,
     Future<void> Function()? onBeforeSavedItemsSync,

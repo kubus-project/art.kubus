@@ -213,6 +213,11 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
       final session = commentsProvider.session;
       final text = controller.text.trim();
       if (text.isEmpty) return;
+      final parentId = _inlineReplyToCommentIds[post.id];
+      final parent = parentId == null
+          ? null
+          : commentsProvider.commentById(post.id, parentId);
+      final hub = context.read<CommunityHubProvider>();
       // Guests meet the account gate before a comment is sent. The text stays
       // in the field, so it is still there when they come back from sign-in.
       final authenticated =
@@ -223,16 +228,21 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
         actionType: PendingActionType.comment,
         targetType: PendingActionTargetType.post,
         targetId: post.id,
+        draftText: text,
+        replyToCommentId: parentId,
+        replyToAuthorName: parent?.authorName,
         sourceScreen: 'desktop_community_feed',
-        onAuthJourneyStarted: () => context
-            .read<CommunityHubProvider>()
-            .rememberCommentDraftForAuth(post.id, controller.text),
+        onAuthJourneyStarted: () => hub.rememberCommentDraftForAuth(
+          post.id,
+          controller.text,
+          replyToCommentId: parentId,
+          replyToAuthorName: parent?.authorName,
+        ),
       );
       if (!authenticated || !mounted || commentsProvider.session != session) {
         return;
       }
       final messenger = ScaffoldMessenger.of(context);
-      final parentId = _inlineReplyToCommentIds[post.id];
       try {
         await commentsProvider.addComment(
           postId: post.id,
@@ -440,19 +450,16 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: KubusSpacing.sm),
                 child: Text(
-                  comments.isEmpty
-                      ? l10n.communityCommentsLoadFailed
-                      : l10n.communityCommentsRefreshFailed,
+                  l10n.commonDidNotLoad,
                   style: KubusTextStyles.sectionSubtitle.copyWith(
-                    color: scheme.error,
+                    color: scheme.onSurface,
                   ),
                 ),
               ),
-              if (comments.isEmpty)
-                TextButton(
-                    onPressed: () =>
-                        commentsProvider.loadComments(post.id, force: true),
-                    child: Text(l10n.commonRetry)),
+              TextButton(
+                  onPressed: () =>
+                      commentsProvider.loadComments(post.id, force: true),
+                  child: Text(l10n.commonRetry)),
             ] else if (comments.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: KubusSpacing.sm),

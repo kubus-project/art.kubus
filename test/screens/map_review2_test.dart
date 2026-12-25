@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:art_kubus/widgets/map/panels/kubus_detail_panel.dart';
 import 'package:art_kubus/widgets/map/overlays/kubus_marker_overlay_card_wrapper.dart';
@@ -22,16 +23,21 @@ import 'package:art_kubus/features/map/shared/map_spatial_framing.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/models/artwork.dart';
+import 'package:art_kubus/models/pending_action_intent.dart';
+import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/activation_prompt_provider.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/events_provider.dart';
 import 'package:art_kubus/providers/exhibitions_provider.dart';
+import 'package:art_kubus/providers/institution_provider.dart';
 import 'package:art_kubus/providers/main_tab_provider.dart';
 import 'package:art_kubus/providers/map_deep_link_provider.dart';
 import 'package:art_kubus/providers/marker_management_provider.dart';
 import 'package:art_kubus/providers/navigation_provider.dart';
 import 'package:art_kubus/providers/presence_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/providers/pending_action_provider.dart';
+import 'package:art_kubus/providers/street_art_claims_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/providers/task_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
@@ -42,6 +48,8 @@ import 'package:art_kubus/screens/map_screen.dart';
 import 'package:art_kubus/features/map/shared/map_recenter_feedback.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/account_identity.dart';
+import 'package:art_kubus/services/pending_action_service.dart';
+import 'package:art_kubus/services/pending_action_executor.dart';
 import 'package:art_kubus/services/map_marker_service.dart';
 import 'package:art_kubus/services/public_fallback_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
@@ -53,8 +61,13 @@ import 'package:art_kubus/widgets/map/controls/kubus_map_primary_controls.dart';
 import 'package:art_kubus/widgets/map/map_family_chrome.dart';
 import 'package:art_kubus/widgets/map/nearby/kubus_nearby_art_panel.dart';
 import 'package:art_kubus/widgets/map/nearby/kubus_nearby_art_panel_header.dart';
+import 'package:art_kubus/widgets/map/panels/kubus_create_marker_panel.dart';
+import 'package:art_kubus/widgets/map_marker_dialog.dart';
+import 'package:art_kubus/widgets/map/dialogs/street_art_claims_dialog.dart';
+import 'package:art_kubus/core/app_route_observer.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -64,6 +77,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/qa_font_loader.dart';
+import '../support/account_session_fixture.dart';
 
 /// The second review of the map chapter (map-review-2) and R63.
 
@@ -161,6 +175,114 @@ class _LateLocation extends Fake implements WalkingLocationApi {
   Stream<WalkingLocationFix> liveFixes() => stream.stream;
 }
 
+class _EntryRestoredMapExecutor implements PendingActionExecutor {
+  @override
+  Future<PendingActionExecutionResult> execute({
+    required PendingActionIntent intent,
+    required ArtworkProvider artworkProvider,
+    required SavedItemsProvider savedItemsProvider,
+  }) async =>
+      const PendingActionExecutionResult(PendingActionOutcome.entryRestored);
+}
+
+ProfileProvider _signedInMapProfile(String accountId) {
+  final profile = ProfileProvider();
+  profile.setCurrentUser(UserProfile(
+    id: 'profile-$accountId',
+    userId: accountId,
+    walletAddress: 'G1mUnv6Yv3xq8mzbwb9c8rD2zYw3Lk5nVq4tJ7yHp2Ar',
+    username: 'map_$accountId',
+    displayName: 'Map Account',
+    bio: '',
+    avatar: '',
+    createdAt: DateTime(2026, 12, 24),
+    updatedAt: DateTime(2026, 12, 24),
+  ));
+  return profile;
+}
+
+Future<PendingActionProvider> _completedAddMarkerEntry(
+  ProfileProvider profile, {
+  PendingActionProvider? pendingActions,
+}) async {
+  final pending = pendingActions ??
+      (PendingActionProvider(executor: _EntryRestoredMapExecutor())
+        ..bindIdentityOwner(profile));
+  await pending.capture(PendingActionIntent.create(
+    actionType: PendingActionType.addMarker,
+    targetType: PendingActionTargetType.marker,
+    targetId: 'new-marker-46.0569-14.5058',
+    returnRoute: '/map',
+    sourceScreen: 'map_add_marker',
+    returnArguments: const <String, String>{
+      'lat': '46.0569',
+      'lng': '14.5058',
+    },
+  )!);
+  final result = await pending.confirm(
+    artworkProvider: ArtworkProvider(),
+    savedItemsProvider: SavedItemsProvider(),
+  );
+  if (result.outcome != PendingActionOutcome.entryRestored) {
+    throw StateError('The map entry fixture did not settle as entryRestored.');
+  }
+  return pending;
+}
+
+Future<PendingActionProvider> _completedClaimMarkerEntry(
+  ProfileProvider profile, {
+  required String markerId,
+  PendingActionProvider? pendingActions,
+}) async {
+  final pending = pendingActions ??
+      (PendingActionProvider(executor: _EntryRestoredMapExecutor())
+        ..bindIdentityOwner(profile));
+  await pending.capture(PendingActionIntent.create(
+    actionType: PendingActionType.claimMarker,
+    targetType: PendingActionTargetType.marker,
+    targetId: markerId,
+    markerId: markerId,
+    targetLabel: 'Claimable wall',
+    returnRoute: '/map',
+    sourceScreen: 'map_marker_claim',
+  )!);
+  final result = await pending.confirm(
+    artworkProvider: ArtworkProvider(),
+    savedItemsProvider: SavedItemsProvider(),
+  );
+  if (result.outcome != PendingActionOutcome.entryRestored) {
+    throw StateError(
+        'The marker claim fixture did not settle as entryRestored.');
+  }
+  return pending;
+}
+
+Future<void> _pumpUntilMapForm(
+  WidgetTester tester,
+  Finder finder,
+) async {
+  // The form waits for the lists it offers, which are decoded in real time.
+  for (var i = 0; i < 36; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 15)),
+    );
+    await tester.pump(const Duration(milliseconds: 150));
+    if (finder.evaluate().isNotEmpty) return;
+  }
+}
+
+/// Takes the page down and lets the reads of an opened form run out.
+Future<void> _closeMapWithForm(WidgetTester tester) async {
+  for (var i = 0; i < 6; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 15)),
+    );
+    await tester.pump(const Duration(milliseconds: 150));
+  }
+  await tester.pumpWidget(const SizedBox.shrink());
+  await tester.pump(const Duration(seconds: 25));
+}
+
 Widget _wrapWithProviders({
   required Widget child,
   required Size size,
@@ -168,21 +290,32 @@ Widget _wrapWithProviders({
   required String locale,
   double textScale = 1,
   bool still = true,
+  ProfileProvider? profileProvider,
+  PendingActionProvider? pendingActionProvider,
+  WalletProvider? walletProvider,
 }) {
   final themes = ThemeProvider();
+  final profile = profileProvider ?? ProfileProvider();
+  final wallet = walletProvider ?? WalletProvider();
   return MultiProvider(
     providers: [
       ChangeNotifierProvider(create: (_) => themes),
+      ChangeNotifierProvider<ProfileProvider>.value(value: profile),
+      if (pendingActionProvider != null)
+        ChangeNotifierProvider<PendingActionProvider>.value(
+          value: pendingActionProvider,
+        ),
       ChangeNotifierProvider(create: (_) => WalkingNavigationProvider()),
       ChangeNotifierProvider(create: (_) => ArtworkProvider()),
       ChangeNotifierProvider(create: (_) => TaskProvider()),
-      ChangeNotifierProvider(create: (_) => WalletProvider()),
-      ChangeNotifierProvider(create: (_) => ProfileProvider()),
+      ChangeNotifierProvider<WalletProvider>.value(value: wallet),
+      ChangeNotifierProvider(create: (_) => StreetArtClaimsProvider()),
       ChangeNotifierProvider(create: (_) => MainTabProvider()),
       ChangeNotifierProvider(create: (_) => MapDeepLinkProvider()),
       ChangeNotifierProvider(create: (_) => NavigationProvider()),
       ChangeNotifierProvider(create: (_) => ExhibitionsProvider()),
       ChangeNotifierProvider(create: (_) => EventsProvider()),
+      ChangeNotifierProvider(create: (_) => InstitutionProvider()),
       ChangeNotifierProvider(
         create: (_) => ActivationPromptProvider(),
       ),
@@ -201,6 +334,7 @@ Widget _wrapWithProviders({
           textScaler: TextScaler.linear(textScale)),
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
+        navigatorObservers: <NavigatorObserver>[appRouteObserver],
         theme: brightness == Brightness.dark
             ? themes.darkTheme
             : themes.lightTheme,
@@ -218,6 +352,8 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
+    BackendApiService().resetCredentialStoreForTesting();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockStreamHandler(const EventChannel('hemanthraj/flutter_compass'),
             MockStreamHandler.inline(onListen: (arguments, events) {}));
@@ -231,7 +367,10 @@ void main() {
       double textScale = 1,
       bool still = true,
       double? initialZoom,
-      WalkingNavigationIntent? walking}) async {
+      WalkingNavigationIntent? walking,
+      ProfileProvider? profileProvider,
+      PendingActionProvider? pendingActionProvider,
+      WalletProvider? walletProvider}) async {
     final size = phone ? phoneSize : const Size(1440, 900);
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -248,7 +387,10 @@ void main() {
         brightness: Brightness.light,
         locale: locale,
         textScale: textScale,
-        still: still));
+        still: still,
+        profileProvider: profileProvider,
+        pendingActionProvider: pendingActionProvider,
+        walletProvider: walletProvider));
     await tester.pump(const Duration(milliseconds: 500));
     return tester.state(find.byType(phone ? MapScreen : DesktopMapScreen));
   }
@@ -383,6 +525,319 @@ void main() {
     expect(card.stackCount, 1);
     await done(tester);
   });
+
+  void installMapReadFixture() {
+    BackendApiService().setHttpClient(MockClient((request) async {
+      final path = request.url.path;
+      if (path.startsWith('/api/art-markers/map-entry-claim-')) {
+        final markerId = path.substring('/api/art-markers/'.length);
+        return http.Response(
+          jsonEncode(<String, Object?>{
+            'success': true,
+            'data': <String, Object?>{
+              'id': markerId,
+              'name': 'Claimable wall',
+              'description': 'A public wall.',
+              'latitude': 46.0569,
+              'longitude': 14.5058,
+              'type': 'geolocation',
+              'markerType': 'street_art',
+              'isPublic': true,
+              'isActive': true,
+              'createdAt': '2026-12-24T00:00:00.000Z',
+              'createdBy': 'artist-account',
+            },
+          }),
+          200,
+          headers: const <String, String>{
+            'content-type': 'application/json',
+          },
+        );
+      }
+      return http.Response(
+        '{"success":true,"data":[]}',
+        200,
+        headers: const <String, String>{
+          'content-type': 'application/json',
+        },
+      );
+    }));
+  }
+
+  Future<(ProfileProvider, PendingActionProvider, WalletProvider)>
+      signedInMapFixture(String accountId) async {
+    AccountSessionFixture.start(
+      accountId: accountId,
+      wallet: 'G1mUnv6Yv3xq8mzbwb9c8rD2zYw3Lk5nVq4tJ7yHp2Ar',
+    );
+    final profile = _signedInMapProfile(accountId);
+    final pending = PendingActionProvider(executor: _EntryRestoredMapExecutor())
+      ..bindIdentityOwner(profile);
+    final wallet = WalletProvider(deferInit: true)
+      ..setCurrentWalletAddressForTesting(
+        'G1mUnv6Yv3xq8mzbwb9c8rD2zYw3Lk5nVq4tJ7yHp2Ar',
+      );
+    return (profile, pending, wallet);
+  }
+
+  for (final phone in <bool>[true, false]) {
+    final mapName = phone ? 'phone' : 'desktop';
+
+    testWidgets(
+        'fresh $mapName mount takes the marker entry once across a second mount',
+        (tester) async {
+      installMapReadFixture();
+      addTearDown(
+          () => BackendApiService().setHttpClient(createPlatformHttpClient()));
+      addTearDown(AccountSessionFixture.end);
+      final (profile, pending, wallet) =
+          await signedInMapFixture('map-fresh-$mapName');
+      addTearDown(pending.dispose);
+      addTearDown(wallet.dispose);
+      await _completedAddMarkerEntry(profile, pendingActions: pending);
+
+      await mount(
+        tester,
+        phone: phone,
+        profileProvider: profile,
+        pendingActionProvider: pending,
+        walletProvider: wallet,
+      );
+      final form = find.byType(
+        phone ? MapMarkerDialog : KubusCreateMarkerPanel,
+      );
+      await _pumpUntilMapForm(tester, form);
+      expect(form, findsOneWidget);
+      expect(pending.pending, isNull);
+
+      if (phone) {
+        Navigator.of(tester.element(form)).pop();
+      } else {
+        tester.widget<KubusCreateMarkerPanel>(form).onCancel();
+      }
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pumpWidget(_wrapWithProviders(
+        child: phone ? const MapScreen() : const DesktopMapScreen(),
+        size: phone ? const Size(390, 844) : const Size(1440, 900),
+        brightness: Brightness.light,
+        locale: 'en',
+        profileProvider: profile,
+        pendingActionProvider: pending,
+        walletProvider: wallet,
+      ));
+      await _pumpUntilMapForm(tester, form);
+      expect(form, findsNothing);
+      expect(tester.takeException(), isNull);
+      await _closeMapWithForm(tester);
+    });
+
+    testWidgets('$mapName map takes a stored entry after returning from a page',
+        (tester) async {
+      installMapReadFixture();
+      addTearDown(
+          () => BackendApiService().setHttpClient(createPlatformHttpClient()));
+      addTearDown(AccountSessionFixture.end);
+      final (profile, pending, wallet) =
+          await signedInMapFixture('map-return-$mapName');
+      addTearDown(pending.dispose);
+      addTearDown(wallet.dispose);
+      await mount(
+        tester,
+        phone: phone,
+        profileProvider: profile,
+        pendingActionProvider: pending,
+        walletProvider: wallet,
+      );
+      final map = find.byType(phone ? MapScreen : DesktopMapScreen);
+      Navigator.of(tester.element(map)).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(body: Text('Covering page')),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 250));
+      await _completedAddMarkerEntry(profile, pendingActions: pending);
+      final form = find.byType(
+        phone ? MapMarkerDialog : KubusCreateMarkerPanel,
+      );
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(form, findsNothing);
+      Navigator.of(tester.element(find.text('Covering page'))).pop();
+      await tester.pump(const Duration(milliseconds: 250));
+
+      await _pumpUntilMapForm(tester, form);
+      expect(form, findsOneWidget);
+      expect(pending.pending, isNull);
+      expect(tester.takeException(), isNull);
+      await _closeMapWithForm(tester);
+    });
+
+    testWidgets(
+        '$mapName map keeps the marker entry until the account has a wallet',
+        (tester) async {
+      installMapReadFixture();
+      addTearDown(
+          () => BackendApiService().setHttpClient(createPlatformHttpClient()));
+      addTearDown(AccountSessionFixture.end);
+      final (profile, pending, wallet) =
+          await signedInMapFixture('map-no-wallet-$mapName');
+      addTearDown(pending.dispose);
+      addTearDown(wallet.dispose);
+      final empty = WalletProvider(deferInit: true);
+      addTearDown(empty.dispose);
+      await _completedAddMarkerEntry(profile, pendingActions: pending);
+
+      await mount(
+        tester,
+        phone: phone,
+        profileProvider: profile,
+        pendingActionProvider: pending,
+        walletProvider: empty,
+      );
+      final form = find.byType(
+        phone ? MapMarkerDialog : KubusCreateMarkerPanel,
+      );
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(ArtMapView)),
+      )!;
+      final said = find.text(l10n.mapMarkerCreateWalletRequired);
+      await _pumpUntilMapForm(tester, said);
+      expect(said, findsOneWidget);
+      await _pumpUntilMapForm(tester, form);
+      expect(form, findsNothing);
+      expect(pending.pending?.status, PendingActionStatus.done);
+
+      // With a wallet the same entry opens its form, once.
+      empty.setCurrentWalletAddressForTesting(wallet.currentWalletAddress!);
+      final navigator = Navigator.of(tester.element(find.byType(ArtMapView)));
+      navigator.push(
+        MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(body: Text('Wallet page')),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 400));
+      navigator.pop();
+      await _pumpUntilMapForm(tester, form);
+      expect(form, findsOneWidget);
+      expect(pending.pending, isNull);
+      expect(tester.takeException(), isNull);
+      await _closeMapWithForm(tester);
+    });
+
+    testWidgets('$mapName map opens the restored street-art claim form once',
+        (tester) async {
+      installMapReadFixture();
+      addTearDown(
+          () => BackendApiService().setHttpClient(createPlatformHttpClient()));
+      addTearDown(AccountSessionFixture.end);
+      final (profile, pending, wallet) =
+          await signedInMapFixture('map-claim-fresh-$mapName');
+      addTearDown(pending.dispose);
+      addTearDown(wallet.dispose);
+      final markerId = 'map-entry-claim-fresh-$mapName';
+      await _completedClaimMarkerEntry(
+        profile,
+        markerId: markerId,
+        pendingActions: pending,
+      );
+
+      await mount(
+        tester,
+        phone: phone,
+        profileProvider: profile,
+        pendingActionProvider: pending,
+        walletProvider: wallet,
+      );
+      final form = find.byType(StreetArtClaimsDialog);
+      await _pumpUntilMapForm(tester, form);
+      expect(form, findsOneWidget);
+      expect(pending.pending, isNull);
+      expect(tester.takeException(), isNull);
+      await _closeMapWithForm(tester);
+    });
+
+    testWidgets('$mapName map opens a street-art claim after returning',
+        (tester) async {
+      installMapReadFixture();
+      addTearDown(
+          () => BackendApiService().setHttpClient(createPlatformHttpClient()));
+      addTearDown(AccountSessionFixture.end);
+      final (profile, pending, wallet) =
+          await signedInMapFixture('map-claim-return-$mapName');
+      addTearDown(pending.dispose);
+      addTearDown(wallet.dispose);
+      await mount(
+        tester,
+        phone: phone,
+        profileProvider: profile,
+        pendingActionProvider: pending,
+        walletProvider: wallet,
+      );
+      final map = find.byType(phone ? MapScreen : DesktopMapScreen);
+      Navigator.of(tester.element(map)).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(body: Text('Claim map cover')),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 250));
+      await _completedClaimMarkerEntry(
+        profile,
+        markerId: 'map-entry-claim-return-$mapName',
+        pendingActions: pending,
+      );
+      final form = find.byType(StreetArtClaimsDialog);
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(form, findsNothing);
+      Navigator.of(tester.element(find.text('Claim map cover'))).pop();
+      await _pumpUntilMapForm(tester, form);
+      expect(form, findsOneWidget);
+      expect(pending.pending, isNull);
+      expect(tester.takeException(), isNull);
+      await _closeMapWithForm(tester);
+    });
+
+    testWidgets('$mapName map keeps another account\'s marker entry closed',
+        (tester) async {
+      installMapReadFixture();
+      addTearDown(
+          () => BackendApiService().setHttpClient(createPlatformHttpClient()));
+      addTearDown(AccountSessionFixture.end);
+      final (ownerProfile, pending, ownerWallet) =
+          await signedInMapFixture('map-entry-owner-$mapName');
+      await _completedAddMarkerEntry(ownerProfile, pendingActions: pending);
+      final otherId = 'map-entry-other-$mapName';
+      AccountSessionFixture.start(
+        accountId: otherId,
+        wallet: 'G1mUnv6Yv3xq8mzbwb9c8rD2zYw3Lk5nVq4tJ7yHp2Ar',
+      );
+      final otherProfile = _signedInMapProfile(otherId);
+      final otherWallet = WalletProvider(deferInit: true)
+        ..setCurrentWalletAddressForTesting(
+          'G1mUnv6Yv3xq8mzbwb9c8rD2zYw3Lk5nVq4tJ7yHp2Ar',
+        );
+      pending.bindIdentityOwner(otherProfile);
+      addTearDown(pending.dispose);
+      addTearDown(ownerWallet.dispose);
+      addTearDown(otherWallet.dispose);
+
+      await mount(
+        tester,
+        phone: phone,
+        profileProvider: otherProfile,
+        pendingActionProvider: pending,
+        walletProvider: otherWallet,
+      );
+      final form = find.byType(
+        phone ? MapMarkerDialog : KubusCreateMarkerPanel,
+      );
+      await _pumpUntilMapForm(tester, form);
+      expect(form, findsNothing);
+      expect((await const PendingActionService().read())?.capturedByUserId,
+          'map-entry-owner-$mapName');
+      expect(tester.takeException(), isNull);
+      await _closeMapWithForm(tester);
+    });
+  }
 
   for (final phone in [true, false]) {
     final name = phone ? 'phone' : 'desktop';

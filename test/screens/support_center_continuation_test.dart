@@ -243,7 +243,9 @@ void main() {
     expect(find.text('Continue your support request?'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, 'Continue'));
     await settle(tester);
-    expect(pending.pending, isNull);
+    // What stays is the account's receipt: it never runs again.
+    expect(pending.pending?.status, PendingActionStatus.done);
+    expect(pending.isAwaitingConfirmation, isFalse);
     expect(
       requests.where((r) => r.method == 'POST'),
       isEmpty,

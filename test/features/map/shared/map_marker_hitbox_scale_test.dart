@@ -13,6 +13,23 @@ void main() {
     (19, 47.111111, 64.888889),
     (21, 50.666667, 69.333333),
   ];
+  test('every size step stands above the one before it', () {
+    // MapLibre refuses the whole layer otherwise, and markers lose their reach.
+    for (final web in [true, false]) {
+      for (final expression in <Object>[
+        MapMarkerCollisionConfig.hitboxIconSizeExpression(web: web),
+        MapMarkerCollisionConfig.hitboxRadiusExpression(web: web),
+        MapMarkerCollisionConfig.hitboxCircleTranslateExpression(web: web),
+      ]) {
+        final stops = (expression as List<Object>).skip(3).toList();
+        for (var index = 2; index < stops.length; index += 2) {
+          expect(stops[index] as double,
+              greaterThan((stops[index - 2] as double) + 0.0005));
+        }
+      }
+    }
+  });
+
   test('native and web hit sizes follow icon stops above current floors', () {
     for (final (zoom, webFloorPx, nativeFloorPx) in cases) {
       for (final (web, floorPx) in <(bool, double)>[

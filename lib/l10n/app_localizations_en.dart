@@ -974,6 +974,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonClose => 'Close';
 
   @override
+  String get introOfferTitle => 'Finish your profile?';
+
+  @override
+  String get introOfferBody =>
+      'A few short steps are left. You can also do them later, on your profile.';
+
+  @override
   String get commonContinue => 'Continue';
 
   @override
@@ -1101,6 +1108,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get activationConfirmComment => 'Write your comment?';
+
+  @override
+  String get activationConfirmClaimInstitution =>
+      'Open the institution claim form?';
+
+  @override
+  String get activationConfirmClaimMarker => 'Open the marker claim form?';
+
+  @override
+  String get activationConfirmAddMarker =>
+      'Open the marker form at this place?';
 
   @override
   String get activationConfirmSupportRequest =>
@@ -2448,87 +2466,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonFollowing => 'Following';
 
   @override
-  String get onboardingFlowTitle => 'Your quick setup';
-
-  @override
-  String get onboardingFlowWelcomeTitle => 'art.kubus is an open art platform.';
-
-  @override
-  String get onboardingFlowWelcomeBody =>
-      'Start with art, places, and community. Account setup and wallet tools can wait.';
-
-  @override
-  String get onboardingFlowWelcomeInfoAccount =>
-      'Create a profile when you want a personal feed, follows, and community participation.';
-
-  @override
-  String get onboardingFlowWelcomeInfoCreate =>
-      'Share artworks, add cultural context, or keep exploring the open art map.';
-
-  @override
-  String get onboardingFlowWelcomeInfoFollow =>
-      'Follow artists, institutions, exhibitions, and public-space art.';
-
-  @override
-  String get onboardingFlowWelcomeInfoTime =>
-      'Most people finish this in about 2 minutes.';
-
-  @override
-  String get onboardingFlowAccountTitle => 'Create your account';
-
-  @override
-  String get onboardingFlowAccountBody =>
-      'Use email, Google, or wallet sign-in. Discovery, map browsing, and community access work without a wallet.';
-
-  @override
-  String get onboardingFlowAccountStoreBody =>
-      'Create an account with email or Google. Browse art, places, and community from your profile.';
-
-  @override
-  String get onboardingFlowAccountVerifyHint =>
-      'If you registered with email, verify your email before signing in.';
-
-  @override
-  String get onboardingFlowCreateAccount => 'Create account';
-
-  @override
-  String get onboardingFlowOpenVerification => 'Open email verification';
-
-  @override
-  String get onboardingFlowVerifyLastTitle =>
-      'One last step: verify your email';
-
-  @override
   String get onboardingFlowVerifyLastBody =>
       'Check your inbox and verify your email to finish creating your account.';
-
-  @override
-  String get onboardingFlowProfileTitle => 'Create your profile';
-
-  @override
-  String get onboardingFlowProfileBody =>
-      'Add a name and a photo so people can recognize you.';
 
   @override
   String get onboardingStepWalletSetupTitle => 'Set up your wallet';
 
   @override
   String get onboardingStepWalletSecurityTitle => 'Secure your wallet';
-
-  @override
-  String get onboardingFlowWalletBackupIntroTitle => 'Wallet backup';
-
-  @override
-  String get onboardingFlowWalletBackupIntroBody =>
-      'A wallet supports attribution, digital editions and future participation. Public discovery and community access remain available without one.';
-
-  @override
-  String get onboardingFlowWalletBackupIntroWeb3Warning =>
-      'Discovery, profiles, and community do not require connecting a wallet.';
-
-  @override
-  String get onboardingFlowWalletBackupIntroSecretWarning =>
-      'If you use encrypted backup, store the two secrets separately: the recovery phrase restores the wallet, and the recovery password unlocks the encrypted backup.';
 
   @override
   String get onboardingFlowWalletBackupIntroRecoveryPhraseLabel =>
@@ -2555,63 +2500,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'On supported browsers, add a passkey after creating the encrypted backup for stronger protection.';
 
   @override
-  String get onboardingFlowWalletBackupIntroRevealAction =>
-      'Reveal & copy phrase';
-
-  @override
-  String get onboardingFlowWalletBackupIntroEncryptedAction =>
-      'Create encrypted backup';
-
-  @override
-  String get onboardingFlowWalletBackupIntroEncryptedDone =>
-      'Encrypted backup ready';
-
-  @override
-  String get onboardingFlowWalletBackupIntroPasskeyAction => 'Add passkey';
-
-  @override
-  String get onboardingFlowWalletBackupIntroPasskeyDone => 'Passkey added';
-
-  @override
-  String get onboardingFlowWalletBackupTitle => 'Back up your recovery phrase';
-
-  @override
-  String get onboardingFlowWalletBackupBody =>
-      'This phrase restores wallet access for digital editions and future participation on a new device.';
-
-  @override
-  String get onboardingFlowWalletBackupPrivacyWarning =>
-      'Keep it private. Anyone with this phrase can fully control your wallet.';
-
-  @override
-  String get onboardingFlowWalletBackupLossWarning =>
-      'If you lose it, we cannot restore wallet-linked access for you. Public discovery and community browsing still work.';
-
-  @override
-  String get onboardingFlowWalletBackupAction => 'Reveal and confirm backup';
-
-  @override
-  String get onboardingFlowWalletBackupCompleted =>
-      'Recovery phrase backup confirmed.';
-
-  @override
   String get onboardingFlowWalletBackupNoWallet =>
       'No wallet is available for backup yet.';
-
-  @override
-  String get onboardingFlowWalletBackupContinueHint =>
-      'Reveal your phrase and confirm the backup to continue.';
-
-  @override
-  String get onboardingFlowRoleTitle => 'Pick your role';
-
-  @override
-  String get onboardingFlowRoleBody =>
-      'Choose the highlights you want. You can change this later in Settings.';
-
-  @override
-  String get onboardingFlowRoleRequiredHint =>
-      'Choose how you want to use art.kubus before continuing.';
 
   @override
   String get onboardingFlowRoleSaving => 'Saving your role...';
@@ -2621,68 +2511,57 @@ class AppLocalizationsEn extends AppLocalizations {
       'We could not save your role. Please try again.';
 
   @override
-  String get onboardingFlowPermissionsTitle => 'Choose what to enable';
-
-  @override
-  String get onboardingFlowPermissionsBody =>
-      'Enable location for nearby public art, camera for AR layers in development, and notifications for artists, institutions, exhibitions, and community updates.';
-
-  @override
-  String get onboardingFlowContinueWithoutPermissions => 'Continue';
-
-  @override
-  String get onboardingFlowArtworkTitle => 'Create your first artwork';
-
-  @override
-  String get onboardingFlowArtworkBody =>
-      'Start with one piece. Drafts are fine, and you can refine it anytime.';
-
-  @override
-  String get onboardingFlowFollowTitle => 'Follow a few artists';
-
-  @override
-  String get onboardingFlowFollowBody =>
-      'Pick a few creators to personalize your feed.';
-
-  @override
-  String get onboardingFlowDoneTitle => 'You\'re all set';
-
-  @override
-  String get onboardingFlowDoneBody =>
-      'Your space is ready. Start discovering public art, artists, institutions, and community activity.';
-
-  @override
-  String get onboardingFlowOpenProfile => 'Open profile setup';
-
-  @override
   String get onboardingFlowPermissionLocation => 'Location';
 
   @override
   String get onboardingFlowPermissionNotifications => 'Notifications';
 
   @override
-  String get onboardingFlowPermissionCamera => 'Camera';
+  String get pendingActionSaveFailed =>
+      'We couldn\'t save this item. Try again.';
 
   @override
-  String get onboardingFlowCreateArtwork => 'Create artwork';
+  String get pendingActionLikeFailed =>
+      'We couldn\'t update this like. Try again.';
 
   @override
-  String get onboardingFlowNoSuggestions =>
-      'No suggestions yet. You can follow artists from Community anytime.';
+  String get pendingActionFollowFailed =>
+      'We couldn\'t update this follow. Try again.';
 
   @override
-  String get onboardingFlowUnknownArtist => 'Artist';
+  String get pendingActionCommentFailed =>
+      'We couldn\'t send the comment. Try again.';
 
   @override
-  String get onboardingFlowFollowFailed =>
-      'Couldn\'t update follow status. Please try again.';
+  String get pendingActionClaimInstitutionFailed =>
+      'We couldn\'t reopen the institution claim form. Try again.';
+
+  @override
+  String get pendingActionClaimMarkerFailed =>
+      'We couldn\'t reopen the marker claim form. Try again.';
+
+  @override
+  String get pendingActionAddMarkerFailed =>
+      'We couldn\'t reopen the marker form. Try again.';
+
+  @override
+  String get pendingActionContributeFailed =>
+      'We couldn\'t start the contribution. Try again.';
+
+  @override
+  String get pendingActionSupportContactFailed =>
+      'We couldn\'t send your support message. Try again.';
+
+  @override
+  String get pendingActionSupportBugFailed =>
+      'We couldn\'t send the report. Try again.';
+
+  @override
+  String get pendingActionSupportReplyFailed =>
+      'We couldn\'t send your reply. Try again.';
 
   @override
   String get onboardingFlowVerifyContinue => 'I verified / Continue';
-
-  @override
-  String get onboardingFlowWelcomeDecisionHint =>
-      'Choose one path to get started.';
 
   @override
   String get onboardingFlowVerifySignInPrompt =>
@@ -2726,24 +2605,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get onboardingFlowProfileAvatarPickFailed =>
       'Unable to select avatar right now.';
-
-  @override
-  String get onboardingFlowProfileInstitutionIntro =>
-      'Add the organization details people should see first. Community governance review comes right after this.';
-
-  @override
-  String get onboardingFlowProfileCreatorIntro =>
-      'Set up your public creator profile now so your review submission has the right context.';
-
-  @override
-  String get onboardingFlowProfileOrganizationNameLabel => 'Organization name';
-
-  @override
-  String get onboardingFlowProfileInstitutionBioLabel =>
-      'About your institution';
-
-  @override
-  String get onboardingFlowProfileSelectingAvatar => 'Selecting...';
 
   @override
   String get onboardingFlowWalletBackupCreateEncryptedTitle =>
@@ -10826,7 +10687,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get postDetailRepostFailedToast => 'Failed to repost.';
 
   @override
-  String get postDetailRepostThoughtsHint => 'Add your thoughts (optional)…';
+  String get postDetailRepostThoughtsHint => 'Add your thoughts (optional)';
 
   @override
   String get postDetailRepostingLabel => 'Reposting:';
@@ -10861,9 +10722,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get communityCommentsLoadFailed => 'Could not load comments.';
-
-  @override
-  String get communityCommentsRefreshFailed => 'Could not refresh comments.';
 
   @override
   String get communityGroupMembershipUpdateFailedToast =>
@@ -14079,7 +13937,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get desktopCommunitySortRecent => 'Recent';
 
   @override
-  String get desktopCommunitySortHybrid => 'Hybrid';
+  String get desktopCommunitySortHybrid => 'Mixed';
 
   @override
   String get desktopCommunityShow => 'Show';
@@ -14171,7 +14029,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get desktopCommunityEmptyFollowingBody =>
-      'Follow artists and creators to see their updates here.';
+      'Posts by people you follow appear here.';
+
+  @override
+  String get communityFeedMore => 'Show older posts';
 
   @override
   String get desktopCommunityLoadingNearbyArtLabel => 'Loading nearby art...';
@@ -23338,6 +23199,401 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hubRequestsWaiting => 'Your requests are waiting for review.';
 
   @override
+  String get introHelloTitle => 'Hello';
+
+  @override
+  String get introNewAccountTitle => 'New account';
+
+  @override
+  String get introAlmostTitle => 'Almost';
+
+  @override
+  String get introHelloHeadline =>
+      'Art is everywhere. Find it, keep it, add what you see.';
+
+  @override
+  String get introHelloBenefitMap =>
+      'Public art, places and events around you, on one map.';
+
+  @override
+  String get introHelloBenefitWorks =>
+      'Works that live in AR, where they were placed.';
+
+  @override
+  String get introHelloBenefitFeed =>
+      'The artists and places you follow, in one feed.';
+
+  @override
+  String get introHelloMakeAccount => 'Make an account';
+
+  @override
+  String get introHelloExistingAccount => 'I already have an account';
+
+  @override
+  String get introHelloLookAround => 'Look around first';
+
+  @override
+  String get introHelloCloseAccount =>
+      'Closing an account? See how far along it is';
+
+  @override
+  String introHelloActionSaved(Object work) {
+    return '$work is saved.';
+  }
+
+  @override
+  String introHelloActionLiked(Object work) {
+    return 'You liked $work.';
+  }
+
+  @override
+  String introHelloActionFollowed(Object work) {
+    return 'You follow $work.';
+  }
+
+  @override
+  String get introHelloActionCommented => 'You can send your comment now.';
+
+  @override
+  String get introHelloActionContributed =>
+      'You can finish your contribution now.';
+
+  @override
+  String introHelloActionSupported(Object work) {
+    return 'You support $work.';
+  }
+
+  @override
+  String get introHelloActionContact => 'You can send your message now.';
+
+  @override
+  String get introHelloActionBug => 'You can send your report now.';
+
+  @override
+  String get introHelloActionReply => 'You can send your reply now.';
+
+  @override
+  String get introHelloActionClaimInstitution =>
+      'The institution claim form is ready.';
+
+  @override
+  String get introHelloActionClaimMarker => 'The marker claim form is ready.';
+
+  @override
+  String get introHelloActionAddMarker => 'The new marker form is ready.';
+
+  @override
+  String get introHelloWaitHeadline => 'One thing left: confirm your e‑mail.';
+
+  @override
+  String get introActionWaitComment =>
+      'After you confirm your e‑mail, you can send your comment.';
+
+  @override
+  String get introActionWaitContribute =>
+      'After you confirm your e‑mail, you can finish your contribution.';
+
+  @override
+  String get introActionWaitSupportContact =>
+      'After you confirm your e‑mail, you can send your message.';
+
+  @override
+  String get introActionWaitSupportBug =>
+      'After you confirm your e‑mail, you can send your report.';
+
+  @override
+  String get introActionWaitSupportReply =>
+      'After you confirm your e‑mail, you can send your reply.';
+
+  @override
+  String get introActionWaitClaimInstitution =>
+      'After you confirm your e‑mail, the claim form opens.';
+
+  @override
+  String get introActionWaitClaimMarker =>
+      'After you confirm your e‑mail, the claim form opens.';
+
+  @override
+  String get introActionWaitAddMarker =>
+      'After you confirm your e‑mail, the new marker form opens.';
+
+  @override
+  String introHelloWaitSaved(Object work) {
+    return 'Then we save $work.';
+  }
+
+  @override
+  String get introHelloSavedDetail => 'It waits for you under Saved.';
+
+  @override
+  String get introContinue => 'Continue';
+
+  @override
+  String get introYouTitle => 'You';
+
+  @override
+  String get introYouGroup => 'Choose how you take part';
+
+  @override
+  String get introYouLook => 'I look';
+
+  @override
+  String get introYouLookSubtitle => 'Art lover';
+
+  @override
+  String get introYouLookDescription =>
+      'Find art near you, keep it, and follow the people who make it.';
+
+  @override
+  String get introYouMake => 'I make';
+
+  @override
+  String get introYouMakeSubtitle => 'Artist or collective';
+
+  @override
+  String get introYouMakeDescription =>
+      'Put your work on the map, with your name beside it.';
+
+  @override
+  String get introYouShow => 'I show';
+
+  @override
+  String get introYouShowSubtitle => 'Museum, gallery, space';
+
+  @override
+  String get introYouShowDescription =>
+      'Your programme on the map, your team in one place.';
+
+  @override
+  String get introYouSettings => 'You can change this in Settings.';
+
+  @override
+  String get introYouRequired => 'Choose one option to continue.';
+
+  @override
+  String introStepAnnouncement(Object step, Object count) {
+    return 'Step $step of $count';
+  }
+
+  @override
+  String get introProfileTitle => 'Profile';
+
+  @override
+  String get introProfilePhoto => 'Profile photo';
+
+  @override
+  String get introProfileAddPhoto => 'Add a photo';
+
+  @override
+  String get introProfileName => 'Name';
+
+  @override
+  String get introProfileUsername => 'Username';
+
+  @override
+  String get introProfileAbout => 'About you';
+
+  @override
+  String get introProfileAboutHint => 'Two sentences are plenty.';
+
+  @override
+  String get introProfilePractice => 'What do you work with?';
+
+  @override
+  String get introProfileYears => 'Years active';
+
+  @override
+  String get introProfileWebsite => 'Website';
+
+  @override
+  String get introProfileSave => 'Save and continue';
+
+  @override
+  String get introProfileLater => 'Later';
+
+  @override
+  String get introApprovalTitle => 'Approval';
+
+  @override
+  String get introApprovalBody =>
+      'Tell the editors about your work. A person reads it. Once it is approved, your profile says you are an artist here.';
+
+  @override
+  String get introApprovalPortfolio => 'Website or portfolio';
+
+  @override
+  String get introApprovalFocus => 'What do you work with?';
+
+  @override
+  String get introApprovalFocusHint => 'Murals, sound, stone …';
+
+  @override
+  String get introApprovalStatement => 'About your work';
+
+  @override
+  String get introApprovalPending => 'Your request is with the editors.';
+
+  @override
+  String get introApprovalApproved => 'Your artist profile is approved.';
+
+  @override
+  String get introApprovalSend => 'Send';
+
+  @override
+  String get introApprovalLater => 'Later, from the Studio';
+
+  @override
+  String get introAllowTitle => 'Allow';
+
+  @override
+  String get introAllowLocation => 'Location';
+
+  @override
+  String get introAllowLocationDescription =>
+      'To show the art that is near you.';
+
+  @override
+  String get introAllowNotifications => 'Notifications';
+
+  @override
+  String get introAllowNotificationsDescription =>
+      'When someone you follow opens something.';
+
+  @override
+  String get introAllowNotNeeded =>
+      'Neither is needed. You can change both in Settings.';
+
+  @override
+  String get introAllowStateNotAsked => 'Not asked';
+
+  @override
+  String get introAllowStateAllowed => 'Allowed';
+
+  @override
+  String get introAllowStateRefused => 'Not allowed';
+
+  @override
+  String get introAllowStateUnavailable => 'Not available';
+
+  @override
+  String get introAllowAsk => 'Allow';
+
+  @override
+  String get introAllowOpenMap => 'Open the map';
+
+  @override
+  String get introAllowContinue => 'Continue';
+
+  @override
+  String introAllowBackToWork(Object work) {
+    return 'Back to $work';
+  }
+
+  @override
+  String get introNotLoaded => 'This did not load.';
+
+  @override
+  String introActionWaitLine(Object action, Object work) {
+    return 'After you confirm your e‑mail, we’ll finish $action $work.';
+  }
+
+  @override
+  String get introActionSaving => 'saving';
+
+  @override
+  String get introActionLiking => 'liking';
+
+  @override
+  String get introActionFollowing => 'following';
+
+  @override
+  String accountTermsSentence(String terms, String privacy) {
+    return 'By making an account you accept the $terms and the $privacy.';
+  }
+
+  @override
+  String get accountTermsTerms => 'Terms';
+
+  @override
+  String get accountTermsPrivacy => 'Privacy policy';
+
+  @override
+  String get introActionTargetFallback => 'this item';
+
+  @override
+  String get introActionPostFallback => 'this post';
+
+  @override
+  String introHelloBackToWork(Object work) {
+    return 'Back to $work';
+  }
+
+  @override
+  String get introWalletTitle => 'Wallet';
+
+  @override
+  String get introWalletCreate => 'Create a wallet';
+
+  @override
+  String get introWalletConnect => 'Connect a wallet';
+
+  @override
+  String get introWalletLater => 'Continue without a wallet';
+
+  @override
+  String get introWalletBackupTitle => 'Back up your wallet';
+
+  @override
+  String get introWalletPhrase => 'Recovery phrase';
+
+  @override
+  String get introWalletStorePhrase =>
+      'Keep your recovery phrase somewhere safe and offline.';
+
+  @override
+  String get introWalletBackupDone => 'Backup complete';
+
+  @override
+  String get introWalletBackupLater => 'I’ll do this later';
+
+  @override
+  String get introActionFailed => 'This did not work.';
+
+  @override
+  String get introYouSaveFailed => 'We could not save this choice.';
+
+  @override
+  String get introProfileSaveFailed => 'The profile could not be saved.';
+
+  @override
+  String get introApprovalSendFailed => 'The application could not be sent.';
+
+  @override
+  String get introAllowLocationFailed => 'Location could not be allowed.';
+
+  @override
+  String get introAllowNotificationsFailed =>
+      'Notifications could not be allowed.';
+
+  @override
+  String get introAllowMapFailed => 'The map did not open.';
+
+  @override
+  String get introWalletFailed => 'Wallet setup failed.';
+
+  @override
+  String get introWalletBackupFailed => 'Backup failed.';
+
+  @override
+  String get introApprovalInstitutionLater => 'Later, from the Hub';
+
+  @override
+  String get introWalletBackupShow => 'Show';
+
+  @override
+  String get introWalletBackupNotDone => 'Not done';
+
+  @override
   String eventDetailEntryPrice(String price) {
     return 'Entry $price';
   }
@@ -23360,4 +23616,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String eventDetailRegisterOpens(String host) {
     return 'Opens $host';
   }
+
+  @override
+  String get introActionBeforeMethod =>
+      'What you started is kept. It goes on once you have an account.';
 }

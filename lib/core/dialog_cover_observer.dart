@@ -5,7 +5,37 @@ import 'package:flutter/scheduler.dart';
 /// page pushed over a dialog is not covered; a menu over a dialog still is.
 class DialogCoverObserver extends NavigatorObserver {
   final ValueNotifier<bool> covered = ValueNotifier<bool>(false);
+
+  /// True while a page for getting in (introduction, sign-in) is on top.
+  final ValueNotifier<bool> entryPage = ValueNotifier<bool>(false);
+  final ValueNotifier<int> revision = ValueNotifier<int>(0);
   final List<Route<dynamic>> _routes = [];
+
+  Route<dynamic>? get topRoute => _routes.isEmpty ? null : _routes.last;
+
+  /// Resume offers belong over a settled full page. Dialogs, sheets, sign-in
+  /// and onboarding routes must finish first.
+  bool get topIsResumeOfferPage {
+    return topRoute is PageRoute<dynamic> && !_onEntryPage;
+  }
+
+  static const _entryNames = [
+    'sign-in',
+    'signin',
+    'login',
+    'register',
+    'onboarding',
+    'introduction',
+  ];
+
+  bool get _onEntryPage {
+    for (final route in _routes.reversed) {
+      if (route is! PageRoute<dynamic>) continue;
+      final name = (route.settings.name ?? '').toLowerCase();
+      return _entryNames.any(name.contains);
+    }
+    return false;
+  }
 
   bool get _covered {
     for (final route in _routes.reversed) {
@@ -21,10 +51,18 @@ class DialogCoverObserver extends NavigatorObserver {
     final binding = SchedulerBinding.instance;
     // A navigator may report while it builds, when nothing may be marked dirty.
     if (binding.schedulerPhase == SchedulerPhase.persistentCallbacks) {
-      binding.addPostFrameCallback((_) => covered.value = _covered);
+      binding.addPostFrameCallback((_) {
+        _publish();
+      });
     } else {
-      covered.value = _covered;
+      _publish();
     }
+  }
+
+  void _publish() {
+    covered.value = _covered;
+    entryPage.value = _onEntryPage;
+    revision.value++;
   }
 
   @override

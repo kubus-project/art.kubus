@@ -11,6 +11,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../config/config.dart';
 import '../../../models/institution.dart';
+import '../../../models/pending_action_intent.dart';
+import '../../../providers/pending_action_provider.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../providers/public_entity_takeover_provider.dart';
 import '../../../providers/institution_provider.dart';
@@ -19,7 +21,9 @@ import '../../../services/backend_api_service.dart';
 import '../../../services/account_cache_store.dart';
 import '../../../services/account_identity.dart';
 import '../../../services/contextual_auth_gate.dart';
+import '../../../core/app_route_observer.dart';
 import '../../../services/share/share_service.dart';
+import '../../../services/share/share_deep_link_parser.dart';
 import '../../../services/share/share_types.dart';
 import '../../../services/telemetry/telemetry_service.dart';
 import '../../desktop/desktop_shell_scope.dart';
@@ -84,7 +88,8 @@ class InstitutionDetailScreen extends StatefulWidget
       _InstitutionDetailScreenState();
 }
 
-class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
+class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
+    with RouteAware {
   final BackendApiService _api = BackendApiService();
 
   Institution? _institution;
@@ -93,6 +98,10 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
 
   /// Bumped by every load, so an answer for an earlier id is dropped.
   int _loadRevision = 0;
+  PageRoute<dynamic>? _subscribedRoute;
+  PendingActionProvider? _pendingActionProvider;
+  int _lastHandledPendingActionRevision = 0;
+  bool _openClaimResumeInFlight = false;
 
   /// Follow state of the explicitly verified account. Null until the status
   /// answers; it is only ever read for a verified link with an account UUID.
@@ -143,6 +152,89 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    try {
+      final pendingActions = context.read<PendingActionProvider>();
+      if (!identical(_pendingActionProvider, pendingActions)) {
+        _pendingActionProvider = pendingActions;
+        _lastHandledPendingActionRevision = pendingActions.settledRevision;
+      }
+    } catch (_) {}
+    final route = ModalRoute.of(context);
+    if (route is PageRoute<dynamic> && _subscribedRoute != route) {
+      if (_subscribedRoute != null) appRouteObserver.unsubscribe(this);
+      _subscribedRoute = route;
+      appRouteObserver.subscribe(this, route);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_resumeOpenInstitutionClaim());
+    });
+  }
+
+  @override
+  void didPopNext() {
+    unawaited(_resumeSettledInstitutionClaim());
+    unawaited(_resumeOpenInstitutionClaim());
+  }
+
+  Future<void> _resumeSettledInstitutionClaim() async {
+    final pendingActions = _pendingActionProvider;
+    if (!mounted || pendingActions == null) return;
+    final revision = pendingActions.settledRevision;
+    if (revision <= _lastHandledPendingActionRevision) return;
+    _lastHandledPendingActionRevision = revision;
+    final intent = pendingActions.lastSettled;
+    if (intent?.actionType.opensFormAfterConfirmation == true) {
+      await _resumeOpenInstitutionClaim();
+      return;
+    }
+    if (intent?.actionType != PendingActionType.claimInstitution ||
+        intent?.targetType != PendingActionTargetType.institution ||
+        intent?.targetId != widget.institutionId) {
+      return;
+    }
+    final institution = _institution;
+    if (institution != null) await _startClaim(institution);
+  }
+
+  Future<void> _resumeOpenInstitutionClaim() async {
+    if (_openClaimResumeInFlight || !mounted || _loading) return;
+    final institution = _institution;
+    if (institution == null || institution.id != widget.institutionId) return;
+    final route = ModalRoute.of(context);
+    if ((route != null && !route.isCurrent) ||
+        !TickerMode.valuesOf(context).enabled) {
+      return;
+    }
+    final pendingActions = _pendingActionProvider;
+    if (pendingActions == null) return;
+
+    _openClaimResumeInFlight = true;
+    try {
+      final intent = pendingActions.pending ?? await pendingActions.restore();
+      if (!mounted ||
+          intent?.actionType != PendingActionType.claimInstitution ||
+          intent?.targetType != PendingActionTargetType.institution ||
+          intent?.targetId != widget.institutionId ||
+          intent?.status != PendingActionStatus.done) {
+        return;
+      }
+      final taken = await pendingActions.takeOpenEntry(
+        actionType: PendingActionType.claimInstitution,
+        targetType: PendingActionTargetType.institution,
+        targetId: widget.institutionId,
+      );
+      // The entry is spent now: whoever took it opens the form, even when the
+      // page was covered in the moment the stored copy was being removed.
+      if (!mounted || taken == null) return;
+      await _startClaim(institution);
+    } finally {
+      _openClaimResumeInFlight = false;
+    }
+  }
+
+  @override
   void didUpdateWidget(covariant InstitutionDetailScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.institutionId == widget.institutionId) return;
@@ -171,6 +263,7 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
 
   @override
   void dispose() {
+    if (_subscribedRoute != null) appRouteObserver.unsubscribe(this);
     _stopAccountFollowWatch?.call();
     _followConfirmRetry?.cancel();
     AccountIdentity.removeListener(_clearAccountFollowForIdentityChange);
@@ -273,6 +366,9 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
         _institution = institution;
         _loading = false;
       });
+      if (institution != null) {
+        unawaited(_resumeOpenInstitutionClaim());
+      }
       if (linkedUserId != null) {
         _watchAccountFollow(linkedUserId);
         unawaited(_refreshAccountFollowState(linkedUserId));
@@ -345,7 +441,13 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
     final authenticated = await const ContextualAuthGate().ensureAuthenticated(
       context,
       actionLabel: l10n.institutionClaimAuthAction,
-      returnRoute: '/main',
+      returnRoute: const ShareDeepLinkCodec().canonicalPathFor(
+        ShareEntityType.institution,
+        institution.id,
+      ),
+      actionType: PendingActionType.claimInstitution,
+      targetType: PendingActionTargetType.institution,
+      targetId: institution.id,
       targetLabel: institution.name,
       sourceScreen: 'institution_detail',
     );

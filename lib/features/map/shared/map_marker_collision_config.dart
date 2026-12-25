@@ -298,7 +298,16 @@ abstract final class MapMarkerCollisionConfig {
         }
       }
     }
-    return <double>[...stops, ...crossings]..sort();
+    // Places and works can cross at the same zoom. The map refuses the whole
+    // layer unless every step is above the one before it.
+    final ordered = <double>[...stops, ...crossings]..sort();
+    final ascending = <double>[];
+    for (final zoom in ordered) {
+      if (ascending.isEmpty || zoom - ascending.last > 0.001) {
+        ascending.add(zoom);
+      }
+    }
+    return ascending;
   }
 
   static double _scaledMarkerSize(

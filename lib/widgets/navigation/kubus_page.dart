@@ -39,6 +39,7 @@ class KubusPage extends StatefulWidget {
     this.underHighEnd,
     this.underHighAtEnd = false,
     this.contentGap = KubusSpace.s34,
+    this.headTop,
     this.readingFromWindow = false,
     this.beside,
     this.stair = const [],
@@ -140,6 +141,10 @@ class KubusPage extends StatefulWidget {
   /// From the word's lowest square to the content under it.
   final double contentGap;
 
+  /// The page head's top from the safe-area edge. Most pages inherit the
+  /// family shell position; a drawing-matched flow may pin its own head.
+  final double? headTop;
+
   /// On a tablet, content starts on the window's reading edge even where the
   /// upright island has taken room from the page (R53).
   final bool readingFromWindow;
@@ -199,10 +204,11 @@ class KubusPage extends StatefulWidget {
       grid,
       contentKey: contentKey,
       sideKey: sideKey,
-      top: media.padding.top +
-          (phoneIsland
-              ? KubusSpace.s8 + (isTab ? 0 : KubusSpace.s13)
-              : KubusFamilySquare.top),
+      top: headTop ??
+          (media.padding.top +
+              (phoneIsland
+                  ? KubusSpace.s8 + (isTab ? 0 : KubusSpace.s13)
+                  : KubusFamilySquare.top)),
       readingX: readingFromWindow && !grid.isDesktop
           ? math.max(
               grid.gutter,

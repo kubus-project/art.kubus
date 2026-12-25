@@ -40,6 +40,7 @@ class HomeFollowingProvider extends ChangeNotifier {
   String _account = '';
   int _accountGeneration = 0;
   HomeFollowingEventPeriod _eventPeriod = HomeFollowingEventPeriod.thisWeek;
+  bool _eventPeriodChosen = false;
   bool _switching = false;
   bool _initialized = false;
   AppRefreshProvider? _appRefresh;
@@ -55,6 +56,10 @@ class HomeFollowingProvider extends ChangeNotifier {
   HomeFollowingState<FollowedInstitutionEventDto> get events => _events.state;
   int get refreshCount => _refreshCount;
   HomeFollowingEventPeriod get eventPeriod => _eventPeriod;
+
+  /// True once this account chose a period itself. Its answer is then shown
+  /// also when it is empty, so the choice can be changed again.
+  bool get hasChosenEventPeriod => _eventPeriodChosen;
   bool get isFollowingEnabled => _followingEnabled;
   bool get isEventsEnabled => _eventsEnabled;
   bool get isSessionRejected => _sessionRejected;
@@ -124,6 +129,7 @@ class HomeFollowingProvider extends ChangeNotifier {
     _sessionRejected = false;
     _accountGeneration++;
     _eventPeriod = HomeFollowingEventPeriod.thisWeek;
+    _eventPeriodChosen = false;
     unawaited(refresh());
   }
 
@@ -180,9 +186,12 @@ class HomeFollowingProvider extends ChangeNotifier {
 
   /// The server owns calendar membership and each period's seek cursor.
   Future<void> selectEventPeriod(HomeFollowingEventPeriod period) async {
-    if (_eventPeriod == period ||
-        !_eventsEnabled ||
-        !_api.isSessionOfAccount(_account)) {
+    if (!_eventsEnabled || !_api.isSessionOfAccount(_account)) return;
+    // Taking the period that already stands is a choice as well.
+    final wasChosen = _eventPeriodChosen;
+    _eventPeriodChosen = true;
+    if (_eventPeriod == period) {
+      if (!wasChosen) notifyListeners();
       return;
     }
     _eventPeriod = period;

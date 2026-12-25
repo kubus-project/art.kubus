@@ -442,7 +442,8 @@ void main() {
 
     expect(result.completed, isTrue);
     expect(result.onboardingStepId, isNotNull);
-    expect(result.onboardingStepId, 'walletConnect');
+    expect(result.onboardingStepId, 'welcome');
+    expect(result.isNewAccountJourney, isTrue);
     expect(walletProvider.createWalletCalls, 0);
     expect(bindRequests, 0);
     expect(boundWallet, isNull);
@@ -486,7 +487,8 @@ void main() {
     );
 
     expect(result.completed, isTrue);
-    expect(result.onboardingStepId, 'walletConnect');
+    expect(result.onboardingStepId, 'welcome');
+    expect(result.isNewAccountJourney, isTrue);
     expect(result.routeName, '/onboarding');
     expect(walletProvider.createWalletCalls, 0);
     expect(profileProvider.walletLoads, 0);
@@ -524,7 +526,8 @@ void main() {
     );
 
     expect(result.completed, isTrue);
-    expect(result.onboardingStepId, isNull);
+    expect(result.onboardingStepId, 'welcome');
+    expect(result.isNewAccountJourney, isTrue);
     expect(walletProvider.createWalletCalls, 0);
   });
 

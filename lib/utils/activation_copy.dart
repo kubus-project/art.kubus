@@ -49,6 +49,9 @@ class ActivationCopy {
         return l10n.activationGateCommentTitle;
       case PendingActionType.contribute:
         return l10n.activationGateContributeTitle;
+      case PendingActionType.claimInstitution:
+      case PendingActionType.claimMarker:
+      case PendingActionType.addMarker:
       case PendingActionType.supportContact:
       case PendingActionType.supportBug:
       case PendingActionType.supportReply:
@@ -94,6 +97,12 @@ class ActivationCopy {
         return l10n.activationConfirmComment;
       case PendingActionType.contribute:
         return l10n.activationConfirmContribute;
+      case PendingActionType.claimInstitution:
+        return l10n.activationConfirmClaimInstitution;
+      case PendingActionType.claimMarker:
+        return l10n.activationConfirmClaimMarker;
+      case PendingActionType.addMarker:
+        return l10n.activationConfirmAddMarker;
       case PendingActionType.supportContact:
         return l10n.activationConfirmSupportRequest;
       case PendingActionType.supportBug:
@@ -117,6 +126,9 @@ class ActivationCopy {
         return l10n.commonFollow;
       case PendingActionType.comment:
       case PendingActionType.contribute:
+      case PendingActionType.claimInstitution:
+      case PendingActionType.claimMarker:
+      case PendingActionType.addMarker:
       case PendingActionType.supportContact:
       case PendingActionType.supportBug:
       case PendingActionType.supportReply:
@@ -138,6 +150,9 @@ class ActivationCopy {
         return l10n.activationActionFollowedToast;
       case PendingActionType.comment:
       case PendingActionType.contribute:
+      case PendingActionType.claimInstitution:
+      case PendingActionType.claimMarker:
+      case PendingActionType.addMarker:
       case PendingActionType.supportContact:
       case PendingActionType.supportBug:
       case PendingActionType.supportReply:

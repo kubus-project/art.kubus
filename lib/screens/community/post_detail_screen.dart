@@ -1,4 +1,3 @@
-import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/widgets/community/community_post_delete.dart';
 import 'dart:async';
 import 'package:art_kubus/widgets/glass_components.dart';
@@ -11,14 +10,17 @@ import '../../utils/design_tokens.dart';
 import 'package:provider/provider.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../utils/kubus_color_roles.dart';
-import '../../utils/app_color_utils.dart';
 import '../../utils/wallet_utils.dart';
 import '../../utils/search_suggestions.dart';
 import '../../community/community_interactions.dart';
 import '../../community/community_post_media.dart';
 import '../../community/community_post_text_limits.dart';
 import '../../widgets/identity/kubus_identity_avatar.dart';
+import '../../widgets/home/home_parts.dart' show HomeLink, HomeMessage;
 import '../../widgets/common/keyboard_inset_padding.dart';
+import '../../widgets/common/kubus_icon.dart';
+import '../../widgets/common/kubus_pressable.dart';
+import '../../widgets/common/kubus_square_button.dart';
 import '../../widgets/common/kubus_square_title.dart';
 import '../../widgets/navigation/kubus_island.dart'
     show KubusIslandMetrics, KubusIslandScope;
@@ -45,6 +47,7 @@ import '../../providers/saved_items_provider.dart';
 import '../../providers/themeprovider.dart';
 import '../../providers/profile_provider.dart';
 import '../../widgets/empty_state_card.dart';
+import '../../widgets/forms/kubus_form.dart' show KubusFlatFieldNode;
 import '../../widgets/community/community_comment_row.dart';
 import '../../widgets/community/community_composer_character_counter.dart';
 import '../../widgets/community/community_post_card.dart';
@@ -74,7 +77,7 @@ enum PostDetailInitialAction {
   comment,
   repost,
   share,
-  bookmark
+  bookmark,
 }
 
 class PostDetailScreen extends StatefulWidget with DesktopPageHead {
@@ -136,6 +139,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   final Set<String> _deleteDialogOpenCommentIds = <String>{};
   final Set<String> _deleteInFlightCommentIds = <String>{};
   PendingActionProvider? _pendingActions;
+  PendingActionIntent? _restoredCommentIntent;
   VoidCallback? _stopAccountListener;
   ModalRoute<dynamic>? _commentDialog;
   bool _commentsNewestFirst = true;
@@ -152,6 +156,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       _commentController.clear();
       _replyToCommentId = null;
       _replyToAuthorName = null;
+      final postId = _post?.id;
+      if (!widget.isPrivateGroupPost && postId != null) {
+        _restoreCommentDraft(postId);
+      }
       final dialog = _commentDialog;
       if (dialog != null) dialog.navigator?.removeRoute(dialog);
       _commentDialog = null;
@@ -293,6 +301,11 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         unawaited(_refreshPostStateFromServer(post));
       }
     } else if (settled.actionType == PendingActionType.comment) {
+      _restoreCommentDraft(post.id);
+      _restoredCommentIntent ??= _pendingActions?.takeRestoredCommentDraft(
+        targetType: PendingActionTargetType.post,
+        targetId: post.id,
+      );
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _commentFocusNode.requestFocus();
       });
@@ -337,9 +350,25 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
   /// Puts back a comment the guest typed before sign-in, once, for this post.
   void _restoreCommentDraft(String postId) {
-    final draft = _readCommunityHub()?.takeCommentDraftForAuth(postId);
-    if (draft == null || _commentController.text.trim().isNotEmpty) return;
-    _commentController.text = draft;
+    if (_commentController.text.trim().isNotEmpty) return;
+    final hubDraft =
+        _readCommunityHub()?.takeCommentDraftContextForAuth(postId);
+    final kept = _pendingActions?.takeRestoredCommentDraft(
+      targetType: PendingActionTargetType.post,
+      targetId: postId,
+    );
+    if (hubDraft != null) {
+      _restoredCommentIntent = kept;
+      _commentController.text = hubDraft.text;
+      _replyToCommentId = hubDraft.replyToCommentId;
+      _replyToAuthorName = hubDraft.replyToAuthorName;
+      return;
+    }
+    if (kept == null) return;
+    _restoredCommentIntent = kept;
+    _commentController.text = kept.draftText ?? '';
+    _replyToCommentId = kept.replyToCommentId;
+    _replyToAuthorName = kept.replyToAuthorName;
   }
 
   CommunityHubProvider? _readCommunityHub() {
@@ -354,6 +383,15 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   void dispose() {
     _stopAccountListener?.call();
     _pendingActions?.removeListener(_onPendingActionsChanged);
+    final restored = _restoredCommentIntent;
+    if (restored != null) {
+      unawaited(_pendingActions?.leaveRestoredCommentDraft(
+        restored,
+        _commentController.text,
+        replyToCommentId: _replyToCommentId,
+        replyToAuthorName: _replyToAuthorName,
+      ));
+    }
     _commentController.dispose();
     _commentFocusNode.dispose();
     super.dispose();
@@ -414,7 +452,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       final l10n = AppLocalizations.of(context)!;
       setState(() {
         _errorNotFound = isEntityNotFoundError(e);
-        _error = l10n.postDetailLoadPostFailedMessage;
+        _error = l10n.commonDidNotLoad;
         _loading = false;
       });
     }
@@ -445,21 +483,6 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         return l10n.commonInstitution;
       default:
         return l10n.commonDetails;
-    }
-  }
-
-  IconData _subjectTypeIcon(String type) {
-    switch (type.toLowerCase()) {
-      case 'artwork':
-        return Icons.view_in_ar;
-      case 'exhibition':
-        return AppColorUtils.exhibitionIcon;
-      case 'collection':
-        return Icons.collections_bookmark_outlined;
-      case 'institution':
-        return Icons.apartment_outlined;
-      default:
-        return Icons.info_outline;
     }
   }
 
@@ -579,6 +602,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     if (text.isEmpty) return;
     final hub = context.read<CommunityHubProvider>();
     final postId = _post!.id;
+    final parentId = _replyToCommentId;
+    final restoredIntent = _restoredCommentIntent;
+    final parent =
+        parentId == null ? null : comments.commentById(postId, parentId);
     final authenticated = await const ContextualAuthGate().ensureAuthenticated(
       context,
       actionLabel: l10n.commonComments.toLowerCase(),
@@ -591,12 +618,18 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       actionType: PendingActionType.comment,
       targetType: PendingActionTargetType.post,
       targetId: postId,
+      draftText: text,
+      replyToCommentId: parentId,
+      replyToAuthorName: _replyToAuthorName ?? parent?.authorName,
       sourceScreen: 'post_detail',
-      onAuthJourneyStarted: () =>
-          hub.rememberCommentDraftForAuth(postId, _commentController.text),
+      onAuthJourneyStarted: () => hub.rememberCommentDraftForAuth(
+        postId,
+        _commentController.text,
+        replyToCommentId: parentId,
+        replyToAuthorName: _replyToAuthorName ?? parent?.authorName,
+      ),
     );
     if (!authenticated || !mounted || comments.session != session) return;
-    final parentId = _replyToCommentId;
     if (_commentFocusNode.hasFocus) _commentFocusNode.unfocus();
 
     try {
@@ -604,6 +637,16 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         postId: _post!.id,
         content: text,
         parentCommentId: parentId,
+        onConfirmed: restoredIntent == null
+            ? null
+            : () async {
+                await _pendingActions?.completeRestoredCommentDraft(
+                  restoredIntent,
+                );
+                if (identical(_restoredCommentIntent, restoredIntent)) {
+                  _restoredCommentIntent = null;
+                }
+              },
       );
       // Sent: a draft kept for sign-in must not come back on a later visit.
       if (!mounted || comments.session != session || _post?.id != postId) {
@@ -631,9 +674,12 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       if (!mounted || comments.session != session) return;
       messenger.showKubusSnackBar(
         SnackBar(
-            content: Text(e is CommentSendUnconfirmed
+          content: Text(
+            e is CommentSendUnconfirmed
                 ? l10n.postDetailCommentSendUnconfirmed
-                : l10n.postDetailAddCommentFailedToast)),
+                : l10n.postDetailAddCommentFailedToast,
+          ),
+        ),
       );
     }
   }
@@ -1117,8 +1163,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
   bool _isCurrentUserPost(CommunityPost post) {
     // The account id decides; the wallet is the legacy fallback only.
-    return Provider.of<ProfileProvider>(context, listen: false)
-        .isCurrentAccountActor(
+    return Provider.of<ProfileProvider>(
+      context,
+      listen: false,
+    ).isCurrentAccountActor(
       accountId: post.authorUserId,
       wallet: post.authorWallet,
     );
@@ -1171,9 +1219,11 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     if (!mounted) return;
     messenger.showKubusSnackBar(
       SnackBar(
-        content: Text(submitted
-            ? l10n.userProfileReportSubmittedToast
-            : l10n.commonActionFailedToast),
+        content: Text(
+          submitted
+              ? l10n.userProfileReportSubmittedToast
+              : l10n.commonActionFailedToast,
+        ),
         duration: const Duration(seconds: 2),
       ),
     );
@@ -1182,7 +1232,6 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   void _showEditPostSheet() {
     final post = _post;
     if (!mounted || post == null) return;
-    final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context)!;
 
     final controller = TextEditingController(text: post.content);
@@ -1241,363 +1290,500 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                   : l10n.communitySubjectSelectTitle);
           return KeyboardInsetPadding(
             child: Container(
-              height: MediaQuery.of(context).size.height * 0.6,
+              height: (MediaQuery.of(context).size.height -
+                      MediaQuery.of(context).viewInsets.bottom) *
+                  0.82,
               decoration: BoxDecoration(
-                color: theme.colorScheme.surface,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(KubusRadius.xl),
+                color: KubusFamilyColors.of(context).ground,
+                border: Border(
+                  top: BorderSide(
+                    color: KubusFamilyColors.of(context).ink,
+                    width: 2,
+                  ),
                 ),
               ),
               child: Column(
                 children: [
-                  Container(
-                    width: 40,
-                    height: 4,
-                    margin: const EdgeInsets.symmetric(vertical: 12),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.outline,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
                   Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: KubusSpacing.lg,
-                      vertical: KubusSpacing.sm,
+                      vertical: KubusSpacing.md,
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
                           l10n.postDetailEditPostTitle,
-                          style: KubusTypography.inter(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: theme.colorScheme.onSurface,
-                          ),
+                          style: KubusFamilyType.of(context).subheading,
                         ),
-                        IconButton(
-                          icon: const Icon(Icons.close),
+                        KubusPressable(
+                          label: l10n.commonClose,
                           onPressed:
                               saving ? null : () => Navigator.pop(sheetContext),
+                          child: SizedBox(
+                            width: 48,
+                            height: 48,
+                            child: Center(
+                              child: KubusIcon(
+                                KubusGlyph.close,
+                                color: KubusFamilyColors.of(context).ink,
+                              ),
+                            ),
+                          ),
                         ),
                       ],
                     ),
                   ),
-                  const Divider(),
                   Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 24,
-                        vertical: 12,
-                      ),
+                    child: SingleChildScrollView(
                       child: Column(
                         children: [
-                          Expanded(
-                            child: TextField(
-                              controller: controller,
-                              maxLines: null,
-                              style: KubusTypography.inter(),
-                              decoration: InputDecoration(
-                                hintText: l10n.communityComposerTextHint,
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(
-                                    KubusRadius.md,
-                                  ),
-                                ),
-                              ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                              KubusSpacing.lg,
+                              KubusSpacing.sm,
+                              KubusSpacing.lg,
+                              0,
                             ),
-                          ),
-                          CommunityComposerCharacterCounter(
-                            controller: controller,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
-                    child: Material(
-                      color: Colors.transparent,
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(KubusRadius.lg),
-                        onTap: () async {
-                          final selection = await CommunitySubjectPicker.pick(
-                            sheetContext,
-                            initialType: selectedSubjectType,
-                          );
-                          if (!mounted) return;
-                          if (selection == null) return;
-                          if (selection.cleared) {
-                            setModalState(() {
-                              selectedSubjectType = null;
-                              selectedSubjectId = null;
-                              selectedPreview = null;
-                            });
-                            return;
-                          }
-                          final selected = selection.preview;
-                          if (selected == null) return;
-                          subjectProvider.upsertPreview(selected);
-                          setModalState(() {
-                            selectedSubjectType = selected.ref.normalizedType;
-                            selectedSubjectId = selected.ref.id;
-                            selectedPreview = selected;
-                          });
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.all(KubusSpacing.md),
-                          decoration: BoxDecoration(
-                            color: hasSubject
-                                ? theme.colorScheme.primaryContainer.withValues(
-                                    alpha: 0.2,
-                                  )
-                                : theme.colorScheme.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(KubusRadius.lg),
-                            border: Border.all(
-                              color: hasSubject
-                                  ? theme.colorScheme.primary.withValues(
-                                      alpha: 0.3,
-                                    )
-                                  : theme.colorScheme.outline.withValues(
-                                      alpha: 0.2,
-                                    ),
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              if (MediaUrlResolver.resolveDisplayUrl(
-                                    preview?.imageUrl,
-                                  ) !=
-                                  null)
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(
-                                    KubusRadius.sm,
-                                  ),
-                                  child: Image.network(
-                                    MediaUrlResolver.resolveDisplayUrl(
-                                      preview?.imageUrl,
-                                    )!,
-                                    width: 44,
-                                    height: 44,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, __, ___) => Icon(
-                                      _subjectTypeIcon(resolvedType),
-                                      color: theme.colorScheme.onSurface,
-                                    ),
-                                  ),
-                                )
-                              else
-                                Icon(
-                                  hasSubject
-                                      ? _subjectTypeIcon(resolvedType)
-                                      : Icons.link,
-                                  color: theme.colorScheme.onSurface,
-                                ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      title,
-                                      style: KubusTypography.inter(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w600,
+                            child: Column(
+                              children: [
+                                TextField(
+                                  controller: controller,
+                                  minLines: 3,
+                                  maxLines: 8,
+                                  style: KubusFamilyType.of(context).body,
+                                  decoration: InputDecoration(
+                                    hintText: l10n.communityComposerTextHint,
+                                    hintStyle: KubusFamilyType.of(
+                                      context,
+                                    ).small,
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.zero,
+                                      borderSide: BorderSide(
+                                        color: KubusFamilyColors.of(
+                                          context,
+                                        ).ink,
+                                        width: 2,
                                       ),
                                     ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      label,
-                                      style: KubusTypography.inter(
-                                        fontSize: 12,
-                                        color: theme.colorScheme.onSurface
-                                            .withValues(alpha: 0.6),
+                                    enabledBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.zero,
+                                      borderSide: BorderSide(
+                                        color: KubusFamilyColors.of(
+                                          context,
+                                        ).ink,
+                                        width: 2,
                                       ),
                                     ),
-                                  ],
+                                    focusedBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.zero,
+                                      borderSide: BorderSide(
+                                        color: KubusFamilyColors.of(
+                                          context,
+                                        ).active,
+                                        width: 2,
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                              ),
-                              if (hasSubject)
-                                IconButton(
-                                  tooltip: l10n.communitySubjectRemoveTooltip,
-                                  onPressed: () {
+                                CommunityComposerCharacterCounter(
+                                  controller: controller,
+                                ),
+                              ],
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                              KubusSpacing.lg,
+                              KubusSpace.s13,
+                              KubusSpacing.lg,
+                              KubusSpacing.sm,
+                            ),
+                            child: Material(
+                              color: Colors.transparent,
+                              child: InkWell(
+                                onTap: () async {
+                                  final selection =
+                                      await CommunitySubjectPicker.pick(
+                                    sheetContext,
+                                    initialType: selectedSubjectType,
+                                  );
+                                  if (!mounted) return;
+                                  if (selection == null) return;
+                                  if (selection.cleared) {
                                     setModalState(() {
                                       selectedSubjectType = null;
                                       selectedSubjectId = null;
                                       selectedPreview = null;
                                     });
-                                  },
-                                  icon: const Icon(Icons.close),
-                                )
-                              else
-                                const Icon(Icons.chevron_right),
-                            ],
+                                    return;
+                                  }
+                                  final selected = selection.preview;
+                                  if (selected == null) return;
+                                  subjectProvider.upsertPreview(selected);
+                                  setModalState(() {
+                                    selectedSubjectType =
+                                        selected.ref.normalizedType;
+                                    selectedSubjectId = selected.ref.id;
+                                    selectedPreview = selected;
+                                  });
+                                },
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: KubusSpacing.sm,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      if (MediaUrlResolver.resolveDisplayUrl(
+                                            preview?.imageUrl,
+                                          ) !=
+                                          null)
+                                        Image.network(
+                                          MediaUrlResolver.resolveDisplayUrl(
+                                            preview?.imageUrl,
+                                          )!,
+                                          width: 44,
+                                          height: 44,
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (_, __, ___) =>
+                                              KubusIcon(
+                                            KubusGlyph.link,
+                                            color: KubusFamilyColors.of(
+                                              context,
+                                            ).ink,
+                                          ),
+                                        )
+                                      else
+                                        KubusIcon(
+                                          KubusGlyph.link,
+                                          color: KubusFamilyColors.of(
+                                            context,
+                                          ).ink,
+                                        ),
+                                      const SizedBox(width: KubusSpacing.sm),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              title,
+                                              style: KubusFamilyType.of(
+                                                context,
+                                              ).rowTitle,
+                                            ),
+                                            const SizedBox(
+                                              height: KubusSpacing.xs,
+                                            ),
+                                            Text(
+                                              label,
+                                              style: KubusFamilyType.of(
+                                                context,
+                                              ).small,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      if (hasSubject)
+                                        KubusPressable(
+                                          label: l10n
+                                              .communitySubjectRemoveTooltip,
+                                          onPressed: () {
+                                            setModalState(() {
+                                              selectedSubjectType = null;
+                                              selectedSubjectId = null;
+                                              selectedPreview = null;
+                                            });
+                                          },
+                                          child: SizedBox(
+                                            width: 48,
+                                            height: 48,
+                                            child: Center(
+                                              child: KubusIcon(
+                                                KubusGlyph.close,
+                                                color: KubusFamilyColors.of(
+                                                  context,
+                                                ).ink,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
-                        ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                              KubusSpacing.lg,
+                              0,
+                              KubusSpacing.lg,
+                              KubusSpacing.md,
+                            ),
+                            child: Container(
+                              key: const ValueKey<String>('post-danger-zone'),
+                              padding: const EdgeInsets.all(KubusSpacing.sm),
+                              decoration: BoxDecoration(
+                                color: KubusFamilyColors.of(context).ground,
+                                border: Border.all(
+                                  color: KubusColorRoles.of(
+                                    context,
+                                  ).destructive,
+                                  width: 2,
+                                ),
+                                borderRadius: BorderRadius.zero,
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Text(
+                                    l10n.settingsDangerZoneSectionTitle,
+                                    style: KubusFamilyType.of(context)
+                                        .rowTitle
+                                        .copyWith(
+                                          color: KubusColorRoles.of(
+                                            context,
+                                          ).destructive,
+                                        ),
+                                  ),
+                                  const SizedBox(height: KubusSpacing.sm),
+                                  KubusPressable(
+                                    label: l10n.postDetailDeletePostTitle,
+                                    onPressed: saving
+                                        ? null
+                                        : () {
+                                            Navigator.pop(sheetContext);
+                                            WidgetsBinding.instance
+                                                .addPostFrameCallback((_) {
+                                              if (mounted) {
+                                                unawaited(
+                                                  _confirmDeletePost(),
+                                                );
+                                              }
+                                            });
+                                          },
+                                    child: Container(
+                                      height: 48,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: KubusSpacing.sm,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        border: Border.all(
+                                          color: KubusColorRoles.of(
+                                            context,
+                                          ).destructive,
+                                          width: 2,
+                                        ),
+                                        borderRadius: BorderRadius.zero,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          KubusIcon(
+                                            KubusGlyph.trash,
+                                            color: KubusColorRoles.of(
+                                              context,
+                                            ).destructive,
+                                          ),
+                                          const SizedBox(
+                                            width: KubusSpacing.sm,
+                                          ),
+                                          Text(
+                                            l10n.postDetailDeletePostTitle,
+                                            style: KubusFamilyType.of(context)
+                                                .body
+                                                .copyWith(
+                                                  color: KubusColorRoles.of(
+                                                    context,
+                                                  ).destructive,
+                                                ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          if (editError != null)
+                            Padding(
+                              key: const ValueKey('post-edit-error'),
+                              padding: const EdgeInsets.fromLTRB(
+                                KubusSpacing.lg,
+                                0,
+                                KubusSpacing.lg,
+                                KubusSpacing.sm,
+                              ),
+                              child: CreatorProblem(editError!),
+                            ),
+                        ],
                       ),
                     ),
                   ),
-                  if (editError != null)
-                    Padding(
-                      key: const ValueKey('post-edit-error'),
-                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-                      child: CreatorProblem(editError!),
-                    ),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+                    padding: const EdgeInsets.fromLTRB(
+                      KubusSpacing.lg,
+                      0,
+                      KubusSpacing.lg,
+                      KubusSpacing.md,
+                    ),
                     child: Row(
                       children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: saving
-                                ? null
-                                : () => Navigator.pop(sheetContext),
-                            child: Text(l10n.commonCancel),
+                        KubusPressable(
+                          label: l10n.commonCancel,
+                          onPressed:
+                              saving ? null : () => Navigator.pop(sheetContext),
+                          child: SizedBox(
+                            height: 48,
+                            child: Center(
+                              child: Text(
+                                l10n.commonCancel,
+                                style: KubusFamilyType.of(context)
+                                    .body
+                                    .copyWith(
+                                      color: KubusColorRoles.of(context).active,
+                                      decoration: TextDecoration.underline,
+                                    ),
+                              ),
+                            ),
                           ),
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: KubusSpacing.sm),
                         Expanded(
-                          child: ElevatedButton(
-                            onPressed: saving
-                                ? null
-                                : () async {
-                                    final messenger = ScaffoldMessenger.of(
-                                      context,
+                          child: KubusSquareButton(
+                            label: l10n.commonSave,
+                            isLoading: saving,
+                            onPressed: () async {
+                              final messenger = ScaffoldMessenger.of(context);
+                              final stillSame = kubusSameAccount(context);
+                              AppRefreshProvider? appRefresh;
+                              try {
+                                appRefresh = Provider.of<AppRefreshProvider>(
+                                  context,
+                                  listen: false,
+                                );
+                              } catch (_) {}
+
+                              final content = controller.text.trim();
+                              final existingMediaUrls =
+                                  post.mediaUrls.isNotEmpty
+                                      ? post.mediaUrls
+                                      : (post.imageUrl != null &&
+                                              post.imageUrl!.trim().isNotEmpty)
+                                          ? [post.imageUrl!.trim()]
+                                          : <String>[];
+                              final normalizedSubjectType =
+                                  (selectedSubjectType ?? '').trim();
+                              final normalizedSubjectId =
+                                  (selectedSubjectId ?? '').trim();
+                              final subjectTypePayload =
+                                  normalizedSubjectType.isNotEmpty
+                                      ? normalizedSubjectType
+                                      : null;
+                              final subjectIdPayload =
+                                  normalizedSubjectId.isNotEmpty
+                                      ? normalizedSubjectId
+                                      : null;
+                              final artworkIdPayload =
+                                  subjectTypePayload == 'artwork'
+                                      ? subjectIdPayload
+                                      : null;
+                              if (communityPostExceedsLimit(content)) {
+                                setModalState(
+                                  () => editError = l10n
+                                      .communityComposerCharacterLimitExceeded(
+                                    kCommunityPostMaxCharacters,
+                                  ),
+                                );
+                                return;
+                              }
+                              if (content.isEmpty &&
+                                  existingMediaUrls.isEmpty) {
+                                setModalState(
+                                  () => editError =
+                                      l10n.communityComposerAddContentToast,
+                                );
+                                return;
+                              }
+
+                              setModalState(() {
+                                saving = true;
+                                editError = null;
+                              });
+                              try {
+                                await BackendApiService().updateCommunityPost(
+                                  postId: post.id,
+                                  content: content,
+                                  mediaUrls: existingMediaUrls,
+                                  subjectType: subjectTypePayload,
+                                  subjectId: subjectIdPayload,
+                                  artworkId: artworkIdPayload,
+                                  includeSubject: true,
+                                );
+                                ProfilePackageMutationTracker.postUpdated(
+                                  post: post,
+                                );
+                                if (!mounted || !stillSame()) return;
+                                CommunityArtworkReference? updatedArtwork;
+                                if (subjectTypePayload == 'artwork' &&
+                                    subjectIdPayload != null &&
+                                    subjectIdPayload.isNotEmpty) {
+                                  if (selectedPreview != null) {
+                                    updatedArtwork = CommunityArtworkReference(
+                                      id: subjectIdPayload,
+                                      title: selectedPreview!.title,
+                                      imageUrl: selectedPreview!.imageUrl,
                                     );
-                                    final stillSame = kubusSameAccount(context);
-                                    AppRefreshProvider? appRefresh;
-                                    try {
-                                      appRefresh =
-                                          Provider.of<AppRefreshProvider>(
-                                        context,
-                                        listen: false,
-                                      );
-                                    } catch (_) {}
-
-                                    final content = controller.text.trim();
-                                    final existingMediaUrls =
-                                        post.mediaUrls.isNotEmpty
-                                            ? post.mediaUrls
-                                            : (post.imageUrl != null &&
-                                                    post.imageUrl!
-                                                        .trim()
-                                                        .isNotEmpty)
-                                                ? [post.imageUrl!.trim()]
-                                                : <String>[];
-                                    final normalizedSubjectType =
-                                        (selectedSubjectType ?? '').trim();
-                                    final normalizedSubjectId =
-                                        (selectedSubjectId ?? '').trim();
-                                    final subjectTypePayload =
-                                        normalizedSubjectType.isNotEmpty
-                                            ? normalizedSubjectType
-                                            : null;
-                                    final subjectIdPayload =
-                                        normalizedSubjectId.isNotEmpty
-                                            ? normalizedSubjectId
-                                            : null;
-                                    final artworkIdPayload =
-                                        subjectTypePayload == 'artwork'
-                                            ? subjectIdPayload
-                                            : null;
-                                    if (communityPostExceedsLimit(content)) {
-                                      setModalState(() => editError = l10n
-                                              .communityComposerCharacterLimitExceeded(
-                                            kCommunityPostMaxCharacters,
-                                          ));
-                                      return;
-                                    }
-                                    if (content.isEmpty &&
-                                        existingMediaUrls.isEmpty) {
-                                      setModalState(() => editError = l10n
-                                          .communityComposerAddContentToast);
-                                      return;
-                                    }
-
-                                    setModalState(() {
-                                      saving = true;
-                                      editError = null;
-                                    });
-                                    try {
-                                      await BackendApiService()
-                                          .updateCommunityPost(
-                                        postId: post.id,
-                                        content: content,
-                                        mediaUrls: existingMediaUrls,
-                                        subjectType: subjectTypePayload,
-                                        subjectId: subjectIdPayload,
-                                        artworkId: artworkIdPayload,
-                                        includeSubject: true,
-                                      );
-                                      ProfilePackageMutationTracker.postUpdated(
-                                        post: post,
-                                      );
-                                      if (!mounted || !stillSame()) return;
-                                      CommunityArtworkReference? updatedArtwork;
-                                      if (subjectTypePayload == 'artwork' &&
-                                          subjectIdPayload != null &&
-                                          subjectIdPayload.isNotEmpty) {
-                                        if (selectedPreview != null) {
-                                          updatedArtwork =
-                                              CommunityArtworkReference(
-                                            id: subjectIdPayload,
-                                            title: selectedPreview!.title,
-                                            imageUrl: selectedPreview!.imageUrl,
-                                          );
-                                        } else if (post.artwork?.id ==
-                                            subjectIdPayload) {
-                                          updatedArtwork = post.artwork;
-                                        }
-                                      }
-                                      setState(() {
-                                        _post = post.copyWith(
-                                          content: content,
-                                          subjectType: subjectTypePayload,
-                                          subjectId: subjectIdPayload,
-                                          artwork: updatedArtwork,
-                                        );
-                                      });
-                                      appRefresh?.triggerCommunity();
-                                      if (sheetContext.mounted) {
-                                        closeKubusRoute(sheetContext);
-                                      }
-                                      messenger.showKubusSnackBar(
-                                        SnackBar(
-                                          content: Text(
-                                            l10n.postDetailPostUpdatedToast,
-                                          ),
-                                        ),
-                                      );
-                                    } catch (e) {
-                                      if (kDebugMode) {
-                                        debugPrint(
-                                          'PostDetailScreen: update post failed: $e',
-                                        );
-                                      }
-                                      if (!mounted || !stillSame()) return;
-                                      if (sheetContext.mounted &&
-                                          kubusRouteIsOpen(sheetContext)) {
-                                        setModalState(() {
-                                          saving = false;
-                                          editError = l10n
-                                              .postDetailUpdatePostFailedToast;
-                                        });
-                                        return;
-                                      }
-                                      messenger.showKubusSnackBar(
-                                        SnackBar(
-                                            content: Text(l10n
-                                                .postDetailUpdatePostFailedToast)),
-                                      );
-                                    }
-                                  },
-                            child: saving
-                                ? const SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: InlineLoading(tileSize: 4),
-                                  )
-                                : Text(l10n.commonSave),
+                                  } else if (post.artwork?.id ==
+                                      subjectIdPayload) {
+                                    updatedArtwork = post.artwork;
+                                  }
+                                }
+                                setState(() {
+                                  _post = post.copyWith(
+                                    content: content,
+                                    subjectType: subjectTypePayload,
+                                    subjectId: subjectIdPayload,
+                                    artwork: updatedArtwork,
+                                  );
+                                });
+                                appRefresh?.triggerCommunity();
+                                if (sheetContext.mounted) {
+                                  closeKubusRoute(sheetContext);
+                                }
+                                messenger.showKubusSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      l10n.postDetailPostUpdatedToast,
+                                    ),
+                                  ),
+                                );
+                              } catch (e) {
+                                if (kDebugMode) {
+                                  debugPrint(
+                                    'PostDetailScreen: update post failed: $e',
+                                  );
+                                }
+                                if (!mounted || !stillSame()) return;
+                                if (sheetContext.mounted &&
+                                    kubusRouteIsOpen(sheetContext)) {
+                                  setModalState(() {
+                                    saving = false;
+                                    editError =
+                                        l10n.postDetailUpdatePostFailedToast;
+                                  });
+                                  return;
+                                }
+                                messenger.showKubusSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      l10n.postDetailUpdatePostFailedToast,
+                                    ),
+                                  ),
+                                );
+                              }
+                            },
                           ),
                         ),
                       ],
@@ -1959,102 +2145,95 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     }
   }
 
-  /// Pinned discussion composer: it stays above the keyboard and the safe
-  /// area instead of scrolling away with the thread. The field keeps a
-  /// label (not just a placeholder) and the send action is a 48 px button.
+  /// Pinned discussion composer: it stays above the keyboard and safe area.
+  /// The field grows with a reply while keeping Send inside it.
   Widget _buildCommentComposer(AppLocalizations l10n) {
     final roles = KubusColorRoles.of(context);
-    final textTheme = Theme.of(context).textTheme;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: roles.surface,
-        border: Border(
-          top: BorderSide(color: roles.rule, width: KubusSizes.hairline),
-        ),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            KubusSpacing.md,
-            KubusSpacing.sm,
-            KubusSpacing.sm,
-            KubusSpacing.sm,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (_replyToAuthorName != null)
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        l10n.postDetailReplyingToLabel(_replyToAuthorName!),
-                        style: textTheme.labelMedium?.copyWith(
-                          color: roles.foregroundMuted,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: l10n.commonCancel,
-                      icon: const Icon(Icons.close, size: 18),
-                      onPressed: () {
-                        setState(() {
-                          _replyToAuthorName = null;
-                          _replyToCommentId = null;
-                          _commentController.clear();
-                        });
-                      },
-                    ),
-                  ],
-                ),
+    final edge = OutlineInputBorder(
+      borderRadius: BorderRadius.zero,
+      borderSide: BorderSide(color: roles.foreground, width: 2),
+    );
+    final focusedEdge = OutlineInputBorder(
+      borderRadius: BorderRadius.zero,
+      borderSide: BorderSide(color: roles.focus, width: 2),
+    );
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: KubusSpace.s8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_replyToAuthorName != null)
               Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Expanded(
-                    child: TextField(
-                      controller: _commentController,
-                      focusNode: _commentFocusNode,
-                      minLines: 1,
-                      maxLines: 5,
-                      textCapitalization: TextCapitalization.sentences,
-                      decoration: InputDecoration(
-                        labelText: l10n.postDetailWriteCommentHint,
-                        isDense: true,
-                        filled: true,
-                        fillColor: roles.surfaceRaised,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(
-                            KubusRadius.control + 2,
-                          ),
-                          borderSide: BorderSide(color: roles.rule),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(
-                            KubusRadius.control + 2,
-                          ),
-                          borderSide: BorderSide(color: roles.rule),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(
-                            KubusRadius.control + 2,
-                          ),
-                          borderSide: BorderSide(color: roles.focus, width: 2),
-                        ),
-                      ),
+                    child: Text(
+                      l10n.postDetailReplyingToLabel(_replyToAuthorName!),
+                      style: KubusFamilyType.of(context).small,
                     ),
                   ),
-                  const SizedBox(width: KubusSpacing.xs),
-                  KubusIconActionButton(
-                    tooltip: l10n.commonSend,
-                    onPressed: _submitComment,
-                    icon: Icons.send_rounded,
+                  IconButton(
+                    tooltip: l10n.commonCancel,
+                    icon: KubusIcon(
+                      KubusGlyph.close,
+                      size: 18,
+                      color: roles.foreground,
+                    ),
+                    onPressed: () {
+                      setState(() {
+                        _replyToAuthorName = null;
+                        _replyToCommentId = null;
+                        _commentController.clear();
+                      });
+                    },
                   ),
                 ],
               ),
-            ],
-          ),
+            KubusFlatFieldNode(
+              controller: _commentController,
+              name: l10n.postDetailWriteCommentHint,
+              child: TextField(
+                key: const ValueKey<String>('post-comment-composer-field'),
+                controller: _commentController,
+                focusNode: _commentFocusNode,
+                minLines: 1,
+                maxLines: 5,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: InputDecoration(
+                  // A hint, not a label: a label would float over the edge in
+                  // letters too small to read.
+                  hintText: l10n.postDetailWriteCommentHint,
+                  hintStyle: KubusFamilyType.of(context).small,
+                  isDense: false,
+                  filled: false,
+                  border: edge,
+                  enabledBorder: edge,
+                  focusedBorder: focusedEdge,
+                  suffixIconConstraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                  ),
+                  suffixIcon: KubusPressable(
+                    label: l10n.commonSend,
+                    tooltip: l10n.commonSend,
+                    onPressed: _submitComment,
+                    child: SizedBox(
+                      width: 48,
+                      height: 48,
+                      child: Center(
+                        child: KubusIcon(
+                          KubusGlyph.send,
+                          color: KubusFamilyColors.of(context).ink,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -2068,28 +2247,49 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
   Widget _buildDetail(BuildContext context, double availableWidth) {
     final owner = context.watch<CommunityInteractionsProvider>();
+    final isSignedIn = context.watch<ProfileProvider>().isSignedIn;
     final row = _post;
     if (row == null && widget.postId != null) {
       owner.loadWhenMissing(
-          () => mounted && _post == null && _readSession != owner.session,
-          () => _fetchPost(widget.postId!));
-    } else if (row != null) {
+        () => mounted && _post == null && _readSession != owner.session,
+        () => _fetchPost(widget.postId!),
+      );
+    } else if (row != null && isSignedIn) {
       owner.loadWhenMissing(
-          () =>
-              mounted &&
-              !_privateGroupClosed &&
-              row == _post &&
-              _revision != owner.viewer, () async {
-        if (_privateGroupClosed) return;
-        _revision = owner.viewer;
-        await owner.refreshPostStates([row],
-            force: true, onDispatch: () => _revision = owner.viewer);
-        _postFlagsReady = owner.cachedPostState(row.id) != null;
-        if (mounted) setState(() {});
-      });
+        () =>
+            mounted &&
+            !_privateGroupClosed &&
+            row == _post &&
+            _revision != owner.viewer,
+        () async {
+          if (_privateGroupClosed) return;
+          _revision = owner.viewer;
+          await owner.refreshPostStates(
+            [row],
+            force: true,
+            onDispatch: () => _revision = owner.viewer,
+          );
+          _postFlagsReady = owner.cachedPostState(row.id) != null;
+          if (mounted) setState(() {});
+        },
+      );
+    } else if (row != null) {
+      // Guest pages have no account-scoped like or bookmark state to read.
+      // Keep the public actions available for their auth continuation without
+      // starting a credential lookup that belongs to a signed-in viewer.
+      _revision = -1;
+      _postFlagsReady = true;
     }
     final l10n = AppLocalizations.of(context)!;
     final themeProvider = Provider.of<ThemeProvider>(context);
+    final commentsProvider = context.watch<CommunityCommentsProvider>();
+    final currentPost = _post;
+    final displayCommentCount = currentPost == null
+        ? 0
+        : commentsProvider.displayCountForPost(
+            currentPost.id,
+            knownCount: currentPost.commentCount,
+          );
     // The shell or the phone author row owns Back. Keep it reachable while
     // loading and on unavailable posts, where the author row does not exist.
     final hostedInDesktopSubScreen =
@@ -2112,7 +2312,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
               automaticallyImplyLeading: false,
               leading: IconButton(
                 tooltip: l10n.commonBack,
-                icon: const Icon(Icons.arrow_back),
+                icon: KubusIcon(
+                  KubusGlyph.back,
+                  color: KubusFamilyColors.of(context).ink,
+                ),
                 onPressed:
                     widget.onClose ?? () => Navigator.of(context).maybePop(),
               ),
@@ -2125,7 +2328,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           ? null
           : phoneLayout
               ? Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 5),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
                   child: _buildCommentComposer(l10n),
                 )
               : Padding(
@@ -2135,10 +2339,12 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                     heightFactor: 1,
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(
-                          maxWidth: CommunityPostCard.detailMaxWidth),
+                        maxWidth: CommunityPostCard.detailMaxWidth,
+                      ),
                       child: Padding(
                         padding: const EdgeInsetsDirectional.only(
-                            start: CommunityPostCard.detailContentStart),
+                          start: CommunityPostCard.detailContentStart,
+                        ),
                         child: _buildCommentComposer(l10n),
                       ),
                     ),
@@ -2155,8 +2361,35 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                         // A removed post shows the owner's copy, not the failed load (ruling 27).
                         ? const Center(child: PublicEntityNotFoundBody())
                         : Center(
-                            child:
-                                Text(_error!, style: KubusTypography.inter()),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                maxWidth: CommunityPostCard.detailMaxWidth,
+                              ),
+                              child: Padding(
+                                padding: EdgeInsetsDirectional.only(
+                                  start: phoneLayout
+                                      ? KubusSpace.s21
+                                      : CommunityPostCard.detailContentStart,
+                                  end: KubusSpace.s21,
+                                ),
+                                child: SizedBox(
+                                  width: double.infinity,
+                                  child: HomeMessage(
+                                    l10n.commonDidNotLoad,
+                                    action: HomeLink(
+                                      l10n.commonRetry,
+                                      () {
+                                        final id = (widget.postId ?? '').trim();
+                                        if (id.isNotEmpty) {
+                                          unawaited(_fetchPost(id));
+                                        }
+                                      },
+                                      start: true,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
                           ))
                     : Column(
                         children: [
@@ -2167,8 +2400,13 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                       railBack
                                   ? 0
                                   : AppBar.preferredHeightFor(
-                                      context, AppBar().preferredSize),
+                                      context,
+                                      AppBar().preferredSize,
+                                    ),
                               child: SingleChildScrollView(
+                                key: const ValueKey<String>(
+                                  'post-detail-scroll-area',
+                                ),
                                 padding: phoneLayout
                                     ? const EdgeInsets.fromLTRB(21, 8, 21, 24)
                                     : const EdgeInsets.all(KubusSpacing.md),
@@ -2184,7 +2422,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                           CrossAxisAlignment.start,
                                       children: [
                                         CommunityPostCard(
-                                          post: _post!,
+                                          post: currentPost!,
+                                          replyCount: displayCommentCount,
                                           accentColor:
                                               themeProvider.accentColor,
                                           expandCaption: true,
@@ -2195,12 +2434,11 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                               ? IconButton(
                                                   tooltip: l10n.commonBack,
                                                   onPressed: widget.onClose ??
-                                                      () =>
-                                                          Navigator.of(context)
-                                                              .maybePop(),
+                                                      () => Navigator.of(
+                                                            context,
+                                                          ).maybePop(),
                                                   icon: const Icon(
-                                                    Icons.arrow_back,
-                                                  ),
+                                                      Icons.arrow_back),
                                                 )
                                               : null,
                                           onOpenPostDetail: (target) {
@@ -2244,9 +2482,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                             titleOverride: preview.title,
                                           ),
                                         ),
-                                        SizedBox(
-                                          height: phoneLayout ? 12 : 24,
-                                        ),
+                                        SizedBox(height: phoneLayout ? 12 : 24),
                                         Padding(
                                           padding: EdgeInsets.only(
                                             left: phoneLayout
@@ -2254,19 +2490,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                 : CommunityPostCard
                                                     .detailContentStart,
                                           ),
-                                          child: Consumer<
-                                              CommunityCommentsProvider>(
-                                            builder:
-                                                (context, commentsProvider, _) {
-                                              final post = _post;
-                                              final count = post == null
-                                                  ? 0
-                                                  : commentsProvider
-                                                      .displayCountForPost(
-                                                      post.id,
-                                                      knownCount:
-                                                          post.commentCount,
-                                                    );
+                                          child: Builder(
+                                            builder: (context) {
                                               final title = KubusSquareTitle(
                                                 title:
                                                     l10n.postDetailRepliesTitle,
@@ -2275,34 +2500,37 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                 square: phoneLayout ? 8 : 10,
                                                 contentGap: 0,
                                               );
+                                              final countText =
+                                                  l10n.commonCommentsCount(
+                                                displayCommentCount,
+                                              );
                                               final countLabel = Text(
-                                                l10n.commonCommentsCount(count),
-                                                style: KubusTextStyles
-                                                    .machineValue
-                                                    .copyWith(
-                                                  color: KubusColorRoles.of(
-                                                    context,
-                                                  ).foregroundSubtle,
-                                                ),
+                                                countText,
+                                                style: KubusFamilyType.of(
+                                                  context,
+                                                ).small,
                                               );
                                               final sortControl =
                                                   PopupMenuButton<bool>(
                                                 tooltip: l10n
                                                     .artistGallerySortNewest,
                                                 onSelected: (newestFirst) =>
-                                                    setState(() =>
-                                                        _commentsNewestFirst =
-                                                            newestFirst),
+                                                    setState(
+                                                  () => _commentsNewestFirst =
+                                                      newestFirst,
+                                                ),
                                                 itemBuilder: (context) => [
                                                   PopupMenuItem<bool>(
                                                     value: true,
-                                                    child: Text(l10n
-                                                        .artistGallerySortNewest),
+                                                    child: Text(
+                                                      l10n.artistGallerySortNewest,
+                                                    ),
                                                   ),
                                                   PopupMenuItem<bool>(
                                                     value: false,
-                                                    child: Text(l10n
-                                                        .artistGallerySortOldest),
+                                                    child: Text(
+                                                      l10n.artistGallerySortOldest,
+                                                    ),
                                                   ),
                                                 ],
                                                 child: Padding(
@@ -2321,12 +2549,21 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                                 .artistGallerySortNewest
                                                             : l10n
                                                                 .artistGallerySortOldest,
-                                                        style: Theme.of(context)
-                                                            .textTheme
-                                                            .labelLarge,
+                                                        style: Theme.of(
+                                                          context,
+                                                        ).textTheme.labelLarge,
                                                       ),
-                                                      const Icon(Icons
-                                                          .arrow_drop_down),
+                                                      const SizedBox(
+                                                        width: KubusSpace.s8,
+                                                      ),
+                                                      KubusIcon(
+                                                        KubusGlyph.chevron,
+                                                        size: 16,
+                                                        color:
+                                                            KubusColorRoles.of(
+                                                                    context)
+                                                                .foreground,
+                                                      ),
                                                     ],
                                                   ),
                                                 ),
@@ -2336,11 +2573,93 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                     CrossAxisAlignment.stretch,
                                                 children: [
                                                   if (phoneLayout) ...[
-                                                    Row(
-                                                      children: [
-                                                        Expanded(child: title),
-                                                        countLabel,
-                                                      ],
+                                                    LayoutBuilder(
+                                                      builder: (context,
+                                                          constraints) {
+                                                        final scaler =
+                                                            MediaQuery
+                                                                .textScalerOf(
+                                                          context,
+                                                        );
+                                                        final ramp =
+                                                            KubusSquareTitle
+                                                                .rampOf(
+                                                          context,
+                                                          title.title,
+                                                          slant: KubusSlant
+                                                              .falling,
+                                                          room: constraints
+                                                              .maxWidth,
+                                                          square: 8,
+                                                        );
+                                                        final titlePainter =
+                                                            TextPainter(
+                                                          text: TextSpan(
+                                                            text: title.title,
+                                                            style:
+                                                                KubusFamilyType
+                                                                    .of(
+                                                              context,
+                                                            ).heading,
+                                                          ),
+                                                          textDirection:
+                                                              Directionality.of(
+                                                            context,
+                                                          ),
+                                                          textScaler: scaler,
+                                                          maxLines: 1,
+                                                        )..layout();
+                                                        final titleWidth = ramp
+                                                                ?.width ??
+                                                            titlePainter.width;
+                                                        titlePainter.dispose();
+                                                        final countPainter =
+                                                            TextPainter(
+                                                          text: TextSpan(
+                                                            text: countText,
+                                                            style:
+                                                                KubusFamilyType
+                                                                    .of(
+                                                              context,
+                                                            ).small,
+                                                          ),
+                                                          textDirection:
+                                                              Directionality.of(
+                                                            context,
+                                                          ),
+                                                          textScaler: scaler,
+                                                          maxLines: 1,
+                                                        )..layout();
+                                                        final fitsInline =
+                                                            titleWidth +
+                                                                    KubusSpace
+                                                                        .s8 +
+                                                                    countPainter
+                                                                        .width <=
+                                                                constraints
+                                                                    .maxWidth;
+                                                        countPainter.dispose();
+                                                        return Column(
+                                                          crossAxisAlignment:
+                                                              CrossAxisAlignment
+                                                                  .start,
+                                                          children: [
+                                                            if (fitsInline)
+                                                              Row(
+                                                                children: [
+                                                                  Expanded(
+                                                                      child:
+                                                                          title),
+                                                                  countLabel,
+                                                                ],
+                                                              )
+                                                            else
+                                                              title,
+                                                            if (!fitsInline)
+                                                              countLabel,
+                                                          ],
+                                                        );
+                                                      },
                                                     ),
                                                     Align(
                                                       alignment:
@@ -2381,30 +2700,30 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                 return const SizedBox.shrink();
                                               }
 
-                                              final scheme =
-                                                  Theme.of(context).colorScheme;
-                                              final loading =
-                                                  commentsProvider.isLoading(
-                                                post.id,
-                                              );
-                                              final error =
-                                                  commentsProvider.errorForPost(
-                                                post.id,
-                                              );
+                                              final scheme = Theme.of(
+                                                context,
+                                              ).colorScheme;
+                                              final loading = commentsProvider
+                                                  .isLoading(post.id);
+                                              final error = commentsProvider
+                                                  .errorForPost(post.id);
                                               final comments =
                                                   List<Comment>.from(
-                                                commentsProvider
-                                                    .visibleThread(post.id),
-                                              )..sort((a, b) =>
-                                                      _commentsNewestFirst
-                                                          ? b
-                                                              .timestamp
-                                                              .compareTo(a
-                                                                  .timestamp)
-                                                          : a
-                                                              .timestamp
-                                                              .compareTo(
-                                                                  b.timestamp));
+                                                commentsProvider.visibleThread(
+                                                  post.id,
+                                                ),
+                                              )..sort(
+                                                      (a, b) =>
+                                                          _commentsNewestFirst
+                                                              ? b.timestamp
+                                                                  .compareTo(
+                                                                  a.timestamp,
+                                                                )
+                                                              : a.timestamp
+                                                                  .compareTo(
+                                                                  b.timestamp,
+                                                                ),
+                                                    );
 
                                               final profile =
                                                   Provider.of<ProfileProvider>(
@@ -2416,7 +2735,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                   );
 
                                               Future<void> showHistory(
-                                                  Comment c) async {
+                                                Comment c,
+                                              ) async {
                                                 if (!c.isEdited ||
                                                     c.originalContent == null) {
                                                   return;
@@ -2425,8 +2745,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                   context: context,
                                                   builder: (dialogContext) {
                                                     return KubusAlertDialog(
-                                                      title: Text(l10n
-                                                          .commentHistoryTitle),
+                                                      title: Text(
+                                                        l10n.commentHistoryTitle,
+                                                      ),
                                                       content:
                                                           SingleChildScrollView(
                                                         child: Column(
@@ -2508,13 +2829,15 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                   builder: (dialogContext) {
                                                     _commentDialog =
                                                         ModalRoute.of(
-                                                            dialogContext);
+                                                      dialogContext,
+                                                    );
                                                     return StatefulBuilder(
                                                       builder: (context,
                                                           setDialogState) {
                                                         return KubusAlertDialog(
-                                                          title: Text(l10n
-                                                              .commentEditTitle),
+                                                          title: Text(
+                                                            l10n.commentEditTitle,
+                                                          ),
                                                           content: Column(
                                                             mainAxisSize:
                                                                 MainAxisSize
@@ -2537,11 +2860,13 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                               ),
                                                               if (failed) ...[
                                                                 const SizedBox(
-                                                                    height:
-                                                                        KubusSpace
-                                                                            .s13),
-                                                                CreatorProblem(l10n
-                                                                    .commentEditFailedToast),
+                                                                  height:
+                                                                      KubusSpace
+                                                                          .s13,
+                                                                ),
+                                                                CreatorProblem(
+                                                                  l10n.commentEditFailedToast,
+                                                                ),
                                                               ],
                                                             ],
                                                           ),
@@ -2554,8 +2879,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                                           .of(
                                                                         dialogContext,
                                                                       ).pop(),
-                                                              child: Text(l10n
-                                                                  .commonCancel),
+                                                              child: Text(
+                                                                l10n.commonCancel,
+                                                              ),
                                                             ),
                                                             FilledButton(
                                                               onPressed: saving
@@ -2570,12 +2896,13 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                                         return;
                                                                       }
                                                                       setDialogState(
-                                                                          () {
-                                                                        saving =
-                                                                            true;
-                                                                        failed =
-                                                                            false;
-                                                                      });
+                                                                        () {
+                                                                          saving =
+                                                                              true;
+                                                                          failed =
+                                                                              false;
+                                                                        },
+                                                                      );
                                                                       try {
                                                                         await commentsProvider
                                                                             .editComment(
@@ -2594,7 +2921,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                                         if (dialogContext
                                                                             .mounted) {
                                                                           closeKubusRoute(
-                                                                              dialogContext);
+                                                                            dialogContext,
+                                                                          );
                                                                         }
                                                                         messenger
                                                                             .showKubusSnackBar(
@@ -2614,14 +2942,20 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                                           return;
                                                                         }
                                                                         if (dialogContext.mounted &&
-                                                                            kubusRouteIsOpen(dialogContext)) {
-                                                                          setDialogState(() =>
-                                                                              failed = true);
+                                                                            kubusRouteIsOpen(
+                                                                              dialogContext,
+                                                                            )) {
+                                                                          setDialogState(
+                                                                            () =>
+                                                                                failed = true,
+                                                                          );
                                                                         } else {
                                                                           messenger
                                                                               .showKubusSnackBar(
                                                                             SnackBar(
-                                                                              content: Text(l10n.commentEditFailedToast),
+                                                                              content: Text(
+                                                                                l10n.commentEditFailedToast,
+                                                                              ),
                                                                               backgroundColor: scheme.errorContainer,
                                                                             ),
                                                                           );
@@ -2637,8 +2971,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                                         }
                                                                       }
                                                                     },
-                                                              child: Text(l10n
-                                                                  .commonSave),
+                                                              child: Text(
+                                                                l10n.commonSave,
+                                                              ),
                                                             ),
                                                           ],
                                                         );
@@ -2650,11 +2985,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                               }
 
                                               Future<void> promptDelete(
-                                                  Comment c) async {
+                                                Comment c,
+                                              ) async {
                                                 if (_deleteDialogOpenCommentIds
-                                                        .contains(
-                                                      c.id,
-                                                    ) ||
+                                                        .contains(c.id) ||
                                                     _deleteInFlightCommentIds
                                                         .contains(
                                                       c.id,
@@ -2676,7 +3010,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                   builder: (dialogContext) {
                                                     _commentDialog =
                                                         ModalRoute.of(
-                                                            dialogContext);
+                                                      dialogContext,
+                                                    );
                                                     return KubusAlertDialog(
                                                       size: KubusDialogSize
                                                           .compact,
@@ -2692,36 +3027,28 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                               Navigator.of(
                                                             dialogContext,
                                                           ).pop(false),
-                                                          child: Text(l10n
-                                                              .commonCancel),
+                                                          child: Text(
+                                                            l10n.commonCancel,
+                                                          ),
                                                         ),
                                                         FilledButton(
                                                           onPressed: () =>
                                                               Navigator.of(
                                                             dialogContext,
                                                           ).pop(true),
-                                                          style: FilledButton
-                                                              .styleFrom(
-                                                            backgroundColor:
-                                                                KubusColorRoles.of(
-                                                                        context)
-                                                                    .destructive,
-                                                            foregroundColor:
-                                                                KubusColorRoles.of(
-                                                                        context)
-                                                                    .onDestructive,
+                                                          style:
+                                                              kubusDestructiveStyle(
+                                                                  dialogContext),
+                                                          child: Text(
+                                                            l10n.commonDelete,
                                                           ),
-                                                          child: Text(l10n
-                                                              .commonDelete),
                                                         ),
                                                       ],
                                                     );
                                                   },
                                                 ).whenComplete(() {
                                                   _deleteDialogOpenCommentIds
-                                                      .remove(
-                                                    c.id,
-                                                  );
+                                                      .remove(c.id);
                                                 });
                                                 _commentDialog = null;
                                                 if (confirmed != true ||
@@ -2757,8 +3084,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                   if (!mounted) return;
                                                   messenger.showKubusSnackBar(
                                                     SnackBar(
-                                                      content: Text(l10n
-                                                          .commentDeletedToast),
+                                                      content: Text(
+                                                        l10n.commentDeletedToast,
+                                                      ),
                                                     ),
                                                   );
                                                 } on CommentWriteCancelled {
@@ -2781,7 +3109,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                   );
                                                 } finally {
                                                   _deleteInFlightCommentIds
-                                                      .remove(c.id);
+                                                      .remove(
+                                                    c.id,
+                                                  );
                                                 }
                                               }
 
@@ -2794,6 +3124,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                 return CommunityCommentRow(
                                                   comment: c,
                                                   isReply: depth > 0,
+                                                  familyGlyphs: true,
                                                   timeLabel:
                                                       _timeAgo(c.timestamp),
                                                   onOpenAuthor: () =>
@@ -2809,8 +3140,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                   onToggleLike: () async {
                                                     final messenger =
                                                         ScaffoldMessenger.of(
-                                                      context,
-                                                    );
+                                                            context);
                                                     try {
                                                       await context
                                                           .read<
@@ -2882,8 +3212,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                 ];
                                                 for (final r in c.replies) {
                                                   widgets.addAll(
-                                                    buildCommentTree(r,
-                                                        depth: depth + 1),
+                                                    buildCommentTree(
+                                                      r,
+                                                      depth: depth + 1,
+                                                    ),
                                                   );
                                                 }
                                                 return widgets;
@@ -2894,10 +3226,12 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                       (error == null &&
                                                           !commentsProvider
                                                               .hasLoadedComments(
-                                                                  post.id)))) {
+                                                            post.id,
+                                                          )))) {
                                                 return const Padding(
                                                   padding: EdgeInsets.symmetric(
-                                                      vertical: 24),
+                                                    vertical: 24,
+                                                  ),
                                                   child: Center(
                                                     child: InlineLoading(
                                                       width: 40,
@@ -2912,22 +3246,21 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                 return Padding(
                                                   padding: const EdgeInsets
                                                       .symmetric(
-                                                    vertical: 8.0,
+                                                    vertical: KubusSpacing.sm,
                                                   ),
-                                                  child: EmptyStateCard(
-                                                    icon: Icons.error_outline,
-                                                    title: l10n
-                                                        .commonFailedToLoadLabel,
-                                                    description: l10n
-                                                        .communityCommentsLoadFailed,
-                                                    showAction: true,
-                                                    actionLabel:
-                                                        l10n.commonRetry,
-                                                    onAction: () =>
+                                                  child: HomeMessage(
+                                                    l10n.commonDidNotLoad,
+                                                    action: HomeLink(
+                                                      l10n.commonRetry,
+                                                      () => unawaited(
                                                         commentsProvider
                                                             .loadComments(
-                                                                post.id,
-                                                                force: true),
+                                                          post.id,
+                                                          force: true,
+                                                        ),
+                                                      ),
+                                                      start: true,
+                                                    ),
                                                   ),
                                                 );
                                               }
@@ -2950,17 +3283,29 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                               }
 
                                               return Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
                                                 children: [
                                                   if (error != null)
-                                                    Semantics(
-                                                      liveRegion: true,
-                                                      child: Text(
-                                                          l10n
-                                                              .communityCommentsRefreshFailed,
-                                                          style: KubusTypography
-                                                              .inter(
-                                                                  color: scheme
-                                                                      .error)),
+                                                    Padding(
+                                                      padding:
+                                                          const EdgeInsets.only(
+                                                        bottom: KubusSpacing.sm,
+                                                      ),
+                                                      child: HomeMessage(
+                                                        l10n.commonDidNotLoad,
+                                                        action: HomeLink(
+                                                          l10n.commonRetry,
+                                                          () => unawaited(
+                                                            commentsProvider
+                                                                .loadComments(
+                                                              post.id,
+                                                              force: true,
+                                                            ),
+                                                          ),
+                                                          start: true,
+                                                        ),
+                                                      ),
                                                     ),
                                                   for (final c in comments) ...[
                                                     ...buildCommentTree(c,

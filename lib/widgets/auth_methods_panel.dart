@@ -2,7 +2,9 @@ import 'dart:async';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/preferred_auth_method.dart';
+import 'package:art_kubus/models/protected_action_requirements.dart';
 import 'package:art_kubus/services/auth_redirect_controller.dart';
+import 'package:art_kubus/services/auth_onboarding_service.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/google_auth_service.dart';
@@ -59,6 +61,7 @@ class AuthMethodsPanel extends StatefulWidget {
     this.onSwitchToSignIn,
     this.redirectRoute,
     this.redirectArguments,
+    this.requirements = ProtectedActionRequirements.accountOnly,
     this.preferredAuthMethod,
     this.onPreferredAuthMethodConsumed,
     this.debugIsWebOverride,
@@ -109,6 +112,7 @@ class AuthMethodsPanel extends StatefulWidget {
   /// loses the artwork or marker they were looking at.
   final String? redirectRoute;
   final Object? redirectArguments;
+  final ProtectedActionRequirements requirements;
 
   @override
   State<AuthMethodsPanel> createState() => _AuthMethodsPanelState();
@@ -430,6 +434,9 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
   Future<void> _registerWithEmail() async {
     if (_busy) return;
     final l10n = AppLocalizations.of(context)!;
+    final termsAccepted = AuthOnboardingService.termsAcceptedForLocale(
+      Localizations.localeOf(context).languageCode,
+    );
     final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
     if (!AppConfig.enableEmailAuth) {
@@ -493,6 +500,7 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
             password: password,
             username: username.isNotEmpty ? username : null,
             displayName: effectiveDisplayName,
+            termsAccepted: termsAccepted,
           )
           .timeout(const Duration(seconds: 16));
       AppConfig.debugPrint(
@@ -543,12 +551,23 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
       final authOnboardingScopeKey =
           OnboardingStateService.buildAuthOnboardingScopeKey(
         walletAddress: backendWallet.isEmpty ? null : backendWallet,
-        userId: backendUserId.isEmpty ? email : backendUserId,
+        userId: backendUserId.isEmpty ? email.toLowerCase() : backendUserId,
       );
-      await OnboardingStateService.markAuthOnboardingPending(
+      final isNewAccount =
+          AuthOnboardingService.accountCreationSignal(registrationResponse) ??
+              true;
+      await AuthOnboardingService.markRegistrationJourneyIfNew(
         prefs: prefs,
-        scopeKey: authOnboardingScopeKey,
+        payload: registrationResponse,
+        walletAddress: backendWallet.isEmpty ? null : backendWallet,
+        userId: backendUserId.isEmpty ? email.toLowerCase() : backendUserId,
       );
+      if (isNewAccount) {
+        await OnboardingStateService.markAuthOnboardingPending(
+          prefs: prefs,
+          scopeKey: authOnboardingScopeKey,
+        );
+      }
       if (!mounted) return;
       // Registered, but the server says no mail left: never claim one did.
       final mailNotSent = responseData['emailVerificationSent'] == false;
@@ -834,8 +853,10 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
         origin: _postAuthOrigin ?? AuthOrigin.emailPassword,
         walletAddress: _postAuthWalletAddress,
         userId: _postAuthUserId,
+        registrationOpenedFromSignIn: widget.signInBelow,
         redirectRoute: widget.redirectRoute,
         redirectArguments: widget.redirectArguments,
+        requirements: widget.requirements,
         onBeforeSavedItemsSync: _postAuthOrigin == AuthOrigin.google ||
                 _postAuthOrigin == AuthOrigin.googleOnboarding
             ? () => maybeShowGooglePasswordUpgradePrompt(

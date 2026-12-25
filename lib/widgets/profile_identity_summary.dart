@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/profile_identity_data.dart';
+import '../utils/design_tokens.dart';
 import '../utils/profile_package_prefetcher.dart';
 import '../utils/user_profile_navigation.dart';
 import 'avatar_widget.dart';
@@ -27,6 +28,7 @@ class ProfileIdentitySummary extends StatelessWidget {
     this.titleStyle,
     this.subtitleStyle,
     this.titleSuffix,
+    this.wrapTitle = false,
     this.trailing,
     this.textAlign,
     this.cornerRadiusFactor = AvatarWidget.defaultCornerRadiusFactor,
@@ -43,6 +45,10 @@ class ProfileIdentitySummary extends StatelessWidget {
   final TextStyle? titleStyle;
   final TextStyle? subtitleStyle;
   final Widget? titleSuffix;
+
+  /// Lets a long name take two lines, with [titleSuffix] under it where the
+  /// two do not fit side by side.
+  final bool wrapTitle;
   final Widget? trailing;
   final TextAlign? textAlign;
 
@@ -134,6 +140,7 @@ class ProfileIdentitySummary extends StatelessWidget {
                         subtitleStyle: effectiveSubtitleStyle,
                         textAlign: effectiveTextAlign,
                         titleSuffix: titleSuffix,
+                        wrapTitle: wrapTitle,
                       ),
                     ),
                   ],
@@ -222,6 +229,7 @@ class _IdentityTextBlock extends StatelessWidget {
     required this.subtitleStyle,
     required this.textAlign,
     this.titleSuffix,
+    this.wrapTitle = false,
     this.centerTitleRow = false,
   });
 
@@ -231,13 +239,14 @@ class _IdentityTextBlock extends StatelessWidget {
   final TextStyle? subtitleStyle;
   final TextAlign textAlign;
   final Widget? titleSuffix;
+  final bool wrapTitle;
   final bool centerTitleRow;
 
   @override
   Widget build(BuildContext context) {
     final title = Text(
       label,
-      maxLines: 1,
+      maxLines: wrapTitle ? 2 : 1,
       overflow: TextOverflow.ellipsis,
       textAlign: textAlign,
       style: titleStyle,
@@ -245,17 +254,24 @@ class _IdentityTextBlock extends StatelessWidget {
 
     final titleRow = titleSuffix == null
         ? title
-        : Row(
-            mainAxisSize: centerTitleRow ? MainAxisSize.min : MainAxisSize.max,
-            mainAxisAlignment: centerTitleRow
-                ? MainAxisAlignment.center
-                : MainAxisAlignment.start,
-            children: [
-              Flexible(child: title),
-              const SizedBox(width: 6),
-              titleSuffix!,
-            ],
-          );
+        : wrapTitle
+            ? Wrap(
+                spacing: KubusSpacing.sm,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [title, titleSuffix!],
+              )
+            : Row(
+                mainAxisSize:
+                    centerTitleRow ? MainAxisSize.min : MainAxisSize.max,
+                mainAxisAlignment: centerTitleRow
+                    ? MainAxisAlignment.center
+                    : MainAxisAlignment.start,
+                children: [
+                  Flexible(child: title),
+                  const SizedBox(width: KubusSpacing.sm),
+                  titleSuffix!,
+                ],
+              );
 
     return Column(
       crossAxisAlignment:

@@ -31,6 +31,7 @@ class _FailingPostAuthCoordinator extends PostAuthCoordinator {
     bool modalReauth = false,
     bool requiresWalletBackup = false,
     bool requiresWalletSetup = false,
+    bool registrationOpenedFromSignIn = false,
     ProtectedActionRequirements requirements =
         ProtectedActionRequirements.accountOnly,
     Future<void> Function()? onBeforeSavedItemsSync,
@@ -67,6 +68,7 @@ class _BlockingPostAuthCoordinator extends PostAuthCoordinator {
     bool modalReauth = false,
     bool requiresWalletBackup = false,
     bool requiresWalletSetup = false,
+    bool registrationOpenedFromSignIn = false,
     ProtectedActionRequirements requirements =
         ProtectedActionRequirements.accountOnly,
     Future<void> Function()? onBeforeSavedItemsSync,
@@ -110,6 +112,7 @@ class _StagedBlockingPostAuthCoordinator extends PostAuthCoordinator {
     bool modalReauth = false,
     bool requiresWalletBackup = false,
     bool requiresWalletSetup = false,
+    bool registrationOpenedFromSignIn = false,
     ProtectedActionRequirements requirements =
         ProtectedActionRequirements.accountOnly,
     Future<void> Function()? onBeforeSavedItemsSync,

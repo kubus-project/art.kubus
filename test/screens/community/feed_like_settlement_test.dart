@@ -11,6 +11,7 @@ import 'package:art_kubus/screens/desktop/community/desktop_community_screen.dar
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/pending_action_service.dart';
 import 'package:art_kubus/services/socket_service.dart';
+import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/auth/pending_action_continuation.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
 import 'package:flutter/material.dart';
@@ -23,6 +24,26 @@ import 'package:provider/single_child_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/product_surface_harness.dart';
+
+Finder _postGlyph(KubusGlyph glyph) => find.descendant(
+      of: find.byType(CommunityPostCard),
+      matching: find.byWidgetPredicate(
+        (widget) => widget is KubusIcon && widget.glyph == glyph,
+        description: 'KubusGlyph.$glyph',
+      ),
+    );
+
+void _expectActiveLike(WidgetTester tester) {
+  final cardContext = tester.element(find.byType(CommunityPostCard));
+  final roles = KubusColorRoles.of(cardContext);
+  final expectedColor = find.byType(DesktopCommunityScreen).evaluate().isEmpty
+      ? roles.likeAction
+      : roles.active;
+  expect(
+    tester.widget<KubusIcon>(_postGlyph(KubusGlyph.like)).color,
+    expectedColor,
+  );
+}
 
 /// The backend as the feed and the like action see it. A guest's feed never
 /// shows a like, so the feed starts unliked; [likedOnServer] is what the
@@ -178,13 +199,7 @@ Future<void> _pumpFeed(
 /// Taps the like action on the one post card, then walks the guest through
 /// the gate, the sign-in step and the confirmation.
 Future<void> _likeAsGuestAndConfirm(WidgetTester tester) async {
-  final heart = find.descendant(
-    of: find.byType(CommunityPostCard),
-    matching: find.byType(DesktopCommunityScreen).evaluate().isEmpty
-        ? find.byIcon(Icons.favorite_border)
-        : find.byWidgetPredicate(
-            (w) => w is KubusIcon && w.glyph == KubusGlyph.like),
-  );
+  final heart = _postGlyph(KubusGlyph.like);
   expect(heart, findsOneWidget);
 
   await tester.tap(heart);
@@ -306,18 +321,13 @@ void main() {
         expect(card.post.isLiked, isTrue);
         expect(card.post.likeCount, 4);
         expect(backend.likeRequests, 1);
-        expect(
-          find.descendant(
-            of: find.byType(CommunityPostCard),
-            matching: find.byIcon(Icons.favorite),
-          ),
-          findsOneWidget,
-        );
+        expect(_postGlyph(KubusGlyph.like), findsOneWidget);
+        _expectActiveLike(tester);
       });
     });
 
     testWidgets(
-        'a like recorded before a 500 fills the heart once and clears the slot',
+        'a like recorded before a 500 fills the heart once and leaves a receipt',
         (tester) async {
       useBackend(false, failAfterInsert: true);
       await _runFeed(
@@ -334,7 +344,11 @@ void main() {
           expect(card.post.likeCount, 4);
           expect(backend.serverLikeCount, 4);
           final prefs = await SharedPreferences.getInstance();
-          expect(prefs.getString(PendingActionService.storageKey), isNull);
+          final kept =
+              jsonDecode(prefs.getString(PendingActionService.storageKey)!)
+                  as Map;
+          expect(kept['status'], 'done',
+              reason: 'only a receipt stays, so it is never sent again');
         },
       );
     });
@@ -364,13 +378,8 @@ void main() {
       BackendApiService().setAuthTokenForTesting('test-token');
       await _runFeed(tester,
           feed: CommunityScreen(), size: const Size(390, 844), body: (_) async {
-        expect(
-          find.descendant(
-            of: find.byType(CommunityPostCard),
-            matching: find.byIcon(Icons.favorite),
-          ),
-          findsOneWidget,
-        );
+        expect(_postGlyph(KubusGlyph.like), findsOneWidget);
+        _expectActiveLike(tester);
         final card =
             tester.widget<CommunityPostCard>(find.byType(CommunityPostCard));
         expect(card.post.isLiked, isTrue);
@@ -394,16 +403,11 @@ void main() {
         );
         expect(card.post.isLiked, isTrue);
         expect(card.post.likeCount, 4);
-        expect(
-          find.descendant(
-            of: find.byType(CommunityPostCard),
-            matching: find.byIcon(Icons.favorite),
-          ),
-          findsOneWidget,
-        );
+        expect(_postGlyph(KubusGlyph.like), findsOneWidget);
+        _expectActiveLike(tester);
 
         // A tap on the liked card while in flight does not take the like back.
-        await tester.tap(find.byIcon(Icons.favorite));
+        await tester.tap(_postGlyph(KubusGlyph.like));
         await tester.pump(const Duration(milliseconds: 100));
         expect(backend.likeRequests, 1);
         expect(card.post.isLiked, isTrue);

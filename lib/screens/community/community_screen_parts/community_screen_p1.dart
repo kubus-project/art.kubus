@@ -145,30 +145,40 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
 
   Future<void> _loadInitialFeeds() => _loadCommunityData();
 
-  Future<void> _loadCommunityData({bool? followingOnly}) async {
+  Future<void> _loadCommunityData({
+    bool? followingOnly,
+    bool loadMore = false,
+  }) async {
     final list = followingOnly == null
         ? _timeline
         : (followingOnly ? _following : _discover);
     final owner = context.read<CommunityInteractionsProvider>();
-    final fence = CommunitySessionFence(owner);
-    final initial = !list.loaded;
+    final initial = !list.loaded && !loadMore;
     if (initial &&
         list.following &&
         context.read<HomeFollowingProvider?>()?.isFollowingEnabled == false) {
       return;
     }
-    await list.read(owner,
+    void changed() => _applyState(() {});
+    final prime = context.read<CommunitySubjectProvider>().primeFromPosts;
+    if (loadMore) {
+      await list.loadMore(
+        owner,
         sort: 'hybrid',
         wallet: _currentWalletAddress(),
-        changed: () => _applyState(() {}),
+        changed: changed,
         mounted: () => mounted,
-        prime: context.read<CommunitySubjectProvider>().primeFromPosts);
-    if (!fence.isCurrent) return;
-    if (mounted && initial && list.error != null && list == _timeline) {
-      final l10n = AppLocalizations.of(context)!;
-      _showSnack(list.following
-          ? l10n.communityFollowingFeedUnavailableToast
-          : l10n.communityDiscoverFeedUnavailableToast);
+        prime: prime,
+      );
+    } else {
+      await list.read(
+        owner,
+        sort: 'hybrid',
+        wallet: _currentWalletAddress(),
+        changed: changed,
+        mounted: () => mounted,
+        prime: prime,
+      );
     }
   }
 
@@ -229,12 +239,6 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
         } catch (_) {}
 
         try {
-          SocketService().addNotificationListener(
-            _notificationListener,
-          );
-        } catch (_) {}
-
-        try {
           await SocketService().connect();
           if (!mounted) return;
           SocketService().addPostListener(_postListener);
@@ -259,10 +263,6 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
           final cp = Provider.of<ChatProvider>(context, listen: false);
           await cp.initialize();
           if (!mounted || !fence.isCurrent) return;
-          _messageUnreadCount = Provider.of<NotificationProvider>(
-            context,
-            listen: false,
-          ).messageUnreadCount;
         } catch (_) {}
       });
     });
@@ -434,8 +434,8 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
               tooltip: _communitySearchVisible
                   ? l10n.commonClose
                   : l10n.commonSearch,
-              icon: Icon(
-                _communitySearchVisible ? Icons.close : Icons.search,
+              icon: KubusIcon(
+                _communitySearchVisible ? KubusGlyph.close : KubusGlyph.search,
                 color: iconColor,
                 size: 24,
               ),
@@ -444,41 +444,25 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
             CommunityFeedActionButton(
               tooltip: l10n.commonNotifications,
               unreadCount: _bellUnreadCount,
-              icon: ScaleTransition(
-                scale: _bellScale,
-                child: Icon(
-                  _bellUnreadCount > 0
-                      ? Icons.notifications
-                      : Icons.notifications_outlined,
-                  color: iconColor,
-                  size: 24,
-                ),
+              icon: KubusIcon(
+                KubusGlyph.bell,
+                color: iconColor,
+                size: 24,
               ),
               onPressed: () => unawaited(_showNotifications()),
             ),
             Selector<NotificationProvider, int>(
               selector: (_, np) => np.messageUnreadCount,
               builder: (context, totalUnread, child) {
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (!mounted) return;
-                  if (totalUnread > 0 && _messageScale.value == 1.0) {
-                    _messagePulseController.forward(from: 0.0);
-                  }
-                });
                 return CommunityFeedActionButton(
                   tooltip: l10n.messagesTitle,
                   unreadCount: totalUnread,
-                  icon: ScaleTransition(
-                    scale: _messageScale,
-                    child: Icon(
-                      totalUnread > 0
-                          ? Icons.chat_bubble
-                          : Icons.chat_bubble_outline,
-                      // Ink, as the bell: the mark alone says unread, in the
-                      // active role (contract 4.1).
-                      color: iconColor,
-                      size: 24,
-                    ),
+                  icon: KubusIcon(
+                    KubusGlyph.comment,
+                    // Ink, as the bell: the mark alone says unread, in the
+                    // active role (contract 4.1).
+                    color: iconColor,
+                    size: 24,
                   ),
                   onPressed: _openMessagesOverlay,
                 );
@@ -486,7 +470,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
             ),
             CommunityFeedActionButton(
               tooltip: l10n.communityFabNewPost,
-              icon: Icon(Icons.add, color: iconColor, size: 28),
+              icon: KubusIcon(KubusGlyph.add, color: iconColor, size: 24),
               onPressed: () => unawaited(_handleAddPressed()),
             ),
           ],
@@ -577,17 +561,6 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
     );
   }
 
-  Future<void> _onSocketNotificationForCommunity(
-    Map<String, dynamic> data,
-  ) async {
-    if (!mounted) return;
-    try {
-      _bellController.forward(from: 0.0);
-      // UI will be refreshed by NotificationProvider which is already listening for socket events and
-      // updating the unread count and showing local notifications. No local show/dedupe here.
-    } catch (_) {}
-  }
-
   void _onNotificationProviderChange() {
     if (!mounted) return;
     try {
@@ -595,13 +568,8 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
         context,
         listen: false,
       );
-      final newMessageCount = provider.messageUnreadCount;
-      if (newMessageCount > _messageUnreadCount) {
-        _messagePulseController.forward(from: 0.0);
-      }
       _applyState(() {
         _bellUnreadCount = provider.unreadCount;
-        _messageUnreadCount = newMessageCount;
       });
     } catch (_) {}
   }
@@ -642,6 +610,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
   Widget _buildFeedTab() {
     final l10n = AppLocalizations.of(context)!;
     return _buildPostTimeline(
+      timeline: _following,
       onRefresh: () async {
         await Future.wait([
           if (context.read<HomeFollowingProvider?>() case final following?)
@@ -651,7 +620,6 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
       },
       emptyIcon: Icons.feed,
       emptyTitle: l10n.communityFeedEmptyTitle,
-      emptySubtitle: l10n.communityFeedEmptyDescription,
       showBufferedBanner: true,
     );
   }
@@ -659,33 +627,40 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
   Widget _buildDiscoverTab() {
     final l10n = AppLocalizations.of(context)!;
     return _buildPostTimeline(
+      timeline: _discover,
       onRefresh: () => _loadCommunityData(followingOnly: false),
       emptyIcon: Icons.travel_explore,
       emptyTitle: l10n.communityDiscoverEmptyTitle,
-      emptySubtitle: l10n.communityDiscoverEmptyDescription,
     );
   }
 
   Widget _buildPostTimeline({
+    required CommunityTimeline timeline,
     required Future<void> Function() onRefresh,
     required IconData emptyIcon,
     required String emptyTitle,
-    required String emptySubtitle,
     bool showBufferedBanner = false,
   }) {
-    final filteredPosts = _filterPostsForQuery(_communityPosts);
+    final filteredPosts = _filterPostsForQuery(timeline.posts);
     final hasQuery = _communitySearchQuery.isNotEmpty;
-    final showFollowingEvents = showBufferedBanner &&
+    final showFollowingEvents = timeline.following &&
+        showBufferedBanner &&
         !hasQuery &&
         (context.watch<HomeFollowingProvider?>()?.isEventsEnabled ?? false);
     final horizontalInset = _feedHorizontalInset;
+    final l10n = AppLocalizations.of(context)!;
+    final offline =
+        context.watch<AppModeProvider?>()?.isIpfsFallbackMode ?? false;
 
-    if (_isLoading) {
+    if (timeline.loading) {
+      return _buildSectionLoading();
+    }
+
+    if (!timeline.loaded && timeline.error == null) {
       return _buildSectionLoading();
     }
 
     if (filteredPosts.isEmpty) {
-      final l10n = AppLocalizations.of(context)!;
       return RefreshIndicator(
         onRefresh: onRefresh,
         child: SingleChildScrollView(
@@ -695,42 +670,100 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
               bottom: KubusIslandMetrics.contentClearance(context),
             ),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (showFollowingEvents) const FollowedInstitutionEventsFeed(),
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    _feedHorizontalInset,
-                    KubusSpacing.lg,
-                    _feedHorizontalInset,
-                    0,
+                if (timeline.error != null)
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      _feedHorizontalInset,
+                      KubusSpacing.lg,
+                      _feedHorizontalInset,
+                      0,
+                    ),
+                    child: _buildTimelineFailure(onRefresh),
+                  )
+                else ...[
+                  if (offline)
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        _feedHorizontalInset,
+                        KubusSpacing.lg,
+                        _feedHorizontalInset,
+                        0,
+                      ),
+                      child: _buildOfflineNote(),
+                    ),
+                  if (showFollowingEvents)
+                    FollowedInstitutionEventsFeed(
+                      padding: EdgeInsets.fromLTRB(
+                        _feedHorizontalInset,
+                        KubusSpacing.lg,
+                        _feedHorizontalInset,
+                        KubusSpace.s13,
+                      ),
+                    ),
+                  if (!hasQuery)
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        _feedHorizontalInset,
+                        offline ? KubusSpacing.md : KubusSpacing.lg,
+                        _feedHorizontalInset,
+                        0,
+                      ),
+                      child: _buildContributionCard(),
+                    ),
+                  Padding(
+                    padding: EdgeInsetsDirectional.only(
+                      start: _feedHorizontalInset,
+                      end: _feedHorizontalInset,
+                    ),
+                    child: hasQuery
+                        ? EmptyStateCard(
+                            flat: true,
+                            icon: emptyIcon,
+                            title: l10n.commonNoResultsFound,
+                            description: l10n.communitySearchEmptyNoResults,
+                          )
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                timeline.following
+                                    ? l10n.desktopCommunityEmptyFollowingBody
+                                    : emptyTitle,
+                                style: KubusTypography.content(
+                                  fontSize: 21,
+                                  height: 1.25,
+                                  color: KubusColorRoles.of(context).foreground,
+                                ),
+                              ),
+                              if (timeline.following)
+                                KubusFlatLink(
+                                  key: const ValueKey<String>(
+                                      'empty_feed_action'),
+                                  label: l10n.commonRefresh,
+                                  onPressed: () => unawaited(onRefresh()),
+                                ),
+                            ],
+                          ),
                   ),
-                  child: _buildContributionCard(),
-                ),
-                // The state stands right under the entry, not in the middle of
-                // a tall empty slot: it is the one message on the screen, and
-                // on a small phone a slot pushed it under the navigation.
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    _feedColumnExtraInset,
-                    KubusSpacing.md,
-                    _feedColumnExtraInset,
-                    0,
-                  ),
-                  child: EmptyStateCard(
-                    flat: true,
-                    icon: emptyIcon,
-                    title: hasQuery ? l10n.commonNoResultsFound : emptyTitle,
-                    description: hasQuery
-                        ? l10n.communitySearchEmptyNoResults
-                        : emptySubtitle,
-                  ),
-                ),
+                ],
               ],
             ),
           ),
         ),
       );
     }
+
+    final showOffline = offline && timeline.error == null;
+    final hasContribution = !hasQuery;
+    final contributionIndex = math.min(3, filteredPosts.length);
+    final showPageError = timeline.moreError != null;
+    final showPagingControl =
+        timeline.hasMore || timeline.loadingMore || showPageError;
+    final leadingItems = (timeline.error != null ? 1 : 0) +
+        (showOffline ? 1 : 0) +
+        (showFollowingEvents ? 1 : 0);
 
     return RefreshIndicator(
       onRefresh: onRefresh,
@@ -750,25 +783,113 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
                   horizontalInset,
                   KubusIslandMetrics.contentClearance(context),
                 ),
-                itemCount: filteredPosts.length + 1,
+                itemCount: leadingItems +
+                    filteredPosts.length +
+                    (hasContribution ? 1 : 0) +
+                    (showPagingControl ? 1 : 0),
                 itemBuilder: (context, index) {
-                  // One contextual contribution entry for this timeline.
-                  if (index == 0) {
-                    return Column(
-                      children: [
-                        if (showFollowingEvents)
-                          const FollowedInstitutionEventsFeed(),
-                        Padding(
-                          padding: const EdgeInsets.only(
-                            left: CommunityPostCard.flatActionReach,
-                          ),
-                          child: _buildContributionCard(),
+                  var lead = 0;
+                  if (timeline.error != null) {
+                    if (index == lead) {
+                      return Padding(
+                        padding: const EdgeInsets.only(
+                          left: CommunityPostCard.flatActionReach,
+                          bottom: KubusSpace.s13,
                         ),
-                      ],
+                        child: _buildTimelineFailure(onRefresh),
+                      );
+                    }
+                    lead++;
+                  }
+                  if (showOffline) {
+                    if (index == lead) {
+                      return Padding(
+                        padding: const EdgeInsets.only(
+                          left: CommunityPostCard.flatActionReach,
+                          // With the card's own 8 px: 21 px to its first line.
+                          bottom: 13,
+                        ),
+                        child: _buildOfflineNote(),
+                      );
+                    }
+                    lead++;
+                  }
+                  if (showFollowingEvents) {
+                    if (index == lead) {
+                      return const FollowedInstitutionEventsFeed(
+                        padding: EdgeInsets.only(
+                          left: CommunityPostCard.flatActionReach,
+                          bottom: KubusSpace.s34,
+                        ),
+                      );
+                    }
+                    lead++;
+                  }
+
+                  final contentIndex = index - leadingItems;
+                  if (hasContribution && contentIndex == contributionIndex) {
+                    return Padding(
+                      padding: const EdgeInsets.only(
+                        left: CommunityPostCard.flatActionReach,
+                        top: KubusSpacing.sm,
+                      ),
+                      child: _buildContributionCard(),
                     );
                   }
-                  final postIndex = index - 1;
-                  return _buildPostCardForPost(filteredPosts[postIndex]);
+                  final postIndex =
+                      hasContribution && contentIndex > contributionIndex
+                          ? contentIndex - 1
+                          : contentIndex;
+                  if (postIndex < filteredPosts.length) {
+                    final post = filteredPosts[postIndex];
+                    return CommunityFeedArrival(
+                      key: ValueKey<String>('community_post_${post.id}'),
+                      child: _buildPostCardForPost(post),
+                    );
+                  }
+                  if (timeline.loadingMore) {
+                    // As high as the link it stands in for.
+                    return Container(
+                      constraints: const BoxConstraints(
+                        minHeight: kMinInteractiveDimension,
+                      ),
+                      alignment: AlignmentDirectional.centerStart,
+                      padding: const EdgeInsets.only(
+                        left: CommunityPostCard.flatActionReach,
+                      ),
+                      child: InlineLoading.square(
+                        color: KubusColorRoles.of(context).active,
+                        semanticLabel: l10n.commonLoading,
+                      ),
+                    );
+                  }
+                  if (showPageError) {
+                    return Padding(
+                      padding: const EdgeInsets.only(
+                        left: CommunityPostCard.flatActionReach,
+                      ),
+                      child: _buildTimelineFailure(
+                        () => _loadCommunityData(
+                          followingOnly: timeline.following,
+                          loadMore: true,
+                        ),
+                      ),
+                    );
+                  }
+                  return Padding(
+                    padding: const EdgeInsets.only(
+                      left: CommunityPostCard.flatActionReach,
+                    ),
+                    child: KubusFlatLink(
+                      label: l10n.communityFeedMore,
+                      onPressed: () => unawaited(
+                        _loadCommunityData(
+                          followingOnly: timeline.following,
+                          loadMore: true,
+                        ),
+                      ),
+                    ),
+                  );
                 },
               ),
             ),
@@ -794,6 +915,35 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
       ),
     );
   }
+
+  Widget _buildTimelineFailure(Future<void> Function() retry) {
+    final l10n = AppLocalizations.of(context)!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          l10n.commonDidNotLoad,
+          style: KubusTypography.content(
+            fontSize: 21,
+            height: 1.25,
+            color: KubusColorRoles.of(context).foreground,
+          ),
+        ),
+        KubusFlatLink(
+          label: l10n.commonRetry,
+          onPressed: () => unawaited(retry()),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildOfflineNote() => Text(
+        AppLocalizations.of(context)!.commonOffline,
+        style: KubusTypography.content(
+          fontSize: 15,
+          color: KubusColorRoles.of(context).foregroundMuted,
+        ),
+      );
 
   /// A section before its first answer: the family's gather in the active
   /// colour on the ground, the same in For you, Following, Groups and Art.

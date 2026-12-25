@@ -146,6 +146,25 @@ class _ConnectWalletState extends State<ConnectWallet>
         ],
       ];
 
+  int? _stepAtTop;
+  final ScrollController _inlineScroll = ScrollController();
+
+  /// A step opens at its beginning: on a page scrolled down to the method just
+  /// pressed, its title and the page's Back would stand out of sight.
+  void _startStepAtTop() {
+    if (_stepAtTop == _currentStep) return;
+    _stepAtTop = _currentStep;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final page = Scrollable.maybeOf(context)?.position;
+      if (page != null && page.pixels > page.minScrollExtent) {
+        page.jumpTo(page.minScrollExtent);
+      }
+      // Where the host gives it a fixed height, the step scrolls by itself.
+      if (_inlineScroll.hasClients) _inlineScroll.jumpTo(0);
+    });
+  }
+
   void _goToStep(int step) => setState(() {
         _dropPendingConnect();
         _currentStep = step;
@@ -254,6 +273,7 @@ class _ConnectWalletState extends State<ConnectWallet>
     _dropPendingConnect();
     _animationController.dispose();
     _mnemonicController.dispose();
+    _inlineScroll.dispose();
     super.dispose();
   }
 
@@ -905,6 +925,7 @@ class _ConnectWalletState extends State<ConnectWallet>
   }
 
   Widget _buildAuthInlineContainer() {
+    _startStepAtTop();
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
     final walletProvider = Provider.of<WalletProvider?>(context);
@@ -913,6 +934,7 @@ class _ConnectWalletState extends State<ConnectWallet>
         _signingIn && (walletProvider?.awaitingSignInSignature ?? false);
 
     return SingleChildScrollView(
+      controller: _inlineScroll,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

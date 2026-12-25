@@ -22,6 +22,20 @@ class StreetArtClaimsProvider extends ChangeNotifier {
   final Map<String, String?> _errorByMarkerId = <String, String?>{};
   final Map<String, Future<void>> _inFlightLoads = <String, Future<void>>{};
 
+  bool _disposed = false;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  // A read may answer after the last page that showed it is gone.
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
   bool get initialized => _initialized;
 
   List<StreetArtClaim> claimsForMarker(String markerId) {

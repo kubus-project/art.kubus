@@ -3,10 +3,13 @@ import 'dart:async';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/core/shell_routes.dart';
 import 'package:art_kubus/models/protected_action_requirements.dart';
+import 'package:art_kubus/models/pending_action_intent.dart';
 import 'package:art_kubus/models/user_persona.dart';
+import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/deferred_onboarding_provider.dart';
 import 'package:art_kubus/providers/pending_action_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell.dart';
 import 'package:art_kubus/screens/onboarding/onboarding_flow_screen.dart';
@@ -15,7 +18,6 @@ import 'package:art_kubus/services/auth_onboarding_service.dart';
 import 'package:art_kubus/services/auth_redirect_controller.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/onboarding_state_service.dart';
-import 'package:art_kubus/services/pending_action_service.dart';
 import 'package:art_kubus/services/post_auth_coordinator.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
@@ -187,9 +189,23 @@ class _EmailVerificationSuccessScreenState
       if (hasSession && !guardActive && mounted) {
         final accountId = profileProvider.heldProfile?.accountId ??
             BackendApiService().authAccountKey;
-        final held = context.read<PendingActionProvider?>() == null
-            ? null
-            : await const PendingActionService().read();
+        final pendingActions = context.read<PendingActionProvider?>();
+        PendingActionIntent? held;
+        if (pendingActions != null) {
+          try {
+            held = await pendingActions.resumeAfterAuthentication(
+              emailConfirmed: true,
+              artworkProvider: context.read<ArtworkProvider>(),
+              savedItemsProvider: context.read<SavedItemsProvider>(),
+            );
+          } catch (error) {
+            AppConfig.debugPrint(
+              'EmailVerificationSuccessScreen: kept action resume skipped: '
+              '$error',
+            );
+            held = pendingActions.pending ?? await pendingActions.restore();
+          }
+        }
         if (!mounted || !isSessionCurrent()) return;
         if (held != null &&
             accountId.isNotEmpty &&
@@ -210,6 +226,7 @@ class _EmailVerificationSuccessScreenState
                   'data': <String, dynamic>{
                     'user': <String, dynamic>{
                       'userId': accountId,
+                      'emailVerified': true,
                       if (wallet.isNotEmpty) 'walletAddress': wallet,
                     },
                   },
@@ -229,10 +246,14 @@ class _EmailVerificationSuccessScreenState
           .trim();
       // Onboarding-record scope key (the stored id is its fallback), not an
       // identity source.
-      final userId = (profileProvider.heldProfile?.accountId ??
+      final userIdentity = (profileProvider.heldProfile?.accountId ??
               prefs.getString('user_id') ??
+              widget.email ??
               '')
           .trim();
+      final userId = userIdentity.contains('@')
+          ? userIdentity.toLowerCase()
+          : userIdentity;
       final scopeKey = OnboardingStateService.buildAuthOnboardingScopeKey(
         walletAddress: walletAddress.isEmpty ? null : walletAddress,
         userId: userId.isEmpty ? null : userId,
@@ -254,6 +275,7 @@ class _EmailVerificationSuccessScreenState
                 ) ??
                 ProtectedActionRequirements.accountOnly);
         String initialStepId = 'account';
+        var isNewAccountJourney = false;
         if (hasSession) {
           if (accountLinkGuardActive && walletAddress.isEmpty) {
             initialStepId = 'walletConnect';
@@ -265,6 +287,11 @@ class _EmailVerificationSuccessScreenState
                       )
                     : false;
             if (!mounted || !isSessionCurrent()) return;
+            final resumeFullIntroduction =
+                OnboardingStateService.isFullIntroductionPendingSync(
+              prefs,
+              scopeKey: scopeKey,
+            );
             final resume =
                 await AuthOnboardingService.resolveStructuredOnboardingResume(
               prefs: prefs,
@@ -278,6 +305,7 @@ class _EmailVerificationSuccessScreenState
               persona: profileProvider.userPersona?.storageValue,
               flowScopeKey: scopeKey,
               requirements: scope,
+              resumeFullIntroduction: resumeFullIntroduction,
             );
             if (!mounted || !isSessionCurrent()) return;
             if (!resume.requiresStructuredOnboarding) {
@@ -294,6 +322,7 @@ class _EmailVerificationSuccessScreenState
               return;
             }
             initialStepId = resume.nextStepId ?? 'account';
+            isNewAccountJourney = resume.isNewAccountJourney;
           }
         }
         if (!mounted || !isSessionCurrent()) return;
@@ -305,6 +334,7 @@ class _EmailVerificationSuccessScreenState
               requiresWalletSetup:
                   accountLinkGuardActive && walletAddress.isEmpty,
               requirements: scope,
+              isNewAccountJourney: isNewAccountJourney,
             ),
             settings: const RouteSettings(name: '/onboarding'),
           ),

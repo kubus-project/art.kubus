@@ -8,6 +8,8 @@ import '../config/config.dart';
 import '../models/pending_action_intent.dart';
 import '../models/protected_action_requirements.dart';
 import '../providers/pending_action_provider.dart';
+import '../providers/account_verification_provider.dart';
+import '../providers/artwork_provider.dart';
 import '../services/meta/meta_conversion_adapter.dart';
 import '../models/user_persona.dart';
 import '../providers/chat_provider.dart';
@@ -18,6 +20,7 @@ import '../providers/security_gate_provider.dart';
 import '../providers/wallet_provider.dart';
 import '../services/auth_onboarding_service.dart';
 import '../services/auth_redirect_controller.dart';
+import '../services/introduction_journey.dart';
 import '../services/backend_api_service.dart';
 import '../services/app_bootstrap_service.dart';
 import '../services/security/post_auth_security_setup_service.dart';
@@ -94,6 +97,8 @@ class PostAuthResult {
     this.replaceStack = true,
     this.error,
     this.onboardingStepId,
+    this.isNewAccountJourney = false,
+    this.hasKeptAction = false,
     this.requiresWalletSetup = false,
     this.completionRoute,
     this.requirements,
@@ -111,6 +116,8 @@ class PostAuthResult {
   final bool replaceStack;
   final Object? error;
   final String? onboardingStepId;
+  final bool isNewAccountJourney;
+  final bool hasKeptAction;
   final bool requiresWalletSetup;
   final String? completionRoute;
   final ProtectedActionRequirements? requirements;
@@ -155,6 +162,7 @@ class PostAuthCoordinator {
     bool modalReauth = false,
     bool requiresWalletBackup = false,
     bool requiresWalletSetup = false,
+    bool registrationOpenedFromSignIn = false,
     ProtectedActionRequirements requirements =
         ProtectedActionRequirements.accountOnly,
     Future<void> Function()? onBeforeSavedItemsSync,
@@ -175,8 +183,23 @@ class PostAuthCoordinator {
       final sessionAtStart = sessionIdentity.accountKey;
       final sessionEpochAtStart = sessionIdentity.sessionEpoch;
       final navigator = Navigator.of(context);
+      final termsLocale =
+          Localizations.maybeLocaleOf(context)?.languageCode ?? 'en';
       final walletProvider = context.read<WalletProvider>();
       final profileProvider = context.read<ProfileProvider>();
+      ArtworkProvider? pendingActionArtworkProvider;
+      try {
+        pendingActionArtworkProvider = context.read<ArtworkProvider>();
+      } catch (_) {
+        // Some reauthentication surfaces do not provide artwork state.
+      }
+      AccountVerificationProvider? accountVerificationProvider;
+      try {
+        accountVerificationProvider =
+            context.read<AccountVerificationProvider>();
+      } catch (_) {
+        // Minimal auth callers may not mount the verification provider.
+      }
       final securityGateProvider = context.read<SecurityGateProvider>();
       final savedItemsProvider = context.read<SavedItemsProvider>();
       PendingActionProvider? pendingActionProvider;
@@ -247,6 +270,25 @@ class PostAuthCoordinator {
         await prefs.setString('user_id', normalizedUserId);
         if (!sessionIsCurrent()) return standAside();
         TelemetryService().setActorUserId(normalizedUserId);
+      }
+
+      if (!modalReauth &&
+          isNewAccount &&
+          (origin == AuthOrigin.google ||
+              origin == AuthOrigin.googleOnboarding ||
+              origin == AuthOrigin.passkey ||
+              origin == AuthOrigin.wallet)) {
+        try {
+          await backendApi.recordTermsAcceptance(
+            termsAccepted:
+                AuthOnboardingService.termsAcceptedForLocale(termsLocale),
+          );
+        } catch (error) {
+          AppConfig.debugPrint(
+            'PostAuthCoordinator: terms receipt unavailable: $error',
+          );
+        }
+        if (!sessionIsCurrent()) return standAside();
       }
 
       // A usable authenticated session now exists. This — not the backend
@@ -563,8 +605,50 @@ class PostAuthCoordinator {
         }
       }
 
+      final emailConfirmed =
+          AuthOnboardingService.emailConfirmedSignal(payload) ??
+              (!isNewAccount || origin != AuthOrigin.emailPassword);
+      if (hasPendingAction && pendingActionProvider != null) {
+        var action = pendingActionProvider.pending ?? restoredPendingAction;
+        if (action != null &&
+            action.status != PendingActionStatus.done &&
+            action.status != PendingActionStatus.failed) {
+          if (!emailConfirmed) {
+            await pendingActionProvider.waitForEmailConfirmation();
+          } else {
+            if (action.status == PendingActionStatus.waitingForEmail) {
+              await pendingActionProvider.emailConfirmationArrived();
+            }
+            action = pendingActionProvider.pending;
+            if (action?.status == PendingActionStatus.captured &&
+                pendingActionProvider.isForSignedInAccount) {
+              try {
+                final artworkProvider = pendingActionArtworkProvider;
+                if (artworkProvider != null) {
+                  await pendingActionProvider.confirm(
+                    artworkProvider: artworkProvider,
+                    savedItemsProvider: savedItemsProvider,
+                  );
+                }
+              } catch (e) {
+                AppConfig.debugPrint(
+                  'PostAuthCoordinator: pending action execution was unavailable: $e',
+                );
+              }
+            }
+          }
+        }
+        restoredPendingAction = pendingActionProvider.pending ?? action;
+        hasPendingAction = restoredPendingAction != null;
+        if (!sessionIsCurrent()) return standAside();
+      }
+
       if (!sessionIsCurrent()) return standAside();
       setStage(PostAuthStage.checkingOnboarding);
+      final approvalStatus = _approvalStatusFor(
+        accountVerificationProvider,
+        profileProvider.userPersona,
+      );
       final routeResult = await _redirectController.resolvePostAuthRedirect(
         prefs: prefs,
         payload: payload,
@@ -590,6 +674,10 @@ class PostAuthCoordinator {
             : redirectArguments,
         heuristicNextStepId: profileProvider.nextStructuredOnboardingStepId,
         persona: profileProvider.userPersona?.storageValue,
+        hasKeptAction: hasPendingAction,
+        emailConfirmed: emailConfirmed,
+        approvalStatus: approvalStatus,
+        registrationOpenedFromSignIn: registrationOpenedFromSignIn,
         origin: origin,
         requirements: requirements,
       );
@@ -605,6 +693,8 @@ class PostAuthCoordinator {
         arguments: routeResult.arguments,
         replaceStack: routeResult.removeAuthStack,
         onboardingStepId: routeResult.onboardingStepId,
+        isNewAccountJourney: routeResult.isNewAccountJourney,
+        hasKeptAction: routeResult.hasKeptAction,
         requiresWalletSetup: routeResult.requiresWalletSetup,
         completionRoute: routeResult.completionRoute,
         requirements: routeResult.requirements,
@@ -624,6 +714,32 @@ class PostAuthCoordinator {
         AuthOrigin.wallet => 'wallet',
         AuthOrigin.restoredSession => 'restored_session',
       };
+
+  IntroductionApprovalStatus _approvalStatusFor(
+    AccountVerificationProvider? verification,
+    UserPersona? persona,
+  ) {
+    if (persona == null || persona == UserPersona.lover) {
+      return IntroductionApprovalStatus.notRequired;
+    }
+    if (persona == UserPersona.creator) {
+      final application = verification?.artistApplication;
+      if (verification?.isArtist == true || application?.isApproved == true) {
+        return IntroductionApprovalStatus.approved;
+      }
+      if (application?.isPending == true) {
+        return IntroductionApprovalStatus.pending;
+      }
+      return IntroductionApprovalStatus.notSubmitted;
+    }
+    if (verification?.hasInstitutionAccess == true) {
+      return IntroductionApprovalStatus.approved;
+    }
+    if (verification?.hasOpenInstitutionRequest == true) {
+      return IntroductionApprovalStatus.pending;
+    }
+    return IntroductionApprovalStatus.notSubmitted;
+  }
 
   Map<String, dynamic>? _mapOrNull(Object? value) {
     if (value is Map<String, dynamic>) return value;

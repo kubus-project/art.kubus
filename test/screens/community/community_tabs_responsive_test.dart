@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:ui' show Tristate;
 
 import 'package:art_kubus/community/art_discovery.dart';
+import 'package:art_kubus/widgets/home/home_following_section.dart';
+import 'package:art_kubus/widgets/home/home_parts.dart' show HomeMessage;
 import 'package:art_kubus/widgets/community/community_group_form.dart';
 
 import 'package:art_kubus/community/community_interactions.dart';
@@ -29,6 +31,7 @@ import 'package:art_kubus/providers/presence_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/public_entity_takeover_provider.dart';
 import 'package:art_kubus/screens/community/community_screen.dart';
+import 'package:art_kubus/screens/community/post_detail_screen.dart';
 import 'package:art_kubus/screens/community/group_feed_screen.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/screens/community/messages_screen.dart';
@@ -46,7 +49,6 @@ import 'package:art_kubus/screens/home_updates_screen.dart';
 import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/community/community_post_caption.dart';
-import 'package:art_kubus/widgets/home/home_following_section.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/avatar_widget.dart';
 import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
@@ -66,6 +68,7 @@ import 'package:art_kubus/widgets/profile_identity_summary.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:art_kubus/widgets/common/kubus_flat_tap.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -79,6 +82,11 @@ import '../../support/product_surface_harness.dart';
 import '../../support/qa_font_loader.dart';
 import '../../support/semantics_tree.dart';
 import '../../helpers/recording_socket.dart';
+
+Finder _glyph(KubusGlyph glyph) => find.byWidgetPredicate(
+      (widget) => widget is KubusIcon && widget.glyph == glyph,
+      description: 'KubusGlyph.$glyph',
+    );
 
 void main() {
   test('blocking describes a local feed filter in both languages', () {
@@ -151,7 +159,7 @@ void main() {
           tester
               .getRect(find.descendant(
                 of: add,
-                matching: find.byIcon(Icons.add),
+                matching: find.byType(KubusIcon),
               ))
               .right,
           lessThanOrEqualTo(299),
@@ -214,6 +222,14 @@ void main() {
       }
       expect(find.byTooltip(l10n.commonNotifications), findsOneWidget);
       expect(find.byTooltip(l10n.messagesTitle), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(CommunityFeedHeader),
+          matching: find.byType(Icon),
+        ),
+        findsNothing,
+        reason: 'the phone Feed head uses only the family glyph set',
+      );
 
       expect(find.byType(TextField), findsNothing);
       await tester.tap(find.byTooltip(l10n.commonSearch));
@@ -368,6 +384,46 @@ void main() {
       await _letFeedLoad(tester);
 
       expect(find.text('Warm Following'), findsOneWidget);
+      final column = tester.getTopLeft(find.text('Warm Following')).dx;
+      final eventsBlock = find.byType(FollowedInstitutionEventsFeed);
+      expect(find.text(l10n.homeRailEventsTitle), findsNothing);
+      expect(find.text(l10n.homeBoardNoEvents), findsNothing);
+      final alone = tester.getRect(find.byType(CommunityPostCard).first).top;
+
+      // A period the reader chose stays, so it can be changed again.
+      await tester.runAsync(
+        () => following.selectEventPeriod(HomeFollowingEventPeriod.past),
+      );
+      expect(following.events.status, HomeFollowingStatus.empty);
+      await tester.pump();
+      expect(
+        tester.getRect(find.byType(CommunityPostCard).first).top,
+        greaterThan(alone + 34),
+        reason: 'without events the posts had moved up, gap included',
+      );
+      final eventsHead = find.descendant(
+        of: eventsBlock,
+        matching: find.text(l10n.homeRailEventsTitle),
+      );
+      expect(tester.getTopLeft(eventsHead).dx, closeTo(column, .01),
+          reason: 'the events stand on the column of the posts');
+      expect(
+        tester.getRect(find.byType(CommunityPostCard).first).top -
+            tester
+                .getRect(find
+                    .descendant(
+                      of: eventsBlock,
+                      matching: find.byType(HomeMessage),
+                    )
+                    .first)
+                .bottom,
+        greaterThanOrEqualTo(21),
+        reason: 'the events do not touch the first post',
+      );
+      if (desktop) {
+        expect(find.text(l10n.desktopCommunityComingUp), findsNothing,
+            reason: 'empty followed events have no Coming up heading');
+      }
       expect(backend.followingPostRequests, hasLength(1));
       expect(
         backend.postRequests
@@ -402,6 +458,316 @@ void main() {
     expect(errors, isEmpty);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('the Groups add sheet has two flat family rows', (tester) async {
+    final errors = await _pumpCommunity(tester, size: const Size(390, 844));
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+    await tester.tap(find.text(l10n.communityGroupsTab));
+    await _settleTabs(tester);
+    await tester.tap(find.byTooltip(l10n.communityFabNewPost));
+    await tester.pump();
+
+    expect(find.text(l10n.desktopCommunityCreateOptionCreateGroup),
+        findsOneWidget);
+    expect(
+        find.text(l10n.desktopCommunityCreateOptionGroupPost), findsOneWidget);
+    expect(find.byType(ListTile), findsNothing);
+    for (final label in <String>[
+      l10n.desktopCommunityCreateOptionCreateGroup,
+      l10n.desktopCommunityCreateOptionGroupPost,
+    ]) {
+      expect(
+        find.ancestor(
+            of: find.text(label), matching: find.byType(KubusFlatTap)),
+        findsOneWidget,
+      );
+    }
+    expect(errors, isEmpty);
+    await _closeFeed(tester);
+  });
+
+  for (final desktop in <bool>[false, true]) {
+    testWidgets(
+        'failed Following stays a failed read on '
+        '${desktop ? "desktop" : "phone"}', (tester) async {
+      final backend = _FakeBackend(const [])
+        ..failPosts = true
+        ..groups = <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': 'failed-following-group',
+            'name': 'River painters',
+            'isPublic': true,
+            'isMember': true,
+            'memberCount': 5,
+          },
+        ]
+        ..artists = <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': 'failed-following-artist',
+            'walletAddress': 'failed-following-artist-wallet',
+            'username': 'klara',
+            'displayName': 'Klara Svit',
+          },
+        ]
+        ..trendingTags = <Map<String, dynamic>>[
+          <String, dynamic>{'tag': 'river', 'count': 4},
+        ];
+      await _pumpCommunity(
+        tester,
+        size: desktop ? const Size(1440, 900) : const Size(390, 844),
+        backend: backend,
+        signedIn: _owner(),
+      );
+      await _letFeedLoad(tester);
+      final l10n = AppLocalizations.of(
+        tester.element(desktop
+            ? find.byType(DesktopCommunityScreen)
+            : find.byType(CommunityScreen)),
+      )!;
+
+      expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+      expect(find.text(l10n.commonRetry), findsOneWidget);
+      expect(find.text(l10n.communityDiscoverEmptyTitle), findsNothing);
+      expect(find.text(l10n.desktopCommunityEmptyDiscoverTitle), findsNothing);
+      expect(find.byType(EmptyStateCard), findsNothing);
+      await _closeFeed(tester);
+    });
+  }
+
+  for (final signedIn in [false, true]) {
+    testWidgets(
+        'empty desktop side sections leave no empty blocks, signed=$signedIn',
+        (tester) async {
+      final backend = _FakeBackend(const [])
+        ..groups = <Map<String, dynamic>>[]
+        ..suggestions = <Map<String, dynamic>>[]
+        ..artists = <Map<String, dynamic>>[]
+        ..trendingTags = <Map<String, dynamic>>[];
+      await _pumpCommunity(
+        tester,
+        size: const Size(1440, 900),
+        backend: backend,
+        signedIn: signedIn ? _owner() : null,
+      );
+      await _letFeedLoad(tester);
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(DesktopCommunityScreen)),
+      )!;
+
+      expect(find.text(l10n.desktopCommunityTrendingTitle), findsNothing);
+      expect(find.text(l10n.desktopCommunityWhoToFollowTitle), findsNothing);
+      expect(
+          find.text(l10n.desktopCommunityActiveCommunitiesTitle), findsNothing);
+      expect(find.text(l10n.desktopCommunityNoSuggestions), findsNothing);
+      expect(find.text(l10n.desktopCommunityNoCommunitiesFoundLabel),
+          findsNothing);
+      expect(find.text(l10n.desktopCommunityComingUp), findsNothing,
+          reason: 'the Following events panel has no heading without events');
+      await _closeFeed(tester);
+    });
+  }
+
+  testWidgets('ranked Following skips a repeated page and appends the next one',
+      (tester) async {
+    final backend = _FakeBackend([
+      for (var index = 0; index < 72; index++)
+        <String, dynamic>{
+          ..._photoPost(id: 'ranked-post-${index.toString().padLeft(2, '0')}'),
+          'content': 'Ranked post ${index.toString().padLeft(2, '0')}',
+        },
+    ])
+      ..repeatSecondPage = true;
+    await _pumpCommunity(
+      tester,
+      size: const Size(390, 844),
+      backend: backend,
+      signedIn: _owner(),
+    );
+    await _letFeedLoad(tester);
+    final more = find.text('Show older posts');
+    final feedScrollable = find
+        .ancestor(
+          of: find.byType(CommunityPostCard).first,
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      more,
+      400,
+      scrollable: feedScrollable,
+      maxScrolls: 50,
+    );
+    await tester.pump();
+    expect(more, findsOneWidget);
+    await tester.tap(more);
+    await _letFeedLoadUntil(
+      tester,
+      () => backend.postRequests.any(
+        (query) => query.split('&').contains('page=3'),
+      ),
+    );
+    await _letFeedLoad(tester);
+
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(CommunityScreen)),
+    )!;
+    expect(find.text(l10n.commonDidNotLoad), findsNothing);
+    expect(find.text(l10n.commonRetry), findsNothing);
+    final nextPagePost = find.text('Ranked post 48');
+    await tester.scrollUntilVisible(
+      nextPagePost,
+      400,
+      scrollable: feedScrollable,
+      maxScrolls: 50,
+    );
+    expect(nextPagePost, findsOneWidget);
+    final first = find.text('Ranked post 00');
+    await tester.scrollUntilVisible(
+      first,
+      -400,
+      scrollable: feedScrollable,
+      maxScrolls: 50,
+    );
+    expect(first, findsOneWidget);
+    expect(find.text('Ranked post 47'), findsNothing);
+    expect(
+        backend.postRequests.where(
+          (query) => query.split('&').contains('page=2'),
+        ),
+        hasLength(1));
+    expect(
+        backend.postRequests.where(
+          (query) => query.split('&').contains('page=3'),
+        ),
+        hasLength(1));
+    await _closeFeed(tester);
+  });
+
+  for (final desktop in <bool>[false, true]) {
+    for (final following in <bool>[false, true]) {
+      testWidgets(
+        'page 2 appends without repeats and keeps scroll on '
+        '${desktop ? "desktop" : "phone"} '
+        '${following ? "Following" : "For you"}',
+        (tester) async {
+          final backend = _FakeBackend([
+            for (var index = 0; index < 48; index++)
+              <String, dynamic>{
+                ..._photoPost(
+                    id: 'page-post-${index.toString().padLeft(2, '0')}'),
+                'content': 'Community page ${index.toString().padLeft(2, '0')}',
+              },
+          ])
+            ..overlapSecondPage = true;
+          final errors = await _pumpCommunity(
+            tester,
+            size: desktop ? const Size(1440, 900) : const Size(390, 844),
+            backend: backend,
+            signedIn: following ? _owner() : null,
+          );
+          await _letFeedLoad(tester);
+          if (following && !desktop) {
+            final l10n = AppLocalizations.of(
+              tester.element(find.byType(CommunityScreen)),
+            )!;
+            await tester.tap(find.text(l10n.communityFollowingTab));
+            await _settleTabs(tester);
+            await _letFeedLoad(tester);
+          }
+          final more = find.text('Show older posts');
+          final feedScrollable = find
+              .ancestor(
+                of: find.byType(CommunityPostCard).first,
+                matching: find.byType(Scrollable),
+              )
+              .first;
+          await tester.scrollUntilVisible(
+            more,
+            400,
+            scrollable: feedScrollable,
+            maxScrolls: 50,
+          );
+          await tester.pump();
+          expect(more, findsOneWidget);
+          expect(
+            tester.getTopLeft(more).dx,
+            closeTo(
+              tester.getTopLeft(find.textContaining('Community page').last).dx,
+              .01,
+            ),
+            reason: 'the way on stands on the column of the posts',
+          );
+          await tester.pump();
+          final scrollable = tester.state<ScrollableState>(feedScrollable);
+          final before = scrollable.position.pixels;
+          expect(before, greaterThan(0));
+
+          final column =
+              tester.getTopLeft(find.textContaining('Community page').last).dx;
+          final page = backend.hold = Completer<void>();
+          final extent = scrollable.position.maxScrollExtent;
+          await tester.tap(more);
+          await _letFeedLoadUntil(
+            tester,
+            () => backend.postRequests.any(
+              (query) => query.split('&').contains('page=2'),
+            ),
+          );
+          await tester.pump();
+          expect(scrollable.position.maxScrollExtent, closeTo(extent, .01),
+              reason: 'the feed keeps its height while the page is on its way');
+          final waiting = find.descendant(
+            of: feedScrollable,
+            matching: find.byType(InlineLoading),
+          );
+          expect(waiting, findsOneWidget);
+          expect(tester.getTopLeft(waiting).dx, closeTo(column, .01),
+              reason: 'the loading squares stand on the column of the posts');
+          backend.hold = null;
+          page.complete();
+          await _letFeedLoad(tester);
+          expect(
+            backend.postRequests.where(
+              (query) => query.split('&').contains('page=2'),
+            ),
+            hasLength(1),
+          );
+          expect(scrollable.position.pixels, closeTo(before, 1));
+
+          final last = find.text('Community page 47');
+          await tester.scrollUntilVisible(
+            last,
+            400,
+            scrollable: feedScrollable,
+            maxScrolls: 50,
+          );
+          await tester.pump();
+          expect(last, findsOneWidget);
+          final first = find.text('Community page 00');
+          await tester.scrollUntilVisible(
+            first,
+            -400,
+            scrollable: feedScrollable,
+            maxScrolls: 120,
+          );
+          await tester.pump();
+          expect(first.evaluate(), hasLength(1));
+          final overlap = find.text('Community page 23');
+          await tester.scrollUntilVisible(
+            overlap,
+            400,
+            scrollable: feedScrollable,
+            maxScrolls: 120,
+          );
+          await tester.pump();
+          expect(overlap, findsOneWidget);
+          expect(errors, isEmpty);
+          await _closeFeed(tester);
+        },
+      );
+    }
+  }
 
   testWidgets('notifications and messages stay in the head and open',
       (tester) async {
@@ -933,9 +1299,11 @@ void main() {
       final ink =
           KubusColorRoles.of(tester.element(find.byType(CommunityScreen)))
               .foreground;
-      for (final icon in <IconData>[Icons.notifications, Icons.chat_bubble]) {
-        expect(tester.widget<Icon>(find.byIcon(icon)).color, ink,
-            reason: '$icon');
+      for (final glyph in <KubusGlyph>[KubusGlyph.bell, KubusGlyph.comment]) {
+        final icon = find.byWidgetPredicate(
+          (widget) => widget is KubusIcon && widget.glyph == glyph,
+        );
+        expect(tester.widget<KubusIcon>(icon).color, ink, reason: '$glyph');
       }
       // The search and + icons carry no mark.
       expect(
@@ -1027,12 +1395,13 @@ void main() {
               () => Future<void>.delayed(const Duration(milliseconds: 100)));
           await tester.pump(const Duration(milliseconds: 100));
         }
-        final heart = inCard(find.byIcon(Icons.favorite_border));
+        final heart = inCard(_glyph(KubusGlyph.like));
         expect(heart, findsOneWidget);
+        final unlikedColor = tester.widget<KubusIcon>(heart).color;
         await tester.tap(heart);
         // The like settles through real async work: wait for it, bounded.
         for (var i = 0;
-            i < 40 && inCard(find.byIcon(Icons.favorite)).evaluate().isEmpty;
+            i < 40 && tester.widget<KubusIcon>(heart).color == unlikedColor;
             i++) {
           await tester.runAsync(
               () => Future<void>.delayed(const Duration(milliseconds: 50)));
@@ -1040,7 +1409,8 @@ void main() {
         }
         expect(backend.writes.any((w) => w.contains('like')), isTrue,
             reason: 'the like was sent: ${backend.writes}');
-        expect(inCard(find.byIcon(Icons.favorite)), findsOneWidget);
+        expect(tester.widget<KubusIcon>(heart).glyph, KubusGlyph.like);
+        expect(tester.widget<KubusIcon>(heart).color, isNot(unlikedColor));
       } finally {
         collab.stopInvitePolling();
         await _closeFeed(tester);
@@ -1055,12 +1425,13 @@ void main() {
     Future<AppLocalizations> openFeed(
       WidgetTester tester, {
       _FakeBackend? backend,
+      Size size = const Size(390, 1500),
       List<NavigatorObserver> observers = const <NavigatorObserver>[],
     }) async {
       final errors = await _pumpCommunity(
         tester,
-        // Tall, so the post's whole action row is on screen.
-        size: const Size(390, 1500),
+        // Tall by default, so the post's whole action row is on screen.
+        size: size,
         backend: backend ?? _FakeBackend([_photoPost()]),
         observers: observers,
       );
@@ -1083,7 +1454,7 @@ void main() {
 
     testWidgets('like asks a guest to sign in', (tester) async {
       await openFeed(tester);
-      await tester.tap(inCard(find.byIcon(Icons.favorite_border)));
+      await tester.tap(inCard(_glyph(KubusGlyph.like)));
       await _settleTabs(tester);
       expect(find.text('Not now'), findsOneWidget);
       await tester.tap(find.text('Not now'));
@@ -1093,7 +1464,7 @@ void main() {
 
     testWidgets('save asks a guest to sign in', (tester) async {
       await openFeed(tester);
-      await tester.tap(inCard(find.byIcon(Icons.bookmark_border)));
+      await tester.tap(inCard(_glyph(KubusGlyph.save)));
       await _settleTabs(tester);
       expect(find.text('Not now'), findsOneWidget);
       await tester.tap(find.text('Not now'));
@@ -1106,11 +1477,11 @@ void main() {
       CommunityPostCard card() =>
           tester.widget<CommunityPostCard>(find.byType(CommunityPostCard));
       expect(card().commentsExpanded, isFalse);
-      await tester.tap(inCard(find.byIcon(Icons.comment_outlined)));
+      await tester.tap(inCard(_glyph(KubusGlyph.comment)));
       await tester.pump(const Duration(milliseconds: 300));
       expect(card().commentsExpanded, isTrue);
       expect(card().inlineComments, isNotNull);
-      await tester.tap(inCard(find.byIcon(Icons.comment_outlined)));
+      await tester.tap(inCard(_glyph(KubusGlyph.comment)));
       await tester.pump(const Duration(milliseconds: 300));
       expect(card().commentsExpanded, isFalse);
       await _closeFeed(tester);
@@ -1123,7 +1494,7 @@ void main() {
       // opening and its Cancel are asserted.
       final handler = FlutterError.onError;
       FlutterError.onError = (_) {};
-      await tester.tap(inCard(find.byIcon(Icons.repeat)));
+      await tester.tap(inCard(_glyph(KubusGlyph.repost)));
       await _settleTabs(tester);
       FlutterError.onError = handler;
       // The sheet's title and its confirm button both read Repost.
@@ -1584,7 +1955,7 @@ void main() {
         ];
       backend.holdComments = Completer<void>();
       final l10n = await openFeed(tester, backend: backend);
-      await tester.tap(inCard(find.byIcon(Icons.comment_outlined)));
+      await tester.tap(inCard(_glyph(KubusGlyph.comment)));
       await tester.pump(const Duration(milliseconds: 300));
       // Until the comments land: the family's square tiles.
       _expectSquareLoading(tester,
@@ -2010,12 +2381,15 @@ void main() {
       final header =
           find.byKey(const ValueKey<String>('group_directory_header'));
       expect(header, findsOneWidget);
-      expect(
-          tester
-              .widget<Icon>(find.descendant(
-                  of: header, matching: find.byIcon(Icons.groups_2_outlined)))
-              .color,
-          roles.foreground);
+      final groupGlyph = find.descendant(
+        of: header,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is KubusIcon && widget.glyph == KubusGlyph.community,
+        ),
+      );
+      expect(groupGlyph, findsOneWidget);
+      expect(tester.widget<KubusIcon>(groupGlyph).color, roles.foreground);
       expect(
           tester
               .widget<Text>(find.descendant(
@@ -2038,6 +2412,27 @@ void main() {
       // The group: every line at 15 px or more; the links in the active role.
       final card = find.byType(CommunityGroupCard);
       expect(card, findsOneWidget);
+      for (final glyph in [KubusGlyph.add, KubusGlyph.comment]) {
+        expect(
+          find.descendant(
+            of: card,
+            matching: find.byWidgetPredicate(
+              (widget) => widget is KubusIcon && widget.glyph == glyph,
+            ),
+          ),
+          findsOneWidget,
+        );
+      }
+      final searchGlyph = find.descendant(
+        of: find.byKey(
+          const ValueKey<String>('community-group-search-field'),
+        ),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is KubusIcon && widget.glyph == KubusGlyph.search,
+        ),
+      );
+      expect(searchGlyph, findsOneWidget);
+      expect(tester.widget<KubusIcon>(searchGlyph).size, 20);
       expect(find.descendant(of: card, matching: find.text('River walkers')),
           findsOneWidget);
       expect(
@@ -2395,13 +2790,16 @@ void main() {
             timestamp: DateTime.now())
       ], repeatSources: true);
       addTearDown(AccountSessionFixture.end);
-      await _pumpCommunity(tester,
-          size: const Size(390, 1800), backend: backend, discovery: discovery);
+      await _pumpCommunity(
+        tester,
+        size: const Size(390, 1800),
+        backend: backend,
+        discovery: discovery,
+        signedIn: _owner(),
+      );
       await _letFeedLoad(tester);
       final context = tester.element(find.byType(CommunityScreen));
       context.read<CommunityInteractionsProvider>();
-      BackendApiService().setAuthTokenForTesting(_sessionToken());
-      await _letFeedLoad(tester);
       final l10n = AppLocalizations.of(context)!;
       await tester.tap(find.text(l10n.communityArtTab));
       await _settleTabs(tester);
@@ -2409,6 +2807,8 @@ void main() {
       backend.stateReads = 0;
       await tester.tap(find.text(l10n.communityViewPostButton).first);
       await _settleTabs(tester);
+      expect(find.byType(PostDetailScreen), findsOneWidget);
+      await _letFeedLoadUntil(tester, () => backend.stateReads == 1);
       await _letFeedLoad(tester);
       expect(find.byType(CommunityPostCard), findsWidgets);
       expect(backend.stateReads, 1);
@@ -2702,9 +3102,9 @@ void main() {
       failedReplacement.complete();
       await _letFeedLoad(tester);
       expect(find.byType(CommunityPostCard), findsNothing);
-      expect(find.text(l10n.communityDiscoverEmptyTitle), findsOneWidget);
-      expect(find.text(l10n.communityDiscoverFeedUnavailableToast),
-          findsOneWidget);
+      expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+      expect(find.text(l10n.commonRetry), findsOneWidget);
+      expect(find.text(l10n.communityDiscoverEmptyTitle), findsNothing);
       backend.failPosts = false;
       final refresh = find.byType(RefreshIndicator).first;
       unawaited(tester.widget<RefreshIndicator>(refresh).onRefresh());
@@ -3111,6 +3511,17 @@ void main() {
                     matching: find.byType(TextField))
                 .last
             : find.byType(TextField);
+        if (desktop) {
+          final searchGlyph = find.descendant(
+            of: find.byKey(const Key('desktop-group-search')),
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is KubusIcon && widget.glyph == KubusGlyph.search,
+            ),
+          );
+          expect(searchGlyph, findsOneWidget);
+          expect(tester.widget<KubusIcon>(searchGlyph).size, 20);
+        }
         await tester.enterText(field, 'river');
         await _letFeedLoadUntil(
             tester, () => hub.currentGroupSearchQuery == 'river');
@@ -3379,7 +3790,7 @@ void main() {
       expectSpokenButton(tester, 'A mural on the riverside wall.');
       expectSpokenButton(tester, l10n.communityMediaCarouselPosition(1, 1));
       // A comment: its author, its words on their own, its like and its field.
-      await tester.tap(inCard(find.byIcon(Icons.comment_outlined)));
+      await tester.tap(inCard(_glyph(KubusGlyph.comment)));
       await _letFeedLoad(tester);
       expectSpokenButton(tester, RegExp('^Bor Slikar'));
       spokenNode(tester, 'Lovely.');
@@ -3446,7 +3857,7 @@ void main() {
           final l10n = AppLocalizations.of(
               tester.element(find.byType(CommunityScreen)))!;
           if (!old) api.first.complete([api.row(1)]);
-          await tester.tap(inCard(find.byIcon(Icons.comment_outlined)));
+          await tester.tap(inCard(_glyph(KubusGlyph.comment)));
           await _letFeedLoad(tester);
           final field = inCard(find.byType(TextField));
           if (!old) {
@@ -3550,7 +3961,7 @@ void main() {
         await _letFeedLoad(tester);
         final l10n =
             AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
-        final toggle = inCard(find.byIcon(Icons.comment_outlined));
+        final toggle = inCard(_glyph(KubusGlyph.comment));
         api.first.complete([api.row(1)]);
         await tester.tap(toggle);
         await _letFeedLoad(tester);
@@ -3562,7 +3973,7 @@ void main() {
         if (newer) await tester.enterText(field, 'Different');
         api.refresh.completeError(TimeoutException('offline'));
         await _letFeedLoad(tester);
-        expect(find.text('Could not refresh comments.'), findsOneWidget);
+        expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
         await tester.tap(toggle);
         await tester.pump();
         await tester.tap(toggle);
@@ -3604,13 +4015,14 @@ void main() {
         }
 
         check(3);
-        await tester.tap(inCard(find.byIcon(Icons.comment_outlined)));
+        await tester.tap(inCard(_glyph(KubusGlyph.comment)));
         await tester.pump();
         await comments.addComment(postId: 'post-1', content: 'Fourth');
         api.first.complete([for (var i = 1; i <= 3; i++) api.row(i)]);
         await tester.pump();
         expect(find.text('Fourth'), findsOneWidget);
-        check(3);
+        // Accepted by the server: it counts, whether or not the thread is read.
+        check(4);
         if (failed) {
           api.refresh.completeError(TimeoutException('offline'));
         } else {
@@ -3618,9 +4030,9 @@ void main() {
         }
         await tester.pump();
         await tester.pump();
-        check(failed ? 3 : 4);
+        check(4);
         if (failed) {
-          expect(find.text('Could not refresh comments.'), findsOneWidget);
+          expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
         }
         semantics.dispose();
         await _closeFeed(tester);
@@ -3643,7 +4055,7 @@ void main() {
       await _letFeedLoad(tester);
       final l10n =
           AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
-      await tester.tap(inCard(find.byIcon(Icons.comment_outlined)));
+      await tester.tap(inCard(_glyph(KubusGlyph.comment)));
       await _letFeedLoad(tester);
 
       void expectLine(String line, List<Pattern> before) {
@@ -3666,7 +4078,7 @@ void main() {
       comments.fail('The comments did not load.');
       await tester.pump();
       expect(find.text('The comments did not load.'), findsNothing);
-      expectLine(l10n.communityCommentsLoadFailed, row);
+      expectLine(l10n.commonDidNotLoad, row);
       expect(find.text(l10n.commonRetry), findsOneWidget);
 
       comments.fail(null);
@@ -3684,7 +4096,7 @@ void main() {
       comments.fail('raw exception');
       await tester.pump();
       expect(find.text('Lovely.'), findsOneWidget);
-      expect(find.text('Could not refresh comments.'), findsOneWidget);
+      expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
       comments.fail(null);
       await tester.pump();
       await tester.tap(find.text(l10n.commonReply));
@@ -3788,6 +4200,16 @@ void main() {
       await _letFeedLoad(tester);
       final l10n =
           AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+      final arrivals = find.byType(CommunityFeedArrival);
+      expect(arrivals, findsWidgets);
+      expect(
+          find.descendant(
+            of: arrivals,
+            matching: find.byType(TweenAnimationBuilder<double>),
+          ),
+          findsNothing,
+          reason:
+              'post arrivals paint at their final position with reduced motion');
       double page() => tester
           .widget<PageView>(find
               .descendant(
@@ -3961,10 +4383,27 @@ void main() {
       await _letFeedLoad(tester);
       expect(loading, findsNothing);
       expect(find.text(l10n.communityDiscoverEmptyTitle), findsOneWidget);
-      // The empty state is flat on the ground at the Feed's sizes, and so is
-      // the contribution entry above it.
-      _expectFlatEmptyState(tester);
+      expect(find.byType(EmptyStateCard), findsNothing);
+      expect(
+        find.byKey(const ValueKey<String>('empty_feed_action')),
+        findsNothing,
+      );
+      expect(find.text(l10n.communityFeedComposerEntry), findsOneWidget);
       _expectTextAtLeast15(tester, find.byType(ContextualContributionCard));
+      final screen = find.byType(CommunityScreen);
+      final emptyTitle = tester.widget<Text>(
+        find.text(l10n.communityDiscoverEmptyTitle),
+      );
+      expect(emptyTitle.style!.fontFamily, KubusTypography.contentFamily);
+      expect(emptyTitle.style!.fontSize, 21);
+      expect(
+        find.descendant(of: screen, matching: find.byType(Card)),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: screen, matching: find.byType(Chip)),
+        findsNothing,
+      );
       // It stands right under the entry, not in the middle of an empty slot.
       expect(
           tester.getTopLeft(find.text(l10n.communityDiscoverEmptyTitle)).dy -
@@ -3975,7 +4414,7 @@ void main() {
     });
 
     testWidgets(
-        'a failed load shows the empty state and pull to refresh '
+        'a failed load says it did not load and pull to refresh '
         'brings the posts back', (tester) async {
       final backend = _FakeBackend([_photoPost()])..failPosts = true;
       await _pumpCommunity(
@@ -3987,8 +4426,10 @@ void main() {
       final l10n =
           AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
       expect(find.byType(CommunityPostCard), findsNothing);
-      expect(find.text(l10n.communityDiscoverEmptyTitle), findsOneWidget);
-      _expectFlatEmptyState(tester);
+      expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+      expect(find.text(l10n.commonRetry), findsOneWidget);
+      expect(find.text(l10n.communityDiscoverEmptyTitle), findsNothing);
+      expect(find.byType(EmptyStateCard), findsNothing);
       final failedRequests = backend.postRequests.length;
       // The server is back: a pull on the list asks again.
       backend.failPosts = false;
@@ -4021,17 +4462,39 @@ void main() {
         'the whole Feed list is flat: the contribution entry, the posts and '
         'the banner carry no rounded bordered box, gradient or glow',
         (tester) async {
-      final l10n = await openFeed(tester);
+      final l10n = await openFeed(
+        tester,
+        size: const Size(390, 3000),
+        backend: _FakeBackend([
+          for (var index = 0; index < 4; index++)
+            <String, dynamic>{
+              ..._photoPost(id: 'contribution-post-$index'),
+              'content': 'Contribution position post $index',
+            },
+        ]),
+      );
       final screen = find.byType(CommunityScreen);
+      expect(find.byType(CommunityFeedComposerEntry), findsOneWidget);
       // A guest is offered Join: the entry is the flat link.
       final link = find.byKey(const ValueKey<String>('contribution_flat_link'));
       expect(link, findsOneWidget);
       expect(find.text(l10n.contributionJoin), findsOneWidget);
       expect(tester.getSize(link).height, greaterThanOrEqualTo(48));
-      // The entry is the Feed's first row: its headline and body read at the
-      // Feed's sizes (contract 4.2) in the content family and colour roles.
+      // The entry follows post three and stands before the fourth post.
       final entry = find.byType(ContextualContributionCard);
       _expectTextAtLeast15(tester, entry);
+      final posts = find.byType(CommunityPostCard);
+      expect(posts, findsNWidgets(4));
+      expect(
+        tester.getTopLeft(entry).dy,
+        greaterThan(
+          tester.getBottomLeft(posts.at(2)).dy,
+        ),
+      );
+      expect(
+        tester.getTopLeft(entry).dy,
+        lessThan(tester.getTopLeft(posts.at(3)).dy),
+      );
       final entryRoles = KubusColorRoles.of(tester.element(entry));
       final headline = tester.widget<Text>(find.descendant(
           of: entry, matching: find.text(l10n.contributionHeadline)));
@@ -4067,6 +4530,14 @@ void main() {
       );
       // Nothing under the Feed (head, entry, posts) is a rounded bordered
       // box, a gradient or a shadowed surface.
+      expect(
+        find.descendant(of: screen, matching: find.byType(Card)),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: screen, matching: find.byType(Chip)),
+        findsNothing,
+      );
       for (final box in tester.widgetList<DecoratedBox>(
         find.descendant(of: screen, matching: find.byType(DecoratedBox)),
       )) {
@@ -4383,6 +4854,14 @@ void main() {
           ..groups = [
             {'id': 'g', 'name': 'River', 'isPublic': true, 'isMember': true},
             {'id': 'h', 'name': 'Hill', 'isPublic': true}
+          ]
+          ..artists = [
+            {
+              'id': 'rail-artist',
+              'walletAddress': 'rail-artist-wallet',
+              'username': 'klara',
+              'displayName': 'Klara Svit'
+            }
           ];
         final chat = _RailChat();
         final errors = await _pumpCommunity(tester,
@@ -4501,6 +4980,14 @@ void main() {
       ]) {
         check(ink(find.text(label)));
       }
+      final viewAll = tester.widget<Text>(find.text(l.commonViewAll).first);
+      expect(viewAll.style?.decoration, TextDecoration.underline);
+      expect(
+          viewAll.style?.decorationColor,
+          KubusFamilyColors.of(
+            tester.element(find.text(l.commonViewAll).first),
+          ).active);
+      expect(l.desktopCommunitySortHybrid, 'Mixed');
       for (final label in [
         l.messagesTitle,
         l.commonSearch,
@@ -4587,6 +5074,13 @@ void main() {
               await _letFeedLoad(tester);
               final sections = tester.widget<CommunityFeedSections>(
                   find.byType(CommunityFeedSections));
+              final localization = AppLocalizations.of(
+                tester.element(find.byType(DesktopCommunityScreen)),
+              )!;
+              expect(
+                localization.desktopCommunitySortHybrid,
+                locale.languageCode == 'sl' ? 'Mešano' : 'Mixed',
+              );
               expect(sections.selectedIndex, signed ? 1 : 0);
               expect(find.byType(ContextualContributionCard),
                   signed ? findsNothing : findsOneWidget);
@@ -4644,15 +5138,9 @@ void main() {
                       tester.element(find.byType(DesktopCommunityScreen)))!;
                   final invitation =
                       tester.getRect(find.byType(ContextualContributionCard));
-                  final sortRow = find
-                      .ancestor(
-                          of: find.byTooltip(l.desktopCommunitySortTitle),
-                          matching: find.byType(Wrap))
-                      .first;
-                  expect(invitation.left, closeTo(sectionsRect.left, .01));
-                  expect(invitation.right, closeTo(composer.left - 21, .01));
-                  expect(invitation.top - tester.getBottomLeft(sortRow).dy,
-                      closeTo(34, .01));
+                  expect(invitation.left, closeTo(media.left, .01));
+                  expect(invitation.right, closeTo(media.right, .01));
+                  expect(invitation.top, greaterThan(media.bottom));
                   final link = find.byKey(const Key('contribution_flat_link'));
                   expect(tester.getSize(link).height, greaterThanOrEqualTo(48));
                   final label = tester
@@ -4706,13 +5194,35 @@ void main() {
     });
 
     for (final signed in [false, true]) {
-      testWidgets(
-          'board empty sections have content or disappear, signed=$signed',
+      testWidgets('board populated sections show real rows, signed=$signed',
           (tester) async {
-        final errors = await _pumpCommunity(tester,
-            size: const Size(1440, 1300),
-            backend: _FakeBackend([_photoPost()])..groups = [],
-            signedIn: signed ? _owner() : null);
+        final backend = _FakeBackend([_photoPost()])
+          ..groups = <Map<String, dynamic>>[
+            <String, dynamic>{
+              'id': 'board-group',
+              'name': 'River painters',
+              'isPublic': true,
+              'isMember': signed,
+              'memberCount': 5,
+            },
+          ]
+          ..artists = <Map<String, dynamic>>[
+            <String, dynamic>{
+              'id': 'board-artist',
+              'walletAddress': 'board-artist-wallet',
+              'username': 'klara',
+              'displayName': 'Klara Svit',
+            },
+          ]
+          ..trendingTags = <Map<String, dynamic>>[
+            <String, dynamic>{'tag': 'river', 'count': 4},
+          ];
+        final errors = await _pumpCommunity(
+          tester,
+          size: const Size(1440, 1300),
+          backend: backend,
+          signedIn: signed ? _owner() : null,
+        );
         await _letFeedLoad(tester);
         final l = AppLocalizations.of(
             tester.element(find.byType(DesktopCommunityScreen)))!;
@@ -4723,21 +5233,25 @@ void main() {
         Finder entry(String text) => find.descendant(
             of: find.byKey(const Key('desktop-feed-rail')),
             matching: find.text(text));
-        for (final heading in [
-          l.messagesTitle,
-          l.desktopCommunityYourGroups,
-          l.desktopCommunityComingUp
-        ]) {
-          expect(entry(heading), findsNothing, reason: heading);
-        }
         expect(find.byTooltip(l.messagesTitle), findsOneWidget);
-        for (final sentence in [
+        for (final visible in <String>[
+          l.desktopCommunityTrendingTitle,
+          '#river',
+          l.desktopCommunityWhoToFollowTitle,
+          'Klara Svit',
+          signed
+              ? l.desktopCommunityYourGroups
+              : l.desktopCommunityActiveCommunitiesTitle,
+          'River painters',
+        ]) {
+          expect(entry(visible), findsOneWidget, reason: visible);
+        }
+        for (final absent in [
           l.desktopCommunityNoTags,
           l.desktopCommunityNoSuggestions,
           l.desktopCommunityNoCommunitiesFoundLabel
         ]) {
-          expect(entry(sentence), findsOneWidget, reason: sentence);
-          expect(tester.widget<Text>(entry(sentence)).style?.fontSize, 17);
+          expect(entry(absent), findsNothing, reason: absent);
         }
         expect(errors, isEmpty);
         await _closeFeed(tester);
@@ -5355,6 +5869,11 @@ class _FakeBackend {
   /// When set, the search suggestions route answers these.
   List<Map<String, dynamic>>? suggestions;
 
+  /// When set, the trending-tags route answers these.
+  List<Map<String, dynamic>>? trendingTags;
+  bool repeatSecondPage = false;
+  bool overlapSecondPage = false;
+
   /// While set, the suggestions route waits for it (the searching state).
   Completer<void>? holdSuggestions;
 
@@ -5460,11 +5979,32 @@ class _FakeBackend {
       if (request.url.queryParameters['surface'] == 'discover') {
         authenticatedDiscover.add(request.headers.containsKey('authorization'));
       }
-      final answer = posts;
       if (hold != null) await hold!.future;
       if (failPosts) return http.Response('{"success":false}', 500);
+      final page =
+          int.tryParse(request.url.queryParameters['page'] ?? '1') ?? 1;
+      final limit =
+          int.tryParse(request.url.queryParameters['limit'] ?? '24') ?? 24;
+      if (repeatSecondPage && page == 2) {
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'success': true,
+            'data': posts.take(limit).toList(),
+          }),
+          200,
+          headers: const {'content-type': 'application/json'},
+        );
+      }
+      final start = ((page - 1) * limit).clamp(0, posts.length).toInt();
+      final responseStart = overlapSecondPage && page == 2
+          ? (start - 1).clamp(0, posts.length).toInt()
+          : start;
+      final end = (start + limit).clamp(0, posts.length).toInt();
       return http.Response(
-        jsonEncode(<String, dynamic>{'success': true, 'data': answer}),
+        jsonEncode(<String, dynamic>{
+          'success': true,
+          'data': posts.sublist(responseStart, end),
+        }),
         200,
         headers: const {'content-type': 'application/json'},
       );
@@ -5497,6 +6037,16 @@ class _FakeBackend {
       if (holdSuggestions != null) await holdSuggestions!.future;
       return http.Response(
         jsonEncode(<String, dynamic>{'success': true, 'data': suggestions}),
+        200,
+        headers: const {'content-type': 'application/json'},
+      );
+    }
+    if (request.url.path == '/api/community/tags/trending') {
+      return http.Response(
+        jsonEncode(<String, dynamic>{
+          'success': true,
+          'data': trendingTags ?? <Map<String, dynamic>>[],
+        }),
         200,
         headers: const {'content-type': 'application/json'},
       );
@@ -5679,8 +6229,7 @@ void _expectFlatRoutedPost(WidgetTester tester, {required double screenWidth}) {
   expect(media, findsOneWidget);
   expect(tester.getSize(media).width, screenWidth - 42);
   // The like count sits beside its icon, on the same row.
-  final heart =
-      find.descendant(of: card, matching: find.byIcon(Icons.favorite_border));
+  final heart = find.descendant(of: card, matching: _glyph(KubusGlyph.like));
   final count = find.descendant(of: card, matching: find.text('3'));
   expect(count, findsOneWidget);
   expect(tester.getTopLeft(count).dx,

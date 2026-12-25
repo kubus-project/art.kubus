@@ -29,11 +29,13 @@ import '../../providers/public_entity_takeover_provider.dart';
 import '../../providers/walking_navigation_provider.dart';
 import '../../providers/tile_providers.dart';
 import '../../providers/profile_provider.dart';
+import '../../providers/pending_action_provider.dart';
 import '../../providers/wallet_provider.dart';
 import '../../providers/attendance_provider.dart';
 import '../../models/artwork.dart';
 import '../../models/public_venue_projection.dart';
 import '../../models/art_marker.dart';
+import '../../models/pending_action_intent.dart';
 import '../../models/event.dart';
 import '../../models/exhibition.dart';
 import '../../models/map_marker_subject.dart';
@@ -70,6 +72,7 @@ import '../../utils/poap_eligibility.dart';
 import '../../utils/presence_marker_visit.dart';
 import '../../utils/map_viewport_utils.dart';
 import '../../utils/geo_bounds.dart';
+import '../../utils/map_coordinate_rules.dart';
 import '../../utils/institution_navigation.dart';
 import '../../utils/user_profile_navigation.dart';
 import '../../widgets/map/map_desktop_chrome.dart';
@@ -548,6 +551,10 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   String? _publicMarkerUrlClaimId;
   String? _publicMarkerUrlLanguage;
   PageRoute<dynamic>? _subscribedRoute;
+  PendingActionProvider? _pendingActionProvider;
+  int _lastHandledPendingActionRevision = 0;
+  bool _openMapEntryResumeInFlight = false;
+  bool _openMapEntryWalletSaid = false;
   int _markerOpenRequestId = 0;
   int _markerOpenSurfaceRevision = -1;
   bool _pendingMarkerRefresh = false;
@@ -1282,6 +1289,13 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    try {
+      final pendingActions = context.read<PendingActionProvider>();
+      if (!identical(_pendingActionProvider, pendingActions)) {
+        _pendingActionProvider = pendingActions;
+        _lastHandledPendingActionRevision = pendingActions.settledRevision;
+      }
+    } catch (_) {}
     _resolveInitialLocaleViewport();
     final initial = _walkingIntent;
     if (initial != null && !_walkingSessionStartScheduled) {
@@ -1326,6 +1340,9 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     }
     _syncRootTutorialBinding();
     _syncPublicMarkerUrlClaim(_kubusMapController.selectedMarkerId);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_resumeOpenMapEntry());
+    });
   }
 
   void _resolveInitialLocaleViewport() {
@@ -2674,6 +2691,114 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   @override
   void didPopNext() {
     KubusMapRouteAwareHelpers.didPopNext(setRouteVisible: _setRouteVisible);
+    unawaited(_resumeSettledPendingAction());
+    unawaited(_resumeOpenMapEntry());
+  }
+
+  Future<void> _resumeSettledPendingAction() async {
+    final pendingActions = _pendingActionProvider;
+    if (!mounted || !_isRouteVisible || pendingActions == null) return;
+    final revision = pendingActions.settledRevision;
+    if (revision <= _lastHandledPendingActionRevision) return;
+    _lastHandledPendingActionRevision = revision;
+    final intent = pendingActions.lastSettled;
+    if (intent == null) return;
+    if (intent.actionType.opensFormAfterConfirmation) {
+      await _resumeOpenMapEntry();
+    }
+  }
+
+  // The form does not wait for the map's own drawing: on a device where the map
+  // never draws, the person would be promised a form that never opens.
+  Future<void> _resumeOpenMapEntry() async {
+    if (_openMapEntryResumeInFlight ||
+        !mounted ||
+        !_isRouteVisible ||
+        !_shellVisible) {
+      return;
+    }
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return;
+    final pendingActions = _pendingActionProvider;
+    if (pendingActions == null) return;
+
+    _openMapEntryResumeInFlight = true;
+    try {
+      final intent = pendingActions.pending ?? await pendingActions.restore();
+      if (!mounted ||
+          intent == null ||
+          intent.status != PendingActionStatus.done ||
+          intent.targetType != PendingActionTargetType.marker ||
+          !intent.actionType.opensFormAfterConfirmation) {
+        return;
+      }
+
+      ArtMarker? marker;
+      final markerId = (intent.markerId ?? intent.targetId).trim();
+      if (intent.actionType == PendingActionType.claimMarker) {
+        if (markerId.isEmpty || markerId != intent.targetId) return;
+        for (final candidate in _artMarkers) {
+          if (candidate.id == markerId) {
+            marker = candidate;
+            break;
+          }
+        }
+        marker ??= await MapDataController().getArtMarkerById(markerId);
+        if (!mounted || marker == null) return;
+      } else if (intent.actionType != PendingActionType.addMarker) {
+        return;
+      } else if ((context.read<WalletProvider>().currentWalletAddress ?? '')
+          .trim()
+          .isEmpty) {
+        // The form needs a wallet. The entry stays kept until there is one, and
+        // the reason is said once.
+        if (!_openMapEntryWalletSaid) {
+          _openMapEntryWalletSaid = true;
+          ScaffoldMessenger.of(context).showKubusSnackBar(
+            SnackBar(
+              content: Text(
+                AppLocalizations.of(context)!.mapMarkerCreateWalletRequired,
+              ),
+            ),
+            tone: KubusSnackBarTone.warning,
+          );
+        }
+        return;
+      }
+
+      final currentRoute = ModalRoute.of(context);
+      if (!mounted ||
+          !_isRouteVisible ||
+          !_shellVisible ||
+          (currentRoute != null && !currentRoute.isCurrent)) {
+        return;
+      }
+      final taken = await pendingActions.takeOpenEntry(
+        actionType: intent.actionType,
+        targetType: PendingActionTargetType.marker,
+        targetId: intent.targetId,
+      );
+      // The entry is spent now: whoever took it opens the form, even when the
+      // page was covered in the moment the stored copy was being removed.
+      if (!mounted || taken == null) return;
+      if (taken.actionType == PendingActionType.addMarker) {
+        await _startMarkerCreationFlow(
+          position: _pendingMarkerPositionFromIntent(taken),
+        );
+      } else if (marker != null) {
+        await _openStreetArtClaimsDialog(marker);
+      }
+    } finally {
+      _openMapEntryResumeInFlight = false;
+    }
+  }
+
+  LatLng? _pendingMarkerPositionFromIntent(PendingActionIntent intent) {
+    final latitude = double.tryParse(intent.returnArguments['lat'] ?? '');
+    final longitude = double.tryParse(intent.returnArguments['lng'] ?? '');
+    if (latitude == null || longitude == null) return null;
+    final position = LatLng(latitude, longitude);
+    return isValidMapCoordinate(position) ? position : null;
   }
 
   void _queuePendingMarkerRefresh({bool force = false}) {
@@ -2892,6 +3017,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
           // Start the ambient dot-pulse / floating-badge bob ticker.
           _renderCoordinator.updateAmbientTicker();
           await _applyInitialLocaleViewportAndLoad();
+          unawaited(_resumeOpenMapEntry());
         }
       },
     );
@@ -6768,6 +6894,12 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       context,
       actionLabel: l10n.mapMarkerClaimButton.toLowerCase(),
       returnRoute: '/map',
+      actionType: PendingActionType.claimMarker,
+      targetType: PendingActionTargetType.marker,
+      targetId: marker.id,
+      markerId: marker.id,
+      targetLabel: marker.name,
+      sourceScreen: 'desktop_map_marker_claim',
     );
     if (!authenticated || !mounted) return;
 
@@ -7363,11 +7495,30 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   Future<void> _startMarkerCreationFlow({LatLng? position}) async {
     if (!AppConfig.markerWritesEnabled) return;
     final l10n = AppLocalizations.of(context)!;
+    final pendingPosition =
+        position ?? _pendingMarkerLocation ?? _effectiveCenter;
+    final validPendingPosition =
+        isValidMapCoordinate(pendingPosition) ? pendingPosition : null;
+    final returnArguments = validPendingPosition == null
+        ? const <String, String>{}
+        : <String, String>{
+            'lat': formatMapCoordinate(validPendingPosition.latitude),
+            'lng': formatMapCoordinate(validPendingPosition.longitude),
+          };
+    final pendingTargetId = validPendingPosition == null
+        ? 'new-marker'
+        : 'new-marker-${returnArguments['lat']}-${returnArguments['lng']}';
     final authenticated = await const ContextualAuthGate().ensureAuthenticated(
       requirements: ProtectedActionRequirements.participant,
       context,
       actionLabel: l10n.mapCreateMarkerHereTooltip.toLowerCase(),
       returnRoute: '/map',
+      actionType: PendingActionType.addMarker,
+      targetType: PendingActionTargetType.marker,
+      targetId: pendingTargetId,
+      targetLabel: l10n.mapCreateMarkerHereTooltip,
+      sourceScreen: 'desktop_map_add_marker',
+      returnArguments: returnArguments,
     );
     if (!authenticated || !mounted) return;
 

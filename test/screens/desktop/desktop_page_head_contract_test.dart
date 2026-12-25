@@ -1,3 +1,4 @@
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:art_kubus/providers/chat_provider.dart';
 import 'package:art_kubus/screens/community/conversation_screen.dart';
@@ -915,6 +916,8 @@ void main() {
     // open by an earlier test would hold it back.
     FlutterSecureStorage.setMockInitialValues({});
     BackendApiService().resetCredentialStoreForTesting();
+    // The same holds for the account's stored block list.
+    AccountIdentity.resetForTesting();
     SharedPreferences.setMockInitialValues({
       'DAO_onboarding_completed': true,
       'Marketplace_onboarding_completed': true,

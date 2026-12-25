@@ -9,6 +9,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart' show KubusSpace;
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import '../../widgets/community/community_post_media_carousel.dart';
 import '../../widgets/community/community_post_token_chip.dart';
@@ -89,7 +90,6 @@ import '../../utils/home/home_quick_action_models.dart';
 import '../../utils/institution_navigation.dart';
 import '../../widgets/community/community_composer_controls.dart';
 import '../../widgets/community/community_composer_layout.dart';
-import '../../widgets/community/community_expandable_fab.dart';
 import '../../widgets/community/community_group_card.dart';
 import 'community_group_creation.dart';
 import '../../widgets/community/community_group_picker_content.dart';
@@ -144,19 +144,7 @@ class _CommunityScreenState extends State<CommunityScreen>
   // Extension method tear-offs create fresh closures. Retain the registered
   // callbacks so dispose removes the same listeners from the shared socket.
   late final NotificationCallback _postListener = _handleIncomingPost;
-  late final NotificationCallback _notificationListener =
-      _onSocketNotificationForCommunity;
-
-  late AnimationController _animationController;
-  late Animation<double> _fadeAnimation;
-  late Animation<Offset> _slideAnimation;
-  late AnimationController _bellController;
-  late Animation<double> _bellScale;
-  late AnimationController _messagePulseController;
-  late Animation<double> _messageScale;
-  int _messageUnreadCount = 0;
   int _bellUnreadCount = 0;
-  bool _animationsInitialized = false;
   int _lastHandledComposerOpenNonce = 0;
 
   late TabController _tabController;
@@ -220,7 +208,6 @@ class _CommunityScreenState extends State<CommunityScreen>
   final Map<String, TextEditingController> _inlineCommentControllers =
       <String, TextEditingController>{};
   final Map<String, String?> _inlineReplyToCommentIds = <String, String?>{};
-  bool get _isLoading => _timeline.loading;
   CommunityFeedType _activeFeed = CommunityFeedType.following;
   // Change detection snapshot only; the live answer always comes from
   // ProfileProvider.isSignedIn.
@@ -464,55 +451,6 @@ class _CommunityScreenState extends State<CommunityScreen>
       _selectFeedForProfile(isSignedIn);
     }
     _likeSettlements.attach(readPendingActionsOrNull(context));
-    if (!_animationsInitialized) {
-      _animationsInitialized = true;
-      final animationTheme = context.animationTheme;
-
-      _animationController = AnimationController(
-        duration: animationTheme.long,
-        vsync: this,
-      );
-
-      _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-        CurvedAnimation(
-          parent: _animationController,
-          curve: animationTheme.fadeCurve,
-        ),
-      );
-
-      _slideAnimation =
-          Tween<Offset>(begin: const Offset(0, 0.3), end: Offset.zero).animate(
-        CurvedAnimation(
-          parent: _animationController,
-          curve: animationTheme.defaultCurve,
-        ),
-      );
-
-      _bellController = AnimationController(
-        duration: animationTheme.short,
-        vsync: this,
-      );
-
-      _bellScale = Tween<double>(begin: 1.0, end: 1.18).animate(
-        CurvedAnimation(
-          parent: _bellController,
-          curve: animationTheme.emphasisCurve,
-        ),
-      );
-
-      _messagePulseController = AnimationController(
-        duration: animationTheme.short,
-        vsync: this,
-      );
-      _messageScale = Tween<double>(begin: 1.0, end: 1.12).animate(
-        CurvedAnimation(
-          parent: _messagePulseController,
-          curve: animationTheme.defaultCurve,
-        ),
-      );
-
-      _animationController.forward();
-    }
   }
 
   DateTime? _lastConfigChange;
@@ -534,21 +472,13 @@ class _CommunityScreenState extends State<CommunityScreen>
       // Provider may not be available during dispose
     }
 
-    _animationController.dispose();
     _composerMedia.dispose();
-    try {
-      SocketService().removeNotificationListener(
-        _notificationListener,
-      );
-    } catch (_) {}
     try {
       Provider.of<NotificationProvider>(
         context,
         listen: false,
       ).removeListener(_onNotificationProviderChange);
     } catch (_) {}
-    _bellController.dispose();
-    _messagePulseController.dispose();
     try {
       _appRefreshProvider?.removeListener(_onAppRefreshTriggered);
     } catch (_) {}
@@ -597,64 +527,51 @@ class _CommunityScreenState extends State<CommunityScreen>
             policy: OrderedTraversalPolicy(),
             child: Stack(
               children: [
-                AnimatedBuilder(
-                  animation: _animationController,
-                  builder: (context, child) {
-                    return FadeTransition(
-                      opacity: _fadeAnimation,
-                      child: SlideTransition(
-                        position: _slideAnimation,
-                        // The Feed is a phone column: on a tablet-width screen
-                        // (up to the desktop breakpoint) it keeps a readable
-                        // width in the middle instead of stretching its media.
-                        // The scroll views keep the full width (see
-                        // [_feedColumnExtraInset]); only their content is inset.
-                        child: LayoutBuilder(
-                          builder: (context, constraints) {
-                            _feedColumnExtraInset = math.max(
-                              0.0,
-                              (constraints.maxWidth - _feedColumnMaxWidth) / 2,
-                            );
-                            return NestedScrollView(
-                              controller: _feedScrollController,
-                              headerSliverBuilder: (
-                                BuildContext context,
-                                bool innerBoxIsScrolled,
-                              ) {
-                                return [
-                                  SliverToBoxAdapter(
-                                    child: FocusTraversalOrder(
-                                      order: const NumericFocusOrder(0),
-                                      child: _buildAppBar(),
-                                    ),
-                                  ),
-                                ];
-                              },
-                              body: FocusTraversalOrder(
-                                order: const NumericFocusOrder(2),
-                                // The results live above the scroll view. Keep the
-                                // covered section out of reading order only.
-                                child: ExcludeSemantics(
-                                  excluding: _communitySearchController
-                                              .activeFieldLink !=
-                                          null &&
-                                      _communitySearchController
-                                          .state.isOverlayVisible,
-                                  child: FocusTraversalGroup(
-                                    child: TabBarView(
-                                      controller: _tabController,
-                                      children: [
-                                        _buildDiscoverTab(),
-                                        _buildFeedTab(),
-                                        _buildGroupsTab(),
-                                        _buildArtTab(),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
+                // The Feed is a phone column: on a tablet-width screen (up to
+                // the desktop breakpoint) it keeps a readable width instead
+                // of stretching its media. Content is inset within the full
+                // width scroll views (see [_feedColumnExtraInset]).
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    _feedColumnExtraInset = math.max(
+                      0.0,
+                      (constraints.maxWidth - _feedColumnMaxWidth) / 2,
+                    );
+                    return NestedScrollView(
+                      controller: _feedScrollController,
+                      headerSliverBuilder: (
+                        BuildContext context,
+                        bool innerBoxIsScrolled,
+                      ) {
+                        return [
+                          SliverToBoxAdapter(
+                            child: FocusTraversalOrder(
+                              order: const NumericFocusOrder(0),
+                              child: _buildAppBar(),
+                            ),
+                          ),
+                        ];
+                      },
+                      body: FocusTraversalOrder(
+                        order: const NumericFocusOrder(2),
+                        // The results live above the scroll view. Keep the
+                        // covered section out of reading order only.
+                        child: ExcludeSemantics(
+                          excluding: _communitySearchController
+                                      .activeFieldLink !=
+                                  null &&
+                              _communitySearchController.state.isOverlayVisible,
+                          child: FocusTraversalGroup(
+                            child: TabBarView(
+                              controller: _tabController,
+                              children: [
+                                _buildDiscoverTab(),
+                                _buildFeedTab(),
+                                _buildGroupsTab(),
+                                _buildArtTab(),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     );

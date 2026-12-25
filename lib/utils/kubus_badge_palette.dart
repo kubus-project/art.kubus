@@ -34,6 +34,7 @@ class KubusBadgePalette {
           KubusBadgeColors.communityDark
         ),
       'events' => (KubusBadgeColors.eventsLight, KubusBadgeColors.eventsDark),
+      'exhibition' => (KubusColors.exhibitionLight, KubusColors.exhibitionDark),
       // A series the app does not know yet.
       _ => (KubusBadgeColors.otherLight, KubusBadgeColors.otherDark),
     };
