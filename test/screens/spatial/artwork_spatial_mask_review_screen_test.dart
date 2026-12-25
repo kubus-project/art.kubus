@@ -395,6 +395,17 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('the squares stand when the system text is set smaller',
+      (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = .85;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await mount(tester);
+    await openImage(tester, 'photo_00002');
+    expect(tester.takeException(), isNull);
+    expect(find.text('Cover this area'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   // F14 / R60.1 / R62.3: the only area action is an on/off square, not a
   // one-choice radio. Once covered, its words state the result and it stays on.
   testWidgets('a flagged area uses one persistent Covered square',

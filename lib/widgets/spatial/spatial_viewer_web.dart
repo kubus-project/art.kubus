@@ -690,15 +690,20 @@ class _ActivateOverlay extends StatelessWidget {
       label: label,
       onTap: onActivate,
       excludeSemantics: true,
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: KubusButton(
-            form: true,
-            glyph: KubusGlyph.play,
-            label: label,
-            onPressed: onActivate,
+      // The whole picture answers, not only the button that says so.
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onActivate,
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: KubusButton(
+              form: true,
+              glyph: KubusGlyph.play,
+              label: label,
+              onPressed: onActivate,
+            ),
           ),
         ),
       ),

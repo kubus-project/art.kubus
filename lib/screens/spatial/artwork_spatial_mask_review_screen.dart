@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -1087,7 +1088,9 @@ class _MaskCheckRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Padding(
-                    padding: EdgeInsets.only(top: (lineHeight - 24) / 2),
+                    padding: EdgeInsets.only(
+                        // Smaller system text makes the line lower than the square.
+                        top: math.max(0, (lineHeight - 24) / 2)),
                     child: KubusCheckSquare(value: value, enabled: enabled),
                   ),
                   const SizedBox(width: KubusSpace.s13),

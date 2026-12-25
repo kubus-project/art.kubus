@@ -10,6 +10,7 @@ import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/spatial_device_class.dart';
+import 'package:art_kubus/widgets/common/kubus_check_square.dart';
 import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:crypto/crypto.dart' as crypto;
@@ -617,6 +618,21 @@ void main() {
       expect(claim['scopes']['third_party_processing'], isTrue);
     }
     expect(body['candidateDigest'], candidateDigest);
+    await unmount(tester);
+  });
+
+  testWidgets('the squares stand when the system text is set smaller',
+      (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = .85;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    SpatialDeviceClass.debugSignals =
+        const SpatialDeviceSignals(viewportWidth: 1440, deviceMemoryGb: 8);
+    await mount(tester, candidate());
+    await tapText(tester, 'Open private preview');
+    await tapText(tester, 'Lightweight preview (16 B)');
+    await completeForm(tester, confirmRights: false, confirmProcessing: false);
+    expect(tester.takeException(), isNull);
+    expect(find.byType(KubusCheckSquare), findsWidgets);
     await unmount(tester);
   });
 

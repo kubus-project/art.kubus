@@ -218,7 +218,7 @@ async function run(browserType, name) {
         const m = ready?.matrix || [];
         check(`${tag}: manifest transform.matrix reached the mesh`, m.length === 16 && Math.abs(m[1] - 1) < 1e-6 && Math.abs(m[4] + 1) < 1e-6, JSON.stringify(m));
         await s.page.waitForTimeout(1500);
-        const frameEl = s.page.locator('iframe[title="Spatial archive"]');
+        const frameEl = s.page.locator('iframe[title="Model"]');
         check(`${tag}: one viewer iframe in the page`, (await frameEl.count()) === 1, `${await frameEl.count()}`);
         const shot = await frameEl.screenshot();
         fs.writeFileSync(path.join(OUT, `${tag.replace('/', '-')}-inline.png`), shot);
@@ -303,7 +303,7 @@ async function run(browserType, name) {
         check(`${tag}: no CSP violation or page error`, s.problems.length === 0, s.problems.join(' | '));
         check(`${tag}: no public gateway is contacted`, s.seen.gateway.length === 0, s.seen.gateway.join(','));
         const label = await viewerFrame(s.page).evaluate(() => document.querySelector('canvas').getAttribute('aria-label'));
-        check(`${tag}: the canvas carries the app's localized label`, label === 'Spatial archive' || /spatial/i.test(label || ''), String(label));
+        check(`${tag}: the canvas carries the app's localized label`, label === 'Model', String(label));
         await s.context.close();
       }
 
