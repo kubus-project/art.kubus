@@ -3,7 +3,14 @@
 
 import 'dart:convert';
 
+import 'package:art_kubus/models/pending_action_intent.dart';
+import 'package:art_kubus/models/user_profile.dart';
+import 'package:art_kubus/providers/pending_action_provider.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/screens/web3/institution/institution_detail_screen.dart';
+import 'package:art_kubus/screens/web3/institution/institution_claim_sheet.dart';
+import 'package:art_kubus/services/pending_action_service.dart';
+import 'package:art_kubus/core/app_route_observer.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
@@ -13,6 +20,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../helpers/secure_storage_absent.dart';
@@ -147,18 +155,70 @@ Future<List<String>> _pump(
   String id = _id,
   Size size = const Size(390, 844),
   Widget? child,
+  PendingActionProvider? pendingActions,
+  ProfileProvider? profileProvider,
+  UserProfile? signedInProfile,
+  List<NavigatorObserver> navigatorObservers = const <NavigatorObserver>[],
 }) async {
   backend.install();
+  if (pendingActions != null && profileProvider != null) {
+    pendingActions.bindIdentityOwner(profileProvider);
+  }
   await tester.pumpWidget(const SizedBox.shrink());
   final prior = FlutterError.onError;
   final errors = await pumpProductSurface(
     tester,
     size: size,
     child: child ?? InstitutionDetailScreen(institutionId: id),
+    profileProvider: profileProvider,
+    signedInProfile: signedInProfile,
+    navigatorObservers: navigatorObservers,
+    extraProviders: pendingActions == null
+        ? const []
+        : <ChangeNotifierProvider<PendingActionProvider>>[
+            ChangeNotifierProvider<PendingActionProvider>.value(
+              value: pendingActions,
+            ),
+          ],
   );
   FlutterError.onError = prior;
   await tester.pump();
   return errors;
+}
+
+UserProfile _signedInInstitutionProfile(String accountId) => UserProfile(
+      id: 'profile-$accountId',
+      userId: accountId,
+      walletAddress: _wallet,
+      username: 'claim_$accountId',
+      displayName: 'Claim Account',
+      bio: '',
+      avatar: '',
+      createdAt: DateTime(2026, 12, 24),
+      updatedAt: DateTime(2026, 12, 24),
+    );
+
+Future<PendingActionProvider> _completedInstitutionClaim(
+  String owner, {
+  PendingActionProvider? pendingActions,
+}) async {
+  final pending = pendingActions ?? PendingActionProvider();
+  final intent = PendingActionIntent.create(
+    actionType: PendingActionType.claimInstitution,
+    targetType: PendingActionTargetType.institution,
+    targetId: _id,
+    targetLabel: 'City Museum',
+    returnRoute: '/institutions/$_id',
+    sourceScreen: 'institution_detail',
+  )!
+      .copyWith(
+    capturedByUserId: owner,
+    accountBoundAtUtc: DateTime.now().toUtc(),
+  );
+  const service = PendingActionService();
+  await service.save(intent);
+  await service.markCompleted(intent);
+  return pending;
 }
 
 /// Lets a real (fixture) image decode, then lays the page out again.
@@ -263,6 +323,113 @@ void main() {
       expect(find.byKey(_claimButton), button ? findsOneWidget : findsNothing);
     });
   }
+
+  testWidgets(
+      'a fresh institution mount takes its claim entry once across a second mount',
+      (tester) async {
+    final pending = PendingActionProvider();
+    addTearDown(pending.dispose);
+    final profile = ProfileProvider();
+    const accountId = _userId;
+    final signedIn = _signedInInstitutionProfile(accountId);
+    await _completedInstitutionClaim(accountId, pendingActions: pending);
+
+    final backend = _Backend(
+      [_venue(listingOrigin: 'imported', claimState: 'unclaimed')],
+    );
+    expect(
+      await _pump(
+        tester,
+        backend,
+        pendingActions: pending,
+        profileProvider: profile,
+        signedInProfile: signedIn,
+        navigatorObservers: <NavigatorObserver>[appRouteObserver],
+      ),
+      isEmpty,
+    );
+    expect(find.byType(InstitutionClaimSheet), findsOneWidget);
+
+    Navigator.of(tester.element(find.byType(InstitutionClaimSheet))).pop();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(pending.pending, isNull);
+
+    expect(
+      await _pump(
+        tester,
+        backend,
+        pendingActions: pending,
+        profileProvider: profile,
+        signedInProfile: signedIn,
+        navigatorObservers: <NavigatorObserver>[appRouteObserver],
+      ),
+      isEmpty,
+    );
+    expect(find.byType(InstitutionClaimSheet), findsNothing);
+  });
+
+  testWidgets('institution claim opens once after the page is uncovered',
+      (tester) async {
+    final pending = PendingActionProvider();
+    addTearDown(pending.dispose);
+    final profile = ProfileProvider();
+    final signedIn = _signedInInstitutionProfile(_userId);
+    final backend = _Backend(
+      [_venue(listingOrigin: 'imported', claimState: 'unclaimed')],
+    );
+    expect(
+      await _pump(
+        tester,
+        backend,
+        pendingActions: pending,
+        profileProvider: profile,
+        signedInProfile: signedIn,
+        navigatorObservers: <NavigatorObserver>[appRouteObserver],
+      ),
+      isEmpty,
+    );
+    Navigator.of(tester.element(find.byType(InstitutionDetailScreen))).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const Scaffold(body: Text('Claim cover')),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+    await _completedInstitutionClaim(_userId, pendingActions: pending);
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.byType(InstitutionClaimSheet), findsNothing);
+
+    Navigator.of(tester.element(find.text('Claim cover'))).pop();
+    await tester.pumpAndSettle();
+    expect(find.byType(InstitutionClaimSheet), findsOneWidget);
+    expect(pending.pending, isNull);
+  });
+
+  testWidgets('another account does not take an institution claim entry',
+      (tester) async {
+    final pending = PendingActionProvider();
+    addTearDown(pending.dispose);
+    final profile = ProfileProvider();
+    await _completedInstitutionClaim(_userId, pendingActions: pending);
+    final otherAccount = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+    final backend = _Backend(
+      [_venue(listingOrigin: 'imported', claimState: 'unclaimed')],
+    );
+
+    expect(
+      await _pump(
+        tester,
+        backend,
+        pendingActions: pending,
+        profileProvider: profile,
+        signedInProfile: _signedInInstitutionProfile(otherAccount),
+        navigatorObservers: <NavigatorObserver>[appRouteObserver],
+      ),
+      isEmpty,
+    );
+    expect(find.byType(InstitutionClaimSheet), findsNothing);
+    expect(
+        (await const PendingActionService().read())?.capturedByUserId, _userId);
+  });
 
   testWidgets('an account switch clears what is known about the claim',
       (tester) async {

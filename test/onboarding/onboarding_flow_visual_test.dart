@@ -15,10 +15,10 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/account_session_fixture.dart';
+import '../support/introduction_page_fixtures.dart';
 
-/// Visual contract for the redesigned onboarding shell: light contextual
-/// header, stage-grouped progress, reduced-motion support, and the calm
-/// one-decision wallet step.
+/// Visual and behavior checks for the existing wallet step inside the drawn
+/// introduction frame. Page-specific drawings have their own focused suites.
 Widget _buildTestApp({
   required Widget child,
   Size size = const Size(390, 844),
@@ -88,53 +88,6 @@ void main() {
     api.setHttpClient(createPlatformHttpClient());
   });
 
-  testWidgets('header shows contextual stage label instead of a heavy card',
-      (tester) async {
-    await tester.binding.setSurfaceSize(const Size(390, 1024));
-    addTearDown(() async => tester.binding.setSurfaceSize(null));
-
-    await tester.pumpWidget(
-      _buildTestApp(
-        child: const OnboardingFlowScreen(initialStepId: 'role'),
-        size: const Size(390, 1024),
-      ),
-    );
-    await _pumpOnboardingReady(tester);
-
-    // Light header: stage label + "Step x of y" context, quiet skip.
-    expect(find.text('Profile'), findsWidgets);
-    expect(find.textContaining('Step '), findsOneWidget);
-    expect(find.text('Skip'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('reduced motion removes the step transition switcher',
-      (tester) async {
-    await tester.binding.setSurfaceSize(const Size(390, 1024));
-    addTearDown(() async => tester.binding.setSurfaceSize(null));
-
-    await tester.pumpWidget(
-      _buildTestApp(
-        child: const OnboardingFlowScreen(initialStepId: 'role'),
-        size: const Size(390, 1024),
-        disableAnimations: true,
-      ),
-    );
-    await _pumpOnboardingReady(tester);
-
-    final scaffoldSwitchers = find.descendant(
-      of: find.byType(OnboardingFlowScreen),
-      matching: find.byWidgetPredicate(
-        (widget) =>
-            widget is AnimatedSwitcher &&
-            widget.duration == const Duration(milliseconds: 240),
-      ),
-    );
-    expect(scaffoldSwitchers, findsNothing);
-    expect(find.text('Pick your role'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
   final web3 = AppConfig.allowsDestination(AppDestination.wallet);
 
   group('wallet step', () {
@@ -189,7 +142,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('desktop rail lists user-facing stages, not internal steps',
+    testWidgets('wallet page uses its painted title without a legacy rail',
         (tester) async {
       await tester.binding.setSurfaceSize(const Size(1400, 900));
       addTearDown(() async => tester.binding.setSurfaceSize(null));
@@ -206,19 +159,9 @@ void main() {
       );
       await _pumpOnboardingReady(tester);
 
-      final rail = find.byKey(const Key('onboarding_desktop_step_rail'));
-      expect(rail, findsOneWidget);
+      expect(findIntroductionTitle('Wallet'), findsOneWidget);
       expect(
-        find.descendant(of: rail, matching: find.text('Wallet')),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: rail, matching: find.text('Account')),
-        findsOneWidget,
-      );
-      // Internal step names must not leak into the rail.
-      expect(
-        find.descendant(of: rail, matching: find.text('Verify your email')),
+        find.byKey(const Key('onboarding_desktop_step_rail')),
         findsNothing,
       );
       expect(tester.takeException(), isNull);
@@ -251,12 +194,11 @@ void main() {
         expect(find.text('I already have a wallet'), findsNothing);
         expect(find.textContaining('allet'), findsNothing);
         if (desktop) {
-          final rail = find.byKey(const Key('onboarding_desktop_step_rail'));
-          expect(rail, findsOneWidget);
           expect(
-            find.descendant(of: rail, matching: find.text('Account')),
-            findsOneWidget,
+            find.byKey(const Key('onboarding_desktop_step_rail')),
+            findsNothing,
           );
+          expect(findIntroductionTitle('Wallet'), findsNothing);
         }
         expect(tester.takeException(), isNull);
       });

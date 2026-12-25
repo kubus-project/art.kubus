@@ -1587,6 +1587,18 @@ abstract class AppLocalizations {
   /// **'Close'**
   String get commonClose;
 
+  /// No description provided for @introOfferTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish your profile?'**
+  String get introOfferTitle;
+
+  /// No description provided for @introOfferBody.
+  ///
+  /// In en, this message translates to:
+  /// **'A few short steps are left. You can also do them later, on your profile.'**
+  String get introOfferBody;
+
   /// No description provided for @commonContinue.
   ///
   /// In en, this message translates to:
@@ -1820,6 +1832,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Write your comment?'**
   String get activationConfirmComment;
+
+  /// No description provided for @activationConfirmClaimInstitution.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the institution claim form?'**
+  String get activationConfirmClaimInstitution;
+
+  /// No description provided for @activationConfirmClaimMarker.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the marker claim form?'**
+  String get activationConfirmClaimMarker;
+
+  /// No description provided for @activationConfirmAddMarker.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the marker form at this place?'**
+  String get activationConfirmAddMarker;
 
   /// No description provided for @activationConfirmSupportRequest.
   ///
@@ -4221,107 +4251,11 @@ abstract class AppLocalizations {
   /// **'Following'**
   String get commonFollowing;
 
-  /// No description provided for @onboardingFlowTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Your quick setup'**
-  String get onboardingFlowTitle;
-
-  /// No description provided for @onboardingFlowWelcomeTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'art.kubus is an open art platform.'**
-  String get onboardingFlowWelcomeTitle;
-
-  /// No description provided for @onboardingFlowWelcomeBody.
-  ///
-  /// In en, this message translates to:
-  /// **'Start with art, places, and community. Account setup and wallet tools can wait.'**
-  String get onboardingFlowWelcomeBody;
-
-  /// No description provided for @onboardingFlowWelcomeInfoAccount.
-  ///
-  /// In en, this message translates to:
-  /// **'Create a profile when you want a personal feed, follows, and community participation.'**
-  String get onboardingFlowWelcomeInfoAccount;
-
-  /// No description provided for @onboardingFlowWelcomeInfoCreate.
-  ///
-  /// In en, this message translates to:
-  /// **'Share artworks, add cultural context, or keep exploring the open art map.'**
-  String get onboardingFlowWelcomeInfoCreate;
-
-  /// No description provided for @onboardingFlowWelcomeInfoFollow.
-  ///
-  /// In en, this message translates to:
-  /// **'Follow artists, institutions, exhibitions, and public-space art.'**
-  String get onboardingFlowWelcomeInfoFollow;
-
-  /// No description provided for @onboardingFlowWelcomeInfoTime.
-  ///
-  /// In en, this message translates to:
-  /// **'Most people finish this in about 2 minutes.'**
-  String get onboardingFlowWelcomeInfoTime;
-
-  /// No description provided for @onboardingFlowAccountTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Create your account'**
-  String get onboardingFlowAccountTitle;
-
-  /// No description provided for @onboardingFlowAccountBody.
-  ///
-  /// In en, this message translates to:
-  /// **'Use email, Google, or wallet sign-in. Discovery, map browsing, and community access work without a wallet.'**
-  String get onboardingFlowAccountBody;
-
-  /// No description provided for @onboardingFlowAccountStoreBody.
-  ///
-  /// In en, this message translates to:
-  /// **'Create an account with email or Google. Browse art, places, and community from your profile.'**
-  String get onboardingFlowAccountStoreBody;
-
-  /// No description provided for @onboardingFlowAccountVerifyHint.
-  ///
-  /// In en, this message translates to:
-  /// **'If you registered with email, verify your email before signing in.'**
-  String get onboardingFlowAccountVerifyHint;
-
-  /// No description provided for @onboardingFlowCreateAccount.
-  ///
-  /// In en, this message translates to:
-  /// **'Create account'**
-  String get onboardingFlowCreateAccount;
-
-  /// No description provided for @onboardingFlowOpenVerification.
-  ///
-  /// In en, this message translates to:
-  /// **'Open email verification'**
-  String get onboardingFlowOpenVerification;
-
-  /// No description provided for @onboardingFlowVerifyLastTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'One last step: verify your email'**
-  String get onboardingFlowVerifyLastTitle;
-
   /// No description provided for @onboardingFlowVerifyLastBody.
   ///
   /// In en, this message translates to:
   /// **'Check your inbox and verify your email to finish creating your account.'**
   String get onboardingFlowVerifyLastBody;
-
-  /// No description provided for @onboardingFlowProfileTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Create your profile'**
-  String get onboardingFlowProfileTitle;
-
-  /// No description provided for @onboardingFlowProfileBody.
-  ///
-  /// In en, this message translates to:
-  /// **'Add a name and a photo so people can recognize you.'**
-  String get onboardingFlowProfileBody;
 
   /// No description provided for @onboardingStepWalletSetupTitle.
   ///
@@ -4334,30 +4268,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Secure your wallet'**
   String get onboardingStepWalletSecurityTitle;
-
-  /// No description provided for @onboardingFlowWalletBackupIntroTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Wallet backup'**
-  String get onboardingFlowWalletBackupIntroTitle;
-
-  /// No description provided for @onboardingFlowWalletBackupIntroBody.
-  ///
-  /// In en, this message translates to:
-  /// **'A wallet supports attribution, digital editions and future participation. Public discovery and community access remain available without one.'**
-  String get onboardingFlowWalletBackupIntroBody;
-
-  /// No description provided for @onboardingFlowWalletBackupIntroWeb3Warning.
-  ///
-  /// In en, this message translates to:
-  /// **'Discovery, profiles, and community do not require connecting a wallet.'**
-  String get onboardingFlowWalletBackupIntroWeb3Warning;
-
-  /// No description provided for @onboardingFlowWalletBackupIntroSecretWarning.
-  ///
-  /// In en, this message translates to:
-  /// **'If you use encrypted backup, store the two secrets separately: the recovery phrase restores the wallet, and the recovery password unlocks the encrypted backup.'**
-  String get onboardingFlowWalletBackupIntroSecretWarning;
 
   /// No description provided for @onboardingFlowWalletBackupIntroRecoveryPhraseLabel.
   ///
@@ -4395,101 +4305,11 @@ abstract class AppLocalizations {
   /// **'On supported browsers, add a passkey after creating the encrypted backup for stronger protection.'**
   String get onboardingFlowWalletBackupIntroPasskeyBody;
 
-  /// No description provided for @onboardingFlowWalletBackupIntroRevealAction.
-  ///
-  /// In en, this message translates to:
-  /// **'Reveal & copy phrase'**
-  String get onboardingFlowWalletBackupIntroRevealAction;
-
-  /// No description provided for @onboardingFlowWalletBackupIntroEncryptedAction.
-  ///
-  /// In en, this message translates to:
-  /// **'Create encrypted backup'**
-  String get onboardingFlowWalletBackupIntroEncryptedAction;
-
-  /// No description provided for @onboardingFlowWalletBackupIntroEncryptedDone.
-  ///
-  /// In en, this message translates to:
-  /// **'Encrypted backup ready'**
-  String get onboardingFlowWalletBackupIntroEncryptedDone;
-
-  /// No description provided for @onboardingFlowWalletBackupIntroPasskeyAction.
-  ///
-  /// In en, this message translates to:
-  /// **'Add passkey'**
-  String get onboardingFlowWalletBackupIntroPasskeyAction;
-
-  /// No description provided for @onboardingFlowWalletBackupIntroPasskeyDone.
-  ///
-  /// In en, this message translates to:
-  /// **'Passkey added'**
-  String get onboardingFlowWalletBackupIntroPasskeyDone;
-
-  /// No description provided for @onboardingFlowWalletBackupTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Back up your recovery phrase'**
-  String get onboardingFlowWalletBackupTitle;
-
-  /// No description provided for @onboardingFlowWalletBackupBody.
-  ///
-  /// In en, this message translates to:
-  /// **'This phrase restores wallet access for digital editions and future participation on a new device.'**
-  String get onboardingFlowWalletBackupBody;
-
-  /// No description provided for @onboardingFlowWalletBackupPrivacyWarning.
-  ///
-  /// In en, this message translates to:
-  /// **'Keep it private. Anyone with this phrase can fully control your wallet.'**
-  String get onboardingFlowWalletBackupPrivacyWarning;
-
-  /// No description provided for @onboardingFlowWalletBackupLossWarning.
-  ///
-  /// In en, this message translates to:
-  /// **'If you lose it, we cannot restore wallet-linked access for you. Public discovery and community browsing still work.'**
-  String get onboardingFlowWalletBackupLossWarning;
-
-  /// No description provided for @onboardingFlowWalletBackupAction.
-  ///
-  /// In en, this message translates to:
-  /// **'Reveal and confirm backup'**
-  String get onboardingFlowWalletBackupAction;
-
-  /// No description provided for @onboardingFlowWalletBackupCompleted.
-  ///
-  /// In en, this message translates to:
-  /// **'Recovery phrase backup confirmed.'**
-  String get onboardingFlowWalletBackupCompleted;
-
   /// No description provided for @onboardingFlowWalletBackupNoWallet.
   ///
   /// In en, this message translates to:
   /// **'No wallet is available for backup yet.'**
   String get onboardingFlowWalletBackupNoWallet;
-
-  /// No description provided for @onboardingFlowWalletBackupContinueHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Reveal your phrase and confirm the backup to continue.'**
-  String get onboardingFlowWalletBackupContinueHint;
-
-  /// No description provided for @onboardingFlowRoleTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Pick your role'**
-  String get onboardingFlowRoleTitle;
-
-  /// No description provided for @onboardingFlowRoleBody.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose the highlights you want. You can change this later in Settings.'**
-  String get onboardingFlowRoleBody;
-
-  /// No description provided for @onboardingFlowRoleRequiredHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose how you want to use art.kubus before continuing.'**
-  String get onboardingFlowRoleRequiredHint;
 
   /// No description provided for @onboardingFlowRoleSaving.
   ///
@@ -4503,66 +4323,6 @@ abstract class AppLocalizations {
   /// **'We could not save your role. Please try again.'**
   String get onboardingFlowRoleSaveFailed;
 
-  /// No description provided for @onboardingFlowPermissionsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose what to enable'**
-  String get onboardingFlowPermissionsTitle;
-
-  /// No description provided for @onboardingFlowPermissionsBody.
-  ///
-  /// In en, this message translates to:
-  /// **'Enable location for nearby public art, camera for AR layers in development, and notifications for artists, institutions, exhibitions, and community updates.'**
-  String get onboardingFlowPermissionsBody;
-
-  /// No description provided for @onboardingFlowContinueWithoutPermissions.
-  ///
-  /// In en, this message translates to:
-  /// **'Continue'**
-  String get onboardingFlowContinueWithoutPermissions;
-
-  /// No description provided for @onboardingFlowArtworkTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Create your first artwork'**
-  String get onboardingFlowArtworkTitle;
-
-  /// No description provided for @onboardingFlowArtworkBody.
-  ///
-  /// In en, this message translates to:
-  /// **'Start with one piece. Drafts are fine, and you can refine it anytime.'**
-  String get onboardingFlowArtworkBody;
-
-  /// No description provided for @onboardingFlowFollowTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Follow a few artists'**
-  String get onboardingFlowFollowTitle;
-
-  /// No description provided for @onboardingFlowFollowBody.
-  ///
-  /// In en, this message translates to:
-  /// **'Pick a few creators to personalize your feed.'**
-  String get onboardingFlowFollowBody;
-
-  /// No description provided for @onboardingFlowDoneTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'You\'re all set'**
-  String get onboardingFlowDoneTitle;
-
-  /// No description provided for @onboardingFlowDoneBody.
-  ///
-  /// In en, this message translates to:
-  /// **'Your space is ready. Start discovering public art, artists, institutions, and community activity.'**
-  String get onboardingFlowDoneBody;
-
-  /// No description provided for @onboardingFlowOpenProfile.
-  ///
-  /// In en, this message translates to:
-  /// **'Open profile setup'**
-  String get onboardingFlowOpenProfile;
-
   /// No description provided for @onboardingFlowPermissionLocation.
   ///
   /// In en, this message translates to:
@@ -4575,47 +4335,77 @@ abstract class AppLocalizations {
   /// **'Notifications'**
   String get onboardingFlowPermissionNotifications;
 
-  /// No description provided for @onboardingFlowPermissionCamera.
+  /// No description provided for @pendingActionSaveFailed.
   ///
   /// In en, this message translates to:
-  /// **'Camera'**
-  String get onboardingFlowPermissionCamera;
+  /// **'We couldn\'t save this item. Try again.'**
+  String get pendingActionSaveFailed;
 
-  /// No description provided for @onboardingFlowCreateArtwork.
+  /// No description provided for @pendingActionLikeFailed.
   ///
   /// In en, this message translates to:
-  /// **'Create artwork'**
-  String get onboardingFlowCreateArtwork;
+  /// **'We couldn\'t update this like. Try again.'**
+  String get pendingActionLikeFailed;
 
-  /// No description provided for @onboardingFlowNoSuggestions.
+  /// No description provided for @pendingActionFollowFailed.
   ///
   /// In en, this message translates to:
-  /// **'No suggestions yet. You can follow artists from Community anytime.'**
-  String get onboardingFlowNoSuggestions;
+  /// **'We couldn\'t update this follow. Try again.'**
+  String get pendingActionFollowFailed;
 
-  /// No description provided for @onboardingFlowUnknownArtist.
+  /// No description provided for @pendingActionCommentFailed.
   ///
   /// In en, this message translates to:
-  /// **'Artist'**
-  String get onboardingFlowUnknownArtist;
+  /// **'We couldn\'t send the comment. Try again.'**
+  String get pendingActionCommentFailed;
 
-  /// No description provided for @onboardingFlowFollowFailed.
+  /// No description provided for @pendingActionClaimInstitutionFailed.
   ///
   /// In en, this message translates to:
-  /// **'Couldn\'t update follow status. Please try again.'**
-  String get onboardingFlowFollowFailed;
+  /// **'We couldn\'t reopen the institution claim form. Try again.'**
+  String get pendingActionClaimInstitutionFailed;
+
+  /// No description provided for @pendingActionClaimMarkerFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t reopen the marker claim form. Try again.'**
+  String get pendingActionClaimMarkerFailed;
+
+  /// No description provided for @pendingActionAddMarkerFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t reopen the marker form. Try again.'**
+  String get pendingActionAddMarkerFailed;
+
+  /// No description provided for @pendingActionContributeFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t start the contribution. Try again.'**
+  String get pendingActionContributeFailed;
+
+  /// No description provided for @pendingActionSupportContactFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t send your support message. Try again.'**
+  String get pendingActionSupportContactFailed;
+
+  /// No description provided for @pendingActionSupportBugFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t send the report. Try again.'**
+  String get pendingActionSupportBugFailed;
+
+  /// No description provided for @pendingActionSupportReplyFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t send your reply. Try again.'**
+  String get pendingActionSupportReplyFailed;
 
   /// No description provided for @onboardingFlowVerifyContinue.
   ///
   /// In en, this message translates to:
   /// **'I verified / Continue'**
   String get onboardingFlowVerifyContinue;
-
-  /// No description provided for @onboardingFlowWelcomeDecisionHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose one path to get started.'**
-  String get onboardingFlowWelcomeDecisionHint;
 
   /// No description provided for @onboardingFlowVerifySignInPrompt.
   ///
@@ -4682,36 +4472,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Unable to select avatar right now.'**
   String get onboardingFlowProfileAvatarPickFailed;
-
-  /// No description provided for @onboardingFlowProfileInstitutionIntro.
-  ///
-  /// In en, this message translates to:
-  /// **'Add the organization details people should see first. Community governance review comes right after this.'**
-  String get onboardingFlowProfileInstitutionIntro;
-
-  /// No description provided for @onboardingFlowProfileCreatorIntro.
-  ///
-  /// In en, this message translates to:
-  /// **'Set up your public creator profile now so your review submission has the right context.'**
-  String get onboardingFlowProfileCreatorIntro;
-
-  /// No description provided for @onboardingFlowProfileOrganizationNameLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Organization name'**
-  String get onboardingFlowProfileOrganizationNameLabel;
-
-  /// No description provided for @onboardingFlowProfileInstitutionBioLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'About your institution'**
-  String get onboardingFlowProfileInstitutionBioLabel;
-
-  /// No description provided for @onboardingFlowProfileSelectingAvatar.
-  ///
-  /// In en, this message translates to:
-  /// **'Selecting...'**
-  String get onboardingFlowProfileSelectingAvatar;
 
   /// No description provided for @onboardingFlowWalletBackupCreateEncryptedTitle.
   ///
@@ -18654,7 +18414,7 @@ abstract class AppLocalizations {
   /// No description provided for @postDetailRepostThoughtsHint.
   ///
   /// In en, this message translates to:
-  /// **'Add your thoughts (optional)…'**
+  /// **'Add your thoughts (optional)'**
   String get postDetailRepostThoughtsHint;
 
   /// No description provided for @postDetailRepostingLabel.
@@ -18716,12 +18476,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not load comments.'**
   String get communityCommentsLoadFailed;
-
-  /// No description provided for @communityCommentsRefreshFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not refresh comments.'**
-  String get communityCommentsRefreshFailed;
 
   /// No description provided for @communityGroupMembershipUpdateFailedToast.
   ///
@@ -24326,7 +24080,7 @@ abstract class AppLocalizations {
   /// No description provided for @desktopCommunitySortHybrid.
   ///
   /// In en, this message translates to:
-  /// **'Hybrid'**
+  /// **'Mixed'**
   String get desktopCommunitySortHybrid;
 
   /// No description provided for @desktopCommunityShow.
@@ -24476,8 +24230,14 @@ abstract class AppLocalizations {
   /// No description provided for @desktopCommunityEmptyFollowingBody.
   ///
   /// In en, this message translates to:
-  /// **'Follow artists and creators to see their updates here.'**
+  /// **'Posts by people you follow appear here.'**
   String get desktopCommunityEmptyFollowingBody;
+
+  /// No description provided for @communityFeedMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Show older posts'**
+  String get communityFeedMore;
 
   /// No description provided for @desktopCommunityLoadingNearbyArtLabel.
   ///
@@ -39717,6 +39477,708 @@ abstract class AppLocalizations {
   /// **'Your requests are waiting for review.'**
   String get hubRequestsWaiting;
 
+  /// No description provided for @introHelloTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Hello'**
+  String get introHelloTitle;
+
+  /// No description provided for @introNewAccountTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New account'**
+  String get introNewAccountTitle;
+
+  /// No description provided for @introAlmostTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Almost'**
+  String get introAlmostTitle;
+
+  /// No description provided for @introHelloHeadline.
+  ///
+  /// In en, this message translates to:
+  /// **'Art is everywhere. Find it, keep it, add what you see.'**
+  String get introHelloHeadline;
+
+  /// No description provided for @introHelloBenefitMap.
+  ///
+  /// In en, this message translates to:
+  /// **'Public art, places and events around you, on one map.'**
+  String get introHelloBenefitMap;
+
+  /// No description provided for @introHelloBenefitWorks.
+  ///
+  /// In en, this message translates to:
+  /// **'Works that live in AR, where they were placed.'**
+  String get introHelloBenefitWorks;
+
+  /// No description provided for @introHelloBenefitFeed.
+  ///
+  /// In en, this message translates to:
+  /// **'The artists and places you follow, in one feed.'**
+  String get introHelloBenefitFeed;
+
+  /// No description provided for @introHelloMakeAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Make an account'**
+  String get introHelloMakeAccount;
+
+  /// No description provided for @introHelloExistingAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'I already have an account'**
+  String get introHelloExistingAccount;
+
+  /// No description provided for @introHelloLookAround.
+  ///
+  /// In en, this message translates to:
+  /// **'Look around first'**
+  String get introHelloLookAround;
+
+  /// No description provided for @introHelloCloseAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Closing an account? See how far along it is'**
+  String get introHelloCloseAccount;
+
+  /// No description provided for @introHelloActionSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'{work} is saved.'**
+  String introHelloActionSaved(Object work);
+
+  /// No description provided for @introHelloActionLiked.
+  ///
+  /// In en, this message translates to:
+  /// **'You liked {work}.'**
+  String introHelloActionLiked(Object work);
+
+  /// No description provided for @introHelloActionFollowed.
+  ///
+  /// In en, this message translates to:
+  /// **'You follow {work}.'**
+  String introHelloActionFollowed(Object work);
+
+  /// No description provided for @introHelloActionCommented.
+  ///
+  /// In en, this message translates to:
+  /// **'You can send your comment now.'**
+  String get introHelloActionCommented;
+
+  /// No description provided for @introHelloActionContributed.
+  ///
+  /// In en, this message translates to:
+  /// **'You can finish your contribution now.'**
+  String get introHelloActionContributed;
+
+  /// No description provided for @introHelloActionSupported.
+  ///
+  /// In en, this message translates to:
+  /// **'You support {work}.'**
+  String introHelloActionSupported(Object work);
+
+  /// No description provided for @introHelloActionContact.
+  ///
+  /// In en, this message translates to:
+  /// **'You can send your message now.'**
+  String get introHelloActionContact;
+
+  /// No description provided for @introHelloActionBug.
+  ///
+  /// In en, this message translates to:
+  /// **'You can send your report now.'**
+  String get introHelloActionBug;
+
+  /// No description provided for @introHelloActionReply.
+  ///
+  /// In en, this message translates to:
+  /// **'You can send your reply now.'**
+  String get introHelloActionReply;
+
+  /// No description provided for @introHelloActionClaimInstitution.
+  ///
+  /// In en, this message translates to:
+  /// **'The institution claim form is ready.'**
+  String get introHelloActionClaimInstitution;
+
+  /// No description provided for @introHelloActionClaimMarker.
+  ///
+  /// In en, this message translates to:
+  /// **'The marker claim form is ready.'**
+  String get introHelloActionClaimMarker;
+
+  /// No description provided for @introHelloActionAddMarker.
+  ///
+  /// In en, this message translates to:
+  /// **'The new marker form is ready.'**
+  String get introHelloActionAddMarker;
+
+  /// No description provided for @introHelloWaitHeadline.
+  ///
+  /// In en, this message translates to:
+  /// **'One thing left: confirm your e‑mail.'**
+  String get introHelloWaitHeadline;
+
+  /// No description provided for @introActionWaitComment.
+  ///
+  /// In en, this message translates to:
+  /// **'After you confirm your e‑mail, you can send your comment.'**
+  String get introActionWaitComment;
+
+  /// No description provided for @introActionWaitContribute.
+  ///
+  /// In en, this message translates to:
+  /// **'After you confirm your e‑mail, you can finish your contribution.'**
+  String get introActionWaitContribute;
+
+  /// No description provided for @introActionWaitSupportContact.
+  ///
+  /// In en, this message translates to:
+  /// **'After you confirm your e‑mail, you can send your message.'**
+  String get introActionWaitSupportContact;
+
+  /// No description provided for @introActionWaitSupportBug.
+  ///
+  /// In en, this message translates to:
+  /// **'After you confirm your e‑mail, you can send your report.'**
+  String get introActionWaitSupportBug;
+
+  /// No description provided for @introActionWaitSupportReply.
+  ///
+  /// In en, this message translates to:
+  /// **'After you confirm your e‑mail, you can send your reply.'**
+  String get introActionWaitSupportReply;
+
+  /// No description provided for @introActionWaitClaimInstitution.
+  ///
+  /// In en, this message translates to:
+  /// **'After you confirm your e‑mail, the claim form opens.'**
+  String get introActionWaitClaimInstitution;
+
+  /// No description provided for @introActionWaitClaimMarker.
+  ///
+  /// In en, this message translates to:
+  /// **'After you confirm your e‑mail, the claim form opens.'**
+  String get introActionWaitClaimMarker;
+
+  /// No description provided for @introActionWaitAddMarker.
+  ///
+  /// In en, this message translates to:
+  /// **'After you confirm your e‑mail, the new marker form opens.'**
+  String get introActionWaitAddMarker;
+
+  /// No description provided for @introHelloWaitSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Then we save {work}.'**
+  String introHelloWaitSaved(Object work);
+
+  /// No description provided for @introHelloSavedDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'It waits for you under Saved.'**
+  String get introHelloSavedDetail;
+
+  /// No description provided for @introContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get introContinue;
+
+  /// No description provided for @introYouTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'You'**
+  String get introYouTitle;
+
+  /// No description provided for @introYouGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose how you take part'**
+  String get introYouGroup;
+
+  /// No description provided for @introYouLook.
+  ///
+  /// In en, this message translates to:
+  /// **'I look'**
+  String get introYouLook;
+
+  /// No description provided for @introYouLookSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Art lover'**
+  String get introYouLookSubtitle;
+
+  /// No description provided for @introYouLookDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Find art near you, keep it, and follow the people who make it.'**
+  String get introYouLookDescription;
+
+  /// No description provided for @introYouMake.
+  ///
+  /// In en, this message translates to:
+  /// **'I make'**
+  String get introYouMake;
+
+  /// No description provided for @introYouMakeSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Artist or collective'**
+  String get introYouMakeSubtitle;
+
+  /// No description provided for @introYouMakeDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Put your work on the map, with your name beside it.'**
+  String get introYouMakeDescription;
+
+  /// No description provided for @introYouShow.
+  ///
+  /// In en, this message translates to:
+  /// **'I show'**
+  String get introYouShow;
+
+  /// No description provided for @introYouShowSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Museum, gallery, space'**
+  String get introYouShowSubtitle;
+
+  /// No description provided for @introYouShowDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Your programme on the map, your team in one place.'**
+  String get introYouShowDescription;
+
+  /// No description provided for @introYouSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'You can change this in Settings.'**
+  String get introYouSettings;
+
+  /// No description provided for @introYouRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose one option to continue.'**
+  String get introYouRequired;
+
+  /// No description provided for @introStepAnnouncement.
+  ///
+  /// In en, this message translates to:
+  /// **'Step {step} of {count}'**
+  String introStepAnnouncement(Object step, Object count);
+
+  /// No description provided for @introProfileTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Profile'**
+  String get introProfileTitle;
+
+  /// No description provided for @introProfilePhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Profile photo'**
+  String get introProfilePhoto;
+
+  /// No description provided for @introProfileAddPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a photo'**
+  String get introProfileAddPhoto;
+
+  /// No description provided for @introProfileName.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get introProfileName;
+
+  /// No description provided for @introProfileUsername.
+  ///
+  /// In en, this message translates to:
+  /// **'Username'**
+  String get introProfileUsername;
+
+  /// No description provided for @introProfileAbout.
+  ///
+  /// In en, this message translates to:
+  /// **'About you'**
+  String get introProfileAbout;
+
+  /// No description provided for @introProfileAboutHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Two sentences are plenty.'**
+  String get introProfileAboutHint;
+
+  /// No description provided for @introProfilePractice.
+  ///
+  /// In en, this message translates to:
+  /// **'What do you work with?'**
+  String get introProfilePractice;
+
+  /// No description provided for @introProfileYears.
+  ///
+  /// In en, this message translates to:
+  /// **'Years active'**
+  String get introProfileYears;
+
+  /// No description provided for @introProfileWebsite.
+  ///
+  /// In en, this message translates to:
+  /// **'Website'**
+  String get introProfileWebsite;
+
+  /// No description provided for @introProfileSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save and continue'**
+  String get introProfileSave;
+
+  /// No description provided for @introProfileLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Later'**
+  String get introProfileLater;
+
+  /// No description provided for @introApprovalTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Approval'**
+  String get introApprovalTitle;
+
+  /// No description provided for @introApprovalBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Tell the editors about your work. A person reads it. Once it is approved, your profile says you are an artist here.'**
+  String get introApprovalBody;
+
+  /// No description provided for @introApprovalPortfolio.
+  ///
+  /// In en, this message translates to:
+  /// **'Website or portfolio'**
+  String get introApprovalPortfolio;
+
+  /// No description provided for @introApprovalFocus.
+  ///
+  /// In en, this message translates to:
+  /// **'What do you work with?'**
+  String get introApprovalFocus;
+
+  /// No description provided for @introApprovalFocusHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Murals, sound, stone …'**
+  String get introApprovalFocusHint;
+
+  /// No description provided for @introApprovalStatement.
+  ///
+  /// In en, this message translates to:
+  /// **'About your work'**
+  String get introApprovalStatement;
+
+  /// No description provided for @introApprovalPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Your request is with the editors.'**
+  String get introApprovalPending;
+
+  /// No description provided for @introApprovalApproved.
+  ///
+  /// In en, this message translates to:
+  /// **'Your artist profile is approved.'**
+  String get introApprovalApproved;
+
+  /// No description provided for @introApprovalSend.
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get introApprovalSend;
+
+  /// No description provided for @introApprovalLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Later, from the Studio'**
+  String get introApprovalLater;
+
+  /// No description provided for @introAllowTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow'**
+  String get introAllowTitle;
+
+  /// No description provided for @introAllowLocation.
+  ///
+  /// In en, this message translates to:
+  /// **'Location'**
+  String get introAllowLocation;
+
+  /// No description provided for @introAllowLocationDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'To show the art that is near you.'**
+  String get introAllowLocationDescription;
+
+  /// No description provided for @introAllowNotifications.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get introAllowNotifications;
+
+  /// No description provided for @introAllowNotificationsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'When someone you follow opens something.'**
+  String get introAllowNotificationsDescription;
+
+  /// No description provided for @introAllowNotNeeded.
+  ///
+  /// In en, this message translates to:
+  /// **'Neither is needed. You can change both in Settings.'**
+  String get introAllowNotNeeded;
+
+  /// No description provided for @introAllowStateNotAsked.
+  ///
+  /// In en, this message translates to:
+  /// **'Not asked'**
+  String get introAllowStateNotAsked;
+
+  /// No description provided for @introAllowStateAllowed.
+  ///
+  /// In en, this message translates to:
+  /// **'Allowed'**
+  String get introAllowStateAllowed;
+
+  /// No description provided for @introAllowStateRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'Not allowed'**
+  String get introAllowStateRefused;
+
+  /// No description provided for @introAllowStateUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Not available'**
+  String get introAllowStateUnavailable;
+
+  /// No description provided for @introAllowAsk.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow'**
+  String get introAllowAsk;
+
+  /// No description provided for @introAllowOpenMap.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the map'**
+  String get introAllowOpenMap;
+
+  /// No description provided for @introAllowContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get introAllowContinue;
+
+  /// No description provided for @introAllowBackToWork.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to {work}'**
+  String introAllowBackToWork(Object work);
+
+  /// No description provided for @introNotLoaded.
+  ///
+  /// In en, this message translates to:
+  /// **'This did not load.'**
+  String get introNotLoaded;
+
+  /// No description provided for @introActionWaitLine.
+  ///
+  /// In en, this message translates to:
+  /// **'After you confirm your e‑mail, we’ll finish {action} {work}.'**
+  String introActionWaitLine(Object action, Object work);
+
+  /// No description provided for @introActionSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'saving'**
+  String get introActionSaving;
+
+  /// No description provided for @introActionLiking.
+  ///
+  /// In en, this message translates to:
+  /// **'liking'**
+  String get introActionLiking;
+
+  /// No description provided for @introActionFollowing.
+  ///
+  /// In en, this message translates to:
+  /// **'following'**
+  String get introActionFollowing;
+
+  /// No description provided for @accountTermsSentence.
+  ///
+  /// In en, this message translates to:
+  /// **'By making an account you accept the {terms} and the {privacy}.'**
+  String accountTermsSentence(String terms, String privacy);
+
+  /// No description provided for @accountTermsTerms.
+  ///
+  /// In en, this message translates to:
+  /// **'Terms'**
+  String get accountTermsTerms;
+
+  /// No description provided for @accountTermsPrivacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy policy'**
+  String get accountTermsPrivacy;
+
+  /// No description provided for @introActionTargetFallback.
+  ///
+  /// In en, this message translates to:
+  /// **'this item'**
+  String get introActionTargetFallback;
+
+  /// No description provided for @introActionPostFallback.
+  ///
+  /// In en, this message translates to:
+  /// **'this post'**
+  String get introActionPostFallback;
+
+  /// No description provided for @introHelloBackToWork.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to {work}'**
+  String introHelloBackToWork(Object work);
+
+  /// No description provided for @introWalletTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Wallet'**
+  String get introWalletTitle;
+
+  /// No description provided for @introWalletCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'Create a wallet'**
+  String get introWalletCreate;
+
+  /// No description provided for @introWalletConnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect a wallet'**
+  String get introWalletConnect;
+
+  /// No description provided for @introWalletLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue without a wallet'**
+  String get introWalletLater;
+
+  /// No description provided for @introWalletBackupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Back up your wallet'**
+  String get introWalletBackupTitle;
+
+  /// No description provided for @introWalletPhrase.
+  ///
+  /// In en, this message translates to:
+  /// **'Recovery phrase'**
+  String get introWalletPhrase;
+
+  /// No description provided for @introWalletStorePhrase.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep your recovery phrase somewhere safe and offline.'**
+  String get introWalletStorePhrase;
+
+  /// No description provided for @introWalletBackupDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup complete'**
+  String get introWalletBackupDone;
+
+  /// No description provided for @introWalletBackupLater.
+  ///
+  /// In en, this message translates to:
+  /// **'I’ll do this later'**
+  String get introWalletBackupLater;
+
+  /// No description provided for @introActionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'This did not work.'**
+  String get introActionFailed;
+
+  /// No description provided for @introYouSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not save this choice.'**
+  String get introYouSaveFailed;
+
+  /// No description provided for @introProfileSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The profile could not be saved.'**
+  String get introProfileSaveFailed;
+
+  /// No description provided for @introApprovalSendFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The application could not be sent.'**
+  String get introApprovalSendFailed;
+
+  /// No description provided for @introAllowLocationFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Location could not be allowed.'**
+  String get introAllowLocationFailed;
+
+  /// No description provided for @introAllowNotificationsFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications could not be allowed.'**
+  String get introAllowNotificationsFailed;
+
+  /// No description provided for @introAllowMapFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The map did not open.'**
+  String get introAllowMapFailed;
+
+  /// No description provided for @introWalletFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Wallet setup failed.'**
+  String get introWalletFailed;
+
+  /// No description provided for @introWalletBackupFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup failed.'**
+  String get introWalletBackupFailed;
+
+  /// No description provided for @introApprovalInstitutionLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Later, from the Hub'**
+  String get introApprovalInstitutionLater;
+
+  /// No description provided for @introWalletBackupShow.
+  ///
+  /// In en, this message translates to:
+  /// **'Show'**
+  String get introWalletBackupShow;
+
+  /// No description provided for @introWalletBackupNotDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Not done'**
+  String get introWalletBackupNotDone;
+
   /// No description provided for @eventDetailEntryPrice.
   ///
   /// In en, this message translates to:
@@ -39740,6 +40202,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Opens {host}'**
   String eventDetailRegisterOpens(String host);
+
+  /// No description provided for @introActionBeforeMethod.
+  ///
+  /// In en, this message translates to:
+  /// **'What you started is kept. It goes on once you have an account.'**
+  String get introActionBeforeMethod;
 }
 
 class _AppLocalizationsDelegate

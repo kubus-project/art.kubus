@@ -6,13 +6,20 @@ import 'package:art_kubus/screens/desktop/community/desktop_user_profile_screen.
     as desktop_profile;
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/community_hub_provider.dart';
+import 'package:art_kubus/models/pending_action_intent.dart';
+import 'package:art_kubus/providers/artwork_provider.dart';
+import 'package:art_kubus/providers/pending_action_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/pending_action_executor.dart';
 import 'package:art_kubus/services/public_action_outbox_service.dart';
+import 'package:art_kubus/services/user_service.dart';
 import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -34,6 +41,8 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    // Without this a read of the phone's key store never answers.
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
     AccountIdentity.resetForTesting();
     final api = BackendApiService();
     api.setAuthTokenForTesting(null);
@@ -363,6 +372,122 @@ void main() {
         find.widgetWithText(TextButton, l10n.desktopCommunityFollowingButton),
         findsNothing);
     // Let the unrelated wallet-cache startup timeout finish before disposal.
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a follow kept through a sign-up shows on its suggestion',
+      (tester) async {
+    final owner = qaOwner(isArtist: true);
+    const suggestedWallet = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM';
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'wallet_address': owner.walletAddress,
+    });
+    AccountSessionFixture.start(
+      accountId: owner.userId ?? owner.id,
+      wallet: owner.walletAddress,
+    );
+    addTearDown(AccountSessionFixture.end);
+    final profile = ProfileProvider()..setCurrentUser(owner);
+    addTearDown(profile.dispose);
+    final suggestionsRequest = Completer<Future<void>>();
+    final followingReadRequest = Completer<Future<void>>();
+    var followingReads = 0;
+    final mock = MockClient((request) async {
+      if (request.url.path.startsWith('/api/community/following/')) {
+        // The first list was read before the follow; the next one is refused.
+        followingReads += 1;
+        return followingReads == 1
+            ? http.Response('{"data":[]}', 200)
+            : http.Response('{"success":false}', 404);
+      }
+      if (request.url.path.contains('/profiles/artists/list')) {
+        return http.Response(
+          jsonEncode(<String, Object>{
+            'data': <Map<String, String>>[
+              <String, String>{
+                'id': suggestedWallet,
+                'walletAddress': suggestedWallet,
+                'displayName': 'Suggested artist',
+                'username': 'suggested_artist',
+              },
+            ],
+          }),
+          200,
+        );
+      }
+      return http.Response('{"data":[]}', 404);
+    });
+    final api = BackendApiService()..setHttpClient(mock);
+    addTearDown(() {
+      api.setHttpClient(http.Client());
+      mock.close();
+    });
+    final kept = PendingActionProvider(
+      executor: PendingActionExecutor(
+        setWalletFollow: (target, {required shouldFollow}) async =>
+            UserFollowMutationResult(
+          isFollowing: shouldFollow,
+          targetWallet: target,
+        ),
+      ),
+    )..bindIdentityOwner(profile);
+    addTearDown(kept.dispose);
+
+    final previousOnError = FlutterError.onError;
+    await pumpProductSurface(
+      tester,
+      child: DesktopCommunityScreen(
+        onSuggestionsLoadForTesting: (request) {
+          if (!suggestionsRequest.isCompleted) {
+            suggestionsRequest.complete(request);
+          }
+        },
+        onFollowingReadForTesting: (request) {
+          if (!followingReadRequest.isCompleted) {
+            followingReadRequest.complete(request);
+          }
+        },
+      ),
+      size: const Size(1440, 1000),
+      profileProvider: profile,
+      extraProviders: [
+        ChangeNotifierProvider<PendingActionProvider>.value(value: kept),
+      ],
+      settle: Duration.zero,
+    );
+    FlutterError.onError = previousOnError;
+    final suggestionsLoad = await suggestionsRequest.future;
+    await tester.runAsync(() => suggestionsLoad);
+    final followingRead = await followingReadRequest.future;
+    await tester.runAsync(() => followingRead);
+    await tester.pumpAndSettle();
+    final context = tester.element(find.byType(DesktopCommunityScreen));
+    final l10n = AppLocalizations.of(context)!;
+    expect(find.widgetWithText(TextButton, l10n.desktopCommunityFollowButton),
+        findsOneWidget);
+
+    final artworks = context.read<ArtworkProvider>();
+    final saved = context.read<SavedItemsProvider>();
+    await tester.runAsync(() async {
+      await kept.capture(PendingActionIntent.create(
+        actionType: PendingActionType.follow,
+        targetType: PendingActionTargetType.user,
+        targetId: suggestedWallet,
+        returnRoute: '/community',
+        sourceScreen: 'desktop_community_suggestions',
+      )!);
+      await kept.restore();
+      await kept.confirm(artworkProvider: artworks, savedItemsProvider: saved);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pumpAndSettle();
+
+    expect(kept.lastSettledResult?.outcome, PendingActionOutcome.completed);
+    expect(followingReads, greaterThan(1));
+    expect(
+        find.widgetWithText(TextButton, l10n.desktopCommunityFollowingButton),
+        findsOneWidget);
     await tester.pump(const Duration(milliseconds: 800));
     await tester.pumpAndSettle();
   });

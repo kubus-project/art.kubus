@@ -144,6 +144,7 @@ class MarkerSelectionDetail extends StatelessWidget {
                   model: model,
                   color: color,
                   scale: () => MapMarkerStyleConfig.symbolScale(zoom(),
+                      institution: marker.type == ArtMarkerType.institution,
                       pitched: pitched?.call() ?? false),
                 ),
               ),

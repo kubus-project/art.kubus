@@ -366,7 +366,10 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
                   ),
                 ),
               ),
-              const SizedBox(width: 1),
+              // The card's own reach fills the rest of the 21 px gap.
+              const SizedBox(
+                width: KubusSpace.s21 - CommunityPostCard.flatActionReach,
+              ),
               SizedBox(
                 width: mainWidth,
                 child: Column(

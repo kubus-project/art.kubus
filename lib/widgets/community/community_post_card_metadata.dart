@@ -30,7 +30,7 @@ List<CommunitySubjectPreview> _resolvePostSubjectPreviews(
       preview = CommunitySubjectPreview(
         ref: subjectRef,
         title: subjectRef.title!.trim(),
-        subtitle: subjectRef.subtitle ?? subjectRef.ownerName,
+        subtitle: subjectRef.subtitle,
         imageUrl: MediaUrlResolver.resolveDisplayUrl(subjectRef.imageUrl),
         startsAt: subjectRef.startsAt,
         startsAtHasTime: subjectRef.startsAtHasTime,
@@ -173,11 +173,7 @@ class _PostMetadataSection extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    Icons.location_on,
-                    size: 16,
-                    color: scheme.tertiary,
-                  ),
+                  Icon(Icons.location_on, size: 16, color: scheme.tertiary),
                   const SizedBox(width: KubusSpacing.xs + KubusSpacing.xxs),
                   Flexible(
                     child: Text(
@@ -193,8 +189,9 @@ class _PostMetadataSection extends StatelessWidget {
                     Text(
                       '· $distance',
                       style: KubusTextStyles.compactBadge.copyWith(
-                        color:
-                            scheme.onTertiaryContainer.withValues(alpha: 0.7),
+                        color: scheme.onTertiaryContainer.withValues(
+                          alpha: 0.7,
+                        ),
                       ),
                     ),
                   ],
@@ -209,13 +206,15 @@ class _PostMetadataSection extends StatelessWidget {
             spacing: KubusSpacing.sm,
             runSpacing: KubusSpacing.sm,
             children: subjectPreviews
-                .map((preview) => _SubjectPreviewChip(
-                      preview: preview,
-                      accentColor: accentColor,
-                      onTap: onOpenSubject == null
-                          ? null
-                          : () => onOpenSubject!(preview),
-                    ))
+                .map(
+                  (preview) => _SubjectPreviewChip(
+                    preview: preview,
+                    accentColor: accentColor,
+                    onTap: onOpenSubject == null
+                        ? null
+                        : () => onOpenSubject!(preview),
+                  ),
+                )
                 .toList(growable: false),
           ),
         ],
@@ -276,8 +275,11 @@ class _SubjectPreviewChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
-    final subjectTypeLabel =
-        _subjectTypeLabel(context, preview.ref.normalizedType, l10n);
+    final subjectTypeLabel = _subjectTypeLabel(
+      context,
+      preview.ref.normalizedType,
+      l10n,
+    );
     final imageUrl = preview.imageUrl;
 
     return ConstrainedBox(

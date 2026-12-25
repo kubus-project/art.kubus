@@ -183,28 +183,34 @@ void main() {
     AccountIdentity.setAccountKey('');
   });
   tearDown(AccountIdentity.resetForTesting);
-  test('quiet timeline read keeps later local publication', () async {
+  test('an in-flight timeline read keeps a later local publication', () async {
     final api = Api();
     final i = CommunityInteractionsProvider(api: api);
     addTearDown(i.dispose);
     final t = CommunityTimeline(false);
     addTearDown(AccountSessionFixture.end);
-    Future<void> read(bool quiet) => t.read(i,
+    var reads = 0;
+    Future<void> read() => t.read(i,
         sort: 'hybrid',
         changed: () {},
         mounted: () => true,
         prime: (_) {},
-        fetch: (q) async {
-          expect(q, quiet);
-          if (q) await api.more.future;
+        fetch: ({
+          required int page,
+          required int limit,
+          required void Function(int rawPageCount) onRawPageCount,
+        }) async {
+          reads++;
+          if (reads > 1) await api.more.future;
+          onRawPageCount(1);
           return [row()];
         });
     api.flags.complete();
-    await read(false);
+    await read();
     expect(t.posts.single.id, 'p');
     AccountSessionFixture.start(
         accountId: '6f1c1d2e-3a4b-4c5d-8e9f-0a1b2c3d4e5f');
-    final pending = read(true);
+    final pending = read();
     await Future<void>.delayed(Duration.zero);
     final created = api.fresh();
     i.registerCreatedPost(created);

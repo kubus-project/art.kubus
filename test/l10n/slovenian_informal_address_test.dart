@@ -27,7 +27,6 @@ const _ownerReviewKeys = <String>{
   'kubusNetworkStagingExplanation',
   'kubusPermissionUpdateBody',
   'moderationNoteRequired',
-  'onboardingFlowAccountVerifyHint',
   'passkeyProtectionSignInOnlyMessage',
   'promotionBuilderConnectWalletForKub8',
   'promotionCheckoutReturnCancelledBody',

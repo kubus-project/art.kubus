@@ -1,0 +1,276 @@
+{
+  "artwork-1-street-selected": {
+    "plane": [
+      18.47607,
+      10.66711,
+      0,
+      21.33421,
+      7.78709,
+      13.79921
+    ]
+  },
+  "artwork-1-street": {
+    "plane": [
+      18.47607,
+      10.66711,
+      0,
+      21.33421,
+      9.52393,
+      21.33289
+    ]
+  },
+  "artwork-sculpture-1-street-selected": {},
+  "artwork-sculpture-1-street": {},
+  "artwork-installation-1-street-selected": {},
+  "artwork-installation-1-street": {},
+  "artwork-mural-1-street-selected": {
+    "plane": [
+      29.35465,
+      16.94789,
+      0,
+      22.05048,
+      10.11441,
+      4.0128
+    ]
+  },
+  "artwork-mural-1-street": {
+    "plane": [
+      29.83421,
+      17.22476,
+      0,
+      22.41071,
+      11.55906,
+      13.06202
+    ]
+  },
+  "artwork-mosaic-1-street-selected": {},
+  "artwork-mosaic-1-street": {},
+  "artwork-mosaic-2-street-selected": {},
+  "artwork-mosaic-2-street": {},
+  "artwork-mosaic-3-street-selected": {},
+  "artwork-mosaic-3-street": {},
+  "artwork-graffiti-1-street-selected": {},
+  "artwork-graffiti-1-street": {},
+  "artwork-photography-1-street-selected": {},
+  "artwork-photography-1-street": {},
+  "artwork-painting-1-street-selected": {
+    "plane": [
+      16.41901,
+      9.47954,
+      -2.38383,
+      13.88788,
+      15.15726,
+      8.83227
+    ]
+  },
+  "artwork-painting-1-street": {
+    "plane": [
+      16.41901,
+      9.47954,
+      -2.38383,
+      13.88788,
+      16.37706,
+      14.9187
+    ]
+  },
+  "artwork-painting-2-street-selected": {
+    "plane": [
+      20.53906,
+      11.85821,
+      -8.0724,
+      22.58615,
+      18.47673,
+      7.11119
+    ]
+  },
+  "artwork-painting-2-street": {
+    "plane": [
+      20.53906,
+      11.85821,
+      -8.0724,
+      22.58614,
+      19.85865,
+      14.13951
+    ]
+  },
+  "artwork-painting-3-street-selected": {},
+  "artwork-painting-3-street": {},
+  "streetArt-1-street-selected": {
+    "plane": [
+      29.1153,
+      16.80976,
+      0,
+      22.74262,
+      9.30768,
+      6.69766
+    ]
+  },
+  "streetArt-1-street": {
+    "plane": [
+      29.1153,
+      16.80976,
+      0,
+      22.74262,
+      11.04453,
+      13.60814
+    ]
+  },
+  "streetArt-sculpture-1-street-selected": {},
+  "streetArt-sculpture-1-street": {},
+  "streetArt-installation-1-street-selected": {},
+  "streetArt-installation-1-street": {},
+  "streetArt-mural-1-street-selected": {
+    "plane": [
+      29.35465,
+      16.94789,
+      0,
+      22.05048,
+      10.11441,
+      4.0128
+    ]
+  },
+  "streetArt-mural-1-street": {
+    "plane": [
+      29.83421,
+      17.22476,
+      0,
+      22.41071,
+      11.55906,
+      13.06202
+    ]
+  },
+  "streetArt-mosaic-1-street-selected": {},
+  "streetArt-mosaic-1-street": {},
+  "streetArt-mosaic-2-street-selected": {},
+  "streetArt-mosaic-2-street": {},
+  "streetArt-mosaic-3-street-selected": {},
+  "streetArt-mosaic-3-street": {},
+  "streetArt-graffiti-1-street-selected": {},
+  "streetArt-graffiti-1-street": {},
+  "streetArt-photography-1-street-selected": {},
+  "streetArt-photography-1-street": {},
+  "streetArt-painting-1-street-selected": {
+    "plane": [
+      16.41901,
+      9.47954,
+      -2.38383,
+      13.88788,
+      15.15726,
+      8.83227
+    ]
+  },
+  "streetArt-painting-1-street": {
+    "plane": [
+      16.41901,
+      9.47954,
+      -2.38383,
+      13.88788,
+      16.37706,
+      14.9187
+    ]
+  },
+  "streetArt-painting-2-street-selected": {
+    "plane": [
+      20.53906,
+      11.85821,
+      -8.0724,
+      22.58615,
+      18.47673,
+      7.11119
+    ]
+  },
+  "streetArt-painting-2-street": {
+    "plane": [
+      20.53906,
+      11.85821,
+      -8.0724,
+      22.58614,
+      19.85865,
+      14.13951
+    ]
+  },
+  "streetArt-painting-3-street-selected": {},
+  "streetArt-painting-3-street": {},
+  "institution-1-street-selected": {},
+  "institution-1-street": {},
+  "institution-2-street-selected": {},
+  "institution-2-street": {},
+  "institution-3-street-selected": {},
+  "institution-3-street": {},
+  "museum-1-street-selected": {},
+  "museum-1-street": {},
+  "gallery-1-street-selected": {},
+  "gallery-1-street": {},
+  "artsCentre-1-street-selected": {},
+  "artsCentre-1-street": {},
+  "artsCentre-2-street-selected": {},
+  "artsCentre-2-street": {},
+  "artsCentre-3-street-selected": {
+    "plane": [
+      13.53461,
+      -7.81421,
+      0,
+      19.4693,
+      32.80309,
+      23.20982
+    ]
+  },
+  "artsCentre-3-street": {
+    "plane": [
+      13.53461,
+      -7.81421,
+      0,
+      19.4693,
+      34.19376,
+      29.35112
+    ]
+  },
+  "event-1-street-selected": {},
+  "event-1-street": {},
+  "exhibition-1-street-selected": {
+    "plane": [
+      21.19659,
+      12.23785,
+      0,
+      16.68797,
+      24.2666,
+      7.92576
+    ]
+  },
+  "exhibition-1-street": {
+    "plane": [
+      21.19658,
+      12.23785,
+      0,
+      16.68797,
+      25.9354,
+      13.2459
+    ]
+  },
+  "residency-1-street-selected": {
+    "plane": [
+      14.4956,
+      -8.36905,
+      0,
+      13.99414,
+      26.44063,
+      31.97102
+    ]
+  },
+  "residency-1-street": {
+    "plane": [
+      14.4956,
+      -8.36905,
+      0,
+      13.99414,
+      27.8812,
+      39.34007
+    ]
+  },
+  "drop-1-street-selected": {},
+  "drop-1-street": {},
+  "experience-1-street-selected": {},
+  "experience-1-street": {},
+  "other-1-street-selected": {},
+  "other-1-street": {}
+}

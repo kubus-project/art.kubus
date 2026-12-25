@@ -19,6 +19,7 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/google_auth_service.dart';
 import 'package:art_kubus/widgets/auth_wallet_entry_menu.dart';
 import 'package:art_kubus/widgets/auth_methods_panel.dart';
+import 'package:art_kubus/widgets/auth/post_auth_loading_screen.dart';
 import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
 import 'package:art_kubus/widgets/google_sign_in_button.dart';
 import 'package:art_kubus/widgets/google_sign_in_web_button_web.dart' as web;
@@ -367,6 +368,24 @@ void main() {
     await _tap(tester, find.text(l.authNeedAccountRegister));
     final register = _routes.singleWhere((r) => r.name == '/register');
     expect((register.arguments! as Map)['signInBelow'], true);
+  });
+
+  testWidgets(
+      'New account from sign-in carries its origin through auth success',
+      (tester) async {
+    await tester.pumpWidget(_app(const AuthMethodsPanel(signInBelow: true)));
+    final state = tester.state(find.byType(AuthMethodsPanel)) as dynamic;
+    await state.debugTriggerAuthSuccess(const <String, dynamic>{
+      'data': <String, dynamic>{'isNewUser': true},
+    });
+    await tester.pump();
+
+    final loading = tester.widget<PostAuthLoadingScreen>(
+      find.byType(PostAuthLoadingScreen),
+    );
+    expect(loading.registrationOpenedFromSignIn, isTrue);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 20));
   });
 
   // 9: Sign in after a reset link.

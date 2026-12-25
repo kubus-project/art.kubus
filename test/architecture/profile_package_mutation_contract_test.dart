@@ -52,6 +52,19 @@ void main() {
     controller.dispose();
   });
 
+  test('settled pending follows refresh phone and desktop profiles', () {
+    for (final path in const <String>[
+      'lib/screens/community/user_profile_screen.dart',
+      'lib/screens/desktop/community/desktop_user_profile_screen.dart',
+    ]) {
+      final source = File(path).readAsStringSync();
+      expect(source, contains('PendingActionType.follow'), reason: path);
+      expect(source, contains('PendingActionOutcome.completed'), reason: path);
+      expect(source, contains('refreshFollowStateFromServer'), reason: path);
+      expect(source, contains('forceRefresh: true'), reason: path);
+    }
+  });
+
   test('viewer identity change clears a previous account follow state', () {
     AccountIdentity.resetForTesting();
     final target = _followTarget(isFollowing: true);

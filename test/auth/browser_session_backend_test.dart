@@ -579,6 +579,79 @@ void main() {
       expect(api.getAuthToken(), isNull);
     });
 
+    test('email registration sends the selected terms version and locale',
+        () async {
+      Map<String, dynamic>? sentBody;
+      api.setHttpClient(MockClient((request) async {
+        sentBody = jsonDecode(request.body) as Map<String, dynamic>;
+        return http.Response(
+          jsonEncode(bearerBody(jwt('register-terms'))),
+          201,
+        );
+      }));
+
+      await api.registerWithEmail(
+        email: 'terms@example.invalid',
+        password: 'synthetic-password',
+        termsAccepted: const <String, String>{
+          'version': '2026-12-24',
+          'locale': 'sl',
+        },
+      );
+
+      expect(
+        sentBody?['termsAccepted'],
+        const <String, String>{'version': '2026-12-24', 'locale': 'sl'},
+      );
+    });
+
+    test('provider terms acceptance only reports a matching server receipt',
+        () async {
+      api.setAuthTokenForTesting(jwt('terms-owner'));
+      const terms = <String, String>{
+        'version': '2026-12-24',
+        'locale': 'en',
+      };
+      api.setHttpClient(MockClient((request) async {
+        expect(request.method, 'POST');
+        expect(request.url.path, '/api/auth/terms');
+        expect(
+          (jsonDecode(request.body) as Map<String, dynamic>)['termsAccepted'],
+          terms,
+        );
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'success': true,
+            'data': <String, dynamic>{'termsAccepted': terms},
+          }),
+          200,
+        );
+      }));
+
+      expect(
+        await api.recordTermsAcceptance(termsAccepted: terms),
+        isTrue,
+      );
+
+      api.setHttpClient(MockClient((_) async => http.Response('{}', 404)));
+      expect(
+        await api.recordTermsAcceptance(termsAccepted: terms),
+        isFalse,
+        reason: 'the not-yet-live endpoint does not become an auth failure',
+      );
+
+      api.setHttpClient(MockClient((_) async => http.Response(
+            jsonEncode(<String, dynamic>{'success': true}),
+            200,
+          )));
+      expect(
+        await api.recordTermsAcceptance(termsAccepted: terms),
+        isFalse,
+        reason:
+            'a successful response without a matching echo is not acceptance',
+      );
+    });
+
     test('a failed revoke denies wallet sign-in and preserves current account',
         () async {
       await api.restoreBrowserSessionForStart();

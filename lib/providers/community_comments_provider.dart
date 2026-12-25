@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
@@ -38,6 +39,11 @@ class CommunityCommentsProvider extends CommunitySession {
   final Set<(int, String, String)> _busy = {};
   final Set<String> _complete = {};
 
+  /// The count last shown for a post, and the least it can be once a comment
+  /// sent from here was accepted while the thread itself could not be read.
+  final _shownCount = <String, int>{};
+  final _leastCount = <String, int>{};
+
   final _revision = <String, int>{};
   final _quiet = <String>{};
 
@@ -56,16 +62,19 @@ class CommunityCommentsProvider extends CommunitySession {
   List<Comment> commentsForPost(String postId) =>
       List.unmodifiable(_commentsByPostId[postId] ?? const <Comment>[]);
 
+  Comment? commentById(String postId, String commentId) =>
+      _find(_commentsByPostId[postId] ?? const <Comment>[], commentId);
+
   int totalCountForPost(String postId) {
     final roots = _commentsByPostId[postId];
     return roots == null ? 0 : _countWithReplies(roots);
   }
 
   int displayCountForPost(String postId, {required int knownCount}) {
-    final visible = totalCountForPost(postId);
-    return !hasLoadedComments(postId) && knownCount > visible
-        ? knownCount
-        : visible;
+    final count = hasLoadedComments(postId)
+        ? totalCountForPost(postId)
+        : math.max(knownCount, _leastCount[postId] ?? 0);
+    return _shownCount[postId] = count;
   }
 
   Future<void> loadComments(
@@ -139,6 +148,7 @@ class CommunityCommentsProvider extends CommunitySession {
         _liveThreads.add(postId);
       }
       _commentsByPostId[postId] = comments;
+      if (!snapshot && complete) _leastCount.remove(postId);
       return !snapshot;
     } catch (e) {
       if (current() && !quiet) _errorByPostId[postId] = e.toString();
@@ -156,10 +166,14 @@ class CommunityCommentsProvider extends CommunitySession {
     required String postId,
     required String content,
     String? parentCommentId,
+    FutureOr<void> Function()? onConfirmed,
   }) async {
     final text = content.trim();
     if (postId.trim().isEmpty || text.isEmpty) return;
     final parent = parentCommentId?.trim() ?? '';
+    // Its comment was never read here: the thread cannot show it, it still
+    // counts.
+    var unplaced = false;
     await _write(postId, '', () async {
       final created = await _api.createComment(
           postId: postId,
@@ -170,12 +184,12 @@ class CommunityCommentsProvider extends CommunitySession {
       }
       return (List<Comment> roots) {
         if (_find(roots, created.id) != null) return roots;
-        return parent.isEmpty
-            ? [...roots, created]
-            : _change(roots, parent,
-                (c) => c.copyWith(replies: [...c.replies, created]));
+        if (parent.isEmpty) return [...roots, created];
+        unplaced = _find(roots, parent) == null;
+        return _change(
+            roots, parent, (c) => c.copyWith(replies: [...c.replies, created]));
       };
-    });
+    }, onConfirmed: onConfirmed, unplaced: () => unplaced);
   }
 
   Future<void> editComment({
@@ -221,7 +235,9 @@ class CommunityCommentsProvider extends CommunitySession {
   // a retry. Only edits and deletes have an existing ID we can check.
   Future<void> _write(
       String postId, String target, Future<_Apply> Function() send,
-      {bool Function(Comment?)? changed}) async {
+      {bool Function(Comment?)? changed,
+      FutureOr<void> Function()? onConfirmed,
+      bool Function()? unplaced}) async {
     if (isDisposed) throw const CommentWriteCancelled();
     final epoch = session;
     final button = (epoch, postId, target);
@@ -236,11 +252,26 @@ class CommunityCommentsProvider extends CommunitySession {
         final live = await _read(postId, liveOnly: true);
         if (epoch != session) throw const CommentWriteCancelled();
         if (changed == null) throw const CommentSendUnconfirmed();
-        if (live && changed(_find(commentsForPost(postId), target))) return;
+        if (live && changed(_find(commentsForPost(postId), target))) {
+          try {
+            await onConfirmed?.call();
+          } catch (_) {}
+          return;
+        }
         rethrow;
       }
+      try {
+        await onConfirmed?.call();
+      } catch (_) {}
       if (epoch != session) throw const CommentWriteCancelled();
+      final before = totalCountForPost(postId);
       _commentsByPostId[postId] = apply(commentsForPost(postId));
+      final added = totalCountForPost(postId) -
+          before +
+          (unplaced?.call() == true ? 1 : 0);
+      if (added > 0 && !hasLoadedComments(postId)) {
+        _leastCount[postId] = (_shownCount[postId] ?? before) + added;
+      }
       _liveThreads.add(postId);
       unawaited(_read(postId, liveOnly: true));
     } finally {
@@ -293,6 +324,8 @@ class CommunityCommentsProvider extends CommunitySession {
   void clearAccount() {
     if (isDisposed) return;
     _complete.clear();
+    _shownCount.clear();
+    _leastCount.clear();
     _commentsByPostId.clear();
     _reads.clear();
     _revision.clear();

@@ -18,7 +18,7 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 
-  test('an account-only action stops at the account and returns to its origin',
+  test('a new account action starts the journey and keeps its return origin',
       () async {
     final prefs = await SharedPreferences.getInstance();
     final result = await const AuthRedirectController().resolvePostAuthRedirect(
@@ -29,11 +29,14 @@ void main() {
       requiresWalletBackup: false,
       userId: 'user-1',
       redirectRoute: '/a/artwork-1',
+      hasKeptAction: true,
     );
 
-    expect(result.state, PostAuthRouteState.ready);
-    expect(result.routeName, '/a/artwork-1');
-    expect(result.onboardingStepId, isNull);
+    expect(result.state, PostAuthRouteState.onboardingRequired);
+    expect(result.routeName, '/onboarding');
+    expect(result.onboardingStepId, 'welcome');
+    expect(result.completionRoute, '/a/artwork-1');
+    expect(result.hasKeptAction, isTrue);
   });
 
   test('a creator-scoped action does not bypass the role it needs', () async {
@@ -47,11 +50,13 @@ void main() {
       userId: 'user-1',
       redirectRoute: '/a/artwork-1',
       requirements: ProtectedActionRequirements.creator,
+      hasKeptAction: true,
     );
 
     expect(result.state, PostAuthRouteState.onboardingRequired);
     expect(result.routeName, '/onboarding');
-    expect(result.onboardingStepId, 'role');
+    expect(result.onboardingStepId, 'welcome');
+    expect(result.isNewAccountJourney, isTrue);
     expect(result.completionRoute, '/a/artwork-1');
   });
 

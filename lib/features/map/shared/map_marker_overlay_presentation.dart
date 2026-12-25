@@ -94,7 +94,8 @@ MapMarkerOverlayPresentation resolveMarkerOverlayPresentation({
   final markerTitle = marker.name.trim();
   final canonicalSubjectTitle =
       linkedKind == MapMarkerOverlayLinkedSubjectKind.event ||
-              linkedKind == MapMarkerOverlayLinkedSubjectKind.exhibition
+              linkedKind == MapMarkerOverlayLinkedSubjectKind.exhibition ||
+              linkedKind == MapMarkerOverlayLinkedSubjectKind.artwork
           ? linkedTitle?.trim()
           : null;
   final title = canonicalSubjectTitle?.isNotEmpty == true

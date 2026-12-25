@@ -281,9 +281,24 @@ void main() {
     final translateExpression = properties['circle-translate'] as Object;
 
     for (final zoom in <double>[11, 16, 18]) {
-      final radius = _evaluateExpression(radiusExpression, zoom);
-      final translate = _evaluateVectorExpression(translateExpression, zoom);
-      expect(translate[1], closeTo(-radius, 0.001), reason: 'center at z$zoom');
+      for (final symbolClass in <String>['artwork', 'institution']) {
+        final properties = <String, Object?>{'symbolClass': symbolClass};
+        final radius = _evaluateExpression(
+          radiusExpression,
+          zoom,
+          properties: properties,
+        );
+        final translate = _evaluateVectorExpression(
+          translateExpression,
+          zoom,
+          properties: properties,
+        );
+        expect(
+          translate[1],
+          closeTo(-radius, 0.001),
+          reason: '$symbolClass center at z$zoom',
+        );
+      }
     }
   });
 
@@ -302,10 +317,24 @@ void main() {
       expect(layers.circleMaxZooms[_ids.markerHitboxLayerId], isNull);
       expect(layers.circleLayers.keys, isNot(contains('marker-hitbox_bottom')));
       for (final zoom in <double>[3, 5.75, 6, 12]) {
-        final radius = _evaluateExpression(radiusExpression, zoom);
-        final translate = _evaluateVectorExpression(translateExpression, zoom);
-        expect(translate[1], closeTo(-radius, 0.001),
-            reason: '${web ? 'web' : 'native'} center at z$zoom');
+        for (final symbolClass in <String>['artwork', 'institution']) {
+          final properties = <String, Object?>{'symbolClass': symbolClass};
+          final radius = _evaluateExpression(
+            radiusExpression,
+            zoom,
+            properties: properties,
+          );
+          final translate = _evaluateVectorExpression(
+            translateExpression,
+            zoom,
+            properties: properties,
+          );
+          expect(
+            translate[1],
+            closeTo(-radius, 0.001),
+            reason: '${web ? 'web' : 'native'} $symbolClass center at z$zoom',
+          );
+        }
       }
     }
   });
@@ -372,64 +401,112 @@ void _validateCameraZoomRule(
   visit(expression, isRoot: true);
 }
 
-double _evaluateExpression(Object expression, double zoom) {
+double _evaluateExpression(
+  Object expression,
+  double zoom, {
+  Map<String, Object?> properties = const <String, Object?>{},
+}) {
   if (expression is num) return expression.toDouble();
   final values = expression as List<Object>;
   switch (values.first) {
     case 'interpolate':
       final stops = values.skip(3).toList();
       final firstZoom = (stops[0] as num).toDouble();
-      if (zoom <= firstZoom) return _evaluateExpression(stops[1], zoom);
+      if (zoom <= firstZoom) {
+        return _evaluateExpression(stops[1], zoom, properties: properties);
+      }
       for (var index = 2; index < stops.length; index += 2) {
         final endZoom = (stops[index] as num).toDouble();
         if (zoom <= endZoom) {
           final startZoom = (stops[index - 2] as num).toDouble();
-          final from = _evaluateExpression(stops[index - 1], zoom);
-          final to = _evaluateExpression(stops[index + 1], zoom);
+          final from = _evaluateExpression(
+            stops[index - 1],
+            zoom,
+            properties: properties,
+          );
+          final to = _evaluateExpression(
+            stops[index + 1],
+            zoom,
+            properties: properties,
+          );
           final fraction = (zoom - startZoom) / (endZoom - startZoom);
           return from + ((to - from) * fraction);
         }
       }
-      return _evaluateExpression(stops.last, zoom);
+      return _evaluateExpression(stops.last, zoom, properties: properties);
     case 'case':
-      return _evaluateExpression(values[3], zoom);
+      return _evaluateExpression(
+        _caseBranch(values, properties),
+        zoom,
+        properties: properties,
+      );
     case 'max':
       return values
           .skip(1)
-          .map((value) => _evaluateExpression(value, zoom))
+          .map((value) =>
+              _evaluateExpression(value, zoom, properties: properties))
           .reduce((a, b) => a > b ? a : b);
     case 'min':
       return values
           .skip(1)
-          .map((value) => _evaluateExpression(value, zoom))
+          .map((value) =>
+              _evaluateExpression(value, zoom, properties: properties))
           .reduce((a, b) => a < b ? a : b);
     case '*':
       return values
           .skip(1)
-          .map((value) => _evaluateExpression(value, zoom))
+          .map((value) =>
+              _evaluateExpression(value, zoom, properties: properties))
           .reduce((a, b) => a * b);
     case '/':
-      return _evaluateExpression(values[1], zoom) /
-          _evaluateExpression(values[2], zoom);
+      return _evaluateExpression(values[1], zoom, properties: properties) /
+          _evaluateExpression(values[2], zoom, properties: properties);
     default:
       throw StateError('Unsupported expression operator: ${values.first}');
   }
 }
 
-List<double> _evaluateVectorExpression(Object expression, double zoom) {
+List<double> _evaluateVectorExpression(
+  Object expression,
+  double zoom, {
+  Map<String, Object?> properties = const <String, Object?>{},
+}) {
+  if (expression is List &&
+      expression.isNotEmpty &&
+      expression.first == 'case') {
+    return _evaluateVectorExpression(
+      _caseBranch(expression, properties),
+      zoom,
+      properties: properties,
+    );
+  }
   if (expression is List &&
       expression.isNotEmpty &&
       expression.first == 'interpolate') {
     final values = expression;
     final stops = values.skip(3).toList();
     final firstZoom = (stops[0] as num).toDouble();
-    if (zoom <= firstZoom) return _evaluateVectorExpression(stops[1], zoom);
+    if (zoom <= firstZoom) {
+      return _evaluateVectorExpression(
+        stops[1],
+        zoom,
+        properties: properties,
+      );
+    }
     for (var index = 2; index < stops.length; index += 2) {
       final endZoom = (stops[index] as num).toDouble();
       if (zoom <= endZoom) {
         final startZoom = (stops[index - 2] as num).toDouble();
-        final from = _evaluateVectorExpression(stops[index - 1], zoom);
-        final to = _evaluateVectorExpression(stops[index + 1], zoom);
+        final from = _evaluateVectorExpression(
+          stops[index - 1],
+          zoom,
+          properties: properties,
+        );
+        final to = _evaluateVectorExpression(
+          stops[index + 1],
+          zoom,
+          properties: properties,
+        );
         final fraction = (zoom - startZoom) / (endZoom - startZoom);
         return <double>[
           from[0] + ((to[0] - from[0]) * fraction),
@@ -437,16 +514,45 @@ List<double> _evaluateVectorExpression(Object expression, double zoom) {
         ];
       }
     }
-    return _evaluateVectorExpression(stops.last, zoom);
+    return _evaluateVectorExpression(
+      stops.last,
+      zoom,
+      properties: properties,
+    );
   }
   if (expression is List &&
       expression.length == 2 &&
       expression.first == 'literal') {
-    return _evaluateVectorExpression(expression[1]!, zoom);
+    return _evaluateVectorExpression(
+      expression[1]!,
+      zoom,
+      properties: properties,
+    );
   }
   final vector = expression as List<dynamic>;
   return <double>[
     (vector[0] as num).toDouble(),
     (vector[1] as num).toDouble(),
   ];
+}
+
+Object _caseBranch(
+  List<dynamic> expression,
+  Map<String, Object?> properties,
+) {
+  final condition = expression[1];
+  if (condition is List && condition.length == 3 && condition.first == '==') {
+    final left = condition[1];
+    final right = condition[2];
+    final leftValue = left is List &&
+            left.length == 2 &&
+            left.first == 'get' &&
+            left[1] is String
+        ? properties[left[1] as String]
+        : left;
+    return leftValue == right
+        ? expression[2] as Object
+        : expression[3] as Object;
+  }
+  return expression[3] as Object;
 }

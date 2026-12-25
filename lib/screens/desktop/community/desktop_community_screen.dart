@@ -203,6 +203,7 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
   int _lastGlobalRefreshVersion = 0;
   bool _refreshInFlight = false;
   Set<String> _followingWallets = <String>{};
+  int _followingRead = 0;
   final Set<String> _followRequestsInFlight = <String>{};
   final Map<String, String> _pendingSuggestedFollowTargets = <String, String>{};
   final Set<String> _deleteDialogOpenPostIds = <String>{};
@@ -222,6 +223,7 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
     _applySettledPostLike,
     onLikeStarted: _applyStartedPostLike,
     onLikeAttemptEnded: _applyEndedPostLike,
+    onFollowSettled: _applySettledFollow,
   );
 
   // Inline comments state (matching mobile behavior)
@@ -544,7 +546,7 @@ class _TagFeedState extends CommunityTimeline {
       {bool followingOnly = false,
       this.arOnly = false,
       this.sortMode = 'popularity'})
-      : super(followingOnly);
+      : super(followingOnly, pageSize: 50, allowMore: false);
   final bool arOnly;
   final String sortMode;
 }

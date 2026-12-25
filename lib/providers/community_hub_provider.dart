@@ -7,6 +7,7 @@ import '../models/community_group.dart';
 import '../models/community_subject.dart';
 import 'community_session.dart';
 import '../services/backend_api_service.dart';
+import '../services/account_identity.dart';
 import '../utils/page_progress.dart';
 import '../services/profile_package_mutation_tracker.dart';
 import 'community_interactions_provider.dart';
@@ -75,6 +76,19 @@ class CommunityPostDraft {
           clearLocationLabel ? null : (locationLabel ?? this.locationLabel),
     );
   }
+}
+
+@immutable
+class CommunityCommentDraftForAuth {
+  const CommunityCommentDraftForAuth({
+    required this.text,
+    this.replyToCommentId,
+    this.replyToAuthorName,
+  });
+
+  final String text;
+  final String? replyToCommentId;
+  final String? replyToAuthorName;
 }
 
 class _Pages<T> {
@@ -411,9 +425,22 @@ class CommunityHubProvider extends CommunitySession {
     _draft = const CommunityPostDraft();
     _draftRevision++;
     draftBody = '';
-    _pendingCommentDraftPostId = null;
-    _pendingCommentDraft = null;
-    _pendingCommentDraftAt = null;
+    final nextAccountKey = AccountIdentity.accountKey;
+    if ((_pendingCommentDraftAccountKey ?? '').isEmpty &&
+        nextAccountKey.isNotEmpty &&
+        _pendingCommentDraftPostId != null) {
+      // Keep only the guest draft's first account transition. A later
+      // account-to-account change clears every private draft field.
+      _pendingCommentDraftAccountKey = nextAccountKey;
+      _pendingCommentDraftAt = DateTime.now();
+    } else {
+      _pendingCommentDraftPostId = null;
+      _pendingCommentDraft = null;
+      _pendingCommentDraftAt = null;
+      _pendingCommentDraftAccountKey = null;
+      _pendingCommentReplyToCommentId = null;
+      _pendingCommentReplyToAuthorName = null;
+    }
     final pendingDirectory = _directory.request != null &&
         !_directory.dispatched &&
         _directory.page == 1 &&
@@ -924,34 +951,69 @@ class CommunityHubProvider extends CommunitySession {
   String? _pendingCommentDraftPostId;
   String? _pendingCommentDraft;
   DateTime? _pendingCommentDraftAt;
+  String? _pendingCommentDraftAccountKey;
+  String? _pendingCommentReplyToCommentId;
+  String? _pendingCommentReplyToAuthorName;
 
   /// Keeps a comment the guest typed on [postId] while they go through
   /// sign-in. A sign-in route can replace the feed the comment was typed in,
   /// so the text is held here until the post's composer picks it up.
-  void rememberCommentDraftForAuth(String postId, String text) {
+  void rememberCommentDraftForAuth(
+    String postId,
+    String text, {
+    String? replyToCommentId,
+    String? replyToAuthorName,
+  }) {
     if (isDisposed) return;
-    if (text.trim().isEmpty) return;
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return;
     _pendingCommentDraftPostId = postId;
-    _pendingCommentDraft = text;
+    _pendingCommentDraft =
+        trimmed.length > 2000 ? trimmed.substring(0, 2000) : trimmed;
     _pendingCommentDraftAt = DateTime.now();
+    _pendingCommentDraftAccountKey = AccountIdentity.accountKey;
+    _pendingCommentReplyToCommentId = replyToCommentId?.trim();
+    _pendingCommentReplyToAuthorName = replyToAuthorName?.trim();
   }
 
   /// Returns and clears the comment kept for [postId]. A draft for another
   /// post stays put; an abandoned one expires after [maxAge].
   String? takeCommentDraftForAuth(
     String postId, {
-    Duration maxAge = const Duration(minutes: 30),
+    Duration? maxAge,
+  }) {
+    return takeCommentDraftContextForAuth(postId, maxAge: maxAge)?.text;
+  }
+
+  CommunityCommentDraftForAuth? takeCommentDraftContextForAuth(
+    String postId, {
+    Duration? maxAge,
   }) {
     if (isDisposed) return null;
     if (_pendingCommentDraftPostId != postId) return null;
     final draft = _pendingCommentDraft;
     final at = _pendingCommentDraftAt;
+    final owner = _pendingCommentDraftAccountKey;
+    final replyId = _pendingCommentReplyToCommentId;
+    final replyName = _pendingCommentReplyToAuthorName;
+    if ((owner ?? '') != AccountIdentity.accountKey) return null;
     _pendingCommentDraftPostId = null;
     _pendingCommentDraft = null;
     _pendingCommentDraftAt = null;
+    _pendingCommentDraftAccountKey = null;
+    _pendingCommentReplyToCommentId = null;
+    _pendingCommentReplyToAuthorName = null;
     if (draft == null || at == null) return null;
-    if (DateTime.now().difference(at) >= maxAge) return null;
-    return draft;
+    final lifetime = maxAge ??
+        (owner == null || owner.isEmpty
+            ? const Duration(hours: 24)
+            : const Duration(days: 30));
+    if (DateTime.now().difference(at) >= lifetime) return null;
+    return CommunityCommentDraftForAuth(
+      text: draft,
+      replyToCommentId: replyId,
+      replyToAuthorName: replyName,
+    );
   }
 
   /// Request that a community composer opens (mobile sheet or desktop inline),

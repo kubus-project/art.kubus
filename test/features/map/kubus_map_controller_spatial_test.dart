@@ -345,8 +345,8 @@ void main() {
       zoom,
       web: false,
     );
-    expect(fractionalRect.height, closeTo(81.4464, 0.0001));
-    expect(fractionalRect.top, closeTo(point.y - 81.4464, 0.0001));
+    expect(fractionalRect.height, closeTo(112.67424, 0.0001));
+    expect(fractionalRect.top, closeTo(point.y - 112.67424, 0.0001));
   });
 
   test('individual hit rectangle follows painted badge bounds at all LODs', () {

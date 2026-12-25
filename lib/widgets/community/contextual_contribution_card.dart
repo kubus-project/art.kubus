@@ -211,7 +211,11 @@ class _ContextualContributionCardState
     final roles = KubusColorRoles.of(context);
     final desktopType = widget.desktopFeed ? KubusFamilyType.of(context) : null;
     return Padding(
-      padding: const EdgeInsets.only(bottom: KubusSpacing.md),
+      padding: EdgeInsets.only(
+        bottom: widget.flat && !widget.desktopFeed
+            ? KubusSpace.s21
+            : KubusSpacing.md,
+      ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         // The flat entry is the Feed's first row, so it reads at the Feed's
         // sizes (contract 4.2: no text below 15 px) in the colour roles.

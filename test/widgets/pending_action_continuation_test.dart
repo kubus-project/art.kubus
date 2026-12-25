@@ -195,7 +195,9 @@ void main() {
 
     expect(executor.calls, 1);
     expect(find.text('Saved to your collection'), findsOneWidget);
-    expect(pendingActions.pending, isNull);
+    // What stays is the account's receipt: it never runs again.
+    expect(pendingActions.pending?.status, PendingActionStatus.done);
+    expect(pendingActions.isAwaitingConfirmation, isFalse);
   });
 
   testWidgets('cancelling the confirmation does not apply the action', (
@@ -272,7 +274,8 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Save'));
       await tester.pumpAndSettle();
       expect(executor.calls, 1);
-      expect(pendingActions.pending, isNull);
+      expect(pendingActions.pending?.status, PendingActionStatus.done);
+      expect(pendingActions.isAwaitingConfirmation, isFalse);
     },
   );
 

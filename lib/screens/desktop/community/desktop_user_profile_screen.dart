@@ -18,6 +18,7 @@ import '../../../widgets/states/kubus_product_states.dart';
 import 'package:provider/provider.dart';
 import '../../../models/profile_package.dart';
 import '../../../models/user.dart';
+import '../../../services/pending_action_executor.dart';
 import '../../../services/user_service.dart';
 import '../../../services/account_cache_store.dart';
 import '../../../services/share/share_service.dart';
@@ -36,6 +37,7 @@ import '../../../providers/artwork_provider.dart';
 import '../../../providers/community_interactions_provider.dart';
 import '../../../providers/saved_items_provider.dart';
 import '../../../providers/profile_package_controller.dart';
+import '../../../providers/pending_action_provider.dart';
 import '../../../providers/public_entity_takeover_provider.dart';
 import '../../../widgets/avatar_widget.dart';
 import '../../../widgets/user_activity_status_line.dart';
@@ -120,6 +122,8 @@ class _UserProfileScreenState extends State<UserProfileScreen>
   bool _artistDataLoading = false;
   bool _artistDataLoaded = false;
   bool _isFollowMutationInFlight = false;
+  PendingActionProvider? _pendingActions;
+  int _lastHandledPendingRevision = 0;
 
   /// Takes the focus after Retry, whose button is gone once loading starts.
   final _pageFocus = FocusNode(debugLabel: 'profile page');
@@ -194,7 +198,63 @@ class _UserProfileScreenState extends State<UserProfileScreen>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    PendingActionProvider? pending;
+    try {
+      pending = context.read<PendingActionProvider>();
+    } catch (_) {}
+    if (identical(pending, _pendingActions)) return;
+    _pendingActions?.removeListener(_onPendingActionsChanged);
+    _pendingActions = pending;
+    _lastHandledPendingRevision = 0;
+    pending?.addListener(_onPendingActionsChanged);
+    _onPendingActionsChanged();
+  }
+
+  void _onPendingActionsChanged() {
+    final pending = _pendingActions;
+    if (pending == null ||
+        pending.settledRevision <= _lastHandledPendingRevision) {
+      return;
+    }
+    final intent = pending.lastSettled;
+    final target = user;
+    if (target == null) return;
+    _lastHandledPendingRevision = pending.settledRevision;
+    if (intent == null ||
+        intent.actionType != PendingActionType.follow ||
+        pending.lastSettledResult?.outcome != PendingActionOutcome.completed ||
+        !_matchesSettledFollowTarget(intent.targetId, target)) {
+      return;
+    }
+    unawaited(_refreshSettledFollow());
+  }
+
+  bool _matchesSettledFollowTarget(String targetId, User profile) {
+    final settledTarget = targetId.trim();
+    final candidates = <String?>[profile.followTargetId, profile.id];
+    return candidates.any((candidate) {
+      final value = candidate?.trim() ?? '';
+      return value.isNotEmpty &&
+          (value == settledTarget || WalletUtils.equals(value, settledTarget));
+    });
+  }
+
+  Future<void> _refreshSettledFollow() async {
+    final scope = AccountCacheScope.capture();
+    final statsProvider = context.read<StatsProvider>();
+    await _profileController.refreshFollowStateFromServer();
+    if (!mounted || !scope.isCurrent) return;
+    await _profileController.loadStats(
+      statsProvider: statsProvider,
+      forceRefresh: true,
+    );
+  }
+
+  @override
   void dispose() {
+    _pendingActions?.removeListener(_onPendingActionsChanged);
     _profileController.removeListener(_syncProfileControllerState);
     _profileController.dispose();
     _animationController.dispose();
@@ -277,6 +337,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
       _artistDataLoaded = _profileController.artistDataLoaded;
       _artistDataLoading = _profileController.artistDataLoading;
     });
+    _onPendingActionsChanged();
   }
 
   void _handleIncomingPost(Map<String, dynamic> data) async {

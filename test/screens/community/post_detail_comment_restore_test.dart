@@ -1,14 +1,19 @@
 import 'dart:convert';
 
 import 'package:art_kubus/models/pending_action_intent.dart';
+import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/chat_provider.dart';
 import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/providers/community_hub_provider.dart';
 import 'package:art_kubus/providers/pending_action_provider.dart';
+import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/screens/community/post_detail_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/pending_action_executor.dart';
+import 'package:art_kubus/services/pending_action_service.dart';
 import 'package:art_kubus/services/socket_service.dart';
 import 'package:art_kubus/widgets/auth/pending_action_continuation.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -86,6 +91,21 @@ class _SilentChat extends ChatProvider {
   Future<void> initialize({String? initialWallet}) async {}
 }
 
+class _CommentEntryRestoredExecutor implements PendingActionExecutor {
+  int calls = 0;
+
+  @override
+  Future<PendingActionExecutionResult> execute({
+    required PendingActionIntent intent,
+    required ArtworkProvider artworkProvider,
+    required SavedItemsProvider savedItemsProvider,
+  }) async {
+    calls++;
+    return const PendingActionExecutionResult(
+        PendingActionOutcome.entryRestored);
+  }
+}
+
 Future<void> _drain(WidgetTester tester) async {
   for (var i = 0; i < 30; i++) {
     await tester.runAsync(
@@ -114,8 +134,15 @@ void main() {
     final backend = _Backend();
     BackendApiService().setHttpClient(MockClient(backend.handle));
     final hub = CommunityHubProvider();
-    hub.rememberCommentDraftForAuth('post-1', 'Lovely wall');
-    final pending = PendingActionProvider();
+    hub.rememberCommentDraftForAuth(
+      'post-1',
+      'Lovely wall',
+      replyToCommentId: 'parent-comment-7',
+      replyToAuthorName: 'Maja',
+    );
+    final executor = _CommentEntryRestoredExecutor();
+    final pending = PendingActionProvider(executor: executor);
+    await pending.restore();
     final collab = CollabProvider();
     final chat = _SilentChat();
     final prior = FlutterError.onError;
@@ -139,6 +166,9 @@ void main() {
 
       // The comment the guest wrote before sign-in is back in the composer.
       expect(find.text('Lovely wall'), findsOneWidget);
+      expect(find.text('Replying to Maja'), findsOneWidget);
+      expect(backend.commentRequests, 0,
+          reason: 'restoring the form never sends the kept comment');
 
       // Sign-in restores the comment action; the visitor continues from the
       // confirmation sheet.
@@ -149,6 +179,9 @@ void main() {
           targetId: 'post-1',
           returnRoute: '/p/post-1',
           sourceScreen: 'post_detail',
+          draftText: 'Lovely wall',
+          replyToCommentId: 'parent-comment-7',
+          replyToAuthorName: 'Maja',
         )!);
         await pending.restore();
       });
@@ -160,15 +193,27 @@ void main() {
       expect(find.text('Write your comment?'), findsOneWidget);
       await tester.tap(find.widgetWithText(FilledButton, 'Continue'));
       await tester.pumpAndSettle();
+      expect(pending.lastSettledResult?.outcome,
+          PendingActionOutcome.entryRestored);
+      expect(executor.calls, 1);
 
       // The composer is the feedback here: no toast sits over Send.
       expect(find.byType(SnackBar), findsNothing);
+      expect(find.byType(TextField), findsOneWidget,
+          reason: 'the restored comment opens one composer');
 
       // One tap on Send sends the comment.
-      await tester.tap(find.byIcon(Icons.send_rounded));
+      final send = find.byWidgetPredicate(
+        (widget) => widget is KubusIcon && widget.glyph == KubusGlyph.send,
+      );
+      expect(send, findsOneWidget);
+      await tester.tap(send);
       await _drain(tester);
 
       expect(backend.commentRequests, 1, reason: backend.commentBodies.join());
+      expect(backend.commentBodies.single, contains('parent-comment-7'));
+      expect((await const PendingActionService().read()), isNull,
+          reason: 'sending clears the stored draft for later visits');
     } finally {
       FlutterError.onError = prior;
       collab.stopInvitePolling();

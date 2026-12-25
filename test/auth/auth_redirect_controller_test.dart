@@ -32,9 +32,27 @@ void main() {
     expect(result.onboardingStepId, isNull);
   });
 
-  test(
-      'new Google user stops at the account: no role picker, no password setup',
+  test('Google explicitly returning an existing account skips introduction',
       () async {
+    final prefs = await SharedPreferences.getInstance();
+    final result = await const AuthRedirectController().resolvePostAuthRedirect(
+      prefs: prefs,
+      payload: const <String, dynamic>{
+        'data': <String, dynamic>{'isNewUser': false},
+      },
+      hasHydratedProfile: true,
+      hasUsableProfile: true,
+      requiresWalletBackup: false,
+      userId: 'existing-google-account',
+      origin: AuthOrigin.google,
+    );
+
+    expect(result.state, PostAuthRouteState.ready);
+    expect(result.routeName, '/main');
+    expect(result.isNewAccountJourney, isFalse);
+  });
+
+  test('new Google account starts the full introduction', () async {
     final prefs = await SharedPreferences.getInstance();
     final result = await const AuthRedirectController().resolvePostAuthRedirect(
       prefs: prefs,
@@ -49,13 +67,15 @@ void main() {
       userId: 'user-2',
     );
 
-    expect(result.state, PostAuthRouteState.ready);
-    expect(result.routeName, '/main');
-    expect(result.onboardingStepId, isNull);
+    expect(result.state, PostAuthRouteState.onboardingRequired);
+    expect(result.routeName, '/onboarding');
+    expect(result.onboardingStepId, 'welcome');
+    expect(result.isNewAccountJourney, isTrue);
     expect(result.routeName, isNot(contains('password')));
   });
 
-  test('a profile-scoped action owes only the profile step', () async {
+  test('a new profile-gated account starts the complete introduction',
+      () async {
     final prefs = await SharedPreferences.getInstance();
     final result = await const AuthRedirectController().resolvePostAuthRedirect(
       prefs: prefs,
@@ -69,11 +89,12 @@ void main() {
 
     expect(result.state, PostAuthRouteState.onboardingRequired);
     expect(result.routeName, '/onboarding');
-    expect(result.onboardingStepId, 'profile');
+    expect(result.onboardingStepId, 'welcome');
+    expect(result.isNewAccountJourney, isTrue);
     expect(result.requirements, ProtectedActionRequirements.participant);
   });
 
-  test('a creator-scoped action owes the role before anything else', () async {
+  test('a new creator-scoped account starts at the welcome', () async {
     final prefs = await SharedPreferences.getInstance();
     final result = await const AuthRedirectController().resolvePostAuthRedirect(
       prefs: prefs,
@@ -86,11 +107,11 @@ void main() {
     );
 
     expect(result.state, PostAuthRouteState.onboardingRequired);
-    expect(result.onboardingStepId, 'role');
+    expect(result.onboardingStepId, 'welcome');
+    expect(result.isNewAccountJourney, isTrue);
   });
 
-  test(
-      'Google onboarding that signalled wallet setup still ends at the account',
+  test('new Google account with wallet setup starts the introduction',
       () async {
     final prefs = await SharedPreferences.getInstance();
     final result = await const AuthRedirectController().resolvePostAuthRedirect(
@@ -110,12 +131,13 @@ void main() {
       origin: AuthOrigin.googleOnboarding,
     );
 
-    expect(result.state, PostAuthRouteState.ready);
-    expect(result.onboardingStepId, isNull);
+    expect(result.state, PostAuthRouteState.onboardingRequired);
+    expect(result.onboardingStepId, 'welcome');
+    expect(result.isNewAccountJourney, isTrue);
+    expect(result.requiresWalletSetup, isTrue);
   });
 
-  test(
-      'a wallet-scoped action routes a walletless Google account to wallet setup',
+  test('a new wallet-scoped Google account starts the full introduction',
       () async {
     final prefs = await SharedPreferences.getInstance();
     final result = await const AuthRedirectController().resolvePostAuthRedirect(
@@ -138,7 +160,8 @@ void main() {
 
     expect(result.state, PostAuthRouteState.onboardingRequired);
     expect(result.routeName, '/onboarding');
-    expect(result.onboardingStepId, 'walletConnect');
+    expect(result.onboardingStepId, 'welcome');
+    expect(result.isNewAccountJourney, isTrue);
     expect(result.requirements, ProtectedActionRequirements.wallet);
   });
 
@@ -348,8 +371,11 @@ void main() {
       origin: AuthOrigin.wallet,
     );
 
-    expect(result.state, PostAuthRouteState.ready);
-    expect(result.onboardingStepId, isNull);
+    expect(result.state, PostAuthRouteState.onboardingRequired);
+    expect(result.routeName, '/onboarding');
+    expect(result.onboardingStepId, 'welcome');
+    expect(result.isNewAccountJourney, isTrue);
+    expect(result.onboardingStepId, isNot('verification'));
   });
 
   test('an interrupted journey resumes only the capability it was scoped to',

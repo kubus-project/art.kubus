@@ -13,6 +13,7 @@ import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/services/auth_redirect_controller.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/post_auth_coordinator.dart';
+import 'package:art_kubus/services/introduction_journey.dart';
 import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -76,6 +77,10 @@ class _SpyAuthRedirectController extends AuthRedirectController {
     bool removeAuthStack = true,
     AuthOrigin origin = AuthOrigin.emailPassword,
     bool requiresWalletSetup = false,
+    bool hasKeptAction = false,
+    bool? emailConfirmed,
+    IntroductionApprovalStatus? approvalStatus,
+    bool registrationOpenedFromSignIn = false,
     ProtectedActionRequirements requirements =
         ProtectedActionRequirements.accountOnly,
   }) async {

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../models/community_subject.dart';
 import '../screens/art/collection_detail_screen.dart';
+import '../screens/events/event_detail_screen.dart';
 import '../screens/events/exhibition_detail_screen.dart';
 import '../screens/desktop/desktop_shell.dart';
 import 'artwork_navigation.dart';
@@ -32,6 +33,8 @@ class CommunitySubjectNavigation {
           return l10n.commonCollection;
         case 'institution':
           return l10n.commonInstitution;
+        case 'event':
+          return l10n.commonEvent;
         default:
           return l10n.commonDetails;
       }
@@ -80,6 +83,25 @@ class CommunitySubjectNavigation {
         institutionId: subject.id,
         title: titleOverride ?? fallbackTitle(),
       );
+      return;
+    }
+
+    if (normalizedType == 'event') {
+      final eventId = subject.id.trim();
+      if (eventId.isEmpty) return;
+      final screen = EventDetailScreen(eventId: eventId);
+      if (isDesktop && shellScope != null) {
+        shellScope.pushScreen(
+          DesktopSubScreen(
+            title: titleOverride ?? fallbackTitle(),
+            child: screen,
+          ),
+        );
+        return;
+      }
+      await Navigator.of(
+        context,
+      ).push(MaterialPageRoute<void>(builder: (_) => screen));
     }
   }
 }

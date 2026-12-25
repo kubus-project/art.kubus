@@ -875,6 +875,7 @@ class SecurityGateProvider extends ChangeNotifier
       final result = await navigator.push<bool>(
         MaterialPageRoute(
           fullscreenDialog: true,
+          settings: const RouteSettings(name: '/sign-in'),
           builder: (_) => const SignInScreen(onAuthSuccess: _noOpAuthCallback),
         ),
       );

@@ -33,6 +33,7 @@ class PostAuthLoadingScreen extends StatefulWidget {
     this.modalReauth = false,
     this.requiresWalletBackup = false,
     this.requiresWalletSetup = false,
+    this.registrationOpenedFromSignIn = false,
     this.requirements = ProtectedActionRequirements.accountOnly,
     this.presentation = PostAuthLoadingPresentation.fullScreen,
     this.onBeforeSavedItemsSync,
@@ -52,6 +53,7 @@ class PostAuthLoadingScreen extends StatefulWidget {
   final bool modalReauth;
   final bool requiresWalletBackup;
   final bool requiresWalletSetup;
+  final bool registrationOpenedFromSignIn;
 
   /// What the originating action needs. Defaults to an account alone, so
   /// authenticating never leads on into role, profile or wallet setup unless
@@ -106,6 +108,7 @@ class _PostAuthLoadingScreenState extends State<PostAuthLoadingScreen> {
       modalReauth: widget.modalReauth,
       requiresWalletBackup: widget.requiresWalletBackup,
       requiresWalletSetup: widget.requiresWalletSetup,
+      registrationOpenedFromSignIn: widget.registrationOpenedFromSignIn,
       requirements: widget.requirements,
       onBeforeSavedItemsSync: widget.onBeforeSavedItemsSync,
       onStageChanged: (stage) {
@@ -161,6 +164,8 @@ class _PostAuthLoadingScreenState extends State<PostAuthLoadingScreen> {
             completionArguments: result.arguments,
             requiresWalletSetup: result.requiresWalletSetup,
             requirements: result.requirements,
+            isNewAccountJourney: result.isNewAccountJourney,
+            hasKeptAction: result.hasKeptAction,
           ),
           settings: const RouteSettings(name: '/onboarding'),
         ),

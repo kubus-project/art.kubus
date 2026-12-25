@@ -321,9 +321,10 @@ void main() {
 
     expect(find.text('Wallet linked to this account.'), findsNothing);
     expect(
-      find.textContaining('may have reached the server'),
+      find.textContaining('could not confirm whether this wallet was linked'),
       findsOneWidget,
     );
+    expect(find.textContaining('bind request'), findsNothing);
     expect(harness.linkedWallets, isEmpty);
     expect(BackendApiService().getAuthToken(), kOriginalToken);
 
@@ -487,8 +488,10 @@ void main() {
     );
     await _settle(tester);
 
-    expect(find.textContaining('External wallet signer is not connected.'),
+    expect(
+        find.textContaining('could not confirm whether this wallet was linked'),
         findsOneWidget);
+    expect(find.textContaining('External wallet signer'), findsNothing);
     expect(find.textContaining('Bad state'), findsNothing);
     expect(harness.linkedWallets, isEmpty);
   });

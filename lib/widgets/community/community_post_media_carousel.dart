@@ -677,6 +677,7 @@ class _CommunityMediaImageSlide extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
     final resolved = MediaUrlResolver.resolveDisplayUrl(url);
+    final ground = KubusColorRoles.of(context).ground;
     final unavailable = Center(
       child: Tooltip(
         message: l10n.communityMediaImageUnavailable,
@@ -692,12 +693,13 @@ class _CommunityMediaImageSlide extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: ColoredBox(
-        color: scheme.surfaceContainerHighest,
+        color: ground,
         child: resolved == null
             ? unavailable
             : Image.network(
                 resolved,
                 fit: fit,
+                alignment: AlignmentDirectional.centerStart,
                 width: double.infinity,
                 height: double.infinity,
                 gaplessPlayback: true,

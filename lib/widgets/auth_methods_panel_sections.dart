@@ -11,6 +11,7 @@ import 'package:art_kubus/widgets/email_registration_form.dart';
 import 'package:art_kubus/widgets/google_sign_in_button.dart';
 import 'package:art_kubus/widgets/google_sign_in_web_button.dart';
 import 'package:art_kubus/widgets/kubus_auth_method_button.dart';
+import 'package:art_kubus/widgets/auth/account_terms_line.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -144,6 +145,9 @@ class AuthMethodsPanelRegistrationMethods extends StatelessWidget {
         ],
         if (showCompactEmailForm) ...[
           emailFormShell,
+          const AccountTermsLine(),
+        ] else ...[
+          const AccountTermsLine(),
         ],
       ],
     );
@@ -167,6 +171,7 @@ class AuthMethodsPanelRegistrationMethods extends StatelessWidget {
           onAuthResult: onWebGoogleAuthResult,
           onAuthError: onWebGoogleAuthError,
         ),
+        const AccountTermsLine(),
         SizedBox(height: methodGap),
         Align(
           alignment: Alignment.center,
@@ -181,7 +186,13 @@ class AuthMethodsPanelRegistrationMethods extends StatelessWidget {
     final Widget child;
     final String childKey;
     if (showInlineWalletFlow) {
-      child = inlineWalletSurface;
+      child = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          inlineWalletSurface,
+          const AccountTermsLine(),
+        ],
+      );
       childKey = 'register-wallet-inline';
     } else if (showPreferredGoogleContinuation) {
       child = googleContinuation;

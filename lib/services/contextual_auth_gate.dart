@@ -36,9 +36,9 @@ export '../models/protected_action_requirements.dart';
 /// The gate still never replays work itself. It returns `false` for an
 /// unauthenticated visitor, and any captured [PendingActionIntent] is surfaced
 /// after authentication as an explicit confirmation. Actions that are
-/// financial, wallet, DAO, claim-related or otherwise privileged simply omit
-/// the intent descriptors, so nothing about them is ever carried across the
-/// auth boundary.
+/// financial, wallet, DAO or otherwise privileged actions omit the intent
+/// descriptors. Safe entry actions can carry only the target needed to reopen
+/// their form; no server mutation is replayed across the auth boundary.
 class ContextualAuthGate {
   const ContextualAuthGate();
 
@@ -81,6 +81,9 @@ class ContextualAuthGate {
     String? targetSubtitle,
     String? targetImageUrl,
     String? markerId,
+    String? draftText,
+    String? replyToCommentId,
+    String? replyToAuthorName,
     String? sourceScreen,
     Map<String, String> returnArguments = const <String, String>{},
     ProtectedActionRequirements requirements =
@@ -119,6 +122,9 @@ class ContextualAuthGate {
         targetSubtitle: targetSubtitle,
         targetImageUrl: targetImageUrl,
         markerId: markerId,
+        draftText: draftText,
+        replyToCommentId: replyToCommentId,
+        replyToAuthorName: replyToAuthorName,
         sourceScreen: sourceScreen,
         returnArguments: returnArguments,
         requirements: requirements,
@@ -142,6 +148,9 @@ class ContextualAuthGate {
     required String? targetSubtitle,
     required String? targetImageUrl,
     required String? markerId,
+    required String? draftText,
+    required String? replyToCommentId,
+    required String? replyToAuthorName,
     required String? sourceScreen,
     required Map<String, String> returnArguments,
     required ProtectedActionRequirements requirements,
@@ -175,6 +184,9 @@ class ContextualAuthGate {
       returnRoute: returnRoute,
       returnArguments: returnArguments,
       markerId: markerId,
+      draftText: draftText,
+      replyToCommentId: replyToCommentId,
+      replyToAuthorName: replyToAuthorName,
       sourceScreen: screen,
     );
 
@@ -325,7 +337,7 @@ class ContextualAuthGate {
 
   Future<void> _dropCapturedIntent(BuildContext context) async {
     try {
-      await context.read<PendingActionProvider>().clear();
+      await context.read<PendingActionProvider>().decline();
     } catch (_) {
       // Outside the application provider tree nothing was captured either.
     }
@@ -426,6 +438,9 @@ class ContextualAuthGate {
     required String returnRoute,
     required Map<String, String> returnArguments,
     required String? markerId,
+    required String? draftText,
+    required String? replyToCommentId,
+    required String? replyToAuthorName,
     required String sourceScreen,
   }) {
     if (actionType == null || targetType == null) return null;
@@ -442,6 +457,9 @@ class ContextualAuthGate {
       returnRoute: returnRoute,
       returnArguments: returnArguments,
       markerId: markerId,
+      draftText: draftText,
+      replyToCommentId: replyToCommentId,
+      replyToAuthorName: replyToAuthorName,
       sourceScreen: sourceScreen,
     );
   }

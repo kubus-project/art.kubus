@@ -136,7 +136,7 @@ class _PendingActionContinuationHostState
     if (decision == _ConfirmationDecision.declined) {
       // Cancelling keeps the visitor exactly where they are, with public
       // browsing untouched.
-      await provider.cancel();
+      await provider.decline();
       _presenting = false;
       return;
     }

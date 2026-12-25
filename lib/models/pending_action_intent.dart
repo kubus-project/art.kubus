@@ -6,24 +6,61 @@ import '../features/web3/web3_entry_gate.dart';
 
 /// Identity-dependent action a visitor attempted before having an account.
 ///
-/// Only non-sensitive engagement actions are representable here. Wallet, DAO,
-/// claim, purchase and other privileged flows are deliberately absent: those
-/// must always be re-initiated with their own fresh confirmation after
-/// authentication and are never carried across an auth boundary.
+/// Only non-sensitive engagement and entry-point actions are representable
+/// here. Server mutations are re-confirmed after authentication; entry-point
+/// actions restore their form without replaying a server mutation.
 enum PendingActionType {
   save,
   like,
   follow,
   comment,
   contribute,
-  // Support Center submissions. Payload-free by design: the draft text lives
-  // in SupportCenterProvider and never enters storage, so these restore to the
-  // Support screen like comment and contribute restore to their composers.
+  claimInstitution,
+  claimMarker,
+  addMarker,
+  // Support Center submissions remain payload-free. Comment text and its
+  // optional reply target travel with the kept comment action itself.
   supportContact,
   supportBug,
   supportReply;
 
   String get storageValue => name;
+
+  /// Entry continuations that must remain available until their page takes
+  /// and opens the requested form.
+  bool get opensFormAfterConfirmation => switch (this) {
+        PendingActionType.claimInstitution ||
+        PendingActionType.claimMarker ||
+        PendingActionType.addMarker =>
+          true,
+        PendingActionType.save ||
+        PendingActionType.like ||
+        PendingActionType.follow ||
+        PendingActionType.comment ||
+        PendingActionType.contribute ||
+        PendingActionType.supportContact ||
+        PendingActionType.supportBug ||
+        PendingActionType.supportReply =>
+          false,
+      };
+
+  /// Entry-point continuations must not be resumed by two tabs at once.
+  /// Save, like and follow set an explicit server state and are safe to repeat.
+  bool get requiresCrossTabClaim => switch (this) {
+        PendingActionType.save ||
+        PendingActionType.like ||
+        PendingActionType.follow =>
+          false,
+        PendingActionType.comment ||
+        PendingActionType.contribute ||
+        PendingActionType.claimInstitution ||
+        PendingActionType.claimMarker ||
+        PendingActionType.addMarker ||
+        PendingActionType.supportContact ||
+        PendingActionType.supportBug ||
+        PendingActionType.supportReply =>
+          true
+      };
 
   static PendingActionType? fromStorage(String? value) {
     final normalized = (value ?? '').trim();
@@ -57,6 +94,31 @@ enum PendingActionTargetType {
   }
 }
 
+/// Durable page-facing state of a kept action. `none` is returned by the
+/// provider when there is no intent; the remaining values belong to the saved
+/// intent itself.
+enum PendingActionStatus {
+  none,
+  captured,
+  waitingForEmail,
+  entryRestored,
+  done,
+  failed;
+
+  String get storageValue => name;
+
+  static PendingActionStatus? fromStorage(String? value) {
+    final normalized = (value ?? '').trim();
+    for (final status in PendingActionStatus.values) {
+      if (status != PendingActionStatus.none &&
+          status.storageValue == normalized) {
+        return status;
+      }
+    }
+    return null;
+  }
+}
+
 /// Serialisable record of "what the visitor was trying to do" when the app
 /// asked them to create an account.
 ///
@@ -74,29 +136,29 @@ class PendingActionIntent {
     required this.returnRoute,
     required this.sourceScreen,
     required this.createdAtUtc,
+    this.accountBoundAtUtc,
     this.targetLabel,
     this.targetSubtitle,
     this.targetImageUrl,
     this.markerId,
     this.sessionId,
     this.capturedByUserId,
+    this.status = PendingActionStatus.captured,
+    this.failureStage,
     this.returnArguments = const <String, String>{},
+    this.draftText,
+    this.replyToCommentId,
+    this.replyToAuthorName,
   });
-
-  /// How long a captured intent stays replayable.
-  ///
-  /// Long enough to survive an email verification round trip, short enough
-  /// that a device left unattended does not later offer a stranger's pending
-  /// Save or Follow to whoever picks it up. An intent captured while signed in
-  /// is additionally pinned to that account (see [capturedByUserId]); a guest
-  /// intent has no account to pin to, so this window is its bound.
-  static const Duration ttl = Duration(hours: 2);
 
   static const int _maxIdLength = 128;
   static const int _maxLabelLength = 120;
   static const int _maxRouteLength = 160;
   static const int _maxArgumentEntries = 6;
   static const int _maxImageUrlLength = 512;
+  static const int maxCommentLength = 2000;
+  static const Duration ttl = Duration(hours: 24);
+  static const Duration accountTtl = Duration(days: 30);
 
   final PendingActionType actionType;
   final PendingActionTargetType targetType;
@@ -139,6 +201,38 @@ class PendingActionIntent {
   /// and sign-in on the same device.
   final String? capturedByUserId;
 
+  /// Stored state lets the action-result page survive reloads and email links.
+  final PendingActionStatus status;
+
+  /// Coarse failure category only. Exception text is never persisted or shown.
+  final String? failureStage;
+
+  /// Words and reply context retained with a pending comment until it is sent.
+  final String? draftText;
+  final String? replyToCommentId;
+  final String? replyToAuthorName;
+
+  /// Stable localization key for the plain sentence belonging to this action.
+  /// The page resolves this key in the current locale and must not show a raw
+  /// backend or exception message.
+  String? get failureMessageId {
+    if (status != PendingActionStatus.failed) return null;
+    return switch (actionType) {
+      PendingActionType.save => 'pendingActionSaveFailed',
+      PendingActionType.like => 'pendingActionLikeFailed',
+      PendingActionType.follow => 'pendingActionFollowFailed',
+      PendingActionType.comment => 'pendingActionCommentFailed',
+      PendingActionType.contribute => 'pendingActionContributeFailed',
+      PendingActionType.claimInstitution =>
+        'pendingActionClaimInstitutionFailed',
+      PendingActionType.claimMarker => 'pendingActionClaimMarkerFailed',
+      PendingActionType.addMarker => 'pendingActionAddMarkerFailed',
+      PendingActionType.supportContact => 'pendingActionSupportContactFailed',
+      PendingActionType.supportBug => 'pendingActionSupportBugFailed',
+      PendingActionType.supportReply => 'pendingActionSupportReplyFailed',
+    };
+  }
+
   /// True when [actorUserId] may act on this intent.
   bool isClaimableBy(String? actorUserId) {
     final owner = (capturedByUserId ?? '').trim();
@@ -148,12 +242,22 @@ class PendingActionIntent {
 
   final DateTime createdAtUtc;
 
+  /// When a guest's action became pinned to a newly-created account. The
+  /// account's 30-day window begins here; older records without this value use
+  /// [createdAtUtc].
+  final DateTime? accountBoundAtUtc;
+
+  bool isExpiredAt(DateTime nowUtc) {
+    final owner = (capturedByUserId ?? '').trim();
+    final isAccountBound = owner.isNotEmpty;
+    final anchor = isAccountBound
+        ? (accountBoundAtUtc ?? createdAtUtc).toUtc()
+        : createdAtUtc.toUtc();
+    final lifetime = isAccountBound ? accountTtl : ttl;
+    return nowUtc.toUtc().difference(anchor) >= lifetime;
+  }
+
   bool get isValid => targetId.isNotEmpty && isSafeInternalRoute(returnRoute);
-
-  bool isExpiredAt(DateTime nowUtc) =>
-      nowUtc.difference(createdAtUtc.toUtc()) >= ttl;
-
-  bool get isExpired => isExpiredAt(DateTime.now().toUtc());
 
   /// Stable key used for exactly-once bookkeeping.
   String get identityKey =>
@@ -242,22 +346,67 @@ class PendingActionIntent {
   static Map<String, String> sanitizeReturnArguments(Object? raw) =>
       _sanitizeArguments(raw);
 
-  PendingActionIntent copyWith({String? sessionId, String? capturedByUserId}) =>
-      PendingActionIntent(
-        actionType: actionType,
-        targetType: targetType,
-        targetId: targetId,
-        targetLabel: targetLabel,
-        targetSubtitle: targetSubtitle,
-        targetImageUrl: targetImageUrl,
-        returnRoute: returnRoute,
-        returnArguments: returnArguments,
-        sourceScreen: sourceScreen,
-        markerId: markerId,
-        sessionId: sessionId ?? this.sessionId,
-        capturedByUserId: capturedByUserId ?? this.capturedByUserId,
-        createdAtUtc: createdAtUtc,
-      );
+  PendingActionIntent copyWith({
+    String? sessionId,
+    String? capturedByUserId,
+    DateTime? accountBoundAtUtc,
+    PendingActionStatus? status,
+    String? failureStage,
+    bool clearFailureStage = false,
+    String? draftText,
+    String? replyToCommentId,
+    String? replyToAuthorName,
+    bool replaceReplyTarget = false,
+    bool clearCommentDraft = false,
+  }) {
+    final previousOwner = (this.capturedByUserId ?? '').trim();
+    final nextOwner = (capturedByUserId ?? this.capturedByUserId ?? '').trim();
+    final ownerWasAdded = previousOwner.isEmpty && nextOwner.isNotEmpty;
+    final nextStatus = status ?? this.status;
+    final keepCommentDraft = actionType == PendingActionType.comment &&
+        nextStatus != PendingActionStatus.done &&
+        !clearCommentDraft;
+    return PendingActionIntent(
+      actionType: actionType,
+      targetType: targetType,
+      targetId: targetId,
+      targetLabel: targetLabel,
+      targetSubtitle: targetSubtitle,
+      targetImageUrl: targetImageUrl,
+      returnRoute: returnRoute,
+      returnArguments: returnArguments,
+      sourceScreen: sourceScreen,
+      markerId: markerId,
+      sessionId: sessionId ?? this.sessionId,
+      capturedByUserId: capturedByUserId ?? this.capturedByUserId,
+      accountBoundAtUtc: accountBoundAtUtc ??
+          this.accountBoundAtUtc ??
+          (ownerWasAdded ? DateTime.now().toUtc() : null),
+      status: nextStatus,
+      failureStage:
+          clearFailureStage ? null : failureStage ?? this.failureStage,
+      createdAtUtc: createdAtUtc,
+      draftText: keepCommentDraft
+          ? _clip(draftText ?? this.draftText ?? '', maxCommentLength)
+          : null,
+      replyToCommentId: keepCommentDraft
+          ? _clip(
+              replaceReplyTarget
+                  ? replyToCommentId ?? ''
+                  : replyToCommentId ?? this.replyToCommentId ?? '',
+              _maxIdLength,
+            )
+          : null,
+      replyToAuthorName: keepCommentDraft
+          ? _clip(
+              replaceReplyTarget
+                  ? replyToAuthorName ?? ''
+                  : replyToAuthorName ?? this.replyToAuthorName ?? '',
+              _maxLabelLength,
+            )
+          : null,
+    );
+  }
 
   Map<String, Object?> toJson() => <String, Object?>{
         'action_type': actionType.storageValue,
@@ -276,6 +425,23 @@ class PendingActionIntent {
         if (sessionId != null && sessionId!.isNotEmpty) 'session_id': sessionId,
         if (capturedByUserId != null && capturedByUserId!.isNotEmpty)
           'captured_by_user_id': capturedByUserId,
+        'status': status.storageValue,
+        if (accountBoundAtUtc != null)
+          'account_bound_at': accountBoundAtUtc!.toUtc().toIso8601String(),
+        if (failureStage != null && failureStage!.isNotEmpty)
+          'failure_stage': failureStage,
+        if (actionType == PendingActionType.comment &&
+            status != PendingActionStatus.done &&
+            (draftText ?? '').trim().isNotEmpty)
+          'draft_text': _clip(draftText!, maxCommentLength),
+        if (actionType == PendingActionType.comment &&
+            status != PendingActionStatus.done &&
+            (replyToCommentId ?? '').trim().isNotEmpty)
+          'reply_to_comment_id': _clip(replyToCommentId!, _maxIdLength),
+        if (actionType == PendingActionType.comment &&
+            status != PendingActionStatus.done &&
+            (replyToAuthorName ?? '').trim().isNotEmpty)
+          'reply_to_author_name': _clip(replyToAuthorName!, _maxLabelLength),
         'created_at': createdAtUtc.toUtc().toIso8601String(),
       };
 
@@ -300,6 +466,8 @@ class PendingActionIntent {
 
     final createdAt = DateTime.tryParse((json['created_at'] ?? '').toString());
     if (createdAt == null) return null;
+    final accountBoundAt =
+        DateTime.tryParse((json['account_bound_at'] ?? '').toString());
 
     final label = _clip(
       (json['target_label'] ?? '').toString(),
@@ -322,6 +490,25 @@ class PendingActionIntent {
       (json['source_screen'] ?? '').toString(),
       _maxLabelLength,
     );
+    final status =
+        PendingActionStatus.fromStorage(json['status']?.toString()) ??
+            PendingActionStatus.captured;
+    final failureStage = _clip(
+      (json['failure_stage'] ?? '').toString(),
+      48,
+    );
+    final commentDraftAllowed = actionType == PendingActionType.comment &&
+        status != PendingActionStatus.done;
+    final draftText = commentDraftAllowed
+        ? _clip((json['draft_text'] ?? '').toString(), maxCommentLength)
+        : '';
+    final replyToCommentId = commentDraftAllowed
+        ? _clip((json['reply_to_comment_id'] ?? '').toString(), _maxIdLength)
+        : '';
+    final replyToAuthorName = commentDraftAllowed
+        ? _clip(
+            (json['reply_to_author_name'] ?? '').toString(), _maxLabelLength)
+        : '';
 
     return PendingActionIntent(
       actionType: actionType,
@@ -336,7 +523,13 @@ class PendingActionIntent {
       markerId: marker.isEmpty ? null : marker,
       sessionId: session.isEmpty ? null : session,
       capturedByUserId: owner.isEmpty ? null : owner,
+      accountBoundAtUtc: accountBoundAt?.toUtc(),
+      status: status,
+      failureStage: failureStage.isEmpty ? null : failureStage,
       createdAtUtc: createdAt.toUtc(),
+      draftText: draftText.isEmpty ? null : draftText,
+      replyToCommentId: replyToCommentId.isEmpty ? null : replyToCommentId,
+      replyToAuthorName: replyToAuthorName.isEmpty ? null : replyToAuthorName,
     );
   }
 
@@ -364,6 +557,9 @@ class PendingActionIntent {
     String? targetSubtitle,
     String? targetImageUrl,
     String? markerId,
+    String? draftText,
+    String? replyToCommentId,
+    String? replyToAuthorName,
     String? sessionId,
     Map<String, String> returnArguments = const <String, String>{},
     DateTime? nowUtc,
@@ -382,6 +578,14 @@ class PendingActionIntent {
     final imageUrl = _sanitizePublicImageReference(targetImageUrl);
     final marker = _clip(markerId ?? '', _maxIdLength);
     final session = _clip(sessionId ?? '', _maxIdLength);
+    final commentDraftAllowed = actionType == PendingActionType.comment;
+    final clippedDraft =
+        commentDraftAllowed ? _clip(draftText ?? '', maxCommentLength) : '';
+    final clippedReplyId =
+        commentDraftAllowed ? _clip(replyToCommentId ?? '', _maxIdLength) : '';
+    final clippedReplyName = commentDraftAllowed
+        ? _clip(replyToAuthorName ?? '', _maxLabelLength)
+        : '';
 
     return PendingActionIntent(
       actionType: actionType,
@@ -398,6 +602,9 @@ class PendingActionIntent {
       markerId: marker.isEmpty ? null : marker,
       sessionId: session.isEmpty ? null : session,
       createdAtUtc: (nowUtc ?? DateTime.now()).toUtc(),
+      draftText: clippedDraft.isEmpty ? null : clippedDraft,
+      replyToCommentId: clippedReplyId.isEmpty ? null : clippedReplyId,
+      replyToAuthorName: clippedReplyName.isEmpty ? null : clippedReplyName,
     );
   }
 

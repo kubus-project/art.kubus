@@ -1,3 +1,5 @@
+import 'package:art_kubus/config/config.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/onboarding_state_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -9,6 +11,212 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
+  test('full introduction marker is scoped and clears on completion', () async {
+    final prefs = await SharedPreferences.getInstance();
+    await OnboardingStateService.saveCapabilityScope('accountOnly',
+        prefs: prefs);
+
+    await OnboardingStateService.markFullIntroductionPending(
+      prefs: prefs,
+      scopeKey: testScopeKey,
+    );
+
+    expect(
+      OnboardingStateService.isFullIntroductionPendingSync(
+        prefs,
+        scopeKey: testScopeKey,
+      ),
+      isTrue,
+    );
+    expect(
+      OnboardingStateService.isFullIntroductionPendingSync(
+        prefs,
+        scopeKey: 'user:other-account',
+      ),
+      isFalse,
+      reason: 'one account must not inherit another account journey',
+    );
+    expect(
+      OnboardingStateService.isFullIntroductionPendingSync(prefs),
+      isFalse,
+      reason: 'missing identity must not inherit any scoped journey',
+    );
+    expect(OnboardingStateService.capabilityScopeSync(prefs), isNull);
+
+    await OnboardingStateService.markCompleted(
+      prefs: prefs,
+      authOnboardingScopeKey: testScopeKey,
+    );
+
+    expect(
+      OnboardingStateService.isFullIntroductionPendingSync(
+        prefs,
+        scopeKey: testScopeKey,
+      ),
+      isFalse,
+    );
+  });
+
+  test('legacy unscoped introduction migrates only to its stored account',
+      () async {
+    final prefs = await SharedPreferences.getInstance();
+    const owner = 'legacy-introduction-owner';
+    const profileKey = OnboardingStateService.profileDraftKey;
+    const personaKey = OnboardingStateService.personaDraftKey;
+    await prefs.setString('user_id', owner);
+    await prefs.setBool(PreferenceKeys.pendingAuthOnboarding, true);
+    await prefs.setString(
+      profileKey,
+      '{"displayName":"Saved before account scoping"}',
+    );
+    await prefs.setString(personaKey, 'lover');
+
+    AccountIdentity.setAccountKey(owner);
+    try {
+      await OnboardingStateService.migrateLegacyIntroductionDrafts(
+        prefs: prefs,
+        scopeKey: 'user:$owner',
+        priorStoredAccountScopeKey: prefs.getString('user_id'),
+      );
+
+      final ownerProfileKey = AccountIdentity.scopedKey(
+        profileKey,
+        accountKey: owner,
+      )!;
+      final ownerPersonaKey = AccountIdentity.scopedKey(
+        personaKey,
+        accountKey: owner,
+      )!;
+      expect(prefs.containsKey(profileKey), isFalse);
+      expect(prefs.getString(ownerProfileKey),
+          '{"displayName":"Saved before account scoping"}');
+      expect(prefs.getString(ownerPersonaKey), 'lover');
+
+      AccountIdentity.setAccountKey('legacy-introduction-other-account');
+      await OnboardingStateService.migrateLegacyIntroductionDrafts(
+        prefs: prefs,
+        scopeKey: 'user:legacy-introduction-other-account',
+        priorStoredAccountScopeKey: prefs.getString('user_id'),
+      );
+      expect(
+        prefs.containsKey(
+          AccountIdentity.scopedKey(
+            profileKey,
+            accountKey: 'legacy-introduction-other-account',
+          )!,
+        ),
+        isFalse,
+      );
+    } finally {
+      AccountIdentity.resetForTesting();
+    }
+  });
+
+  test(
+      'account-owned legacy drafts never become guest drafts for a new account',
+      () async {
+    final prefs = await SharedPreferences.getInstance();
+    const ownerA = 'legacy-draft-owner-a';
+    const accountB = 'legacy-draft-account-b';
+    const profileKey = OnboardingStateService.profileDraftKey;
+    const personaKey = OnboardingStateService.personaDraftKey;
+    const artistKey = OnboardingStateService.artistFormDraftKey;
+    await prefs.setString('user_id', ownerA);
+    await prefs.setString(
+      OnboardingStateService.verificationEmailDraftKey,
+      'owner-a@example.test',
+    );
+    await prefs.setBool(
+      OnboardingStateService.pendingEmailVerificationKey,
+      true,
+    );
+    await prefs.setString(profileKey, '{"displayName":"A private draft"}');
+    await prefs.setString(personaKey, 'maker');
+    await prefs.setString(artistKey, '{"practice":"A private form"}');
+
+    AccountIdentity.setAccountKey(ownerA);
+    try {
+      await OnboardingStateService.migrateLegacyIntroductionDrafts(
+        prefs: prefs,
+        scopeKey: 'user:$ownerA',
+        signedInEmail: 'owner-a@example.test',
+        priorStoredAccountScopeKey: ownerA,
+      );
+
+      for (final key in <String>[profileKey, personaKey, artistKey]) {
+        expect(
+          prefs.containsKey(
+            AccountIdentity.scopedKey(
+              key,
+              accountKey: OnboardingStateService.guestDraftScopeKey,
+            )!,
+          ),
+          isFalse,
+          reason: 'account A owned $key, so a new account cannot adopt it',
+        );
+      }
+
+      AccountIdentity.resetForTesting();
+      AccountIdentity.setAccountKey(accountB);
+      await prefs.setString('user_id', accountB);
+      await OnboardingStateService.migrateLegacyIntroductionDrafts(
+        prefs: prefs,
+        scopeKey: 'user:$accountB',
+        signedInEmail: 'owner-b@example.test',
+        priorStoredAccountScopeKey: accountB,
+      );
+      expect(
+        await OnboardingStateService.claimGuestDraftsForAccount(
+          prefs: prefs,
+          accountKey: accountB,
+        ),
+        isFalse,
+      );
+      expect(
+        prefs.getString(
+          AccountIdentity.scopedKey(profileKey, accountKey: accountB)!,
+        ),
+        isNull,
+      );
+    } finally {
+      AccountIdentity.resetForTesting();
+    }
+  });
+
+  test('an interrupted introduction offer is claimed once for its account',
+      () async {
+    final prefs = await SharedPreferences.getInstance();
+    const ownerScope = 'user:interrupted-owner';
+    await OnboardingStateService.markFullIntroductionPending(
+      prefs: prefs,
+      scopeKey: ownerScope,
+    );
+
+    expect(
+      await OnboardingStateService.claimFullIntroductionOfferOnce(
+        prefs: prefs,
+        scopeKey: ownerScope,
+      ),
+      isTrue,
+    );
+    expect(
+      await OnboardingStateService.claimFullIntroductionOfferOnce(
+        prefs: prefs,
+        scopeKey: ownerScope,
+      ),
+      isFalse,
+      reason: 'a dismissed offer must not be forced on a later start',
+    );
+    expect(
+      await OnboardingStateService.claimFullIntroductionOfferOnce(
+        prefs: prefs,
+        scopeKey: 'user:another-account',
+      ),
+      isFalse,
+      reason: 'an account cannot inherit another account\'s offer',
+    );
   });
 
   test('loads scoped progress when it exists for the version', () async {

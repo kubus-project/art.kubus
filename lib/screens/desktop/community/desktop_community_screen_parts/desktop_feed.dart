@@ -148,20 +148,31 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
                           color: KubusFamilyColors.of(context).active))),
           ]));
 
-  Widget _feedLink(String label, VoidCallback tap,
-          {EdgeInsets inset = EdgeInsets.zero}) =>
+  Widget _feedLink(
+    String label,
+    VoidCallback tap, {
+    EdgeInsets inset = EdgeInsets.zero,
+  }) =>
       KubusFlatTap(
-          onTap: tap,
-          semanticLabel: label,
-          child: Container(
-              constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-              padding: inset,
-              child: Align(
-                  widthFactor: 1,
-                  heightFactor: 1,
-                  alignment: Alignment.centerLeft,
-                  child:
-                      Text(label, style: KubusFamilyType.of(context).link))));
+        onTap: tap,
+        semanticLabel: label,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+          padding: inset,
+          child: Align(
+            widthFactor: 1,
+            heightFactor: 1,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              label,
+              style: KubusFamilyType.of(context).link.copyWith(
+                    decoration: TextDecoration.underline,
+                    decorationColor: KubusFamilyColors.of(context).active,
+                  ),
+            ),
+          ),
+        ),
+      );
 
   Widget _feedLoading(String message) => MediaQuery.disableAnimationsOf(context)
       ? _feedNotice(message)
@@ -279,11 +290,6 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
       if (_tabController.index < 2 || _activeTag != null) ...[
         const SizedBox(height: KubusSpace.s21),
         _filters(tab, l),
-        if (tab == 'discover')
-          const Padding(
-              padding: EdgeInsets.only(top: KubusSpace.s34),
-              child: ContextualContributionCard(
-                  returnRoute: '/community', desktopFeed: true)),
       ]
     ]);
   }
@@ -664,7 +670,10 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
                   _eventSave(ref.id, ref.title!),
                 ])),
         ]),
-      if (tab == 'discover' || tab == 'art')
+      if ((tab == 'discover' || tab == 'art') &&
+          (_isLoadingTrending ||
+              _trendingError != null ||
+              _trendingTopics.isNotEmpty))
         section([
           _railHeading(l.desktopCommunityTrendingTitle, l.commonRefresh,
               _loadTrendingTopics,
@@ -674,8 +683,6 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
           else if (_trendingError != null)
             _feedNotice(
                 l.commonFailedToLoadLabel, l.commonRetry, _loadTrendingTopics)
-          else if (_trendingTopics.isEmpty)
-            _feedNotice(l.desktopCommunityNoTags)
           else ...[
             if (_trendingFromFeed)
               Text(l.desktopCommunityTrendingBasedOnRecentPostsLabel,
@@ -683,7 +690,10 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
             for (final topic in _trendingTopics.take(5)) _tagRow(topic, hub, l)
           ]
         ]),
-      if (tab == 'discover' || tab == 'following')
+      if ((tab == 'discover' || tab == 'following') &&
+          (_isLoadingSuggestions ||
+              _suggestionsError != null ||
+              _suggestedArtists.isNotEmpty))
         section([
           _railHeading(l.desktopCommunityWhoToFollowTitle, l.commonRefresh,
               _loadSuggestions,
@@ -693,8 +703,6 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
           else if (_suggestionsError != null)
             _feedNotice(
                 l.commonFailedToLoadLabel, l.commonRetry, _loadSuggestions)
-          else if (_suggestedArtists.isEmpty)
-            _feedNotice(l.desktopCommunityNoSuggestions)
           else
             for (final artist in _suggestedArtists.take(4)) _suggestion(artist),
         ]),
@@ -709,10 +717,10 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
                 spacing: KubusSpace.s34,
                 children: sections),
           if (tab != 'groups' &&
-              (!signedIn ||
-                  active.isNotEmpty ||
-                  groups.isEmpty ||
-                  hub.groupsError != null))
+              (active.isNotEmpty ||
+                  hub.groupsLoading ||
+                  hub.groupsError != null ||
+                  (!signedIn && groups.isNotEmpty)))
             section([
               _railHeading(l.desktopCommunityActiveCommunitiesTitle,
                   l.commonViewAll, () => _selectSection(2),
@@ -722,9 +730,8 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
               else if (hub.groupsError != null)
                 _feedNotice(
                     l.communityGroupsLoadFailed, l.commonRetry, hub.retryGroups)
-              else if (groups.isEmpty)
-                _feedNotice(l.desktopCommunityNoCommunitiesFoundLabel),
-              for (final g in (signedIn ? active : groups).take(3)) group(g)
+              else
+                for (final g in (signedIn ? active : groups).take(3)) group(g)
             ])
         ]);
   }

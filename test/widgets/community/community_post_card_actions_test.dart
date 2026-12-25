@@ -10,6 +10,7 @@ import 'package:art_kubus/services/pending_action_executor.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:art_kubus/providers/pending_action_provider.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -38,6 +39,11 @@ CommunityPost _post({
       authorIsInstitution: institution,
     );
 
+Finder _glyph(KubusGlyph glyph) => find.byWidgetPredicate(
+      (widget) => widget is KubusIcon && widget.glyph == glyph,
+      description: 'KubusGlyph.$glyph',
+    );
+
 Future<void> _pump(
   WidgetTester tester,
   CommunityPost post, {
@@ -57,6 +63,7 @@ Future<void> _pump(
         home: Scaffold(
           body: SingleChildScrollView(
             child: CommunityPostCard(
+              homePanel: true,
               post: post,
               accentColor: KubusColorRoles.light.active,
               onOpenPostDetail: (_) {},
@@ -150,23 +157,23 @@ void main() {
     );
     expect(tester.takeException(), isNull);
 
-    for (final icon in [
-      Icons.favorite_border,
-      Icons.share_outlined,
-      Icons.bookmark_border,
+    for (final glyph in <KubusGlyph>[
+      KubusGlyph.like,
+      KubusGlyph.share,
+      KubusGlyph.save,
     ]) {
       final target = find.ancestor(
-        of: find.byIcon(icon),
+        of: _glyph(glyph),
         matching: find.byType(InkWell),
       );
       final size = tester.getSize(target.first);
-      expect(size.height, greaterThanOrEqualTo(48), reason: '$icon');
-      expect(size.width, greaterThanOrEqualTo(48), reason: '$icon');
+      expect(size.height, greaterThanOrEqualTo(48), reason: '$glyph');
+      expect(size.width, greaterThanOrEqualTo(48), reason: '$glyph');
     }
 
-    await tester.tap(find.byIcon(Icons.favorite_border));
-    await tester.tap(find.byIcon(Icons.bookmark_border));
-    await tester.tap(find.byIcon(Icons.share_outlined));
+    await tester.tap(_glyph(KubusGlyph.like));
+    await tester.tap(_glyph(KubusGlyph.save));
+    await tester.tap(_glyph(KubusGlyph.share));
     expect([liked, saved, shared], [1, 1, 1]);
   });
 

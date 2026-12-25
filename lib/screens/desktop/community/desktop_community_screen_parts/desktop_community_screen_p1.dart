@@ -92,9 +92,16 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     final fence = CommunitySessionFence(
       context.read<CommunityHubProvider>(),
     );
+    final read = ++_followingRead;
     try {
-      final wallets = await UserService.getFollowingUsers();
-      if (!mounted || !fence.isCurrent) return;
+      // Null when the server did not answer: what is shown stays.
+      final wallets = await UserService.getKnownFollowingUsers();
+      if (wallets == null ||
+          !mounted ||
+          !fence.isCurrent ||
+          read != _followingRead) {
+        return;
+      }
       _applyState(() {
         _followingWallets = wallets
             .map(WalletUtils.canonical)
@@ -102,6 +109,16 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
             .toSet();
       });
     } catch (_) {}
+  }
+
+  /// A follow pressed as a guest went through after the sign-in. The list may
+  /// have been read before it: the button says so at once, and only a newer
+  /// reading replaces that.
+  void _applySettledFollow(String targetId) {
+    final wallet = WalletUtils.canonical(targetId);
+    if (!mounted || wallet.isEmpty) return;
+    _applyState(() => _followingWallets.add(wallet));
+    unawaited(_syncFollowingWallets());
   }
 
   Future<void> _toggleSuggestedFollow({
@@ -420,25 +437,57 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     return _loadTimeline(_discover, _discoverSortMode);
   }
 
-  Future<void> _loadTimeline(CommunityTimeline list, String sort) {
+  Future<void> _loadTimeline(
+    CommunityTimeline list,
+    String sort, {
+    bool loadMore = false,
+  }) {
     if (!list.loaded &&
         list.following &&
         context.read<HomeFollowingProvider?>()?.isFollowingEnabled == false) {
       return Future<void>.value();
     }
-    return list.read(context.read<CommunityInteractionsProvider>(),
-        sort: sort,
-        mounted: () => mounted,
-        changed: () => _applyState(() {}),
-        prime: _primeSubjectPreviews,
-        fetch: _arOnly.contains(list.following ? 'following' : 'discover')
-            ? (_) => _backendApi.getCommunityPosts(
-                limit: math.max(24, list.posts.length),
-                followingOnly: list.following,
-                surface: list.following ? 'following' : 'discover',
-                arOnly: true,
-                sort: sort)
-            : null);
+    final fetch = _arOnly.contains(list.following ? 'following' : 'discover')
+        ? ({
+            required int page,
+            required int limit,
+            required void Function(int rawPageCount) onRawPageCount,
+          }) =>
+            _backendApi.getCommunityPosts(
+              page: page,
+              limit: limit,
+              followingOnly: list.following,
+              surface: list.following ? 'following' : 'discover',
+              arOnly: true,
+              sort: sort,
+              onRawPageCount: onRawPageCount,
+            )
+        : null;
+    final owner = context.read<CommunityInteractionsProvider>();
+    final args = (
+      sort: sort,
+      mounted: () => mounted,
+      changed: () => _applyState(() {}),
+      prime: _primeSubjectPreviews,
+      fetch: fetch,
+    );
+    return loadMore
+        ? list.loadMore(
+            owner,
+            sort: args.sort,
+            mounted: args.mounted,
+            changed: args.changed,
+            prime: args.prime,
+            fetch: args.fetch,
+          )
+        : list.read(
+            owner,
+            sort: args.sort,
+            mounted: args.mounted,
+            changed: args.changed,
+            prime: args.prime,
+            fetch: args.fetch,
+          );
   }
 
   Future<void> _loadSidebarData() async {
@@ -787,25 +836,29 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
         mounted: current,
         changed: () => _applyState(() {}),
         prime: _primeSubjectPreviews,
-        fetch: (quiet) async {
+        fetch: ({
+          required int page,
+          required int limit,
+          required void Function(int rawPageCount) onRawPageCount,
+        }) async {
           try {
             final rows = await _backendApi.getCommunityPosts(
-                page: 1,
-                limit: 50,
+                page: page,
+                limit: limit,
                 tag: sanitized,
                 sort: list.sortMode,
                 followingOnly: list.following,
-                arOnly: list.arOnly);
+                arOnly: list.arOnly,
+                onRawPageCount: onRawPageCount);
             // A local tag match cannot prove a follow relationship or AR.
-            if (quiet ||
-                rows.isNotEmpty ||
+            if (rows.isNotEmpty ||
                 !current() ||
                 list.following ||
                 list.arOnly) {
               return rows;
             }
           } catch (_) {
-            if (quiet || !current() || list.following || list.arOnly) rethrow;
+            if (!current() || list.following || list.arOnly) rethrow;
             final local = _filterLocalPostsByTag(sanitized);
             if (local.isEmpty) rethrow;
             return local;

@@ -552,7 +552,10 @@ class _EventManagerState extends State<EventManager> {
   void _openSignIn() {
     unawaited(
       Navigator.of(context).push<void>(
-        MaterialPageRoute<void>(builder: (_) => const SignInScreen()),
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: '/sign-in'),
+          builder: (_) => const SignInScreen(),
+        ),
       ),
     );
   }

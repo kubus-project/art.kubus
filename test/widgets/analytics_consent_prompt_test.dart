@@ -84,6 +84,40 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('on a phone the question waits for the introduction to end',
+      (tester) async {
+    final entry = ValueNotifier<bool>(true);
+    addTearDown(entry.dispose);
+    Future<void> pump(Size size) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: AnalyticsConsentHost(
+          consent: consent,
+          collectionPossible: () => true,
+          entryPage: entry,
+          child: const Scaffold(),
+        ),
+      ));
+      await tester.runAsync(() => consent.refresh());
+      await tester.pumpAndSettle();
+    }
+
+    final decline = find.byKey(const ValueKey('analytics-consent-decline'));
+    await pump(const Size(390, 844));
+    expect(decline, findsNothing);
+    entry.value = false;
+    await tester.pumpAndSettle();
+    expect(decline, findsOneWidget);
+
+    entry.value = true;
+    await pump(const Size(1440, 900));
+    expect(decline, findsOneWidget, reason: 'beside the page, not over it');
+  });
+
   Map<String, dynamic>? storedReceipt() {
     final raw = store.persistedChoice;
     return raw is String ? jsonDecode(raw) as Map<String, dynamic> : null;

@@ -294,6 +294,29 @@ void main() {
       await tester.pump(const Duration(seconds: 100));
     });
 
+    testWidgets('a step chosen lower down opens at its own beginning',
+        (tester) async {
+      tester.view.physicalSize = const Size(390, 200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(_app(const Scaffold(
+          body: ConnectWallet(embedded: true, authInline: true))));
+      await _settle(tester);
+      final step = find.byType(ConnectWallet);
+      final options = find.descendant(
+          of: step, matching: find.byType(KubusAuthMethodButton));
+      await tester.ensureVisible(options.last);
+      await tester.pump();
+      expect(tester.getRect(find.text(l.connectWalletChooseTitle)).bottom,
+          lessThan(0));
+      await tester.tap(options.last);
+      await _settle(tester);
+      expect(tester.getRect(find.text(l.connectWalletSecureAccessTitle)).top,
+          greaterThanOrEqualTo(0));
+      expect(
+          tester.getRect(find.text(l.commonBack)).top, greaterThanOrEqualTo(0));
+    });
+
     // 4: the wallet step in the family's parts.
     for (final width in const [320.0, 390.0]) {
       testWidgets('the wallet step at ${width.round()}', (tester) async {

@@ -1,0 +1,179 @@
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/pending_action_intent.dart';
+import 'package:art_kubus/models/user_profile.dart';
+import 'package:art_kubus/providers/artwork_provider.dart';
+import 'package:art_kubus/providers/pending_action_provider.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/services/pending_action_service.dart';
+import 'package:art_kubus/widgets/detail/artwork_engagement_sections.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+
+import '../support/artwork_page_fixture.dart';
+
+/// Records what is sent, and can refuse it.
+class _SentComments extends SampleProvider {
+  bool refuse = false;
+  final sent = <(String, String?)>[];
+
+  @override
+  Future<void> addComment({
+    required String artworkId,
+    required String content,
+    String? parentCommentId,
+  }) async {
+    sent.add((content, parentCommentId));
+    if (refuse) throw Exception('refused');
+  }
+}
+
+UserProfile _viewer() => UserProfile(
+      id: 'fixture-owner',
+      userId: 'fixture-owner',
+      walletAddress: '',
+      username: 'fixture-owner',
+      displayName: 'fixture-owner',
+      bio: '',
+      avatar: '',
+      createdAt: DateTime(2026),
+      updatedAt: DateTime(2026),
+    );
+
+PendingActionIntent _kept({String? parent, String? author}) =>
+    PendingActionIntent.create(
+      actionType: PendingActionType.comment,
+      targetType: PendingActionTargetType.artwork,
+      targetId: artworkKey,
+      returnRoute: '/a/$artworkKey',
+      sourceScreen: 'artwork_engagement',
+      draftText: 'Words before sign in',
+      replyToCommentId: parent,
+      replyToAuthorName: author,
+    )!;
+
+void main() {
+  final l10n = lookupAppLocalizations(const Locale('en'));
+  const service = PendingActionService();
+
+  Future<void> frames(WidgetTester tester) async {
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+  }
+
+  /// The comments card of an artwork, for the signed-in account of the page
+  /// fixture, with a provider for kept actions above it.
+  Future<PendingActionProvider> showCard(
+    WidgetTester tester,
+    _SentComments provider,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await showWork(tester, const Size(390, 844),
+        edited: true, sample: provider, initialProfile: _viewer());
+    final viewer = provider.viewer;
+    final pending = PendingActionProvider(service: service)
+      ..bindIdentityOwner(viewer);
+    addTearDown(pending.dispose);
+    await pending.restore();
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<ArtworkProvider>.value(value: provider),
+        ChangeNotifierProvider<ProfileProvider>.value(value: viewer),
+        ChangeNotifierProvider<PendingActionProvider>.value(value: pending),
+      ],
+      child: MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ArtworkCommentsExpandableCard(
+              artwork: provider.getArtworkById(artworkKey)!,
+              isSignedIn: true,
+            ),
+          ),
+        ),
+      ),
+    ));
+    await frames(tester);
+    return pending;
+  }
+
+  Future<void> close(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 10));
+  }
+
+  testWidgets('a composer that kept its words still ends the kept comment',
+      (tester) async {
+    final provider = _SentComments();
+    final pending = await showCard(tester, provider);
+    // The composer stayed open under the sign-in with its words in it.
+    await tester.enterText(find.byType(TextField), 'Words before sign in');
+    await tester.pump();
+    await service.save(_kept().copyWith(
+      status: PendingActionStatus.entryRestored,
+      capturedByUserId: 'fixture-owner',
+    ));
+    await pending.restore();
+    await frames(tester);
+    expect(pending.pending, isNotNull);
+
+    await tester.tap(find.byTooltip(l10n.commonSend));
+    await frames(tester);
+
+    expect(provider.sent, [('Words before sign in', null)]);
+    expect(await service.read(), isNull,
+        reason: 'a sent comment is not offered again as a draft');
+    await close(tester);
+  });
+
+  testWidgets('leaving a restored reply keeps whom it answers', (tester) async {
+    final provider = _SentComments();
+    final pending = await showCard(tester, provider);
+    await service.save(_kept(parent: 'first', author: 'Ana').copyWith(
+      status: PendingActionStatus.entryRestored,
+      capturedByUserId: 'fixture-owner',
+    ));
+    await pending.restore();
+    await frames(tester);
+    expect(find.text(l10n.postDetailReplyingToLabel('Ana')), findsOneWidget);
+
+    await close(tester);
+
+    final kept = await service.read();
+    expect(kept?.draftText, 'Words before sign in');
+    expect(kept?.replyToCommentId, 'first');
+    expect(kept?.replyToAuthorName, 'Ana');
+  });
+
+  testWidgets('a refused reply is still a reply when it is sent again',
+      (tester) async {
+    final provider = _SentComments()..refuse = true;
+    final pending = await showCard(tester, provider);
+    await service.save(_kept(parent: 'first', author: 'Ana').copyWith(
+      status: PendingActionStatus.entryRestored,
+      capturedByUserId: 'fixture-owner',
+    ));
+    await pending.restore();
+    await frames(tester);
+
+    await tester.tap(find.byTooltip(l10n.commonSend));
+    await frames(tester);
+    expect(find.text(l10n.postDetailReplyingToLabel('Ana')), findsOneWidget);
+    provider.refuse = false;
+    await tester.tap(find.byTooltip(l10n.commonSend));
+    await frames(tester);
+
+    expect(provider.sent, [
+      ('Words before sign in', 'first'),
+      ('Words before sign in', 'first'),
+    ]);
+    expect(find.text(l10n.postDetailReplyingToLabel('Ana')), findsNothing);
+    expect(await service.read(), isNull);
+    await close(tester);
+  });
+}

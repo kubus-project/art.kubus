@@ -60,7 +60,10 @@ class _GatedCommentsApi implements BackendApiService {
 }
 
 class _CommentsWithInteractionReadCount implements BackendApiService {
+  _CommentsWithInteractionReadCount({this.comments});
+
   int interactionReads = 0;
+  final List<Comment>? comments;
 
   @override
   Future<List<Comment>> getComments({
@@ -70,7 +73,7 @@ class _CommentsWithInteractionReadCount implements BackendApiService {
     bool allowSnapshot = true,
     void Function()? onSnapshot,
   }) async =>
-      [_comment(postId)];
+      comments ?? [_comment(postId)];
 
   @override
   Future<CommunityInteractionStateBatch> getCommunityInteractionStates({
@@ -82,6 +85,37 @@ class _CommentsWithInteractionReadCount implements BackendApiService {
     interactionReads++;
     return const CommunityInteractionStateBatch();
   }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _CountFloorApi implements BackendApiService {
+  int reads = 0;
+
+  @override
+  Future<List<Comment>> getComments({
+    required String postId,
+    int page = 1,
+    int limit = 50,
+    bool allowSnapshot = true,
+    void Function()? onSnapshot,
+  }) async {
+    reads++;
+    final count = reads <= 2 ? limit : 7;
+    return List<Comment>.generate(
+      count,
+      (index) => _comment('count-$reads-$index'),
+    );
+  }
+
+  @override
+  Future<Comment> createComment({
+    required String postId,
+    required String content,
+    String? parentCommentId,
+  }) async =>
+      _comment('sent-reply').copyWith(content: content);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -103,6 +137,7 @@ class _ThreadApi implements BackendApiService {
   final stale = Completer<List<Comment>>();
   bool holdOldRead = false;
   bool firstSnapshot = false;
+  bool firstFails = false;
   final snapshotAllowed = <bool>[];
 
   @override
@@ -115,6 +150,7 @@ class _ThreadApi implements BackendApiService {
     snapshotAllowed.add(allowSnapshot);
     reads++;
     if (reads == 1 && firstSnapshot) onSnapshot?.call();
+    if (reads == 1 && firstFails) throw StateError('first read failed');
     if (reads == 1) return [_comment('one'), _comment('two')];
     if (holdOldRead && reads == 2) return stale.future;
     if (!refresh.isCompleted) return refresh.future;
@@ -208,6 +244,60 @@ void main() {
     await provider.loadComments('guest-post');
 
     expect(api.interactionReads, 0);
+  });
+
+  test('a partial thread uses the server comment count', () async {
+    final provider = CommunityCommentsProvider(
+      api: _CommentsWithInteractionReadCount(
+        comments: List<Comment>.generate(
+          200,
+          (index) => _comment('partial-$index'),
+        ),
+      ),
+    );
+    addTearDown(provider.dispose);
+
+    await provider.loadComments('partial-post');
+
+    expect(provider.hasLoadedComments('partial-post'), isFalse);
+    expect(provider.totalCountForPost('partial-post'), 200);
+    expect(
+      provider.displayCountForPost('partial-post', knownCount: 3),
+      3,
+    );
+  });
+
+  test('a complete thread uses its loaded comment count', () async {
+    final provider = CommunityCommentsProvider(
+      api: _CommentsWithInteractionReadCount(),
+    );
+    addTearDown(provider.dispose);
+
+    await provider.loadComments('complete-post');
+
+    expect(provider.hasLoadedComments('complete-post'), isTrue);
+    expect(provider.totalCountForPost('complete-post'), 1);
+    expect(
+      provider.displayCountForPost('complete-post', knownCount: 3),
+      1,
+    );
+  });
+
+  test('a partial refresh keeps the confirmed reply count floor', () async {
+    final api = _CountFloorApi();
+    final provider = CommunityCommentsProvider(api: api);
+    addTearDown(provider.dispose);
+
+    await provider.loadComments('count-post', limit: 200);
+    expect(provider.displayCountForPost('count-post', knownCount: 250), 250);
+
+    await provider.addComment(postId: 'count-post', content: 'A reply');
+    await Future<void>.delayed(Duration.zero);
+    expect(provider.displayCountForPost('count-post', knownCount: 250), 251);
+
+    await provider.loadComments('count-post', force: true, limit: 200);
+    expect(provider.hasLoadedComments('count-post'), isTrue);
+    expect(provider.displayCountForPost('count-post', knownCount: 251), 7);
   });
 
   for (final action in ['add', 'edit', 'delete']) {
@@ -463,6 +553,58 @@ void main() {
     });
   }
 
+  test('a confirmed reply to a comment that was never read counts once',
+      () async {
+    final api = _ThreadApi()..firstFails = true;
+    final provider = CommunityCommentsProvider(api: api);
+    addTearDown(provider.dispose);
+    await provider.loadComments('post');
+    expect(provider.displayCountForPost('post', knownCount: 3), 3);
+
+    final write = provider.addComment(
+        postId: 'post', parentCommentId: 'not-read', content: 'Reply');
+    await Future<void>.delayed(Duration.zero);
+    api.refresh.completeError(StateError('read failed'));
+    await write;
+    await Future<void>.delayed(Duration.zero);
+
+    expect(provider.commentsForPost('post'), isEmpty);
+    for (final known in [3, 4]) {
+      expect(provider.displayCountForPost('post', knownCount: known), 4);
+    }
+  });
+
+  for (final known in [0, 3]) {
+    test('a reply sent on an unread thread counts once, known=$known',
+        () async {
+      final api = _ThreadApi()..firstFails = true;
+      final provider = CommunityCommentsProvider(api: api);
+      addTearDown(provider.dispose);
+      await provider.loadComments('post');
+      expect(provider.errorForPost('post'), isNotNull);
+      // The card writes the shown number back onto the post, as the feed does.
+      var card = provider.displayCountForPost('post', knownCount: known);
+      expect(card, known);
+
+      final write = provider.addComment(postId: 'post', content: 'Reply');
+      await Future<void>.delayed(Duration.zero);
+      api.refresh.completeError(StateError('read failed'));
+      await write;
+      await Future<void>.delayed(Duration.zero);
+
+      expect(provider.commentsForPost('post').single.content, 'Reply');
+      for (var i = 0; i < 3; i++) {
+        card = provider.displayCountForPost('post', knownCount: card);
+        expect(card, known + 1);
+      }
+
+      api.recovered = [_comment('one'), _comment('two')];
+      await provider.loadComments('post', force: true);
+      expect(provider.displayCountForPost('post', knownCount: card), 2,
+          reason: 'a thread that was read counts itself');
+    });
+  }
+
   test('an earlier comments read cannot undo a confirmed deletion', () async {
     final api = _ThreadApi()..holdOldRead = true;
     final provider = CommunityCommentsProvider(api: api);
@@ -500,6 +642,38 @@ void main() {
     await pending;
     expect(provider.commentsForPost('post-A'), isEmpty);
     expect(provider.hasLoadedComments('post-A'), isFalse);
+  });
+
+  test(
+      'confirmed reply settles its kept draft after account change without touching the new page',
+      () async {
+    AccountIdentity.setAccountKey('account-A');
+    final api = _ThreadApi()..holdWrite = Completer<void>();
+    final provider = CommunityCommentsProvider(api: api);
+    addTearDown(provider.dispose);
+    await provider.loadComments('post-A');
+    var consumed = 0;
+    final reply = provider.addComment(
+      postId: 'post-A',
+      parentCommentId: 'one',
+      content: 'Accepted reply',
+      onConfirmed: () {
+        consumed++;
+      },
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    AccountIdentity.setAccountKey('account-B');
+    AccountIdentity.notifyListenersChanged();
+    expect(provider.commentsForPost('post-A'), isEmpty);
+    api.holdWrite!.complete();
+    await expectLater(reply, throwsA(isA<CommentWriteCancelled>()));
+
+    expect(consumed, 1,
+        reason: 'a confirmed server reply consumes its continuation once');
+    expect(provider.commentsForPost('post-A'), isEmpty);
+    expect(provider.displayCountForPost('post-A', knownCount: 12), 12,
+        reason: 'the old reply cannot change the new account page count');
   });
 
   test('dispose drops a held comments read and blocks a later request',

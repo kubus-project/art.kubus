@@ -252,9 +252,6 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
         list.following ? _followingSortMode : _discoverSortMode);
     final refresh = list.following ? _loadFollowingFeed : _loadDiscoverFeed;
     final query = _feedQuery.isNotEmpty;
-    final showFollowingEvents = list.following &&
-        !query &&
-        (context.watch<HomeFollowingProvider?>()?.isEventsEnabled ?? false);
     Future<void> refreshTimeline() async {
       if (!list.following) {
         await refresh();
@@ -267,14 +264,34 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
       ]);
     }
 
+    final offline =
+        context.watch<AppModeProvider?>()?.isIpfsFallbackMode ?? false;
+    final showOffline = offline && list.loaded && list.error == null;
+    final showFollowingEvents = list.following &&
+        list.error == null &&
+        !query &&
+        (context.watch<HomeFollowingProvider?>()?.isEventsEnabled ?? false);
+    final hasContribution = !context.watch<ProfileProvider>().isSignedIn &&
+        !query &&
+        list.error == null;
+    final contributionIndex = math.min(3, posts.length);
+
+    Widget failure(Future<void> Function() retry) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              l.commonDidNotLoad,
+              style: KubusFamilyType.of(context).subheading,
+            ),
+            _feedLink(l.commonRetry, () => unawaited(retry())),
+          ],
+        );
+
     Widget status() {
       if (list.loading || (!list.loaded && list.error == null)) {
         return _feedLoading(l.desktopCommunityLoadingPostsLabel);
       }
-      if (list.error != null) {
-        return _feedNotice(
-            l.userProfilePostsLoadFailedDescription, l.commonRetry, refresh);
-      }
+      if (list.error != null) return failure(refresh);
       if (query) {
         return _feedNotice(l.desktopCommunityEmptySearchBody, l.commonClear,
             () => _communitySearchController.clearQueryWithContext(context));
@@ -285,11 +302,107 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
             l.desktopCommunityFilterAllPosts,
             () => _changeTimeline(tab, arOnly: false));
       }
-      return list.following
-          ? _feedNotice(
-              l.desktopCommunityEmptyFollowingBody, l.commonRefresh, refresh)
-          : _feedNotice(
-              l.desktopCommunityEmptyDiscoverTitle, l.commonRefresh, refresh);
+      if (list.following) {
+        return _feedNotice(
+            l.desktopCommunityEmptyFollowingBody, l.commonRefresh, refresh);
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l.desktopCommunityEmptyDiscoverTitle,
+              style: KubusFamilyType.of(context).subheading),
+          _feedLink(
+            l.communityFeedComposerEntry,
+            () => unawaited(_requestComposer(
+              intent: CommunityComposeIntent.post,
+              open: _openComposeDialog,
+            )),
+          ),
+        ],
+      );
+    }
+
+    if (!list.loaded && list.error == null && !list.loading) {
+      return const SizedBox.shrink();
+    }
+
+    // A post's action row starts left of its column; everything that is not
+    // a post steps in to that column.
+    Widget onColumn(Widget child, {double bottom = 0}) => Padding(
+          padding: EdgeInsets.only(
+            left: CommunityPostCard.flatActionReach,
+            bottom: bottom,
+          ),
+          child: child,
+        );
+    final rows = <Widget>[
+      if (list.error != null && posts.isNotEmpty)
+        onColumn(failure(refresh), bottom: KubusSpace.s13),
+      if (showOffline)
+        onColumn(
+          Text(l.commonOffline, style: KubusFamilyType.of(context).body),
+          bottom: KubusSpace.s13,
+        ),
+      if (showFollowingEvents)
+        const FollowedInstitutionEventsFeed(
+          padding: EdgeInsets.only(
+            left: CommunityPostCard.flatActionReach,
+            bottom: KubusSpace.s34,
+          ),
+        ),
+    ];
+    if (posts.isEmpty) {
+      if (hasContribution) {
+        rows.add(const Padding(
+          padding: EdgeInsets.only(left: CommunityPostCard.flatActionReach),
+          child: ContextualContributionCard(
+            returnRoute: '/community',
+            desktopFeed: true,
+          ),
+        ));
+      }
+      rows.add(onColumn(status()));
+    } else {
+      for (var index = 0; index <= posts.length; index++) {
+        if (hasContribution && index == contributionIndex) {
+          rows.add(const Padding(
+            padding: EdgeInsets.only(left: CommunityPostCard.flatActionReach),
+            child: ContextualContributionCard(
+              returnRoute: '/community',
+              desktopFeed: true,
+            ),
+          ));
+        }
+        if (index < posts.length) {
+          final post = posts[index];
+          rows.add(CommunityFeedArrival(
+            key: ValueKey<String>('community_post_${post.id}'),
+            child: _buildPostCard(post, theme),
+          ));
+        }
+      }
+    }
+    if (posts.isNotEmpty && list.loadingMore) {
+      // As tall as the link it stands in for, so nothing moves under it.
+      rows.add(onColumn(ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: _feedLoading(l.commonLoading),
+      )));
+    } else if (posts.isNotEmpty && list.moreError != null) {
+      rows.add(onColumn(failure(() => _loadTimeline(
+            list,
+            list.following ? _followingSortMode : _discoverSortMode,
+            loadMore: true,
+          ))));
+    } else if (posts.isNotEmpty && list.hasMore) {
+      rows.add(onColumn(_feedLink(
+        l.communityFeedMore,
+        () => unawaited(_loadTimeline(
+          list,
+          list.following ? _followingSortMode : _discoverSortMode,
+          loadMore: true,
+        )),
+      )));
     }
 
     return RefreshIndicator(
@@ -299,23 +412,8 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
             key: PageStorageKey('desktop-timeline-$tab'),
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.only(bottom: KubusSpace.s55),
-            itemCount: posts.length +
-                (showFollowingEvents ? 1 : 0) +
-                (posts.isEmpty ? 1 : 0),
-            itemBuilder: (context, index) {
-              if (showFollowingEvents && index == 0) {
-                return const FollowedInstitutionEventsFeed();
-              }
-              final postIndex = index - (showFollowingEvents ? 1 : 0);
-              if (posts.isEmpty) {
-                return Padding(
-                  padding: const EdgeInsets.only(
-                      left: CommunityPostCard.flatActionReach),
-                  child: status(),
-                );
-              }
-              return _buildPostCard(posts[postIndex], theme);
-            }));
+            itemCount: rows.length,
+            itemBuilder: (context, index) => rows[index]));
   }
 
   Widget _buildArtFeed(ThemeProvider themeProvider) {

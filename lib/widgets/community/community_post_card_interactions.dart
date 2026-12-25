@@ -29,6 +29,7 @@ class _InteractionButton extends StatefulWidget {
     this.glyph,
     this.iconStart,
     this.trailing,
+    this.countAfter = false,
   });
 
   final IconData icon;
@@ -47,6 +48,9 @@ class _InteractionButton extends StatefulWidget {
   final bool square;
   final KubusGlyph? glyph;
   final Widget? trailing;
+  // Adds the same 8 px count gap as [trailing] while keeping an adjacent
+  // count as its own accessible target.
+  final bool countAfter;
 
   /// How far the icon stands from the start of its 48 px target; unset, in the
   /// middle. The flat Feed's row sets it, so each count reads with its own icon
@@ -137,7 +141,7 @@ class _InteractionButtonState extends State<_InteractionButton> {
           ? EdgeInsets.zero
           : EdgeInsetsDirectional.only(
               start: iconStart,
-              end: widget.trailing != null
+              end: widget.trailing != null || widget.countAfter
                   ? KubusSpacing.sm
                   : _InteractionButton._target -
                       _InteractionButton._iconSize -

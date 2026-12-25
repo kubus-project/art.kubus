@@ -7,17 +7,23 @@ import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/user_persona.dart';
 import 'package:art_kubus/models/user_profile.dart';
+import 'package:art_kubus/models/pending_action_intent.dart';
+import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/account_verification_provider.dart';
 import 'package:art_kubus/providers/locale_provider.dart';
+import 'package:art_kubus/providers/pending_action_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/auth/sign_in_screen.dart';
 import 'package:art_kubus/screens/onboarding/onboarding_flow_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/services/account_identity.dart';
+import 'package:art_kubus/services/onboarding_state_service.dart';
+import 'package:art_kubus/services/pending_action_executor.dart';
 import 'package:art_kubus/widgets/auth_methods_panel.dart';
-import 'package:art_kubus/widgets/auth_title_row.dart';
 import 'package:art_kubus/widgets/auth_entry_controls.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
@@ -32,6 +38,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../helpers/secure_storage_absent.dart';
 
 import '../support/account_session_fixture.dart';
+import '../support/introduction_page_fixtures.dart';
 
 Widget _buildTestApp({
   required Widget child,
@@ -42,6 +49,8 @@ Widget _buildTestApp({
   ThemeData? darkTheme,
   ThemeMode themeMode = ThemeMode.system,
   ProfileProvider? profileProvider,
+  PendingActionProvider? pendingActionProvider,
+  SavedItemsProvider? savedItemsProvider,
 }) {
   final resolvedProfileProvider = profileProvider ?? ProfileProvider();
   return MultiProvider(
@@ -52,6 +61,18 @@ Widget _buildTestApp({
           create: (_) => AccountVerificationProvider()),
       ChangeNotifierProvider<ProfileProvider>.value(
           value: resolvedProfileProvider),
+      if (pendingActionProvider != null)
+        ChangeNotifierProvider<PendingActionProvider>.value(
+          value: pendingActionProvider,
+        ),
+      if (pendingActionProvider != null)
+        ChangeNotifierProvider<ArtworkProvider>(
+          create: (_) => ArtworkProvider(),
+        ),
+      if (pendingActionProvider != null)
+        ChangeNotifierProvider<SavedItemsProvider>(
+          create: (_) => savedItemsProvider ?? SavedItemsProvider(),
+        ),
       ChangeNotifierProvider<WalletProvider>(
         create: (_) => WalletProvider(deferInit: true),
       ),
@@ -62,8 +83,12 @@ Widget _buildTestApp({
       themeMode: themeMode,
       routes: <String, WidgetBuilder>{
         '/main': (_) => const Scaffold(body: Text('Main shell')),
+        '/map': (_) => const Scaffold(body: Text('Map shell')),
+        '/work': (_) => const Scaffold(body: Text('Work shell')),
         '/forgot-password': (_) =>
             const Scaffold(body: Text('Password reset route')),
+        '/account-closure': (_) =>
+            const Scaffold(body: Text('Account closure test route')),
       },
       locale: locale,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -78,6 +103,9 @@ Widget _buildTestApp({
     ),
   );
 }
+
+AppLocalizations _flowL10n(WidgetTester tester) =>
+    AppLocalizations.of(tester.element(find.byType(OnboardingFlowScreen)))!;
 
 Future<void> _pumpOnboardingReady(
   WidgetTester tester, {
@@ -139,6 +167,123 @@ Map<String, dynamic> _profileJson({
   };
 }
 
+class _EmailOnboardingBackend {
+  _EmailOnboardingBackend({
+    required this.email,
+    required this.accountId,
+    required this.username,
+    required this.displayName,
+  });
+
+  final String email;
+  final String accountId;
+  final String username;
+  final String displayName;
+  bool emailVerified = false;
+  int registrationRequests = 0;
+  int loginRequests = 0;
+
+  void install() {
+    _installBackendMock((request) async {
+      if (request.url.path == '/api/auth/register/email') {
+        registrationRequests += 1;
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'success': true,
+            'data': <String, dynamic>{
+              'emailVerificationSent': true,
+              'requiresEmailVerification': true,
+              'user': <String, dynamic>{
+                'id': accountId,
+                'userId': accountId,
+                'email': email,
+                'username': username,
+                'displayName': displayName,
+              },
+            },
+          }),
+          201,
+          headers: <String, String>{'content-type': 'application/json'},
+        );
+      }
+      if (request.url.path == '/api/auth/email-status') {
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'success': true,
+            'verified': emailVerified,
+          }),
+          200,
+          headers: <String, String>{'content-type': 'application/json'},
+        );
+      }
+      if (request.url.path == '/api/auth/login/email') {
+        loginRequests += 1;
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'success': true,
+            'data': <String, dynamic>{
+              'token': AccountSessionFixture.jwt(
+                accountId: accountId,
+                email: email,
+              ),
+              'user': <String, dynamic>{'id': accountId, 'email': email},
+            },
+          }),
+          200,
+          headers: <String, String>{'content-type': 'application/json'},
+        );
+      }
+      if (request.url.path == '/api/profiles/me') {
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'success': true,
+            'data': <String, dynamic>{
+              ..._profileJson(
+                walletAddress: '',
+                username: username,
+                displayName: displayName,
+              ),
+              'userId': accountId,
+              'requiresWalletSetup': false,
+            },
+          }),
+          200,
+          headers: <String, String>{'content-type': 'application/json'},
+        );
+      }
+      return http.Response(
+        jsonEncode(<String, dynamic>{
+          'success': true,
+          'data': <String, dynamic>{},
+        }),
+        200,
+        headers: <String, String>{'content-type': 'application/json'},
+      );
+    });
+  }
+}
+
+Future<void> _registerEmailAccountThroughFlow(
+  WidgetTester tester, {
+  required AppLocalizations l10n,
+  required String email,
+  required String username,
+}) async {
+  await tester.tap(find.text(l10n.authContinueWithEmail).last);
+  await tester.pump();
+  final fields = find.byType(TextField);
+  expect(fields, findsNWidgets(4));
+  await tester.enterText(fields.at(0), email);
+  await tester.enterText(fields.at(1), 'A-password-123!');
+  await tester.enterText(fields.at(2), 'A-password-123!');
+  await tester.enterText(fields.at(3), username);
+  await tester.tap(find.text(l10n.authContinueWithEmail).last);
+  await _pumpUntilFound(
+    tester,
+    findIntroductionTitle(l10n.introAlmostTitle),
+  );
+}
+
 /// Fake [ProfileProvider] that avoids real network/upload work so we can assert
 /// the onboarding avatar flush + hydration logic in isolation.
 class _FakeAvatarProfileProvider extends ProfileProvider {
@@ -152,15 +297,19 @@ class _FakeAvatarProfileProvider extends ProfileProvider {
   }
 
   String uploadResult = 'https://cdn.example/onboarding-avatar.png';
+  Object? uploadError;
 
   /// When non-null, [loadAuthenticatedProfile] rewrites the avatar to this
   /// value (use '' to simulate a backend reload that briefly drops the avatar).
   String? reloadAvatar;
   int reloadCount = 0;
+  final List<Map<String, Object?>> savedProfiles = <Map<String, Object?>>[];
+  final List<String> avatarUploadWallets = <String>[];
 
   /// When false, [saveProfile] reports a backend failure by returning false
   /// (the walletless path never throws for this case).
   bool saveSucceeds = true;
+  Object? saveError;
 
   @override
   Future<String> uploadAvatarBytes({
@@ -168,8 +317,12 @@ class _FakeAvatarProfileProvider extends ProfileProvider {
     required String fileName,
     required String walletAddress,
     String? mimeType,
-  }) async =>
-      uploadResult;
+  }) async {
+    avatarUploadWallets.add(walletAddress);
+    final error = uploadError;
+    if (error != null) throw error;
+    return uploadResult;
+  }
 
   @override
   Future<bool> saveProfile({
@@ -187,6 +340,18 @@ class _FakeAvatarProfileProvider extends ProfileProvider {
     ProfilePreferences? preferences,
     bool reloadStats = true,
   }) async {
+    final error = saveError;
+    if (error != null) throw error;
+    savedProfiles.add(<String, Object?>{
+      'walletAddress': walletAddress,
+      'username': username,
+      'displayName': displayName,
+      'bio': bio,
+      'avatar': avatar,
+      'social': social,
+      'fieldOfWork': fieldOfWork,
+      'yearsActive': yearsActive,
+    });
     if (!saveSucceeds) return false;
     final current = currentUser;
     if (current != null && avatar != null) {
@@ -204,6 +369,25 @@ class _FakeAvatarProfileProvider extends ProfileProvider {
       setCurrentUser(current.copyWith(avatar: next));
     }
   }
+}
+
+class _RecordingIntroActionExecutor implements PendingActionExecutor {
+  int calls = 0;
+
+  @override
+  Future<PendingActionExecutionResult> execute({
+    required PendingActionIntent intent,
+    required ArtworkProvider artworkProvider,
+    required SavedItemsProvider savedItemsProvider,
+  }) async {
+    calls += 1;
+    return const PendingActionExecutionResult(PendingActionOutcome.completed);
+  }
+}
+
+class _ReadySavedItemsProvider extends SavedItemsProvider {
+  @override
+  Future<void> initialize({bool syncBackend = true}) async {}
 }
 
 Future<void> _pumpUntilFound(
@@ -251,7 +435,7 @@ void main() {
     api.setHttpClient(createPlatformHttpClient());
   });
 
-  testWidgets('rapid primary taps advance once and retire outgoing step',
+  testWidgets('rapid guest advancement advances once and retires its page',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() async => tester.binding.setSurfaceSize(null));
@@ -260,8 +444,15 @@ void main() {
       locale: const Locale('en'),
     ));
     await _pumpOnboardingReady(tester);
-    await tester.tap(find.widgetWithText(KubusButton, 'Discover art'));
-    await tester.pumpAndSettle();
+    final lookAround = find.widgetWithText(
+      TextButton,
+      _flowL10n(tester).introHelloLookAround,
+    );
+    await tester.ensureVisible(lookAround);
+    await tester.pump();
+    await tester.tap(lookAround);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
     final dynamic state = tester.state(find.byType(OnboardingFlowScreen));
     expect(state.debugCurrentStepId, 'guestPermissions');
     final first = state.debugTriggerPrimaryAction() as Future<void>;
@@ -269,14 +460,21 @@ void main() {
     await tester.runAsync(() => Future.wait([first, repeated]));
     await tester.pump();
     expect(state.debugCurrentStepId, 'done');
-    expect(find.text('Choose what to enable'), findsNothing);
+    // Allow is the last page: it stays, once, until the map opens.
+    expect(
+      findIntroductionTitle(_flowL10n(tester).introAllowTitle),
+      findsOneWidget,
+    );
     expect(find.text('Main shell'), findsNothing);
     await tester.pump(const Duration(milliseconds: 120));
-    expect(find.text('Choose what to enable'), findsNothing);
+    expect(
+      findIntroductionTitle(_flowL10n(tester).introAllowTitle),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('onboarding starts at unified welcome phase', (tester) async {
+  testWidgets('first visit starts on the drawn Hello page', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() async => tester.binding.setSurfaceSize(null));
 
@@ -289,14 +487,429 @@ void main() {
     await _pumpOnboardingReady(tester);
 
     expect(find.byType(PageView), findsNothing);
-    expect(find.text('art.kubus is an open art platform.'), findsOneWidget);
-    expect(find.text('Create an account'), findsWidgets);
-    expect(find.text('Discover art'), findsWidgets);
-    expect(find.text('Sign in'), findsOneWidget);
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(OnboardingFlowScreen)))!;
+    expect(find.text(l10n.introHelloHeadline), findsOneWidget);
+    expect(find.text(l10n.introHelloMakeAccount), findsWidgets);
+    expect(find.text(l10n.introHelloLookAround), findsWidgets);
+    expect(find.text(l10n.introHelloExistingAccount), findsOneWidget);
   });
 
-  testWidgets('welcome screen shows both branch buttons on page',
+  testWidgets('profile draft stays with its account after sign out and sign in',
       (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    addTearDown(AccountSessionFixture.end);
+
+    const accountA = 'intro-draft-account-a';
+    const accountB = 'intro-draft-account-b';
+    const profileDraftKey = 'onboarding_profile_draft_v3';
+    final accountAKey = AccountIdentity.scopedKey(
+      profileDraftKey,
+      accountKey: accountA,
+    )!;
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'user_id': accountA,
+      profileDraftKey: jsonEncode(<String, String>{
+        'displayName': 'A private introduction',
+      }),
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await OnboardingStateService.markFullIntroductionPending(
+      prefs: prefs,
+      scopeKey: 'user:$accountA',
+    );
+
+    final profileA = _FakeAvatarProfileProvider(
+      UserProfile(
+        id: 'profile_intro_draft_a',
+        userId: accountA,
+        walletAddress: '',
+        username: 'intro_draft_a',
+        displayName: 'Account A',
+        bio: '',
+        avatar: '',
+        createdAt: DateTime(2026, 3, 16),
+        updatedAt: DateTime(2026, 3, 16),
+      ),
+    );
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(initialStepId: 'profile'),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+        profileProvider: profileA,
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+    final accountAState =
+        tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
+    expect(accountAState.debugLocalProfileDraftDisplayName,
+        'A private introduction');
+    expect(prefs.containsKey(profileDraftKey), isFalse);
+    expect(prefs.containsKey(accountAKey), isTrue,
+        reason: 'only A can adopt the old unfinished draft');
+
+    // Signing out clears A's in-memory draft immediately; signing in as A
+    // reloads the account-scoped value from storage.
+    AccountSessionFixture.end();
+    await AccountIdentity.notifyChanged();
+    expect(accountAState.debugLocalProfileDraftDisplayName, isNull);
+
+    final returningProfileA = _FakeAvatarProfileProvider(
+      UserProfile(
+        id: 'profile_intro_draft_a_returning',
+        userId: accountA,
+        walletAddress: '',
+        username: 'intro_draft_a',
+        displayName: 'Account A',
+        bio: '',
+        avatar: '',
+        createdAt: DateTime(2026, 3, 16),
+        updatedAt: DateTime(2026, 3, 16),
+      ),
+    );
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(initialStepId: 'profile'),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+        profileProvider: returningProfileA,
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+    expect(accountAState.debugLocalProfileDraftDisplayName,
+        'A private introduction');
+
+    // The old global key made this exact value visible after B signed in.
+    AccountSessionFixture.end();
+    await AccountIdentity.notifyChanged();
+    final profileB = _FakeAvatarProfileProvider(
+      UserProfile(
+        id: 'profile_intro_draft_b',
+        userId: accountB,
+        walletAddress: '',
+        username: 'intro_draft_b',
+        displayName: 'Account B',
+        bio: '',
+        avatar: '',
+        createdAt: DateTime(2026, 3, 16),
+        updatedAt: DateTime(2026, 3, 16),
+      ),
+    );
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(initialStepId: 'profile'),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+        profileProvider: profileB,
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+    final accountBState =
+        tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
+    expect(accountBState.debugLocalProfileDraftDisplayName, isNull);
+    expect(find.text('A private introduction'), findsNothing);
+  });
+
+  testWidgets('guest profile draft transfers to the account created from it',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    addTearDown(AccountSessionFixture.end);
+
+    const accountId = 'intro-draft-new-account';
+    const profileDraftKey = 'onboarding_profile_draft_v3';
+    final guestKey = AccountIdentity.scopedKey(
+      profileDraftKey,
+      accountKey: OnboardingStateService.guestDraftScopeKey,
+    )!;
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      guestKey: jsonEncode(<String, String>{
+        'displayName': 'Guest introduction',
+      }),
+      'user_id': accountId,
+    });
+    final profile = _FakeAvatarProfileProvider(
+      UserProfile(
+        id: 'profile_intro_draft_new',
+        userId: accountId,
+        walletAddress: '',
+        username: 'intro_draft_new',
+        displayName: 'New Account',
+        bio: '',
+        avatar: '',
+        createdAt: DateTime(2026, 3, 16),
+        updatedAt: DateTime(2026, 3, 16),
+      ),
+    );
+
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(
+          initialStepId: 'profile',
+          isNewAccountJourney: true,
+        ),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+        profileProvider: profile,
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+
+    final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
+    expect(state.debugLocalProfileDraftDisplayName, 'Guest introduction');
+    final accountKey = AccountIdentity.scopedKey(
+      profileDraftKey,
+      accountKey: accountId,
+    )!;
+    final prefs = await SharedPreferences.getInstance();
+    expect(jsonDecode(prefs.getString(accountKey)!)['displayName'],
+        'Guest introduction');
+    expect(prefs.containsKey(guestKey), isFalse);
+  });
+
+  testWidgets('guest draft stays private until its new account is created',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    addTearDown(AccountSessionFixture.end);
+
+    const accountId = 'intro-draft-existing-account';
+    const profileDraftKey = 'onboarding_profile_draft_v3';
+    final guestKey = AccountIdentity.scopedKey(
+      profileDraftKey,
+      accountKey: OnboardingStateService.guestDraftScopeKey,
+    )!;
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      guestKey: jsonEncode(<String, String>{
+        'displayName': 'Guest-only introduction',
+      }),
+    });
+    final profile = _FakeAvatarProfileProvider(
+      UserProfile(
+        id: 'profile_intro_draft_existing',
+        userId: accountId,
+        walletAddress: '',
+        username: 'intro_draft_existing',
+        displayName: 'Existing Account',
+        bio: '',
+        avatar: '',
+        createdAt: DateTime(2026, 3, 16),
+        updatedAt: DateTime(2026, 3, 16),
+      ),
+    );
+
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(initialStepId: 'profile'),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+        profileProvider: profile,
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+
+    final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
+    expect(state.debugLocalProfileDraftDisplayName, isNull);
+    expect(find.text('Guest-only introduction'), findsNothing);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.containsKey(guestKey), isTrue,
+        reason: 'an existing account cannot claim or erase the guest draft');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    AccountSessionFixture.end();
+    await AccountIdentity.notifyChanged();
+    const newAccountId = 'intro-draft-created-account';
+    final newAccountProfile = _FakeAvatarProfileProvider(
+      UserProfile(
+        id: 'profile_intro_draft_created',
+        userId: newAccountId,
+        walletAddress: '',
+        username: 'intro_draft_created',
+        displayName: 'Created Account',
+        bio: '',
+        avatar: '',
+        createdAt: DateTime(2026, 3, 16),
+        updatedAt: DateTime(2026, 3, 16),
+      ),
+    );
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(
+          initialStepId: 'profile',
+          isNewAccountJourney: true,
+        ),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+        profileProvider: newAccountProfile,
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+
+    final createdState =
+        tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
+    final createdAccountKey = AccountIdentity.scopedKey(
+      profileDraftKey,
+      accountKey: newAccountId,
+    )!;
+    expect(createdState.debugLocalProfileDraftDisplayName,
+        'Guest-only introduction');
+    expect(prefs.containsKey(guestKey), isFalse);
+    expect(jsonDecode(prefs.getString(createdAccountKey)!)['displayName'],
+        'Guest-only introduction');
+  });
+
+  testWidgets('legacy draft migrates once only for an unfinished introduction',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    addTearDown(AccountSessionFixture.end);
+
+    const accountId = 'intro-draft-legacy-account';
+    const profileDraftKey = 'onboarding_profile_draft_v3';
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'user_id': accountId,
+      profileDraftKey: jsonEncode(<String, String>{
+        'displayName': 'Legacy unfinished introduction',
+      }),
+      OnboardingStateService.verificationEmailDraftKey:
+          'unfinished@example.test',
+      OnboardingStateService.pendingEmailVerificationKey: true,
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await OnboardingStateService.markFullIntroductionPending(
+      prefs: prefs,
+      scopeKey: 'user:$accountId',
+    );
+    final profile = _FakeAvatarProfileProvider(
+      UserProfile(
+        id: 'profile_intro_draft_legacy',
+        userId: accountId,
+        walletAddress: '',
+        username: 'intro_draft_legacy',
+        displayName: 'Legacy Account',
+        bio: '',
+        avatar: '',
+        createdAt: DateTime(2026, 3, 16),
+        updatedAt: DateTime(2026, 3, 16),
+      ),
+    );
+
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(initialStepId: 'profile'),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+        profileProvider: profile,
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+
+    final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
+    expect(state.debugLocalProfileDraftDisplayName,
+        'Legacy unfinished introduction');
+    final accountKey = AccountIdentity.scopedKey(
+      profileDraftKey,
+      accountKey: accountId,
+    )!;
+    expect(prefs.containsKey(profileDraftKey), isFalse);
+    expect(jsonDecode(prefs.getString(accountKey)!)['displayName'],
+        'Legacy unfinished introduction');
+    final migratedEmailKey = AccountIdentity.scopedKey(
+      OnboardingStateService.verificationEmailDraftKey,
+      accountKey: accountId,
+    )!;
+    final migratedEmailPendingKey = AccountIdentity.scopedKey(
+      OnboardingStateService.pendingEmailVerificationKey,
+      accountKey: accountId,
+    )!;
+    expect(prefs.getString(migratedEmailKey), 'unfinished@example.test');
+    expect(prefs.getBool(migratedEmailPendingKey), isTrue);
+
+    const otherAccountId = 'intro-draft-legacy-other-account';
+    AccountSessionFixture.end();
+    final otherProfile = _FakeAvatarProfileProvider(
+      UserProfile(
+        id: 'profile_intro_draft_legacy_other',
+        userId: otherAccountId,
+        walletAddress: '',
+        username: 'intro_draft_legacy_other',
+        displayName: 'Other Account',
+        bio: '',
+        avatar: '',
+        createdAt: DateTime(2026, 3, 16),
+        updatedAt: DateTime(2026, 3, 16),
+      ),
+    );
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(initialStepId: 'profile'),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+        profileProvider: otherProfile,
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+    final otherState =
+        tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
+    expect(otherState.debugLocalProfileDraftDisplayName, isNull);
+    final otherEmailKey = AccountIdentity.scopedKey(
+      OnboardingStateService.verificationEmailDraftKey,
+      accountKey: otherAccountId,
+    )!;
+    expect(prefs.containsKey(otherEmailKey), isFalse);
+  });
+
+  testWidgets('legacy draft is deleted when the account journey is complete',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    addTearDown(AccountSessionFixture.end);
+
+    const accountId = 'intro-draft-complete-account';
+    const profileDraftKey = 'onboarding_profile_draft_v3';
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'user_id': accountId,
+      profileDraftKey: jsonEncode(<String, String>{
+        'displayName': 'Must not migrate',
+      }),
+    });
+    final profile = _FakeAvatarProfileProvider(
+      UserProfile(
+        id: 'profile_intro_draft_complete',
+        userId: accountId,
+        walletAddress: '',
+        username: 'intro_draft_complete',
+        displayName: 'Complete Account',
+        bio: '',
+        avatar: '',
+        createdAt: DateTime(2026, 3, 16),
+        updatedAt: DateTime(2026, 3, 16),
+      ),
+    );
+
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(initialStepId: 'profile'),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+        profileProvider: profile,
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+
+    final accountKey = AccountIdentity.scopedKey(
+      profileDraftKey,
+      accountKey: accountId,
+    )!;
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.containsKey(profileDraftKey), isFalse);
+    expect(prefs.containsKey(accountKey), isFalse);
+  });
+
+  testWidgets('Hello offers new account and guest branches', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() async => tester.binding.setSurfaceSize(null));
 
@@ -308,14 +921,16 @@ void main() {
     );
     await _pumpOnboardingReady(tester);
 
-    final createAccountButton = find.text('Create an account');
-    final discoverArtButton = find.text('Discover art');
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(OnboardingFlowScreen)))!;
+    final createAccountButton = find.text(l10n.introHelloMakeAccount);
+    final discoverArtButton = find.text(l10n.introHelloLookAround);
     expect(createAccountButton, findsWidgets);
     expect(discoverArtButton, findsWidgets);
-    expect(find.text('art.kubus is an open art platform.'), findsOneWidget);
+    expect(find.text(l10n.introHelloHeadline), findsOneWidget);
   });
 
-  testWidgets('guest branch: discover art → permissions → done',
+  testWidgets('guest branch opens Allow with optional permissions',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() async => tester.binding.setSurfaceSize(null));
@@ -328,18 +943,26 @@ void main() {
     );
     await _pumpOnboardingReady(tester);
 
-    // Tap "Discover art" to enter guest branch (primary button since the
-    // welcome redesign made the guest path the main call to action).
-    await tester.tap(find.widgetWithText(KubusButton, 'Discover art'));
-    await tester.pumpAndSettle();
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(OnboardingFlowScreen)))!;
+    final lookAround = find.widgetWithText(
+      TextButton,
+      l10n.introHelloLookAround,
+    );
+    await tester.ensureVisible(lookAround);
+    await tester.pump();
+    await tester.tap(lookAround);
+    await tester.pump();
 
-    // Should show permissions step
-    expect(find.text('Choose what to enable'), findsOneWidget);
-    expect(find.text('Location'), findsOneWidget);
-    expect(find.text('Notifications'), findsOneWidget);
+    final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
+    expect(state.debugCurrentStepId, 'guestPermissions');
+    await _pumpUntilFound(tester, findIntroductionTitle(l10n.introAllowTitle));
+    expect(findIntroductionTitle(l10n.introAllowTitle), findsOneWidget);
+    expect(find.text(l10n.introAllowLocation), findsOneWidget);
+    expect(find.text(l10n.introAllowNotifications), findsOneWidget);
   });
 
-  testWidgets('account branch: create account shows auth panel',
+  testWidgets('account branch opens New account with the auth panel',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() async => tester.binding.setSurfaceSize(null));
@@ -352,13 +975,637 @@ void main() {
     );
     await _pumpOnboardingReady(tester);
 
-    // Tap "Create an account" to enter account branch
-    await tester
-        .tap(find.widgetWithText(KubusOutlineButton, 'Create an account'));
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(OnboardingFlowScreen)))!;
+    final makeAccount = find.widgetWithText(
+      KubusButton,
+      l10n.introHelloMakeAccount,
+    );
+    await tester.ensureVisible(makeAccount);
+    await tester.pump();
+    await tester.tap(makeAccount);
+    await _pumpUntilFound(
+      tester,
+      findIntroductionTitle(l10n.introNewAccountTitle),
+    );
+
+    expect(findIntroductionTitle(l10n.introNewAccountTitle), findsOneWidget);
+    expect(find.byType(AuthMethodsPanel), findsOneWidget);
+  });
+
+  testWidgets('on a wide screen New account starts under the head controls',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1440, 900));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(
+          initialStepId: 'account',
+          isNewAccountJourney: true,
+        ),
+        locale: const Locale('en'),
+        size: const Size(1440, 900),
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+    final globe = find
+        .byWidgetPredicate((w) => w is KubusIcon && w.glyph == KubusGlyph.globe)
+        .first;
+    expect(
+      tester.getTopLeft(find.byType(AuthMethodsPanel)).dy,
+      greaterThan(tester.getBottomLeft(globe).dy + 21),
+    );
+  });
+
+  testWidgets('Back from New account returns to Hello after the first page',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(
+          initialStepId: 'account',
+          isNewAccountJourney: true,
+        ),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+
+    final l10n = _flowL10n(tester);
+    expect(findIntroductionTitle(l10n.introNewAccountTitle), findsOneWidget);
+    await tester.tap(find.byTooltip(l10n.commonBack));
     await tester.pumpAndSettle();
 
-    // Should show account step with auth panel
-    expect(find.text('Create your account'), findsOneWidget);
+    expect(find.text(l10n.introHelloHeadline), findsOneWidget);
+    expect(find.text(l10n.introHelloMakeAccount), findsWidgets);
+  });
+
+  testWidgets('leaving after the first step resumes at New account',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+
+    final l10n = _flowL10n(tester);
+    await tester.tap(find.text(l10n.introHelloMakeAccount).first);
+    await _pumpUntilFound(
+        tester, findIntroductionTitle(l10n.introNewAccountTitle));
+    final firstRunState =
+        tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
+    expect(firstRunState.debugCurrentStepId, 'account');
+    expect(firstRunState.debugCompletedStepIds, contains('welcome'));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(isNewAccountJourney: true),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+
+    final resumedState =
+        tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
+    expect(resumedState.debugCurrentStepId, 'account');
+    expect(resumedState.debugCompletedStepIds, contains('welcome'));
+    expect(findIntroductionTitle(l10n.introNewAccountTitle), findsOneWidget);
+  });
+
+  testWidgets(
+      'embedded sign-in to an existing account skips intro and settles the kept action once',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    const accountId = 'account_existing_embedded_signin';
+    const email = 'existing-embedded-signin@example.invalid';
+    final profileProvider = _FakeAvatarProfileProvider(
+      UserProfile(
+        id: 'profile_existing_embedded_signin',
+        userId: accountId,
+        walletAddress: '',
+        username: 'existing_signin',
+        displayName: 'Existing Sign In',
+        bio: '',
+        avatar: '',
+        createdAt: DateTime(2026, 12, 24),
+        updatedAt: DateTime(2026, 12, 24),
+      ),
+    );
+    final executor = _RecordingIntroActionExecutor();
+    final pendingActions = PendingActionProvider(executor: executor);
+    addTearDown(pendingActions.dispose);
+    await pendingActions.capture(
+      PendingActionIntent.create(
+        actionType: PendingActionType.save,
+        targetType: PendingActionTargetType.artwork,
+        targetId: 'artwork-existing-signin',
+        targetLabel: 'Blue Door',
+        returnRoute: '/a/artwork-existing-signin',
+        sourceScreen: 'map_marker',
+      )!,
+    );
+
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(
+          initialStepId: 'account',
+          isNewAccountJourney: true,
+          hasKeptAction: true,
+          completionRoute: '/work',
+        ),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+        profileProvider: profileProvider,
+        pendingActionProvider: pendingActions,
+        savedItemsProvider: _ReadySavedItemsProvider(),
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+    final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
+    final l10n = _flowL10n(tester);
+    expect(state.debugCurrentStepId, 'account');
+    expect(state.debugIsNewAccountJourney, isTrue);
+    // The form itself goes there when the address already has an account.
+    tester
+        .widget<AuthMethodsPanel>(find.byType(AuthMethodsPanel))
+        .onSwitchToSignIn!();
+    await tester.pump();
+    expect(find.byType(SignInScreen), findsOneWidget);
+
+    await state.debugHandleEmbeddedSignInSuccess(
+      <String, dynamic>{
+        'data': <String, dynamic>{
+          'user': <String, dynamic>{'id': accountId, 'email': email},
+        },
+      },
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Work shell'), findsOneWidget);
+    expect(find.text(l10n.introYouTitle), findsNothing);
+    expect(executor.calls, 1);
+    expect(pendingActions.status, PendingActionStatus.done);
+  });
+
+  testWidgets('explicit not-created answer keeps registration out of intro',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    const accountId = 'account_explicit_existing_registration';
+    const email = 'explicit-existing-registration@example.invalid';
+    final profileProvider = _FakeAvatarProfileProvider(
+      UserProfile(
+        id: 'profile_explicit_existing_registration',
+        userId: accountId,
+        walletAddress: '',
+        username: 'explicit_existing',
+        displayName: 'Explicit Existing',
+        bio: '',
+        avatar: '',
+        createdAt: DateTime(2026, 12, 24),
+        updatedAt: DateTime(2026, 12, 24),
+      ),
+    );
+
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(
+          initialStepId: 'account',
+          isNewAccountJourney: true,
+          completionRoute: '/work',
+        ),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+        profileProvider: profileProvider,
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+    final l10n = _flowL10n(tester);
+    final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
+
+    await state.debugHandleEmbeddedRegistrationSuccess(
+      <String, dynamic>{
+        'data': <String, dynamic>{
+          'user': <String, dynamic>{
+            'id': accountId,
+            'email': email,
+            'isNewUser': false,
+          },
+        },
+      },
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Work shell'), findsOneWidget);
+    expect(find.text(l10n.introYouTitle), findsNothing);
+    expect(state.debugIsNewAccountJourney, isFalse);
+  });
+
+  testWidgets(
+      'reload keeps the pending new-account answer for its waiting email',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    const accountId = 'account_pending_creation_reload';
+    const email = 'pending-creation-reload@example.invalid';
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      OnboardingStateService.verificationEmailDraftKey: email,
+      OnboardingStateService.pendingEmailVerificationKey: true,
+      OnboardingStateService.pendingAccountCreationForVerificationKey: true,
+    });
+
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(
+          initialStepId: 'account',
+          isNewAccountJourney: true,
+          completionRoute: '/work',
+        ),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+    final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
+    final l10n = _flowL10n(tester);
+    await state.debugHandleEmbeddedSignInSuccess(<String, dynamic>{
+      'data': <String, dynamic>{
+        'user': <String, dynamic>{'id': accountId, 'email': email},
+      },
+    });
+    await tester.pumpAndSettle();
+
+    expect(state.debugIsNewAccountJourney, isTrue);
+    expect(findIntroductionTitle(l10n.introYouTitle), findsOneWidget);
+    final prefs = await SharedPreferences.getInstance();
+    final guestCreationKey = AccountIdentity.scopedKey(
+      OnboardingStateService.pendingAccountCreationForVerificationKey,
+      accountKey: OnboardingStateService.guestDraftScopeKey,
+    )!;
+    expect(prefs.containsKey(guestCreationKey), isFalse);
+  });
+
+  testWidgets(
+      'switching to sign-in clears the new-account answer for an older account',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    const accountId = 'account_older_after_registration_switch';
+    const email = 'older-after-registration-switch@example.invalid';
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      OnboardingStateService.verificationEmailDraftKey: email,
+      OnboardingStateService.pendingEmailVerificationKey: true,
+      OnboardingStateService.pendingAccountCreationForVerificationKey: true,
+    });
+
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(
+          initialStepId: 'account',
+          isNewAccountJourney: true,
+          completionRoute: '/work',
+        ),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+    final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
+    final l10n = _flowL10n(tester);
+    tester
+        .widget<AuthMethodsPanel>(find.byType(AuthMethodsPanel))
+        .onSwitchToSignIn!();
+    await tester.pump();
+
+    final prefs = await SharedPreferences.getInstance();
+    final guestCreationKey = AccountIdentity.scopedKey(
+      OnboardingStateService.pendingAccountCreationForVerificationKey,
+      accountKey: OnboardingStateService.guestDraftScopeKey,
+    )!;
+    expect(prefs.containsKey(guestCreationKey), isFalse);
+    await state.debugHandleEmbeddedSignInSuccess(<String, dynamic>{
+      'data': <String, dynamic>{
+        'user': <String, dynamic>{'id': accountId, 'email': email},
+      },
+    });
+    await tester.pumpAndSettle();
+
+    expect(find.text('Work shell'), findsOneWidget);
+    expect(find.text(l10n.introYouTitle), findsNothing);
+    expect(state.debugIsNewAccountJourney, isFalse);
+  });
+
+  testWidgets(
+      'account method copy mentions e-mail only after the e-mail method is chosen',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    final pendingActions = PendingActionProvider();
+    addTearDown(pendingActions.dispose);
+    await pendingActions.capture(PendingActionIntent.create(
+      actionType: PendingActionType.comment,
+      targetType: PendingActionTargetType.post,
+      targetId: 'post-account-method-copy',
+      returnRoute: '/p/post-account-method-copy',
+      sourceScreen: 'post_detail',
+      draftText: 'A kept comment',
+    )!);
+
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(
+          initialStepId: 'account',
+          isNewAccountJourney: true,
+          hasKeptAction: true,
+        ),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+        pendingActionProvider: pendingActions,
+        savedItemsProvider: _ReadySavedItemsProvider(),
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+    expect(
+      find.text(
+          'What you started is kept. It goes on once you have an account.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('confirm your e‑mail'), findsNothing);
+
+    await pendingActions.waitForEmailConfirmation();
+    await tester.pumpAndSettle();
+    expect(
+      find.text('After you confirm your e‑mail, you can send your comment.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets(
+      'kept save waits for email, then runs once before You, Profile and Allow',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    const email = 'kept-save@example.invalid';
+    const accountId = 'account_kept_save';
+    final executor = _RecordingIntroActionExecutor();
+    final pendingActions = PendingActionProvider(executor: executor);
+    addTearDown(pendingActions.dispose);
+    final intent = PendingActionIntent.create(
+      actionType: PendingActionType.save,
+      targetType: PendingActionTargetType.artwork,
+      targetId: 'artwork-kept-save',
+      targetLabel: 'Blue Door',
+      returnRoute: '/artworks/artwork-kept-save',
+      sourceScreen: 'map_marker',
+    )!;
+    await pendingActions.capture(intent);
+
+    final backend = _EmailOnboardingBackend(
+      email: email,
+      accountId: accountId,
+      username: 'kept_save',
+      displayName: 'Kept Save',
+    )..install();
+    final savedItems = _ReadySavedItemsProvider();
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(
+          initialStepId: 'account',
+          isNewAccountJourney: true,
+          hasKeptAction: true,
+          completionRoute: '/work',
+        ),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+        pendingActionProvider: pendingActions,
+        savedItemsProvider: savedItems,
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+
+    final l10n = _flowL10n(tester);
+    final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
+    expect(findIntroductionTitle(l10n.introNewAccountTitle), findsOneWidget);
+    await _registerEmailAccountThroughFlow(
+      tester,
+      l10n: l10n,
+      email: email,
+      username: 'kept_save',
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(state.debugCurrentStepId, 'verifyEmail');
+    expect(backend.registrationRequests, 1);
+    expect(pendingActions.status, PendingActionStatus.waitingForEmail);
+    expect(executor.calls, 0);
+
+    backend.emailVerified = true;
+    await tester.tap(find.text(l10n.onboardingFlowVerifyContinue));
+    await _pumpUntilFound(
+      tester,
+      find.text(l10n.introHelloActionSaved('Blue Door')),
+    );
+    expect(backend.loginRequests, 1);
+    expect(pendingActions.status, PendingActionStatus.done);
+    expect(executor.calls, 1);
+
+    await tester.tap(find.text(l10n.introContinue));
+    await _pumpUntilFound(tester, findIntroductionTitle(l10n.introYouTitle));
+    await tester.tap(find.text(l10n.introYouLookSubtitle));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('introduction-you-continue')));
+    await _pumpUntilFound(
+        tester, findIntroductionTitle(l10n.introProfileTitle));
+    await tester.tap(find.text(l10n.introProfileLater));
+    await _pumpUntilFound(tester, findIntroductionTitle(l10n.introAllowTitle));
+
+    expect(find.text(l10n.introAllowBackToWork('Blue Door')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('introduction-allow-finish')));
+    await tester.pumpAndSettle();
+    expect(find.text('Work shell'), findsOneWidget);
+    expect(executor.calls, 1);
+    expect(pendingActions.status, PendingActionStatus.done);
+    expect(state.debugDeferredStepIds, contains('profile'));
+  });
+
+  testWidgets('a kept like of a post, which has no title, is called a post',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    const email = 'kept-post@example.invalid';
+    const accountId = 'account_kept_post';
+    final executor = _RecordingIntroActionExecutor();
+    final pendingActions = PendingActionProvider(executor: executor);
+    addTearDown(pendingActions.dispose);
+    final intent = PendingActionIntent.create(
+      actionType: PendingActionType.like,
+      targetType: PendingActionTargetType.post,
+      targetId: 'post-kept-like',
+      returnRoute: '/community',
+      sourceScreen: 'community_feed',
+    )!;
+    await pendingActions.capture(intent);
+
+    final backend = _EmailOnboardingBackend(
+      email: email,
+      accountId: accountId,
+      username: 'kept_save',
+      displayName: 'Kept Post',
+    )..install();
+    final savedItems = _ReadySavedItemsProvider();
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(
+          initialStepId: 'account',
+          isNewAccountJourney: true,
+          hasKeptAction: true,
+          completionRoute: '/work',
+        ),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+        pendingActionProvider: pendingActions,
+        savedItemsProvider: savedItems,
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+
+    final l10n = _flowL10n(tester);
+    final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
+    expect(findIntroductionTitle(l10n.introNewAccountTitle), findsOneWidget);
+    await _registerEmailAccountThroughFlow(
+      tester,
+      l10n: l10n,
+      email: email,
+      username: 'kept_save',
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(state.debugCurrentStepId, 'verifyEmail');
+    expect(backend.registrationRequests, 1);
+    expect(pendingActions.status, PendingActionStatus.waitingForEmail);
+    expect(executor.calls, 0);
+
+    backend.emailVerified = true;
+    await tester.tap(find.text(l10n.onboardingFlowVerifyContinue));
+    await _pumpUntilFound(
+      tester,
+      find.text('You liked this post.'),
+    );
+    expect(executor.calls, 1);
+  });
+
+  testWidgets(
+      'new account without a kept action walks Hello to Allow and opens the map',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    const email = 'no-kept-action@example.invalid';
+    const accountId = 'account_no_kept_action';
+    final backend = _EmailOnboardingBackend(
+      email: email,
+      accountId: accountId,
+      username: 'intro_user',
+      displayName: 'Intro User',
+    )..install();
+    final profileProvider = ProfileProvider();
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(
+          completionRoute: '/main',
+        ),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+        profileProvider: profileProvider,
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+
+    final l10n = _flowL10n(tester);
+    final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
+    expect(find.text(l10n.introHelloHeadline), findsOneWidget);
+    await tester.tap(find.text(l10n.introHelloMakeAccount).first);
+    await _pumpUntilFound(
+        tester, findIntroductionTitle(l10n.introNewAccountTitle));
+    await _registerEmailAccountThroughFlow(
+      tester,
+      l10n: l10n,
+      email: email,
+      username: 'intro_user',
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(state.debugCurrentStepId, 'verifyEmail');
+    expect(backend.registrationRequests, 1);
+
+    backend.emailVerified = true;
+    await tester.tap(find.text(l10n.onboardingFlowVerifyContinue));
+    await _pumpUntilFound(tester, findIntroductionTitle(l10n.introYouTitle));
+    expect(backend.loginRequests, 1);
+    expect(state.debugCompletedStepIds, contains('welcome'));
+    expect(state.debugCurrentStepId, 'role');
+    await tester.tap(find.text(l10n.introYouLookSubtitle));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('introduction-you-continue')));
+    await _pumpUntilFound(
+        tester, findIntroductionTitle(l10n.introProfileTitle));
+    expect(state.debugCurrentStepId, 'profile');
+
+    await tester.tap(find.text(l10n.introProfileLater));
+    await _pumpUntilFound(tester, findIntroductionTitle(l10n.introAllowTitle));
+    expect(state.debugDeferredStepIds, contains('profile'));
+    expect(find.text(l10n.introAllowOpenMap), findsOneWidget);
+    expect(state.debugStepIds, isNot(contains('walletConnect')));
+    expect(state.debugStepIds, isNot(contains('walletBackupIntro')));
+    await tester.tap(find.byKey(const Key('introduction-allow-finish')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Map shell'), findsOneWidget);
+    expect(profileProvider.currentUser?.walletAddress, isEmpty);
+  });
+
+  testWidgets('walletless account omits Wallet and Backup in this build',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    final provider = _FakeAvatarProfileProvider(
+      UserProfile(
+        id: 'profile_store_walletless',
+        userId: 'account_store_walletless',
+        walletAddress: '',
+        username: 'store_walletless',
+        displayName: 'Store Walletless',
+        bio: '',
+        avatar: '',
+        createdAt: DateTime(2026, 3, 16),
+        updatedAt: DateTime(2026, 3, 16),
+      ),
+    );
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(
+          initialStepId: 'role',
+          isNewAccountJourney: true,
+        ),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+        profileProvider: provider,
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+
+    final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
+    expect(state.debugStepIds, isNot(contains('walletConnect')));
+    expect(state.debugStepIds, isNot(contains('walletBackupIntro')));
+    expect(state.debugStepIds, isNot(contains('walletBackup')));
+    expect(provider.currentUser?.walletAddress, isEmpty);
   });
 
   testWidgets(
@@ -415,8 +1662,7 @@ void main() {
     expect(state.debugCurrentStepId, 'profile');
   });
 
-  testWidgets(
-      'optional walletBackupIntro is non-blocking: continue advances without any backup',
+  testWidgets('Later skips optional walletBackupIntro without any backup',
       (tester) async {
     // The recovery phrase is still flagged as not backed up, yet the primary
     // action must move forward (acting as "Do this later") instead of gating.
@@ -449,14 +1695,65 @@ void main() {
     // Routing lands the user on the optional step itself.
     expect(state.debugCurrentStepId, 'walletBackupIntro');
 
-    // Continue with no recovery-phrase / encrypted backup completed.
-    await state.debugTriggerPrimaryAction();
-    await tester.pump();
+    final l10n = _flowL10n(tester);
+    await tester.tap(find.text(l10n.introWalletBackupLater));
+    await tester.pumpAndSettle();
 
     // Advanced past the backup step; it was marked complete, not gated.
     expect(state.debugCurrentStepId, isNot('walletBackupIntro'));
     expect(state.debugCurrentStepId, isNot('walletBackup'));
-    expect(state.debugCompletedStepIds, contains('walletBackupIntro'));
+    expect(state.debugDeferredStepIds, contains('walletBackupIntro'));
+  });
+
+  testWidgets('Later skips optional Wallet and continues to Backup',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    const wallet = '0xoptionalwallet';
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'wallet_address': wallet,
+      '${PreferenceKeys.walletMnemonicBackupRequiredV1Prefix}:$wallet': true,
+    });
+    final provider = _FakeAvatarProfileProvider(
+      UserProfile(
+        id: 'profile_optional_wallet',
+        userId: 'account_optional_wallet',
+        walletAddress: wallet,
+        username: 'optional_wallet',
+        displayName: 'Optional Wallet',
+        bio: '',
+        avatar: '',
+        createdAt: DateTime(2026, 3, 16),
+        updatedAt: DateTime(2026, 3, 16),
+      ),
+    );
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(
+          initialStepId: 'walletConnect',
+          isNewAccountJourney: true,
+        ),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+        profileProvider: provider,
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+
+    final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
+    if (!AppConfig.enableWeb3) {
+      expect(state.debugStepIds, isNot(contains('walletConnect')));
+      return;
+    }
+    expect(state.debugCurrentStepId, 'walletConnect');
+    final l10n = _flowL10n(tester);
+    expect(find.text(l10n.introWalletLater), findsOneWidget);
+    await tester.tap(find.text(l10n.introWalletLater));
+    await _pumpUntilFound(
+        tester, findIntroductionTitle(l10n.introWalletBackupTitle));
+
+    expect(state.debugDeferredStepIds, contains('walletConnect'));
+    expect(state.debugCurrentStepId, 'walletBackupIntro');
   });
 
   testWidgets(
@@ -603,6 +1900,423 @@ void main() {
     expect(state.debugLocalProfileDraftAvatar, provider.uploadResult);
   });
 
+  testWidgets(
+      'walletless account saves profile fields and staged photo to the server',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+
+    final provider = _FakeAvatarProfileProvider(
+      UserProfile(
+        id: 'profile_walletless_intro',
+        userId: 'account_walletless_intro',
+        walletAddress: '',
+        username: 'before',
+        displayName: 'Before',
+        bio: '',
+        avatar: '',
+        createdAt: DateTime(2026, 3, 16),
+        updatedAt: DateTime(2026, 3, 16),
+      ),
+    );
+
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(initialStepId: 'profile'),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+        profileProvider: provider,
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+
+    final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
+    await state.debugStageAvatar(
+      bytes: Uint8List.fromList(<int>[5, 6, 7, 8]),
+      fileName: 'profile-photo.png',
+      mimeType: 'image/png',
+    );
+    await state.debugSaveInlineProfile(
+      displayName: 'Walletless Artist',
+      username: 'walletless_artist',
+      bio: 'A short profile',
+      avatar: '',
+      website: 'https://artist.example',
+      fieldOfWork: 'Painting',
+      yearsActive: '8',
+    );
+
+    expect(provider.savedProfiles, hasLength(2));
+    expect(provider.savedProfiles.first['walletAddress'], isEmpty);
+    expect(provider.savedProfiles.first['displayName'], 'Walletless Artist');
+    expect(provider.savedProfiles.first['username'], 'walletless_artist');
+    expect(provider.avatarUploadWallets, <String>['']);
+    expect(provider.savedProfiles.last['avatar'], provider.uploadResult);
+    expect(state.debugHasStagedAvatar, isFalse);
+  });
+
+  testWidgets('Later discards a staged profile photo that was never saved',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    final provider = _FakeAvatarProfileProvider(
+      UserProfile(
+        id: 'profile_unsaved_later_photo',
+        userId: 'account_unsaved_later_photo',
+        walletAddress: '',
+        username: 'unsaved_photo',
+        displayName: 'Unsaved Photo',
+        bio: '',
+        avatar: '',
+        createdAt: DateTime(2026, 12, 24),
+        updatedAt: DateTime(2026, 12, 24),
+      ),
+    );
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(
+          initialStepId: 'profile',
+          isNewAccountJourney: true,
+        ),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+        profileProvider: provider,
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+    final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
+    await state.debugStageAvatar(
+      bytes: Uint8List.fromList(<int>[1, 2, 3]),
+      fileName: 'unsaved-photo.png',
+      mimeType: 'image/png',
+    );
+    expect(state.debugHasStagedAvatar, isTrue);
+
+    await state.debugDeferCurrentStep();
+    expect(state.debugHasStagedAvatar, isFalse);
+    final result = await state.debugFinishOnboarding();
+
+    expect(result.didComplete, isTrue);
+    expect(provider.avatarUploadWallets, isEmpty);
+  });
+
+  testWidgets(
+      'Later retries a profile photo after its explicit save upload failed',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    final provider = _FakeAvatarProfileProvider(
+      UserProfile(
+        id: 'profile_saved_later_photo',
+        userId: 'account_saved_later_photo',
+        walletAddress: '',
+        username: 'saved_photo',
+        displayName: 'Saved Photo',
+        bio: '',
+        avatar: '',
+        createdAt: DateTime(2026, 12, 24),
+        updatedAt: DateTime(2026, 12, 24),
+      ),
+    );
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(
+          initialStepId: 'profile',
+          isNewAccountJourney: true,
+        ),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+        profileProvider: provider,
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+    final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
+    await state.debugStageAvatar(
+      bytes: Uint8List.fromList(<int>[4, 5, 6]),
+      fileName: 'saved-photo.png',
+      mimeType: 'image/png',
+    );
+    provider.uploadError = StateError('upload unavailable');
+    await state.debugSaveInlineProfile(
+      displayName: 'Saved Photo',
+      username: 'saved_photo',
+      bio: '',
+      avatar: '',
+      website: '',
+      fieldOfWork: '',
+      yearsActive: '',
+    );
+    expect(provider.avatarUploadWallets, hasLength(1));
+    expect(state.debugHasStagedAvatar, isTrue);
+
+    await state.debugDeferCurrentStep();
+    expect(state.debugHasStagedAvatar, isTrue);
+    provider.uploadError = null;
+    final result = await state.debugFinishOnboarding();
+
+    expect(result.didComplete, isTrue);
+    expect(provider.avatarUploadWallets, hasLength(2));
+    expect(state.debugHasStagedAvatar, isFalse);
+  });
+
+  testWidgets('Later on profile skips only profile and keeps the journey open',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(
+          initialStepId: 'profile',
+          isNewAccountJourney: true,
+        ),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+
+    final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
+    expect(state.debugCurrentStepId, 'profile');
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(OnboardingFlowScreen)))!;
+    expect(find.text(l10n.introProfileLater), findsOneWidget);
+    await tester.tap(find.text(l10n.introProfileLater));
+    await tester.pumpAndSettle();
+
+    expect(state.debugDeferredStepIds, contains('profile'));
+    expect(state.debugCurrentStepId, 'accountPermissions');
+    expect(state.debugCompletedStepIds, isNot(contains('accountPermissions')));
+  });
+
+  testWidgets('Later on approval skips only approval and keeps Allow ahead',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    final provider = _FakeAvatarProfileProvider(
+      UserProfile(
+        id: 'profile_creator_later',
+        userId: 'account_creator_later',
+        walletAddress: '',
+        username: 'creator_later',
+        displayName: 'Creator Later',
+        bio: '',
+        avatar: '',
+        preferences: ProfilePreferences(persona: 'creator'),
+        createdAt: DateTime(2026, 3, 16),
+        updatedAt: DateTime(2026, 3, 16),
+      ),
+    );
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(
+          initialStepId: 'verification',
+          isNewAccountJourney: true,
+        ),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+        profileProvider: provider,
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+
+    final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
+    expect(state.debugCurrentStepId, 'verification');
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(OnboardingFlowScreen)))!;
+    expect(find.text(l10n.introApprovalLater), findsOneWidget);
+    await tester.tap(find.text(l10n.introApprovalLater));
+    await tester.pumpAndSettle();
+
+    expect(state.debugDeferredStepIds, contains('verification'));
+    expect(state.debugCurrentStepId, 'accountPermissions');
+  });
+
+  testWidgets('finish returns success only after walletless profile sync',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'onboarding_profile_draft_v3': jsonEncode(<String, String>{
+        'displayName': 'Finished Artist',
+        'username': 'finished_artist',
+      }),
+    });
+    final provider = _FakeAvatarProfileProvider(
+      UserProfile(
+        id: 'profile_finish_walletless',
+        userId: 'account_finish_walletless',
+        walletAddress: '',
+        username: 'before',
+        displayName: 'Before',
+        bio: '',
+        avatar: '',
+        createdAt: DateTime(2026, 3, 16),
+        updatedAt: DateTime(2026, 3, 16),
+      ),
+    );
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(
+          initialStepId: 'accountPermissions',
+          isNewAccountJourney: true,
+        ),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+        profileProvider: provider,
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+
+    final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
+    expect(state.debugCurrentStepId, 'accountPermissions');
+    await tester.tap(find.byKey(const Key('introduction-allow-finish')));
+    await tester.pumpAndSettle();
+
+    expect(provider.savedProfiles, hasLength(1));
+    expect(provider.savedProfiles.single['walletAddress'], isEmpty);
+    expect(provider.savedProfiles.single['displayName'], 'Finished Artist');
+    expect(find.text('Map shell'), findsOneWidget);
+  });
+
+  testWidgets('Allow reports a failed profile save and stays on the page',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'onboarding_profile_draft_v3': jsonEncode(<String, String>{
+        'displayName': 'Unsaved Artist',
+      }),
+    });
+    final provider = _FakeAvatarProfileProvider(
+      UserProfile(
+        id: 'profile_finish_failure',
+        userId: 'account_finish_failure',
+        walletAddress: '',
+        username: 'before',
+        displayName: 'Before',
+        bio: '',
+        avatar: '',
+        createdAt: DateTime(2026, 3, 16),
+        updatedAt: DateTime(2026, 3, 16),
+      ),
+    )..saveError = StateError('private profile write detail');
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(
+          initialStepId: 'accountPermissions',
+          isNewAccountJourney: true,
+        ),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+        profileProvider: provider,
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+
+    final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
+    final l10n = _flowL10n(tester);
+    await tester.tap(find.byKey(const Key('introduction-allow-finish')));
+    await tester.pumpAndSettle();
+    expect(find.byType(OnboardingFlowScreen), findsOneWidget);
+    expect(state.debugCurrentStepId, 'accountPermissions');
+    expect(find.text(l10n.introActionFailed), findsOneWidget);
+    expect(find.textContaining('private profile write detail'), findsNothing);
+  });
+
+  testWidgets('failed profile Save stays on Profile with a plain sentence',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    final provider = _FakeAvatarProfileProvider(
+      UserProfile(
+        id: 'profile_intro_save_failure',
+        userId: 'account_intro_save_failure',
+        walletAddress: '',
+        username: 'before',
+        displayName: 'Before',
+        bio: '',
+        avatar: '',
+        createdAt: DateTime(2026, 3, 16),
+        updatedAt: DateTime(2026, 3, 16),
+      ),
+    )..saveError = StateError('private profile write detail');
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(
+          initialStepId: 'profile',
+          isNewAccountJourney: true,
+        ),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+        profileProvider: provider,
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+
+    final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
+    final l10n = _flowL10n(tester);
+    await tester.tap(find.byKey(const Key('introduction-profile-save')));
+    await tester.pumpAndSettle();
+
+    expect(state.debugCurrentStepId, 'profile');
+    expect(state.debugCompletedStepIds, isNot(contains('profile')));
+    expect(find.text(l10n.introProfileSaveFailed), findsOneWidget);
+    expect(find.textContaining('private profile write detail'), findsNothing);
+  });
+
+  for (final persona in <UserPersona>[
+    UserPersona.creator,
+    UserPersona.institution,
+  ]) {
+    testWidgets('${persona.storageValue} Approval has five progress squares',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 1200));
+      addTearDown(() async => tester.binding.setSurfaceSize(null));
+      final provider = _FakeAvatarProfileProvider(
+        UserProfile(
+          id: 'profile_${persona.storageValue}_approval',
+          userId: 'account_${persona.storageValue}_approval',
+          walletAddress: '',
+          username: 'approval_${persona.storageValue}',
+          displayName: 'Approval account',
+          bio: '',
+          avatar: '',
+          preferences: ProfilePreferences(persona: persona.storageValue),
+          createdAt: DateTime(2026, 3, 16),
+          updatedAt: DateTime(2026, 3, 16),
+        ),
+      );
+      await tester.pumpWidget(
+        _buildTestApp(
+          child: const OnboardingFlowScreen(
+            initialStepId: 'verification',
+            isNewAccountJourney: true,
+          ),
+          locale: const Locale('en'),
+          size: const Size(390, 1200),
+          profileProvider: provider,
+        ),
+      );
+      await _pumpOnboardingReady(tester);
+
+      final l10n = _flowL10n(tester);
+      final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
+      expect(findIntroductionTitle(l10n.introApprovalTitle), findsOneWidget);
+      for (var i = 0; i < 5; i++) {
+        expect(
+            find.byKey(Key('introduction_progress_square_$i')), findsOneWidget);
+      }
+      final laterLabel = persona == UserPersona.institution
+          ? l10n.introApprovalInstitutionLater
+          : l10n.introApprovalLater;
+      await tester.tap(find.text(laterLabel));
+      await tester.pumpAndSettle();
+      expect(state.debugDeferredStepIds, contains('verification'));
+      expect(state.debugCurrentStepId, 'accountPermissions');
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('avatar hydration keeps a fresh reloaded avatar from the backend',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 1200));
@@ -678,21 +2392,38 @@ void main() {
     await _pumpOnboardingReady(tester);
     expect(find.text('I verified / Continue'), findsWidgets);
 
+    final prefs = await SharedPreferences.getInstance();
+    final guestEmailKey = AccountIdentity.scopedKey(
+      OnboardingStateService.verificationEmailDraftKey,
+      accountKey: OnboardingStateService.guestDraftScopeKey,
+    )!;
+    expect(prefs.getString(guestEmailKey), 'pending@example.com');
+    expect(prefs.containsKey('onboarding_verification_email_v3'), isFalse);
+
+    // A fresh onboarding page after app restart rehydrates the guest-scoped
+    // waiting address and keeps the verification check available.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(initialStepId: 'verifyEmail'),
+        locale: const Locale('en'),
+        size: const Size(390, 1024),
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+    expect(find.text('I verified / Continue'), findsWidgets);
+
     await tester.tap(find.text('I verified / Continue').last);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 240));
 
-    expect(
-        find.text('After verifying, return here to sign in.'), findsOneWidget);
-    expect(find.text('Choose what to enable'), findsNothing);
-    // The shared family notice (ruling R55.3), no longer a glass panel.
-    expect(
-      find.ancestor(
-        of: find.text('After verifying, return here to sign in.'),
-        matching: find.byType(SnackBar),
-      ),
-      findsOneWidget,
-    );
+    final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
+    final l10n = _flowL10n(tester);
+    expect(state.debugCurrentStepId, 'verifyEmail');
+    expect(findIntroductionTitle(l10n.introAlmostTitle), findsOneWidget);
+    expect(find.text(l10n.authVerifyEmailSignInHint), findsNothing);
+    expect(findIntroductionTitle(l10n.introAllowTitle), findsNothing);
   });
 
   // Review 13: a first mail that did not leave is not a failed resend.
@@ -707,7 +2438,10 @@ void main() {
       final l10n = await AppLocalizations.delegate.load(Locale(language));
       await tester.pumpWidget(
         _buildTestApp(
-          child: const OnboardingFlowScreen(initialStepId: 'account'),
+          child: const OnboardingFlowScreen(
+            initialStepId: 'account',
+            isNewAccountJourney: true,
+          ),
           locale: Locale(language),
           size: const Size(390, 1200),
         ),
@@ -841,17 +2575,28 @@ void main() {
     await _pumpUntilFound(tester, find.text('I verified / Continue'));
 
     await tester.tap(find.text('I verified / Continue').last);
-    await _pumpUntilFound(tester, find.text('Pick your role'));
+    await _pumpUntilFound(
+        tester, findIntroductionTitle(_flowL10n(tester).introYouTitle));
     expect(statusChecks, greaterThanOrEqualTo(1));
 
-    expect(find.text('Pick your role'), findsOneWidget);
-    expect(find.text('Create your profile'), findsNothing);
-    expect(find.text('Choose what to enable'), findsNothing);
-    expect(find.text("You're all set"), findsNothing);
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(OnboardingFlowScreen)))!;
+    expect(findIntroductionTitle(l10n.introYouTitle), findsOneWidget);
+    expect(
+      findIntroductionTitle(_flowL10n(tester).introProfileTitle),
+      findsNothing,
+    );
+    expect(
+      findIntroductionTitle(_flowL10n(tester).introAllowTitle),
+      findsNothing,
+    );
 
     final prefs = await SharedPreferences.getInstance();
+    // The steps belong to the account whose address was confirmed.
+    expect(prefs.containsKey('onboarding_completed_steps_v2'), isFalse);
     final completed =
-        prefs.getStringList('onboarding_completed_steps_v2') ?? const [];
+        prefs.getStringList('onboarding_completed_steps_v2:user:test') ??
+            const [];
     expect(completed, contains('account'));
     expect(completed, contains('verifyEmail'));
     expect(completed, isNot(contains('role')));
@@ -921,15 +2666,35 @@ void main() {
     await _pumpUntilFound(tester, find.text('I verified / Continue'));
 
     await tester.tap(find.text('I verified / Continue').last);
-    await _pumpUntilFound(tester, find.text('Pick your role'));
+    await _pumpUntilFound(
+        tester, findIntroductionTitle(_flowL10n(tester).introYouTitle));
     expect(statusChecks, greaterThanOrEqualTo(1));
 
-    expect(find.text('Pick your role'), findsOneWidget);
+    expect(
+      findIntroductionTitle(_flowL10n(tester).introYouTitle),
+      findsOneWidget,
+    );
     expect(profileSaves, 0);
+
+    final prefs = await SharedPreferences.getInstance();
+    final guestProfileDraftKey = AccountIdentity.scopedKey(
+      OnboardingStateService.profileDraftKey,
+      accountKey: OnboardingStateService.guestDraftScopeKey,
+    )!;
+    final accountProfileDraftKey = AccountIdentity.scopedKey(
+      OnboardingStateService.profileDraftKey,
+      accountKey: AccountIdentity.accountKey,
+    )!;
+    expect(prefs.containsKey(OnboardingStateService.profileDraftKey), isFalse);
+    expect(prefs.containsKey(accountProfileDraftKey), isFalse);
+    expect(
+      jsonDecode(prefs.getString(guestProfileDraftKey)!)['displayName'],
+      'Stale Draft',
+      reason: 'email ownership alone cannot assign a profile draft to account',
+    );
   });
 
-  testWidgets('primary action on role does not skip or defer role',
-      (tester) async {
+  testWidgets('You requires a choice before Continue advances', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 1024));
     addTearDown(() async => tester.binding.setSurfaceSize(null));
 
@@ -941,17 +2706,20 @@ void main() {
       ),
     );
     await _pumpOnboardingReady(tester);
-    expect(find.text('Pick your role'), findsOneWidget);
+    final l10n = _flowL10n(tester);
+    expect(findIntroductionTitle(l10n.introYouTitle), findsOneWidget);
 
     final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
-    await state.debugTriggerPrimaryAction();
+    final continueButton = find.widgetWithText(KubusButton, l10n.introContinue);
+    await tester.tap(continueButton);
     await tester.pump();
 
     expect(state.debugCurrentStepId, 'role');
     expect(state.debugCompletedStepIds, isNot(contains('role')));
     expect(state.debugCompletedStepIds, isNot(contains('profile')));
+    expect(tester.widget<KubusButton>(continueButton).onPressed, isNull);
     expect(
-      find.text('Choose how you want to use art.kubus before continuing.'),
+      find.text(l10n.introYouRequired),
       findsOneWidget,
     );
   });
@@ -1025,12 +2793,15 @@ void main() {
 
     await tester.tap(find.text('Art lover'));
     await tester.pump();
+    await tester.tap(find.byKey(const Key('introduction-you-continue')));
+    await tester.pump();
 
     expect(find.byType(InlineLoading), findsWidgets);
     await _pumpUntilCondition(tester, () => personaSaves == 1);
 
     saveCompleter.complete();
-    await _pumpUntilFound(tester, find.text('Create your profile'));
+    await _pumpUntilFound(
+        tester, findIntroductionTitle(_flowL10n(tester).introProfileTitle));
 
     final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
     expect(state.debugCurrentStepId, 'profile');
@@ -1087,25 +2858,38 @@ void main() {
 
     await tester.tap(find.text('Art lover'));
     await tester.pump();
-    await tester.pump(const Duration(seconds: 8));
+    final l10n = _flowL10n(tester);
+    final continueButton = find.widgetWithText(KubusButton, l10n.introContinue);
+    await tester.ensureVisible(continueButton);
+    await tester.pump();
+    await tester.tap(continueButton);
+    await _pumpUntilFound(tester, find.text(l10n.introYouSaveFailed));
 
     final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
     expect(personaSaves, greaterThanOrEqualTo(1));
     expect(state.debugCurrentStepId, 'role');
     expect(state.debugCompletedStepIds, isNot(contains('role')));
     expect(
-      find.text('We could not save your role. Please try again.'),
+      find.text(l10n.introYouSaveFailed),
       findsOneWidget,
     );
 
     final attemptsAfterFirstTap = personaSaves;
-    await tester.tap(find.text('Art lover'));
-    await tester.pump(const Duration(seconds: 8));
+    final retryButton = find.widgetWithText(KubusButton, l10n.introContinue);
+    expect(tester.widget<KubusButton>(retryButton).onPressed, isNotNull);
+    await tester.ensureVisible(retryButton);
+    await tester.pump();
+    await tester.tap(retryButton);
+    await _pumpUntilCondition(
+      tester,
+      () => personaSaves > attemptsAfterFirstTap,
+    );
     expect(personaSaves, greaterThan(attemptsAfterFirstTap));
+    // The second answer and the reads behind it finish before the test ends.
+    await tester.pump(const Duration(seconds: 20));
   });
 
-  testWidgets('primary action on role persists existing local selection',
-      (tester) async {
+  testWidgets('saved You selection continues to Profile', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 1200));
     addTearDown(() async => tester.binding.setSurfaceSize(null));
 
@@ -1123,8 +2907,9 @@ void main() {
     await _pumpOnboardingReady(tester);
 
     final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
-    await state.debugTriggerPrimaryAction();
-    await _pumpUntilFound(tester, find.text('Create your profile'));
+    await tester.tap(find.byKey(const Key('introduction-you-continue')));
+    await _pumpUntilFound(
+        tester, findIntroductionTitle(_flowL10n(tester).introProfileTitle));
 
     expect(state.debugCurrentStepId, 'profile');
     expect(state.debugCompletedStepIds, contains('role'));
@@ -1189,7 +2974,10 @@ void main() {
 
     expect(statusChecks, greaterThanOrEqualTo(1));
     expect(state.debugVerificationConfirmInFlight, isFalse);
-    expect(find.text('Pick your role'), findsNothing);
+    expect(
+      findIntroductionTitle(_flowL10n(tester).introYouTitle),
+      findsNothing,
+    );
     expect(find.text('Sign in to finish'), findsOneWidget);
 
     final l10n =
@@ -1207,6 +2995,7 @@ void main() {
     final reset = find.text(l10n.authForgotPasswordLink);
     expect(reset, findsOneWidget);
     await tester.ensureVisible(reset);
+    await tester.pump();
     await tester.tap(reset);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
@@ -1258,7 +3047,10 @@ void main() {
 
     expect(statusChecks, greaterThanOrEqualTo(2));
     expect(find.text('Sign in to finish'), findsOneWidget);
-    expect(find.text('Choose what to enable'), findsNothing);
+    expect(
+      findIntroductionTitle(_flowL10n(tester).introAllowTitle),
+      findsNothing,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -1329,7 +3121,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 250));
     }
     expect(actionCompleted, isTrue);
-    await _pumpUntilFound(tester, find.text('Pick your role'));
+    await _pumpUntilFound(
+        tester, findIntroductionTitle(_flowL10n(tester).introYouTitle));
 
     expect(state.debugVerificationConfirmInFlight, isFalse);
     expect(state.debugCurrentStepId, 'role');
@@ -1413,12 +3206,16 @@ void main() {
       await tester.pump(const Duration(milliseconds: 250));
     }
     expect(actionCompleted, isTrue);
-    await _pumpUntilFound(tester, find.text('Pick your role'));
+    await _pumpUntilFound(
+        tester, findIntroductionTitle(_flowL10n(tester).introYouTitle));
 
     expect(state.debugCurrentStepId, 'role');
     expect(state.debugCompletedStepIds, contains('verifyEmail'));
     expect(state.debugCompletedStepIds, isNot(contains('role')));
-    expect(find.text('Create your profile'), findsNothing);
+    expect(
+      findIntroductionTitle(_flowL10n(tester).introProfileTitle),
+      findsNothing,
+    );
   });
 
   testWidgets('email registration username is preserved for profile step',
@@ -1503,7 +3300,9 @@ void main() {
     );
     await _pumpOnboardingReady(tester);
 
-    expect(find.text('Pick your role'), findsOneWidget);
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(OnboardingFlowScreen)))!;
+    expect(findIntroductionTitle(l10n.introYouTitle), findsOneWidget);
     // DAO application fields should NOT appear in onboarding
     expect(find.text('Apply for DAO review'), findsNothing);
     // No text fields for portfolio URL, medium, statement
@@ -1542,11 +3341,9 @@ void main() {
     );
     await _pumpOnboardingReady(tester);
 
-    expect(find.text('Verification'), findsOneWidget);
-    expect(
-        find.text(
-            'Apply as an artist so editors can verify you. You can also do this later from the Studio.'),
-        findsOneWidget);
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(OnboardingFlowScreen)))!;
+    expect(findIntroductionTitle(l10n.introApprovalTitle), findsOneWidget);
     // The application never asks for a wallet.
     expect(find.textContaining('wallet', findRichText: true), findsNothing);
     expect(find.text('Governance review'), findsNothing);
@@ -1576,10 +3373,10 @@ void main() {
       }
     }
 
-    await tester.tap(find.text(l10n.commonSignIn).first);
-    await settle();
-    await tester.ensureVisible(find.text(l10n.authContinueWithEmail));
-    await tester.tap(find.text(l10n.authContinueWithEmail));
+    final continueWithEmail = find.text(l10n.authContinueWithEmail).last;
+    await tester.ensureVisible(continueWithEmail);
+    await tester.pump();
+    await tester.tap(continueWithEmail);
     await settle();
     await tester.enterText(
         find.byType(TextField).first, 'person@example.invalid');
@@ -1587,21 +3384,22 @@ void main() {
     tester.widget<TextField>(find.byType(TextField).last).onSubmitted!('');
     await settle();
 
-    TextButton skip() => tester
-        .widget<TextButton>(find.widgetWithText(TextButton, l10n.commonSkip));
-    expect(skip().onPressed, isNull);
-    await tester.tap(find.text(l10n.commonCreateAccount).first);
+    expect(find.text(l10n.commonSkip), findsNothing);
+    // Inside the introduction the form's own Back is the way out of it.
+    TextButton formBack() => tester
+        .widget<TextButton>(find.widgetWithText(TextButton, l10n.commonBack));
+    expect(formBack().onPressed, isNull);
     await tester.binding.handlePopRoute();
     await settle();
     expect(find.byType(SignInScreen), findsOneWidget);
 
     held.complete();
     await settle();
-    expect(skip().onPressed, isNotNull);
+    expect(formBack().onPressed, isNotNull);
     await tester.pump(const Duration(seconds: 20));
   });
 
-  testWidgets('onboarding header action icons follow theme contrast rules',
+  testWidgets('introduction head controls follow theme contrast rules',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() async => tester.binding.setSurfaceSize(null));
@@ -1615,12 +3413,19 @@ void main() {
     );
     await _pumpOnboardingReady(tester);
 
-    final lightLanguageIcon = tester.widget<KubusIcon>(find
+    Color paintedIconColor(Finder icon) {
+      final paint = tester.widget<CustomPaint>(
+        find.descendant(of: icon, matching: find.byType(CustomPaint)).first,
+      );
+      return (paint.painter as KubusGlyphPainter).color;
+    }
+
+    final lightLanguageIcon = find
         .byWidgetPredicate((w) => w is KubusIcon && w.glyph == KubusGlyph.globe)
-        .first);
-    final lightThemeIcon = tester.widget<KubusIcon>(find
+        .first;
+    final lightThemeIcon = find
         .byWidgetPredicate((w) => w is KubusIcon && w.glyph == KubusGlyph.dark)
-        .first);
+        .first;
     // Header controls use the foreground role: near-black on light ground.
     final lightForeground = KubusColorRoles.of(
       tester.element(find
@@ -1628,8 +3433,8 @@ void main() {
               (w) => w is KubusIcon && w.glyph == KubusGlyph.globe)
           .first),
     ).foreground;
-    expect(lightLanguageIcon.color, equals(lightForeground));
-    expect(lightThemeIcon.color, equals(lightForeground));
+    expect(paintedIconColor(lightLanguageIcon), equals(lightForeground));
+    expect(paintedIconColor(lightThemeIcon), equals(lightForeground));
     expect(lightForeground.computeLuminance(), lessThan(0.1));
 
     SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -1642,44 +3447,21 @@ void main() {
     );
     await _pumpOnboardingReady(tester);
 
-    final darkLanguageIcon = tester.widget<KubusIcon>(find
+    final darkLanguageIcon = find
         .byWidgetPredicate((w) => w is KubusIcon && w.glyph == KubusGlyph.globe)
-        .first);
-    final darkThemeIcon = tester.widget<KubusIcon>(find
+        .first;
+    final darkThemeIcon = find
         .byWidgetPredicate((w) => w is KubusIcon && w.glyph == KubusGlyph.dark)
-        .first);
+        .first;
     final darkForeground = KubusColorRoles.of(
       tester.element(find
           .byWidgetPredicate(
               (w) => w is KubusIcon && w.glyph == KubusGlyph.globe)
           .first),
     ).foreground;
-    expect(darkLanguageIcon.color, equals(darkForeground));
-    expect(darkThemeIcon.color, equals(darkForeground));
+    expect(paintedIconColor(darkLanguageIcon), equals(darkForeground));
+    expect(paintedIconColor(darkThemeIcon), equals(darkForeground));
     expect(darkForeground.computeLuminance(), greaterThan(0.6));
-  });
-
-  testWidgets('onboarding header keeps enlarged auth title footprint',
-      (tester) async {
-    await tester.binding.setSurfaceSize(const Size(390, 844));
-    addTearDown(() async => tester.binding.setSurfaceSize(null));
-
-    await tester.pumpWidget(
-      _buildTestApp(
-        child: const OnboardingFlowScreen(),
-        locale: const Locale('en'),
-      ),
-    );
-    await _pumpOnboardingReady(tester);
-
-    // Enter account branch to get the header with AuthTitleRow
-    await tester
-        .tap(find.widgetWithText(KubusOutlineButton, 'Create an account'));
-    await tester.pumpAndSettle();
-
-    final titleSize = tester.getSize(find.byType(AuthTitleRow).first);
-    expect(titleSize.height, greaterThanOrEqualTo(48));
-    expect(titleSize.width, greaterThan(280));
   });
 
   testWidgets('onboarding remains stable on small mobile heights',
@@ -1697,9 +3479,10 @@ void main() {
     await _pumpOnboardingReady(tester);
     expect(tester.takeException(), isNull);
 
-    // Unified welcome screen should render without overflow on small heights
-    expect(find.text('Create an account'), findsWidgets);
-    expect(find.text('Discover art'), findsWidgets);
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(OnboardingFlowScreen)))!;
+    expect(find.text(l10n.introHelloMakeAccount), findsWidgets);
+    expect(find.text(l10n.introHelloLookAround), findsWidgets);
   });
 
   testWidgets(
@@ -1773,22 +3556,28 @@ void main() {
       await _pumpOnboardingReady(tester);
       final l = AppLocalizations.of(
           tester.element(find.byType(OnboardingFlowScreen)))!;
-      for (final label in [l.commonSignIn, l.accountClosureStatusTitle]) {
-        final button = find.widgetWithText(TextButton, label);
-        expect(button, findsOneWidget, reason: label);
-        final style = tester
-            .widget<RichText>(
-                find.descendant(of: button, matching: find.byType(RichText)))
-            .text
-            .style!;
+      for (final label in [
+        l.introHelloExistingAccount,
+        l.introHelloCloseAccount,
+      ]) {
+        final link = find.text(label);
+        expect(link, findsOneWidget, reason: label);
+        final style = tester.widget<Text>(link).style!;
         expect(style.decoration, TextDecoration.underline, reason: label);
-        expect(style.color, KubusFamilyColors.of(tester.element(button)).active,
+        expect(style.color, KubusFamilyColors.of(tester.element(link)).active,
             reason: label);
       }
+      final closureLink =
+          find.widgetWithText(TextButton, l.introHelloCloseAccount);
+      await tester.ensureVisible(closureLink);
+      await tester.pump();
+      await tester.tap(closureLink);
+      await _pumpUntilFound(tester, find.text('Account closure test route'));
+      expect(find.text('Account closure test route'), findsOneWidget);
     });
   }
 
-  testWidgets('the account step Skip is underlined (R64)', (tester) async {
+  testWidgets('introduction has no global Skip action', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 1200));
     addTearDown(() async => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
@@ -1801,10 +3590,49 @@ void main() {
     await _pumpOnboardingReady(tester);
     final l =
         AppLocalizations.of(tester.element(find.byType(OnboardingFlowScreen)))!;
-    final text = tester.widget<RichText>(find.descendant(
-        of: find.widgetWithText(TextButton, l.commonSkip),
-        matching: find.byType(RichText)));
-    expect(text.text.style!.decoration, TextDecoration.underline);
+    expect(find.text(l.commonSkip), findsNothing);
+  });
+
+  testWidgets(
+      'Back from You for a signed-in new account leaves instead of reopening sign-up',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+
+    final provider = _FakeAvatarProfileProvider(
+      UserProfile(
+        id: 'profile_new_account_back',
+        userId: 'account_new_account_back',
+        walletAddress: '',
+        username: 'new_account',
+        displayName: 'New Account',
+        bio: '',
+        avatar: '',
+        createdAt: DateTime(2026, 3, 16),
+        updatedAt: DateTime(2026, 3, 16),
+      ),
+    );
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(
+          initialStepId: 'role',
+          isNewAccountJourney: true,
+          completionRoute: '/main',
+        ),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+        profileProvider: provider,
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+
+    final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
+    expect(state.debugCurrentStepId, 'role');
+    await state.debugGoBackStep();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Main shell'), findsOneWidget);
+    expect(find.byType(SignInScreen), findsNothing);
   });
 
   testWidgets('onboarding keyboard inset animation resets to zero after close',

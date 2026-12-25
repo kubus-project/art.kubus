@@ -782,7 +782,12 @@ class _GuestAccountBody extends StatelessWidget {
       label: l10n.commonSignIn,
       onPressed: () => Navigator.of(
         context,
-      ).push(MaterialPageRoute(builder: (_) => const SignInScreen())),
+      ).push(
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: '/sign-in'),
+          builder: (_) => const SignInScreen(),
+        ),
+      ),
     );
     final create = KubusSquareButton(
       key: const Key('guest_account_create_account'),

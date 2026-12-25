@@ -2,20 +2,31 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/config.dart';
 import '../models/protected_action_requirements.dart';
+import '../models/user_persona.dart';
+import 'introduction_journey.dart';
 import 'onboarding_state_service.dart';
 
 class StructuredOnboardingResumeState {
   const StructuredOnboardingResumeState({
     required this.requiresStructuredOnboarding,
     this.nextStepId,
+    this.isNewAccountJourney = false,
   });
 
   final bool requiresStructuredOnboarding;
   final String? nextStepId;
+  final bool isNewAccountJourney;
 }
 
 class AuthOnboardingService {
   static const int onboardingFlowVersion = 5;
+  static const String termsVersion = '2026-12-24';
+
+  static Map<String, String> termsAcceptedForLocale(String languageCode) =>
+      <String, String>{
+        'version': termsVersion,
+        'locale': languageCode.trim().toLowerCase() == 'sl' ? 'sl' : 'en',
+      };
 
   static const List<String> accountStepIds = <String>[
     'account',
@@ -43,19 +54,129 @@ class AuthOnboardingService {
     'done',
   };
 
-  static bool payloadIndicatesNewAccount(Map<String, dynamic> payload) {
-    final data = payload['data'];
-    final envelope = data is Map<String, dynamic> ? data : payload;
+  /// The server's explicit account-creation answer, or null when the response
+  /// does not tell the app whether this account is new.
+  ///
+  /// Missing evidence stays unknown here. Each auth form resolves it from the
+  /// route the person used: registration means new account, sign-in means an
+  /// existing account. An explicit server answer always takes precedence.
+  static bool? accountCreationSignal(Map<String, dynamic> payload) {
+    final envelope = _asMap(payload['data']) ?? payload;
+    final user = _asMap(envelope['user']);
+    final sources = <Map<String, dynamic>>[
+      if (user != null) user,
+      envelope,
+      payload,
+    ];
+    for (final key in const <String>[
+      'isNewUser',
+      'isNewAccount',
+      'accountCreated',
+    ]) {
+      for (final source in sources) {
+        final value = source[key];
+        if (value is bool) return value;
+      }
+    }
+    return null;
+  }
 
-    return _readBool(payload, 'isNewUser') ||
-        _readBool(payload, 'needsOnboarding') ||
-        _readBool(envelope, 'isNewUser') ||
-        _readBool(envelope, 'needsOnboarding');
+  static bool? emailConfirmedSignal(Map<String, dynamic> payload) {
+    final envelope = _asMap(payload['data']) ?? payload;
+    final user = _asMap(envelope['user']);
+    final sources = <Map<String, dynamic>>[
+      if (user != null) user,
+      envelope,
+      payload,
+    ];
+    for (final key in const <String>[
+      'emailVerified',
+      'isEmailVerified',
+      'emailConfirmed',
+    ]) {
+      for (final source in sources) {
+        final value = _readBoolSignal(source, key);
+        if (value != null) return value;
+      }
+    }
+    return null;
+  }
+
+  static Map<String, dynamic>? _asMap(Object? value) {
+    if (value is Map<String, dynamic>) return value;
+    if (value is Map) return Map<String, dynamic>.from(value);
+    return null;
+  }
+
+  static bool payloadIndicatesNewAccount(Map<String, dynamic> payload) =>
+      accountCreationSignal(payload) == true;
+
+  /// Records a full introduction before an email registration leaves for its
+  /// verification link. Missing server evidence is a no-op, so a returning
+  /// account is never sent through the new-account journey by guesswork.
+  static Future<bool> markRegistrationJourneyIfNew({
+    required SharedPreferences prefs,
+    required Map<String, dynamic> payload,
+    String? walletAddress,
+    String? userId,
+  }) async {
+    if (accountCreationSignal(payload) != true) return false;
+    final scopeKey = OnboardingStateService.buildAuthOnboardingScopeKey(
+      walletAddress: walletAddress,
+      userId: userId,
+    );
+    await OnboardingStateService.markFullIntroductionPending(
+      prefs: prefs,
+      scopeKey: scopeKey,
+    );
+    return true;
+  }
+
+  static IntroductionApprovalStatus _approvalStatusForPersona(
+    UserPersona? persona,
+  ) {
+    return persona == null || persona == UserPersona.lover
+        ? IntroductionApprovalStatus.notRequired
+        : IntroductionApprovalStatus.notSubmitted;
+  }
+
+  static String? _stepIdForJourney(IntroductionStep step) => switch (step) {
+        IntroductionStep.hello => 'welcome',
+        IntroductionStep.account => 'account',
+        IntroductionStep.verifyEmail => 'verifyEmail',
+        IntroductionStep.you => 'role',
+        IntroductionStep.profile => 'profile',
+        IntroductionStep.approval => 'verification',
+        IntroductionStep.wallet => 'walletConnect',
+        IntroductionStep.backup => 'walletBackupIntro',
+        IntroductionStep.allow => 'accountPermissions',
+      };
+
+  static String? _nextPlannedStep(
+    IntroductionJourneyPlan plan, {
+    required Set<String> completed,
+    required Set<String> deferred,
+  }) {
+    for (final item in plan.steps) {
+      final stepId = _stepIdForJourney(item.step);
+      if (stepId == null ||
+          completed.contains(stepId) ||
+          deferred.contains(stepId)) {
+        continue;
+      }
+      return stepId;
+    }
+    return null;
   }
 
   static bool isAccountStepId(String? value) {
     final normalized = normalizeStepId(value);
     return normalized.isNotEmpty && _accountStepIdSet.contains(normalized);
+  }
+
+  static bool _isIntroductionStepId(String? value) {
+    final normalized = normalizeStepId(value);
+    return normalized == 'welcome' || isAccountStepId(normalized);
   }
 
   static String normalizeStepId(String? value) {
@@ -88,11 +209,105 @@ class AuthOnboardingService {
     String? flowScopeKey,
     Map<String, dynamic>? payload,
     ProtectedActionRequirements? requirements,
+    bool hasKeptAction = false,
+    bool? emailConfirmed,
+    IntroductionApprovalStatus? approvalStatus,
+    bool resumeFullIntroduction = false,
+    bool registrationOpenedFromSignIn = false,
   }) async {
     assert(
       requirements == null || hasUsableProfile != null,
       'A scoped resolution needs the canonical usable-profile result.',
     );
+    final accountCreation =
+        payload == null ? null : accountCreationSignal(payload);
+    if (accountCreation == true || resumeFullIntroduction) {
+      final parsedPersona = UserPersonaX.tryParse(persona);
+      final progress = await OnboardingStateService.loadFlowProgress(
+        prefs: prefs,
+        onboardingVersion: onboardingFlowVersion,
+        flowScopeKey: flowScopeKey,
+      );
+      final completedSteps = progress.completedSteps
+          .where(_isIntroductionStepId)
+          .map(normalizeStepId)
+          .toSet();
+      final deferredSteps = progress.deferredSteps
+          .where(_isIntroductionStepId)
+          .map(normalizeStepId)
+          .toSet();
+      final hadSavedJourneyProgress =
+          completedSteps.isNotEmpty || deferredSteps.isNotEmpty;
+      var progressChanged = false;
+      if (hasAuthenticatedSession && completedSteps.add('account')) {
+        // The account exists by the time an auth redirect or mail-link resume
+        // reaches this resolver. Keep the planned account square, but do not
+        // show its sign-up form to a person who has already signed in.
+        progressChanged = true;
+      }
+      final keepActionHello = registrationOpenedFromSignIn && hasKeptAction;
+      if (keepActionHello) {
+        progressChanged = completedSteps.remove('welcome') || progressChanged;
+        progressChanged = deferredSteps.remove('welcome') || progressChanged;
+      }
+      final hasProgressAfterAccount = <String>{
+        ...completedSteps,
+        ...deferredSteps,
+      }.any((stepId) => stepId != 'account' && stepId != 'welcome');
+      final helloWasAlreadyPassed = !keepActionHello &&
+          (completedSteps.contains('welcome') ||
+              deferredSteps.contains('welcome') ||
+              hasProgressAfterAccount ||
+              (!hasKeptAction && hadSavedJourneyProgress) ||
+              registrationOpenedFromSignIn);
+      if (helloWasAlreadyPassed && completedSteps.add('welcome')) {
+        // Older progress did not persist the welcome step. A later account
+        // step proves the person already passed Hello; never put it back in
+        // front of a resumed journey. An action-only account step is the one
+        // exception because its result Hello follows account creation.
+        progressChanged = true;
+      }
+      if (progressChanged) {
+        await OnboardingStateService.saveFlowProgress(
+          prefs: prefs,
+          onboardingVersion: onboardingFlowVersion,
+          completedSteps: completedSteps,
+          deferredSteps: deferredSteps,
+          flowScopeKey: flowScopeKey,
+        );
+      }
+      final hasSavedProgress =
+          completedSteps.isNotEmpty || deferredSteps.isNotEmpty;
+      final plan = const IntroductionJourney().describe(
+        IntroductionJourneyInput(
+          accountState: resumeFullIntroduction
+              ? IntroductionAccountState.existingAccount
+              : IntroductionAccountState.newAccount,
+          resumeInterruptedJourney: resumeFullIntroduction,
+          hasKeptAction: hasKeptAction,
+          personKind: parsedPersona,
+          approvalStatus:
+              approvalStatus ?? _approvalStatusForPersona(parsedPersona),
+          emailConfirmed: emailConfirmed ??
+              (payload == null ? true : emailConfirmedSignal(payload) ?? true),
+          walletNeeded: requiresWalletSetup,
+          web3Build: AppConfig.web3Enabled,
+        ),
+      );
+      final resumeStep = hasSavedProgress || resumeFullIntroduction
+          ? _nextPlannedStep(
+              plan,
+              completed: completedSteps,
+              deferred: deferredSteps,
+            )
+          : 'welcome';
+      return StructuredOnboardingResumeState(
+        requiresStructuredOnboarding: resumeStep != null,
+        nextStepId: resumeStep,
+        isNewAccountJourney: resumeStep != null,
+      );
+    }
+
     // A named capability request is the whole of what this authentication was
     // for. Account creation alone never implies the structured journey: only
     // the role, profile or wallet step that capability needs can resume.
@@ -106,8 +321,7 @@ class AuthOnboardingService {
       );
     }
 
-    final payloadIsNewAccount =
-        payload != null && payloadIndicatesNewAccount(payload);
+    final payloadIsNewAccount = accountCreation == true;
 
     final progress = await OnboardingStateService.loadFlowProgress(
       prefs: prefs,
@@ -247,15 +461,21 @@ class AuthOnboardingService {
     );
   }
 
-  static bool _readBool(Map<String, dynamic> source, String key) {
+  static bool? _readBoolSignal(Map<String, dynamic> source, String key) {
+    if (!source.containsKey(key)) return null;
     final value = source[key];
     if (value is bool) return value;
     if (value is num) return value != 0;
     if (value is String) {
       final normalized = value.trim().toLowerCase();
-      return normalized == 'true' || normalized == '1' || normalized == 'yes';
+      if (normalized == 'true' || normalized == '1' || normalized == 'yes') {
+        return true;
+      }
+      if (normalized == 'false' || normalized == '0' || normalized == 'no') {
+        return false;
+      }
     }
-    return false;
+    return null;
   }
 
   static String? _nextIncompleteStepId({

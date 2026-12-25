@@ -8,7 +8,9 @@ import 'package:provider/provider.dart';
 
 import '../../models/artwork.dart';
 import '../../models/artwork_comment.dart';
+import '../../models/pending_action_intent.dart';
 import '../../providers/artwork_provider.dart';
+import '../../providers/pending_action_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/contextual_auth_gate.dart';
@@ -174,6 +176,8 @@ class _ArtworkCommentsExpandableCardState
   late final ScrollController _commentsScrollController;
   String? _replyToCommentId;
   String? _replyToAuthorName;
+  PendingActionProvider? _pendingActions;
+  PendingActionIntent? _restoredCommentIntent;
   String? _loadedArtworkId;
   late bool _expanded;
   final Set<String> _deleteDialogOpenCommentIds = <String>{};
@@ -203,14 +207,59 @@ class _ArtworkCommentsExpandableCardState
       _replyToCommentId = null;
       _replyToAuthorName = null;
       _commentController.clear();
+      _restoredCommentIntent = null;
       _expanded = widget.initiallyExpanded;
       _ensureCommentsLoaded(force: true);
+      _restoreKeptCommentDraft();
     }
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    PendingActionProvider? next;
+    try {
+      next = context.read<PendingActionProvider>();
+    } catch (_) {}
+    if (!identical(next, _pendingActions)) {
+      _pendingActions?.removeListener(_restoreKeptCommentDraft);
+      _pendingActions = next;
+      _pendingActions?.addListener(_restoreKeptCommentDraft);
+    }
+    _restoreKeptCommentDraft();
+  }
+
+  void _restoreKeptCommentDraft() {
+    if (!mounted || _restoredCommentIntent != null) return;
+    final intent = _pendingActions?.takeRestoredCommentDraft(
+      targetType: PendingActionTargetType.artwork,
+      targetId: widget.artwork.id,
+    );
+    if (intent == null) return;
+    _restoredCommentIntent = intent;
+    // A composer that stayed open under the sign-in still holds its words.
+    // They stand; the kept comment is only tied to them, so that sending or
+    // leaving settles it.
+    if (_commentController.text.trim().isNotEmpty) return;
+    _commentController.text = intent.draftText ?? '';
+    _replyToCommentId = intent.replyToCommentId;
+    _replyToAuthorName = intent.replyToAuthorName;
+    setState(() {});
+  }
+
+  @override
   void dispose() {
+    _pendingActions?.removeListener(_restoreKeptCommentDraft);
     widget.controller?._detach(_openAndScrollToTop);
+    final restored = _restoredCommentIntent;
+    if (restored != null) {
+      unawaited(_pendingActions?.leaveRestoredCommentDraft(
+        restored,
+        _commentController.text,
+        replyToCommentId: _replyToCommentId,
+        replyToAuthorName: _replyToAuthorName,
+      ));
+    }
     _commentController.dispose();
     _commentFocusNode.dispose();
     _commentsScrollController.dispose();
@@ -936,16 +985,17 @@ class _ArtworkCommentsExpandableCardState
       actionType: PendingActionType.comment,
       actionLabel: l10n.commonComments.toLowerCase(),
       returnRoute: '/a/${Uri.encodeComponent(widget.artwork.id)}',
+      targetType: PendingActionTargetType.artwork,
+      targetId: widget.artwork.id,
+      draftText: content,
+      replyToCommentId: _replyToCommentId,
+      replyToAuthorName: _replyToAuthorName,
       sourceScreen: 'artwork_engagement',
     );
     if (!authenticated || !mounted) return;
     final accountStillHeld = kubusAccountHeld(context);
 
     final parentId = _replyToCommentId;
-    setState(() {
-      _replyToCommentId = null;
-      _replyToAuthorName = null;
-    });
 
     try {
       await provider.addComment(
@@ -953,8 +1003,17 @@ class _ArtworkCommentsExpandableCardState
         content: content,
         parentCommentId: parentId,
       );
+      final restoredIntent = _restoredCommentIntent;
+      if (restoredIntent != null) {
+        await _pendingActions?.completeRestoredCommentDraft(restoredIntent);
+        _restoredCommentIntent = null;
+      }
       if (!mounted || !accountStillHeld()) return;
       _commentController.clear();
+      setState(() {
+        _replyToCommentId = null;
+        _replyToAuthorName = null;
+      });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         if (_commentsScrollController.hasClients) {

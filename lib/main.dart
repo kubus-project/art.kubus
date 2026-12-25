@@ -127,6 +127,7 @@ import 'widgets/glass_components.dart';
 import 'widgets/security_gate_overlay.dart';
 import 'widgets/analytics_consent_prompt.dart';
 import 'widgets/kubus_build_error.dart';
+import 'widgets/auth/interrupted_introduction_offer.dart';
 import 'widgets/auth/pending_action_continuation.dart';
 import 'widgets/creator/flat/unsaved_guard.dart';
 
@@ -1179,7 +1180,14 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
               signInBelow: args['signInBelow'] == true,
             );
           }
-          return const RegisterScreen();
+          // Nothing waits and no page stands below that chose the form: a new
+          // account starts at the introduction's first page.
+          return OnboardingFlowScreen(
+            forceDesktop: DesktopBreakpoints.isDesktop(context),
+            initialStepId: 'welcome',
+            requirements: ProtectedActionRequirements.accountOnly,
+            completionNavigation: OnboardingCompletionNavigation.returnToOrigin,
+          );
         },
         '/onboarding': (context) {
           final args = ModalRoute.of(context)?.settings.arguments;
@@ -1731,12 +1739,17 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
                 // platform until it is recorded; below the security gate.
                 child: AnalyticsConsentHost(
                   cover: _dialogCover.covered,
+                  entryPage: _dialogCover.entryPage,
                   // Mounted above the navigator so a restored pending action
                   // can be confirmed on whichever entity the visitor was
                   // returned to, on mobile and desktop alike.
                   child: PendingActionContinuationHost(
                     navigatorKey: appNavigatorKey,
-                    child: child ?? const SizedBox.shrink(),
+                    child: InterruptedIntroductionHost(
+                      navigatorKey: appNavigatorKey,
+                      routeObserver: _dialogCover,
+                      child: child ?? const SizedBox.shrink(),
+                    ),
                   ),
                 ),
               ),

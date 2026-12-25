@@ -11,6 +11,7 @@ import '../../utils/kubus_color_roles.dart';
 import '../../utils/map_marker_icon_ids.dart';
 import '../../utils/maplibre_style_utils.dart';
 import '../art_marker_cube.dart';
+import '../map_marker_style_config.dart';
 import 'kubus_map_marker_rendering.dart';
 import 'marker_model.dart';
 
@@ -26,6 +27,7 @@ Future<Map<String, dynamic>> kubusMarkerFeatureFor({
   required ColorScheme scheme,
   required KubusColorRoles roles,
   required double pixelRatio,
+  required double zoom,
   required bool Function() shouldAbort,
   required IconData Function(ArtMarkerType type) resolveMarkerIcon,
   required Color Function(ArtMarker marker) resolveMarkerBaseColor,
@@ -58,11 +60,35 @@ Future<Map<String, dynamic>> kubusMarkerFeatureFor({
     promoted: marker.isPromoted,
     flagKey: flags.key,
   );
+  final streetIconId = MapMarkerIconIds.markerBase(
+    typeName: typeName,
+    tierName: tier.name,
+    isDark: isDark,
+    promoted: marker.isPromoted,
+    flagKey: flags.key,
+    streetSize: true,
+  );
+  final streetSelectedIconId = MapMarkerIconIds.markerSelected(
+    typeName: typeName,
+    tierName: tier.name,
+    isDark: isDark,
+    promoted: marker.isPromoted,
+    flagKey: flags.key,
+    streetSize: true,
+  );
+  final streetSize = zoom >= MapMarkerStyleConfig.streetImageMinZoom &&
+      registeredMapImages.contains(streetIconId) &&
+      registeredMapImages.contains(streetSelectedIconId);
+  final selectedBaseId = streetSize ? streetIconId : iconId;
+  final selectedSelectedId = streetSize ? streetSelectedIconId : selectedIconId;
 
-  for (final id in [iconId, selectedIconId]) {
+  for (final id in [selectedBaseId, selectedSelectedId]) {
     if (registeredMapImages.contains(id)) continue;
     final bytes = await ArtMarkerCubeIconRenderer.renderModelPng(
-      modelKey: model.image(selected: id == selectedIconId),
+      modelKey: model.image(
+        selected: id == selectedSelectedId,
+        zoom: streetSize ? zoom : 0,
+      ),
       marker: marker,
       scheme: scheme,
       roles: roles,
@@ -85,8 +111,11 @@ Future<Map<String, dynamic>> kubusMarkerFeatureFor({
 
   return _composeMarkerFeature(
     marker: marker,
-    iconId: iconId,
-    selectedIconId: selectedIconId,
+    iconId: selectedBaseId,
+    selectedIconId: selectedSelectedId,
+    iconRasterScale: streetSize
+        ? MapMarkerStyleConfig.largeImageRasterScale / pixelRatio
+        : 1,
     colorHex: colorHex,
     position: positionOverride ?? marker.position,
     entryScale: entryScale,
@@ -132,6 +161,8 @@ Map<String, dynamic> _composeMarkerFeature({
   required String iconId,
   required String selectedIconId,
   required String colorHex,
+  double iconRasterScale = 1,
+  double coverRasterScale = 1,
   required LatLng position,
   required double entryScale,
   required double entryOpacity,
@@ -149,6 +180,10 @@ Map<String, dynamic> _composeMarkerFeature({
       'icon': iconId,
       'iconSelected': selectedIconId,
       'markerType': marker.displayType.name,
+      'symbolClass':
+          marker.type == ArtMarkerType.institution ? 'institution' : 'artwork',
+      'iconRasterScale': iconRasterScale,
+      'coverRasterScale': coverRasterScale,
       'color': colorHex,
       'entryScale': entryScale.clamp(
         MapMarkerCollisionConfig.entryStartScale,
@@ -312,7 +347,13 @@ Map<String, dynamic> _composeClusterFeature({
       cluster.sameCoordinateKey != null && cluster.markers.length > 1;
   final id = isSameCoordinateCluster
       ? 'cluster_same:${cluster.sameCoordinateKey}'
-      : 'cluster:${cluster.cell.anchorKey}';
+      : 'cluster:${cluster.identityKey ?? cluster.cell.anchorKey}';
+  final memberIds = List<ArtMarker>.of(cluster.markers)
+    ..sort((a, b) {
+      final byBuilding = (b.type == ArtMarkerType.institution ? 1 : 0) -
+          (a.type == ArtMarkerType.institution ? 1 : 0);
+      return byBuilding != 0 ? byBuilding : a.id.compareTo(b.id);
+    });
   return <String, dynamic>{
     'type': 'Feature',
     'id': id,
@@ -327,8 +368,8 @@ Map<String, dynamic> _composeClusterFeature({
       'sameCoordinateKey': cluster.sameCoordinateKey,
       'clusterCount': cluster.markers.length,
       'clusterMemberIds': <String>[
-        for (final marker in cluster.markers) marker.id,
-      ]..sort(),
+        for (final marker in memberIds) marker.id,
+      ],
       // Clusters take part in the shared entry animation (viewport entry and
       // soft regroup) via the same expression-driven properties as markers.
       'entryScale': entryScale.clamp(

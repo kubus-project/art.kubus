@@ -31,6 +31,7 @@ import '../../widgets/auth_entry_controls.dart';
 import '../../widgets/common/kubus_problem_line.dart';
 import '../../widgets/auth/post_auth_loading_screen.dart';
 import '../../widgets/common/kubus_password_visibility_toggle.dart';
+import '../../widgets/auth/account_terms_line.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/auth_google_wallet.dart';
@@ -1073,6 +1074,10 @@ class _SignInScreenState extends State<SignInScreen> {
             isFullWidth: true,
           ),
         ],
+        if (!showEmailForm &&
+            (enableGoogle || enablePasskey || enableWallet)) ...[
+          const AccountTermsLine(),
+        ],
         if (showEmailForm) ...[
           _buildEmailForm(),
           // Inside another flow there is no page Back to lead out of it.
@@ -1089,18 +1094,24 @@ class _SignInScreenState extends State<SignInScreen> {
         ],
       ],
     );
-    final inlineWallet = ConnectWallet(
-      embedded: true,
-      authInline: true,
-      back: widget.embedded ? null : _walletBack,
-      initialStep: _walletInlineInitialStep,
-      telemetryAuthFlow: 'signin',
-      requiredWalletAddress: _walletInlineRequiredWalletAddress,
-      onRequestClose: () => _completeInlineWalletFlow(),
-      onFlowComplete: (result) => _completeInlineWalletFlow(result),
-      onSigningInChanged: (value) {
-        if (mounted) setState(() => _walletSigningIn = value);
-      },
+    final inlineWallet = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ConnectWallet(
+          embedded: true,
+          authInline: true,
+          back: widget.embedded ? null : _walletBack,
+          initialStep: _walletInlineInitialStep,
+          telemetryAuthFlow: 'signin',
+          requiredWalletAddress: _walletInlineRequiredWalletAddress,
+          onRequestClose: () => _completeInlineWalletFlow(),
+          onFlowComplete: (result) => _completeInlineWalletFlow(result),
+          onSigningInChanged: (value) {
+            if (mounted) setState(() => _walletSigningIn = value);
+          },
+        ),
+        const AccountTermsLine(),
+      ],
     );
 
     return AnimatedSwitcher(
