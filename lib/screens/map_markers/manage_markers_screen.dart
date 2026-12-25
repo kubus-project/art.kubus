@@ -87,12 +87,6 @@ class _ManageMarkersScreenState extends State<ManageMarkersScreen>
   @override
   void onAccountIdentityChanged() {
     final api = BackendApiService();
-    // The provider dropped the previous account's list. The page still stands
-    // here, so it asks for the new account's as soon as that session is held.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || api.hasPendingAccountSwitch) return;
-      unawaited(context.read<MarkerManagementProvider>().initialize());
-    });
     if (api.isSessionOfAccount(_account)) return;
     _identityChanges++;
     _switching = false;

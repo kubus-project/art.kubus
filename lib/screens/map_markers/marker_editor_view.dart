@@ -726,11 +726,8 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
     }
 
     if (_subjectSelectionRequired(_subjectType) && _subject == null) {
-      final originalSubjectId = (widget.marker?.subjectId ?? '').trim();
-      final unchangedExistingSubject =
-          !widget.isNew && !_subjectTypeChanged && !_subjectSelectionChanged;
-      if (!unchangedExistingSubject &&
-          (widget.isNew || originalSubjectId.isNotEmpty)) {
+      // Only a marker whose link was not touched may be saved without one.
+      if (widget.isNew || _subjectTypeChanged || _subjectSelectionChanged) {
         messenger.showKubusSnackBar(
             SnackBar(content: Text(l10n.mapMarkerDialogSelectSubjectToast)));
         return;
@@ -861,8 +858,7 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
           'coverImageUrl': coverImageUrl.trim(),
         if (_markerVariantKey != null) 'markerVariant': _markerVariantKey,
         if (isStreetArtMarker) ...{
-          if (_artistNameController.text.trim().isNotEmpty)
-            'artistName': _artistNameController.text.trim(),
+          'artistName': _artistNameController.text.trim(),
           if (_imageAuthorController.text.trim().isNotEmpty)
             'imageAuthor': _imageAuthorController.text.trim(),
           if (_imageLicenseController.text.trim().isNotEmpty)
@@ -889,6 +885,23 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
       if (!_isCommunity) {
         metadata.remove('isCommunity');
         metadata.remove('community');
+      }
+      if (isStreetArtMarker && _artistNameController.text.trim().isEmpty) {
+        const names = ['artistName', 'artist_name', 'artist'];
+        names.forEach(metadata.remove);
+        // Older records keep the same names one level down.
+        for (final key in const ['metadata', 'meta']) {
+          final inner = metadata[key];
+          if (inner is Map) {
+            metadata[key] = <String, dynamic>{...inner}
+              ..removeWhere((name, _) => names.contains(name));
+          }
+        }
+      }
+      // The server lays these details over the stored ones: what was taken out
+      // here is sent as nothing, or the old value would stay.
+      for (final key in existingMetadata.keys) {
+        if (!metadata.containsKey(key)) metadata[key] = null;
       }
       final payload = <String, dynamic>{
         'name': _nameController.text.trim(),
@@ -964,8 +977,15 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
       final prevExhibitionId = prevMarker?.isExhibitionSubject == true
           ? (prevMarker?.subjectId ?? prevMarker?.resolvedExhibitionSummary?.id)
           : prevMarker?.resolvedExhibitionSummary?.id;
-      final nextExhibitionId =
-          _subjectType == MarkerSubjectType.exhibition ? _subject?.id : null;
+      // A link nobody touched stays, also when its exhibition is not among the
+      // records that were read.
+      final subjectUntouched =
+          !widget.isNew && !_subjectTypeChanged && !_subjectSelectionChanged;
+      final nextExhibitionId = subjectUntouched
+          ? prevExhibitionId
+          : _subjectType == MarkerSubjectType.exhibition
+              ? _subject?.id
+              : null;
       final nextLinkedArtworkId =
           (_linkedArtwork?.id ?? _linkedArtworkId ?? '').trim();
       final shouldSyncExhibitionLink = exhibitionsProvider != null &&

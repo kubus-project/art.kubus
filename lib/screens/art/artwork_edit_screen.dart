@@ -905,7 +905,7 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
     }
 
     try {
-      final artwork = await provider.fetchArtworkIfNeeded(id);
+      var artwork = await provider.fetchArtworkIfNeeded(id);
       if (artwork == null) {
         gone = true;
         return;
@@ -920,6 +920,8 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
           failed = true;
           return;
         }
+        // The fresh record also says whose work it is.
+        artwork = refreshed;
       }
       if (!mounted || run != _loadRun) return;
       if (collabProvider != null) {

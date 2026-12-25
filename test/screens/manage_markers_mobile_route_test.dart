@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
@@ -181,8 +182,23 @@ class _FailingArtworkProvider extends _QuietArtworkProvider {
 }
 
 class _QuietExhibitionsProvider extends ExhibitionsProvider {
+  final List<String> unlinked = <String>[];
+
   @override
   Future<void> initialize({bool refresh = false}) async {}
+
+  @override
+  Future<void> unlinkExhibitionMarker(
+          String exhibitionId, String markerId) async =>
+      unlinked.add(exhibitionId);
+
+  @override
+  Future<void> linkExhibitionMarkers(
+      String exhibitionId, List<String> markerIds) async {}
+
+  @override
+  Future<void> linkExhibitionArtworks(
+      String exhibitionId, List<String> artworkIds) async {}
 }
 
 const _ownerWallet = '9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin';
@@ -295,6 +311,13 @@ Iterable<KubusPressable> _kindChoices(WidgetTester tester) =>
       of: find.byKey(const Key('marker_kind_grid')),
       matching: find.byType(KubusPressable),
     ));
+
+/// As in the app: another account's sign-in is announced at once, and the
+/// wiring in main.dart starts that account's read.
+void _announceAccount(MarkerManagementProvider provider) {
+  AccountIdentity.notifyListenersChanged();
+  unawaited(provider.initialize());
+}
 
 void main() {
   // The drawings are decoded in real time, before any test clock.
@@ -564,6 +587,159 @@ void main() {
     },
   );
 
+  Future<(_FakeMarkerApi, _QuietExhibitionsProvider, AppLocalizations)>
+      openEditor(WidgetTester tester, ArtMarker marker) async {
+    final api = _FakeMarkerApi()
+      ..getMyResult = <ArtMarker>[marker]
+      ..keepsUpdates = true;
+    final provider = MarkerManagementProvider(
+      api: api,
+      mapMarkerService: MapMarkerService(),
+    );
+    final artworks = _QuietArtworkProvider();
+    final exhibitions = _QuietExhibitionsProvider();
+    addTearDown(artworks.dispose);
+    addTearDown(exhibitions.dispose);
+    await tester.pumpWidget(
+      ChangeNotifierProvider<MarkerManagementProvider>.value(
+        value: provider,
+        child: _pageTestProviders(
+          MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            // The view itself, so that a finished save closes nothing.
+            home: Scaffold(
+              body: MarkerEditorView(marker: marker, isNew: false),
+            ),
+          ),
+          artworkProvider: artworks,
+          exhibitionsProvider: exhibitions,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(MarkerEditorView)),
+    )!;
+    return (api, exhibitions, l10n);
+  }
+
+  Future<void> save(WidgetTester tester, AppLocalizations l10n) async {
+    await tester.ensureVisible(find.text(l10n.manageMarkersSaveButton));
+    await tester.pump();
+    await tester.tap(find.text(l10n.manageMarkersSaveButton));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a link to an exhibition that was not read survives a save',
+      (tester) async {
+    final (api, exhibitions, l10n) = await openEditor(
+      tester,
+      _marker(
+        'Opening night',
+        type: ArtMarkerType.exhibition,
+        metadata: const <String, dynamic>{
+          'subjectType': 'exhibition',
+          'subjectId': 'exhibition-not-read',
+          'exhibitionId': 'exhibition-not-read',
+        },
+      ),
+    );
+    await save(tester, l10n);
+
+    expect(api.updateCalls, 1);
+    expect(exhibitions.unlinked, isEmpty);
+  });
+
+  testWidgets('an emptied street-art artist is taken off the marker',
+      (tester) async {
+    final (api, _, l10n) = await openEditor(
+      tester,
+      _marker(
+        'Wall',
+        type: ArtMarkerType.streetArt,
+        metadata: const <String, dynamic>{
+          'subjectType': 'streetArt',
+          'artist_name': 'Recorded before',
+          'coverImageUrl': 'unsupported-marker-cover://stored',
+          'imageAuthor': 'Existing author',
+          'imageLicense': 'CC BY 4.0',
+        },
+      ),
+    );
+    final field = find.widgetWithText(TextFormField, 'Recorded before');
+    await tester.ensureVisible(field);
+    await tester.enterText(field, '');
+    await tester.pump();
+    await save(tester, l10n);
+
+    expect(api.updateCalls, 1);
+    // The server lays the details over the stored ones, so the old name has to
+    // be sent as nothing, not left out.
+    final sent = api.updatePayload!['metadata'] as Map<String, dynamic>;
+    expect(sent.containsKey('artist_name'), isTrue);
+    expect(sent['artist_name'], isNull);
+    expect(sent['artistName'], isNull);
+  });
+
+  testWidgets('an artist kept one level down is taken off as well',
+      (tester) async {
+    final (api, _, l10n) = await openEditor(
+      tester,
+      _marker(
+        'Wall',
+        type: ArtMarkerType.streetArt,
+        metadata: const <String, dynamic>{
+          'subjectType': 'streetArt',
+          'metadata': <String, dynamic>{
+            'artistName': 'Nested before',
+            'source': 'import',
+          },
+          'coverImageUrl': 'unsupported-marker-cover://stored',
+          'imageAuthor': 'Existing author',
+          'imageLicense': 'CC BY 4.0',
+        },
+      ),
+    );
+    final field = find.widgetWithText(TextFormField, 'Nested before');
+    await tester.ensureVisible(field);
+    await tester.enterText(field, '');
+    await tester.pump();
+    await save(tester, l10n);
+
+    expect(api.updateCalls, 1);
+    final sent = api.updatePayload!['metadata'] as Map<String, dynamic>;
+    expect(sent['metadata'], <String, dynamic>{'source': 'import'});
+  });
+
+  test('the app itself starts the list when the account or wallet changes', () {
+    // The tests below stand in for this wiring with [_announceAccount].
+    final main = File('lib/main.dart').readAsStringSync();
+    final start =
+        main.indexOf('create: (context) => MarkerManagementProvider()');
+    expect(start, greaterThan(0));
+    final wiring =
+        main.substring(start, main.indexOf('return provider;', start));
+    expect(wiring, contains('unawaited(provider.initialize())'));
+  });
+
+  testWidgets('an unlinked marker of a new kind needs a record',
+      (tester) async {
+    final (api, _, l10n) = await openEditor(
+      tester,
+      _marker('Bench', type: ArtMarkerType.other),
+    );
+    final kind = find.text(l10n.mapMarkerLayerInstitution).first;
+    await tester.ensureVisible(kind);
+    await tester.pump();
+    await tester.tap(kind);
+    await tester.pumpAndSettle();
+    await save(tester, l10n);
+
+    expect(api.updateCalls, 0);
+    expect(find.text(l10n.mapMarkerDialogSelectSubjectToast), findsOneWidget);
+  });
+
   testWidgets('a new marker starts with the first work that arrives late',
       (tester) async {
     final provider = MarkerManagementProvider(
@@ -650,8 +826,7 @@ void main() {
 
     api.getMyResult = const <ArtMarker>[];
     AccountSessionFixture.start(accountId: 'another-account');
-    // As in the app: another account's sign-in is announced at once.
-    AccountIdentity.notifyListenersChanged();
+    _announceAccount(provider);
     await tester.pump();
     await tester.pump();
     expect(find.byType(MarkerEditorScreen), findsNothing);
@@ -947,7 +1122,7 @@ void main() {
 
     api.getMyResult = <ArtMarker>[_marker('Second person', id: 'second')];
     AccountSessionFixture.start(accountId: 'another-account');
-    AccountIdentity.notifyListenersChanged();
+    _announceAccount(provider);
     await tester.pumpAndSettle();
     expect(
       tester.widget<TextField>(find.byType(TextField).first).controller!.text,
@@ -1009,7 +1184,7 @@ void main() {
 
     api.getMyResult = const <ArtMarker>[];
     AccountSessionFixture.start(accountId: 'another-account');
-    AccountIdentity.notifyListenersChanged();
+    _announceAccount(provider);
     profile.setCurrentUser(spatialProfile('another-account', 'other-wallet'));
     await tester.pumpAndSettle();
 
@@ -1574,7 +1749,7 @@ void main() {
     expect(find.text(l10n.creatorLeaveTitle), findsOneWidget);
 
     AccountSessionFixture.start(accountId: 'another-account');
-    AccountIdentity.notifyListenersChanged();
+    _announceAccount(provider);
     await tester.pumpAndSettle();
     expect(find.text(l10n.creatorLeaveTitle), findsNothing);
     expect(find.byType(MarkerEditorView), findsNothing);

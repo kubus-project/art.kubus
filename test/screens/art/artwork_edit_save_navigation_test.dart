@@ -981,6 +981,35 @@ void main() {
     });
 
     testWidgets(
+        'an owner without a wallet, named only by the fresh record, may edit',
+        (tester) async {
+      final rig = _Rig(api: _ReadingApi());
+      AccountSessionFixture.start(accountId: 'user-1');
+      rig.profile.setCurrentUser(
+        UserProfile(
+          id: 'user-1',
+          walletAddress: '',
+          username: 'user',
+          displayName: 'User',
+          bio: '',
+          avatar: '',
+          createdAt: DateTime(2020, 1, 1),
+          updatedAt: DateTime(2020, 1, 1),
+        ),
+      );
+      // Kept from a list that did not say whose work it is.
+      rig.artworks.addOrUpdateArtwork(_artwork().copyWith(isPublic: false));
+      rig.api.onGet =
+          () => _artwork().copyWith(isPublic: false, viewerIsOwner: true);
+      await _openWorkspaceEditor(tester, rig);
+      await _settle(tester);
+
+      expect(find.text('Original title'), findsWidgets);
+      expect(find.text(AppLocalizationsEn().commonDidNotLoad), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
         'a private work is read again for its owner who signs out and back in',
         (tester) async {
       final rig = _Rig(api: _ReadingApi());
