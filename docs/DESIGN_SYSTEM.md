@@ -308,3 +308,8 @@ technical identifiers and user-authored content retain exact spelling. Future fr
 redesign and branding work must preserve the [canonical wordmark
 specification](https://github.com/kubus-project/art.kubus.site/blob/master/docs/CONTENT-AND-BRAND.md#2-brand-identity--wordmark-typography),
 including genuine font faces, responsive alignment and one combined accessible name.
+
+The app icon is the entrance from the street stickers: a violet wall, a dark doorway and the
+cube inside it, in flat pixels (owner decision, 25 December 2026). It is the icon on Android,
+iOS and the installed web app only. The launch screens, browser tab and boot loader keep the
+a.k mark. Both are drawn by `scripts/brand/draw_start_art.py`; never edit a drawn file by hand.

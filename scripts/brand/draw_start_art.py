@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Draws the a.k mark for the start of the app: launcher icons, launch screens,
-web first paint and the Flutter boot loader. Every size is drawn from the cells
-in ak_mark.json; nothing is scaled up from a picture.
+"""Draws the start of the app. The app icon (Android, iOS, installed web app) is
+the entrance in app_icon.json. The launch screens, web first paint, browser tab
+and Flutter boot loader carry the a.k mark in ak_mark.json. Every size is drawn
+from those cells; nothing is scaled up from a picture.
 
     python -I scripts/brand/draw_start_art.py           writes the files
     python -I scripts/brand/draw_start_art.py --check   fails if a committed file differs
@@ -12,7 +13,6 @@ scripts/ci/start_art.test.mjs checks without Python. Needs Pillow.
 import hashlib
 import io
 import json
-import math
 import sys
 from pathlib import Path
 
@@ -22,14 +22,16 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 LOCK = HERE / "start_art.lock.json"
 SOURCE = json.loads((HERE / "ak_mark.json").read_text(encoding="utf-8"))
+ICON = json.loads((HERE / "app_icon.json").read_text(encoding="utf-8"))
 
 # The family grounds and member squares, light and dark.
 LIGHT = {"ground": "#f4f5f2", "ink": "#11181b", "art": "#ed1c24", "kubus": "#12897b"}
 DARK = {"ground": "#11181b", "ink": "#eaece7", "art": "#ff6b6b", "kubus": "#4ecdc4"}
 ROLES = ("ink", "art", "kubus")
 
-ICON_SHARE = 0.64        # larger side of the mark on a full icon tile
-ADAPTIVE_RADIUS = 31.0   # furthest corner, in the 108 dp layer (safe circle: 33)
+ICON_SMALL = 40          # icons up to this many pixels use the drawing without the outer arch
+ICON_LAYER = 108         # Android's adaptive icon layer (dp), one icon pixel to a dp
+ICON_MASKED = 72         # the part of it a launcher can show, also used for maskable web icons
 TAB_SHARE = 0.84         # the browser tab icon: larger, or nothing reads at 16 px
 TAB_SIZES = (16, 32, 48)
 LAUNCH_HEIGHT = 96.0     # height of the mark on every launch screen (dp, pt, px)
@@ -55,17 +57,17 @@ MIN_X = min(x for x, _ in _points())
 MIN_Y = min(y for _, y in _points())
 WIDTH = max(x for x, _ in _points()) - MIN_X
 HEIGHT = max(y for _, y in _points()) - MIN_Y
-RADIUS = max(math.hypot(x - MIN_X - WIDTH / 2, y - MIN_Y - HEIGHT / 2)
-             for x, y in _points())
 
 
 def outlines(role):
     """The outline of all cells of one colour, as closed loops of (column, row).
     Shared edges cancel, so neighbouring squares leave no seam in a vector."""
+    return loops_around((c, r) for c, r, cell_role in SOURCE["cells"] if cell_role == role)
+
+
+def loops_around(cells):
     edges = set()
-    for c, r, cell_role in SOURCE["cells"]:
-        if cell_role != role:
-            continue
+    for c, r in cells:
         ring = [(c, r), (c + 1, r), (c + 1, r + 1), (c, r + 1)]
         for a, b in zip(ring, ring[1:] + ring[:1]):
             if (b, a) in edges:
@@ -110,8 +112,28 @@ def raster(size, scale, colours, ground=None):
     return small.convert("RGB") if ground else small
 
 
-def icon(size):
-    return raster(size, size * ICON_SHARE / max(WIDTH, HEIGHT), LIGHT, LIGHT["ground"])
+def icon_rows(side, name="full"):
+    """The icon drawing on a square of side pixels: the wall runs on around it,
+    the legs of the arches run on below it."""
+    rows = ICON[name]
+    pad = (side - len(rows)) // 2
+    wall = "." * side
+    body = ["." * pad + row + "." * pad for row in rows]
+    return [wall] * pad + body + [body[-1]] * pad
+
+
+def icon(size, masked=False):
+    """An opaque icon tile. Each output pixel is the average of what it covers."""
+    rows = (icon_rows(ICON_MASKED) if masked
+            else ICON["small"] if size <= ICON_SMALL else ICON["full"])
+    side = len(rows)
+    picture = Image.new("RGB", (side, side))
+    draw = ImageDraw.Draw(picture)
+    for y, row in enumerate(rows):
+        for x, cell in enumerate(row):
+            draw.point((x, y), fill=ICON["colours"][cell])
+    large = picture.resize((side * 32, side * 32), Image.Resampling.NEAREST)
+    return large.resize((size, size), Image.Resampling.BOX)
 
 
 def launch(factor, colours):
@@ -145,6 +167,28 @@ def vector(viewport, scale, fills):
             '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
             f'    android:width="{viewport}dp"\n    android:height="{viewport}dp"\n'
             f'    android:viewportWidth="{viewport}"\n    android:viewportHeight="{viewport}">\n'
+            f'{paths}</vector>\n')
+
+
+def icon_vector(layers):
+    """The icon on Android's layer. Each layer is (cells, colour, opacity)."""
+    rows = icon_rows(ICON_LAYER)
+    paths = ""
+    for cells, colour, opacity in layers:
+        loops = loops_around((x, y) for y, row in enumerate(rows)
+                             for x, cell in enumerate(row) if cell in cells)
+        data = ""
+        for loop in loops:
+            corners = [b for a, b, c in zip(loop[-1:] + loop[:-1], loop, loop[1:] + loop[:1])
+                       if (b[0] - a[0], b[1] - a[1]) != (c[0] - b[0], c[1] - b[1])]
+            data += "M" + "L".join(f"{x},{y}" for x, y in corners) + "Z"
+        alpha = "" if opacity == 1 else f'        android:fillAlpha="{opacity}"\n'
+        paths += (f'    <path\n        android:fillColor="{colour}"\n{alpha}'
+                  f'        android:pathData="{data}" />\n')
+    return (XML_HEAD +
+            '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
+            f'    android:width="{ICON_LAYER}dp"\n    android:height="{ICON_LAYER}dp"\n'
+            f'    android:viewportWidth="{ICON_LAYER}"\n    android:viewportHeight="{ICON_LAYER}">\n'
             f'{paths}</vector>\n')
 
 
@@ -233,16 +277,21 @@ def files():
         out[f"{RES}/mipmap-{density}/ic_launcher.png"] = icon(round(48 * factor))
         out[f"{RES}/drawable-{density}/splash.png"] = launch(factor, LIGHT)
         out[f"{RES}/drawable-night-{density}/splash.png"] = launch(factor, DARK)
-    adaptive = ADAPTIVE_RADIUS / RADIUS
     out[f"{RES}/mipmap-anydpi-v26/ic_launcher.xml"] = ADAPTIVE
-    out[f"{RES}/drawable/ic_launcher_foreground.xml"] = vector(108, adaptive, LIGHT)
-    out[f"{RES}/drawable/ic_launcher_monochrome.xml"] = vector(108, adaptive, dict.fromkeys(ROLES, "#ffffff"))
+    out[f"{RES}/drawable/ic_launcher_foreground.xml"] = icon_vector([
+        # The larger shape lies under the smaller ones, so no seam shows between them.
+        ("#YOW", ICON["colours"]["#"], 1), ("YOW", ICON["colours"]["W"], 1),
+        ("O", ICON["colours"]["O"], 1), ("Y", ICON["colours"]["Y"], 1)])
+    out[f"{RES}/drawable/ic_launcher_monochrome.xml"] = icon_vector([
+        # One colour: the launcher reads only the opacity. The door and its arch are
+        # solid; the cube is cut out, its faces told apart by strength.
+        ("#", "#ffffff", 1), ("O", "#ffffff", 0.5), ("Y", "#ffffff", 0.2)])
     out[f"{RES}/drawable/ic_splash_mark.xml"] = vector(
         ANDROID_SPLASH, LAUNCH_HEIGHT / HEIGHT,
         {role: f"@color/kubus_mark_{role}" for role in ROLES})
     out[f"{RES}/values/colors.xml"] = colours_xml(
         LIGHT, "    <!-- The icon is the same in light and dark. -->\n"
-               f'    <color name="ic_launcher_ground">{LIGHT["ground"]}</color>\n')
+               f'    <color name="ic_launcher_ground">{ICON["colours"]["."]}</color>\n')
     out[f"{RES}/values-night/colors.xml"] = colours_xml(DARK)
 
     # iOS: opaque icon set, launch picture and launch ground.
@@ -256,6 +305,11 @@ def files():
         out[f"{XCASSETS}/LaunchImage.imageset/LaunchImageDark{suffix}.png"] = launch(scale, DARK)
     out[f"{XCASSETS}/LaunchImage.imageset/Contents.json"] = ios_image_contents("LaunchImage")
     out[f"{XCASSETS}/LaunchGround.colorset/Contents.json"] = ios_colour_contents()
+
+    # Installed web app, also the icon a wallet shows for the connection.
+    for side in (192, 512):
+        out[f"web/app-icons/Icon-{side}.png"] = icon(side)
+        out[f"web/app-icons/Icon-maskable-{side}.png"] = icon(side, masked=True)
 
     # Browser tab: on the paper tile, so dark ink also reads on a dark tab bar.
     out["web/favicon.ico"] = [
@@ -326,7 +380,7 @@ def main():
             buffer = io.BytesIO()
             content.save(buffer, "PNG", optimize=True)
             path.write_bytes(buffer.getvalue())
-    lock = {"sources": {name: digest(HERE / name) for name in ("ak_mark.json", "draw_start_art.py")},
+    lock = {"sources": {name: digest(HERE / name) for name in ("ak_mark.json", "app_icon.json", "draw_start_art.py")},
             "files": {name: digest(ROOT / name) for name in sorted(out)}}
     LOCK.write_bytes((json.dumps(lock, indent=2) + "\n").encode("utf-8"))
     print(f"wrote {len(out)} files")

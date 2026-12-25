@@ -6,5 +6,5 @@
     <color name="kubus_mark_art">#ed1c24</color>
     <color name="kubus_mark_kubus">#12897b</color>
     <!-- The icon is the same in light and dark. -->
-    <color name="ic_launcher_ground">#f4f5f2</color>
+    <color name="ic_launcher_ground">#a585ff</color>
 </resources>
